@@ -24,12 +24,7 @@
 
   // Firefox content scripts fetch with the extension's own origin; content.fetch is the page's.
   /* global content */
-  var pageFetch =
-    typeof content !== "undefined" &&
-    content &&
-    typeof content.fetch === "function"
-      ? content.fetch.bind(content)
-      : window.fetch.bind(window);
+  var pageFetch = typeof content !== "undefined" && content && typeof content.fetch === "function" ? content.fetch.bind(content) : window.fetch.bind(window);
 
   function message(key, fallback, subs) {
     try {
@@ -68,12 +63,7 @@
 
   function readSettings() {
     return new Promise(function (resolve) {
-      var defaults = {
-        eloPanel: true,
-        eloInline: true,
-        peakCacheUrl: "",
-        eloView: "peak",
-      };
+      var defaults = { eloPanel: true, eloInline: true, peakCacheUrl: "", eloView: "peak" };
       try {
         api.storage.sync.get(defaults, function (items) {
           resolve(items || defaults);
@@ -97,8 +87,7 @@
     });
     Object.keys(saved.nextAt || {}).forEach(function (l) {
       var at = saved.nextAt[l];
-      if (typeof at === "number" && at > Date.now())
-        nextAt[l] = Math.max(nextAt[l] || 0, at);
+      if (typeof at === "number" && at > Date.now()) nextAt[l] = Math.max(nextAt[l] || 0, at);
     });
   });
 
@@ -148,16 +137,13 @@
     var remaining = E.headerNumber(res.headers.get("ratelimit-remaining"));
     var reset = E.headerNumber(res.headers.get("ratelimit-reset"));
     var b = budget[limit];
-    if (sentLimit !== limit && budget[sentLimit] && budget[sentLimit].probing)
-      delete budget[sentLimit];
+    if (sentLimit !== limit && budget[sentLimit] && budget[sentLimit].probing) delete budget[sentLimit];
     if (remaining == null || reset == null) {
-      if (b && b.probing)
-        budget[limit] = { left: 1, resetAt: Date.now() + 1000 };
+      if (b && b.probing) budget[limit] = { left: 1, resetAt: Date.now() + 1000 };
       return;
     }
     var resetAt = Date.now() + Math.max(reset, 0) * 1000 + 200;
-    if (!b || b.probing || resetAt > b.resetAt + 1000)
-      budget[limit] = { left: remaining, resetAt: resetAt };
+    if (!b || b.probing || resetAt > b.resetAt + 1000) budget[limit] = { left: remaining, resetAt: resetAt };
     else b.left = Math.min(b.left, remaining);
   }
 
@@ -177,14 +163,10 @@
         }
         var res;
         try {
-          res = await pageFetch(url, {
-            credentials: "include",
-            headers: { Accept: "application/json" },
-          });
+          res = await pageFetch(url, { credentials: "include", headers: { Accept: "application/json" } });
         } catch (err) {
           // A failed probe must not leave the others waiting for its answer.
-          if (budget[sentLimit] && budget[sentLimit].probing)
-            delete budget[sentLimit];
+          if (budget[sentLimit] && budget[sentLimit].probing) delete budget[sentLimit];
           throw err;
         }
         var name = res.headers.get("x-faceit-ratelimit-name");
@@ -201,8 +183,7 @@
             return res.headers.get(h);
           });
           nextAt[limit] = Math.max(nextAt[limit] || 0, Date.now() + delay);
-          if (retryable && budget[limit] && !budget[limit].probing)
-            budget[limit].left = 0;
+          if (retryable && budget[limit] && !budget[limit].probing) budget[limit].left = 0;
           if (delay > 1000 || name) saveThrottle();
         } else if (name) saveThrottle();
         if (retryable && attempt < 3) continue;
@@ -219,21 +200,11 @@
     if (seasonListPromise) return seasonListPromise;
     seasonListPromise = (async function () {
       var cached = await storageGet("cs2a:elo:seasons");
-      if (
-        cached &&
-        cached.v === E.CACHE_VERSION &&
-        E.fresh(cached.ts, E.SEASON_LIST_TTL_MS, Date.now()) &&
-        Array.isArray(cached.list)
-      )
-        return cached.list;
+      if (cached && cached.v === E.CACHE_VERSION && E.fresh(cached.ts, E.SEASON_LIST_TTL_MS, Date.now()) && Array.isArray(cached.list)) return cached.list;
       try {
         var list = E.parseSeasonList(await limited("seasons", E.SEASONS_URL));
         if (list && list.length) {
-          await storageSet("cs2a:elo:seasons", {
-            v: E.CACHE_VERSION,
-            ts: Date.now(),
-            list: list,
-          });
+          await storageSet("cs2a:elo:seasons", { v: E.CACHE_VERSION, ts: Date.now(), list: list });
           return list;
         }
       } catch (err) {
@@ -250,13 +221,7 @@
   async function currentPeak(playerId, season) {
     var key = "cs2a:elo:live:" + playerId;
     var cached = await storageGet(key);
-    if (
-      cached &&
-      Array.isArray(cached.form) &&
-      cached.seasonId === (season && season.id) &&
-      E.fresh(cached.ts, E.CURRENT_TTL_MS, Date.now())
-    )
-      return cached;
+    if (cached && Array.isArray(cached.form) && cached.seasonId === (season && season.id) && E.fresh(cached.ts, E.CURRENT_TTL_MS, Date.now())) return cached;
     var from = season ? season.from : null;
     var pages = [];
     for (var page = 0; ; page++) {
@@ -266,12 +231,7 @@
     }
     var live = E.historyPeak(pages, from);
     // The first page (newest 100 matches) also gives the recent form.
-    var entry = {
-      ts: Date.now(),
-      seasonId: season ? season.id : null,
-      live: live,
-      form: E.formRows(pages[0]),
-    };
+    var entry = { ts: Date.now(), seasonId: season ? season.id : null, live: live, form: E.formRows(pages[0]) };
     await storageSet(key, entry);
     return entry;
   }
@@ -280,11 +240,8 @@
   async function recentRatings(playerId) {
     var key = "cs2a:elo:ratings:" + playerId;
     var cached = await storageGet(key);
-    if (cached && E.fresh(cached.ts, E.CURRENT_TTL_MS, Date.now()))
-      return cached.ratings;
-    var ratings = E.parseRatings(
-      await limited("match-rounds", E.matchRoundsUrl(playerId)),
-    );
+    if (cached && E.fresh(cached.ts, E.CURRENT_TTL_MS, Date.now())) return cached.ratings;
+    var ratings = E.parseRatings(await limited("match-rounds", E.matchRoundsUrl(playerId)));
     await storageSet(key, { ts: Date.now(), ratings: ratings });
     return ratings;
   }
@@ -328,19 +285,18 @@
     if (!base || !ids.length) return {};
     try {
       // Never let a slow cache hold the room: after 2.5 s FACEIT is asked instead.
-      var ctrl =
-        typeof AbortController === "function" ? new AbortController() : null;
+      var ctrl = typeof AbortController === "function" ? new AbortController() : null;
       var timer = ctrl
         ? setTimeout(function () {
             ctrl.abort();
           }, 2500)
         : null;
-      var res = await pageFetch(E.sharedReadUrl(base, ids), {
-        credentials: "omit",
-        signal: ctrl ? ctrl.signal : undefined,
-      }).finally(function () {
+      var res;
+      try {
+        res = await pageFetch(E.sharedReadUrl(base, ids), { credentials: "omit", signal: ctrl ? ctrl.signal : undefined });
+      } finally {
         if (timer) clearTimeout(timer);
-      });
+      }
       if (!res.ok) return {};
       var json = await res.json();
       return (json && json.players) || {};
@@ -352,16 +308,10 @@
 
   function shareSeasons(playerId, perSeason, seasons) {
     var base = sharedBase();
-    var body =
-      base && E.sharedSubmission(playerId, perSeason, seasons, Date.now());
+    var body = base && E.sharedSubmission(playerId, perSeason, seasons, Date.now());
     if (!body || !Object.keys(body.seasons).length) return;
     // text/plain keeps it a simple request (no CORS preflight); the Worker parses JSON either way.
-    pageFetch(E.sharedWriteUrl(base), {
-      method: "POST",
-      credentials: "omit",
-      headers: { "Content-Type": "text/plain" },
-      body: JSON.stringify(body),
-    }).catch(function () {});
+    pageFetch(E.sharedWriteUrl(base), { method: "POST", credentials: "omit", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(body) }).catch(function () {});
   }
 
   /**
@@ -380,14 +330,7 @@
     if (fromShared) {
       var curS = E.currentSeason(seasons, now);
       var unconfirmed = !!entry.unconfirmed;
-      await storageSet(key, {
-        v: E.CACHE_VERSION,
-        ts: now,
-        currentId: curS ? curS.id : null,
-        empty: false,
-        unconfirmed: unconfirmed,
-        seasons: fromShared,
-      });
+      await storageSet(key, { v: E.CACHE_VERSION, ts: now, currentId: curS ? curS.id : null, empty: false, unconfirmed: unconfirmed, seasons: fromShared });
       if (unconfirmed && onChecked) {
         fetchPlayerSeasons(playerId, nickname, seasons)
           .then(onChecked)
@@ -407,8 +350,7 @@
     } catch (err) {
       // From the friend's extension: when the room id isn't the one the seasons API
       // knows (404/400), ask FACEIT for the player's id by nickname and retry once.
-      if (!nickname || !/HTTP (400|404)/.test(String(err && err.message)))
-        throw err;
+      if (!nickname || !/HTTP (400|404)/.test(String(err && err.message))) throw err;
       var user = await limited("users", E.nicknameUrl(nickname), true);
       var otherId = E.userIdOf(user);
       if (!otherId || otherId === playerId) throw err;
@@ -419,25 +361,14 @@
     var now = Date.now();
     var cur = E.currentSeason(seasons, now);
     var empty = Object.keys(parsed).length === 0;
-    await storageSet(E.cacheKey(playerId), {
-      v: E.CACHE_VERSION,
-      ts: now,
-      currentId: cur ? cur.id : null,
-      empty: empty,
-      seasons: parsed,
-    });
+    await storageSet(E.cacheKey(playerId), { v: E.CACHE_VERSION, ts: now, currentId: cur ? cur.id : null, empty: empty, seasons: parsed });
     shareSeasons(playerId, parsed, seasons);
     return parsed;
   }
 
   // ─── UI ────────────────────────────────────────────────────
   var state = null; // { matchId, teams, info: { [playerId]: { perSeason, live, error } }, seasons, open: {} }
-  var settings = {
-    eloPanel: true,
-    eloInline: true,
-    peakCacheUrl: "",
-    eloView: "peak",
-  };
+  var settings = { eloPanel: true, eloInline: true, peakCacheUrl: "", eloView: "peak" };
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -448,13 +379,7 @@
 
   function summaryFor(p) {
     var info = state.info[p.id] || {};
-    return E.summarize(
-      state.seasons,
-      info.perSeason || null,
-      info.live || null,
-      p.elo,
-      Date.now(),
-    );
+    return E.summarize(state.seasons, info.perSeason || null, info.live || null, p.elo, Date.now());
   }
 
   function seasonLabel(n) {
@@ -464,17 +389,7 @@
   function tooltip(p, s) {
     var lines = [p.nickname];
     s.rows.forEach(function (r) {
-      lines.push(
-        seasonLabel(r.number) +
-          ": " +
-          message("eloPeak", "peak") +
-          " " +
-          (r.approx ? "≥" : "") +
-          E.formatElo(r.peak) +
-          (r.matches
-            ? " · " + r.matches + " " + message("eloMatches", "meczów")
-            : ""),
-      );
+      lines.push(seasonLabel(r.number) + ": " + message("eloPeak", "peak") + " " + (r.approx ? "≥" : "") + E.formatElo(r.peak) + (r.matches ? " · " + r.matches + " " + message("eloMatches", "meczów") : ""));
     });
     return lines.join("\n");
   }
@@ -507,18 +422,9 @@
     var head = el("button", "cs2a-elo-head");
     head.type = "button";
     head.setAttribute("aria-expanded", collapsed ? "false" : "true");
-    head.appendChild(
-      el("span", "cs2a-elo-title", message("eloPanelTitle", "Peak ELO")),
-    );
+    head.appendChild(el("span", "cs2a-elo-title", message("eloPanelTitle", "Peak ELO")));
     var cur = E.currentSeason(state.seasons, Date.now());
-    if (cur)
-      head.appendChild(
-        el(
-          "span",
-          "cs2a-elo-sub",
-          message("eloSeasonNow", "sezon") + " " + seasonLabel(cur.number),
-        ),
-      );
+    if (cur) head.appendChild(el("span", "cs2a-elo-sub", message("eloSeasonNow", "sezon") + " " + seasonLabel(cur.number)));
     head.appendChild(el("span", "cs2a-elo-toggle", collapsed ? "+" : "–"));
     head.addEventListener("click", function () {
       panel.setAttribute("data-collapsed", collapsed ? "0" : "1");
@@ -531,23 +437,16 @@
     var bar = el("div", "cs2a-elo-bar");
     var select = el("select", "cs2a-elo-view");
     select.setAttribute("aria-label", message("eloViewLabel", "Widok"));
-    [["peak", message("eloViewPeak", "Peak ELO z sezonów")]]
-      .concat(
-        E.FORM_WINDOWS.map(function (n) {
-          return [
-            "form" + n,
-            message("eloViewForm", "Forma: ostatnie $1 meczów", [
-              String(n),
-            ]).replace("$1", String(n)),
-          ];
-        }),
-      )
-      .forEach(function (o) {
-        var opt = el("option", null, o[1]);
-        opt.value = o[0];
-        if (o[0] === (formN ? "form" + formN : "peak")) opt.selected = true;
-        select.appendChild(opt);
-      });
+    [["peak", message("eloViewPeak", "Peak ELO z sezonów")]].concat(
+      E.FORM_WINDOWS.map(function (n) {
+        return ["form" + n, message("eloViewForm", "Forma: ostatnie $1 meczów", [String(n)]).replace("$1", String(n))];
+      }),
+    ).forEach(function (o) {
+      var opt = el("option", null, o[1]);
+      opt.value = o[0];
+      if (o[0] === (formN ? "form" + formN : "peak")) opt.selected = true;
+      select.appendChild(opt);
+    });
     select.addEventListener("change", function () {
       settings.eloView = select.value;
       try {
@@ -568,16 +467,8 @@
     var cols = el("div", "cs2a-elo-row cs2a-elo-cols");
     cols.appendChild(el("span", "cs2a-elo-nick", ""));
     cols.appendChild(el("span", "cs2a-elo-num", message("eloColNow", "teraz")));
-    cols.appendChild(
-      el(
-        "span",
-        "cs2a-elo-num",
-        cur ? seasonLabel(cur.number) : message("eloColSeason", "sezon"),
-      ),
-    );
-    cols.appendChild(
-      el("span", "cs2a-elo-num", message("eloColBest", "najlepszy")),
-    );
+    cols.appendChild(el("span", "cs2a-elo-num", cur ? seasonLabel(cur.number) : message("eloColSeason", "sezon")));
+    cols.appendChild(el("span", "cs2a-elo-num", message("eloColBest", "najlepszy")));
     body.appendChild(cols);
 
     state.teams.forEach(function (team) {
@@ -590,12 +481,7 @@
         row.title = tooltip(p, s);
         row.appendChild(el("span", "cs2a-elo-nick", p.nickname));
         row.appendChild(el("span", "cs2a-elo-num", E.formatElo(p.elo)));
-        var curPeak =
-          s.current && s.current.peak != null
-            ? (s.current.approx ? "≥" : "") + s.current.peak
-            : info.live === undefined && !info.error
-              ? "…"
-              : "–";
+        var curPeak = s.current && s.current.peak != null ? (s.current.approx ? "≥" : "") + s.current.peak : info.live === undefined && !info.error ? "…" : "–";
         row.appendChild(el("span", "cs2a-elo-num", curPeak));
         var best = el("span", "cs2a-elo-num cs2a-elo-best");
         if (info.perSeason === undefined && !info.error) best.textContent = "…";
@@ -611,59 +497,21 @@
         body.appendChild(row);
         if (state.open[p.id]) {
           var chips = el("div", "cs2a-elo-seasons");
-          if (!s.rows.length)
-            chips.appendChild(
-              el(
-                "span",
-                "cs2a-elo-chip",
-                message("eloNoSeasons", "brak sezonów"),
-              ),
-            );
+          if (!s.rows.length) chips.appendChild(el("span", "cs2a-elo-chip", message("eloNoSeasons", "brak sezonów")));
           s.rows.forEach(function (r) {
-            var c = el(
-              "span",
-              "cs2a-elo-chip" +
-                (s.best && r.number === s.best.number ? " is-best" : ""),
-            );
+            var c = el("span", "cs2a-elo-chip" + (s.best && r.number === s.best.number ? " is-best" : ""));
             c.appendChild(el("b", null, seasonLabel(r.number)));
-            c.appendChild(
-              document.createTextNode(
-                " " + (r.approx ? "≥" : "") + E.formatElo(r.peak),
-              ),
-            );
+            c.appendChild(document.createTextNode(" " + (r.approx ? "≥" : "") + E.formatElo(r.peak)));
             if (r.matches) c.appendChild(el("small", null, " · " + r.matches));
             chips.appendChild(c);
           });
-          if (info.perSeason === undefined && !info.error)
-            chips.appendChild(
-              el(
-                "span",
-                "cs2a-elo-chip",
-                message("eloLoadingPast", "starsze sezony…"),
-              ),
-            );
-          if (info.error)
-            chips.appendChild(
-              el(
-                "span",
-                "cs2a-elo-chip is-error",
-                message("eloError", "FACEIT nie odpowiedział"),
-              ),
-            );
+          if (info.perSeason === undefined && !info.error) chips.appendChild(el("span", "cs2a-elo-chip", message("eloLoadingPast", "starsze sezony…")));
+          if (info.error) chips.appendChild(el("span", "cs2a-elo-chip is-error", message("eloError", "FACEIT nie odpowiedział")));
           body.appendChild(chips);
         }
       });
     });
-    body.appendChild(
-      el(
-        "p",
-        "cs2a-elo-note",
-        message(
-          "eloNote",
-          "Peak = najwyższe ELO w sezonie. Kliknij gracza, żeby zobaczyć wszystkie sezony.",
-        ),
-      ),
-    );
+    body.appendChild(el("p", "cs2a-elo-note", message("eloNote", "Peak = najwyższe ELO w sezonie. Kliknij gracza, żeby zobaczyć wszystkie sezony.")));
     panel.appendChild(body);
   }
 
@@ -681,12 +529,7 @@
     var body = el("div", "cs2a-elo-body");
     var cols = el("div", "cs2a-elo-row cs2a-elo-form cs2a-elo-cols");
     cols.appendChild(el("span", "cs2a-elo-nick", ""));
-    [
-      message("eloColRating", "rating"),
-      "K/D",
-      "ADR",
-      message("eloColWin", "wygr."),
-    ].forEach(function (label) {
+    [message("eloColRating", "rating"), "K/D", "ADR", message("eloColWin", "wygr.")].forEach(function (label) {
       cols.appendChild(el("span", "cs2a-elo-num", label));
     });
     body.appendChild(cols);
@@ -699,45 +542,15 @@
         var row = el("button", "cs2a-elo-row cs2a-elo-form");
         row.type = "button";
         row.appendChild(el("span", "cs2a-elo-nick", p.nickname));
-        var ratingText =
-          r === undefined
-            ? "…"
-            : r && r.rating != null
-              ? E.formatStat(r.rating, 2)
-              : "–";
-        row.appendChild(
-          statCell(
-            "cs2a-elo-num",
-            ratingText,
-            r ? E.formGrade("rating", r.rating) : "",
-          ),
-        );
+        var ratingText = r === undefined ? "…" : r && r.rating != null ? E.formatStat(r.rating, 2) : "–";
+        row.appendChild(statCell("cs2a-elo-num", ratingText, r ? E.formGrade("rating", r.rating) : ""));
         if (!f) {
           var empty = info.form === undefined ? "…" : "–";
-          for (var i = 0; i < 3; i++)
-            row.appendChild(el("span", "cs2a-elo-num", empty));
+          for (var i = 0; i < 3; i++) row.appendChild(el("span", "cs2a-elo-num", empty));
         } else {
-          row.appendChild(
-            statCell(
-              "cs2a-elo-num",
-              E.formatStat(f.kd, 2),
-              E.formGrade("kd", f.kd),
-            ),
-          );
-          row.appendChild(
-            statCell(
-              "cs2a-elo-num",
-              E.formatStat(f.adr, 0),
-              E.formGrade("adr", f.adr),
-            ),
-          );
-          row.appendChild(
-            statCell(
-              "cs2a-elo-num",
-              E.formatStat(f.winRate, 0) + "%",
-              E.formGrade("winRate", f.winRate),
-            ),
-          );
+          row.appendChild(statCell("cs2a-elo-num", E.formatStat(f.kd, 2), E.formGrade("kd", f.kd)));
+          row.appendChild(statCell("cs2a-elo-num", E.formatStat(f.adr, 0), E.formGrade("adr", f.adr)));
+          row.appendChild(statCell("cs2a-elo-num", E.formatStat(f.winRate, 0) + "%", E.formGrade("winRate", f.winRate)));
         }
         row.setAttribute("aria-expanded", state.open[p.id] ? "true" : "false");
         row.addEventListener("click", function () {
@@ -755,29 +568,11 @@
           };
           if (f) {
             chip("K/R", E.formatStat(f.kr, 2), E.formGrade("kr", f.kr));
-            chip(
-              message("eloColKills", "kille"),
-              E.formatStat(f.kills, 1),
-              E.formGrade("kills", f.kills),
-            );
+            chip(message("eloColKills", "kille"), E.formatStat(f.kills, 1), E.formGrade("kills", f.kills));
             chip("HS", E.formatStat(f.hs, 0) + "%", E.formGrade("hs", f.hs));
           }
-          if (r && r.swing != null)
-            chip(
-              "swing",
-              E.formatSwing(r.swing),
-              E.formGrade("swing", r.swing),
-            );
-          chips.appendChild(
-            el(
-              "span",
-              "cs2a-elo-chip",
-              (f ? f.matches : 0) +
-                " " +
-                message("eloFormMatches", "meczów") +
-                (r && r.matches ? " · rating/swing: " + r.matches : ""),
-            ),
-          );
+          if (r && r.swing != null) chip("swing", E.formatSwing(r.swing), E.formGrade("swing", r.swing));
+          chips.appendChild(el("span", "cs2a-elo-chip", (f ? f.matches : 0) + " " + message("eloFormMatches", "meczów") + (r && r.matches ? " · rating/swing: " + r.matches : "")));
           body.appendChild(chips);
         }
       });
@@ -788,13 +583,7 @@
 
   function badgeText(s, info) {
     if (!s.best || !info || info.perSeason === undefined) return null;
-    return (
-      message("eloBadge", "PEAK") +
-      " " +
-      s.best.peak +
-      " " +
-      seasonLabel(s.best.number)
-    );
+    return message("eloBadge", "PEAK") + " " + s.best.peak + " " + seasonLabel(s.best.number);
   }
 
   // Player cards in the room. The card heuristic comes from the FACEIT Peak Elo
@@ -807,17 +596,10 @@
     '[data-radix-popper-content-wrapper], [data-floating-ui-portal], [class*="Modal"], [class*="modal"], [class*="Popover"], [class*="popover"], ' +
     '[class*="Dropdown"], [class*="dropdown"], [class*="ContextMenu"], [class*="Tooltip"], [class*="Drawer"], [class*="drawer"], ' +
     '[class*="Chat"], [class*="chat"], [class*="Message"], [class*="message"], [data-testid*="chat"]';
-  var ROOM_SELECTOR =
-    'main, [id*="matchroom"], [class*="Matchroom"], [class*="matchroom"], [class*="Roster"], [class*="roster"]';
+  var ROOM_SELECTOR = 'main, [id*="matchroom"], [class*="Matchroom"], [class*="matchroom"], [class*="Roster"], [class*="roster"]';
 
   function playerCard(node) {
-    if (
-      !node ||
-      !node.isConnected ||
-      node.closest(SKIP_SELECTOR) ||
-      node.closest("#" + PANEL_ID)
-    )
-      return null;
+    if (!node || !node.isConnected || node.closest(SKIP_SELECTOR) || node.closest("#" + PANEL_ID)) return null;
     var rect = node.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return null;
     var room = node.closest(ROOM_SELECTOR);
@@ -826,18 +608,9 @@
     var box = node.parentElement;
     for (var depth = 0; depth < 8 && box && box !== room; depth++) {
       var r = box.getBoundingClientRect();
-      if (
-        box.querySelector("img, svg") &&
-        r.width >= 220 &&
-        r.width <= 700 &&
-        r.height >= 48 &&
-        r.height <= 260
-      ) {
+      if (box.querySelector("img, svg") && r.width >= 220 && r.width <= 700 && r.height >= 48 && r.height <= 260) {
         best = box;
-        if (
-          /Matches|Rating|Wins|K\/D|Mecze|Wygrane/i.test(box.textContent || "")
-        )
-          return box;
+        if (/Matches|Rating|Wins|K\/D|Mecze|Wygrane/i.test(box.textContent || "")) return box;
       }
       box = box.parentElement;
     }
@@ -857,8 +630,7 @@
       } catch {
         nick = m[1].toLowerCase();
       }
-      if (byNick[nick] && (a.textContent || "").trim().toLowerCase() === nick)
-        out.push([a, byNick[nick]]);
+      if (byNick[nick] && (a.textContent || "").trim().toLowerCase() === nick) out.push([a, byNick[nick]]);
     });
     var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
@@ -866,12 +638,7 @@
       var p = byNick[(t.nodeValue || "").trim().toLowerCase()];
       var parent = t.parentElement;
       if (!p || !parent || parent.closest("." + BADGE_CLASS)) continue;
-      if (
-        ["SCRIPT", "STYLE", "TITLE", "BUTTON", "TEXTAREA", "INPUT"].indexOf(
-          parent.tagName,
-        ) >= 0
-      )
-        continue;
+      if (["SCRIPT", "STYLE", "TITLE", "BUTTON", "TEXTAREA", "INPUT"].indexOf(parent.tagName) >= 0) continue;
       out.push([parent, p]);
     }
     return out;
@@ -928,38 +695,20 @@
     if (loadingFor !== matchId || !room.length) return;
     var seasons = await seasonList();
     if (loadingFor !== matchId) return;
-    state = {
-      matchId: matchId,
-      teams: room,
-      info: {},
-      seasons: seasons,
-      open: {},
-    };
+    state = { matchId: matchId, teams: room, info: {}, seasons: seasons, open: {} };
     render();
     var cur = E.currentSeason(seasons, Date.now());
     var needShared = [];
     for (var ti = 0; ti < room.length; ti++) {
       for (var pi = 0; pi < room[ti].players.length; pi++) {
         var pid = room[ti].players[pi].id;
-        if (
-          !E.pastSeasonsCached(
-            await storageGet(E.cacheKey(pid)),
-            seasons,
-            Date.now(),
-          )
-        )
-          needShared.push(pid);
+        if (!E.pastSeasonsCached(await storageGet(E.cacheKey(pid)), seasons, Date.now())) needShared.push(pid);
       }
     }
     var sharedPromise = readShared(needShared);
     room.forEach(function (t) {
       t.players.forEach(function (p) {
-        var info = (state.info[p.id] = {
-          perSeason: undefined,
-          live: undefined,
-          form: undefined,
-          error: false,
-        });
+        var info = (state.info[p.id] = { perSeason: undefined, live: undefined, form: undefined, error: false });
         currentPeak(p.id, cur)
           .then(function (res) {
             info.live = res.live;
@@ -973,16 +722,10 @@
           .then(update(matchId));
         sharedPromise
           .then(function (shared) {
-            return playerSeasons(
-              p.id,
-              p.nickname,
-              seasons,
-              shared,
-              function (checked) {
-                info.perSeason = checked;
-                update(matchId)();
-              },
-            );
+            return playerSeasons(p.id, p.nickname, seasons, shared, function (checked) {
+              info.perSeason = checked;
+              update(matchId)();
+            });
           })
           .then(function (perSeason) {
             info.perSeason = perSeason;
@@ -1022,9 +765,7 @@
     if (!state || !settings.eloInline || badgeTimer) return;
     var ours = records.every(function (r) {
       var t = r.target instanceof Element ? r.target : r.target.parentElement;
-      return (
-        t && (t.closest("#" + PANEL_ID) || t.classList.contains(BADGE_CLASS))
-      );
+      return t && (t.closest("#" + PANEL_ID) || t.classList.contains(BADGE_CLASS));
     });
     if (ours) return;
     badgeTimer = setTimeout(function () {
@@ -1038,26 +779,19 @@
     check();
     setInterval(check, 1000);
     window.addEventListener("popstate", check);
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      characterData: true,
-    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
   });
 
   try {
     api.storage.onChanged.addListener(function (changes, area) {
-      if (area === "sync" && changes.peakCacheUrl)
-        settings.peakCacheUrl = changes.peakCacheUrl.newValue || "";
+      if (area === "sync" && changes.peakCacheUrl) settings.peakCacheUrl = changes.peakCacheUrl.newValue || "";
       if (area === "sync" && changes.eloView) {
         settings.eloView = changes.eloView.newValue || "peak";
         if (state && settings.eloPanel) renderPanel();
       }
       if (area !== "sync" || (!changes.eloPanel && !changes.eloInline)) return;
-      if (changes.eloPanel)
-        settings.eloPanel = changes.eloPanel.newValue !== false;
-      if (changes.eloInline)
-        settings.eloInline = changes.eloInline.newValue !== false;
+      if (changes.eloPanel) settings.eloPanel = changes.eloPanel.newValue !== false;
+      if (changes.eloInline) settings.eloInline = changes.eloInline.newValue !== false;
       clearUi();
       if (state) render();
       else {
