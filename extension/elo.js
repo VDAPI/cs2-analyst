@@ -75,9 +75,7 @@
   }
 
   // ─── rate-limited fetch ────────────────────────────────────
-  // One request in flight per route; routes that FACEIT reports under the same
-  // limit name share its schedule.
-  var tails = {};
+  // Routes that FACEIT reports under the same limit name share its schedule.
   var limitOf = {};
   var nextAt = {};
   var THROTTLE_KEY = "cs2a:elo:throttle";
@@ -103,35 +101,96 @@
     });
   }
 
-  // `parallel` routes (FACEIT allows hundreds a second) skip the queue but
+  // Slots per FACEIT limit name, learned from RateLimit-Remaining / -Reset:
+  // as many requests start at once as the window still allows (5 per 30 s on
+  // the seasons call without a FACEIT login, more if FACEIT reports more), the
+  // rest wait for the reset. The first call of an unknown limit goes alone.
+  var budget = {}; // limit → { left, resetAt } | { probing: true }
+
+  async function takeSlot(route) {
+    for (;;) {
+      var limit = limitOf[route] || route;
+      var wait = (nextAt[limit] || 0) - Date.now();
+      if (wait > 0) {
+        await sleep(wait);
+        continue;
+      }
+      var b = budget[limit];
+      if (b && !b.probing && Date.now() >= b.resetAt) b = budget[limit] = null; // window over: probe again
+      if (!b) {
+        budget[limit] = { probing: true };
+        return;
+      }
+      if (b.probing) {
+        await sleep(50);
+        continue;
+      }
+      if (b.left > 0) {
+        b.left -= 1;
+        return;
+      }
+      await sleep(Math.max(50, b.resetAt - Date.now()));
+    }
+  }
+
+  function learnBudget(limit, res, sentLimit) {
+    var remaining = E.headerNumber(res.headers.get("ratelimit-remaining"));
+    var reset = E.headerNumber(res.headers.get("ratelimit-reset"));
+    var b = budget[limit];
+    if (sentLimit !== limit && budget[sentLimit] && budget[sentLimit].probing) delete budget[sentLimit];
+    if (remaining == null || reset == null) {
+      if (b && b.probing) budget[limit] = { left: 1, resetAt: Date.now() + 1000 };
+      return;
+    }
+    var resetAt = Date.now() + Math.max(reset, 0) * 1000 + 200;
+    if (!b || b.probing || resetAt > b.resetAt + 1000) budget[limit] = { left: remaining, resetAt: resetAt };
+    else b.left = Math.min(b.left, remaining);
+  }
+
+  // `parallel` routes (FACEIT allows hundreds a second) skip the slots but
   // still honour a cooldown FACEIT asked for.
   function limited(route, url, parallel) {
-    var before = parallel ? Promise.resolve() : tails[route] || Promise.resolve();
-    var run = before.then(async function () {
+    return (async function () {
       await throttleReady;
       for (var attempt = 1; ; attempt++) {
-        var limit = limitOf[route] || route;
-        var wait = (nextAt[limit] || 0) - Date.now();
-        if (wait > 0) await sleep(wait);
-        var res = await pageFetch(url, { credentials: "include", headers: { Accept: "application/json" } });
+        var sentLimit = limitOf[route] || route;
+        if (parallel) {
+          var wait = (nextAt[sentLimit] || 0) - Date.now();
+          if (wait > 0) await sleep(wait);
+        } else {
+          await takeSlot(route);
+          sentLimit = limitOf[route] || route;
+        }
+        var res;
+        try {
+          res = await pageFetch(url, { credentials: "include", headers: { Accept: "application/json" } });
+        } catch (err) {
+          // A failed probe must not leave the others waiting for its answer.
+          if (budget[sentLimit] && budget[sentLimit].probing) delete budget[sentLimit];
+          throw err;
+        }
         var name = res.headers.get("x-faceit-ratelimit-name");
+        var limit = sentLimit;
         if (name) {
-          nextAt[name] = Math.max(nextAt[name] || 0, nextAt[limit] || 0);
+          nextAt[name] = Math.max(nextAt[name] || 0, nextAt[sentLimit] || 0);
           limitOf[route] = name;
           limit = name;
         }
-        var delay = E.nextDelayMs(res.status, function (h) {
-          return res.headers.get(h);
-        });
-        nextAt[limit] = Math.max(nextAt[limit] || 0, Date.now() + delay);
-        if (delay > 1000 || name) saveThrottle();
-        if ((res.status === 429 || res.status === 503) && attempt < 3) continue;
+        if (!parallel) learnBudget(limit, res, sentLimit);
+        var retryable = res.status === 429 || res.status === 503;
+        if (parallel || retryable) {
+          var delay = E.nextDelayMs(res.status, function (h) {
+            return res.headers.get(h);
+          });
+          nextAt[limit] = Math.max(nextAt[limit] || 0, Date.now() + delay);
+          if (retryable && budget[limit] && !budget[limit].probing) budget[limit].left = 0;
+          if (delay > 1000 || name) saveThrottle();
+        } else if (name) saveThrottle();
+        if (retryable && attempt < 3) continue;
         if (!res.ok) throw new Error("HTTP " + res.status);
         return res.json();
       }
-    });
-    if (!parallel) tails[route] = run.catch(function () {});
-    return run;
+    })();
   }
 
   // ─── data ──────────────────────────────────────────────────
@@ -225,7 +284,19 @@
     var base = sharedBase();
     if (!base || !ids.length) return {};
     try {
-      var res = await pageFetch(E.sharedReadUrl(base, ids), { credentials: "omit" });
+      // Never let a slow cache hold the room: after 2.5 s FACEIT is asked instead.
+      var ctrl = typeof AbortController === "function" ? new AbortController() : null;
+      var timer = ctrl
+        ? setTimeout(function () {
+            ctrl.abort();
+          }, 2500)
+        : null;
+      var res;
+      try {
+        res = await pageFetch(E.sharedReadUrl(base, ids), { credentials: "omit", signal: ctrl ? ctrl.signal : undefined });
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
       if (!res.ok) return {};
       var json = await res.json();
       return (json && json.players) || {};
