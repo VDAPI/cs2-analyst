@@ -352,6 +352,7 @@ async function main() {
     historyUrl(id: string, page: number): string;
     userIdOf(j: unknown): string | null;
     normalizeSharedUrl(u: string): string | null;
+    sharedUrlFor(u: string): string | null;
     sharedReadUrl(base: string, ids: string[]): string;
     sharedToPerSeason(entry: unknown, seasons: unknown, now: number): Record<string, { peak: number | null; end: number | null }> | null;
     sharedSubmission(id: string, per: unknown, seasons: unknown, now: number): { playerId: string; active: number; seasons: Record<string, { peak: number; end?: number; matches?: number }> } | null;
@@ -418,6 +419,7 @@ async function main() {
 
   // ─── 9. Shared peak cache: extension side + Worker logic ─
   check("shared cache address: https only (http for localhost), no query", E.normalizeSharedUrl("https://x.workers.dev/") === "https://x.workers.dev" && E.normalizeSharedUrl("http://evil.example") === null && E.normalizeSharedUrl("http://localhost:8787") === "http://localhost:8787" && E.normalizeSharedUrl("https://x.dev/?a=1") === null && E.normalizeSharedUrl("") === null);
+  check("shared cache: empty setting = project Worker, off = disabled, else the typed https address", E.sharedUrlFor("") === "https://cs2a-peak-cache.cs2a-peak-cache.workers.dev" && E.sharedUrlFor(" OFF ") === null && E.sharedUrlFor("https://x.dev/") === "https://x.dev" && E.sharedUrlFor("http://evil.example") === null);
   check("shared read: one call for the room", E.sharedReadUrl("https://x.dev", ["a", "b"]) === "https://x.dev/v1/peaks?ids=a,b");
   const sub = E.sharedSubmission("p1", per, seasonList, eloNow)!;
   check("submission: finished seasons only, by number", sub.active === 9 && JSON.stringify(Object.keys(sub.seasons)) === '["7","8"]' && sub.seasons["8"].peak === 5513 && sub.seasons["8"].end === 5492);
@@ -428,6 +430,7 @@ async function main() {
     parseIds(p: string | null): string[] | null;
     validateSubmission(b: unknown): { error?: string; playerId?: string; upTo?: number; seasons?: Record<string, { peak: number }> };
     applySubmission(stored: unknown, cands: unknown, sub: unknown, voter: string, now: number): { action: string; stored?: { upTo: number; seasons: Record<string, { peak: number }> }; candidates?: { voters: string[] }[] };
+    bestCandidate(cands: unknown, now: number): { upTo: number; seasons: Record<string, { peak: number }>; unconfirmed: boolean } | null;
     MAX_CANDIDATES: number;
   };
   const pid = "e5e8e2a6-d716-4493-b949-e16965f41654";
@@ -465,11 +468,15 @@ async function main() {
   const m1 = W.applySubmission(null, null, peakOnly, "ipA", t0);
   const m2 = W.applySubmission(null, m1.candidates, rich, "ipB", t0);
   check("worker: a peak-only client and a full client confirm each other, extras kept", m2.action === "confirmed" && (m2.stored?.seasons["8"] as { end?: number }).end === 5492);
+  const served = W.bestCandidate(firstSub.candidates, t0);
+  check("worker: an unconfirmed player is served from the candidate, marked", served?.unconfirmed === true && served.seasons["8"].peak === 5513 && W.bestCandidate(null, t0) === null);
+  check("worker: the candidate with more senders wins, expired ones are dropped", W.bestCandidate([{ fp: "a", voters: ["x"], sub: { upTo: 8, seasons: { "8": { peak: 1 } } }, ts: t0 }, { fp: "b", voters: ["x", "y"], sub: { upTo: 8, seasons: { "8": { peak: 2 } } }, ts: t0 - 1 }], t0)?.seasons["8"].peak === 2 && W.bestCandidate(firstSub.candidates, t0 + 31 * 864e5) === null);
+  check("extension: an unconfirmed shared entry isn't treated as cached", !E.pastSeasonsCached({ v: E.CACHE_VERSION, ts: 0, currentId: "s9", unconfirmed: true, seasons: per }, seasonList, eloNow));
   const workerSrc = readFileSync(join(root, "cloudflare/peak-cache/src/index.js"), "utf8");
   check("worker never calls FACEIT and only allows faceit.com pages", !/faceit\.com\/api|open\.faceit/.test(workerSrc) && /ALLOWED_ORIGINS = new Set\(\["https:\/\/www\.faceit\.com"\]\)/.test(workerSrc));
   check("worker stores no raw IP (salted hash)", /SHA-256/.test(workerSrc) && !/put\([^)]*CF-Connecting-IP/.test(workerSrc));
   const eloSrc = readFileSync(join(ext, "elo.js"), "utf8");
-  check("peak ELO never calls the official Data API key or a third-party site", !/open\.faceit\.com|Authorization|https?:\/\/(?!www\.faceit\.com)/.test(readFileSync(join(ext, "lib/elo.js"), "utf8") + eloSrc));
+  check("peak ELO never calls the official Data API key or a third-party site", !/open\.faceit\.com|Authorization|https?:\/\/(?!www\.faceit\.com|cs2a-peak-cache\.cs2a-peak-cache\.workers\.dev")/.test(readFileSync(join(ext, "lib/elo.js"), "utf8") + eloSrc));
 
   // ─── Report ──────────────────────────────────────────────
   let failedCount = 0;

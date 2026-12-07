@@ -35,12 +35,16 @@ window its `RateLimit-*` headers name. The history call only accepts `size=30`
 or `size=100` and offsets up to 200 (other forms are blocked by FACEIT's
 firewall), so a current season longer than 300 matches shows “≥”.
 
-**Shared cache (optional):** with a Worker address in the settings
-(`cloudflare/peak-cache`, deploy guide in its README, Polish), the room first
-asks the Worker for every player's finished seasons (one call) and only the
-players it doesn't know go to the slow FACEIT call; what we fetch is sent back
-(`text/plain` POST, no CORS preflight). The Worker never calls FACEIT and only
-serves an entry once two different senders sent the same peaks.
+**Shared cache (on by default):** the extension uses the project's Worker
+`https://cs2a-peak-cache.cs2a-peak-cache.workers.dev` (`cloudflare/peak-cache`,
+deploy guide in its README, Polish); another address can be typed in the
+settings, `off` disables it. The room first asks the Worker for every player's
+finished seasons (one call) and only the players it doesn't know go to the slow
+FACEIT call (5 requests / 30 s per IP, the only source of past-season peaks);
+what we fetch is sent back (`text/plain` POST, no CORS preflight). The Worker
+never calls FACEIT. An entry two different senders agreed on is final; one only
+a single sender vouched for comes back `unconfirmed`: it shows at once and is
+re-checked against FACEIT in the background (that check confirms it).
 
 Taken from the owner's friend's “FACEIT Peak Elo” extension (v2.1.2): the
 player-card heuristic for the badge (pinned to the card's top-right corner),

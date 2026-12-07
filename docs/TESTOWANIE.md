@@ -243,7 +243,7 @@ Sprawdzenie: zaloguj się w aplikacji, połącz FACEIT ([punkt 9](#9-połączeni
 
 - Bieżący sezon wczytuje się od razu (historia ELO FACEIT pozwala na setki zapytań na sekundę).
 - Starsze sezony FACEIT podaje wolniej (5 zapytań na 30 s z jednego IP), więc przy pierwszym spotkaniu 10 nowych graczy pełna lista może dojść do ~30 s. Zakończone sezony się nie zmieniają, więc rozszerzenie zapamiętuje je na stałe: kolejne lobby z tymi graczami są natychmiastowe.
-- **Wspólny cache (opcjonalnie):** po wdrożeniu Workera z `cloudflare/peak-cache` (instrukcja krok po kroku w jego `README.md`) wpisz jego adres w ustawieniach rozszerzenia („Wspólny cache peak ELO”). Gracze, których ktoś już wcześniej pobrał, wczytają się od razu, bez limitu FACEIT.
+- **Wspólny cache (domyślnie włączony):** rozszerzenie korzysta z Workera `https://cs2a-peak-cache.cs2a-peak-cache.workers.dev` (wdrożony 07.12.2026 na Twoim koncie Cloudflare z `cloudflare/peak-cache`). W ustawieniach („Wspólny cache peak ELO”) puste pole = ten Worker, `off` = wyłączony. Gracze, których ktoś już wcześniej pobrał, wczytują się od razu, bez limitu FACEIT. Wpis wysłany dotąd przez jedną osobę też pokazuje się od razu, a rozszerzenie sprawdza go w tle w FACEIT. Ponowne wdrożenie po zmianie kodu: w `cloudflare/peak-cache` ustaw id KV `f7d1380da87a48bb935b6c1f2df642a0` w `wrangler.toml` i uruchom `npx wrangler deploy`.
 - Dane pochodzą z tych samych zapytań, których używa strona faceit.com, wysyłanych z Twojej przeglądarki. Rozszerzenie nie potrzebuje klucza API ani dodatkowych uprawnień. Gdy FACEIT zmieni te zapytania, panel pokaże „FACEIT nie odpowiedział”.
 
 ## 13. Lista rzeczy do sprawdzenia

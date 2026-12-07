@@ -1,5 +1,7 @@
 # Wspólny cache peak ELO (Cloudflare Worker + KV)
 
+**Wdrożony 07.12.2026:** https://cs2a-peak-cache.cs2a-peak-cache.workers.dev (konto Cloudflare właściciela, KV `f7d1380da87a48bb935b6c1f2df642a0`). Aktualizacja po zmianie kodu: `npx wrangler login`, potem `npx wrangler deploy` w tym folderze. Poniższe kroki są do postawienia własnej kopii od zera.
+
 Mały serwer, który **przechowuje i rozdaje** peak ELO z zakończonych sezonów CS2. Sam nigdy nie pyta FACEIT. Rozszerzenia (CS2 Analyst i FACEIT Peak Elo kolegi) najpierw pytają Workera. Graczy, których tam nie ma, pobierają z FACEIT same (z Twojej przeglądarki, jak dotąd) i odsyłają wynik do Workera. Dzięki temu limit FACEIT (5 zapytań na 30 s) wydajemy tylko raz na gracza dla wszystkich użytkowników.
 
 - Zapisuje tylko **zakończone sezony** (nie zmieniają się, więc trzymamy je na stałe). Bieżący sezon rozszerzenia biorą od razu z szybkiej historii meczów FACEIT, więc nie trzeba go przechowywać.
@@ -24,7 +26,7 @@ Potrzebujesz konta Cloudflare (darmowe: <https://dash.cloudflare.com/sign-up>) i
    ```bash
    npx wrangler kv namespace create PEAKS
    ```
-   Wrangler wypisze `id = "…"`. Skopiuj ten identyfikator do `wrangler.toml` w miejsce `REPLACE_WITH_KV_NAMESPACE_ID`.
+   Wrangler wypisze `id = "…"`. Skopiuj ten identyfikator do `wrangler.toml` w polu `id` (teraz jest tam id przestrzeni projektu).
 4. Ustaw sól do skrótów IP (wpisz dowolny długi, losowy tekst i nikomu go nie podawaj):
    ```bash
    npx wrangler secret put SALT

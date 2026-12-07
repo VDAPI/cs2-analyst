@@ -177,7 +177,7 @@
 
   // ─── shared cache ──────────────────────────────────────────
   function sharedBase() {
-    return E.normalizeSharedUrl(settings.peakCacheUrl);
+    return E.sharedUrlFor(settings.peakCacheUrl);
   }
 
   /** One read for the room's players without a local cache → { <id>: shared entry }. */
@@ -203,17 +203,36 @@
     pageFetch(E.sharedWriteUrl(base), { method: "POST", credentials: "omit", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(body) }).catch(function () {});
   }
 
-  async function playerSeasons(playerId, nickname, seasons, shared) {
+  /**
+   * Past seasons of one player: local cache → shared cache → FACEIT.
+   * A shared entry only one sender vouched for (`unconfirmed`) is shown at
+   * once and then checked against FACEIT in the background; `onChecked`
+   * receives FACEIT's own numbers (our submission also confirms the entry).
+   */
+  async function playerSeasons(playerId, nickname, seasons, shared, onChecked) {
     var key = E.cacheKey(playerId);
     var cached = await storageGet(key);
     var now = Date.now();
     if (E.pastSeasonsCached(cached, seasons, now)) return cached.seasons;
-    var fromShared = shared && E.sharedToPerSeason(shared[playerId], seasons, now);
+    var entry = shared && shared[playerId];
+    var fromShared = E.sharedToPerSeason(entry, seasons, now);
     if (fromShared) {
       var curS = E.currentSeason(seasons, now);
-      await storageSet(key, { v: E.CACHE_VERSION, ts: now, currentId: curS ? curS.id : null, empty: false, seasons: fromShared });
+      var unconfirmed = !!entry.unconfirmed;
+      await storageSet(key, { v: E.CACHE_VERSION, ts: now, currentId: curS ? curS.id : null, empty: false, unconfirmed: unconfirmed, seasons: fromShared });
+      if (unconfirmed && onChecked) {
+        fetchPlayerSeasons(playerId, nickname, seasons)
+          .then(onChecked)
+          .catch(function (err) {
+            console.warn("[CS2 Analyst] seasons check", nickname, err);
+          });
+      }
       return fromShared;
     }
+    return fetchPlayerSeasons(playerId, nickname, seasons);
+  }
+
+  async function fetchPlayerSeasons(playerId, nickname, seasons) {
     var json;
     try {
       json = await limited("player-seasons", E.playerSeasonsUrl(playerId));
@@ -228,9 +247,10 @@
     }
     var parsed = E.parsePlayerSeasons(json);
     if (!parsed) throw new Error("bad seasons payload");
+    var now = Date.now();
     var cur = E.currentSeason(seasons, now);
     var empty = Object.keys(parsed).length === 0;
-    await storageSet(key, { v: E.CACHE_VERSION, ts: now, currentId: cur ? cur.id : null, empty: empty, seasons: parsed });
+    await storageSet(E.cacheKey(playerId), { v: E.CACHE_VERSION, ts: now, currentId: cur ? cur.id : null, empty: empty, seasons: parsed });
     shareSeasons(playerId, parsed, seasons);
     return parsed;
   }
@@ -493,7 +513,10 @@
           .then(update(matchId));
         sharedPromise
           .then(function (shared) {
-            return playerSeasons(p.id, p.nickname, seasons, shared);
+            return playerSeasons(p.id, p.nickname, seasons, shared, function (checked) {
+              info.perSeason = checked;
+              update(matchId)();
+            });
           })
           .then(function (perSeason) {
             info.perSeason = perSeason;

@@ -1,13 +1,14 @@
 /*
  * Shared FACEIT peak ELO cache (Cloudflare Worker + KV). Logic in logic.js.
  *
- *   GET  /v1/peaks?ids=<id>,<id>…   → { players: { <id>: { upTo, seasons: { "<n>": { peak, end, matches } }, ts } } }
+ *   GET  /v1/peaks?ids=<id>,<id>…   → { players: { <id>: { upTo, seasons: { "<n>": { peak, end, matches } }, ts, unconfirmed? } } }
+ *        (unconfirmed = only one sender so far; extensions show it and re-check it against FACEIT)
  *   POST /v1/peaks  { playerId, active, seasons }  → { status: "known" | "pending" | "confirmed" | "full" }
  *
  * Only pages on www.faceit.com may call it (CORS), writes are rate-limited
  * per sender, and raw IPs are never stored (salted SHA-256, first 16 hex).
  */
-import { MAX_BODY_BYTES, CANDIDATE_TTL_S, parseIds, validateSubmission, applySubmission } from "./logic.js";
+import { MAX_BODY_BYTES, CANDIDATE_TTL_S, parseIds, validateSubmission, applySubmission, bestCandidate } from "./logic.js";
 
 const ALLOWED_ORIGINS = new Set(["https://www.faceit.com"]);
 
@@ -61,7 +62,15 @@ const worker = {
       ids.forEach((id, i) => {
         if (values[i]) players[id] = values[i];
       });
-      return json(request, 200, { players }, { "Cache-Control": "public, max-age=300" });
+      const missing = ids.filter((id) => !players[id]);
+      const pending = await Promise.all(missing.map((id) => env.PEAKS.get(`c:${id}`, "json")));
+      const now = Date.now();
+      missing.forEach((id, i) => {
+        const best = bestCandidate(pending[i], now);
+        if (best) players[id] = best;
+      });
+      // Short browser cache: an unconfirmed entry may be confirmed a minute later.
+      return json(request, 200, { players }, { "Cache-Control": `public, max-age=${missing.length ? 60 : 300}` });
     }
 
     if (request.method === "POST") {

@@ -84,7 +84,7 @@
     "message": "Wspólny cache peak ELO"
   },
   "optionsPeakCacheHint": {
-    "message": "Opcjonalnie: adres Workera Cloudflare (cloudflare/peak-cache). Peaki zakończonych sezonów pobrane przez innych graczy wczytają się od razu. Puste = wyłączone."
+    "message": "Adres Workera Cloudflare (cloudflare/peak-cache). Puste = wspólny cache CS2 Analyst, „off” = wyłączony. Peaki zakończonych sezonów pobrane przez innych graczy wczytują się od razu."
   },
   "optionsPeakCacheInvalid": {
     "message": "Adres cache musi zaczynać się od https://"

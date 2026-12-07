@@ -10,7 +10,11 @@
  * Against fake peaks: only finished seasons are stored, values must be
  * plausible, and a submission becomes readable only after two different
  * senders (hashed IPs) sent exactly the same data. Until then it waits as a
- * candidate (at most MAX_CANDIDATES per player, 30 days).
+ * candidate (at most MAX_CANDIDATES per player, 30 days). A player nobody
+ * confirmed yet is still served from the best candidate, marked
+ * `unconfirmed`, so old seasons show at once; extensions then check it against
+ * FACEIT in the background and their submission confirms it (or a different
+ * one wins).
  */
 
 export const MAX_IDS = 10;
@@ -115,4 +119,16 @@ export function applySubmission(stored, candidates, sub, voter, now) {
     return { action: "confirmed", stored: next, candidates: list.filter((x) => x !== c) };
   }
   return { action: "pending", candidates: list };
+}
+
+/**
+ * The candidate to serve while a player has no confirmed entry: most voters,
+ * then newest. → { upTo, seasons, ts, unconfirmed: true } | null
+ */
+export function bestCandidate(candidates, now) {
+  const list = Array.isArray(candidates) ? candidates.filter((c) => c && c.sub && now - c.ts < CANDIDATE_TTL_S * 1000) : [];
+  if (!list.length) return null;
+  list.sort((a, b) => b.voters.length - a.voters.length || b.ts - a.ts);
+  const c = list[0];
+  return { upTo: c.sub.upTo, seasons: c.sub.seasons, ts: c.ts, unconfirmed: true };
 }

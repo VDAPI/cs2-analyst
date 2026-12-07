@@ -161,6 +161,8 @@
   /** Whether the cached seasons hold every finished season the player could have played (so the slow call is skipped). */
   function pastSeasonsCached(entry, seasons, now) {
     if (!entry || entry.v !== CACHE_VERSION || !entry.seasons) return false;
+    // Taken from the shared cache before anyone confirmed it: check FACEIT again.
+    if (entry.unconfirmed) return false;
     if (entry.empty) return now - (entry.ts || 0) < EMPTY_TTL_MS;
     var cur = currentSeason(seasons, now);
     // Fetched during a season that has since ended: its final numbers aren't in.
@@ -255,6 +257,17 @@
   }
 
   // ─── shared peak cache (cloudflare/peak-cache) ─────────────
+  /** The project's own Worker, used when the settings field is empty ("off" disables the cache). */
+  var DEFAULT_SHARED_URL = "https://cs2a-peak-cache.cs2a-peak-cache.workers.dev";
+
+  /** The setting → the cache address to use, or null (off / invalid). */
+  function sharedUrlFor(setting) {
+    var v = typeof setting === "string" ? setting.trim() : "";
+    if (!v) return DEFAULT_SHARED_URL;
+    if (v.toLowerCase() === "off") return null;
+    return normalizeSharedUrl(v);
+  }
+
   /** The shared cache address the player typed → "https host[/path]" (http for localhost) without a trailing slash, or null (off). */
   function normalizeSharedUrl(input) {
     if (typeof input !== "string" || !input.trim()) return null;
@@ -352,6 +365,8 @@
     fresh: fresh,
     formatElo: formatElo,
     normalizeSharedUrl: normalizeSharedUrl,
+    sharedUrlFor: sharedUrlFor,
+    DEFAULT_SHARED_URL: DEFAULT_SHARED_URL,
     sharedReadUrl: sharedReadUrl,
     sharedWriteUrl: sharedWriteUrl,
     sharedToPerSeason: sharedToPerSeason,
