@@ -35,6 +35,17 @@ window its `RateLimit-*` headers name. The history call only accepts `size=30`
 or `size=100` and offsets up to 200 (other forms are blocked by FACEIT's
 firewall), so a current season longer than 300 matches shows “≥”.
 
+**Recent form:** the panel's view list switches between season peaks and
+the form over the last 30 / 60 / 100 matches: FACEIT rating, K/D, ADR and win
+rate in the row, K/R, kills per match, HS% and round swing after a click.
+K/D, K/R, ADR, HS% and wins come from the history page the current peak
+already reads (summed: K/D = kills / deaths, K/R = kills / rounds, ADR
+weighted by rounds), so they cost no extra call. Rating and swing come from
+`/statistics/v1/cs2/players/{id}/match-rounds?limit=30` (only that form is
+allowed, 6 requests / 20 s), are read only while the form view is open and
+cover the last 30 matches. Green / red thresholds: `FORM_THRESHOLDS` in
+`lib/elo.js`.
+
 **Shared cache (on by default):** the extension uses the project's Worker
 `https://cs2a-peak-cache.cs2a-peak-cache.workers.dev` (`cloudflare/peak-cache`,
 deploy guide in its README, Polish); another address can be typed in the

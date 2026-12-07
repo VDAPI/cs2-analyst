@@ -63,7 +63,7 @@
 
   function readSettings() {
     return new Promise(function (resolve) {
-      var defaults = { eloPanel: true, eloInline: true, peakCacheUrl: "" };
+      var defaults = { eloPanel: true, eloInline: true, peakCacheUrl: "", eloView: "peak" };
       try {
         api.storage.sync.get(defaults, function (items) {
           resolve(items || defaults);
@@ -162,7 +162,7 @@
   async function currentPeak(playerId, season) {
     var key = "cs2a:elo:live:" + playerId;
     var cached = await storageGet(key);
-    if (cached && cached.seasonId === (season && season.id) && E.fresh(cached.ts, E.CURRENT_TTL_MS, Date.now())) return cached.live;
+    if (cached && Array.isArray(cached.form) && cached.seasonId === (season && season.id) && E.fresh(cached.ts, E.CURRENT_TTL_MS, Date.now())) return cached;
     var from = season ? season.from : null;
     var pages = [];
     for (var page = 0; ; page++) {
@@ -171,8 +171,48 @@
       if (!E.needsMoreHistory(rows, from, pages.length)) break;
     }
     var live = E.historyPeak(pages, from);
-    await storageSet(key, { ts: Date.now(), seasonId: season ? season.id : null, live: live });
-    return live;
+    // The first page (newest 100 matches) also gives the recent form.
+    var entry = { ts: Date.now(), seasonId: season ? season.id : null, live: live, form: E.formRows(pages[0]) };
+    await storageSet(key, entry);
+    return entry;
+  }
+
+  /** FACEIT rating + swing of the last 30 matches (slow call, only for the form view). */
+  async function recentRatings(playerId) {
+    var key = "cs2a:elo:ratings:" + playerId;
+    var cached = await storageGet(key);
+    if (cached && E.fresh(cached.ts, E.CURRENT_TTL_MS, Date.now())) return cached.ratings;
+    var ratings = E.parseRatings(await limited("match-rounds", E.matchRoundsUrl(playerId)));
+    await storageSet(key, { ts: Date.now(), ratings: ratings });
+    return ratings;
+  }
+
+  /** Starts the rating calls for the room once the form view is shown. */
+  function loadRatings() {
+    if (!state || state.ratingsAsked) return;
+    var ready = state.teams.every(function (t) {
+      return t.players.every(function (p) {
+        return !!state.info[p.id];
+      });
+    });
+    if (!ready) return; // load() calls this again once every player has an entry
+    state.ratingsAsked = true;
+    var matchId = state.matchId;
+    state.teams.forEach(function (t) {
+      t.players.forEach(function (p) {
+        var info = state.info[p.id];
+        if (!info) return;
+        recentRatings(p.id)
+          .then(function (r) {
+            info.ratings = r;
+          })
+          .catch(function (err) {
+            info.ratings = null;
+            console.warn("[CS2 Analyst] ratings", p.nickname, err);
+          })
+          .then(update(matchId));
+      });
+    });
   }
 
   // ─── shared cache ──────────────────────────────────────────
@@ -257,7 +297,7 @@
 
   // ─── UI ────────────────────────────────────────────────────
   var state = null; // { matchId, teams, info: { [playerId]: { perSeason, live, error } }, seasons, open: {} }
-  var settings = { eloPanel: true, eloInline: true, peakCacheUrl: "" };
+  var settings = { eloPanel: true, eloInline: true, peakCacheUrl: "", eloView: "peak" };
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -322,6 +362,36 @@
     panel.appendChild(head);
     if (collapsed) return;
 
+    var formN = E.formWindow(settings.eloView);
+    var bar = el("div", "cs2a-elo-bar");
+    var select = el("select", "cs2a-elo-view");
+    select.setAttribute("aria-label", message("eloViewLabel", "Widok"));
+    [["peak", message("eloViewPeak", "Peak ELO z sezonów")]].concat(
+      E.FORM_WINDOWS.map(function (n) {
+        return ["form" + n, message("eloViewForm", "Forma: ostatnie $1 meczów", [String(n)]).replace("$1", String(n))];
+      }),
+    ).forEach(function (o) {
+      var opt = el("option", null, o[1]);
+      opt.value = o[0];
+      if (o[0] === (formN ? "form" + formN : "peak")) opt.selected = true;
+      select.appendChild(opt);
+    });
+    select.addEventListener("change", function () {
+      settings.eloView = select.value;
+      try {
+        api.storage.sync.set({ eloView: select.value });
+      } catch {
+        /* kept for this page only */
+      }
+      renderPanel();
+    });
+    bar.appendChild(select);
+    panel.appendChild(bar);
+    if (formN) {
+      renderForm(panel, formN);
+      return;
+    }
+
     var body = el("div", "cs2a-elo-body");
     var cols = el("div", "cs2a-elo-row cs2a-elo-cols");
     cols.appendChild(el("span", "cs2a-elo-nick", ""));
@@ -371,6 +441,72 @@
       });
     });
     body.appendChild(el("p", "cs2a-elo-note", message("eloNote", "Peak = najwyższe ELO w sezonie. Kliknij gracza, żeby zobaczyć wszystkie sezony.")));
+    panel.appendChild(body);
+  }
+
+  function statCell(cls, text, grade) {
+    return el("span", cls + (grade ? " is-" + grade : ""), text);
+  }
+
+  /**
+   * The form view over the last `n` matches: rating, K/D, ADR and win rate in
+   * the row (fits 360 px); a click opens K/R, kills, HS% and swing. Rating and
+   * swing exist for the last 30 matches only.
+   */
+  function renderForm(panel, n) {
+    loadRatings();
+    var body = el("div", "cs2a-elo-body");
+    var cols = el("div", "cs2a-elo-row cs2a-elo-form cs2a-elo-cols");
+    cols.appendChild(el("span", "cs2a-elo-nick", ""));
+    [message("eloColRating", "rating"), "K/D", "ADR", message("eloColWin", "wygr.")].forEach(function (label) {
+      cols.appendChild(el("span", "cs2a-elo-num", label));
+    });
+    body.appendChild(cols);
+    state.teams.forEach(function (team) {
+      body.appendChild(el("div", "cs2a-elo-team", team.team));
+      team.players.forEach(function (p) {
+        var info = state.info[p.id] || {};
+        var f = info.form ? E.recentForm(info.form, n) : null;
+        var r = info.ratings;
+        var row = el("button", "cs2a-elo-row cs2a-elo-form");
+        row.type = "button";
+        row.appendChild(el("span", "cs2a-elo-nick", p.nickname));
+        var ratingText = r === undefined ? "…" : r && r.rating != null ? E.formatStat(r.rating, 2) : "–";
+        row.appendChild(statCell("cs2a-elo-num", ratingText, r ? E.formGrade("rating", r.rating) : ""));
+        if (!f) {
+          var empty = info.form === undefined ? "…" : "–";
+          for (var i = 0; i < 3; i++) row.appendChild(el("span", "cs2a-elo-num", empty));
+        } else {
+          row.appendChild(statCell("cs2a-elo-num", E.formatStat(f.kd, 2), E.formGrade("kd", f.kd)));
+          row.appendChild(statCell("cs2a-elo-num", E.formatStat(f.adr, 0), E.formGrade("adr", f.adr)));
+          row.appendChild(statCell("cs2a-elo-num", E.formatStat(f.winRate, 0) + "%", E.formGrade("winRate", f.winRate)));
+        }
+        row.setAttribute("aria-expanded", state.open[p.id] ? "true" : "false");
+        row.addEventListener("click", function () {
+          state.open[p.id] = !state.open[p.id];
+          renderPanel();
+        });
+        body.appendChild(row);
+        if (state.open[p.id]) {
+          var chips = el("div", "cs2a-elo-seasons");
+          var chip = function (label, text, grade) {
+            var c = el("span", "cs2a-elo-chip" + (grade ? " is-" + grade : ""));
+            c.appendChild(el("b", null, label));
+            c.appendChild(document.createTextNode(" " + text));
+            chips.appendChild(c);
+          };
+          if (f) {
+            chip("K/R", E.formatStat(f.kr, 2), E.formGrade("kr", f.kr));
+            chip(message("eloColKills", "kille"), E.formatStat(f.kills, 1), E.formGrade("kills", f.kills));
+            chip("HS", E.formatStat(f.hs, 0) + "%", E.formGrade("hs", f.hs));
+          }
+          if (r && r.swing != null) chip("swing", E.formatSwing(r.swing), E.formGrade("swing", r.swing));
+          chips.appendChild(el("span", "cs2a-elo-chip", (f ? f.matches : 0) + " " + message("eloFormMatches", "meczów") + (r && r.matches ? " · rating/swing: " + r.matches : "")));
+          body.appendChild(chips);
+        }
+      });
+    });
+    body.appendChild(el("p", "cs2a-elo-note", message("eloFormNote", "")));
     panel.appendChild(body);
   }
 
@@ -501,13 +637,15 @@
     var sharedPromise = readShared(needShared);
     room.forEach(function (t) {
       t.players.forEach(function (p) {
-        var info = (state.info[p.id] = { perSeason: undefined, live: undefined, error: false });
+        var info = (state.info[p.id] = { perSeason: undefined, live: undefined, form: undefined, error: false });
         currentPeak(p.id, cur)
-          .then(function (live) {
-            info.live = live;
+          .then(function (res) {
+            info.live = res.live;
+            info.form = res.form;
           })
           .catch(function (err) {
             info.live = null;
+            info.form = null;
             console.warn("[CS2 Analyst] ELO history", p.nickname, err);
           })
           .then(update(matchId));
@@ -528,6 +666,7 @@
           .then(update(matchId));
       });
     });
+    if (E.formWindow(settings.eloView) && settings.eloPanel) loadRatings();
   }
 
   function update(matchId) {
@@ -575,6 +714,10 @@
   try {
     api.storage.onChanged.addListener(function (changes, area) {
       if (area === "sync" && changes.peakCacheUrl) settings.peakCacheUrl = changes.peakCacheUrl.newValue || "";
+      if (area === "sync" && changes.eloView) {
+        settings.eloView = changes.eloView.newValue || "peak";
+        if (state && settings.eloPanel) renderPanel();
+      }
       if (area !== "sync" || (!changes.eloPanel && !changes.eloInline)) return;
       if (changes.eloPanel) settings.eloPanel = changes.eloPanel.newValue !== false;
       if (changes.eloInline) settings.eloInline = changes.eloInline.newValue !== false;

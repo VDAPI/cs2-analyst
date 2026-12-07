@@ -88,5 +88,37 @@
   },
   "optionsPeakCacheInvalid": {
     "message": "Adres cache musi zaczynać się od https://"
+  },
+  "eloViewLabel": {
+    "message": "Widok"
+  },
+  "eloViewPeak": {
+    "message": "Peak ELO z sezonów"
+  },
+  "eloViewForm": {
+    "message": "Forma: ostatnie $COUNT$ meczów",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "eloColKills": {
+    "message": "kille"
+  },
+  "eloFormMatches": {
+    "message": "meczów"
+  },
+  "eloFormWins": {
+    "message": "wygrane"
+  },
+  "eloFormNote": {
+    "message": "Z ostatnich meczów 5v5 w historii FACEIT: K/D i K/R z sumy killi, zgonów i rund, ADR ważony rundami. FACEIT rating i swing są tylko z ostatnich 30 meczów. Zielone = dobrze, czerwone = słabo. Kliknij gracza: K/R, kille, HS%, swing."
+  },
+  "eloColRating": {
+    "message": "rating"
+  },
+  "eloColWin": {
+    "message": "wygr."
   }
 }

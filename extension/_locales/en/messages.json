@@ -88,5 +88,37 @@
   },
   "optionsPeakCacheInvalid": {
     "message": "The cache address must start with https://"
+  },
+  "eloViewLabel": {
+    "message": "View"
+  },
+  "eloViewPeak": {
+    "message": "Season peak ELO"
+  },
+  "eloViewForm": {
+    "message": "Form: last $COUNT$ matches",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "eloColKills": {
+    "message": "kills"
+  },
+  "eloFormMatches": {
+    "message": "matches"
+  },
+  "eloFormWins": {
+    "message": "won"
+  },
+  "eloFormNote": {
+    "message": "From the latest 5v5 matches in the FACEIT history: K/D and K/R from total kills, deaths and rounds, ADR weighted by rounds. FACEIT rating and swing cover the last 30 matches only. Green = good, red = weak. Click a player for K/R, kills, HS%, swing."
+  },
+  "eloColRating": {
+    "message": "rating"
+  },
+  "eloColWin": {
+    "message": "won"
   }
 }
