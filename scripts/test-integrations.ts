@@ -350,6 +350,7 @@ async function main() {
     parseRoom(j: unknown): { team: string; players: { id: string; nickname: string; elo: number | null }[] }[];
     nextDelayMs(status: number, get: (h: string) => string | null): number;
     historyUrl(id: string, page: number): string;
+    userIdOf(j: unknown): string | null;
     playerSeasonsUrl(id: string): string;
     CACHE_VERSION: number;
   };
@@ -409,6 +410,7 @@ async function main() {
   check("rate limit: budget gone → wait for the window", E.nextDelayMs(200, hdr({ "ratelimit-remaining": "0", "ratelimit-reset": "12" })) >= 12_000);
   check("rate limit: 429 honours Retry-After", E.nextDelayMs(429, hdr({ "retry-after": "7" })) === 7000);
   check("rate limit: wait capped at a minute", E.nextDelayMs(200, hdr({ "ratelimit-remaining": "0", "ratelimit-reset": "900" })) === 60_000);
+  check("player id by nickname (fallback for the seasons call)", E.userIdOf({ result: "OK", payload: { id: "e5e8e2a6-d716-4493-b949-e16965f41654", nickname: "x" } }) === "e5e8e2a6-d716-4493-b949-e16965f41654" && E.userIdOf({ errors: [{ code: "err_nf0" }] }) === null && E.userIdOf({ payload: { id: "../x" } }) === null);
   const eloSrc = readFileSync(join(ext, "elo.js"), "utf8");
   check("peak ELO never calls the official Data API key or a third-party site", !/open\.faceit\.com|Authorization|https?:\/\/(?!www\.faceit\.com)/.test(readFileSync(join(ext, "lib/elo.js"), "utf8") + eloSrc));
 

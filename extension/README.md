@@ -35,4 +35,13 @@ window its `RateLimit-*` headers name. The history call only accepts `size=30`
 or `size=100` and offsets up to 200 (other forms are blocked by FACEIT's
 firewall), so a current season longer than 300 matches shows “≥”.
 
+Taken from the owner's friend's “FACEIT Peak Elo” extension (v2.1.2): the
+player-card heuristic for the badge (pinned to the card's top-right corner),
+the nickname → id fallback (`/api/users/v1/nicknames/<nick>`) when the seasons
+call doesn't know the room's id, and a cooldown that survives a page reload.
+Not taken: hard-coded season ids (S10 starts 2026-12-09; the season list is
+read from FACEIT instead), the 6 h cache of finished seasons (kept for good
+here) and 3–4 parallel seasons calls (the limit is 5 / 30 s, so they end in
+429s).
+
 Loading it locally (not published in any store): `docs/TESTOWANIE.md`, section 12.

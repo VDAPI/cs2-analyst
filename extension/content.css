@@ -168,14 +168,28 @@
   font-size: 11px;
   color: rgba(243, 240, 255, 0.5);
 }
+.cs2a-elo-card {
+  position: relative !important;
+  overflow: visible !important;
+}
 .cs2a-elo-badge {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 0 5px;
-  border-radius: 4px;
-  background: rgba(198, 255, 61, 0.14);
+  position: absolute;
+  top: -10px;
+  right: 12px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid rgba(198, 255, 61, 0.45);
+  border-radius: 6px;
+  background: #100e19;
   color: #c6ff3d;
-  font: 700 10px/16px "Geist Mono", ui-monospace, monospace;
+  font: 700 10px/1 "Geist Mono", ui-monospace, monospace;
+  letter-spacing: 0.02em;
   white-space: nowrap;
-  vertical-align: middle;
+  pointer-events: auto;
+  cursor: default;
+  user-select: none;
+  box-sizing: border-box;
 }

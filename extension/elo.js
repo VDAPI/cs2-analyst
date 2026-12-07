@@ -80,6 +80,22 @@
   var tails = {};
   var limitOf = {};
   var nextAt = {};
+  var THROTTLE_KEY = "cs2a:elo:throttle";
+  // A cooldown FACEIT asked for outlives a page reload (from the friend's extension).
+  var throttleReady = storageGet(THROTTLE_KEY).then(function (saved) {
+    if (!saved || typeof saved !== "object") return;
+    Object.keys(saved.limitOf || {}).forEach(function (r) {
+      if (typeof saved.limitOf[r] === "string") limitOf[r] = saved.limitOf[r];
+    });
+    Object.keys(saved.nextAt || {}).forEach(function (l) {
+      var at = saved.nextAt[l];
+      if (typeof at === "number" && at > Date.now()) nextAt[l] = Math.max(nextAt[l] || 0, at);
+    });
+  });
+
+  function saveThrottle() {
+    storageSet(THROTTLE_KEY, { limitOf: limitOf, nextAt: nextAt });
+  }
 
   function sleep(ms) {
     return new Promise(function (r) {
@@ -92,6 +108,7 @@
   function limited(route, url, parallel) {
     var before = parallel ? Promise.resolve() : tails[route] || Promise.resolve();
     var run = before.then(async function () {
+      await throttleReady;
       for (var attempt = 1; ; attempt++) {
         var limit = limitOf[route] || route;
         var wait = (nextAt[limit] || 0) - Date.now();
@@ -107,6 +124,7 @@
           return res.headers.get(h);
         });
         nextAt[limit] = Math.max(nextAt[limit] || 0, Date.now() + delay);
+        if (delay > 1000 || name) saveThrottle();
         if ((res.status === 429 || res.status === 503) && attempt < 3) continue;
         if (!res.ok) throw new Error("HTTP " + res.status);
         return res.json();
@@ -157,12 +175,24 @@
     return live;
   }
 
-  async function playerSeasons(playerId, seasons) {
+  async function playerSeasons(playerId, nickname, seasons) {
     var key = E.cacheKey(playerId);
     var cached = await storageGet(key);
     var now = Date.now();
     if (E.pastSeasonsCached(cached, seasons, now)) return cached.seasons;
-    var parsed = E.parsePlayerSeasons(await limited("player-seasons", E.playerSeasonsUrl(playerId)));
+    var json;
+    try {
+      json = await limited("player-seasons", E.playerSeasonsUrl(playerId));
+    } catch (err) {
+      // From the friend's extension: when the room id isn't the one the seasons API
+      // knows (404/400), ask FACEIT for the player's id by nickname and retry once.
+      if (!nickname || !/HTTP (400|404)/.test(String(err && err.message))) throw err;
+      var user = await limited("users", E.nicknameUrl(nickname), true);
+      var otherId = E.userIdOf(user);
+      if (!otherId || otherId === playerId) throw err;
+      json = await limited("player-seasons", E.playerSeasonsUrl(otherId));
+    }
+    var parsed = E.parsePlayerSeasons(json);
     if (!parsed) throw new Error("bad seasons payload");
     var cur = E.currentSeason(seasons, now);
     var empty = Object.keys(parsed).length === 0;
@@ -294,46 +324,103 @@
     return message("eloBadge", "PEAK") + " " + s.best.peak + " " + seasonLabel(s.best.number);
   }
 
-  // Next to nicknames FACEIT draws in the room (best effort: the room's markup
-  // isn't stable, so only exact leaf-text matches outside our panel get a badge).
+  // Player cards in the room. The card heuristic comes from the FACEIT Peak Elo
+  // extension the owner's friend wrote (tested on the live room): from the
+  // nickname, climb to the first ancestor that looks like a player card (has an
+  // avatar, 220–700 × 48–260 px, ideally with "Matches/Rating/K/D" text) and pin
+  // the badge to its top-right corner. Skips chat, menus, dialogs and the header.
+  var SKIP_SELECTOR =
+    'header, nav, aside, footer, textarea, input, [role="dialog"], [role="menu"], [role="menuitem"], [role="listbox"], [role="tooltip"], ' +
+    '[data-radix-popper-content-wrapper], [data-floating-ui-portal], [class*="Modal"], [class*="modal"], [class*="Popover"], [class*="popover"], ' +
+    '[class*="Dropdown"], [class*="dropdown"], [class*="ContextMenu"], [class*="Tooltip"], [class*="Drawer"], [class*="drawer"], ' +
+    '[class*="Chat"], [class*="chat"], [class*="Message"], [class*="message"], [data-testid*="chat"]';
+  var ROOM_SELECTOR = 'main, [id*="matchroom"], [class*="Matchroom"], [class*="matchroom"], [class*="Roster"], [class*="roster"]';
+
+  function playerCard(node) {
+    if (!node || !node.isConnected || node.closest(SKIP_SELECTOR) || node.closest("#" + PANEL_ID)) return null;
+    var rect = node.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return null;
+    var room = node.closest(ROOM_SELECTOR);
+    if (!room) return null;
+    var best = null;
+    var box = node.parentElement;
+    for (var depth = 0; depth < 8 && box && box !== room; depth++) {
+      var r = box.getBoundingClientRect();
+      if (box.querySelector("img, svg") && r.width >= 220 && r.width <= 700 && r.height >= 48 && r.height <= 260) {
+        best = box;
+        if (/Matches|Rating|Wins|K\/D|Mecze|Wygrane/i.test(box.textContent || "")) return box;
+      }
+      box = box.parentElement;
+    }
+    return best;
+  }
+
+  /** Elements showing a room nickname: profile links first, then exact text. */
+  function nicknameNodes(byNick) {
+    var out = [];
+    var root = document.querySelector("main") || document.body;
+    root.querySelectorAll('a[href*="/players/"]').forEach(function (a) {
+      var m = /\/players\/([^/?#]+)/.exec(a.getAttribute("href") || "");
+      if (!m) return;
+      var nick;
+      try {
+        nick = decodeURIComponent(m[1]).toLowerCase();
+      } catch {
+        nick = m[1].toLowerCase();
+      }
+      if (byNick[nick] && (a.textContent || "").trim().toLowerCase() === nick) out.push([a, byNick[nick]]);
+    });
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      var t = walker.currentNode;
+      var p = byNick[(t.nodeValue || "").trim().toLowerCase()];
+      var parent = t.parentElement;
+      if (!p || !parent || parent.closest("." + BADGE_CLASS)) continue;
+      if (["SCRIPT", "STYLE", "TITLE", "BUTTON", "TEXTAREA", "INPUT"].indexOf(parent.tagName) >= 0) continue;
+      out.push([parent, p]);
+    }
+    return out;
+  }
+
   function renderBadges() {
     var byNick = {};
     state.teams.forEach(function (t) {
       t.players.forEach(function (p) {
-        byNick[p.nickname] = p;
+        byNick[p.nickname.toLowerCase()] = p;
       });
     });
-    var root = document.querySelector("main") || document.body;
-    var walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
-    var seen = {};
-    for (var node = walker.currentNode; node; node = walker.nextNode()) {
-      if (node.children.length !== 0 || node.closest("#" + PANEL_ID) || node.classList.contains(BADGE_CLASS)) continue;
-      var nick = (node.textContent || "").trim();
-      var p = byNick[nick];
-      if (!p) continue;
-      seen[nick] = (seen[nick] || 0) + 1;
-      if (seen[nick] > 2) continue;
+    var done = {};
+    nicknameNodes(byNick).forEach(function (hit) {
+      var p = hit[1];
+      if (done[p.id]) return;
+      var card = playerCard(hit[0]);
+      if (!card) return;
+      done[p.id] = true;
+      var badge = card.querySelector(":scope > ." + BADGE_CLASS);
       var s = summaryFor(p);
       var text = badgeText(s, state.info[p.id]);
-      var badge = node.nextElementSibling && node.nextElementSibling.classList.contains(BADGE_CLASS) ? node.nextElementSibling : null;
       if (!text) {
         if (badge) badge.remove();
-        continue;
+        return;
       }
       if (!badge) {
+        card.classList.add("cs2a-elo-card");
         badge = el("span", BADGE_CLASS);
-        node.insertAdjacentElement("afterend", badge);
-        node.setAttribute(MARK_ATTR, "1");
+        badge.setAttribute(MARK_ATTR, p.id);
+        card.appendChild(badge);
       }
       if (badge.textContent !== text) badge.textContent = text;
       badge.title = tooltip(p, s);
-    }
+    });
   }
 
   function clearUi() {
     removePanel();
     document.querySelectorAll("." + BADGE_CLASS).forEach(function (n) {
       n.remove();
+    });
+    document.querySelectorAll(".cs2a-elo-card").forEach(function (n) {
+      n.classList.remove("cs2a-elo-card");
     });
   }
 
@@ -361,7 +448,7 @@
             console.warn("[CS2 Analyst] ELO history", p.nickname, err);
           })
           .then(update(matchId));
-        playerSeasons(p.id, seasons)
+        playerSeasons(p.id, p.nickname, seasons)
           .then(function (perSeason) {
             info.perSeason = perSeason;
           })

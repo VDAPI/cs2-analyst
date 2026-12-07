@@ -15,6 +15,8 @@
  *    current season's peak comes from here at once. Other sizes and from/to
  *    are refused by FACEIT's firewall (403), so only those forms are used.
  *  - matchUrl: the room (both rosters with player id, nickname, ELO).
+ *  - nicknameUrl: player id by nickname, a fallback when the seasons call
+ *    doesn't know the room's id.
  */
 (function (root) {
   "use strict";
@@ -39,6 +41,17 @@
 
   function historyUrl(playerId, page) {
     return ORIGIN + "/api/stats/v1/stats/time/users/" + encodeURIComponent(playerId) + "/games/cs2?page=" + page + "&size=" + HISTORY_PAGE_SIZE;
+  }
+
+  function nicknameUrl(nickname) {
+    return ORIGIN + "/api/users/v1/nicknames/" + encodeURIComponent(nickname);
+  }
+
+  /** /users/v1/nicknames payload → the player's id, or null. */
+  function userIdOf(json) {
+    var p = json && json.payload;
+    var id = p && (typeof p.id === "string" ? p.id : typeof p.guid === "string" ? p.guid : null);
+    return id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ? id : null;
   }
 
   function matchUrl(matchId) {
@@ -261,6 +274,8 @@
     playerSeasonsUrl: playerSeasonsUrl,
     historyUrl: historyUrl,
     matchUrl: matchUrl,
+    nicknameUrl: nicknameUrl,
+    userIdOf: userIdOf,
     parseSeasonList: parseSeasonList,
     currentSeason: currentSeason,
     parsePlayerSeasons: parsePlayerSeasons,
