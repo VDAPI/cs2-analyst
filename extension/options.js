@@ -51,8 +51,9 @@
       status.textContent = api.i18n.getMessage("optionsInvalid");
       return;
     }
-    // Empty = shared cache off; otherwise https (http only for localhost while testing the Worker).
-    var peak = peakInput.value.trim() ? CS2A_ELO.normalizeSharedUrl(peakInput.value) : "";
+    // Empty = the project's Worker, "off" = no shared cache; otherwise https (http only for localhost while testing a Worker).
+    var raw = peakInput.value.trim();
+    var peak = !raw ? "" : raw.toLowerCase() === "off" ? "off" : CS2A_ELO.normalizeSharedUrl(raw);
     if (peak === null) {
       status.className = "error";
       status.textContent = api.i18n.getMessage("optionsPeakCacheInvalid");

@@ -5,8 +5,9 @@ compatibility_date = "2026-12-01"
 
 [[kv_namespaces]]
 binding = "PEAKS"
-# Paste the id printed by `npx wrangler kv namespace create PEAKS` here.
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
+# The project's namespace (owner's account, created 2026-12-07). Deploying your
+# own copy: paste the id printed by `npx wrangler kv namespace create PEAKS`.
+id = "f7d1380da87a48bb935b6c1f2df642a0"
 
 # Writes: 10 per minute per sender (hashed IP). Reads: 120 per minute.
 [[ratelimits]]

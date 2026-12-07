@@ -84,7 +84,7 @@
     "message": "Shared peak ELO cache"
   },
   "optionsPeakCacheHint": {
-    "message": "Optional: your Cloudflare Worker address (cloudflare/peak-cache). Finished-season peaks other players already fetched load at once. Empty = off."
+    "message": "Cloudflare Worker address (cloudflare/peak-cache). Empty = the CS2 Analyst shared cache, “off” = disabled. Finished-season peaks other players already fetched load at once."
   },
   "optionsPeakCacheInvalid": {
     "message": "The cache address must start with https://"
