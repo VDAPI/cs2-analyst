@@ -239,6 +239,12 @@ Rozszerzenie dodaje na stronie meczu FACEIT przycisk „Analizuj w CS2 Analyst�
 
 Sprawdzenie: zaloguj się w aplikacji, połącz FACEIT ([punkt 9](#9-połączenie-konta-faceit-https)), otwórz na faceit.com stronę swojego meczu (np. z profilu → „Mecze”) i kliknij „Analizuj w CS2 Analyst”. Mecz cudzy albo niezakończony: aplikacja wyjaśni dlaczego i zaproponuje ręczny upload. Po zmianach w plikach rozszerzenia kliknij „Odśwież” przy nim na stronie rozszerzeń.
 
+**Peak ELO z każdego sezonu:** w pokoju meczu (także w trakcie meczu i w lobby przed startem) nad przyciskiem pojawia się panel „Peak ELO”: dla każdego z 10 graczy ELO teraz, najwyższe ELO w bieżącym sezonie i najlepszy peak ze wszystkich sezonów CS2 (z numerem sezonu). Kliknięcie gracza pokazuje wszystkie sezony. Przy nickach na stronie pojawia się mała odznaka „PEAK 2450 S8”. Na telefonie panel startuje zwinięty. Oba elementy wyłączysz w ustawieniach rozszerzenia (ikona na pasku).
+
+- Bieżący sezon wczytuje się od razu (historia ELO FACEIT pozwala na setki zapytań na sekundę).
+- Starsze sezony FACEIT podaje wolniej (5 zapytań na 30 s z jednego IP), więc przy pierwszym spotkaniu 10 nowych graczy pełna lista może dojść do ~30 s. Zakończone sezony się nie zmieniają, więc rozszerzenie zapamiętuje je na stałe: kolejne lobby z tymi graczami są natychmiastowe.
+- Dane pochodzą z tych samych zapytań, których używa strona faceit.com, wysyłanych z Twojej przeglądarki. Rozszerzenie nie potrzebuje klucza API ani dodatkowych uprawnień. Gdy FACEIT zmieni te zapytania, panel pokaże „FACEIT nie odpowiedział”.
+
 ## 13. Lista rzeczy do sprawdzenia
 
 Zaznaczaj po kolei, na komputerze i na telefonie. Jeśli coś wygląda źle, zrób zrzut ekranu i opisz, co kliknąłeś.

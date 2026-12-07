@@ -1,15 +1,83 @@
 {
-  "extName": { "message": "CS2 Analyst — analiza meczu z FACEIT" },
-  "extDescription": { "message": "Dodaje przycisk „Analizuj w CS2 Analyst” na stronie meczu FACEIT. Nic nie pobiera samo." },
-  "actionTitle": { "message": "CS2 Analyst: ustawienia" },
-  "analyzeButton": { "message": "Analizuj w CS2 Analyst" },
-  "analyzeTitle": { "message": "Otwiera ten mecz w CS2 Analyst (zaznaczony do analizy)" },
-  "optionsTitle": { "message": "CS2 Analyst" },
-  "optionsAppUrl": { "message": "Adres aplikacji" },
-  "optionsAppUrlHint": { "message": "Lokalnie: http://localhost:3000. Na serwerze: jego adres https." },
-  "optionsSave": { "message": "Zapisz" },
-  "optionsSaved": { "message": "Zapisano" },
-  "optionsInvalid": { "message": "Podaj adres zaczynający się od http:// albo https://" },
-  "optionsOpen": { "message": "Otwórz aplikację" },
-  "optionsHow": { "message": "Wejdź na stronę meczu na faceit.com: w prawym dolnym rogu pojawi się przycisk „Analizuj w CS2 Analyst”." }
+  "extName": {
+    "message": "CS2 Analyst — FACEIT: analiza i peak ELO"
+  },
+  "extDescription": {
+    "message": "Peak ELO z każdego sezonu CS2 w pokoju meczu FACEIT i przycisk „Analizuj w CS2 Analyst”. Nic nie pobiera samo."
+  },
+  "actionTitle": {
+    "message": "CS2 Analyst: ustawienia"
+  },
+  "analyzeButton": {
+    "message": "Analizuj w CS2 Analyst"
+  },
+  "analyzeTitle": {
+    "message": "Otwiera ten mecz w CS2 Analyst (zaznaczony do analizy)"
+  },
+  "optionsTitle": {
+    "message": "CS2 Analyst"
+  },
+  "optionsAppUrl": {
+    "message": "Adres aplikacji"
+  },
+  "optionsAppUrlHint": {
+    "message": "Lokalnie: http://localhost:3000. Na serwerze: jego adres https."
+  },
+  "optionsSave": {
+    "message": "Zapisz"
+  },
+  "optionsSaved": {
+    "message": "Zapisano"
+  },
+  "optionsInvalid": {
+    "message": "Podaj adres zaczynający się od http:// albo https://"
+  },
+  "optionsOpen": {
+    "message": "Otwórz aplikację"
+  },
+  "optionsHow": {
+    "message": "Wejdź na stronę meczu na faceit.com: w prawym dolnym rogu pojawi się panel „Peak ELO” i przycisk „Analizuj w CS2 Analyst”."
+  },
+  "eloPanelTitle": {
+    "message": "Peak ELO"
+  },
+  "eloSeasonNow": {
+    "message": "sezon"
+  },
+  "eloColNow": {
+    "message": "teraz"
+  },
+  "eloColSeason": {
+    "message": "sezon"
+  },
+  "eloColBest": {
+    "message": "najlepszy"
+  },
+  "eloPeak": {
+    "message": "peak"
+  },
+  "eloMatches": {
+    "message": "meczów"
+  },
+  "eloNoSeasons": {
+    "message": "brak sezonów"
+  },
+  "eloLoadingPast": {
+    "message": "starsze sezony…"
+  },
+  "eloError": {
+    "message": "FACEIT nie odpowiedział, spróbuj później"
+  },
+  "eloNote": {
+    "message": "Peak = najwyższe ELO w sezonie. Kliknij gracza, żeby zobaczyć wszystkie sezony."
+  },
+  "eloBadge": {
+    "message": "PEAK"
+  },
+  "optionsEloPanel": {
+    "message": "Panel „Peak ELO” na stronie meczu"
+  },
+  "optionsEloInline": {
+    "message": "Peak ELO przy nickach graczy"
+  }
 }

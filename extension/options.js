@@ -1,4 +1,4 @@
-/* CS2 Analyst extension (S26): settings page — the app address the button opens. */
+/* CS2 Analyst extension (S26): settings page — the app address the button opens, and the peak ELO switches. */
 (function () {
   "use strict";
   // chrome.* with callbacks works in Chrome and Firefox (Firefox's browser.* takes promises only).
@@ -21,6 +21,21 @@
 
   api.storage.sync.get({ appUrl: CS2A.DEFAULT_APP_URL }, function (items) {
     show((items && items.appUrl) || CS2A.DEFAULT_APP_URL);
+  });
+
+  // Peak ELO switches apply at once (the content script listens for storage changes).
+  ["eloPanel", "eloInline"].forEach(function (key) {
+    var box = document.getElementById(key);
+    var defaults = {};
+    defaults[key] = true;
+    api.storage.sync.get(defaults, function (items) {
+      box.checked = !items || items[key] !== false;
+    });
+    box.addEventListener("change", function () {
+      var o = {};
+      o[key] = box.checked;
+      api.storage.sync.set(o);
+    });
   });
 
   document.getElementById("form").addEventListener("submit", function (e) {
