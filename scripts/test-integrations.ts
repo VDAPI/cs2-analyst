@@ -351,10 +351,14 @@ async function main() {
     nextDelayMs(status: number, get: (h: string) => string | null): number;
     historyUrl(id: string, page: number): string;
     userIdOf(j: unknown): string | null;
+    normalizeSharedUrl(u: string): string | null;
+    sharedReadUrl(base: string, ids: string[]): string;
+    sharedToPerSeason(entry: unknown, seasons: unknown, now: number): Record<string, { peak: number | null; end: number | null }> | null;
+    sharedSubmission(id: string, per: unknown, seasons: unknown, now: number): { playerId: string; active: number; seasons: Record<string, { peak: number; end?: number; matches?: number }> } | null;
     playerSeasonsUrl(id: string): string;
     CACHE_VERSION: number;
   };
-  const eloBox: { CS2A_ELO?: EloApi } & Record<string, unknown> = {};
+  const eloBox: { CS2A_ELO?: EloApi } & Record<string, unknown> = { URL };
   vm.runInNewContext(readFileSync(join(ext, "lib/elo.js"), "utf8"), eloBox);
   const E = eloBox.CS2A_ELO!;
   // Shapes recorded from www.faceit.com on 2026-12-07 (trimmed).
@@ -411,6 +415,59 @@ async function main() {
   check("rate limit: 429 honours Retry-After", E.nextDelayMs(429, hdr({ "retry-after": "7" })) === 7000);
   check("rate limit: wait capped at a minute", E.nextDelayMs(200, hdr({ "ratelimit-remaining": "0", "ratelimit-reset": "900" })) === 60_000);
   check("player id by nickname (fallback for the seasons call)", E.userIdOf({ result: "OK", payload: { id: "e5e8e2a6-d716-4493-b949-e16965f41654", nickname: "x" } }) === "e5e8e2a6-d716-4493-b949-e16965f41654" && E.userIdOf({ errors: [{ code: "err_nf0" }] }) === null && E.userIdOf({ payload: { id: "../x" } }) === null);
+
+  // ─── 9. Shared peak cache: extension side + Worker logic ─
+  check("shared cache address: https only (http for localhost), no query", E.normalizeSharedUrl("https://x.workers.dev/") === "https://x.workers.dev" && E.normalizeSharedUrl("http://evil.example") === null && E.normalizeSharedUrl("http://localhost:8787") === "http://localhost:8787" && E.normalizeSharedUrl("https://x.dev/?a=1") === null && E.normalizeSharedUrl("") === null);
+  check("shared read: one call for the room", E.sharedReadUrl("https://x.dev", ["a", "b"]) === "https://x.dev/v1/peaks?ids=a,b");
+  const sub = E.sharedSubmission("p1", per, seasonList, eloNow)!;
+  check("submission: finished seasons only, by number", sub.active === 9 && JSON.stringify(Object.keys(sub.seasons)) === '["7","8"]' && sub.seasons["8"].peak === 5513 && sub.seasons["8"].end === 5492);
+  const fromShared = E.sharedToPerSeason({ upTo: 8, seasons: sub.seasons, ts: 1 }, seasonList, eloNow)!;
+  check("shared entry → per-season peaks (current season left to the history)", fromShared.s8.peak === 5513 && fromShared.s7.peak === 5105 && !fromShared.s9);
+  check("shared entry from before the last season ended is ignored", E.sharedToPerSeason({ upTo: 7, seasons: sub.seasons }, seasonList, eloNow) === null);
+  const W = (await import("../cloudflare/peak-cache/src/logic.js")) as {
+    parseIds(p: string | null): string[] | null;
+    validateSubmission(b: unknown): { error?: string; playerId?: string; upTo?: number; seasons?: Record<string, { peak: number }> };
+    applySubmission(stored: unknown, cands: unknown, sub: unknown, voter: string, now: number): { action: string; stored?: { upTo: number; seasons: Record<string, { peak: number }> }; candidates?: { voters: string[] }[] };
+    MAX_CANDIDATES: number;
+  };
+  const pid = "e5e8e2a6-d716-4493-b949-e16965f41654";
+  check("worker: ids parsed, at most 10, all uuids", W.parseIds(`${pid},${pid.toUpperCase()}`)?.length === 1 && W.parseIds("x") === null && W.parseIds(Array(11).fill(0).map((_, i) => pid.slice(0, -2) + String(i).padStart(2, "0")).join(",")) === null);
+  const goodSub = W.validateSubmission({ playerId: pid, active: 9, seasons: { "8": { peak: 5513, end: 5492, matches: 160 }, "9": { peak: 5329 } } });
+  check("worker: valid submission keeps finished seasons only", !goodSub.error && goodSub.upTo === 8 && JSON.stringify(Object.keys(goodSub.seasons!)) === '["8"]');
+  check("worker: rejects fakeSub-looking values", [
+    { playerId: "x", active: 9, seasons: {} },
+    { playerId: pid, active: 9, seasons: { "8": { peak: 99999 } } },
+    { playerId: pid, active: 9, seasons: { "8": { peak: 3000, end: 3500 } } },
+    { playerId: pid, active: 9, seasons: { "08": { peak: 3000 } } },
+    { playerId: pid, active: 9, seasons: { "8": { peak: 3000.5 } } },
+    { playerId: pid, active: 1000, seasons: {} },
+  ].every((b) => !!W.validateSubmission(b).error));
+  const t0 = 1_800_000_000_000;
+  const firstSub = W.applySubmission(null, null, goodSub, "ipA", t0);
+  check("worker: one sender → pending, nothing readable", firstSub.action === "pending" && !firstSub.stored);
+  const againSub = W.applySubmission(null, firstSub.candidates, goodSub, "ipA", t0);
+  check("worker: the same sender twice doesn't confirm", againSub.action === "pending" && !againSub.stored);
+  const secondSub = W.applySubmission(null, firstSub.candidates, goodSub, "ipB", t0);
+  check("worker: two senders with the same data → confirmed", secondSub.action === "confirmed" && secondSub.stored?.seasons["8"].peak === 5513 && secondSub.candidates?.length === 0);
+  check("worker: known data isn't written againSub", W.applySubmission(secondSub.stored, [], goodSub, "ipC", t0).action === "known");
+  const fakeSub = W.validateSubmission({ playerId: pid, active: 9, seasons: { "8": { peak: 6000 } } });
+  const f1 = W.applySubmission(secondSub.stored, [], fakeSub, "ipX", t0);
+  check("worker: a different (fakeSub) version from one sender stays pending", f1.action === "pending" && !f1.stored);
+  let cands = f1.candidates;
+  for (let i = 0; i < W.MAX_CANDIDATES; i++) cands = W.applySubmission(secondSub.stored, cands, W.validateSubmission({ playerId: pid, active: 9, seasons: { "8": { peak: 4000 + i } } }), "ipY", t0).candidates ?? cands;
+  check("worker: at most a few versions wait per player", W.applySubmission(secondSub.stored, cands, W.validateSubmission({ playerId: pid, active: 9, seasons: { "8": { peak: 4500 } } }), "ipZ", t0).action === "full");
+  const s10 = W.validateSubmission({ playerId: pid, active: 10, seasons: { "8": { peak: 5513, end: 5492, matches: 160 }, "9": { peak: 5340, end: 5300 } } });
+  const n1 = W.applySubmission(secondSub.stored, [], s10, "ipA", t0);
+  const n2 = W.applySubmission(secondSub.stored, n1.candidates, s10, "ipB", t0);
+  check("worker: after a season ends the new picture replaces the old", n2.action === "confirmed" && n2.stored?.upTo === 9 && n2.stored.seasons["9"].peak === 5340 && n2.stored.seasons["8"].peak === 5513);
+  const peakOnly = W.validateSubmission({ playerId: pid.replace("e5", "f5"), active: 9, seasons: { "8": { peak: 5513 } } });
+  const rich = W.validateSubmission({ playerId: pid.replace("e5", "f5"), active: 9, seasons: { "8": { peak: 5513, end: 5492, matches: 160 } } });
+  const m1 = W.applySubmission(null, null, peakOnly, "ipA", t0);
+  const m2 = W.applySubmission(null, m1.candidates, rich, "ipB", t0);
+  check("worker: a peak-only client and a full client confirm each other, extras kept", m2.action === "confirmed" && (m2.stored?.seasons["8"] as { end?: number }).end === 5492);
+  const workerSrc = readFileSync(join(root, "cloudflare/peak-cache/src/index.js"), "utf8");
+  check("worker never calls FACEIT and only allows faceit.com pages", !/faceit\.com\/api|open\.faceit/.test(workerSrc) && /ALLOWED_ORIGINS = new Set\(\["https:\/\/www\.faceit\.com"\]\)/.test(workerSrc));
+  check("worker stores no raw IP (salted hash)", /SHA-256/.test(workerSrc) && !/put\([^)]*CF-Connecting-IP/.test(workerSrc));
   const eloSrc = readFileSync(join(ext, "elo.js"), "utf8");
   check("peak ELO never calls the official Data API key or a third-party site", !/open\.faceit\.com|Authorization|https?:\/\/(?!www\.faceit\.com)/.test(readFileSync(join(ext, "lib/elo.js"), "utf8") + eloSrc));
 

@@ -79,5 +79,14 @@
   },
   "optionsEloInline": {
     "message": "Peak ELO przy nickach graczy"
+  },
+  "optionsPeakCache": {
+    "message": "Wspólny cache peak ELO"
+  },
+  "optionsPeakCacheHint": {
+    "message": "Opcjonalnie: adres Workera Cloudflare (cloudflare/peak-cache). Peaki zakończonych sezonów pobrane przez innych graczy wczytają się od razu. Puste = wyłączone."
+  },
+  "optionsPeakCacheInvalid": {
+    "message": "Adres cache musi zaczynać się od https://"
   }
 }

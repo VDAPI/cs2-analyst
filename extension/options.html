@@ -84,6 +84,9 @@
         min-height: 18px;
         accent-color: #c6ff3d;
       }
+      label.spaced {
+        margin-top: 14px;
+      }
       #status {
         min-height: 18px;
       }
@@ -107,10 +110,14 @@
       </div>
       <label class="check"><input id="eloPanel" type="checkbox" /> <span data-i18n="optionsEloPanel">Panel „Peak ELO” na stronie meczu</span></label>
       <label class="check"><input id="eloInline" type="checkbox" /> <span data-i18n="optionsEloInline">Peak ELO przy nickach graczy</span></label>
+      <label for="peakCacheUrl" class="spaced" data-i18n="optionsPeakCache">Wspólny cache peak ELO</label>
+      <input id="peakCacheUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://….workers.dev" />
+      <p data-i18n="optionsPeakCacheHint"></p>
       <p id="status" role="status"></p>
       <p data-i18n="optionsHow"></p>
     </form>
     <script src="lib/room.js"></script>
+    <script src="lib/elo.js"></script>
     <script src="options.js"></script>
   </body>
 </html>
