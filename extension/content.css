@@ -112,6 +112,40 @@
   padding: 4px;
   border-radius: 6px;
 }
+#cs2a-elo-panel .cs2a-elo-row.cs2a-elo-form {
+  grid-template-columns: minmax(0, 1fr) 44px 40px 36px 44px;
+}
+/* Form stats: good = green, weak = red (thresholds in lib/elo.js FORM_THRESHOLDS). */
+#cs2a-elo-panel .is-good {
+  color: #3df5a0;
+}
+#cs2a-elo-panel .is-bad {
+  color: #ff4d6a;
+}
+#cs2a-elo-panel .cs2a-elo-chip.is-good {
+  border-color: rgba(61, 245, 160, 0.5);
+}
+#cs2a-elo-panel .cs2a-elo-chip.is-bad {
+  border-color: rgba(255, 77, 106, 0.5);
+}
+#cs2a-elo-panel .cs2a-elo-bar {
+  padding: 6px 12px 0;
+}
+#cs2a-elo-panel .cs2a-elo-view {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid rgba(190, 160, 255, 0.24);
+  border-radius: 8px;
+  background: #181528;
+  color: #f3f0ff;
+  font: inherit;
+}
+#cs2a-elo-panel .cs2a-elo-view:focus-visible {
+  outline: 2px solid #9b6bff;
+  outline-offset: 1px;
+}
 #cs2a-elo-panel button.cs2a-elo-row:hover,
 #cs2a-elo-panel button.cs2a-elo-row:focus-visible {
   background: rgba(155, 107, 255, 0.14);

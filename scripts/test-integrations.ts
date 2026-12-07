@@ -353,6 +353,14 @@ async function main() {
     userIdOf(j: unknown): string | null;
     normalizeSharedUrl(u: string): string | null;
     sharedUrlFor(u: string): string | null;
+    formRows(page: unknown): { k: number; d: number }[];
+    recentForm(rows: unknown, n: number): { matches: number; kills: number; kd: number | null; kr: number | null; adr: number | null; hs: number | null; winRate: number } | null;
+    formWindow(v: unknown): number | null;
+    formatStat(v: number | null, digits: number): string;
+    parseRatings(json: unknown): { matches: number; rating: number | null; swing: number | null } | null;
+    formGrade(key: string, v: number | null): string;
+    formatSwing(v: number | null): string;
+    matchRoundsUrl(id: string): string;
     sharedReadUrl(base: string, ids: string[]): string;
     sharedToPerSeason(entry: unknown, seasons: unknown, now: number): Record<string, { peak: number | null; end: number | null }> | null;
     sharedSubmission(id: string, per: unknown, seasons: unknown, now: number): { playerId: string; active: number; seasons: Record<string, { peak: number; end?: number; matches?: number }> } | null;
@@ -419,6 +427,23 @@ async function main() {
 
   // ─── 9. Shared peak cache: extension side + Worker logic ─
   check("shared cache address: https only (http for localhost), no query", E.normalizeSharedUrl("https://x.workers.dev/") === "https://x.workers.dev" && E.normalizeSharedUrl("http://evil.example") === null && E.normalizeSharedUrl("http://localhost:8787") === "http://localhost:8787" && E.normalizeSharedUrl("https://x.dev/?a=1") === null && E.normalizeSharedUrl("") === null);
+  const histRows = [
+    { gameMode: "5v5", i6: "21", i8: "23", i12: "29", i13: "12", c10: "88.8", i10: "1" },
+    { gameMode: "5v5", i6: "30", i8: "10", i12: "21", i13: "15", c10: "120", i10: "0" },
+    { gameMode: "1v1", i6: "16", i8: "2", i12: "16", i13: "16", c10: "100", i10: "1" },
+    { gameMode: "5v5", i10: "1" },
+  ];
+  const form = E.recentForm(E.formRows(histRows), 30)!;
+  check("form: 5v5 played matches only", E.formRows(histRows).length === 2);
+  check("form: K/D and K/R from totals, ADR weighted by rounds", form.matches === 2 && Math.abs(form.kd! - 51 / 33) < 1e-9 && Math.abs(form.kr! - 51 / 50) < 1e-9 && Math.abs(form.adr! - (88.8 * 29 + 120 * 21) / 50) < 1e-9);
+  check("form: kills per match, HS% from headshots, win rate", form.kills === 25.5 && Math.abs(form.hs! - (27 / 51) * 100) < 1e-9 && form.winRate === 50);
+  check("form: window cuts the newest N", E.recentForm(E.formRows(histRows), 1)!.matches === 1 && E.recentForm([], 30) === null);
+  check("form: views 30/60/100, anything else = peak", E.formWindow("form60") === 60 && E.formWindow("form45") === null && E.formWindow("peak") === null && E.formatStat(null, 2) === "–" && E.formatStat(1.234, 2) === "1.23");
+  const ratings = E.parseRatings({ payload: { cs2: { matchRounds: [{ gameMode: "5v5", faceitRating: 1.2, faceitRoundSwingAvg: 0.03 }, { gameMode: "5v5", faceitRating: 0.8, faceitRoundSwingAvg: -0.01 }, { gameMode: "2v2", faceitRating: 3 }] } } })!;
+  check("ratings: FACEIT rating and swing averaged over 5v5 matches", ratings.matches === 2 && Math.abs(ratings.rating! - 1) < 1e-9 && Math.abs(ratings.swing! - 0.01) < 1e-9 && E.parseRatings({}) === null);
+  check("ratings: only the limit=30 form FACEIT accepts", E.matchRoundsUrl("p1").endsWith("/match-rounds?limit=30"));
+  check("form colours: green at/above good, red below bad, neutral between", E.formGrade("kd", 1.1) === "good" && E.formGrade("kd", 0.89) === "bad" && E.formGrade("kd", 1) === "" && E.formGrade("swing", -0.03) === "bad" && E.formGrade("adr", null) === "");
+  check("swing shown as signed %", E.formatSwing(0.0312) === "+3.1%" && E.formatSwing(-0.01) === "-1.0%" && E.formatSwing(null) === "–");
   check("shared cache: empty setting = project Worker, off = disabled, else the typed https address", E.sharedUrlFor("") === "https://cs2a-peak-cache.cs2a-peak-cache.workers.dev" && E.sharedUrlFor(" OFF ") === null && E.sharedUrlFor("https://x.dev/") === "https://x.dev" && E.sharedUrlFor("http://evil.example") === null);
   check("shared read: one call for the room", E.sharedReadUrl("https://x.dev", ["a", "b"]) === "https://x.dev/v1/peaks?ids=a,b");
   const sub = E.sharedSubmission("p1", per, seasonList, eloNow)!;

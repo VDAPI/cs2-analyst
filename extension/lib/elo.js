@@ -20,6 +20,14 @@
  *    the slow call, and what we fetch ourselves is sent there.
  *  - nicknameUrl: player id by nickname, a fallback when the seasons call
  *    doesn't know the room's id.
+ *  - recent form (ADR, K/D, K/R, kills, HS%, wins over the last 30/60/100
+ *    matches) comes from the first history page the current peak already
+ *    reads (fields per FACEIT's /api/config/v1/games/cs2/stats/mapping:
+ *    i6 kills, i8 deaths, i12 rounds, i13 headshots, c10 ADR, i10 win).
+ *  - matchRoundsUrl: FACEIT rating and round swing per match, last 30
+ *    matches only (any other limit/offset is refused with 403). Limit
+ *    "player-match-rounds-authenticated" 6 / 20 s, so it is read only while
+ *    the form view is open and cached for CURRENT_TTL_MS.
  */
 (function (root) {
   "use strict";
@@ -44,6 +52,67 @@
 
   function historyUrl(playerId, page) {
     return ORIGIN + "/api/stats/v1/stats/time/users/" + encodeURIComponent(playerId) + "/games/cs2?page=" + page + "&size=" + HISTORY_PAGE_SIZE;
+  }
+
+  function matchRoundsUrl(playerId) {
+    return ORIGIN + "/api/statistics/v1/cs2/players/" + encodeURIComponent(playerId) + "/match-rounds?limit=30";
+  }
+
+  /** match-rounds payload → { matches, rating, swing } averaged over its matches (5v5), or null. */
+  function parseRatings(json) {
+    var list = json && json.payload && json.payload.cs2 && json.payload.cs2.matchRounds;
+    if (!Array.isArray(list)) return null;
+    var r = 0;
+    var nr = 0;
+    var sw = 0;
+    var ns = 0;
+    list.forEach(function (m) {
+      if (!m || (m.gameMode && m.gameMode !== "5v5")) return;
+      var rating = num(m.faceitRating);
+      var swing = num(m.faceitRoundSwingAvg);
+      if (rating != null) {
+        r += rating;
+        nr += 1;
+      }
+      if (swing != null) {
+        sw += swing;
+        ns += 1;
+      }
+    });
+    if (!nr && !ns) return { matches: 0, rating: null, swing: null };
+    return { matches: Math.max(nr, ns), rating: nr ? r / nr : null, swing: ns ? sw / ns : null };
+  }
+
+  /**
+   * Good / bad thresholds per stat (green at or above `good`, red below
+   * `bad`; swing is a share of a round, shown as %). Typical FACEIT values:
+   * K/D 1.0, ADR ~75, rating 1.0.
+   */
+  var FORM_THRESHOLDS = {
+    kd: { good: 1.1, bad: 0.9 },
+    kr: { good: 0.8, bad: 0.65 },
+    adr: { good: 85, bad: 70 },
+    kills: { good: 20, bad: 15 },
+    hs: { good: 50, bad: 35 },
+    winRate: { good: 55, bad: 45 },
+    rating: { good: 1.1, bad: 0.9 },
+    swing: { good: 0.02, bad: -0.02 },
+  };
+
+  /** "good" | "bad" | "" for a stat value. */
+  function formGrade(key, v) {
+    var t = FORM_THRESHOLDS[key];
+    if (!t || v == null || !isFinite(v)) return "";
+    if (v >= t.good) return "good";
+    if (v < t.bad) return "bad";
+    return "";
+  }
+
+  /** Swing 0.0312 → "+3.1%". */
+  function formatSwing(v) {
+    if (v == null || !isFinite(v)) return "–";
+    var pct = v * 100;
+    return (pct > 0 ? "+" : "") + pct.toFixed(1) + "%";
   }
 
   function nicknameUrl(nickname) {
@@ -156,6 +225,70 @@
     if (pagesSoFar >= HISTORY_MAX_PAGES || !Array.isArray(page) || page.length < HISTORY_PAGE_SIZE) return false;
     var last = num(page[page.length - 1] && page[page.length - 1].date);
     return last != null && (from == null || last >= from);
+  }
+
+  // ─── recent form (last 30 / 60 / 100 matches) ─────────────
+  var FORM_WINDOWS = [30, 60, 100];
+
+  /** History page (newest first) → compact rows of played 5v5 matches, at most 100. */
+  function formRows(page) {
+    var out = [];
+    (Array.isArray(page) ? page : []).forEach(function (m) {
+      if (!m || out.length >= 100 || (m.gameMode && m.gameMode !== "5v5")) return;
+      var k = num(m.i6);
+      var d = num(m.i8);
+      if (k == null || d == null) return;
+      out.push({ k: k, d: d, r: num(m.i12), adr: num(m.c10), h: num(m.i13), w: String(m.i10) === "1" ? 1 : 0 });
+    });
+    return out;
+  }
+
+  /**
+   * The newest `n` rows summed, not averages of averages: K/D = kills / deaths,
+   * K/R = kills / rounds, ADR weighted by rounds, HS% = headshots / kills.
+   * → { matches, kills (per match), kd, kr, adr, hs, winRate } | null
+   */
+  function recentForm(rows, n) {
+    var take = (Array.isArray(rows) ? rows : []).slice(0, n);
+    if (!take.length) return null;
+    var t = { k: 0, d: 0, w: 0, kR: 0, r: 0, dmg: 0, rAdr: 0, h: 0, kH: 0 };
+    take.forEach(function (x) {
+      t.k += x.k;
+      t.d += x.d;
+      t.w += x.w;
+      if (x.r != null && x.r > 0) {
+        t.r += x.r;
+        t.kR += x.k;
+        if (x.adr != null) {
+          t.dmg += x.adr * x.r;
+          t.rAdr += x.r;
+        }
+      }
+      if (x.h != null) {
+        t.h += x.h;
+        t.kH += x.k;
+      }
+    });
+    return {
+      matches: take.length,
+      kills: t.k / take.length,
+      kd: t.d > 0 ? t.k / t.d : t.k > 0 ? t.k : null,
+      kr: t.r > 0 ? t.kR / t.r : null,
+      adr: t.rAdr > 0 ? t.dmg / t.rAdr : null,
+      hs: t.kH > 0 ? (t.h / t.kH) * 100 : null,
+      winRate: (t.w / take.length) * 100,
+    };
+  }
+
+  /** "form30" → 30, anything else → null (the peak view). */
+  function formWindow(view) {
+    var m = /^form(\d+)$/.exec(String(view || ""));
+    var n = m ? Number(m[1]) : null;
+    return n != null && FORM_WINDOWS.indexOf(n) >= 0 ? n : null;
+  }
+
+  function formatStat(v, digits) {
+    return v == null || !isFinite(v) ? "–" : v.toFixed(digits);
   }
 
   /** Whether the cached seasons hold every finished season the player could have played (so the slow call is skipped). */
@@ -364,6 +497,16 @@
     cacheKey: cacheKey,
     fresh: fresh,
     formatElo: formatElo,
+    FORM_WINDOWS: FORM_WINDOWS,
+    formRows: formRows,
+    recentForm: recentForm,
+    formWindow: formWindow,
+    matchRoundsUrl: matchRoundsUrl,
+    parseRatings: parseRatings,
+    FORM_THRESHOLDS: FORM_THRESHOLDS,
+    formGrade: formGrade,
+    formatSwing: formatSwing,
+    formatStat: formatStat,
     normalizeSharedUrl: normalizeSharedUrl,
     sharedUrlFor: sharedUrlFor,
     DEFAULT_SHARED_URL: DEFAULT_SHARED_URL,
