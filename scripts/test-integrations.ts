@@ -308,7 +308,7 @@ async function main() {
   const pl = JSON.parse(readFileSync(join(ext, "_locales/pl/messages.json"), "utf8")) as Record<string, { message: string }>;
   const en = JSON.parse(readFileSync(join(ext, "_locales/en/messages.json"), "utf8")) as Record<string, { message: string }>;
   check("PL and EN messages have the same keys", JSON.stringify(Object.keys(pl).sort()) === JSON.stringify(Object.keys(en).sort()));
-  const sources = ["manifest.json", "content.js", "options.html", "options.js"].map((f) => readFileSync(join(ext, f), "utf8")).join("\n");
+  const sources = ["manifest.json", "content.js", "elo.js", "options.html", "options.js"].map((f) => readFileSync(join(ext, f), "utf8")).join("\n");
   const used = new Set([
     ...[...sources.matchAll(/__MSG_(\w+)__/g)].map((m) => m[1]),
     ...[...sources.matchAll(/data-i18n="(\w+)"/g)].map((m) => m[1]),
@@ -337,6 +337,80 @@ async function main() {
   check("app address with a path kept", cs2a.analyzeUrl("https://cs2.example/app", id) === `https://cs2.example/app/faceit/room/${id}`);
   check("bad app address falls back to localhost", cs2a.analyzeUrl("javascript:alert(1)", id) === `${cs2a.DEFAULT_APP_URL}/faceit/room/${id}`);
   check("app address must be http(s)", cs2a.normalizeAppUrl("ftp://x") === null && cs2a.normalizeAppUrl("https://u:p@x.example") === null);
+
+  // ─── 8. Extension: peak ELO per season ──────────────────
+  type EloApi = {
+    parseSeasonList(j: unknown): { id: string; number: number; from: number | null; to: number | null; active: boolean }[] | null;
+    currentSeason(s: unknown, eloNow: number): { id: string; number: number } | null;
+    parsePlayerSeasons(j: unknown): Record<string, { peak: number | null; end: number | null; matches: number }> | null;
+    historyPeak(pages: unknown[], from: number | null): { peak: number | null; matches: number; complete: boolean };
+    needsMoreHistory(page: unknown, from: number | null, n: number): boolean;
+    pastSeasonsCached(entry: unknown, seasons: unknown, eloNow: number): boolean;
+    summarize(seasons: unknown, per: unknown, live: unknown, roomElo: number | null, eloNow: number): { rows: { number: number; peak: number | null; current: boolean; approx: boolean; matches: number }[]; current: { number: number; peak: number | null } | null; best: { number: number; peak: number } | null };
+    parseRoom(j: unknown): { team: string; players: { id: string; nickname: string; elo: number | null }[] }[];
+    nextDelayMs(status: number, get: (h: string) => string | null): number;
+    historyUrl(id: string, page: number): string;
+    playerSeasonsUrl(id: string): string;
+    CACHE_VERSION: number;
+  };
+  const eloBox: { CS2A_ELO?: EloApi } & Record<string, unknown> = {};
+  vm.runInNewContext(readFileSync(join(ext, "lib/elo.js"), "utf8"), eloBox);
+  const E = eloBox.CS2A_ELO!;
+  // Shapes recorded from www.faceit.com on 2026-12-07 (trimmed).
+  const seasonList = E.parseSeasonList({ payload: { cs2: { seasons: [
+    { seasonId: "s8", number: 8, from: "2026-04-22T11:00:00Z", to: "2026-08-04T11:00:00Z" },
+    { seasonId: "s7", number: 7, from: "2025-11-19T12:00:00Z", to: "2026-04-21T11:00:00Z" },
+    { seasonId: "s9", number: 9, from: "2026-08-05T11:00:00Z", to: "2026-12-08T16:00:00Z", active: true },
+    { seasonId: "s10", number: 10, from: "2026-12-09T12:00:00Z" },
+  ] } } })!;
+  const eloNow = Date.parse("2026-12-07T20:00:00Z");
+  check("season list sorted oldest first", seasonList.map((s) => s.number).join() === "7,8,9,10");
+  check("current season = the active one", E.currentSeason(seasonList, eloNow)?.number === 9);
+  check("current season by dates when none is marked active", E.currentSeason(seasonList.map((s) => ({ ...s, active: false })), Date.parse("2026-12-10T00:00:00Z"))?.number === 10);
+  check("bad season payload → null", E.parseSeasonList({ payload: {} }) === null && E.parsePlayerSeasons(null) === null);
+  const per = E.parsePlayerSeasons({ payload: { id: "p", game: "cs2", cs2: { seasons: [
+    { season_id: "s7", matches: 317, wins: 202, elo_start: 4816, elo_end: 5012, elo_highest: 5105, is_calibrating: false },
+    { season_id: "s8", matches: 160, wins: 122, elo_start: 3935, elo_end: 5492, elo_highest: 5513, is_calibrating: false },
+    { season_id: "s9", matches: 150, wins: 100, elo_start: 4483, elo_end: 5299, elo_highest: 5310, is_calibrating: false },
+  ] } } })!;
+  check("player seasons: peak = elo_highest", per.s8.peak === 5513 && per.s7.end === 5012 && per.s9.matches === 150);
+  const s9from = seasonList.find((s) => s.number === 9)!.from;
+  const hist = [
+    { date: Date.parse("2026-12-06T20:00:00Z"), elo: "5299", gameMode: "5v5" },
+    { date: Date.parse("2026-12-05T20:00:00Z"), elo: "5329", gameMode: "5v5" },
+    { date: Date.parse("2026-12-04T20:00:00Z"), elo: "9999", gameMode: "wingman" },
+    { date: Date.parse("2026-07-01T20:00:00Z"), elo: "5600", gameMode: "5v5" },
+  ];
+  const live = E.historyPeak([hist], s9from);
+  check("history peak only counts this season's 5v5 matches", live.peak === 5329 && live.matches === 2 && live.complete);
+  const fullPage = Array.from({ length: 100 }, (_, i) => ({ date: Date.parse("2026-12-01T00:00:00Z") - i * 3_600_000, elo: String(3000 + i), gameMode: "5v5" }));
+  check("a full page inside the season asks for the next page", E.needsMoreHistory(fullPage, s9from, 1) && !E.needsMoreHistory(fullPage, s9from, 3) && !E.needsMoreHistory(hist, s9from, 1));
+  check("history cut before the season start → peak is a lower bound", E.historyPeak([fullPage], s9from).complete === false);
+  check("history uses only the sizes FACEIT's firewall lets through", /[?&]size=100$/.test(E.historyUrl("p", 0)) && /page=2/.test(E.historyUrl("p", 2)));
+  check("seasons URL is FACEIT's statistics API", E.playerSeasonsUrl("a b") === "https://www.faceit.com/api/statistics/v1/cs2/players/a%20b/seasons");
+  const sum = E.summarize(seasonList, per, live, 5299, eloNow);
+  check("summary: newest season first, announced season left out", sum.rows.map((r) => r.number).join() === "9,8,7");
+  check("summary: current peak = max(seasons API, history, room)", sum.current?.peak === 5329);
+  check("summary: best season peak across all seasons", sum.best?.number === 8 && sum.best.peak === 5513);
+  const loading = E.summarize(seasonList, null, E.historyPeak([fullPage], s9from), 3100, eloNow);
+  check("while older seasons load, the current season shows at once (≥ when cut)", loading.rows.length === 1 && loading.current?.peak === 3100 && loading.rows[0].approx);
+  check("no data at all → no best peak", E.summarize(seasonList, null, null, null, eloNow).best === null);
+  check("finished seasons cached for good", E.pastSeasonsCached({ v: E.CACHE_VERSION, ts: 0, currentId: "s9", seasons: per }, seasonList, eloNow));
+  check("cache from an ended season is refreshed (its final peak)", !E.pastSeasonsCached({ v: E.CACHE_VERSION, ts: eloNow, currentId: "s8", seasons: per }, seasonList, eloNow));
+  check("old cache version refreshed", !E.pastSeasonsCached({ v: 0, ts: eloNow, currentId: "s9", seasons: per }, seasonList, eloNow));
+  check("player without seasons asked again after a day", E.pastSeasonsCached({ v: E.CACHE_VERSION, ts: eloNow - 3_600_000, empty: true, seasons: {} }, seasonList, eloNow) && !E.pastSeasonsCached({ v: E.CACHE_VERSION, ts: eloNow - 2 * 86_400_000, empty: true, seasons: {} }, seasonList, eloNow));
+  const room = E.parseRoom({ payload: { teams: {
+    faction1: { name: "team_a", roster: [{ id: "a1", nickname: "A", elo: 3532 }, { id: 5 }] },
+    faction2: { name: "team_b", roster: [{ id: "b1", nickname: "B", elo: 4303 }] },
+  } } });
+  check("room: both teams, players with id + nickname + ELO", room.length === 2 && room[0].players.length === 1 && room[1].players[0].elo === 4303);
+  const hdr = (h: Record<string, string>) => (name: string) => h[name] ?? null;
+  check("rate limit: budget left → short gap", E.nextDelayMs(200, hdr({ "ratelimit-remaining": "3", "ratelimit-reset": "12" })) < 1000);
+  check("rate limit: budget gone → wait for the window", E.nextDelayMs(200, hdr({ "ratelimit-remaining": "0", "ratelimit-reset": "12" })) >= 12_000);
+  check("rate limit: 429 honours Retry-After", E.nextDelayMs(429, hdr({ "retry-after": "7" })) === 7000);
+  check("rate limit: wait capped at a minute", E.nextDelayMs(200, hdr({ "ratelimit-remaining": "0", "ratelimit-reset": "900" })) === 60_000);
+  const eloSrc = readFileSync(join(ext, "elo.js"), "utf8");
+  check("peak ELO never calls the official Data API key or a third-party site", !/open\.faceit\.com|Authorization|https?:\/\/(?!www\.faceit\.com)/.test(readFileSync(join(ext, "lib/elo.js"), "utf8") + eloSrc));
 
   // ─── Report ──────────────────────────────────────────────
   let failedCount = 0;

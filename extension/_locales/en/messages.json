@@ -1,15 +1,83 @@
 {
-  "extName": { "message": "CS2 Analyst — analyse a FACEIT match" },
-  "extDescription": { "message": "Adds an “Analyze in CS2 Analyst” button to FACEIT match pages. Never downloads anything by itself." },
-  "actionTitle": { "message": "CS2 Analyst: settings" },
-  "analyzeButton": { "message": "Analyze in CS2 Analyst" },
-  "analyzeTitle": { "message": "Opens this match in CS2 Analyst (selected for analysis)" },
-  "optionsTitle": { "message": "CS2 Analyst" },
-  "optionsAppUrl": { "message": "App address" },
-  "optionsAppUrlHint": { "message": "Locally: http://localhost:3000. On a server: its https address." },
-  "optionsSave": { "message": "Save" },
-  "optionsSaved": { "message": "Saved" },
-  "optionsInvalid": { "message": "Enter an address starting with http:// or https://" },
-  "optionsOpen": { "message": "Open the app" },
-  "optionsHow": { "message": "Open a match page on faceit.com: an “Analyze in CS2 Analyst” button appears in the bottom-right corner." }
+  "extName": {
+    "message": "CS2 Analyst — FACEIT analysis & peak ELO"
+  },
+  "extDescription": {
+    "message": "Peak ELO of every CS2 season in FACEIT match rooms and an “Analyze in CS2 Analyst” button. Never downloads anything."
+  },
+  "actionTitle": {
+    "message": "CS2 Analyst: settings"
+  },
+  "analyzeButton": {
+    "message": "Analyze in CS2 Analyst"
+  },
+  "analyzeTitle": {
+    "message": "Opens this match in CS2 Analyst (selected for analysis)"
+  },
+  "optionsTitle": {
+    "message": "CS2 Analyst"
+  },
+  "optionsAppUrl": {
+    "message": "App address"
+  },
+  "optionsAppUrlHint": {
+    "message": "Locally: http://localhost:3000. On a server: its https address."
+  },
+  "optionsSave": {
+    "message": "Save"
+  },
+  "optionsSaved": {
+    "message": "Saved"
+  },
+  "optionsInvalid": {
+    "message": "Enter an address starting with http:// or https://"
+  },
+  "optionsOpen": {
+    "message": "Open the app"
+  },
+  "optionsHow": {
+    "message": "Open a match page on faceit.com: a “Peak ELO” panel and an “Analyze in CS2 Analyst” button appear in the bottom-right corner."
+  },
+  "eloPanelTitle": {
+    "message": "Peak ELO"
+  },
+  "eloSeasonNow": {
+    "message": "season"
+  },
+  "eloColNow": {
+    "message": "now"
+  },
+  "eloColSeason": {
+    "message": "season"
+  },
+  "eloColBest": {
+    "message": "best"
+  },
+  "eloPeak": {
+    "message": "peak"
+  },
+  "eloMatches": {
+    "message": "matches"
+  },
+  "eloNoSeasons": {
+    "message": "no seasons"
+  },
+  "eloLoadingPast": {
+    "message": "older seasons…"
+  },
+  "eloError": {
+    "message": "FACEIT didn't answer, try later"
+  },
+  "eloNote": {
+    "message": "Peak = highest ELO in a season. Tap a player to see every season."
+  },
+  "eloBadge": {
+    "message": "PEAK"
+  },
+  "optionsEloPanel": {
+    "message": "“Peak ELO” panel on match pages"
+  },
+  "optionsEloInline": {
+    "message": "Peak ELO next to player nicknames"
+  }
 }

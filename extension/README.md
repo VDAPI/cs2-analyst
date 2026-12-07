@@ -13,4 +13,26 @@ Nothing is downloaded until the player clicks “Analizuj zaznaczone” in the a
   repo test `npm run test:integrations` checks them, the manifest and the PL/EN
   messages in `_locales/`.
 
+## Peak ELO per season (`elo.js`, `lib/elo.js`)
+
+In a match room a “Peak ELO” panel lists both teams: ELO now, peak this
+season, best peak of every CS2 season (tap a player for all seasons), and a
+`PEAK <elo> S<n>` badge goes next to nicknames on the page. Both can be turned
+off on the settings page. Calls go to FACEIT's own web API from the page
+(same origin, no key, no host permission):
+
+| Call | Used for | FACEIT limit |
+| --- | --- | --- |
+| `/api/statistics/v1/cs2/seasons` | season numbers and dates | 10 / 20 s, cached 6 h |
+| `/api/stats/v1/stats/time/users/<id>/games/cs2?page=N&size=100` | current season peak (ELO after each match) | 350 / s |
+| `/api/statistics/v1/cs2/players/<id>/seasons` | `elo_highest` of every season | 5 / 30 s per IP |
+| `/api/match/v2/match/<room id>` | the room's players | — |
+
+Finished seasons never change, so the slow call runs once per player per
+season and is kept in `chrome.storage.local`; the current season comes from the
+fast history call (cached 5 min). Requests under one FACEIT limit wait for the
+window its `RateLimit-*` headers name. The history call only accepts `size=30`
+or `size=100` and offsets up to 200 (other forms are blocked by FACEIT's
+firewall), so a current season longer than 300 matches shows “≥”.
+
 Loading it locally (not published in any store): `docs/TESTOWANIE.md`, section 12.

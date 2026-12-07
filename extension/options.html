@@ -72,6 +72,18 @@
         color: #f3f0ff;
         border: 1px solid rgba(190, 160, 255, 0.24);
       }
+      .check {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 10px;
+        font-weight: 400;
+      }
+      .check input {
+        width: 18px;
+        min-height: 18px;
+        accent-color: #c6ff3d;
+      }
       #status {
         min-height: 18px;
       }
@@ -93,6 +105,8 @@
         <button type="submit" data-i18n="optionsSave">Zapisz</button>
         <a id="open" class="button" target="_blank" rel="noopener" data-i18n="optionsOpen">Otwórz aplikację</a>
       </div>
+      <label class="check"><input id="eloPanel" type="checkbox" /> <span data-i18n="optionsEloPanel">Panel „Peak ELO” na stronie meczu</span></label>
+      <label class="check"><input id="eloInline" type="checkbox" /> <span data-i18n="optionsEloInline">Peak ELO przy nickach graczy</span></label>
       <p id="status" role="status"></p>
       <p data-i18n="optionsHow"></p>
     </form>

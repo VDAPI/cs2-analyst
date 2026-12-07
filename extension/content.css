@@ -34,3 +34,148 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Peak ELO panel (elo.js): raised panel #181528, violet lines, lime best peak, numbers in mono. */
+#cs2a-elo-panel {
+  position: fixed;
+  right: 16px;
+  bottom: 72px;
+  z-index: 2147483000;
+  box-sizing: border-box;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 160px);
+  overflow: auto;
+  border: 1px solid rgba(190, 160, 255, 0.24);
+  border-radius: 12px;
+  background: #100e19;
+  color: #f3f0ff;
+  font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
+  box-shadow: 0 8px 24px rgba(8, 7, 13, 0.55);
+}
+#cs2a-elo-panel[data-collapsed="1"] {
+  width: auto;
+}
+#cs2a-elo-panel button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+#cs2a-elo-panel .cs2a-elo-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  background: #181528;
+  position: sticky;
+  top: 0;
+}
+#cs2a-elo-panel .cs2a-elo-title {
+  font-weight: 700;
+  color: #c6ff3d;
+}
+#cs2a-elo-panel .cs2a-elo-sub {
+  color: rgba(243, 240, 255, 0.6);
+  font-size: 12px;
+}
+#cs2a-elo-panel .cs2a-elo-toggle {
+  margin-left: auto;
+  font: 700 16px ui-monospace, monospace;
+  color: #9b6bff;
+}
+#cs2a-elo-panel .cs2a-elo-body {
+  padding: 4px 8px 8px;
+}
+#cs2a-elo-panel .cs2a-elo-team {
+  margin: 8px 4px 2px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(243, 240, 255, 0.55);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#cs2a-elo-panel .cs2a-elo-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 52px 56px 76px;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px;
+  border-radius: 6px;
+}
+#cs2a-elo-panel button.cs2a-elo-row:hover,
+#cs2a-elo-panel button.cs2a-elo-row:focus-visible {
+  background: rgba(155, 107, 255, 0.14);
+  outline: none;
+}
+#cs2a-elo-panel .cs2a-elo-cols {
+  font-size: 11px;
+  color: rgba(243, 240, 255, 0.55);
+  min-height: 0;
+}
+#cs2a-elo-panel .cs2a-elo-nick {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#cs2a-elo-panel .cs2a-elo-num {
+  text-align: right;
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+#cs2a-elo-panel .cs2a-elo-best {
+  color: #c6ff3d;
+  font-weight: 700;
+}
+#cs2a-elo-panel .cs2a-elo-best small {
+  color: rgba(243, 240, 255, 0.55);
+  font-weight: 400;
+}
+#cs2a-elo-panel .cs2a-elo-seasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 2px 4px 8px;
+}
+#cs2a-elo-panel .cs2a-elo-chip {
+  padding: 2px 6px;
+  border: 1px solid rgba(190, 160, 255, 0.18);
+  border-radius: 6px;
+  background: #181528;
+  font: 12px "Geist Mono", ui-monospace, monospace;
+}
+#cs2a-elo-panel .cs2a-elo-chip.is-best {
+  border-color: #c6ff3d;
+  color: #c6ff3d;
+}
+#cs2a-elo-panel .cs2a-elo-chip.is-error {
+  color: #ff4d6a;
+}
+#cs2a-elo-panel .cs2a-elo-chip small {
+  color: rgba(243, 240, 255, 0.5);
+}
+#cs2a-elo-panel .cs2a-elo-note {
+  margin: 8px 4px 0;
+  font-size: 11px;
+  color: rgba(243, 240, 255, 0.5);
+}
+.cs2a-elo-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgba(198, 255, 61, 0.14);
+  color: #c6ff3d;
+  font: 700 10px/16px "Geist Mono", ui-monospace, monospace;
+  white-space: nowrap;
+  vertical-align: middle;
+}
