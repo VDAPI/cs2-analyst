@@ -494,6 +494,7 @@
     summarize: summarize,
     parseRoom: parseRoom,
     nextDelayMs: nextDelayMs,
+    headerNumber: num,
     cacheKey: cacheKey,
     fresh: fresh,
     formatElo: formatElo,

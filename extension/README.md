@@ -35,6 +35,13 @@ window its `RateLimit-*` headers name. The history call only accepts `size=30`
 or `size=100` and offsets up to 200 (other forms are blocked by FACEIT's
 firewall), so a current season longer than 300 matches shows “≥”.
 
+**Burst within FACEIT's limit:** the slow calls (seasons, match-rounds) start
+as many requests at once as `RateLimit-Remaining` still allows (checked live:
+11 parallel seasons calls without a FACEIT login → exactly 5 × 200, the rest
+429), the first call of an unknown limit goes alone, the rest wait for
+`RateLimit-Reset`. A logged-in FACEIT user whose limit is higher gets the
+bigger burst automatically.
+
 **Recent form:** the panel's view list switches between season peaks and
 the form over the last 30 / 60 / 100 matches: FACEIT rating, K/D, ADR and win
 rate in the row, K/R, kills per match, HS% and round swing after a click.
