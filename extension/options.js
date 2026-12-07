@@ -38,6 +38,11 @@
     });
   });
 
+  var peakInput = document.getElementById("peakCacheUrl");
+  api.storage.sync.get({ peakCacheUrl: "" }, function (items) {
+    peakInput.value = (items && items.peakCacheUrl) || "";
+  });
+
   document.getElementById("form").addEventListener("submit", function (e) {
     e.preventDefault();
     var url = CS2A.normalizeAppUrl(input.value);
@@ -46,7 +51,15 @@
       status.textContent = api.i18n.getMessage("optionsInvalid");
       return;
     }
-    api.storage.sync.set({ appUrl: url }, function () {
+    // Empty = shared cache off; otherwise https (http only for localhost while testing the Worker).
+    var peak = peakInput.value.trim() ? CS2A_ELO.normalizeSharedUrl(peakInput.value) : "";
+    if (peak === null) {
+      status.className = "error";
+      status.textContent = api.i18n.getMessage("optionsPeakCacheInvalid");
+      return;
+    }
+    api.storage.sync.set({ appUrl: url, peakCacheUrl: peak }, function () {
+      peakInput.value = peak;
       show(url);
       status.className = "ok";
       status.textContent = api.i18n.getMessage("optionsSaved");

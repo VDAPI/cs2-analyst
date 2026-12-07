@@ -15,6 +15,9 @@
  *    current season's peak comes from here at once. Other sizes and from/to
  *    are refused by FACEIT's firewall (403), so only those forms are used.
  *  - matchUrl: the room (both rosters with player id, nickname, ELO).
+ *  - optional shared cache (cloudflare/peak-cache, address in the settings):
+ *    finished seasons other players' browsers already fetched; read before
+ *    the slow call, and what we fetch ourselves is sent there.
  *  - nicknameUrl: player id by nickname, a fallback when the seasons call
  *    doesn't know the room's id.
  */
@@ -251,6 +254,66 @@
     return Math.min(Math.max(reset, 0) * 1000 + 200, MAX_COOLDOWN_MS);
   }
 
+  // ─── shared peak cache (cloudflare/peak-cache) ─────────────
+  /** The shared cache address the player typed → "https host[/path]" (http for localhost) without a trailing slash, or null (off). */
+  function normalizeSharedUrl(input) {
+    if (typeof input !== "string" || !input.trim()) return null;
+    var url;
+    try {
+      url = new URL(input.trim());
+    } catch {
+      return null;
+    }
+    var local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+    if (url.protocol !== "https:" && !(local && url.protocol === "http:")) return null;
+    if (url.username || url.password || url.search || url.hash) return null;
+    return (url.origin + url.pathname).replace(/\/+$/, "");
+  }
+
+  function sharedReadUrl(base, ids) {
+    return base + "/v1/peaks?ids=" + ids.map(encodeURIComponent).join(",");
+  }
+
+  function sharedWriteUrl(base) {
+    return base + "/v1/peaks";
+  }
+
+  /**
+   * A shared entry { upTo, seasons: { "<n>": { peak, end, matches } } } → perSeason
+   * keyed by season id (like parsePlayerSeasons), or null when it is older
+   * than the last finished season (a season ended since it was stored).
+   */
+  function sharedToPerSeason(entry, seasons, now) {
+    var cur = currentSeason(seasons, now);
+    if (!entry || !entry.seasons || typeof entry.upTo !== "number" || !cur) return null;
+    if (entry.upTo < cur.number - 1) return null;
+    var out = {};
+    (seasons || []).forEach(function (s) {
+      var v = entry.seasons[String(s.number)];
+      if (!v || s.number >= cur.number) return;
+      var peak = elo(v.peak);
+      if (peak == null) return;
+      out[s.id] = { matches: num(v.matches) || 0, start: null, end: elo(v.end), peak: peak, calibrating: false };
+    });
+    return out;
+  }
+
+  /** What we send after fetching a player from FACEIT ourselves: finished seasons only. */
+  function sharedSubmission(playerId, perSeason, seasons, now) {
+    var cur = currentSeason(seasons, now);
+    if (!cur || !perSeason) return null;
+    var out = {};
+    (seasons || []).forEach(function (s) {
+      var p = perSeason[s.id];
+      if (!p || s.number >= cur.number || p.peak == null) return;
+      var row = { peak: p.peak };
+      if (p.end != null && p.end <= p.peak) row.end = p.end;
+      if (p.matches) row.matches = p.matches;
+      out[String(s.number)] = row;
+    });
+    return { playerId: playerId, active: cur.number, seasons: out };
+  }
+
   function cacheKey(playerId) {
     return "cs2a:elo:" + playerId;
   }
@@ -288,5 +351,10 @@
     cacheKey: cacheKey,
     fresh: fresh,
     formatElo: formatElo,
+    normalizeSharedUrl: normalizeSharedUrl,
+    sharedReadUrl: sharedReadUrl,
+    sharedWriteUrl: sharedWriteUrl,
+    sharedToPerSeason: sharedToPerSeason,
+    sharedSubmission: sharedSubmission,
   };
 })(typeof globalThis !== "undefined" ? globalThis : this);

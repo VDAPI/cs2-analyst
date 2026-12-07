@@ -63,7 +63,7 @@
 
   function readSettings() {
     return new Promise(function (resolve) {
-      var defaults = { eloPanel: true, eloInline: true };
+      var defaults = { eloPanel: true, eloInline: true, peakCacheUrl: "" };
       try {
         api.storage.sync.get(defaults, function (items) {
           resolve(items || defaults);
@@ -175,11 +175,45 @@
     return live;
   }
 
-  async function playerSeasons(playerId, nickname, seasons) {
+  // ─── shared cache ──────────────────────────────────────────
+  function sharedBase() {
+    return E.normalizeSharedUrl(settings.peakCacheUrl);
+  }
+
+  /** One read for the room's players without a local cache → { <id>: shared entry }. */
+  async function readShared(ids) {
+    var base = sharedBase();
+    if (!base || !ids.length) return {};
+    try {
+      var res = await pageFetch(E.sharedReadUrl(base, ids), { credentials: "omit" });
+      if (!res.ok) return {};
+      var json = await res.json();
+      return (json && json.players) || {};
+    } catch (err) {
+      console.warn("[CS2 Analyst] shared peak cache", err);
+      return {};
+    }
+  }
+
+  function shareSeasons(playerId, perSeason, seasons) {
+    var base = sharedBase();
+    var body = base && E.sharedSubmission(playerId, perSeason, seasons, Date.now());
+    if (!body || !Object.keys(body.seasons).length) return;
+    // text/plain keeps it a simple request (no CORS preflight); the Worker parses JSON either way.
+    pageFetch(E.sharedWriteUrl(base), { method: "POST", credentials: "omit", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(body) }).catch(function () {});
+  }
+
+  async function playerSeasons(playerId, nickname, seasons, shared) {
     var key = E.cacheKey(playerId);
     var cached = await storageGet(key);
     var now = Date.now();
     if (E.pastSeasonsCached(cached, seasons, now)) return cached.seasons;
+    var fromShared = shared && E.sharedToPerSeason(shared[playerId], seasons, now);
+    if (fromShared) {
+      var curS = E.currentSeason(seasons, now);
+      await storageSet(key, { v: E.CACHE_VERSION, ts: now, currentId: curS ? curS.id : null, empty: false, seasons: fromShared });
+      return fromShared;
+    }
     var json;
     try {
       json = await limited("player-seasons", E.playerSeasonsUrl(playerId));
@@ -197,12 +231,13 @@
     var cur = E.currentSeason(seasons, now);
     var empty = Object.keys(parsed).length === 0;
     await storageSet(key, { v: E.CACHE_VERSION, ts: now, currentId: cur ? cur.id : null, empty: empty, seasons: parsed });
+    shareSeasons(playerId, parsed, seasons);
     return parsed;
   }
 
   // ─── UI ────────────────────────────────────────────────────
   var state = null; // { matchId, teams, info: { [playerId]: { perSeason, live, error } }, seasons, open: {} }
-  var settings = { eloPanel: true, eloInline: true };
+  var settings = { eloPanel: true, eloInline: true, peakCacheUrl: "" };
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -436,6 +471,14 @@
     state = { matchId: matchId, teams: room, info: {}, seasons: seasons, open: {} };
     render();
     var cur = E.currentSeason(seasons, Date.now());
+    var needShared = [];
+    for (var ti = 0; ti < room.length; ti++) {
+      for (var pi = 0; pi < room[ti].players.length; pi++) {
+        var pid = room[ti].players[pi].id;
+        if (!E.pastSeasonsCached(await storageGet(E.cacheKey(pid)), seasons, Date.now())) needShared.push(pid);
+      }
+    }
+    var sharedPromise = readShared(needShared);
     room.forEach(function (t) {
       t.players.forEach(function (p) {
         var info = (state.info[p.id] = { perSeason: undefined, live: undefined, error: false });
@@ -448,7 +491,10 @@
             console.warn("[CS2 Analyst] ELO history", p.nickname, err);
           })
           .then(update(matchId));
-        playerSeasons(p.id, p.nickname, seasons)
+        sharedPromise
+          .then(function (shared) {
+            return playerSeasons(p.id, p.nickname, seasons, shared);
+          })
           .then(function (perSeason) {
             info.perSeason = perSeason;
           })
@@ -505,6 +551,7 @@
 
   try {
     api.storage.onChanged.addListener(function (changes, area) {
+      if (area === "sync" && changes.peakCacheUrl) settings.peakCacheUrl = changes.peakCacheUrl.newValue || "";
       if (area !== "sync" || (!changes.eloPanel && !changes.eloInline)) return;
       if (changes.eloPanel) settings.eloPanel = changes.eloPanel.newValue !== false;
       if (changes.eloInline) settings.eloInline = changes.eloInline.newValue !== false;

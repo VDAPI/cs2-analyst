@@ -1,0 +1,26 @@
+# Shared FACEIT peak ELO cache. Deploy: see README.md (Polish, step by step).
+name = "cs2a-peak-cache"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[[kv_namespaces]]
+binding = "PEAKS"
+# Paste the id printed by `npx wrangler kv namespace create PEAKS` here.
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+# Writes: 10 per minute per sender (hashed IP). Reads: 120 per minute.
+[[ratelimits]]
+name = "WRITE_LIMIT"
+namespace_id = "4101"
+
+  [ratelimits.simple]
+  limit = 10
+  period = 60
+
+[[ratelimits]]
+name = "READ_LIMIT"
+namespace_id = "4102"
+
+  [ratelimits.simple]
+  limit = 120
+  period = 60

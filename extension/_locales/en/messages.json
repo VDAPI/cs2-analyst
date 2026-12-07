@@ -79,5 +79,14 @@
   },
   "optionsEloInline": {
     "message": "Peak ELO next to player nicknames"
+  },
+  "optionsPeakCache": {
+    "message": "Shared peak ELO cache"
+  },
+  "optionsPeakCacheHint": {
+    "message": "Optional: your Cloudflare Worker address (cloudflare/peak-cache). Finished-season peaks other players already fetched load at once. Empty = off."
+  },
+  "optionsPeakCacheInvalid": {
+    "message": "The cache address must start with https://"
   }
 }

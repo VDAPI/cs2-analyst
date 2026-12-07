@@ -35,6 +35,13 @@ window its `RateLimit-*` headers name. The history call only accepts `size=30`
 or `size=100` and offsets up to 200 (other forms are blocked by FACEIT's
 firewall), so a current season longer than 300 matches shows “≥”.
 
+**Shared cache (optional):** with a Worker address in the settings
+(`cloudflare/peak-cache`, deploy guide in its README, Polish), the room first
+asks the Worker for every player's finished seasons (one call) and only the
+players it doesn't know go to the slow FACEIT call; what we fetch is sent back
+(`text/plain` POST, no CORS preflight). The Worker never calls FACEIT and only
+serves an entry once two different senders sent the same peaks.
+
 Taken from the owner's friend's “FACEIT Peak Elo” extension (v2.1.2): the
 player-card heuristic for the badge (pinned to the card's top-right corner),
 the nickname → id fallback (`/api/users/v1/nicknames/<nick>`) when the seasons
