@@ -445,6 +445,44 @@
     return Math.min(Math.max(reset, 0) * 1000 + 200, MAX_COOLDOWN_MS);
   }
 
+  /**
+   * History requests in flight at once. FACEIT's own limit on the history is
+   * 350 / s, but its edge answers a burst (about 40 requests in a second, ten
+   * players × three pages) with a 429 that carries no RateLimit headers.
+   */
+  var HISTORY_PARALLEL = 4;
+
+  /**
+   * At most `max` tasks at once; the others wait in arrival order, so the
+   * first page of every player goes out before anyone's older pages.
+   */
+  function createGate(max) {
+    var busy = 0;
+    var queue = [];
+    return {
+      enter: function () {
+        if (busy < max) {
+          busy += 1;
+          return Promise.resolve();
+        }
+        return new Promise(function (resolve) {
+          queue.push(resolve);
+        });
+      },
+      leave: function () {
+        var next = queue.shift();
+        if (next) next();
+        else busy = Math.max(0, busy - 1);
+      },
+      busy: function () {
+        return busy;
+      },
+      waiting: function () {
+        return queue.length;
+      },
+    };
+  }
+
   // ─── shared peak cache (cloudflare/peak-cache) ─────────────
   /** The project's own Worker, used when the settings field is empty ("off" disables the cache). */
   var DEFAULT_SHARED_URL = "https://cs2a-peak-cache.cs2a-peak-cache.workers.dev";
@@ -552,6 +590,8 @@
     summarize: summarize,
     parseRoom: parseRoom,
     nextDelayMs: nextDelayMs,
+    HISTORY_PARALLEL: HISTORY_PARALLEL,
+    createGate: createGate,
     headerNumber: num,
     cacheKey: cacheKey,
     fresh: fresh,

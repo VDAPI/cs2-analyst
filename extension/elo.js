@@ -148,15 +148,23 @@
   }
 
   // `parallel` routes (FACEIT allows hundreds a second) skip the slots but
-  // still honour a cooldown FACEIT asked for.
+  // still honour a cooldown FACEIT asked for, and at most HISTORY_PARALLEL of
+  // them are in flight at once (a bigger burst gets an edge 429).
+  var parallelGate = E.createGate(E.HISTORY_PARALLEL);
+
   function limited(route, url, parallel) {
     return (async function () {
       await throttleReady;
       for (var attempt = 1; ; attempt++) {
         var sentLimit = limitOf[route] || route;
         if (parallel) {
-          var wait = (nextAt[sentLimit] || 0) - Date.now();
-          if (wait > 0) await sleep(wait);
+          for (;;) {
+            var wait = (nextAt[sentLimit] || 0) - Date.now();
+            if (wait > 0) await sleep(wait);
+            await parallelGate.enter();
+            if ((nextAt[sentLimit] || 0) <= Date.now()) break;
+            parallelGate.leave(); // a cooldown began while this one queued
+          }
         } else {
           await takeSlot(route);
           sentLimit = limitOf[route] || route;
@@ -168,6 +176,8 @@
           // A failed probe must not leave the others waiting for its answer.
           if (budget[sentLimit] && budget[sentLimit].probing) delete budget[sentLimit];
           throw err;
+        } finally {
+          if (parallel) parallelGate.leave();
         }
         var name = res.headers.get("x-faceit-ratelimit-name");
         var limit = sentLimit;
@@ -600,12 +610,59 @@
     '[class*="Chat"], [class*="chat"], [class*="Message"], [class*="message"], [data-testid*="chat"]';
   var ROOM_SELECTOR = 'main, [id*="matchroom"], [class*="Matchroom"], [class*="matchroom"], [class*="Roster"], [class*="roster"]';
 
-  function playerCard(node) {
-    if (!node || !node.isConnected || node.closest(SKIP_SELECTOR) || node.closest("#" + PANEL_ID)) return null;
+  // A room opened from a profile's match history is a Base UI dialog
+  // ([data-base-ui-portal] > [role="dialog"]) over the page it was opened
+  // from. That page stays mounted, visible and full size; it is only marked
+  // data-base-ui-inert. While a dialog shows this room's roster, its cards get
+  // the badges and the covered page is left alone.
+  var INERT_SELECTOR = "[data-base-ui-inert], [inert]";
+  var ROSTER_SELECTOR = '[class*="Roster"], [class*="roster"]';
+  var DIALOG_SKIP_SELECTOR = SKIP_SELECTOR.split(", ")
+    .filter(function (sel) {
+      return ['[role="dialog"]', '[class*="Modal"]', '[class*="modal"]'].indexOf(sel) < 0;
+    })
+    .join(", ");
+
+  /** The topmost open dialog with at least three of this room's players on roster cards, or null. */
+  function roomDialog(byNick) {
+    var dialogs = document.querySelectorAll('[role="dialog"]');
+    for (var i = dialogs.length - 1; i >= 0; i--) {
+      var d = dialogs[i];
+      if (d.closest(INERT_SELECTOR) || !d.getClientRects().length) continue;
+      var seen = {};
+      var count = 0;
+      var walker = document.createTreeWalker(d, NodeFilter.SHOW_TEXT);
+      while (count < 3 && walker.nextNode()) {
+        var nick = (walker.currentNode.nodeValue || "").trim().toLowerCase();
+        var parent = walker.currentNode.parentElement;
+        if (byNick[nick] && !seen[nick] && parent && parent.closest(ROSTER_SELECTOR)) {
+          seen[nick] = true;
+          count += 1;
+        }
+      }
+      if (count >= 3) return d;
+    }
+    return null;
+  }
+
+  function playerCard(node, dialog) {
+    if (!node || !node.isConnected || node.closest("#" + PANEL_ID)) return null;
+    var room;
+    if (dialog) {
+      // Inside the room dialog: no popovers, chat or menus, no dialog opened on
+      // top of it, and only roster cards (the stats tab lists the same players).
+      if (node.closest('[role="dialog"]') !== dialog) return null;
+      var skip = node.closest(DIALOG_SKIP_SELECTOR);
+      if (skip && dialog.contains(skip)) return null;
+      room = node.closest(ROSTER_SELECTOR);
+      if (!room || !dialog.contains(room)) return null;
+    } else {
+      if (node.closest(SKIP_SELECTOR) || node.closest(INERT_SELECTOR)) return null;
+      room = node.closest(ROOM_SELECTOR);
+      if (!room) return null;
+    }
     var rect = node.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return null;
-    var room = node.closest(ROOM_SELECTOR);
-    if (!room) return null;
     var best = null;
     var box = node.parentElement;
     for (var depth = 0; depth < 8 && box && box !== room; depth++) {
@@ -619,10 +676,10 @@
     return best;
   }
 
-  /** Elements showing a room nickname: profile links first, then exact text. */
-  function nicknameNodes(byNick) {
+  /** Elements showing a room nickname (inside `scope` when given): profile links first, then exact text. */
+  function nicknameNodes(byNick, scope) {
     var out = [];
-    var root = document.querySelector("main") || document.body;
+    var root = scope || document.querySelector("main") || document.body;
     root.querySelectorAll('a[href*="/players/"]').forEach(function (a) {
       var m = /\/players\/([^/?#]+)/.exec(a.getAttribute("href") || "");
       if (!m) return;
@@ -653,11 +710,12 @@
         byNick[p.nickname.toLowerCase()] = p;
       });
     });
+    var dialog = roomDialog(byNick);
     var done = {};
-    nicknameNodes(byNick).forEach(function (hit) {
+    nicknameNodes(byNick, dialog).forEach(function (hit) {
       var p = hit[1];
       if (done[p.id]) return;
-      var card = playerCard(hit[0]);
+      var card = playerCard(hit[0], dialog);
       if (!card) return;
       done[p.id] = true;
       var badge = card.querySelector(":scope > ." + BADGE_CLASS);

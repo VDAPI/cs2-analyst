@@ -351,6 +351,8 @@ async function main() {
     summarize(seasons: unknown, per: unknown, live: unknown, roomElo: number | null, eloNow: number): { rows: { number: number; peak: number | null; current: boolean; approx: boolean; matches: number }[]; current: { number: number; peak: number | null } | null; best: { number: number; peak: number } | null };
     parseRoom(j: unknown): { team: string; players: { id: string; nickname: string; elo: number | null }[] }[];
     nextDelayMs(status: number, get: (h: string) => string | null): number;
+    HISTORY_PARALLEL: number;
+    createGate(max: number): { enter(): Promise<void>; leave(): void; busy(): number; waiting(): number };
     historyUrl(id: string, page: number): string;
     userIdOf(j: unknown): string | null;
     normalizeSharedUrl(u: string): string | null;
@@ -438,6 +440,24 @@ async function main() {
   check("rate limit: budget gone → wait for the window", E.nextDelayMs(200, hdr({ "ratelimit-remaining": "0", "ratelimit-reset": "12" })) >= 12_000);
   check("rate limit: 429 honours Retry-After", E.nextDelayMs(429, hdr({ "retry-after": "7" })) === 7000);
   check("rate limit: wait capped at a minute", E.nextDelayMs(200, hdr({ "ratelimit-remaining": "0", "ratelimit-reset": "900" })) === 60_000);
+  check("rate limit: 429 without any header (edge burst) → retry in a few seconds, not a minute", E.nextDelayMs(429, hdr({})) === 5000);
+  const gate = E.createGate(2);
+  const entered: string[] = [];
+  const tick = () => new Promise((r) => setImmediate(r));
+  for (const id of ["p1", "p2", "p3", "p4"]) void gate.enter().then(() => entered.push(id));
+  await tick();
+  check("history gate: only the first two of four go out at once", entered.join() === "p1,p2" && gate.busy() === 2 && gate.waiting() === 2);
+  gate.leave();
+  await tick();
+  check("history gate: a finished request lets the next waiting one in, in arrival order", entered.join() === "p1,p2,p3" && gate.busy() === 2 && gate.waiting() === 1);
+  gate.leave();
+  gate.leave();
+  gate.leave();
+  await tick();
+  check("history gate: all done → nothing in flight, nothing waiting", entered.join() === "p1,p2,p3,p4" && gate.busy() === 0 && gate.waiting() === 0);
+  gate.leave();
+  check("history gate: an extra leave never goes below zero", gate.busy() === 0);
+  check("history gate: at most 4 history requests in flight (ten players × three pages at once got edge 429s on FACEIT)", E.HISTORY_PARALLEL === 4);
   check("player id by nickname (fallback for the seasons call)", E.userIdOf({ result: "OK", payload: { id: "e5e8e2a6-d716-4493-b949-e16965f41654", nickname: "x" } }) === "e5e8e2a6-d716-4493-b949-e16965f41654" && E.userIdOf({ errors: [{ code: "err_nf0" }] }) === null && E.userIdOf({ payload: { id: "../x" } }) === null);
 
   // ─── 9. Shared peak cache: extension side + Worker logic ─

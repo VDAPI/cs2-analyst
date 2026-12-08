@@ -24,7 +24,7 @@ off on the settings page. Calls go to FACEIT's own web API from the page
 | Call | Used for | FACEIT limit |
 | --- | --- | --- |
 | `/api/statistics/v1/cs2/seasons` | season numbers and dates | 10 / 20 s, cached 6 h |
-| `/api/stats/v1/stats/time/users/<id>/games/cs2?page=N&size=100` | current season peak (ELO after each match) | 350 / s |
+| `/api/stats/v1/stats/time/users/<id>/games/cs2?page=N&size=100` | current season peak (ELO after each match) | 350 / s, at most 4 in flight (see below) |
 | `/api/statistics/v1/cs2/players/<id>/seasons` | `elo_highest` of every season | 5 / 30 s per IP |
 | `/api/match/v2/match/<room id>` | the room's players | — |
 
@@ -40,7 +40,24 @@ as many requests at once as `RateLimit-Remaining` still allows (checked live:
 11 parallel seasons calls without a FACEIT login → exactly 5 × 200, the rest
 429), the first call of an unknown limit goes alone, the rest wait for
 `RateLimit-Reset`. A logged-in FACEIT user whose limit is higher gets the
-bigger burst automatically.
+bigger burst automatically: checked live (2026-12-08), logged in the seasons
+call (`player-season-summary-authenticated`) and match-rounds
+(`player-match-rounds-authenticated`) each have their own 6 / 20 s, so a room
+loads about 3× faster than without a login.
+
+**History burst:** FACEIT's own limit on the history call is 350 / s, but its
+edge answers a burst (ten players × three pages at once, about 40 requests in a
+second) with a 429 that carries no `RateLimit` headers. At most
+`HISTORY_PARALLEL` (4) history requests are in flight, the others queue in
+arrival order (every player's newest page first), and a header-less 429 waits
+5 s, not a minute.
+
+**Room opened from a profile:** a match clicked in a profile's match history
+opens as a dialog (`[data-base-ui-portal] > [role="dialog"]`) over the page it
+came from. That page stays mounted, visible and full size, only marked
+`data-base-ui-inert`, and often shows the same room. While a dialog shows the
+room's roster the badges go on the dialog's roster cards, never on the covered
+page or on the scoreboard of the dialog's stats tab.
 
 **Recent form:** the panel's view list switches between season peaks and
 the form over the last 30 / 60 / 100 matches: FACEIT rating, K/D, ADR and win
