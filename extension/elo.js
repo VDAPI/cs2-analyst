@@ -380,7 +380,8 @@
 
   function summaryFor(p) {
     var info = state.info[p.id] || {};
-    return E.summarize(state.seasons, info.perSeason || null, info.live || null, p.elo, Date.now());
+    // The room's ELO counts for this season only in a live room of this season (see roomEloCurrent)
+    return E.summarize(state.seasons, info.perSeason || null, info.live || null, state.roomEloNow ? p.elo : null, Date.now());
   }
 
   function seasonLabel(n) {
@@ -692,11 +693,13 @@
 
   async function load(matchId) {
     loadingFor = matchId;
-    var room = E.parseRoom(await limited("match", E.matchUrl(matchId)));
+    var roomJson = await limited("match", E.matchUrl(matchId));
+    var room = E.parseRoom(roomJson);
     if (loadingFor !== matchId || !room.length) return;
     var seasons = await seasonList();
     if (loadingFor !== matchId) return;
-    state = { matchId: matchId, teams: room, info: {}, seasons: seasons, open: {} };
+    var roomEloNow = E.roomEloCurrent(roomJson, seasons, Date.now());
+    state = { matchId: matchId, teams: room, info: {}, seasons: seasons, open: {}, roomEloNow: roomEloNow };
     render();
     var cur = E.currentSeason(seasons, Date.now());
     var needShared = [];

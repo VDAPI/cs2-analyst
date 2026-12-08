@@ -342,6 +342,8 @@ async function main() {
   type EloApi = {
     parseSeasonList(j: unknown): { id: string; number: number; from: number | null; to: number | null; active: boolean }[] | null;
     currentSeason(s: unknown, eloNow: number): { id: string; number: number } | null;
+    roomEloCurrent(j: unknown, seasons: unknown, now: number): boolean;
+    seasonNumberNow(seasons: unknown, now: number): number | null;
     parsePlayerSeasons(j: unknown): Record<string, { peak: number | null; end: number | null; matches: number }> | null;
     historyPeak(pages: unknown[], from: number | null): { peak: number | null; matches: number; complete: boolean };
     needsMoreHistory(page: unknown, from: number | null, n: number): boolean;
@@ -382,6 +384,13 @@ async function main() {
   check("current season = the active one", E.currentSeason(seasonList, eloNow)?.number === 9);
   check("current season by dates when none is marked active", E.currentSeason(seasonList.map((s) => ({ ...s, active: false })), Date.parse("2026-12-10T00:00:00Z"))?.number === 10);
   check("bad season payload → null", E.parseSeasonList({ payload: {} }) === null && E.parsePlayerSeasons(null) === null);
+  // Between seasons (live on 2026-12-08 after 16:00Z): S9 has ended, S10 starts the next day, nothing is marked active.
+  const gapNow = Date.parse("2026-12-08T20:00:00Z");
+  check("between seasons no season is current, even one still marked active after its end", E.currentSeason(seasonList.map((s) => ({ ...s, active: false })), gapNow) === null && E.currentSeason(seasonList, gapNow) === null);
+  const roomJson = (state: string, createdAt: string, finishedAt?: string) => ({ payload: { state, status: state, createdAt, ...(finishedAt ? { finishedAt } : {}) } });
+  check("room ELO counts in a live room created this season", E.roomEloCurrent(roomJson("ONGOING", "2026-12-07T19:00:00Z"), seasonList, eloNow) && E.roomEloCurrent(roomJson("VOTING", "2026-12-07T19:58:00Z"), seasonList, eloNow));
+  check("room ELO from a finished room is the ELO back then, not now", !E.roomEloCurrent(roomJson("FINISHED", "2026-12-07T19:00:00Z", "2026-12-07T19:40:00Z"), seasonList, eloNow) && !E.roomEloCurrent(roomJson("CANCELLED", "2026-12-07T19:00:00Z"), seasonList, eloNow));
+  check("room ELO counts for no season between seasons, nor from a room older than the season", !E.roomEloCurrent(roomJson("ONGOING", "2026-12-08T19:00:00Z"), seasonList, gapNow) && !E.roomEloCurrent(roomJson("ONGOING", "2026-12-09T11:30:00Z"), seasonList, Date.parse("2026-12-09T12:30:00Z")) && !E.roomEloCurrent({ payload: { teams: {} } }, seasonList, eloNow) && !E.roomEloCurrent(null, seasonList, eloNow));
   const per = E.parsePlayerSeasons({ payload: { id: "p", game: "cs2", cs2: { seasons: [
     { season_id: "s7", matches: 317, wins: 202, elo_start: 4816, elo_end: 5012, elo_highest: 5105, is_calibrating: false },
     { season_id: "s8", matches: 160, wins: 122, elo_start: 3935, elo_end: 5492, elo_highest: 5513, is_calibrating: false },
@@ -409,6 +418,12 @@ async function main() {
   const loading = E.summarize(seasonList, null, E.historyPeak([fullPage], s9from), 3100, eloNow);
   check("while older seasons load, the current season shows at once (≥ when cut)", loading.rows.length === 1 && loading.current?.peak === 3100 && loading.rows[0].approx);
   check("no data at all → no best peak", E.summarize(seasonList, null, null, null, eloNow).best === null);
+  const oldRoom = E.summarize(seasonList, per, live, null, eloNow);
+  check("without the room ELO (old room) the current peak comes from the history and seasons API only", oldRoom.current?.peak === 5329 && oldRoom.best?.peak === 5513);
+  const gap = E.summarize(seasonList, per, live, null, gapNow);
+  check("between seasons: no current row, S9 shown as finished, no row for S10", gap.current === null && gap.rows.map((r) => r.number).join() === "9,8,7" && gap.rows[0].peak === 5310);
+  check("between seasons the shared cache treats the next season as the running one", E.seasonNumberNow(seasonList, gapNow) === 10 && E.seasonNumberNow(seasonList, eloNow) === 9 && E.seasonNumberNow([], gapNow) === null);
+  check("cache fetched during S9 is refreshed once S9 has ended (its final peak), kept when fetched after", !E.pastSeasonsCached({ v: E.CACHE_VERSION, ts: eloNow, currentId: "s9", seasons: per }, seasonList, gapNow) && E.pastSeasonsCached({ v: E.CACHE_VERSION, ts: gapNow, currentId: null, seasons: per }, seasonList, gapNow + 1000));
   check("finished seasons cached for good", E.pastSeasonsCached({ v: E.CACHE_VERSION, ts: 0, currentId: "s9", seasons: per }, seasonList, eloNow));
   check("cache from an ended season is refreshed (its final peak)", !E.pastSeasonsCached({ v: E.CACHE_VERSION, ts: eloNow, currentId: "s8", seasons: per }, seasonList, eloNow));
   check("old cache version refreshed", !E.pastSeasonsCached({ v: 0, ts: eloNow, currentId: "s9", seasons: per }, seasonList, eloNow));
@@ -460,6 +475,9 @@ async function main() {
   const fromShared = E.sharedToPerSeason({ upTo: 8, seasons: sub.seasons, ts: 1 }, seasonList, eloNow)!;
   check("shared entry → per-season peaks (current season left to the history)", fromShared.s8.peak === 5513 && fromShared.s7.peak === 5105 && !fromShared.s9);
   check("shared entry from before the last season ended is ignored", E.sharedToPerSeason({ upTo: 7, seasons: sub.seasons }, seasonList, eloNow) === null);
+  const gapSub = E.sharedSubmission("p1", per, seasonList, gapNow)!;
+  check("between seasons S9 is finished: submitted with active 10", gapSub.active === 10 && JSON.stringify(Object.keys(gapSub.seasons)) === '["7","8","9"]' && gapSub.seasons["9"].peak === 5310 && gapSub.seasons["9"].matches === 150);
+  check("between seasons a shared entry up to S9 is used, one up to S8 is stale", E.sharedToPerSeason({ upTo: 9, seasons: gapSub.seasons }, seasonList, gapNow)?.s9?.peak === 5310 && E.sharedToPerSeason({ upTo: 8, seasons: sub.seasons }, seasonList, gapNow) === null);
   const W = (await import("../cloudflare/peak-cache/src/logic.js")) as {
     parseIds(p: string | null): string[] | null;
     validateSubmission(b: unknown): { error?: string; playerId?: string; upTo?: number; seasons?: Record<string, { peak: number }> };
