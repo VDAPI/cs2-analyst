@@ -58,18 +58,31 @@
     return ORIGIN + "/api/statistics/v1/cs2/players/" + encodeURIComponent(playerId) + "/match-rounds?limit=30";
   }
 
-  /** match-rounds payload → { matches, rating, swing } averaged over its matches (5v5), or null. */
+  /** The first of `keys` that `obj` has (FACEIT answers snake_case today, camelCase before). */
+  function pick(obj, keys) {
+    for (var i = 0; i < keys.length; i++) if (obj[keys[i]] != null) return obj[keys[i]];
+    return null;
+  }
+
+  /**
+   * match-rounds payload → { matches, rating, swing } averaged over its matches (5v5), or null.
+   * Rows are payload.cs2.match_rounds[] with faceit_rating / faceit_round_swing_avg / game_mode
+   * (seen 2026-12-08); the camelCase form (matchRounds, faceitRating …) is read too.
+   */
   function parseRatings(json) {
-    var list = json && json.payload && json.payload.cs2 && json.payload.cs2.matchRounds;
+    var cs2 = json && json.payload && json.payload.cs2;
+    var list = cs2 && (Array.isArray(cs2.match_rounds) ? cs2.match_rounds : cs2.matchRounds);
     if (!Array.isArray(list)) return null;
     var r = 0;
     var nr = 0;
     var sw = 0;
     var ns = 0;
     list.forEach(function (m) {
-      if (!m || (m.gameMode && m.gameMode !== "5v5")) return;
-      var rating = num(m.faceitRating);
-      var swing = num(m.faceitRoundSwingAvg);
+      if (!m || typeof m !== "object") return;
+      var mode = pick(m, ["game_mode", "gameMode"]);
+      if (mode && mode !== "5v5") return;
+      var rating = num(pick(m, ["faceit_rating", "faceitRating"]));
+      var swing = num(pick(m, ["faceit_round_swing_avg", "faceitRoundSwingAvg"]));
       if (rating != null) {
         r += rating;
         nr += 1;

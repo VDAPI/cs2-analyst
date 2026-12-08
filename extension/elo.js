@@ -238,7 +238,8 @@
 
   /** FACEIT rating + swing of the last 30 matches (slow call, only for the form view). */
   async function recentRatings(playerId) {
-    var key = "cs2a:elo:ratings:" + playerId;
+    // v2: answers parsed before snake_case support were stored as "no rating"
+    var key = "cs2a:elo:ratings:v2:" + playerId;
     var cached = await storageGet(key);
     if (cached && E.fresh(cached.ts, E.CURRENT_TTL_MS, Date.now())) return cached.ratings;
     var ratings = E.parseRatings(await limited("match-rounds", E.matchRoundsUrl(playerId)));

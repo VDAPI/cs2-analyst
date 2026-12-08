@@ -441,6 +441,15 @@ async function main() {
   check("form: views 30/60/100, anything else = peak", E.formWindow("form60") === 60 && E.formWindow("form45") === null && E.formWindow("peak") === null && E.formatStat(null, 2) === "–" && E.formatStat(1.234, 2) === "1.23");
   const ratings = E.parseRatings({ payload: { cs2: { matchRounds: [{ gameMode: "5v5", faceitRating: 1.2, faceitRoundSwingAvg: 0.03 }, { gameMode: "5v5", faceitRating: 0.8, faceitRoundSwingAvg: -0.01 }, { gameMode: "2v2", faceitRating: 3 }] } } })!;
   check("ratings: FACEIT rating and swing averaged over 5v5 matches", ratings.matches === 2 && Math.abs(ratings.rating! - 1) < 1e-9 && Math.abs(ratings.swing! - 0.01) < 1e-9 && E.parseRatings({}) === null);
+  // The live answer (2026-12-08): payload.cs2.match_rounds[] in snake_case, with BO3 maps as separate rows.
+  const snake = E.parseRatings({ payload: { id: "p1", game: "cs2", next_offset_token: "2026-07-31T19:46:26Z_1", cs2: { match_rounds: [
+    { game_mode: "5v5", match_id: "1-a", match_round_number: 1, map: "de_nuke", faceit_rating: 1.6, faceit_round_swing_avg: 0.08 },
+    { game_mode: "5v5", match_id: "1-a", match_round_number: 2, map: "de_mirage", faceit_rating: 0.4, faceit_round_swing_avg: -0.04 },
+    { game_mode: "2v2", faceit_rating: 3, faceit_round_swing_avg: 0.5 },
+    { game_mode: "5v5", faceit_rating: null, faceit_round_swing_avg: null },
+  ] } } })!;
+  check("ratings: snake_case match_rounds (the live FACEIT answer) are read", snake.matches === 2 && Math.abs(snake.rating! - 1) < 1e-9 && Math.abs(snake.swing! - 0.02) < 1e-9);
+  check("ratings: an answer without rows gives no rating, not a crash", E.parseRatings({ payload: { cs2: { match_rounds: [] } } })!.rating === null && E.parseRatings({ payload: { cs2: {} } }) === null);
   check("ratings: only the limit=30 form FACEIT accepts", E.matchRoundsUrl("p1").endsWith("/match-rounds?limit=30"));
   check("form colours: green at/above good, red below bad, neutral between", E.formGrade("kd", 1.1) === "good" && E.formGrade("kd", 0.89) === "bad" && E.formGrade("kd", 1) === "" && E.formGrade("swing", -0.03) === "bad" && E.formGrade("adr", null) === "");
   check("swing shown as signed %", E.formatSwing(0.0312) === "+3.1%" && E.formatSwing(-0.01) === "-1.0%" && E.formatSwing(null) === "–");
