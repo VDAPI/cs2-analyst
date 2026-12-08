@@ -174,15 +174,51 @@
     return out;
   }
 
-  /** The season running at `now`: the one marked active, else the one whose dates hold `now`. */
+  /**
+   * The season running at `now`: the one marked active (until its end date), else the one whose
+   * dates hold `now`. Between two seasons (S9 ended 2026-12-08 16:00Z, S10 starts the next day)
+   * no season runs and this is null.
+   */
   function currentSeason(seasons, now) {
     var active = null;
     var byDate = null;
     (seasons || []).forEach(function (s) {
-      if (s.active) active = s;
-      if (s.from != null && s.from <= now && (s.to == null || now < s.to)) byDate = s;
+      var notEnded = s.to == null || now < s.to;
+      if (s.active && notEnded) active = s;
+      if (s.from != null && s.from <= now && notEnded) byDate = s;
     });
     return active || byDate;
+  }
+
+  /**
+   * Whether the ELO in a room's roster is the players' ELO now, in the running season. A finished
+   * room shows the ELO from back then (open an old match from your best days and it would become
+   * this season's peak), and between two seasons nothing runs. So: the match is still on, a season
+   * has started, and the room was created after its start.
+   */
+  function roomEloCurrent(json, seasons, now) {
+    var p = json && json.payload;
+    if (!p || typeof p !== "object") return false;
+    var state = String(p.state || p.status || "").toUpperCase();
+    if (!state || /FINISHED|CANCELL?ED|ABORTED/.test(state) || p.finishedAt) return false;
+    var cur = currentSeason(seasons, now);
+    if (!cur || cur.from == null || cur.from > now) return false;
+    var created = time(p.createdAt) || time(p.configuredAt) || time(p.startedAt);
+    return created != null && created >= cur.from;
+  }
+
+  /**
+   * Number of the season running now, or between two seasons the one coming next (every season
+   * below it has ended). What the shared cache counts as "finished": seasons below this number.
+   */
+  function seasonNumberNow(seasons, now) {
+    var cur = currentSeason(seasons, now);
+    if (cur) return cur.number;
+    var last = 0;
+    (seasons || []).forEach(function (s) {
+      if (s.to != null && s.to <= now && s.number > last) last = s.number;
+    });
+    return last ? last + 1 : null;
   }
 
   /** /players/<id>/seasons payload → { <seasonId>: { matches, start, end, peak, calibrating } }, or null. */
@@ -313,13 +349,20 @@
     var cur = currentSeason(seasons, now);
     // Fetched during a season that has since ended: its final numbers aren't in.
     if (cur && entry.currentId && entry.currentId !== cur.id) return false;
+    // The same between two seasons, when no season is current.
+    var fetchedIn = null;
+    (seasons || []).forEach(function (s) {
+      if (s.id === entry.currentId) fetchedIn = s;
+    });
+    if (fetchedIn && fetchedIn.to != null && fetchedIn.to <= now && (entry.ts || 0) < fetchedIn.to) return false;
     return true;
   }
 
   /**
    * Everything the room shows for one player.
    * seasons: parseSeasonList; perSeason: parsePlayerSeasons (may be null while loading);
-   * live: historyPeak of the current season (may be null); roomElo: ELO in the room.
+   * live: historyPeak of the current season (may be null); roomElo: ELO in the room, only when
+   * roomEloCurrent says it is today's ELO (else null).
    * → { rows: [{ number, peak, end, matches, current, approx }] newest first,
    *     current, best: { number, peak } | null }
    */
@@ -443,13 +486,13 @@
    * than the last finished season (a season ended since it was stored).
    */
   function sharedToPerSeason(entry, seasons, now) {
-    var cur = currentSeason(seasons, now);
-    if (!entry || !entry.seasons || typeof entry.upTo !== "number" || !cur) return null;
-    if (entry.upTo < cur.number - 1) return null;
+    var nowNum = seasonNumberNow(seasons, now);
+    if (!entry || !entry.seasons || typeof entry.upTo !== "number" || nowNum == null) return null;
+    if (entry.upTo < nowNum - 1) return null;
     var out = {};
     (seasons || []).forEach(function (s) {
       var v = entry.seasons[String(s.number)];
-      if (!v || s.number >= cur.number) return;
+      if (!v || s.number >= nowNum) return;
       var peak = elo(v.peak);
       if (peak == null) return;
       out[s.id] = { matches: num(v.matches) || 0, start: null, end: elo(v.end), peak: peak, calibrating: false };
@@ -459,18 +502,18 @@
 
   /** What we send after fetching a player from FACEIT ourselves: finished seasons only. */
   function sharedSubmission(playerId, perSeason, seasons, now) {
-    var cur = currentSeason(seasons, now);
-    if (!cur || !perSeason) return null;
+    var nowNum = seasonNumberNow(seasons, now);
+    if (nowNum == null || !perSeason) return null;
     var out = {};
     (seasons || []).forEach(function (s) {
       var p = perSeason[s.id];
-      if (!p || s.number >= cur.number || p.peak == null) return;
+      if (!p || s.number >= nowNum || p.peak == null) return;
       var row = { peak: p.peak };
       if (p.end != null && p.end <= p.peak) row.end = p.end;
       if (p.matches) row.matches = p.matches;
       out[String(s.number)] = row;
     });
-    return { playerId: playerId, active: cur.number, seasons: out };
+    return { playerId: playerId, active: nowNum, seasons: out };
   }
 
   function cacheKey(playerId) {
@@ -500,6 +543,8 @@
     userIdOf: userIdOf,
     parseSeasonList: parseSeasonList,
     currentSeason: currentSeason,
+    roomEloCurrent: roomEloCurrent,
+    seasonNumberNow: seasonNumberNow,
     parsePlayerSeasons: parsePlayerSeasons,
     historyPeak: historyPeak,
     needsMoreHistory: needsMoreHistory,
