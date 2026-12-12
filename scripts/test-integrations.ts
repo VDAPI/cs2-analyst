@@ -487,6 +487,11 @@ async function main() {
   check("ratings: an answer without rows gives no rating, not a crash", E.parseRatings({ payload: { cs2: { match_rounds: [] } } })!.rating === null && E.parseRatings({ payload: { cs2: {} } }) === null);
   check("ratings: only the limit=30 form FACEIT accepts", E.matchRoundsUrl("p1").endsWith("/match-rounds?limit=30"));
   check("form colours: green at/above good, red below bad, neutral between", E.formGrade("kd", 1.1) === "good" && E.formGrade("kd", 0.89) === "bad" && E.formGrade("kd", 1) === "" && E.formGrade("swing", -0.03) === "bad" && E.formGrade("adr", null) === "");
+  // FACEIT's own rating steps (FaceitRating component): < 0.90 red, 0.90–1.29 neutral, 1.30–1.79 green, from 1.80 "high impact"
+  check("rating colours follow FACEIT: red below 0.90, green from 1.30, high impact from 1.80", E.formGrade("rating", 0.89) === "bad" && E.formGrade("rating", 0.9) === "" && E.formGrade("rating", 1.17) === "" && E.formGrade("rating", 1.2999) === "" && E.formGrade("rating", 1.3) === "good" && E.formGrade("rating", 1.79) === "good" && E.formGrade("rating", 1.8) === "high" && E.formGrade("rating", 2.4) === "high");
+  // FaceitRatingSwing: below -1% red, from +15% green; a FACEIT scoreboard showed -1.00% neutral, -1.48% red, +5.49% neutral
+  check("swing colours follow FACEIT: red below -1%, green from +15%", E.formGrade("swing", -0.01) === "" && E.formGrade("swing", -0.0148) === "bad" && E.formGrade("swing", 0.0549) === "" && E.formGrade("swing", 0.1499) === "" && E.formGrade("swing", 0.15) === "good");
+  check("only the rating has a high-impact step", E.formGrade("kd", 5) === "good" && E.formGrade("swing", 0.5) === "good" && E.formGrade("adr", 200) === "good");
   check("swing shown as signed %", E.formatSwing(0.0312) === "+3.1%" && E.formatSwing(-0.01) === "-1.0%" && E.formatSwing(null) === "–");
   check("shared cache: empty setting = project Worker, off = disabled, else the typed https address", E.sharedUrlFor("") === "https://cs2a-peak-cache.cs2a-peak-cache.workers.dev" && E.sharedUrlFor(" OFF ") === null && E.sharedUrlFor("https://x.dev/") === "https://x.dev" && E.sharedUrlFor("http://evil.example") === null);
   check("shared read: one call for the room", E.sharedReadUrl("https://x.dev", ["a", "b"]) === "https://x.dev/v1/peaks?ids=a,b");

@@ -598,17 +598,23 @@
     return message("eloBadge", "PEAK") + " " + s.best.peak + " " + seasonLabel(s.best.number);
   }
 
-  // Player cards in the room. The card heuristic comes from the FACEIT Peak Elo
-  // extension the owner's friend wrote (tested on the live room): from the
-  // nickname, climb to the first ancestor that looks like a player card (has an
-  // avatar, 220–700 × 48–260 px, ideally with "Matches/Rating/K/D" text) and pin
-  // the badge to its top-right corner. Skips chat, menus, dialogs and the header.
+  // Player cards in the room: from a nickname to the roster card around it, with
+  // the badge pinned to the card's top-right corner. Never in chat, menus,
+  // popups or the header.
   var SKIP_SELECTOR =
     'header, nav, aside, footer, textarea, input, [role="dialog"], [role="menu"], [role="menuitem"], [role="listbox"], [role="tooltip"], ' +
     '[data-radix-popper-content-wrapper], [data-floating-ui-portal], [class*="Modal"], [class*="modal"], [class*="Popover"], [class*="popover"], ' +
     '[class*="Dropdown"], [class*="dropdown"], [class*="ContextMenu"], [class*="Tooltip"], [class*="Drawer"], [class*="drawer"], ' +
     '[class*="Chat"], [class*="chat"], [class*="Message"], [class*="message"], [data-testid*="chat"]';
-  var ROOM_SELECTOR = 'main, [id*="matchroom"], [class*="Matchroom"], [class*="matchroom"], [class*="Roster"], [class*="roster"]';
+  // The room's player card (faceit.com, checked 12.12.2026 on a full room page):
+  // div[aria-haspopup="dialog"][data-base-ui-click-trigger] under FACEIT's
+  // Roster__ / RosterParty__ wrappers (a room dialog renders the same roster).
+  // The stats tab (/room/<id>/scoreboard) renders 16 more elements of that
+  // shape (the MVP card, the accolade cards, the table's name cells) outside
+  // the roster, and other extensions (FACEIT Visuals) add their own nickname
+  // badges: only a roster card ever gets ours, so none of those do.
+  var CARD_SELECTOR = 'div[aria-haspopup="dialog"][data-base-ui-click-trigger]';
+  var ROSTER_SELECTOR = '[class*="Roster__"], [class*="RosterParty__"]';
 
   // A room opened from a profile's match history is a Base UI dialog
   // ([data-base-ui-portal] > [role="dialog"]) over the page it was opened
@@ -616,7 +622,6 @@
   // data-base-ui-inert. While a dialog shows this room's roster, its cards get
   // the badges and the covered page is left alone.
   var INERT_SELECTOR = "[data-base-ui-inert], [inert]";
-  var ROSTER_SELECTOR = '[class*="Roster"], [class*="roster"]';
   var DIALOG_SKIP_SELECTOR = SKIP_SELECTOR.split(", ")
     .filter(function (sel) {
       return ['[role="dialog"]', '[class*="Modal"]', '[class*="modal"]'].indexOf(sel) < 0;
@@ -645,35 +650,24 @@
     return null;
   }
 
+  /** The roster card showing `node` (in the room dialog when there is one, else on the page), or null. */
   function playerCard(node, dialog) {
     if (!node || !node.isConnected || node.closest("#" + PANEL_ID)) return null;
-    var room;
+    var card = node.closest(CARD_SELECTOR);
+    if (!card || !card.parentElement) return null;
+    var roster = card.parentElement.closest(ROSTER_SELECTOR);
+    if (!roster) return null;
     if (dialog) {
       // Inside the room dialog: no popovers, chat or menus, no dialog opened on
-      // top of it, and only roster cards (the stats tab lists the same players).
-      if (node.closest('[role="dialog"]') !== dialog) return null;
+      // top of it (a player's popup is a dialog of its own).
+      if (node.closest('[role="dialog"]') !== dialog || !dialog.contains(roster)) return null;
       var skip = node.closest(DIALOG_SKIP_SELECTOR);
       if (skip && dialog.contains(skip)) return null;
-      room = node.closest(ROSTER_SELECTOR);
-      if (!room || !dialog.contains(room)) return null;
-    } else {
-      if (node.closest(SKIP_SELECTOR) || node.closest(INERT_SELECTOR)) return null;
-      room = node.closest(ROOM_SELECTOR);
-      if (!room) return null;
+    } else if (card.closest(SKIP_SELECTOR) || card.closest(INERT_SELECTOR)) {
+      return null;
     }
-    var rect = node.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return null;
-    var best = null;
-    var box = node.parentElement;
-    for (var depth = 0; depth < 8 && box && box !== room; depth++) {
-      var r = box.getBoundingClientRect();
-      if (box.querySelector("img, svg") && r.width >= 220 && r.width <= 700 && r.height >= 48 && r.height <= 260) {
-        best = box;
-        if (/Matches|Rating|Wins|K\/D|Mecze|Wygrane/i.test(box.textContent || "")) return box;
-      }
-      box = box.parentElement;
-    }
-    return best;
+    var rect = card.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0 ? card : null;
   }
 
   /** Elements showing a room nickname (inside `scope` when given): profile links first, then exact text. */
