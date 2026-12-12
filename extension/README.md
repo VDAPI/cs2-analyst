@@ -59,6 +59,14 @@ came from. That page stays mounted, visible and full size, only marked
 room's roster the badges go on the dialog's roster cards, never on the covered
 page or on the scoreboard of the dialog's stats tab.
 
+**Only roster cards get a badge:** a card is
+`div[aria-haspopup="dialog"][data-base-ui-click-trigger]` under FACEIT's
+`Roster__` / `RosterParty__` wrappers. The stats tab (`/room/<id>/scoreboard`)
+renders 16 more elements of that shape outside the roster (the MVP card, the
+accolade cards, the table's name cells), and other extensions such as FACEIT
+Visuals add their own nickname badges; none of them gets ours. There is no
+guessing a card by its size any more.
+
 **Recent form:** the panel's view list switches between season peaks and
 the form over the last 30 / 60 / 100 matches: FACEIT rating, K/D, ADR and win
 rate in the row, K/R, kills per match, HS% and round swing after a click.
@@ -68,7 +76,11 @@ weighted by rounds), so they cost no extra call. Rating and swing come from
 `/statistics/v1/cs2/players/{id}/match-rounds?limit=30` (only that form is
 allowed, 6 requests / 20 s), are read only while the form view is open and
 cover the last 30 matches. Green / red thresholds: `FORM_THRESHOLDS` in
-`lib/elo.js`.
+`lib/elo.js`. Rating and swing use FACEIT's own steps (read from its
+`FaceitRating` / `FaceitRatingSwing` components and checked on a scoreboard):
+rating below 0.90 red, 0.90–1.29 neutral, from 1.30 green, from 1.80
+FACEIT's "high impact" orange-to-yellow; swing below −1% red, from +15% green,
+neutral between (so on FACEIT a swing is almost never green).
 
 **Shared cache (on by default):** the extension uses the project's Worker
 `https://cs2a-peak-cache.cs2a-peak-cache.workers.dev` (`cloudflare/peak-cache`,
@@ -82,8 +94,8 @@ a single sender vouched for comes back `unconfirmed`: it shows at once and is
 re-checked against FACEIT in the background (that check confirms it).
 
 Taken from the owner's friend's “FACEIT Peak Elo” extension (v2.1.2): the
-player-card heuristic for the badge (pinned to the card's top-right corner),
-the nickname → id fallback (`/api/users/v1/nicknames/<nick>`) when the seasons
+first player-card heuristic for the badge (since replaced by the roster card
+above), the nickname → id fallback (`/api/users/v1/nicknames/<nick>`) when the seasons
 call doesn't know the room's id, and a cooldown that survives a page reload.
 Not taken: hard-coded season ids (S10 starts 2026-12-09; the season list is
 read from FACEIT instead), the 6 h cache of finished seasons (kept for good

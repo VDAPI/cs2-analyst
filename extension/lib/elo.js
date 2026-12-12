@@ -100,6 +100,12 @@
    * Good / bad thresholds per stat (green at or above `good`, red below
    * `bad`; swing is a share of a round, shown as %). Typical FACEIT values:
    * K/D 1.0, ADR ~75, rating 1.0.
+   *
+   * Rating and swing use FACEIT's own steps, read from its FaceitRating and
+   * FaceitRatingSwing components on faceit.com (12.12.2026) and checked on a
+   * scoreboard: rating below 0.90 red, from 1.30 green, from 1.80 FACEIT's
+   * "high impact" (orange to yellow); swing below -1% red, from +15% green.
+   * FACEIT compares the raw value, so do we.
    */
   var FORM_THRESHOLDS = {
     kd: { good: 1.1, bad: 0.9 },
@@ -108,14 +114,15 @@
     kills: { good: 20, bad: 15 },
     hs: { good: 50, bad: 35 },
     winRate: { good: 55, bad: 45 },
-    rating: { good: 1.1, bad: 0.9 },
-    swing: { good: 0.02, bad: -0.02 },
+    rating: { high: 1.8, good: 1.3, bad: 0.9 },
+    swing: { good: 0.15, bad: -0.01 },
   };
 
-  /** "good" | "bad" | "" for a stat value. */
+  /** "high" | "good" | "bad" | "" for a stat value ("high" only where a threshold has it: the rating). */
   function formGrade(key, v) {
     var t = FORM_THRESHOLDS[key];
     if (!t || v == null || !isFinite(v)) return "";
+    if (t.high != null && v >= t.high) return "high";
     if (v >= t.good) return "good";
     if (v < t.bad) return "bad";
     return "";
