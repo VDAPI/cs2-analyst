@@ -82,7 +82,7 @@ Jeden stały artefakt dla wszystkich działów i rund (`docs/zespol/STRONA.md`).
 notatka, „Cofnij ocenę”. Oceny w bazie strony (kolekcja `oceny`). Ocena głosem: Prowadzący wpisuje decyzje do bazy
 (źródło „głos”), do pamięci projektu i reguły do `GUST.md`.
 
-## 9. Kolejność startu
+## 9. Kolejność startu (stan: `docs/zespol/STAN.md`)
 
 1. **Runda 0 – kalibracja** (`docs/zespol/kalibracja/PLAN.md`): 6 istniejących ekranów na stronę ocen.
 2. **Przewodnik stylu** (`docs/zespol/styl/PLAN.md`): jeden ekran próbny w 3 kierunkach, właściciel wybiera.
