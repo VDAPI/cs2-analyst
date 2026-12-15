@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CS2 Analyst: oceny rund</title>
+<meta name="claude:search" content="Strona odbioru rund pracy nad grą: karty z obrazem i opisem każdej rzeczy, suwak od Nie podoba się do Podoba się i notatka. Przypomina tablicę recenzji projektu albo arkusz akceptacji assetów. Ciemne drewno i złote akcenty, karty w siatce.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+SC:wght@600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#e9e4da,#16120e);--wood:light-dark(#3b2a1c,#241a12);--card:light-dark(#fbf9f5,#221c16);
+--ink:light-dark(#1d1813,#efe7da);--mute:light-dark(#6b5f52,#a99b88);--line:light-dark(#d8cfc2,#3a3027);
+--gold:light-dark(#9a6a12,#e0b25a);--bad:#b5462e;--mid:#c9a24a;--good:#3f7a4c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--wood);color:#f3e6cf;padding:28px 16px 0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+h1{font:700 44px/1.05 "Cormorant SC",Georgia,serif;margin:0 0 6px;color:#f3d79a}
+.sub{color:#d9c7a8;margin:0 0 18px;max-width:70ch}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:0}
+.tabs button{flex:none;font:600 15px "Source Sans 3",sans-serif;border:0;border-radius:10px 10px 0 0;padding:12px 16px;min-height:44px;
+background:#5a4330;color:#f0dfc2;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+.bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:18px 0 8px}
+.prog{display:flex;align-items:center;gap:12px;font-weight:600}
+.meter{width:180px;height:10px;border-radius:6px;background:var(--line);overflow:hidden}
+.meter i{display:block;height:100%;background:var(--gold)}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+.btn{font:600 15px "Source Sans 3",sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.btn:focus-visible,.tabs button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.note{color:var(--mute);font-size:14px;margin:0 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:18px;padding:8px 0 48px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:10px}
+.top{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:13px;font-weight:700;color:var(--mute)}
+.chip{border:1px solid var(--line);border-radius:8px;padding:2px 8px;font-weight:600;color:var(--ink);white-space:nowrap}
+.card h2{font:700 28px/1.1 "Cormorant SC",Georgia,serif;margin:0}
+.who{color:var(--mute);font-size:14px;margin:-4px 0 0}
+.card p{margin:0}
+.img{position:relative;border-radius:10px;overflow:hidden;background:#0d0b09;aspect-ratio:16/10}
+.img img{width:100%;height:100%;object-fit:contain;display:block;cursor:zoom-in}
+.thumbs{display:flex;gap:6px;overflow-x:auto}
+.thumbs button{flex:none;width:56px;height:40px;padding:0;border:2px solid transparent;border-radius:6px;overflow:hidden;background:#0d0b09;cursor:pointer}
+.thumbs button[aria-pressed=true]{border-color:var(--gold)}
+.thumbs img{width:100%;height:100%;object-fit:cover}
+.meta{font-size:14px;color:var(--mute)}
+.meta b{color:var(--ink);font-weight:600}
+.sek{margin:6px 0 2px;font-size:14px}.sek summary{cursor:pointer;color:var(--ink);font-weight:600}.sek ul{margin:4px 0 6px 18px;padding:0}.sek li{margin:2px 0}
+.rate{border-top:1px solid var(--line);padding-top:12px;margin-top:auto}
+.rh{display:flex;justify-content:space-between;align-items:center;font-weight:700}
+.rh button{background:none;border:0;color:var(--gold);font:700 14px "Source Sans 3",sans-serif;text-decoration:underline;cursor:pointer;min-height:44px}
+input[type=range]{width:100%;height:44px;-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:4px;background:linear-gradient(90deg,var(--bad),var(--mid),var(--good))}
+input[type=range]::-moz-range-track{height:6px;border-radius:4px;background:linear-gradient(90deg,var(--bad),var(--mid),var(--good))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-9px;border-radius:50%;background:var(--card);border:4px solid var(--ink)}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--card);border:4px solid var(--ink)}
+.unset input[type=range]::-webkit-slider-thumb{opacity:.35}
+.unset input[type=range]::-moz-range-thumb{opacity:.35}
+.ends{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:-6px}
+details{margin-top:6px}summary{cursor:pointer;color:var(--mute);font-size:14px;min-height:32px}
+textarea{width:100%;min-height:84px;font:16px/1.4 "Source Sans 3",sans-serif;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);resize:vertical}
+.saved{font-size:13px;color:var(--mute);min-height:18px}
+.zoom{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;align-items:center;justify-content:center;z-index:9;padding:16px;cursor:zoom-out}
+.zoom.on{display:flex}.zoom img{max-width:100%;max-height:100%}
+.empty{padding:48px 0;color:var(--mute)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--wood);color:#f3e6cf;padding:10px 16px;border-radius:10px;display:none}
+@media(prefers-reduced-motion:no-preference){.card{transition:border-color .2s}}
+.card.done{border-color:var(--gold)}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1>Odbiór rund</h1>
+<p class="sub">Przesuń suwak na każdej karcie i dopisz notatkę, jeśli chcesz. Oceny zapisują się same. Od nich zależy, co zespół robi w następnej rundzie.</p>
+<nav class="tabs" id="tabs" role="tablist"></nav>
+</div></header>
+<main class="wrap">
+<div class="bar">
+<div class="prog"><span id="pt">0 z 0 ocenione</span><span class="meter"><i id="pm" style="width:0"></i></span></div>
+<div class="tools">
+<button class="btn" id="onlyOpen" aria-pressed="false">Tylko nieocenione</button>
+<button class="btn" id="copy">Kopiuj oceny</button>
+</div>
+</div>
+<p class="note" id="where">Wczytywanie…</p>
+<div class="grid" id="grid"></div>
+</main>
+<div class="zoom" id="zoom"><img alt=""></div>
+<div id="toast"></div>
+<script src="dane.js"></script>
+<script>
+{
+const R = (window.RUNDY && Array.isArray(window.RUNDY.rundy)) ? window.RUNDY.rundy : [];
+const LABELS = [[80,'Podoba się'],[60,'Raczej mi się podoba'],[40,'Neutralnie'],[20,'Raczej nie'],[0,'Nie podoba się']];
+const label = v => v == null ? 'Bez oceny' : LABELS.find(([m]) => v >= m)[1];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS = 'vael-oceny-v1';
+let local = {};
+try { local = JSON.parse(localStorage.getItem(LS) || '{}') || {}; } catch (e) { local = {}; }
+const ratings = Object.assign({}, local);
+let db = null, cur = R.length ? R[0].id : null, onlyOpen = false;
+const key = (r, c) => r + '__' + c;
+const $ = id => document.getElementById(id);
+const toast = t => { const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', 1800); };
+
+function saveLocal() { try { localStorage.setItem(LS, JSON.stringify(ratings)); } catch (e) {} }
+const queue = {};
+function persist(k) {
+  saveLocal();
+  if (!db) return;
+  clearTimeout(queue[k]);
+  queue[k] = setTimeout(async () => {
+    const v = ratings[k];
+    try {
+      if (v && (v.ocena != null || v.notatka)) await db.doc('oceny/' + k).set(v);
+      else await db.doc('oceny/' + k).delete();
+      mark(k, 'Zapisano');
+    } catch (e) { mark(k, 'Nie zapisano w bazie, zostało w przeglądarce'); }
+  }, 500);
+}
+function mark(k, t) { const el = document.querySelector('[data-k="' + CSS.escape(k) + '"] .saved'); if (el) el.textContent = t; }
+
+function round() { return R.find(r => r.id === cur); }
+function tabs() {
+  $('tabs').innerHTML = R.map(r => `<button role="tab" data-r="${esc(r.id)}" aria-selected="${r.id === cur}">${esc(r.tytul || r.id)}</button>`).join('');
+}
+function progress() {
+  const r = round(); if (!r) return;
+  const n = r.karty.length, d = r.karty.filter(c => ratings[key(r.id, c.id)]?.ocena != null).length;
+  $('pt').textContent = d + ' z ' + n + ' ocenione';
+  $('pm').style.width = (n ? 100 * d / n : 0) + '%';
+}
+function card(r, c, i) {
+  const k = key(r.id, c.id), v = ratings[k] || {}, has = v.ocena != null;
+  const imgs = c.obrazy || [];
+  const n = String(i + 1).padStart(2, '0');
+  return `<article class="card${has ? ' done' : ''}" data-k="${esc(k)}" data-c="${esc(c.id)}">
+  <div class="top"><span>${n} · ${esc(c.dzial || '')}</span><span class="chip">${esc(c.etap || '')}${c.wersja ? ' · ' + esc(c.wersja) : ''}</span></div>
+  <h2>${esc(c.tytul)}</h2>
+  <p class="who">${esc(c.autor || '')}</p>
+  ${imgs.length ? `<div class="img"><img src="${esc(imgs[0])}" alt="${esc(c.tytul)}" loading="lazy"></div>` : ''}
+  ${imgs.length > 1 ? `<div class="thumbs">${imgs.map((s, j) => `<button aria-pressed="${j === 0}" data-src="${esc(s)}" aria-label="Obraz ${j + 1}"><img src="${esc(s)}" alt=""></button>`).join('')}</div>` : ''}
+  <p>${esc(c.opis || '')}</p>
+  ${(c.sekcje || []).map(s => `<details class="sek"><summary>${esc(s.tytul || '')}</summary><ul>${(s.punkty || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>`).join('')}
+  ${c.zmiana ? `<p class="meta"><b>Zmiana:</b> ${esc(c.zmiana)}</p>` : ''}
+  ${c.gdzie ? `<p class="meta"><b>Gdzie zobaczyć:</b> ${esc(c.gdzie)}</p>` : ''}
+  <div class="rate${has ? '' : ' unset'}">
+    <div class="rh"><span class="lab">${esc(label(v.ocena))}</span><button type="button" class="undo"${has ? '' : ' hidden'}>Cofnij ocenę</button></div>
+    <input type="range" min="0" max="100" step="1" value="${has ? v.ocena : 50}" aria-label="Ocena: ${esc(c.tytul)}">
+    <div class="ends"><span>Nie podoba się</span><span>Podoba się</span></div>
+    <details${v.notatka ? ' open' : ''}><summary>Notatka (opcjonalna)</summary><textarea placeholder="Co zmienić?">${esc(v.notatka || '')}</textarea></details>
+    <div class="saved"></div>
+  </div></article>`;
+}
+function render() {
+  tabs();
+  const r = round();
+  if (!r) { $('grid').innerHTML = '<p class="empty">Nie ma jeszcze żadnej rundy.</p>'; $('where').textContent = ''; return; }
+  $('where').textContent = (r.opis ? r.opis + ' ' : '') + (db ? 'Oceny trafiają prosto do zespołu.' : 'Oceny zostają w tej przeglądarce; wyślij je przyciskiem Kopiuj oceny.');
+  const list = r.karty.map((c, i) => [c, i]).filter(([c]) => !onlyOpen || ratings[key(r.id, c.id)]?.ocena == null);
+  $('grid').innerHTML = list.length ? list.map(([c, i]) => card(r, c, i)).join('') : '<p class="empty">Wszystko ocenione. Dzięki!</p>';
+  progress();
+}
+function entry(k, c) {
+  const r = round();
+  return ratings[k] || (ratings[k] = { runda: r.id, rzecz: c.id, wersja: c.wersja || '', ocena: null, notatka: '' });
+}
+const grid = $('grid');
+grid.addEventListener('input', e => {
+  const el = e.target.closest('.card'); if (!el) return;
+  const k = el.dataset.k, c = round().karty.find(x => x.id === el.dataset.c), v = entry(k, c);
+  if (e.target.type === 'range') {
+    v.ocena = +e.target.value; v.czas = new Date().toISOString();
+    el.querySelector('.lab').textContent = label(v.ocena);
+    el.querySelector('.rate').classList.remove('unset'); el.classList.add('done');
+    el.querySelector('.undo').hidden = false; progress();
+  } else if (e.target.tagName === 'TEXTAREA') { v.notatka = e.target.value; v.czas = new Date().toISOString(); }
+  mark(k, 'Zapisywanie…'); persist(k);
+});
+grid.addEventListener('click', e => {
+  const el = e.target.closest('.card'); if (!el) return;
+  const k = el.dataset.k;
+  if (e.target.closest('.undo')) {
+    const v = ratings[k]; if (v) { v.ocena = null; }
+    el.querySelector('.lab').textContent = label(null);
+    el.querySelector('.rate').classList.add('unset'); el.classList.remove('done');
+    el.querySelector('input[type=range]').value = 50; e.target.hidden = true; progress(); persist(k); return;
+  }
+  const t = e.target.closest('.thumbs button');
+  if (t) { el.querySelector('.img img').src = t.dataset.src; el.querySelectorAll('.thumbs button').forEach(b => b.setAttribute('aria-pressed', b === t)); return; }
+  if (e.target.closest('.img img')) { const z = $('zoom'); z.querySelector('img').src = e.target.src; z.classList.add('on'); }
+});
+$('zoom').addEventListener('click', () => $('zoom').classList.remove('on'));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('zoom').classList.remove('on'); });
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { cur = b.dataset.r; render(); } });
+$('onlyOpen').addEventListener('click', e => { onlyOpen = !onlyOpen; e.currentTarget.setAttribute('aria-pressed', onlyOpen); e.currentTarget.textContent = onlyOpen ? 'Pokaż wszystkie' : 'Tylko nieocenione'; render(); });
+$('copy').addEventListener('click', async () => {
+  const r = round(); if (!r) return;
+  const out = r.karty.map(c => ratings[key(r.id, c.id)]).filter(v => v && (v.ocena != null || v.notatka));
+  try { await navigator.clipboard.writeText(JSON.stringify({ runda: r.id, oceny: out }, null, 1)); toast('Skopiowano ' + out.length + ' ocen'); }
+  catch (e) { toast('Nie udało się skopiować'); }
+});
+render();
+(async () => {
+  try {
+    if (!window.claude || !window.claude.use) return;
+    const d = await window.claude.use('db'); if (!d) return;
+    db = d;
+    const snap = await db.collection('oceny').get();
+    for (const s of snap.docs) { const v = s.data(); if (v && v.runda && v.rzecz) ratings[key(v.runda, v.rzecz)] = Object.assign({}, v); }
+    saveLocal(); render();
+  } catch (e) { /* stays local */ }
+})();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+ "id": "kalibracja-R00",
+ "tytul": "Runda 0: kalibracja gustu",
+ "obszar": "kalibracja",
+ "data": "2026-12-15",
+ "opis": "Istniejące ekrany. Twoje oceny trafią do pliku gustu.",
+ "karty": [
+  {"id": "kalibracja.raport", "dzial": "Raport gracza", "tytul": "Raport meczu", "autor": "Obecna wersja", "etap": "Kod", "wersja": "v0",
+   "opis": "Raport meczu: top 3, karty błędów z klipem i radą.", "gdzie": "/report/<id>", "obrazy": ["img/raport-1280.png"]}
+ ]
+}
