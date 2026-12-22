@@ -1,0 +1,664 @@
+{
+ "id": "analiza.role",
+ "tytul": "Role, normy pro i ekonomia",
+ "teza": "„Gorzej niż pro” dostaje sam pro w 8,9 z 22 metryk, zwykły gracz w 8,8: tabela nie odróżnia.",
+ "typy": [
+  {
+   "typ": "bad_force",
+   "nazwa": "Zły force",
+   "pub": 0.9,
+   "pro": 0.91,
+   "n_proba": 49,
+   "prawdziwe": 5,
+   "watpliwe": 15,
+   "falszywe": 29
+  },
+  {
+   "typ": "death_with_money",
+   "nazwa": "Śmierć z niewydaną kasą",
+   "pub": 2.48,
+   "pro": 0.55,
+   "n_proba": 81,
+   "prawdziwe": 19,
+   "watpliwe": 20,
+   "falszywe": 42
+  },
+  {
+   "typ": "no_drop",
+   "nazwa": "Brak dropa",
+   "pub": 0.04,
+   "pro": 0.0,
+   "n_proba": 1,
+   "prawdziwe": 0,
+   "watpliwe": 0,
+   "falszywe": 1
+  }
+ ],
+ "przyczyny": [
+  {
+   "tekst": "Prędkość w replayu zawyżona 4 razy: marsz liczy się jako bieg (hałas pro 65 zamiast 28,5 na mecz)",
+   "gdzie": "src/lib/parsers/replay-data.ts:123"
+  },
+  {
+   "tekst": "Wzorce pro to szacunki: mediana pro wypada poza ich środkiem w 18 z 25 metryk",
+   "gdzie": "src/lib/norms/reference.ts:21"
+  },
+  {
+   "tekst": "8 próbek wystarcza na normę, więc jedno demo pro (10 graczy) zastępuje cały wzorzec",
+   "gdzie": "src/lib/norms/norms.ts:29"
+  }
+ ],
+ "warianty": [
+  {
+   "k": "A",
+   "nazwa": "Tylko poprawka prędkości",
+   "opis": "Prędkość /4, wzorce bez zmian. Hałas i skoki maleją, ale ocena dalej nie odróżnia pro.",
+   "pub": 8.5,
+   "pro": 8.6,
+   "zostaje_prawdziwych": "8/25"
+  },
+  {
+   "k": "B",
+   "nazwa": "Poprawka + normy z dem pro",
+   "opis": "Prędkość /4 i normy zmierzone na 3 meczach pro zamiast szacunków. Mniej ocen, nadal bez różnicy.",
+   "pub": 5.4,
+   "pro": 5.5,
+   "zostaje_prawdziwych": "8/25"
+  },
+  {
+   "k": "C",
+   "nazwa": "Poprawka + ocena po 8 meczach",
+   "opis": "Prędkość /4, zmierzona mediana pro bez „lepiej/gorzej”, aż będzie min. 8 meczów pro i 8 publicznych.",
+   "pub": 0.0,
+   "pro": 0.0,
+   "zostaje_prawdziwych": "0/25"
+  }
+ ],
+ "warianty_jednostka": "Średnia liczba metryk z oceną „gorzej niż pro” na gracza na mecz (z ok. 22; publiczne = FACEIT + ESEA, bez meczu 13:0). „Zostaje prawdziwych” = metryki, w których pro wypada lepiej (AUC ≥ 0,55), z 25 zmierzonych; po wyborze bez ocenianego meczu stabilne są tylko 2 (trafienia w głowę, mołotow).",
+ "rekomendacja": "C",
+ "dlaczego": "Żadna metryka nie pokazuje istotnie, że pro gra lepiej; na 3 meczach nie da się tego naprawić progami.",
+ "przyklady": [
+  {
+   "findingId": null,
+   "moment": {
+    "matchId": "cmxz32iwi00037dam0y634042",
+    "round": 17,
+    "tick": 135125,
+    "player": "76561197991272318"
+   },
+   "img": "img/role-1.png",
+   "werdykt": "falszywy",
+   "podpis": "ropz w Palace, drużyna na mid i B: po stronie T „support”",
+   "czemu": "Próg lurka 1200 j. (mediana) jest nieosiągalny: najwyższa wartość w 6 meczach to 835."
+  },
+  {
+   "findingId": null,
+   "moment": {
+    "matchId": "cmxz32iwi00037dam0y634042",
+    "round": 9,
+    "tick": 70112,
+    "player": "76561197973140692"
+   },
+   "img": "img/role-2.png",
+   "werdykt": "prawdziwy",
+   "podpis": "mezii sam na B Mirage: „anchor”",
+   "czemu": "12 z 12 rund CT zaczyna na B, najdalej od drużyny: rola zgodna z danymi i ze znaną rolą."
+  }
+ ],
+ "przyklady_ekonomia": [
+  {
+   "findingId": "cmxz305x404yc7dx8nsq8lb93",
+   "werdykt": "falszywy",
+   "podpis": "HObbit, r12: „zginąłeś z 6400 $”",
+   "czemu": "Miał AK, pancerz i komplet granatów; nie było czego dokupić."
+  },
+  {
+   "findingId": "cmxz32pr903507damb6pmzdna",
+   "werdykt": "prawdziwy",
+   "podpis": "npl, r17: force przy 5:11",
+   "czemu": "Drugi połowiczny zakup z rzędu; save dawał pełny zakup na meczbola rywala."
+  }
+ ],
+ "role": {
+  "zgodnosc_z_danymi": {
+   "pro": "49/60",
+   "pro_T": "26/30",
+   "pro_CT": "23/30",
+   "publiczne": "31/40"
+  },
+  "znane_role": {
+   "trafne": "4/8",
+   "lista": [
+    {
+     "gracz": "ZywOo",
+     "znana": "AWP",
+     "aplikacja": "awp",
+     "ok": true
+    },
+    {
+     "gracz": "Jame",
+     "znana": "AWP",
+     "aplikacja": "awp",
+     "ok": true
+    },
+    {
+     "gracz": "s1zzi",
+     "znana": "AWP",
+     "aplikacja": "awp",
+     "ok": true
+    },
+    {
+     "gracz": "mezii",
+     "znana": "anchor (B)",
+     "aplikacja": "anchor",
+     "ok": true
+    },
+    {
+     "gracz": "meyern (Inferno)",
+     "znana": "AWP",
+     "aplikacja": "anchor",
+     "ok": false
+    },
+    {
+     "gracz": "meyern (Nuke)",
+     "znana": "AWP",
+     "aplikacja": "anchor",
+     "ok": false
+    },
+    {
+     "gracz": "ropz",
+     "znana": "lurk",
+     "aplikacja": "anchor",
+     "ok": false
+    },
+    {
+     "gracz": "flameZ",
+     "znana": "entry",
+     "aplikacja": "anchor",
+     "ok": false
+    }
+   ],
+   "nie_wiem": "pozostałych 22 z 30 występów pro nie oceniano wobec znanych ról (brak pewności); apEX i max to prowadzący, takiej roli aplikacja nie ma"
+  },
+  "rozklad_pro": {
+   "T": {
+    "entry": 6,
+    "support": 23,
+    "awp": 1
+   },
+   "CT": {
+    "anchor": 22,
+    "awp": 4,
+    "rotator": 3,
+    "support": 1
+   }
+  },
+  "pomylki": [
+   {
+    "co": "Lurk nie został wykryty ani razu w 6 meczach",
+    "gdzie": "src/lib/roles/roles.ts:58"
+   },
+   {
+    "co": "AWPer z małą liczbą fragów to „anchor”: meyern z AWP w ręku w 8/11 i 8/12 rund CT",
+    "gdzie": "src/lib/roles/roles.ts:52"
+   },
+   {
+    "co": "Anchor dostaje 22 z 30 graczy pro na CT, bo A i B liczą się razem; na Nuke łapie też Outside",
+    "gdzie": "src/lib/roles/roles.ts:334"
+   },
+   {
+    "co": "„Pierwszy kontakt” liczy granaty: 58 ze 127 pierwszych obrażeń rundy to HE lub ogień, stąd złe entry",
+    "gdzie": "src/lib/roles/roles.ts:273"
+   }
+  ],
+  "symulacja": {
+   "regula": "AWP w ręku ≥ 40% rund strony; lurk = najdalej w drużynie, ≥ 1,8× mediany reszty i ≥ 450 j.; anchor = jedna strefa ≥ 70% rund",
+   "pro_T": {
+    "entry": 6,
+    "support": 21,
+    "lurk": 2,
+    "awp": 1
+   },
+   "pro_CT": {
+    "anchor": 14,
+    "rotator": 9,
+    "awp": 6,
+    "support": 1
+   },
+   "uwaga": "progi dobrane na tych samych meczach; na Nuke strefy A/B nie działają (site'y jeden nad drugim)"
+  }
+ },
+ "normy": {
+  "wzorzec_vs_zmierzone": [
+   {
+    "metryka": "moving_first",
+    "wzor": 12,
+    "n_pro": 30,
+    "pro_dzis": 41,
+    "odchylenie_proc": 242,
+    "pro_po_poprawce": 41,
+    "n_pub": 20,
+    "pub_po_poprawce": 35.5,
+    "auc_dzis": 0.42,
+    "auc_po": 0.42,
+    "p_po": 0.349
+   },
+   {
+    "metryka": "strafe",
+    "wzor": 55,
+    "n_pro": 30,
+    "pro_dzis": 13,
+    "odchylenie_proc": -76,
+    "pro_po_poprawce": 49,
+    "n_pub": 20,
+    "pub_po_poprawce": 53,
+    "auc_dzis": 0.63,
+    "auc_po": 0.5,
+    "p_po": 0.986
+   },
+   {
+    "metryka": "first_bullet",
+    "wzor": 48,
+    "n_pro": 30,
+    "pro_dzis": 33,
+    "odchylenie_proc": -31,
+    "pro_po_poprawce": 33,
+    "n_pub": 20,
+    "pub_po_poprawce": 36,
+    "auc_dzis": 0.5,
+    "auc_po": 0.5,
+    "p_po": 0.981
+   },
+   {
+    "metryka": "hs",
+    "wzor": 24,
+    "n_pro": 30,
+    "pro_dzis": 23.5,
+    "odchylenie_proc": -2,
+    "pro_po_poprawce": 23.5,
+    "n_pub": 20,
+    "pub_po_poprawce": 18.5,
+    "auc_dzis": 0.6,
+    "auc_po": 0.6,
+    "p_po": 0.261
+   },
+   {
+    "metryka": "crosshair",
+    "wzor": 7,
+    "n_pro": 30,
+    "pro_dzis": 2.3,
+    "odchylenie_proc": -67,
+    "pro_po_poprawce": 2.3,
+    "n_pub": 20,
+    "pub_po_poprawce": 2.5,
+    "auc_dzis": 0.57,
+    "auc_po": 0.57,
+    "p_po": 0.408
+   },
+   {
+    "metryka": "reaction",
+    "wzor": 160,
+    "n_pro": 19,
+    "pro_dzis": 188,
+    "odchylenie_proc": 18,
+    "pro_po_poprawce": 188,
+    "n_pub": 17,
+    "pub_po_poprawce": 188,
+    "auc_dzis": 0.52,
+    "auc_po": 0.52,
+    "p_po": 0.815
+   },
+   {
+    "metryka": "ttd",
+    "wzor": 550,
+    "n_pro": 29,
+    "pro_dzis": 203,
+    "odchylenie_proc": -63,
+    "pro_po_poprawce": 203,
+    "n_pub": 20,
+    "pub_po_poprawce": 246,
+    "auc_dzis": 0.63,
+    "auc_po": 0.63,
+    "p_po": 0.138
+   },
+   {
+    "metryka": "spray",
+    "wzor": 30,
+    "n_pro": 30,
+    "pro_dzis": 23.5,
+    "odchylenie_proc": -22,
+    "pro_po_poprawce": 23.5,
+    "n_pub": 20,
+    "pub_po_poprawce": 23.5,
+    "auc_dzis": 0.45,
+    "auc_po": 0.45,
+    "p_po": 0.584
+   },
+   {
+    "metryka": "preaim",
+    "wzor": 42,
+    "n_pro": 29,
+    "pro_dzis": 77,
+    "odchylenie_proc": 83,
+    "pro_po_poprawce": 77,
+    "n_pub": 20,
+    "pub_po_poprawce": 72.5,
+    "auc_dzis": 0.54,
+    "auc_po": 0.54,
+    "p_po": 0.651
+   },
+   {
+    "metryka": "overflick",
+    "wzor": 25,
+    "n_pro": 0,
+    "pro_dzis": null,
+    "odchylenie_proc": null,
+    "pro_po_poprawce": null,
+    "n_pub": 0,
+    "pub_po_poprawce": null,
+    "auc_dzis": null,
+    "auc_po": null,
+    "p_po": null
+   },
+   {
+    "metryka": "dry_peek",
+    "wzor": 42,
+    "n_pro": 30,
+    "pro_dzis": 36,
+    "odchylenie_proc": -14,
+    "pro_po_poprawce": 33,
+    "n_pub": 19,
+    "pub_po_poprawce": 36,
+    "auc_dzis": 0.46,
+    "auc_po": 0.51,
+    "p_po": 0.885
+   },
+   {
+    "metryka": "noise",
+    "wzor": 7,
+    "n_pro": 30,
+    "pro_dzis": 65,
+    "odchylenie_proc": 829,
+    "pro_po_poprawce": 28.5,
+    "n_pub": 20,
+    "pub_po_poprawce": 33.85,
+    "auc_dzis": 0.27,
+    "auc_po": 0.6,
+    "p_po": 0.233
+   },
+   {
+    "metryka": "jump",
+    "wzor": 3,
+    "n_pro": 30,
+    "pro_dzis": 12,
+    "odchylenie_proc": 300,
+    "pro_po_poprawce": 3.8,
+    "n_pub": 20,
+    "pub_po_poprawce": 3.15,
+    "auc_dzis": 0.21,
+    "auc_po": 0.38,
+    "p_po": 0.17
+   },
+   {
+    "metryka": "reload",
+    "wzor": 3,
+    "n_pro": 10,
+    "pro_dzis": 0,
+    "odchylenie_proc": -100,
+    "pro_po_poprawce": 0,
+    "n_pub": 20,
+    "pub_po_poprawce": 0.8,
+    "auc_dzis": 0.57,
+    "auc_po": 0.57,
+    "p_po": 0.511
+   },
+   {
+    "metryka": "traded_deaths",
+    "wzor": 20,
+    "n_pro": 30,
+    "pro_dzis": 13,
+    "odchylenie_proc": -35,
+    "pro_po_poprawce": 13,
+    "n_pub": 20,
+    "pub_po_poprawce": 13,
+    "auc_dzis": 0.51,
+    "auc_po": 0.51,
+    "p_po": 0.873
+   },
+   {
+    "metryka": "trades",
+    "wzor": 38,
+    "n_pro": 25,
+    "pro_dzis": 10,
+    "odchylenie_proc": -74,
+    "pro_po_poprawce": 10,
+    "n_pub": 18,
+    "pub_po_poprawce": 18.5,
+    "auc_dzis": 0.31,
+    "auc_po": 0.31,
+    "p_po": 0.032
+   },
+   {
+    "metryka": "opening",
+    "wzor": 50,
+    "n_pro": 16,
+    "pro_dzis": 57,
+    "odchylenie_proc": 14,
+    "pro_po_poprawce": 57,
+    "n_pub": 11,
+    "pub_po_poprawce": 50,
+    "auc_dzis": 0.53,
+    "auc_po": 0.53,
+    "p_po": 0.796
+   },
+   {
+    "metryka": "same_spot",
+    "wzor": 60,
+    "n_pro": 30,
+    "pro_dzis": 42,
+    "odchylenie_proc": -30,
+    "pro_po_poprawce": 42,
+    "n_pub": 21,
+    "pub_po_poprawce": 30,
+    "auc_dzis": 0.32,
+    "auc_po": 0.32,
+    "p_po": 0.036
+   },
+   {
+    "metryka": "bad_force",
+    "wzor": 0,
+    "n_pro": 30,
+    "pro_dzis": 1,
+    "odchylenie_proc": null,
+    "pro_po_poprawce": 1,
+    "n_pub": 21,
+    "pub_po_poprawce": 0,
+    "auc_dzis": 0.43,
+    "auc_po": 0.43,
+    "p_po": 0.363
+   },
+   {
+    "metryka": "flash_blind",
+    "wzor": 1.5,
+    "n_pro": 27,
+    "pro_dzis": 2.2,
+    "odchylenie_proc": 47,
+    "pro_po_poprawce": 2.2,
+    "n_pub": 19,
+    "pub_po_poprawce": 1.8,
+    "auc_dzis": 0.52,
+    "auc_po": 0.52,
+    "p_po": 0.841
+   },
+   {
+    "metryka": "team_flash",
+    "wzor": 0.3,
+    "n_pro": 27,
+    "pro_dzis": 1.4,
+    "odchylenie_proc": 367,
+    "pro_po_poprawce": 1.4,
+    "n_pub": 19,
+    "pub_po_poprawce": 1.3,
+    "auc_dzis": 0.44,
+    "auc_po": 0.44,
+    "p_po": 0.488
+   },
+   {
+    "metryka": "flash_follow",
+    "wzor": 70,
+    "n_pro": 16,
+    "pro_dzis": 31.5,
+    "odchylenie_proc": -55,
+    "pro_po_poprawce": 31.5,
+    "n_pub": 10,
+    "pub_po_poprawce": 26.5,
+    "auc_dzis": 0.49,
+    "auc_po": 0.49,
+    "p_po": 0.97
+   },
+   {
+    "metryka": "smoke_wasted",
+    "wzor": 10,
+    "n_pro": 30,
+    "pro_dzis": 0,
+    "odchylenie_proc": -100,
+    "pro_po_poprawce": 0,
+    "n_pub": 20,
+    "pub_po_poprawce": 7,
+    "auc_dzis": 0.58,
+    "auc_po": 0.58,
+    "p_po": 0.302
+   },
+   {
+    "metryka": "he_damage",
+    "wzor": 13,
+    "n_pro": 23,
+    "pro_dzis": 7,
+    "odchylenie_proc": -46,
+    "pro_po_poprawce": 7,
+    "n_pub": 17,
+    "pub_po_poprawce": 6,
+    "auc_dzis": 0.5,
+    "auc_po": 0.5,
+    "p_po": 0.986
+   },
+   {
+    "metryka": "molotov_damage",
+    "wzor": 7,
+    "n_pro": 27,
+    "pro_dzis": 1,
+    "odchylenie_proc": -86,
+    "pro_po_poprawce": 1,
+    "n_pub": 19,
+    "pub_po_poprawce": 1,
+    "auc_dzis": 0.63,
+    "auc_po": 0.63,
+    "p_po": 0.116
+   },
+   {
+    "metryka": "unused_utility",
+    "wzor": 210,
+    "n_pro": 30,
+    "pro_dzis": 218.5,
+    "odchylenie_proc": 4,
+    "pro_po_poprawce": 218.5,
+    "n_pub": 20,
+    "pub_po_poprawce": 244,
+    "auc_dzis": 0.57,
+    "auc_po": 0.57,
+    "p_po": 0.423
+   }
+  ],
+  "zgodne_ze_wzorcem": [
+   "strafe",
+   "hs",
+   "reaction",
+   "dry_peek",
+   "jump",
+   "opening",
+   "bad_force",
+   "smoke_wasted",
+   "unused_utility"
+  ],
+  "nie_odrozniaja": [
+   "strafe",
+   "first_bullet",
+   "reaction",
+   "preaim",
+   "dry_peek",
+   "traded_deaths",
+   "opening",
+   "flash_blind",
+   "flash_follow",
+   "he_damage"
+  ],
+  "odwrotnie_pro_gorzej": [
+   "moving_first",
+   "spray",
+   "jump",
+   "trades",
+   "same_spot",
+   "bad_force",
+   "team_flash"
+  ],
+  "kierunek_dobry_bez_istotnosci": [
+   "hs",
+   "crosshair",
+   "ttd",
+   "noise",
+   "reload",
+   "smoke_wasted",
+   "molotov_damage",
+   "unused_utility"
+  ],
+  "brak_danych": [
+   "overflick"
+  ],
+  "ile_danych_trzeba": "ok. 78 występów na grupę (8 meczów), by wykryć AUC 0,63 z mocą 80%; realnie więcej, bo gracze jednego meczu są zależni"
+ },
+ "ekonomia_symulacja": {
+  "bad_force": {
+   "regula": "tylko po przegranej rundzie, nie w r2/r14, śr. sprzęt < 3500 $ i śr. reszta < 1000 $",
+   "pro": 0.18,
+   "pub": 0.0,
+   "zostaje_prawdziwych": "5/5",
+   "zostaje_falszywych": "0/29"
+  },
+  "death_with_money": {
+   "regula": "≥ 3000 $ i sprzęt < 4000 $, drużynę stać na zakup, gracz nie AFK, bez zakupu po freeze",
+   "pro": 0.0,
+   "pub": 0.53,
+   "zostaje_prawdziwych": "12/19",
+   "zostaje_falszywych": "2/42"
+  },
+  "uwaga": "reguły dobrane na tych samych przypadkach; wszystkie 5 prawdziwych bad_force to jedna decyzja drużyny, a 19 prawdziwych death_with_money pochodzi z jednego meczu 13:0"
+ },
+ "bledy": [
+  {
+   "opis": "Prędkość w RoundTicks jest 4 razy za duża (mediana 3,97–3,98 w 6 demach); parser dzieli przesunięcie między co 4. tickiem jak między sąsiednimi. Psuje hałas, skoki, suche peeki i czas counter-strafe (pro 13 ms zamiast 49 ms). ShotEvent jest poprawny.",
+   "gdzie": "src/lib/parsers/replay-data.ts:123"
+  },
+  {
+   "opis": "Cofnięta runda (backup) liczy się jako prawdziwa: Nuke pro ma 25 rund i wynik 14:11, r16 to przerwana próba, a restart dodał 10 śmierci „world” do r17. Dalsze numery rund są przesunięte o 1.",
+   "gdzie": "src/lib/parsers/demo-parser.ts:126"
+  },
+  {
+   "opis": "Ekonomia jest czytana na końcu freeze, a kupować można dalej: 8 z 81 przypadków death_with_money ma sprzęt 200–400 $ mimo karabinu lub AWP.",
+   "gdzie": "src/lib/parsers/demo-parser.ts:211"
+  },
+  {
+   "opis": "Trener w slocie gracza (0 $) zaniża średnią drużyny, wywołał fałszywy bad_force (5 zgłoszeń) i no_drop, i dostaje rolę „support”.",
+   "gdzie": "src/lib/analysis/tactics.ts:824"
+  },
+  {
+   "opis": "Jedna decyzja drużyny daje do 5 zgłoszeń bad_force (49 zgłoszeń = 12 decyzji).",
+   "gdzie": "src/lib/analysis/tactics.ts:852"
+  },
+  {
+   "opis": "Metryka overflick nigdy nie ma 5 próbek (0 z 50 występów), więc zawsze jest pusta.",
+   "gdzie": "src/lib/analysis/aim.ts:1034"
+  }
+ ],
+ "metoda": "Ekonomia: przejrzane wszystkie 131 zgłoszeń (sprzęt, kasa, ekwipunek przy śmierci, granaty, pancerz, zakup drużyny, następna runda). Role: czas z AWP, pojedynki otwierające, odległość i miejsce w 20. s. Normy: mediany i AUC pro vs publiczne.",
+ "ograniczenia": "3 mecze pro i 2 publiczne w normach (mecz 13:0 z graczami AFK pominięty), różne mapy; gracze jednego meczu są zależni. Różnice poniżej AUC 0,63 są tu niewykrywalne."
+}

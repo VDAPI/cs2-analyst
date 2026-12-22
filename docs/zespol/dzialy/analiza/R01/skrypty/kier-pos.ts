@@ -1,0 +1,4 @@
+/* eslint-disable */
+// @ts-nocheck
+import { PrismaClient } from "@prisma/client"; import { decodeRoundTicks } from "/home/user/cs2-analyst/src/lib/replay/round-ticks";
+(async()=>{const p=new PrismaClient();for(const [m,n,ticks] of [["cmxz2zh3i00037dvnvmlrd0q1",19,[156229,156420,156600,156800]],["cmxz2yy1z00037dtcd19q694i",10,[65064]],["cmxz32wn800037dc7gvw48dsi",21,[227298]]] as any){const r=await p.round.findFirstOrThrow({where:{matchId:m,number:n},include:{ticks:true,kills:true}});const fr=decodeRoundTicks({...r.ticks!,data:new Uint8Array(r.ticks!.data)});for(const t of ticks){const f=fr.reduce((a,b)=>Math.abs(b.tick-t)<Math.abs(a.tick-t)?b:a);console.log(m.slice(0,9),n,t,f.players.filter(q=>q.isAlive).map(q=>`${q.name}|${q.team}|${q.x.toFixed(0)},${q.y.toFixed(0)}`).join("  "));}}await p.$disconnect()})()

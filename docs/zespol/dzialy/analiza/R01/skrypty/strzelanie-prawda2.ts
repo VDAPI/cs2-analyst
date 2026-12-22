@@ -1,0 +1,13 @@
+/* eslint-disable */
+// @ts-nocheck
+/** Ile zgłoszonych strzałów gra naprawdę uznała za niecelne (niecelność vs mediana strzału z miejsca tą bronią). */
+import { load, db, med, WEAPON_MAX_SPEED, accurateSpeed, frameAt } from "./strzelanie-dane";
+(async () => { const ms = await load();
+  const S: any = {}; for (const m of ms) for (const r of m.R.values()) { const p: any = {}; for (const s of r.shots) if (s.gun && s.tr?.inacc != null) { const q = p[s.steamId]; p[s.steamId] = s; if ((!q || s.tick - q.tick > 64) && !s.tr.air && s.speed < .05 * WEAPON_MAX_SPEED[s.gun]) (S[s.gun] ??= []).push(s.tr.inacc); } }
+  const still: any = Object.fromEntries(Object.entries(S).map(([k, v]: any) => [k, med(v)]));
+  for (const t of ["moving_shot", "late_strafe"]) for (const pro of [true, false]) { let n = 0, ok = 0, slight = 0, bad = 0, air = 0, vsmall = 0; const R: number[] = []; const D: number[] = []; for (const m of ms.filter(m => m.pro === pro)) for (const f of m.findings.filter((f: any) => f.type === t)) { const r = m.R.get(f.roundNumber); const s = r.shots.find((s: any) => s.steamId === f.steamId && s.tick === f.tick); if (!s?.tr?.inacc) continue; n++; if (s.tr.air) air++; const q = s.tr.inacc / (still[s.gun] ?? .006); R.push(q); if (q < 1.3) ok++; else if (q < 2.5) slight++; else bad++; const i = frameAt(r, s.tick); const a = r.idx[i].get(f.steamId), b = r.idx[i].get(f.targetSteamId); const d = a && b ? Math.hypot(a.x - b.x, a.y - b.y) : NaN; D.push(d); if (d * (s.tr.inacc + s.tr.spread) < 12) vsmall++; }
+    console.log(t, pro ? "pro" : "pub", "n", n, "celny jak z miejsca(<1.3x)", ok, "lekko(1.3-2.5x)", slight, "niecelny", bad, "w powietrzu", air, "med ratio", med(R).toFixed(1), "med dyst", med(D).toFixed(0), "rozrzut<12u", vsmall); }
+  // przesunięcie prędkości: prędkość w klatce vs strzał na tym samym ticku
+  const dv: any = { hamuje: [], stoi: [] }; for (const m of ms) for (const r of m.R.values()) for (const s of r.shots) { if (!s.gun) continue; const i = frameAt(r, s.tick); if (i < 3 || r.frames[i].tick !== s.tick) continue; const a = r.idx[i].get(s.steamId), b = r.idx[i - 1].get(s.steamId); if (!a || !b) continue; const va = Math.hypot(a.velX, a.velY), vb = Math.hypot(b.velX, b.velY); const pos = Math.hypot(a.x - b.x, a.y - b.y) / (4 / 64); if (vb - va > 60) dv.hamuje.push([va - s.speed, va - pos]); else dv.stoi.push([va - s.speed, va - pos]); }
+  for (const k in dv) console.log(k, dv[k].length, "klatka−strzał mediana", med(dv[k].map((x: any) => x[0])).toFixed(0), "klatka−średnia z pozycji 4 ticków", med(dv[k].map((x: any) => x[1])).toFixed(1));
+  await db.$disconnect(); })();

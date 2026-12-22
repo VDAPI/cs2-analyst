@@ -1,0 +1,4 @@
+/* eslint-disable */
+// @ts-nocheck
+import { load, prisma, d2, freezeEnd } from "./taktyka-lib";
+(async () => { const d: number[] = []; for (const m of await load()) for (const r of m.rounds.values()) { const F = r.frames; let t = -1; for (let i = 4; i < F.length; i++) { const n = F[i].players.filter((p) => { const q = F[i - 1].players.find((x) => x.steamId === p.steamId); if (!q) return false; const v = d2(p, q) * 16; return p.isAlive && v > 100 && v < 350; }).length; if (n >= 3) { t = F[i].tick; break; } } d.push((freezeEnd(r) - t) / 64); } d.sort((a, b) => a - b); console.log("freezeEnd − start ruchu 3+ graczy [s]: min/p10/med/p90/max", d[0], d[Math.floor(d.length * .1)], d[d.length >> 1], d[Math.floor(d.length * .9)], d[d.length - 1], "n", d.length, "|różnica|>2 s:", d.filter((x) => Math.abs(x) > 2).length); await prisma.$disconnect(); })();

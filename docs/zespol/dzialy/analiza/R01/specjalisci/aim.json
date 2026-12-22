@@ -1,0 +1,150 @@
+{
+ "id": "analiza.aim",
+ "tytul": "Celowanie i pojedynki: suchy peek i spółka",
+ "teza": "60 ze 112 sprawdzonych błędów jest fałszywych. Suchy peek karci pro częściej niż graczy.",
+ "typy": [
+  {
+   "typ": "dry_peek",
+   "nazwa": "Suchy peek",
+   "pub": 3.87,
+   "pro": 4.15,
+   "n_proba": 44,
+   "prawdziwe": 9,
+   "watpliwe": 13,
+   "falszywe": 22
+  },
+  {
+   "typ": "crosshair",
+   "nazwa": "Celownik daleko od wroga",
+   "pub": 1.54,
+   "pro": 1.53,
+   "n_proba": 24,
+   "prawdziwe": 4,
+   "watpliwe": 9,
+   "falszywe": 11
+  },
+  {
+   "typ": "reload",
+   "nazwa": "Przeładowanie w złym momencie",
+   "pub": 0.53,
+   "pro": 0.18,
+   "n_proba": 19,
+   "prawdziwe": 3,
+   "watpliwe": 7,
+   "falszywe": 9
+  },
+  {
+   "typ": "overflick",
+   "nazwa": "Overflick",
+   "pub": 0.41,
+   "pro": 0.25,
+   "n_proba": 18,
+   "prawdziwe": 2,
+   "watpliwe": 2,
+   "falszywe": 14
+  },
+  {
+   "typ": "reaction",
+   "nazwa": "Wolna reakcja",
+   "pub": 0.19,
+   "pro": 0.07,
+   "n_proba": 7,
+   "prawdziwe": 2,
+   "watpliwe": 1,
+   "falszywe": 4
+  }
+ ],
+ "przyczyny": [
+  {
+   "tekst": "Suchy peek nie sprawdza, kto na kogo wyszedł: w 106 z 217 przypadków więcej szedł wróg",
+   "gdzie": "src/lib/analysis/aim.ts:716"
+  },
+  {
+   "tekst": "Prędkość w danych jest 4x za duża, więc próg peeku to 12,5% zamiast 50%",
+   "gdzie": "src/lib/replay/round-ticks.ts:85"
+  },
+  {
+   "tekst": "Gra odświeża widoczność co 0,5 s, a próg wolnej reakcji to 0,45 s",
+   "gdzie": "src/lib/analysis/aim.ts:649"
+  }
+ ],
+ "warianty": [
+  {
+   "k": "A",
+   "nazwa": "Tylko poprawa danych",
+   "opis": "Prawdziwa prędkość; przeładowania bez końca rundy i trafień granatem",
+   "pub": 5.41,
+   "pro": 4.95,
+   "zostaje_prawdziwych": "17/20"
+  },
+  {
+   "k": "B",
+   "nazwa": "Dane + ostrzejsze reguły",
+   "opis": "Suchy peek tylko, gdy gracz wyszedł na trzymającego i nikt go nie odegrał; reszta z wyższym progiem",
+   "pub": 1.39,
+   "pro": 1.2,
+   "zostaje_prawdziwych": "19/20"
+  },
+  {
+   "k": "C",
+   "nazwa": "B bez reakcji i overflicku",
+   "opis": "Jak B, a te dwa typy znikają z listy błędów (usunięcie: decyzja właściciela)",
+   "pub": 1.28,
+   "pro": 1.13,
+   "zostaje_prawdziwych": "15/20"
+  }
+ ],
+ "rekomendacja": "C",
+ "dlaczego": "Zostaje 15 z 20 prawdziwych i 1 z 60 fałszywych; reakcji nie da się zmierzyć, overflick to 14/18 fałszywych.",
+ "przyklady": [
+  {
+   "findingId": "cmxz32pr9035o7damojqvg6xx",
+   "werdykt": "falszywy",
+   "podpis": "Stał na kącie, wróg wybiegł na niego",
+   "czemu": "Do kontaktu przeszedł ok. 10 u w 0,5 s, wróg ok. 105 u. To nie był jego peek."
+  },
+  {
+   "findingId": "cmxz336ml051a7dc7jkn3uuux",
+   "werdykt": "prawdziwy",
+   "podpis": "Wyszedł bez flasha na stojącego AWP",
+   "czemu": "5v5, history stał z celownikiem 1° od niego. Śmierć po 0,06 s, nikt nie odegrał."
+  }
+ ],
+ "bledy": [
+  {
+   "opis": "velX/velY/velZ w RoundTicks są ok. 4x za duże (próbka co 4 ticki, mediana 3,95). Dotyczy też biegu przy wrogu, skoków, hamowania i końca freeze time.",
+   "gdzie": "src/lib/replay/round-ticks.ts:85"
+  },
+  {
+   "opis": "Karta suchego peeku pokazuje niemożliwą prędkość, np. 568 u/s.",
+   "gdzie": "src/lib/findings/detect.ts:225"
+  },
+  {
+   "opis": "Każdy suchy peek ma severity high na sztywno.",
+   "gdzie": "src/lib/findings/detect.ts:224"
+  },
+  {
+   "opis": "Opis typu mówi o braku trade'u, ale kod nigdy go nie sprawdza.",
+   "gdzie": "src/lib/analysis/aim.ts:770"
+  },
+  {
+   "opis": "Przeładowanie liczy trafienie granatem jako karę.",
+   "gdzie": "src/lib/analysis/aim.ts:934"
+  },
+  {
+   "opis": "Ofiara ostatniego zabójstwa rundy bywa dalej „żywa” w klatkach (10 z 38), stąd błędy przy martwym wrogu.",
+   "gdzie": "src/lib/analysis/aim.ts:945"
+  },
+  {
+   "opis": "W 46% pojedynków trafiający „nie widzi” celu, bo okno to tylko 2 klatki po trafieniu.",
+   "gdzie": "src/lib/analysis/aim.ts:561"
+  },
+  {
+   "opis": "Brak zdarzeń przeładowania w 2 z 3 meczów pro; norma pro dla tego typu jest niewiarygodna.",
+   "gdzie": "tabela ReloadEvent"
+  }
+ ],
+ "metoda": "Karta faktów każdego momentu: ruch i celowniki obu graczy od -1,5 do +1,5 s, strzały, obrażenia, granaty, trade, info drużyny; do tego obraz dla 6 momentów. Losowo, stały seed, pro i publiczne; małe typy w całości.",
+ "ograniczenia": "Jeden oceniający, 3+3 mecze, bez geometrii ścian. Reguły B dobrano na tej samej próbie; na 22 nowych momentach dały 11 prawdziwych, 10 wątpliwych, 1 fałszywy.",
+ "rekomendacja_specjalisty": "B"
+}

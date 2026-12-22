@@ -1,0 +1,116 @@
+{
+ "id": "analiza.dzwiek",
+ "tytul": "Dźwięk: bieg i skok przy wrogu",
+ "teza": "Z 54 sprawdzonych zgłoszeń tylko 2 to prawdziwe błędy, a 45 jest fałszywych.",
+ "typy": [
+  {
+   "typ": "noise",
+   "nazwa": "Bieg w zasięgu słuchu",
+   "pub": 32.98,
+   "pro": 42.4,
+   "n_proba": 30,
+   "prawdziwe": 1,
+   "watpliwe": 3,
+   "falszywe": 26
+  },
+  {
+   "typ": "jump",
+   "nazwa": "Skok przy wrogu",
+   "pub": 6.12,
+   "pro": 12.58,
+   "n_proba": 24,
+   "prawdziwe": 1,
+   "watpliwe": 4,
+   "falszywe": 19
+  }
+ ],
+ "przyczyny": [
+  {
+   "tekst": "Prędkość w danych jest 4x za duża: chód na Shift to „bieg”, a próg schodów to „skok”",
+   "gdzie": "src/lib/parsers/replay-data.ts:29"
+  },
+  {
+   "tekst": "Karą jest każde trafienie do 4 s po biegu: też od HE i od wroga, który go nie słyszał",
+   "gdzie": "src/lib/analysis/aim.ts:856"
+  },
+  {
+   "tekst": "Nie sprawdza, czy wróg już go widzi i czy walczy drużyna; każda przerwa w biegu to nowy błąd",
+   "gdzie": "src/lib/analysis/aim.ts:858"
+  }
+ ],
+ "warianty": [
+  {
+   "k": "A",
+   "nazwa": "Tylko poprawa prędkości",
+   "opis": "Prędkość dzielona przez 4, reguły bez zmian. Bez limitu 40 na gracza.",
+   "pub": 30.72,
+   "pro": 35.35,
+   "zostaje_prawdziwych": "2/2"
+  },
+  {
+   "k": "B",
+   "nazwa": "Cichy moment",
+   "opis": "A + znany wróg nie widzi gracza, nikt obok nie walczy, to nie retake. Najwyżej 1 na rundę.",
+   "pub": 3.19,
+   "pro": 2.69,
+   "zostaje_prawdziwych": "2/2"
+  },
+  {
+   "k": "C",
+   "nazwa": "Bez broni w ręku i kara",
+   "opis": "B + w biegu bez broni w ręku, a wróg w zasięgu słuchu trafił go z broni do 3 s.",
+   "pub": 0.49,
+   "pro": 0.07,
+   "zostaje_prawdziwych": "2/2"
+  },
+  {
+   "k": "D",
+   "nazwa": "Ukryć do nowych dem",
+   "opis": "Typy znikają z raportu, kod zostaje. Wracają w wersji C, jeśli obroni się na nowych demach.",
+   "pub": 0,
+   "pro": 0,
+   "zostaje_prawdziwych": "0/2"
+  }
+ ],
+ "rekomendacja": "D",
+ "dlaczego": "Zostaje 15 zgłoszeń w 6 meczach: 6 prawdziwych, 2 wątpliwe, 7 fałszywych. Pro prawie nic nie dostają.",
+ "przyklady": [
+  {
+   "findingId": "cmxz32pr5031q7damm962ode5",
+   "werdykt": "falszywy",
+   "podpis": "11 s „biegu”, a gracz szedł na Shift",
+   "czemu": "Szedł ok. 120 u/s, bieg był w 1 ze 181 klatek. Tego wróg nie słyszy."
+  },
+  {
+   "findingId": "cmxz2z70d05s57dtcy6hxia2n",
+   "werdykt": "prawdziwy",
+   "podpis": "4v1: z nożem na ostatniego wroga",
+   "czemu": "Drużyna znała pozycję wroga. Gracz biegł ok. 4 s bez broni w ręku i zginął od AK."
+  }
+ ],
+ "bledy": [
+  {
+   "opis": "velX/velY/velZ w RoundTicks są ok. 4x za duże (mediana 3,93–3,95 w 6 meczach). Prędkość w ShotEvent jest poprawna. Psuje też peek, hamowanie i koniec freeze time.",
+   "gdzie": "src/lib/parsers/replay-data.ts:29"
+  },
+  {
+   "opis": "Limit 40 na typ bierze pierwsze rundy: 43 z 60 graczy go osiąga i nie dostaje zgłoszeń z końca meczu.",
+   "gdzie": "src/lib/analysis/aim.ts:411"
+  },
+  {
+   "opis": "Skok wykrywany z prędkości pionowej: 242 z 509 zgłoszeń to nie skoki, tylko progi, schody lub drabina.",
+   "gdzie": "src/lib/analysis/aim.ts:901"
+  },
+  {
+   "opis": "Podpowiedź mówi o wrogu, „o którym team wiedział”, a liczone są też biegi bez tej wiedzy, jeśli padło trafienie.",
+   "gdzie": "src/lib/analysis/aim.ts:1084"
+  },
+  {
+   "opis": "74% biegów i 73% skoków ma severity high, bo wystarcza dowolne trafienie po fakcie.",
+   "gdzie": "src/lib/findings/detect.ts:234"
+  }
+ ],
+ "metoda": "54 losowe zgłoszenia (stały seed, pół pro, pół publiczne), ocenione ręcznie z kart faktów: ruch, strzały, obrażenia, granaty, wiedza drużyny. Kopia detektora odtwarza 2553 z 2553 zgłoszeń z bazy.",
+ "ograniczenia": "Jeden oceniający, 3+3 mecze, bez ścian i pięter. Regułę C dobrano i sprawdzono na tych samych meczach; wszystkie 6 prawdziwych jest z jednego meczu FACEIT.",
+ "rekomendacja_specjalisty": "C"
+}

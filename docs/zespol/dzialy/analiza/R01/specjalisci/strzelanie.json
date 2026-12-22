@@ -1,0 +1,128 @@
+{
+ "id": "analiza.strzelanie",
+ "tytul": "Strzelanie: ruch, hamowanie, skok, spray",
+ "teza": "Z 96 sprawdzonych błędów 16 jest prawdziwych, 63 fałszywe; prędkość w klatkach zawyżona 4×.",
+ "typy": [
+  {
+   "typ": "moving_shot",
+   "nazwa": "Strzał w ruchu",
+   "pub": 6.5,
+   "pro": 6.55,
+   "n_proba": 24,
+   "prawdziwe": 7,
+   "watpliwe": 6,
+   "falszywe": 11
+  },
+  {
+   "typ": "late_strafe",
+   "nazwa": "Strzał w trakcie hamowania",
+   "pub": 3.42,
+   "pro": 4.58,
+   "n_proba": 24,
+   "prawdziwe": 2,
+   "watpliwe": 7,
+   "falszywe": 15
+  },
+  {
+   "typ": "air_shot",
+   "nazwa": "Strzał w powietrzu",
+   "pub": 6.01,
+   "pro": 5.31,
+   "n_proba": 24,
+   "prawdziwe": 1,
+   "watpliwe": 3,
+   "falszywe": 20
+  },
+  {
+   "typ": "spray",
+   "nazwa": "Spray w próżnię",
+   "pub": 0.9,
+   "pro": 1.02,
+   "n_proba": 24,
+   "prawdziwe": 6,
+   "watpliwe": 1,
+   "falszywe": 17
+  }
+ ],
+ "przyczyny": [
+  {
+   "tekst": "Prędkość w klatkach 4× za duża: każdy ruch wygląda na bieg, każdy strzał na hamowanie",
+   "gdzie": "src/lib/parsers/replay-data.ts:123, 130"
+  },
+  {
+   "tekst": "„W powietrzu” = |velZ| > 30, a tyle dają schody; do tego każda kula to osobny błąd",
+   "gdzie": "src/lib/analysis/aim.ts:823, movement.ts:207"
+  },
+  {
+   "tekst": "Spray liczy kule lecące po śmierci wroga; próg ruchu nie patrzy na broń i dystans",
+   "gdzie": "src/lib/analysis/aim.ts:794, movement.ts:213"
+  }
+ ],
+ "warianty": [
+  {
+   "k": "A",
+   "nazwa": "Same poprawki błędów",
+   "opis": "Prędkość ÷4, trafienia M4A1-S i USP-S, skok z flagi gry, 1 błąd na serię, spray do śmierci wroga.",
+   "pub": 11.79,
+   "pro": 12.87,
+   "zostaje_prawdziwych": "15/16"
+  },
+  {
+   "k": "B",
+   "nazwa": "Niecelność z gry",
+   "opis": "A + 1. kula pudło i rozrzut z gry na dystansie celu > 16 u. Parser zapisuje niecelność.",
+   "pub": 4.36,
+   "pro": 4.62,
+   "zostaje_prawdziwych": "14/16"
+  },
+  {
+   "k": "C",
+   "nazwa": "Progi bez zmiany parsera",
+   "opis": "A + 1. kula pudło, próg prędkości i dystansu na klasę broni, skok z klatek. Działa na starych meczach.",
+   "pub": 3.57,
+   "pro": 3.38,
+   "zostaje_prawdziwych": "11/16"
+  }
+ ],
+ "rekomendacja": "B",
+ "dlaczego": "Zostaje 14/16 prawdziwych i 2/63 fałszywych. Stare mecze bez dema: C (11/16 i 0/63).",
+ "przyklady": [
+  {
+   "findingId": "cmxz305xf057a7dx8w07xvetk",
+   "werdykt": "falszywy",
+   "podpis": "„Spray w próżnię”: wróg padł od 3. kuli",
+   "czemu": "Kule 4–7 poleciały po zabójstwie. Tak jest w 31 z 52 zgłoszonych sprayów."
+  },
+  {
+   "findingId": "cmxz2z70j060p7dtcgxejmjwr",
+   "werdykt": "prawdziwy",
+   "podpis": "AK w biegu, 166 u/s przy progu 73, wróg 733 u dalej",
+   "czemu": "Rozrzut z gry to 119 u na tym dystansie; pierwsze 4 kule spudłowały."
+  }
+ ],
+ "bledy": [
+  {
+   "opis": "Prędkość w RoundTicks zawyżona 4×: demoparser2 mnoży przesunięcie od poprzedniego żądanego ticku (4 ticki) przez 64. Potwierdzone na 3 demach. Po ÷4 (reszta bez zmian): noise pro 42,4→30,2, publiczne 33,0→26,0; jump pro 12,6→4,0, publiczne 6,1→3,0; dry_peek pro 4,2→3,2, publiczne 3,9→3,1. Dotyczy też tactics.ts:299 i utility.ts:335 (niepoliczone).",
+   "gdzie": "src/lib/parsers/replay-data.ts:123, 130"
+  },
+  {
+   "opis": "Trafienia z M4A1-S i USP-S nie łączą się ze strzałami: gra zapisuje obrażenia jako m4a1 i hkp2000. M4A1-S ma dziś 1,3% trafionych kul zamiast 18,1% (1871 strzałów), USP-S 4,7% zamiast 20,6% (591). Zgłosił dział Raport, sprawdzone w bazie.",
+   "gdzie": "src/lib/analysis/movement.ts:236-250, aim.ts:477-493"
+  },
+  {
+   "opis": "Mediana counter-strafe gracza pro to dziś 9 ms, po poprawce 38 ms; katalog podaje 45–70 ms.",
+   "gdzie": "src/lib/analysis/movement.ts:390-416"
+  },
+  {
+   "opis": "Ten sam strzał w powietrzu trafia do dwóch typów, moving_shot i air_shot: 80 z 85 przypadków.",
+   "gdzie": "src/lib/findings/detect.ts:128, 247"
+  },
+  {
+   "opis": "Obrażenia z granatu lub molotova otwierają „pojedynek” strzelecki: 17 z 570 zgłoszeń opiera się tylko na nich.",
+   "gdzie": "src/lib/analysis/movement.ts:230-234, 288"
+  }
+ ],
+ "metoda": "Próba losowa (stałe ziarno), po 12 pro i 12 publicznych na typ. Każdy przypadek oceniony ręcznie z klatek, obrażeń, zabójstw i niecelności strzału zapisanej w demie; 5 obejrzanych na obrazku.",
+ "ograniczenia": "Jeden oceniający, 3+3 mecze. Wariant B używa tej samej niecelności, na którą patrzyłem przy ocenie, więc jego wynik na próbce jest zawyżony. Mecz Premier wygląda na nienormalny (AWP w skoku, trafienia poza ekranem).",
+ "kierownik": "Liczby A/B/C przeliczone po dołączeniu trafień M4A1-S i USP-S (strzelanie-warianty-m4.ts). Werdykty próby bez zmian: 15/16, 14/16, 11/16."
+}

@@ -1,0 +1,198 @@
+{
+ "id": "analiza.taktyka",
+ "tytul": "Taktyka: trade'y, rotacje, clutche",
+ "teza": "89 ze 158 sprawdzonych błędów taktycznych jest fałszywych; przy braku trade'u 20 z 28",
+ "typy": [
+  {
+   "typ": "untraded_death",
+   "nazwa": "Śmierć bez trade'u",
+   "pub": 4.81,
+   "pro": 2.95,
+   "n_proba": 24,
+   "prawdziwe": 5,
+   "watpliwe": 5,
+   "falszywe": 14
+  },
+  {
+   "typ": "missed_trade",
+   "nazwa": "Brak trade'u kolegi",
+   "pub": 4.69,
+   "pro": 5.6,
+   "n_proba": 28,
+   "prawdziwe": 4,
+   "watpliwe": 4,
+   "falszywe": 20
+  },
+  {
+   "typ": "entry_death",
+   "nazwa": "Entry bez wsparcia",
+   "pub": 0.41,
+   "pro": 0.4,
+   "n_proba": 22,
+   "prawdziwe": 12,
+   "watpliwe": 8,
+   "falszywe": 2
+  },
+  {
+   "typ": "lurk_death",
+   "nazwa": "Lurk bez wpływu",
+   "pub": 0.34,
+   "pro": 0.15,
+   "n_proba": 13,
+   "prawdziwe": 4,
+   "watpliwe": 4,
+   "falszywe": 5
+  },
+  {
+   "typ": "postplant_death",
+   "nazwa": "Walka po plancie",
+   "pub": 0.34,
+   "pro": 0.29,
+   "n_proba": 17,
+   "prawdziwe": 2,
+   "watpliwe": 2,
+   "falszywe": 13
+  },
+  {
+   "typ": "retake_solo",
+   "nazwa": "Samotny retake",
+   "pub": 0.08,
+   "pro": 0.29,
+   "n_proba": 10,
+   "prawdziwe": 0,
+   "watpliwe": 5,
+   "falszywe": 5
+  },
+  {
+   "typ": "clutch_decision",
+   "nazwa": "Decyzja w clutchu",
+   "pub": 0.26,
+   "pro": 0.55,
+   "n_proba": 22,
+   "prawdziwe": 3,
+   "watpliwe": 5,
+   "falszywe": 14
+  },
+  {
+   "typ": "early_rotation",
+   "nazwa": "Za wczesna rotacja",
+   "pub": 0.04,
+   "pro": 0.29,
+   "n_proba": 9,
+   "prawdziwe": 0,
+   "watpliwe": 0,
+   "falszywe": 9
+  },
+  {
+   "typ": "isolated_aggression",
+   "nazwa": "Agresja na samotnej pozycji",
+   "pub": 0.11,
+   "pro": 0.04,
+   "n_proba": 4,
+   "prawdziwe": 1,
+   "watpliwe": 0,
+   "falszywe": 3
+  },
+  {
+   "typ": "predictable_position",
+   "nazwa": "Przewidywalna pozycja",
+   "pub": 0.04,
+   "pro": 0.29,
+   "n_proba": 9,
+   "prawdziwe": 0,
+   "watpliwe": 5,
+   "falszywe": 4
+  }
+ ],
+ "przyczyny": [
+  {
+   "tekst": "Dystans 900/1800 u w linii prostej: 148 z 279 braków trade'u ma ponad 1000 u drogi do zabójcy",
+   "gdzie": "src/lib/analysis/tactics.ts:515"
+  },
+  {
+   "tekst": "Usprawiedliwia tylko trafienie zabójcy albo śmierć: nie flash, chybione strzały, dym ani 5 HP",
+   "gdzie": "src/lib/analysis/tactics.ts:527"
+  },
+  {
+   "tekst": "„High” zależy od przegranej rundy, nie od skutku: 218 z 279 braków trade'u to high",
+   "gdzie": "src/lib/findings/detect.ts:487"
+  }
+ ],
+ "warianty": [
+  {
+   "k": "A",
+   "nazwa": "Czy gracz mógł to zrobić",
+   "opis": "Pomija oślepionych, trafianych, strzelających, <20 HP, dym, ostatnich żywych; dystans w linii",
+   "pub": 3.79,
+   "pro": 3.67,
+   "zostaje_prawdziwych": "26/31"
+  },
+  {
+   "k": "B",
+   "nazwa": "A + droga po mapie",
+   "opis": "Jak A, ale liczy drogę (≤ 1000 u), pomija bierną obronę BS; high tylko, gdy wróg zabił kolejnego",
+   "pub": 2.4,
+   "pro": 2.26,
+   "zostaje_prawdziwych": "26/31"
+  },
+  {
+   "k": "C",
+   "nazwa": "Tylko ostrzejsze progi",
+   "opis": "Trade ≤ 400 u, śmierć ≥ 1200 u, rotacja ≤ 15 s, pozycja ≥ 85%; zostaje 51 z 89 fałszywych",
+   "pub": 4.01,
+   "pro": 3.75,
+   "zostaje_prawdziwych": "27/31"
+  }
+ ],
+ "rekomendacja": "B",
+ "dlaczego": "Zostaje 5 z 89 fałszywych (A: 8, C: 51), prawdziwych 26 z 31; w nowej próbce 5 z 32 fałszywych",
+ "przyklady": [
+  {
+   "findingId": "cmxz2z70a05oq7dtctboc9n1b",
+   "werdykt": "falszywy",
+   "podpis": "769 u od kolegi, ale za ścianą",
+   "czemu": "Drogą było 1720 u do ofiary i 2702 u do zabójcy. Mimo to dostał błąd „brak trade'u” z najwyższą wagą."
+  },
+  {
+   "findingId": "cmxz2z70g05x57dtclmab54j0",
+   "werdykt": "prawdziwy",
+   "podpis": "Mirage r16: 4,5 s stał za rogiem przy rampie A",
+   "czemu": "Zabójca 859 u drogą; nie wyszedł, a ten sam wróg zabił 3,7 s później kolejnego kolegę"
+  }
+ ],
+ "bledy": [
+  {
+   "opis": "Trener w składzie (mecz ESEA) liczony jako żywy gracz: 4 ustalenia o martwym trenerze, a w 11 z 19 rund clutch 1vX jego drużyny jest niewidoczny",
+   "gdzie": "src/lib/analysis/tactics.ts:427"
+  },
+  {
+   "opis": "Jedna śmierć daje dwa sprzeczne ustalenia: ofiara „nikt nie mógł odegrać”, kolega „nie odegrałeś” (55 śmierci, progi 700 i 900 u nachodzą na siebie)",
+   "gdzie": "src/lib/analysis/tactics.ts:650"
+  },
+  {
+   "opis": "Bierna obrona izolowanego BS dostaje untraded_death (15 przypadków, 5 high), wbrew zasadzie właściciela z S31",
+   "gdzie": "src/lib/analysis/tactics.ts:650"
+  },
+  {
+   "opis": "Clutch no_plant karze gracza, który przeżył, czyli zrobił save (2 z 2 przypadków)",
+   "gdzie": "src/lib/analysis/tactics.ts:716"
+  },
+  {
+   "opis": "Etykieta „Rund z rzędu” pokazuje, który to raz w połowie, a nie rundy z rzędu",
+   "gdzie": "src/lib/analysis/tactics.ts:984"
+  },
+  {
+   "opis": "Prędkość w RoundTicks jest ok. 4× za duża (mediana 3,95 w 6 meczach; w ShotEvent poprawna 1,00). Taktyka prawie z niej nie korzysta, ale czytają ją aim.ts i movement.ts",
+   "gdzie": "src/lib/parsers/replay-data.ts:27"
+  }
+ ],
+ "metoda": "Każdy przypadek czytany z osi czasu (pozycje, HP, flash, strzały, trafienia, dymy, droga), 5 obrazków. Potem druga próbka: 32 nieoceniane wcześniej ustalenia, które zostają w B.",
+ "ograniczenia": "6 meczów, jeden oceniający; typy poza trade'ami mają n 4–22. Reguły powstały na tej samej próbce, a druga nie była ślepa. Droga liczona z ruchu graczy, bez geometrii ścian, więc widoczności nie znamy.",
+ "rekomendacja_specjalisty": "B",
+ "typy_ukryte_w_karcie_wiarygodnosc": [
+  "retake_solo",
+  "early_rotation",
+  "predictable_position"
+ ],
+ "kierownik": "Liczby A/B/C bez trzech typów ukrytych w karcie wiarygodnosc (odjęte z tabel w taktyka.md)."
+}
