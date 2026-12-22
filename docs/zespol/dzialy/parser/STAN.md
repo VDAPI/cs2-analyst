@@ -1,28 +1,21 @@
-# Dział Parser i wydajność: stan (2026-12-15, 19:00 PL)
+# Dział Parser i wydajność: stan (2026-12-22)
 
-Wątek „Dział Parser: dane z dem” otwarty 18:53 PL, 7 minut przed twardym końcem. Zrobione tylko to:
-karta startowa i plan audytu. **Nie ma jeszcze audytu, zrzutów ani kart na stronie ocen.** Kod aplikacji nietknięty.
+Audyt R01 zrobiony, kod aplikacji nietknięty. Na stronie ocen 7 kart w rundzie `parser-R01`, czekają na ocenę właściciela.
+Wyniki i liczby: `R01/audyt.md`. Karty: `R01/karty.json`, obrazy generuje `R01/makiety/build.py` + `zrzuty.cjs`.
 
-## Pliki działu (linie, main 2026-12-15)
-- `src/lib/parsers/demo-parser.ts` 1092 (największy, kandydat do podziału)
-- `src/lib/parsers/fixture-demo.ts` 801 (fikstura E2E, musi zostać wierna demoparser2)
-- `src/lib/parsers/persist-demo.ts` 481, `replay-data.ts` 371, `load-parser.ts` 136, `event-prefetch.ts` 132, `backfill-replay.ts` 118, `persist-replay.ts` 88
-- `src/lib/replay/round-ticks.ts` 423 (format blobu, `REPLAY_FORMAT_VERSION`)
-- `src/lib/storage/r2.ts` 253, `demo-store.ts` 150
-- `workers/demo-parser.worker.ts` 319, `workers/faceit-demo-download.worker.ts` 240
-- `scripts/bench-parse.ts`
+| Karta | Wersja | Krytyk | Polecane |
+|---|---|---|---|
+| `parser.predkosc` | v3 | 4,4 (v2) | poprawka, też stare mecze |
+| `parser.runda` | v3 | 4,2 (v2) | poprawka |
+| `parser.rating` | v3 | 4,2 (v2) | prawdziwy KAST |
+| `parser.granaty` | v3 | 4,4 (v2) | poprawka, też stare mecze |
+| `parser.wgrywanie` | v5 | 4,0 | A (spakowane + limit 60 min) |
+| `parser.tryb` | v5 | 4,2 | A (szybciej, próbka jak dziś) |
+| `parser.kolejka` | v3 | 4,0 | poprawka |
 
-## Specjaliści (każdy jedna rzecz, wg PODZIAL.md)
-1. `parser.poprawnosc`: zgodność danych z grą (wynik, strony per runda, ekonomia, zabójstwa, obrażenia od granatów) na prawdziwych demach FACEIT/Premier; `npm run test:e2e-demo -- <plik>`.
-2. `parser.szybkosc`: czas i pamięć analizy (`npm run bench:parse`), budżet do ustalenia z dyrektorem tech.
-3. `parser.kolejka`: kolejka BullMQ, status dla gracza, ponowienia, zawieszone analizy.
-4. `parser.dane`: przechowywanie i usuwanie dem, rozmiar danych replay w bazie.
-+ krytyk (rubryka `docs/ZESPOL.md` §5, średnia ≥ 4/5).
+Po ocenie krytyka naniesione drobne uwagi. `parser.wgrywanie` i `parser.tryb` potrzebowały więcej niż jednej poprawki (wyjątek od `ZESPOL.md` §4, bo decyzję „szybkość czy dokładność” zamówił Prowadzący). `parser.wstecz` odpadła.
 
-## Audyt (faza 0, bez zmian w kodzie), następne kroki
-1. Potrzebne 3–5 prawdziwych dem właściciela (FACEIT, Premier, dogrywka, surrender) na PC (`D:\Dev\cs2-analyst`, `DEMO_RETENTION=keep`).
-2. Każdy specjalista: pomiar + lista problemów → karta A/B/C z rekomendacją i diagramem (np. wykres czasu kroków z `[persist-demo] timings`) na stronie ocen (slug 89aabfcd-…, `docs/zespol/STRONA.md`).
-3. Krytyk przed właścicielem; kod dopiero po akceptacji; pliki wspólne przez WPISY.md.
-
-## Pierwsze pytanie do właściciela przy wznowieniu
-Ile trwa teraz analiza jednego dema u Ciebie i co jest ważniejsze: szybciej, czy dokładniej (więcej danych do replay 2D)?
+## Następne kroki (po ocenach)
+1. Kolejność kodu: prędkość → runda i trener → rating → granaty → szybkość → kolejka → wgrywanie.
+2. Po poprawce prędkości Analiza stroi progi od nowa; normy pro i ML dopiero po 1–2.
+3. Z Konto ustalone: ekran uploadu ich, pliki spakowane i części nasze. Replay: 2 klatki/s w `replay-store.ts:137` po ich stronie.

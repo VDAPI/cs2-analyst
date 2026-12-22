@@ -1,0 +1,4 @@
+/* eslint-disable */
+const {chromium}=require('playwright');(async()=>{const b=await chromium.launch();const D='/home/user/cs2-analyst/docs/zespol/dzialy/parser/R01/';const p=await b.newPage({viewport:{width:800,height:600},deviceScaleFactor:1.6});await p.goto('file://'+D+'makiety/karty.html');await p.evaluate(()=>document.fonts.ready);
+for(const s of await p.$$('section')){const id=await s.getAttribute('id');const o=await s.evaluate(e=>[e.scrollHeight,e.scrollWidth]);if(o[0]>600||o[1]>800)console.log('OVERFLOW',id,o);await s.screenshot({path:D+'img/'+id+'.png'})}
+await p.setViewportSize({width:1640,height:2500});await p.addStyleTag({content:'body{display:grid;grid-template-columns:800px 800px;gap:10px}'});await p.screenshot({path:'/home/user/scratch/sheet.png',fullPage:true});await b.close()})()

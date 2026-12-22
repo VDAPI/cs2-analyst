@@ -1,0 +1,205 @@
+{
+ "id": "parser-R01",
+ "tytul": "Parser: audyt",
+ "obszar": "parser",
+ "data": "2026-12-22",
+ "opis": "Pomiary na 5 prawdziwych demach z publicznego zestawu testowego awpy (GitHub). Kod bez zmian, czeka na Twoją zgodę.",
+ "karty": [
+  {
+   "id": "parser.predkosc",
+   "dzial": "Parser i wydajność",
+   "tytul": "Prędkość 4× za duża",
+   "autor": "parser.poprawnosc",
+   "etap": "Koncepcja",
+   "wersja": "v3",
+   "opis": "Baza zawyża prędkość graczy, stąd fałszywe skoki i hałas w raporcie. Stare mecze: też się poprawią, bez dem.",
+   "gdzie": "/report, /mechanics, /progress, normy pro",
+   "obrazy": [
+    "img/predkosc.png"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Skąd to wiemy",
+     "punkty": [
+      "Porównanie z każdym tickiem na 5 publicznych demach: mediana 4,00 na czterech, 3,92 na demie Valve. Sprawdzone dwoma niezależnymi skryptami.",
+      "Wykres: mecz FACEIT na Mirage, jednostki na sekundę. Najszybszy bieg to ok. 250, 81% próbek ma ponad 300.",
+      "Strzały mają dobrą prędkość, więc „strzał w ruchu” liczy się z właściwych danych."
+     ]
+    },
+    {
+     "tytul": "Co zmieni poprawka",
+     "punkty": [
+      "Wszystkich błędów w 5 meczach: 4784 → 4104, poważnych 2438 → 1886. Późny strafe spada ze 181 do 114, a „strzał w ruchu” rośnie z 309 do 376: prawdopodobnie część błędów tylko zmienia typ.",
+      "To liczby przy dzisiejszych progach. Progi skoków i hałasu ustawi potem na nowo dział Analiza, więc wynik jeszcze się zmieni.",
+      "Ok. 60 linii kodu z testem."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "parser.runda",
+   "dzial": "Parser i wydajność",
+   "tytul": "Wynik i skład",
+   "autor": "parser.poprawnosc",
+   "etap": "Koncepcja",
+   "wersja": "v3",
+   "opis": "Wznowiona runda liczy się dwa razy, a trener jest 11. graczem (po 1 z 5 dem). Stare mecze: nie poprawią się, trzeba je wgrać ponownie.",
+   "gdzie": "/matches, /clutches, ekonomia, raport",
+   "obrazy": [
+    "img/runda.png"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Szczegóły",
+     "punkty": [
+      "Runda wznowiona: Nuke, 9z i RED Canids. Trener: Dust 2 z ESEA. Zostaje tylko jej ostatnia wersja. Reguła nie zmienia wyniku pozostałych 4 meczów.",
+      "11 sztucznych zgonów: gra przy wznawianiu „zabija” wszystkich 10 graczy, a jeden wcześniej się rozłączył.",
+      "Trener „nigdy nie ginie”, więc zabiera graczom clutche. W tym meczu jared miał 6 prób, a baza pokazuje 0.",
+      "Ok. 40 linii z testem."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "parser.rating",
+   "dzial": "Parser i wydajność",
+   "tytul": "Rating z prawdziwym KAST",
+   "autor": "parser.poprawnosc",
+   "etap": "Koncepcja",
+   "wersja": "v3",
+   "opis": "Udział w rundach (KAST) jest wpisany na sztywno: 70% dla każdego. Policzymy go i usuniemy „HLTV” z nazwy. Stare mecze: też się przeliczą.",
+   "gdzie": "Tabela meczu, /players, /compare, drużyna, Discord",
+   "obrazy": [
+    "img/rating.png"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Szczegóły",
+     "punkty": [
+      "KAST: procent rund z zabójstwem, asystą, przeżyciem albo pomszczoną śmiercią. Naprawdę od 15 do 100.",
+      "Nasz KAST zgadza się u 4 z 4 graczy, dla których mamy KAST z FACEIT, ESEA, HLTV i csstats. To mała próba i nie dotyczy samego ratingu.",
+      "Na obrazku duże zmiany i jedna zerowa. Typowa to 0,06, największa 0,40.",
+      "To dalej wzór przybliżony, nie oficjalny rating HLTV. Ok. 40 linii i jedna kolumna w bazie."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "parser.granaty",
+   "dzial": "Parser i wydajność",
+   "tytul": "Granaty z prawdziwego miejsca",
+   "autor": "parser.poprawnosc",
+   "etap": "Koncepcja",
+   "wersja": "v3",
+   "opis": "Dziś zapisujemy, gdzie gracz stał w chwili wybuchu. Zapiszemy miejsce rzutu. Stare mecze: też się poprawią.",
+   "gdzie": "/grenades, powtórka 2D, analiza rywala",
+   "obrazy": [
+    "img/granaty.png"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Szczegóły",
+     "punkty": [
+      "49% z 2050 rzutów (wszystkie granaty) jest przesuniętych o ponad 200 jednostek, czyli ok. 5 m. Na obrazku trzy smoke z jednej rundy na Mirage.",
+      "Dojdzie prawdziwy czas lotu (dziś zawsze 1 s, naprawdę typowo 1,7 s) oraz czas dymu i ognia, te ostatnie tylko w nowych meczach.",
+      "Lineupy są dobre, liczą się z rzutów. Ok. 60 linii."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "parser.wgrywanie",
+   "dzial": "Parser i wydajność",
+   "tytul": "Szybsze wgrywanie",
+   "autor": "parser.kolejka",
+   "etap": "Koncepcja",
+   "wersja": "v5",
+   "opis": "Według kodu serwer ucina dziś wysyłanie po 5 minutach. Odrzuca też pliki spakowane, choć idą ok. 36% krócej. Polecam A. Wpisz A albo B w notatce.",
+   "gdzie": "/upload",
+   "obrazy": [
+    "img/wgrywanie.png"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Szczegóły",
+     "punkty": [
+      "Przez to demo 438 MB nie dojdzie na łączu wolniejszym niż ok. 12 Mb/s. Wynika to z kodu i próby na małym pliku, na działającej stronie jeszcze nie sprawdzone.",
+      "FACEIT i Valve dają pliki spakowane (.zst, .bz2). Ważą ok. 36% mniej (zmierzone na fragmentach 5 dem).",
+      "Zwykły .dem idzie tak samo długo, ale na wolnym łączu już nie zostanie ucięty.",
+      "Rozpakowanie szłoby w trakcie wysyłania, więc nie powinno dodać czasu. Tego jeszcze nie zmierzyłem."
+     ]
+    },
+    {
+     "tytul": "Koszt",
+     "punkty": [
+      "A: ok. 250 linii: pliki spakowane, wyższy limit czasu i zapis prosto na dysk zamiast do pamięci. B: ok. 450 linii. Wznawianie można dołożyć później, gdy okaże się potrzebne.",
+      "Ekran uploadu zmienia dział Konto. Limit 700 MB zostaje i liczy się po rozpakowaniu."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "parser.tryb",
+   "dzial": "Parser i wydajność",
+   "tytul": "Szybkość czy dokładność",
+   "autor": "parser.szybkosc",
+   "etap": "Koncepcja",
+   "wersja": "v5",
+   "opis": "A: analiza krótsza o ok. 3 s. B: dokładniejszy pomiar hamowania przed strzałem, ale 1–5 s dłużej niż dziś. Polecam A, po karcie „Prędkość 4× za duża”. Wpisz A albo B w notatce.",
+   "gdzie": "Mechanika, powtórka 2D, czas analizy",
+   "obrazy": [
+    "img/tryb.png"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Skąd liczby",
+     "punkty": [
+      "Hamowanie to końcówka counter-strafe. Prawdziwe 33 ms policzone z każdego ticku 5 dem (mediana graczy). Dziś baza pokazuje 11 ms, po poprawce prędkości 39 ms. To ona daje ten skok, a A go nie psuje.",
+      "B to cel: pozycja w walce co 16 ms zamiast co 62 ms, więc wynik powinien wyjść jak prawdziwy. Tego jeszcze nie zbudowałem.",
+      "Czasy to szacunek z pomiarów parsera na serwerze z 4 rdzeniami. Na Twoim PC będzie inaczej."
+     ]
+    },
+    {
+     "tytul": "Koszt",
+     "punkty": [
+      "A: cztery małe odczyty dema łączymy w jeden (4,5 s → 1,4 s), ok. 40 linii.",
+      "B: to samo i nowy format zapisu, razem ok. 190 linii, oraz ok. 1 MB więcej na mecz. Stare mecze zostałyby przy rzadszym pomiarze.",
+      "B można dołożyć później."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "parser.kolejka",
+   "dzial": "Parser i wydajność",
+   "tytul": "Pewna kolejka",
+   "autor": "parser.kolejka",
+   "etap": "Makieta",
+   "wersja": "v3",
+   "opis": "Przerwana analiza ruszy sama od nowa. Gracz zobaczy miejsce w kolejce, czas do startu i powód błędu po polsku.",
+   "gdzie": "/queue",
+   "obrazy": [
+    "img/kolejka.png"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Nowe",
+     "punkty": [
+      "Dziś po awarii analiza stoi do 10 minut, a zgubione zadanie zostaje „W kolejce” na zawsze.",
+      "Zły plik dostaje „Wgraj ponownie”, chwilowy błąd ponawia się sam.",
+      "Pasek, procent, „Ponów” i „Anuluj” już są i zostają."
+     ]
+    },
+    {
+     "tytul": "Kolejność i ryzyko",
+     "punkty": [
+      "Najpierw pewność (ok. 150 linii), potem ekran (ok. 100).",
+      "Czas do startu liczymy z typowego czasu ostatnich analiz. Bez takich danych pokazujemy samo miejsce.",
+      "Długa blokada jest dziś celowo, żeby duże demo nie liczyło się dwa razy. Zostaje. Osobny proces pilnuje, czy analiza żyje. Brak znaku przez 2 minuty oznacza start od nowa.",
+      "„Do 2 min” to cel, nie pomiar. Awarii na żywo jeszcze nie sprawdzałem."
+     ]
+    }
+   ]
+  }
+ ]
+}
