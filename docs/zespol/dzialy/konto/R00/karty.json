@@ -1,0 +1,236 @@
+{
+ "id": "konto-R00",
+ "tytul": "Konto: audyt i makiety",
+ "obszar": "konto",
+ "data": "2026-12-22",
+ "opis": "Cennik, mecze i wgrywanie, logowanie, ustawienia, panel admina. Liczby na makietach są przykładowe.",
+ "karty": [
+  {
+   "id": "konto.cennik",
+   "dzial": "Konto",
+   "tytul": "Co daje plan Drużyna",
+   "autor": "Specjalista: cennik",
+   "etap": "Makieta",
+   "wersja": "v2",
+   "opis": "Dziś plan niczego nie blokuje: panel drużyny, anti-strat i tablica działają za $0. Propozycja A: $19 miesięcznie za 7 miejsc, a drużyna płaci za narzędzia.",
+   "gdzie": "/pricing (dziś), makieta A na obrazku",
+   "obrazy": [
+    "img/cennik-a.png",
+    "img/cennik-dzis.png"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Propozycja A (polecam)",
+     "punkty": [
+      "$19 miesięcznie albo $190 rocznie (dziś $15 i $150)",
+      "7 miejsc: 5 graczy, rezerwowy i trener (dziś 5 miejsc)",
+      "Właściciel bez limitu analiz, reszta po 100, jak dziś",
+      "Panel z 60 meczów, 30 rywali, 200 tablic taktyk",
+      "Właściciel sam wybiera, kto ma miejsce (dziś decyduje data dołączenia)"
+     ]
+    },
+    {
+     "tytul": "Co stracą konta Darmowe i Pro",
+     "punkty": [
+      "Panel drużyny tylko z 3 ostatnich meczów, 1 rywal, 3 tablice",
+      "Dziś mają to bez blokady planu",
+      "Nadmiar zostaje do odczytu, nic nie jest kasowane"
+     ]
+    },
+    {
+     "tytul": "Inne możliwości",
+     "punkty": [
+      "B: zostaje jak dziś, plany różnią się tylko limitami. Najmniej pracy, ale drużyna nie ma po co płacić",
+      "C: $3 za miejsce, od 5 do 10 miejsc. Najwięcej pracy w płatnościach, krytyk nie przepuścił tej makiety (3,6)"
+     ]
+    },
+    {
+     "tytul": "Ceny innych narzędzi (sprawdzone 22.12)",
+     "punkty": [
+      "Stratbase: €30 miesięcznie, 7 miejsc",
+      "Prefire: $29, 5 miejsc (w promocji $9,99)",
+      "Refrag: $79, 7 miejsc, głównie trening",
+      "Skybox EDGE: od €350"
+     ]
+    },
+    {
+     "tytul": "Ryzyko",
+     "punkty": [
+      "Limit 3 meczów to mój wybór, nie wynik testu; łatwo go zmienić",
+      "Koszt serwera jednej analizy trzeba policzyć przed prawdziwymi płatnościami"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "konto.upload",
+   "dzial": "Konto",
+   "tytul": "Mecze i wgrywanie razem",
+   "autor": "Specjalista: wgrywanie",
+   "etap": "Makieta",
+   "wersja": "v2",
+   "opis": "Dziś ten sam mecz jest na 3 listach, a wgrywa się go na czwartym ekranie. Tu wszystko jest na jednym: wrzucasz demo i od razu widzisz jego postęp.",
+   "gdzie": "Zastąpi /matches, /queue, /library i /upload",
+   "obrazy": [
+    "img/upload-a.png",
+    "img/upload-a2.png",
+    "img/upload-dzis.png"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Co na obrazkach",
+     "punkty": [
+      "1: Twoje mecze, z postępem, błędem i historią FACEIT",
+      "2: zakładka Drużynowe z folderami",
+      "3: cztery ekrany, które są dziś"
+     ]
+    },
+    {
+     "tytul": "Gdzie są obecne funkcje",
+     "punkty": [
+      "Zachowaj demo, usuń analizę i statystyki: menu z trzema kropkami",
+      "Stare adresy przekierują na Mecze",
+      "Najlepszy gracz meczu znika z listy, będzie w meczu"
+     ]
+    },
+    {
+     "tytul": "Do uzupełnienia przed kodem",
+     "punkty": [
+      "Pusty ekran dla nowego gracza",
+      "Odświeżanie historii FACEIT i przenoszenie meczu między folderami",
+      "Kolor wyniku drużyny: wygrana albo przegrana"
+     ]
+    },
+    {
+     "tytul": "Inne możliwości",
+     "punkty": [
+      "B: foldery jako główny układ, duża przebudowa (krytyk 3,0)",
+      "C: pływające okno wgrywania, zasłania listę (krytyk 2,6)",
+      "Foldery są dziś prywatne; wspólne dla składu to osobna decyzja"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "konto.rejestracja",
+   "dzial": "Konto",
+   "tytul": "Wejście i zaproszenie składu",
+   "autor": "Specjalista: wejście",
+   "etap": "Makieta",
+   "wersja": "v5",
+   "opis": "Zakładasz konto dwoma polami, podajesz nazwę drużyny i od razu masz link dla składu. Zapomniane hasło zmienisz kodem zapasowym; dziś nie da się go odzyskać.",
+   "gdzie": "/login, /register i link zaproszenia",
+   "obrazy": [
+    "../R01/img/wejscie-a.png",
+    "../R01/img/wejscie-a2-komputer.png",
+    "img/wejscie-dzis.png"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Co na obrazkach",
+     "punkty": [
+      "1: założenie konta i drużyny",
+      "2: gra solo, gracz z linku, logowanie i zmiana hasła",
+      "3: logowanie, jakie jest dziś"
+     ]
+    },
+    {
+     "tytul": "Błąd, który jest dziś",
+     "punkty": [
+      "Nowy gracz z linku zaproszenia po założeniu konta nie trafia do drużyny, bo link się gubi"
+     ]
+    },
+    {
+     "tytul": "Hasło bez e-maili",
+     "punkty": [
+      "Aplikacja nie wysyła żadnych e-maili, dlatego kod zapasowy",
+      "Kto zgubi kod i nie ma Steam, musi napisać do Ciebie",
+      "Link na e-mail wymaga Twojej domeny i konta w usłudze wysyłki; można dodać później"
+     ]
+    },
+    {
+     "tytul": "Do uzupełnienia przed kodem",
+     "punkty": [
+      "Kod pokazać przed linkiem dla składu i bez cofania w pierwszym kroku",
+      "Kod dla kont, które już istnieją"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "konto.ustawienia",
+   "dzial": "Konto",
+   "tytul": "Ustawienia na jednym ekranie",
+   "autor": "Specjalista: ustawienia",
+   "etap": "Makieta",
+   "wersja": "v2",
+   "opis": "Z 11 kart i 380 słów zostają krótkie wiersze z przełącznikami i ok. 60 słów. Stan każdej rzeczy widać bez czytania.",
+   "gdzie": "/settings",
+   "obrazy": [
+    "img/ustawienia-b.png",
+    "img/ustawienia-dzis.png"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Co się zmienia",
+     "punkty": [
+      "Szczegóły rozwijają się w miejscu",
+      "Limity planu tylko w Plan i płatności, tu zostaje skrót",
+      "Komunikaty o brakujących kluczach serwera trafią do panelu admina",
+      "Przy Steam będzie logo Steam (dziś jest Facebooka)"
+     ]
+    },
+    {
+     "tytul": "Inna możliwość",
+     "punkty": [
+      "A: menu działów i osobny ekran na każdy (krytyk 3,8, poniżej progu)"
+     ]
+    },
+    {
+     "tytul": "Do uzupełnienia przed kodem",
+     "punkty": [
+      "Widok, gdy Discord nie jest połączony",
+      "Wyłączenie Discorda wycisza dziś też kanał drużyny"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "konto.admin",
+   "dzial": "Konto",
+   "tytul": "Panel admina",
+   "autor": "Specjalista: admin",
+   "etap": "Makieta",
+   "wersja": "v3",
+   "opis": "Trzy liczby na górze: co się zepsuło, ile osób płaci, czy serwer ma wszystko. Dziś panel nie pokazuje subskrypcji.",
+   "gdzie": "/admin, widoczny tylko dla Ciebie",
+   "obrazy": [
+    "../R01/img/admin-a.png",
+    "../R01/img/admin-a2.png",
+    "img/admin-dzis.png"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Co na obrazkach",
+     "punkty": [
+      "1: dzień z problemami",
+      "2: spokojny dzień",
+      "3: jak jest dziś"
+     ]
+    },
+    {
+     "tytul": "Co się przenosi",
+     "punkty": [
+      "Wykres z 30 dni i szczegóły czasu analiz do zakładki Analizy"
+     ]
+    },
+    {
+     "tytul": "Do uzupełnienia przed kodem",
+     "punkty": [
+      "Sygnał, że program analizujący dema przestał działać (dziś go nie ma)"
+     ]
+    }
+   ]
+  }
+ ]
+}

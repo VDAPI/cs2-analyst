@@ -1,0 +1,20 @@
+/* Wspólny zestaw makiet działu Konto: tokeny z src/styles/globals.css, czcionki aplikacji. */
+@font-face{font-family:"Chakra Petch";font-weight:600;src:url("../../../../../../.next/static/media/4c7c43bdd7a35c63-s.p.woff2") format("woff2")}
+@font-face{font-family:"Chakra Petch";font-weight:600;src:url("../../../../../../.next/static/media/2a7c45462b39533e-s.woff2") format("woff2");unicode-range:U+0100-02BA}
+@font-face{font-family:Geist;font-weight:100 900;src:url("../../../../../../src/fonts/Geist-Variable-subset.woff2") format("woff2")}
+@font-face{font-family:"Geist Mono";font-weight:100 900;src:url("../../../../../../src/fonts/GeistMono-Variable-subset.woff2") format("woff2")}
+:root{--canvas:#08070D;--s1:#100E19;--s2:#181528;--s3:#211C36;--s4:#2A2442;--t1:#F3F0FF;--t2:#B9B2D6;--t3:#8A83A8;--accent:#9B6BFF;--accent-muted:rgba(155,107,255,.15);--accent-glow:rgba(155,107,255,.35);--lime:#C6FF3D;--lime-muted:rgba(198,255,61,.14);--on-accent:#08070D;--ct:#5AA9FF;--t:#FFC23D;--mistake:#FF4D6A;--mistake-muted:rgba(255,77,106,.15);--good:#3DF5A0;--good-muted:rgba(61,245,160,.15);--warning:#FFB020;--warning-muted:rgba(255,176,32,.15);--faceit:#FF5500;--border:rgba(190,160,255,.12);--border-hover:rgba(190,160,255,.22);--border-active:rgba(155,107,255,.55);--divider:rgba(190,160,255,.06)}
+*{box-sizing:border-box;margin:0}body{background:var(--canvas);color:var(--t1);font:14px/1.5 Geist,sans-serif}
+h1,h2,h3,.display{font-family:"Chakra Petch",Geist,sans-serif;font-weight:600;line-height:1.2}h1{font-size:28px}h2{font-size:18px}h3{font-size:16px}
+.mono{font-family:"Geist Mono",monospace;font-variant-numeric:tabular-nums}.muted{color:var(--t2)}.dim{color:var(--t3)}
+.over{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--t3)}
+.card{background:var(--s1);border:1px solid var(--border);border-radius:12px;padding:20px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 16px;border-radius:10px;font:600 14px Geist;border:1px solid var(--border);background:var(--s2);color:var(--t1);white-space:nowrap}
+.btn.cta{background:var(--lime);color:var(--on-accent);border:0}.btn.primary{background:var(--accent);color:var(--on-accent);border:0}.btn.ghost{background:none;border:0;color:var(--t2)}.btn.danger{background:var(--mistake-muted);color:var(--mistake);border:0}
+.badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:600;background:var(--accent-muted);color:var(--accent)}.badge.lime{background:var(--lime-muted);color:var(--lime)}.badge.good{background:var(--good-muted);color:var(--good)}.badge.warn{background:var(--warning-muted);color:var(--warning)}.badge.bad{background:var(--mistake-muted);color:var(--mistake)}
+.input{width:100%;min-height:42px;padding:0 12px;border-radius:10px;border:1px solid var(--border);background:var(--s4);color:var(--t1);font:14px Geist}
+.info{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1px solid var(--border-hover);color:var(--t3);font:600 11px Geist}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+/* powłoka aplikacji: <div class="app"><aside class="side">…</aside><div class="main"><header class="top">…</header><main>…</main></div><nav class="bottom">…</nav></div> */
+.app{display:flex;min-height:100vh}.side{width:200px;flex:none;border-right:1px solid var(--border);background:var(--s1);padding:16px 12px}.main{flex:1;min-width:0}.top{height:52px;border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 24px;gap:12px}main{padding:24px}.bottom{display:none}
+@media(max-width:767px){.side{display:none}main{padding:16px 16px 84px}.top{padding:0 16px}.btn{min-height:44px}.bottom{display:flex;position:fixed;inset:auto 0 0 0;height:60px;background:var(--s1);border-top:1px solid var(--border);justify-content:space-around;align-items:center;font-size:11px;color:var(--t3)}}

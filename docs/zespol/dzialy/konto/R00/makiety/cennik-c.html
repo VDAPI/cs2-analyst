@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cennik: C</title>
+<link rel="stylesheet" href="kit.css"><style>
+.wrap{max-width:1120px;margin:0 auto;padding:28px 24px 32px}
+.hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:28px}
+.lg{display:flex;align-items:center;gap:10px;color:var(--t2)}.lg b{width:28px;height:28px;border-radius:8px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center}.lg b svg{width:16px;height:16px}
+.seg{display:inline-flex;border:1px solid var(--border);background:var(--s1);border-radius:10px;padding:4px}.seg span{padding:0 12px;min-height:32px;display:inline-flex;align-items:center;gap:6px;border-radius:7px;font-weight:600;font-size:13px;color:var(--t2);white-space:nowrap}.seg .on{background:var(--accent);color:var(--on-accent)}.seg em{font-style:normal;color:var(--lime);font-size:12px}
+.ttl{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:20px}.ttl h1{font-size:34px}
+.ok{color:var(--lime);width:16px;height:16px}
+.pr{font:700 48px/1 "Geist Mono";letter-spacing:-.03em}.pr small{font:500 14px Geist;color:var(--t3);letter-spacing:0;margin-left:6px}
+.ft{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:22px;padding-top:16px;border-top:1px solid var(--border);font-size:13px;color:var(--t3);align-items:center}.ft span{display:inline-flex;align-items:center;gap:6px}.ft span svg{width:14px;height:14px}.ft .r{margin-left:auto}
+@media(max-width:767px){.wrap{padding:16px 16px 20px}.hd{margin-bottom:18px}.ttl{flex-direction:column;align-items:flex-start;gap:12px;margin-bottom:14px}.ttl h1{font-size:25px}.seg.big{width:100%}.seg.big span{flex:1;justify-content:center;min-height:38px}.ft .r{margin-left:0}}
+
+.cf{display:grid;grid-template-columns:380px 1fr;gap:16px}.sm{font-size:13px}
+.bill{border-color:var(--accent);box-shadow:0 0 36px var(--accent-glow);display:flex;flex-direction:column;gap:18px;padding:24px}.bill h2{font-size:24px}.bill .pr{font-size:64px}.yr{margin-top:-8px}.bill .btn{min-height:46px;margin-top:auto}
+.step{display:flex;align-items:center;justify-content:space-between;border:1px solid var(--border-active);border-radius:14px;background:var(--accent-muted);padding:6px}.step>span{width:52px;height:52px;border-radius:10px;background:var(--s3);display:grid;place-items:center;color:var(--t1)}.step div{display:flex;align-items:baseline;gap:8px}.step b{font-size:34px;line-height:1}
+.tb{border:1px solid var(--border);border-radius:12px;background:var(--s1);overflow:hidden}table{width:100%;height:100%;border-collapse:collapse;table-layout:fixed}th:first-child{width:37%;text-align:left;padding-left:22px;font-weight:500}td,thead th{text-align:center;padding:0 10px}tbody tr{border-top:1px solid var(--border);height:58px}thead th{padding:18px 10px 14px}thead th:first-child{vertical-align:bottom}thead h3{font-size:16px}.p{font-size:24px;font-weight:700;line-height:1.3}.p small{font:500 12px Geist;color:var(--t3);margin-left:4px}tbody th svg{width:17px;height:17px;color:var(--accent);vertical-align:-3px;margin-right:10px}td.mono{font-size:18px;color:var(--t2)}.on{background:var(--accent-muted)}td.on.mono{color:var(--t1);font-weight:700}td.no{color:var(--t3)}
+.act td{padding:14px 10px}.act .btn{width:100%;padding:0 8px}.mb{display:none}
+@media(max-width:767px){.cf{grid-template-columns:1fr;gap:12px}.bill{padding:18px;gap:14px}.bill .pr{font-size:54px}th:first-child{width:38%;padding-left:12px;font-size:13px;line-height:1.3}td,thead th{padding:0 2px}thead th{padding:12px 2px 10px}thead h3{font-size:13px}.p{font-size:19px}.p small{display:block;margin:0;font-size:11px;line-height:1.1}thead th{vertical-align:top}tbody tr{height:52px}tbody th svg{display:none}td.mono{font-size:16px}.act{display:none}.mb{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}}
+</style></head><body><div class="wrap">
+<div class="hd"><div class="lg"><svg class="i" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><b><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></b><span>CS2 Analyst</span></div><div class="seg mono"><span class="on">PL</span><span>EN</span></div></div>
+<main style="padding:0">
+<div class="ttl"><h1>Ilu was gra?</h1><div class="seg big"><span class="on">Miesięcznie</span><span>Rocznie <em class="mono">−17%</em></span></div></div>
+<div class="cf">
+ <section class="card bill"><h2>Drużyna</h2>
+ <div class="step"><span><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></span><div><b class="mono">7</b>miejsc</div><span><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></div>
+ <div class="dim sm yr">od <span class="mono">5</span> do <span class="mono">10</span>, każde <span class="mono">$3</span> miesięcznie</div>
+ <div class="pr">$21<small>/ mies.</small></div><div class="dim sm yr">albo <span class="mono">$210</span> rocznie</div>
+ <a class="btn cta">Wybierz Drużynę</a></section>
+ <section class="tb"><table><thead><tr><th><span class="over">Drużyna dostaje</span></th><th class="on"><h3>Drużyna</h3><div class="p mono">$3<small>/ miejsce</small></div></th><th><h3>Pro</h3><div class="p mono">$6</div></th><th><h3>Darmowy</h3><div class="p mono">$0</div></th></tr></thead><tbody>
+<tr><th><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4z"/></svg>Mecze w panelu drużyny</th><td class="mono on">60</td><td class="mono ">3</td><td class="mono ">3</td></tr>
+<tr><th><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>Rywale w&nbsp;<span style="white-space:nowrap">anti-stracie</span></th><td class="mono on">30</td><td class="mono ">1</td><td class="mono ">1</td></tr>
+<tr><th><svg class="i" viewBox="0 0 24 24"><path d="M4 20l4-1L20 7l-3-3L5 16z"/></svg>Tablice taktyk</th><td class="mono on">200</td><td class="mono  no">–</td><td class="mono  no">–</td></tr>
+<tr><th><svg class="i" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M9 11h6M9 15h4"/></svg>Analizy na osobę / mies.</th><td class="mono on">100</td><td class="mono ">100</td><td class="mono ">10</td></tr>
+<tr class="act"><th></th><td class="on"></td><td><a class="btn">Wybierz Pro</a></td><td><a class="btn">Załóż konto</a></td></tr>
+</tbody></table></section>
+</div>
+<div class="mb"><a class="btn">Wybierz Pro</a><a class="btn">Załóż konto</a></div>
+<div class="ft"><span>Anulujesz kiedy chcesz <svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span><span>Faktura i NIP <svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span><span>Wszystkie limity <svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span><span class="r">Regulamin</span><span>Prywatność</span></div>
+</main></div></body></html>
