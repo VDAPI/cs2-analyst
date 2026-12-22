@@ -1,0 +1,15 @@
+{
+ "id": "styl-R01",
+ "tytul": "Styl: wybierz A, B albo C",
+ "obszar": "styl",
+ "data": "2026-12-22",
+ "opis": "Ten sam mecz drużyny w trzech stylach. Najwyżej oceniony będzie wzorem dla całej aplikacji. Mecz jest zmyślony.",
+ "karty": [
+  {"id":"styl.a","dzial":"Styl i UI","tytul":"A. Studio taktyczne","autor":"ui.styl-a","etap":"Makieta","wersja":"v3","opis":"Wszystko na jednym ekranie bez przewijania: wnioski, rundy i mapa obok siebie. Polecam jako bazę, bo tak samo ułoży listy i statystyki.","gdzie":"Makieta; docelowo raport meczu drużyny","obrazy":["img/styl-a-1280.png","img/styl-a-1280-otwarty.png","img/styl-a-360.png"],
+   "sekcje":[{"tytul":"Plusy i minusy","punkty":["Plus: najwięcej informacji naraz, najmniej klikania.","Minus: najgęstszy, mniej efektowny niż B."]}]},
+  {"id":"styl.b","dzial":"Styl i UI","tytul":"B. Czysty esport","autor":"ui.styl-b","etap":"Makieta","wersja":"v3","opis":"Wielki wynik i trzy karty, na każdej jeden wniosek. Dużo powietrza, jak w transmisji meczu.","gdzie":"Makieta; docelowo raport meczu drużyny","obrazy":["img/styl-b-1280.png","img/styl-b-1280-otwarty.png","img/styl-b-360.png","img/styl-b-360-otwarty.png"],
+   "sekcje":[{"tytul":"Plusy i minusy","punkty":["Plus: najszybciej się czyta i najlepiej sprzedaje.","Minus: mapa jest niżej, trzeba przewijać."]}]},
+  {"id":"styl.c","dzial":"Styl i UI","tytul":"C. Tablica trenera","autor":"ui.styl-c","etap":"Makieta","wersja":"v3","opis":"Mapa jest najważniejsza. Klikasz wniosek, a na mapie pojawia się rysunek trenera.","gdzie":"Makieta; docelowo raport meczu drużyny","obrazy":["img/styl-c-1280.png","img/styl-c-1280-wniosek2.png","img/styl-c-1280-otwarty.png","img/styl-c-360.png","img/styl-c-360-otwarty.png"],
+   "sekcje":[{"tytul":"Plusy i minusy","punkty":["Plus: najlepszy do wspólnego omawiania meczu.","Minus: słabo pasuje do ekranów bez mapy, a rysunki są najtrudniejsze do zrobienia.","Rysunki na mapie można dodać też do A albo B."]}]}
+ ]
+}
