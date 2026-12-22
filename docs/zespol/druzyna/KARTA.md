@@ -29,7 +29,7 @@ Pełny audyt i lista błędów: `R01/AUDYT.md`, per funkcja `R01/audyt/`.
 | `druzyna.sklad` | v2 | 4,0 | makieta, czeka na ocenę |
 | `druzyna.tablica` | v2 | 4,0 | makieta, czeka na ocenę |
 
-Makiety (HTML) i wspólny zestaw: `R01/makiety/` (zrzut: `node R01/makiety/kit/shot.cjs <plik.html>`). Liczby i nazwy przykładowe.
+Makiety (HTML) i wspólny zestaw: `R01/makiety/` (zrzut: skopiuj `makiety/` poza repo, np. do `/tmp`, i tam `node kit/shot.cjs <plik.html>`; w repo łapie zły Playwright). Liczby i nazwy przykładowe.
 
 ## Decyzje właściciela
 1. Gdzie mają być rywale: A jedno wejście (polecamy), B dwa wejścia, C przełącznik drużyny. Reszta kart zakłada A.
