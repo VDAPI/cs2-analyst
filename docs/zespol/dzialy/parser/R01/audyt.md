@@ -27,7 +27,10 @@ prawa do użycia w produkcie lub treningu ML nie sprawdzone. Serwer: 4 rdzenie, 
 ## Dane: poza kartami (do następnej rundy)
 - `weapon_reload` niewiarygodny (FACEIT 362 z 412 zdarzeń to granat lub nóż, nuke 0): liczyć z amunicji w klatkach.
 - Oślepienia: nuke 0 zamiast 84, na pozostałych 27% za dużo (próg 1 s + `flashDuration`).
-- Zakupy po freezetime zmieniają klasę w 10 z 220 stron-rund. Data meczu = data analizy. Brak indeksu `roundId` na Kill, GrenadeEvent, BombEvent.
+- Ekonomia czytana na końcu freezetime (`demo-parser.ts`, ok. l. 196–211), a kupuje się jeszcze ok. 20 s. Klasa zakupu drużyny zmienia się w 10 z 220 stron-rund.
+  Zgłoszenie działu Raport (demo `de_mirage-przyklad.dem`): u jednego gracza R9 3600 $ i sprzęt 200 $, po 20 s 50 $ i 3750 $; stąd fałszywe „śmierć z niewydaną kasą”.
+  Propozycja: czytać stan po końcu czasu na zakupy albo przy pierwszym kontakcie, jeśli był wcześniej. Można dołączyć do poprawki „Wynik i skład”, bo to ten sam odczyt.
+- Data meczu = data analizy. Brak indeksu `roundId` na Kill, GrenadeEvent, BombEvent.
 - Ten sam mecz od 5 graczy = 5 kopii; w bazie lineupów udaje 5 meczów. Mecz zajmuje średnio 3,9 MB.
 - Nikt nie sprząta plików po nieudanych analizach (także RODO przy nieudanym kasowaniu).
 - Przeliczanie starych meczów po zmianie parsera: karta `parser.wstecz` odpadła u krytyka (za dużo dubluje dane z bazy). Najpierw ustalić, czego brakuje.
