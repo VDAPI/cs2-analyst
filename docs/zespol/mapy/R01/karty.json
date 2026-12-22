@@ -1,0 +1,110 @@
+{
+ "id": "mapy-R01",
+ "tytul": "Mapy: audyt i propozycje",
+ "obszar": "mapy",
+ "data": "2026-12-22",
+ "opis": "Makiety na prawdziwym demie Mirage, w kodzie nic się nie zmieniło. Ostatni obrazek w karcie = jak jest dziś. ≥ 80 = budujemy.",
+ "karty": [
+  {
+   "id": "mapy.radary",
+   "dzial": "Mapy",
+   "tytul": "Jeden spokojny radar",
+   "autor": "specjalista mapy.radary",
+   "etap": "Makieta",
+   "wersja": "v3",
+   "opis": "Wszystkie mapy w jednym stylu, kropki wreszcie widać. Na Nuke dół i góra obok siebie; dziś dół rysuje się na górze.",
+   "zmiana": "Dziś każda mapa ma inną jasność, a Nuke ma za słaby kontrast (2,9 → 6,1).",
+   "gdzie": "Dziś: Replay 2D, Heatmapy, Granaty",
+   "obrazy": [
+    "img/radary-a-1280.webp",
+    "img/radary-a2-1280.webp",
+    "img/radary-a-360.webp",
+    "img/teraz/heatmapy-mecz-1280.webp"
+   ]
+  },
+  {
+   "id": "mapy.heatmapy",
+   "dzial": "Mapy",
+   "tytul": "Gdzie wygrywamy, gdzie przegrywamy",
+   "autor": "specjalista mapy.heatmapy",
+   "etap": "Makieta",
+   "wersja": "v3",
+   "opis": "Strefy z procentem wygranych pojedynków na tle średniej drużyny. Klik w strefę: skąd strzelał rywal i każda śmierć do obejrzenia.",
+   "zmiana": "Dziś 64 plamki bez wniosku. Kolor dopiero od 10 pojedynków; liczby w widoku 10 meczów to przykład.",
+   "gdzie": "Dziś: Heatmapy",
+   "obrazy": [
+    "img/heatmapy-a-1280.webp",
+    "img/heatmapy-b-1280.webp",
+    "img/heatmapy-a-360.webp",
+    "img/teraz/heatmapy-mecz-1280.webp"
+   ]
+  },
+  {
+   "id": "mapy.granaty",
+   "dzial": "Mapy",
+   "tytul": "Które granaty działają",
+   "autor": "specjalista mapy.granaty",
+   "etap": "Makieta",
+   "wersja": "v3",
+   "opis": "Dokąd lecą, skąd i ile z nich coś dało. Przełącznik „Bez efektu” pokazuje, kto marnuje i za ile.",
+   "zmiana": "Dziś 147 kresek naraz i lista na 727 słów.",
+   "gdzie": "Dziś: Granaty",
+   "obrazy": [
+    "img/granaty-a-1280.webp",
+    "img/granaty-c-1280.webp",
+    "img/granaty-a-360.webp",
+    "img/teraz/granaty-mecz-1280.webp"
+   ]
+  },
+  {
+   "id": "mapy.lineupy",
+   "dzial": "Mapy",
+   "tytul": "Lineupy z Twojego meczu",
+   "autor": "specjalista mapy.lineupy",
+   "etap": "Makieta",
+   "wersja": "v3",
+   "opis": "Powtarzalne rzuty z meczu z efektem w każdej rundzie. Jeden przycisk dodaje rzut do zestawu drużyny.",
+   "zmiana": "Dziś 4 mecze dają 1 lineup, więc nowa drużyna widzi pusty ekran.",
+   "gdzie": "Dziś: Lineupy",
+   "obrazy": [
+    "img/lineupy-c-1280.webp",
+    "img/lineupy-c-360.webp",
+    "img/teraz/lineupy-1280.webp"
+   ]
+  },
+  {
+   "id": "mapy.callouty-mapa",
+   "dzial": "Mapy",
+   "tytul": "Pozycje: gdzie CT naprawdę stoi",
+   "autor": "specjalista mapy.callouty-mapa",
+   "etap": "Makieta",
+   "wersja": "v3",
+   "opis": "Widok dla gracza: czytelne nazwy i ustawienie CT 20 s po starcie. Od 3 meczów podpowiada, którą nazwę podzielić.",
+   "zmiana": "Dziś nazwy nachodzą na siebie, a na telefonie mapa jest ucięta.",
+   "gdzie": "Dziś: Pozycje na mapach",
+   "obrazy": [
+    "img/callouty-c-1280.webp",
+    "img/callouty-c-popraw-1280.webp",
+    "img/callouty-c-360.webp",
+    "img/teraz/callouty-1280.webp"
+   ]
+  },
+  {
+   "id": "mapy.callouty-edytor",
+   "dzial": "Mapy",
+   "tytul": "Pozycje: edytor stref",
+   "autor": "specjalista mapy.callouty-edytor",
+   "etap": "Makieta",
+   "wersja": "v3",
+   "opis": "Przeciągasz rogi strefy, róg sam łapie ścianę, na telefonie pojawia się lupa. Twoje strefy zostają bez zmian.",
+   "zmiana": "Dziś kształtu gotowej strefy nie da się poprawić, trzeba rysować od nowa.",
+   "gdzie": "Dziś: Pozycje na mapach",
+   "obrazy": [
+    "img/callouty-a-1280.webp",
+    "img/callouty-a-360.webp",
+    "img/callouty-a-lupa-360.webp",
+    "img/teraz/callouty-360.webp"
+   ]
+  }
+ ]
+}

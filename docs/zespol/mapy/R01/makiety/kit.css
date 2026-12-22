@@ -1,0 +1,118 @@
+/* Wspólny zestaw makiet działu Mapy: tokeny z globals.css + rama aplikacji. */
+@font-face{font-family:Geist;font-weight:100 900;src:url(fonts/Geist-Variable-subset.woff2)}
+@font-face{font-family:'Geist Mono';font-weight:100 900;src:url(fonts/GeistMono-Variable-subset.woff2)}
+@font-face{font-family:'Chakra Petch';font-weight:600;src:url(fonts/2a7c45462b39533e-s.woff2);unicode-range:u+0100-02ba,u+02bd-02c5,u+02c7-02cc,u+02ce-02d7,u+02dd-02ff,u+0304,u+0308,u+0329,u+1d00-1dbf,u+1e00-1e9f,u+1ef2-1eff,u+2020,u+20a0-20ab,u+20ad-20c4,u+2113,u+2c60-2c7f,u+a720-a7ff}
+@font-face{font-family:'Chakra Petch';font-weight:600;src:url(fonts/4c7c43bdd7a35c63-s.p.woff2);unicode-range:u+00??,u+0131,u+0152-0153,u+02bb-02bc,u+02c6,u+02da,u+02dc,u+0304,u+0308,u+0329,u+2000-206f,u+20ac,u+2122,u+2191,u+2193,u+2212,u+2215,u+feff,u+fffd}
+@font-face{font-family:'Chakra Petch';font-weight:700;src:url(fonts/f6d84cc3be9d6158-s.woff2);unicode-range:u+0100-02ba,u+02bd-02c5,u+02c7-02cc,u+02ce-02d7,u+02dd-02ff,u+0304,u+0308,u+0329,u+1d00-1dbf,u+1e00-1e9f,u+1ef2-1eff,u+2020,u+20a0-20ab,u+20ad-20c4,u+2113,u+2c60-2c7f,u+a720-a7ff}
+@font-face{font-family:'Chakra Petch';font-weight:700;src:url(fonts/84f090e3b62fb9e3-s.p.woff2);unicode-range:u+00??,u+0131,u+0152-0153,u+02bb-02bc,u+02c6,u+02da,u+02dc,u+0304,u+0308,u+0329,u+2000-206f,u+20ac,u+2122,u+2191,u+2193,u+2212,u+2215,u+feff,u+fffd}
+:root {
+  /* Surfaces */
+  --canvas: #08070D;
+  --surface-1: #100E19;
+  --surface-2: #181528;
+  --surface-3: #211C36;
+  --surface-4: #2A2442;
+
+  /* Text */
+  --text-primary: #F3F0FF;
+  --text-secondary: #B9B2D6;
+  --text-tertiary: #8A83A8;
+  --text-disabled: #4A4560;
+
+  /* Accent 1 — violet: interactive, active, focus */
+  --accent: #9B6BFF;
+  --accent-hover: #B08CFF;
+  --accent-active: #8150F0;
+  --accent-muted: rgba(155, 107, 255, 0.15);
+  --accent-glow: rgba(155, 107, 255, 0.35);
+
+  /* Accent 2 — lime: the one primary CTA / "best" value on a screen */
+  --accent-2: #C6FF3D;
+  --accent-2-hover: #D6FF73;
+  --accent-2-muted: rgba(198, 255, 61, 0.14);
+  --accent-2-glow: rgba(198, 255, 61, 0.35);
+
+  /* Text on violet / lime / CT fills (white on violet fails contrast) */
+  --on-accent: #08070D;
+
+  /* Game Colors (fixed meaning) */
+  --ct-blue: #5AA9FF;
+  --ct-blue-muted: rgba(90, 169, 255, 0.15);
+  --t-gold: #FFC23D;
+  --t-gold-muted: rgba(255, 194, 61, 0.15);
+  --kill-red: #FF4D6A;
+  --kill-red-muted: rgba(255, 77, 106, 0.15);
+  --death-gray: #6E6890;
+  --headshot-gold: #C6FF3D;
+  --flash-white: #F3F0FF;
+
+  /* Meaning / status */
+  --mistake: #FF4D6A;
+  --mistake-muted: rgba(255, 77, 106, 0.15);
+  --good: #3DF5A0;
+  --good-muted: rgba(61, 245, 160, 0.15);
+  --success: #3DF5A0;
+  --success-muted: rgba(61, 245, 160, 0.15);
+  --warning: #FFB020;
+  --warning-muted: rgba(255, 176, 32, 0.15);
+  --error: #FF4D6A;
+  --error-muted: rgba(255, 77, 106, 0.15);
+  --info: #4DE1FF;
+  --info-muted: rgba(77, 225, 255, 0.15);
+
+  /* Grenades */
+  --smoke: #A9A3C4;
+  --molotov: #FF7A33;
+  --flash: #FFF27A;
+  --he: #FF4D6A;
+  --decoy: #9B6BFF;
+
+  /* Brands (only for the brand's own badge/button) */
+  --faceit: #FF5500;
+  --faceit-muted: rgba(255, 85, 0, 0.15);
+
+  /* Borders */
+  --border: rgba(190, 160, 255, 0.12);
+  --border-hover: rgba(190, 160, 255, 0.22);
+  --border-active: rgba(155, 107, 255, 0.55);
+  --divider: rgba(190, 160, 255, 0.06);
+
+  /* Overlay */
+  --overlay: rgba(4, 3, 8, 0.80);
+  --glass-bg: rgba(16, 14, 25, 0.80);
+
+  /* Shadows */
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.6);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.7);
+  --shadow-xl: 0 16px 48px rgba(0, 0, 0, 0.75);
+
+  /* Radius */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-full: 9999px;
+
+  /* Layout */
+  --sidebar-width: 240px;
+  --sidebar-collapsed: 64px;
+  --topbar-height: 56px;
+  --bottom-nav-height: 64px;
+}
+*{box-sizing:border-box;margin:0}
+body{background:var(--canvas);color:var(--text-primary);font:14px/1.45 Geist,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3,.display{font-family:'Chakra Petch',Geist,sans-serif;font-weight:700;letter-spacing:-.01em}
+.mono{font-family:'Geist Mono',monospace;font-variant-numeric:tabular-nums}
+button,select,input{font:inherit;color:inherit}
+.shell{display:grid;grid-template-columns:64px 1fr;height:100vh}
+.side{background:var(--surface-1);border-right:1px solid rgba(190,160,255,.12);display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 0}
+.side i{width:36px;height:36px;border-radius:10px;background:var(--surface-2)}
+.side i:first-child{background:var(--accent)} .side i.on{outline:1px solid var(--accent);background:var(--accent-muted)}
+.main{padding:20px 24px;overflow:hidden;min-width:0;display:flex;flex-direction:column}
+.bottom{display:none}
+@media(max-width:767px){.shell{grid-template-columns:1fr;grid-template-rows:1fr 56px}.side{display:none}.main{padding:12px}.bottom{display:flex;justify-content:space-around;align-items:center;background:var(--surface-1);border-top:1px solid rgba(190,160,255,.12)}.bottom i{width:24px;height:24px;border-radius:7px;background:var(--surface-3)}}
+.panel{background:var(--surface-1);border:1px solid rgba(190,160,255,.12);border-radius:12px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:9px;border:1px solid rgba(190,160,255,.16);background:transparent;color:var(--text-secondary);white-space:nowrap}
+.chip.on{background:var(--accent-muted);border-color:var(--accent);color:var(--text-primary)}
+.info{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;border:1px solid var(--text-tertiary);color:var(--text-tertiary);font:600 12px Geist}
+.muted{color:var(--text-tertiary)} .ct{color:var(--ct-blue)} .t{color:var(--t-gold)}

@@ -1,0 +1,36 @@
+<!doctype html><meta charset=utf8><meta name=viewport content="width=device-width"><link rel=stylesheet href=kit.css><style>
+.g{flex:1;min-height:0;display:grid;grid-template-columns:1.12fr 1fr;gap:10px}
+.panel{position:relative;overflow:hidden;min-height:0;min-width:0;background:var(--canvas);display:flex;flex-direction:column}
+.bar{display:flex;align-items:center;gap:12px;padding:12px 16px 0;height:46px;flex:none}.bar h1,.bar h2{font-size:24px}.bar .info,.bar .ex{margin-left:auto}.ex{font-size:12px;color:var(--text-tertiary)}
+.wyn{font-size:19px;display:flex;gap:7px}.wyn i{font-style:normal;color:var(--text-tertiary)}.map{position:relative;flex:1;min-height:0}
+.leg{display:flex;gap:18px;font-size:13px;color:var(--text-secondary);padding:0 16px 12px;flex:none}.leg span{display:flex;align-items:center;gap:6px}.leg b{font:600 14px 'Geist Mono';color:var(--text-primary)}.d{width:10px;height:10px;border-radius:50%}.leg svg{width:18px;height:10px}
+.lv{display:flex;align-items:baseline;gap:8px;font:700 17px 'Chakra Petch'}.lv b{font:600 15px 'Geist Mono'}
+.pip{flex:none;height:178px;margin:0 12px 12px;border:1px solid var(--border-hover);border-radius:10px;background:var(--surface-1);cursor:pointer;display:flex;flex-direction:column;padding:8px 12px;color:inherit;text-align:left}.pip .lv{font-size:15px}
+.pool{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;height:112px;margin-top:10px}.pool .on{border-color:var(--accent)}
+.pool span{position:absolute;left:9px;top:5px;font:600 13px 'Chakra Petch'}.pool i{position:absolute;bottom:4px;width:50%;text-align:center;font-style:normal;font-size:11px;color:var(--text-tertiary)}.pool i.n{right:0;color:var(--text-secondary)}
+.wrap{position:relative}.more{display:none}
+@media(max-width:767px){.g{grid-template-columns:1fr;grid-template-rows:346px 1fr;gap:8px}.bar{padding:8px 12px 0;height:36px}.bar h1,.bar h2{font-size:19px}.wyn{font-size:17px}.leg{font-size:12px;gap:12px;padding:0 12px 8px}.leg b{font-size:13px}
+#nk{display:grid;grid-template-columns:1fr 132px;grid-template-rows:36px 1fr}#nk .bar{grid-column:1/3}.pip{height:auto;margin:4px 10px 10px 0;padding:6px 8px}
+.pool{display:flex;height:78px;gap:6px;margin:8px -12px 0 0;overflow-x:auto;scrollbar-width:none}.pool .panel{flex:0 0 92px}.pool i{display:none}.pool span{font-size:12px;top:4px}
+.more{display:flex;align-items:center;justify-content:flex-end;position:absolute;right:-12px;top:0;bottom:0;width:70px;background:linear-gradient(90deg,transparent,rgba(8,7,13,.94) 55%);font:600 14px 'Geist Mono';padding-right:10px;border:0;color:var(--text-primary)}}
+</style><main>
+<div class=g><div class=panel><div class=bar><h1>Mirage</h1><div id=w></div><span class=info>i</span></div><div class=map id=m></div><div class=leg id=leg></div></div><div class=panel id=nk><div class=bar><h2>Nuke</h2><div class=lv id=bt></div><span class=ex>przykład</span></div><div class=map id=big></div><button class=pip id=pip><div class=lv id=st></div><div class=map id=sm style="width:100%"></div></button></div></div>
+<div class=wrap><div class=pool id=pool></div><button class=more id=more aria-label="Więcej map"></button></div></main><script src=dane.js></script><script src=kit.js></script><script src=radary-wspolne.js></script><script>shell();(async()=>{
+await fonty();const M=innerWidth<768,$=i=>document.getElementById(i);$('w').innerHTML=wynik();
+/* Te same pliki co dziś; ton liczony raz przy wczytaniu, bez ctx.filter (Safari): wyrównanie jasności do .20 („multiply”), potem jeden odcień na 90% („color”).
+   Średnia jasność L zmierzona z plików (maps.ts dostałby tę jedną liczbę na mapę). */
+const SR={mirage:.31,nuke:.57,nuke_lower:.42,ancient:.30,anubis:.52,cache:.55,dust2:.33,inferno:.24};const bufor=window.__b={};
+async function ton(m){if(bufor[m])return bufor[m];const im=await img(PLIK(m,true)),c=document.createElement('canvas');c.width=c.height=1024;const g=c.getContext('2d');g.drawImage(im,0,0);
+g.globalCompositeOperation='multiply';const v=Math.round(255*Math.min(1,.2/SR[m]));g.fillStyle=`rgb(${v},${v},${v})`;g.fillRect(0,0,1024,1024);
+g.globalCompositeOperation='color';g.globalAlpha=.9;g.fillStyle='#5a5078';g.fillRect(0,0,1024,1024);
+g.globalAlpha=1;g.globalCompositeOperation='destination-in';for(let i=0;i<4;i++)g.drawImage(im,0,0);g.globalCompositeOperation='source-over';for(const q of[[0,0,1024,4],[0,1020,1024,4],[0,0,4,1024],[1020,0,4,1024]])g.clearRect(...q);return bufor[m]=c}
+async function rys(g,m,[x,y,w,h],b){const c=await ton(m),z=Math.min(w/(b[2]-b[0]),h/(b[3]-b[1])),W=(b[2]-b[0])*z,H=(b[3]-b[1])*z,X=x+(w-W)/2,Y=y+(h-H)/2;g.drawImage(c,b[0],b[1],b[2]-b[0],b[3]-b[1],X,Y,W,H);const o={ctx:g,ox:X-b[0]*z,oy:Y-b[1]*z,z};o.P=(a,e)=>Q(o,(a-MAPS.de_mirage.x)/MAPS.de_mirage.s,(MAPS.de_mirage.y-e)/MAPS.de_mirage.s);return o}
+const mp=plotno($('m')),p=M?8:14,r=await rys(mp.ctx,'mirage',[p,p,mp.W-2*p,mp.H-2*p],TRESC.mirage);punkty(r,LAND.de_mirage,{letter:M?17:24,spawn:M?12:15});const k=smierci(r,{s:M?4:5.5,w:M?1.6:1.8}),n=s=>k.filter(x=>x.vs===s).length;
+$('leg').innerHTML=`<span><i class=d style="background:var(--ct-blue)"></i><b>${n('CT')}</b>ginie CT</span><span><i class=d style="background:var(--t-gold)"></i><b>${n('T')}</b>ginie T</span><span><svg viewBox="0 0 18 10" fill="var(--text-secondary)"><path d="M0 4h11V1l7 4-7 4V6H0z"/></svg><b>${k.filter(x=>x.fk).length}</b>pierwszy frag</span>`;
+let dol=true;const G=TRESC.nuke,DB=[440,276,790,774],ile=(l,s)=>l.filter(q=>q[0]===s).length,nap=d=>{const l=d?PRZYKLAD.dol:PRZYKLAD.gora;return `${d?'dół':'góra'}<b class=ct>${ile(l,'CT')}</b><b class=t>${ile(l,'T')}</b>`};
+async function nuke(){$('bt').innerHTML=nap(dol);$('st').innerHTML=nap(!dol);for(const[id,low,small]of[['big',dol,false],['sm',!dol,true]]){$(id).innerHTML='';const c=plotno($(id)),q=small?2:M?8:16;const o=await rys(c.ctx,low?'nuke_lower':'nuke',[q,q,c.W-2*q,c.H-2*q],low?DB:G);punkty(o,low?LAND.nuke_dol:LAND.de_nuke,{letter:small?(M?0:16):M?18:26,spawn:small?0:M?12:14});gracze(o,low?PRZYKLAD.dol:PRZYKLAD.gora,small?(M?2.6:4.5):M?5:8)}}
+await nuke();$('pip').onclick=()=>{dol=!dol;nuke()};
+let widac=0;for(const[id,name]of POOL){const e=document.createElement('div');e.className='panel'+(id==='mirage'?' on':'');e.innerHTML=`<span>${name}</span><i style="left:0">dziś</i><i class=n>nowy</i>`;$('pool').append(e);const{ctx:g,W,H}=plotno(e);
+if(M)await rys(g,id,[8,22,W-16,H-28],TRESC[id]);else{await kadr(g,id,[6,26,W/2-10,H-46],{stary:true,...DZIS.heat});await rys(g,id,[W/2+4,26,W/2-10,H-46],TRESC[id])}if(e.getBoundingClientRect().right<=innerWidth)widac++}
+$('more').innerHTML=`+${POOL.length-widac} ▸`;$('more').onclick=()=>$('pool').scrollBy({left:294,behavior:'smooth'});
+document.body.dataset.ready='1'})()</script>

@@ -1,0 +1,78 @@
+<!doctype html><meta charset=utf8><meta name=viewport content="width=device-width"><title>Granaty B: runda w czasie</title><link rel=stylesheet href=kit.css><style>
+.top{display:flex;align-items:center;gap:10px;margin-bottom:12px}.top h1{font-size:24px}.sc{font-size:18px;margin:0 6px 0 2px;letter-spacing:-.04em;white-space:nowrap}.sp{flex:1}
+.seg{display:inline-flex;border:1px solid var(--border-hover);border-radius:9px;overflow:hidden}.seg b{display:grid;place-items:center;min-width:44px;height:34px;padding:0 12px;font-weight:600;color:var(--text-tertiary)}.seg b.on{background:var(--surface-3)}.seg b.on.t{color:var(--t-gold)}
+.good{color:var(--good)}.bad{color:var(--mistake)}.sec{color:var(--text-secondary)}.usd{word-spacing:-.38em}.nw{white-space:nowrap}
+.sel{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:9px;background:var(--surface-2);border:1px solid var(--border);color:var(--text-secondary);white-space:nowrap}.sel::after{content:'';width:7px;height:7px;border:solid var(--text-tertiary);border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translate(-2px,-2px)}
+.map{position:relative;min-width:0;min-height:0;overflow:hidden}.ic{display:inline-block;vertical-align:-3px;flex:none}.tr{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.info{flex:none}.name{font:600 15px 'Chakra Petch'}
+.bar{display:flex;gap:1px;height:8px;border-radius:4px;overflow:hidden}.bar i{height:100%}
+.play{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:9px;border:1px solid var(--border-hover);flex:none}.play::after{content:'';border:solid transparent;border-width:5px 0 5px 8px;border-left-color:var(--text-primary);margin-left:2px}
+@media(max-width:767px){.top{gap:8px;margin-bottom:8px}.top h1{font-size:20px}.d{display:none!important}}@media(min-width:768px){.m{display:none!important}}
+.rs{display:flex;gap:5px}.rs .r{width:46px;height:36px;border-radius:8px;border:1px solid var(--border);background:var(--surface-1);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:13px;line-height:1}.rs .r.on{border-color:var(--accent);background:var(--accent-muted)}.rs .bar{height:4px}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 344px;grid-template-rows:minmax(0,1fr) 136px;gap:12px;flex:1;min-height:0}.tl{grid-column:1/-1;position:relative;min-width:0;overflow:hidden}
+.list{overflow:hidden;display:flex;flex-direction:column}.hd{display:flex;align-items:center;gap:10px;padding:12px 12px 12px 14px}.hd .big{font:600 26px/1 'Chakra Petch';color:var(--accent-2);white-space:nowrap}.hd .sub{color:var(--text-secondary);font-size:13px;white-space:nowrap;margin-top:5px}
+.it{display:grid;grid-template-columns:18px 38px minmax(0,1fr) auto;gap:10px;align-items:center;height:44px;flex:none;padding:0 14px;border-top:1px solid var(--border);font-size:13px}.hd{flex:none}
+@media(max-width:767px){.rs{gap:3px;margin-bottom:8px}.rs .r{flex:1;width:auto;min-width:0;height:38px}.wrap{grid-template-columns:minmax(0,1fr);grid-template-rows:282px 122px minmax(0,1fr);gap:8px}.tl{order:1}.list{order:2}.it{padding:0 10px;height:36px;gap:8px}.hd{padding:6px 6px 6px 10px}.hd .big{font-size:20px}.hd .sub{margin-top:3px}}
+</style><main><div class="top"><h1>Mirage</h1><span class="mono sc"><span class="ct">2</span>:<span class="t">8</span></span><div class="rs d"></div><span class="sp"></span><span class="seg"><b class="t on">T</b><b>CT</b></span><span class="sel d">Wszyscy gracze</span></div>
+<div class="rs m"></div><div class="wrap"><div class="panel map" id="m"></div><div class="panel list" id="l"></div><div class="panel tl" id="t"></div></div></main>
+<script src=dane.js></script><script src=kit.js></script><script>
+const V="dppspdddpdpdddssddddpdddpddddpddpddddppdddpdpddpdppdddsdpddddpdddppsddpdspdddddddddppsdsddddspppppppddppddddpdpdpddpddpdddpddsppdpdppsdddddddddppdd";
+const ES=[0,0,0,1,0,0,0,3.3,0,3,0,0,0,0,0,2.8,5.1,0,0,0,0,0,0,0,0.7,0,1,0,0,0,0,0,0,5.6,3.7,5,0,0,0,1.9,0,0,0,0,0,0,0,0,2.7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1.9,0,0,2.6,0,1.6,0,0,0,0.9,0,0,0,0,0,0,0,0,0,0,0,0,0,0.8,0,11.9,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3.9,0,0,0,0,0,0,0,4.9,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,4,0,1.5,0,0,0,0,0,0,0,0,0];
+const IC={SMOKE:'M7 20a5.4 5.4 0 0 1-.7-10.7A6.3 6.3 0 0 1 18 9.6 5.3 5.3 0 0 1 17.6 20Z',FLASH:'M14 1 4 14h6l-2 9L20 9h-7z',HE:'M12 8a7.5 7.5 0 1 1 0 15 7.5 7.5 0 0 1 0-15ZM9 2h5v4H9zM15 2h5v2.5h-5z',MOLOTOV:'M12.5 1c.8 4.6 6.5 7 6.5 13.5a7 7 0 0 1-14 0c0-3.6 1.8-5.300 3-7.500.6 2 1.300 2.700 2.400 3.200C10.800 8 10.800 5 12.500 1Z'};
+// c = werdykt: d działa / p pusty / s w swoich / n smoke (neutralny, bez oceny). Werdykty i sekundy oślepienia: UtilityStats tego meczu. Miejsce i zegar rzutu: D.nades.
+D.nades.forEach((n,i)=>Object.assign(n,{c:n.type==='SMOKE'?'n':V[i],es:ES[i],lc:n.clock-(n.t-n.tt)})); // lc = zegar wybuchu
+const MIN=5,VC={d:'--good',p:'--text-tertiary',s:'--mistake',n:'--smoke'},PR={FLASH:200,HE:300,MOLOTOV:400};
+const mob=innerWidth<768,q=s=>document.querySelector(s),by=(a,f)=>a.reduce((o,x)=>((o[f(x)]??=[]).push(x),o),{}),mean=(a,f)=>a.reduce((s,x)=>s+f(x),0)/a.length,judged=a=>a.filter(n=>n.c!=='n'),cnt=(a,c)=>a.filter(n=>n.c===c).length,esc=s=>s.replace(/</g,'&lt;');
+const svg=(t,c='currentColor',s=16)=>`<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="${c}"><path d="${IC[t]}"/></svg>`;
+const strip=(a,s=16)=>a.map(n=>svg(n.type,`var(${VC[n.c]})`,s)).join('');
+const bar=(a,w=100)=>`<span class="bar" style="width:${w}%">${['d','p','s'].map(c=>cnt(a,c)?`<i style="flex:${cnt(a,c)};background:var(${c==='p'?'--text-disabled':VC[c]})"></i>`:'').join('')}</span>`;
+const clock=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function icon(g,t,x,y,s,c,bg=true){g.save();if(bg){g.beginPath();g.arc(x,y,s*.82,0,7);g.fillStyle='rgba(8,7,13,.88)';g.fill();g.lineWidth=1.5;g.strokeStyle=c;g.stroke()}g.translate(x-s/2,y-s/2);g.scale(s/24,s/24);g.fillStyle=c;g.fill(new Path2D(IC[t]));g.restore()}
+// Rozsuwa koła [{X,Y,r}] do odstępu gap.
+function spread(a,gap){for(let z=0;z<120;z++)for(const p of a)for(const o of a){if(p===o)continue;const dx=o.X-p.X,dy=o.Y-p.Y||.1,d=Math.hypot(dx,dy),m=p.r+o.r+gap;if(d<m){const k=(m-d)/2/d;p.X-=dx*k;p.Y-=dy*k;o.X+=dx*k;o.Y+=dy*k}}}
+// Podpis zawsze przy swoim kole: szuka miejsca dookoła, odrzuca każde, które jest bliżej cudzego koła; gdy musi odejść, rysuje odnośnik.
+const boxes=[],hit=(a,b)=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1],gapTo=(b,c)=>Math.hypot(Math.max(b[0]-c.X,0,c.X-b[2]),Math.max(b[1]-c.Y,0,c.Y-b[3]))-c.r;
+function tag(g,R,n,t,all,{f,c='#F3F0FF',h=mob?13:16,extra=0,far=26,soft=[],noline=0}={}){g.font=f;const w=g.measureText(t).width+extra+4;let best=null;
+for(let d=2;d<=far;d+=3)for(let i=0;i<24;i++){const A=Math.PI/2+i*Math.PI/12,cx=n.X+Math.cos(A)*(n.r+d+w/2),cy=n.Y+Math.sin(A)*(n.r+d+h/2),b=[cx-w/2,cy-h/2,cx+w/2,cy+h/2];
+if(b[0]<3||b[2]>R.W-3||b[1]<3||b[3]>R.H-3||boxes.some(k=>hit(k,b)))continue;const own=gapTo(b,n);if(own<1)continue;const near=Math.min(99,...all.filter(o=>o!==n).map(o=>gapTo(b,o)));if(near<own+3)continue;
+const cost=own*3+(near<own+8?6:0)+(Math.abs(Math.cos(A))>.2&&Math.abs(Math.sin(A))>.2?3:0)+(Math.sin(A)<0?1:0)+soft.filter(p=>p[0]>b[0]-4&&p[0]<b[2]+4&&p[1]>b[1]-4&&p[1]<b[3]+4).length*8;if(!best||cost<best.cost)best={cost,cx,cy,b,own}}
+if(!best)return null;boxes.push(best.b);if(best.own>9&&!noline){const a=Math.atan2(best.cy-n.Y,best.cx-n.X);g.beginPath();g.moveTo(n.X+Math.cos(a)*n.r,n.Y+Math.sin(a)*n.r);g.lineTo(Math.max(best.b[0],Math.min(best.b[2],n.X+Math.cos(a)*(n.r+best.own))),Math.max(best.b[1],Math.min(best.b[3],n.Y+Math.sin(a)*(n.r+best.own))));g.strokeStyle=c;g.lineWidth=1;g.stroke()}
+label(g,t,best.b[0]+2,best.cy,{f,c,a:'left'});return best}
+const blockCircle=n=>boxes.push([n.X-n.r,n.Y-n.r,n.X+n.r,n.Y+n.r]);
+shell();
+(async()=>{
+const RN=8,RD=D.rounds[RN-1],N=D.nades.filter(n=>n.r===RN),T=N.filter(n=>n.s==='T').sort((a,b)=>b.lc-a.lc),plant=RD.plant[0];
+document.querySelectorAll('.rs').forEach(e=>e.innerHTML=D.rounds.map(r=>{const a=judged(D.nades.filter(n=>n.r===r.n&&n.s==='T'));return`<span class="r ${r.n===RN?'on':''}"><span class="mono ${r.winner==='CT'?'ct':'t'}">${r.n}</span>${a.length<MIN?'<span style="height:4px"></span>':bar(a,68)}</span>`}).join(''));
+// Paczka: kolejne wybuchy tej samej strony co ≤ 4 s, ≥ 4 granaty; tu największa w rundzie
+const pk=[];let cur=[];for(const n of T){if(cur.length&&cur.at(-1).lc-n.lc>4){pk.push(cur);cur=[]}cur.push(n)}pk.push(cur);const K=pk.sort((a,b)=>b.length-a.length)[0].sort((a,b)=>b.clock-a.clock);
+const NOW=Math.min(...K.map(n=>n.lc))-.1,PL=79,KJ=judged(K); // PL: plant na zegarze rundy, (tick - startTick)/64 = 56 s
+const on=n=>Math.hypot(n.lx-plant.posX,n.ly-plant.posY)<1000; // wybuch przy sajcie, na którym jest plant
+const eff=n=>n.c==='n'?'<span class="muted">zasłona</span>':n.c==='s'?'<span class="bad">w swoich</span>':n.c==='p'?'<span class="muted">pusty</span>':n.type==='FLASH'?`<span class="good mono">${n.es.toLocaleString('pl')} s</span>`:n.dmg?`<span class="good mono">${n.dmg} HP</span>`:'<span class="good">działa</span>';
+const span=Math.round(Math.max(...K.map(n=>n.lc))-Math.min(...K.map(n=>n.lc)));
+q('#l').innerHTML=`<div class="hd"><div><div class="big">${K.filter(on).length} z ${K.length} na ${plant.site}</div><div class="sub">w <span class="mono">${span}</span> s · działa <span class="mono">${cnt(KJ,'d')}/${KJ.length}</span></div></div><span class="sp"></span><span class="info">i</span><span class="play"></span></div>`+[...K].map((n,i)=>`<div class="it"><b class="mono" style="color:var(${on(n)?'--text-primary':'--text-tertiary'})">${i+1}</b><span class="mono sec">${clock(n.clock)}</span><span class="tr">${svg(n.type,`var(${VC[n.c]})`)} <span style="margin-left:4px;${on(n)?'':'color:var(--text-secondary)'}">${n.from===n.to?n.to:n.from+' → '+n.to}</span></span>${eff(n)}</div>`).join('');
+const R=await radar(q('#m'),{alpha:.75,pad:mob?4:8}),g=R.ctx,NT=RD.fe+115-NOW;
+// zasięgi w skali gry: smoke 144 u przez 18 s, ogień ok. 120 u przez 7 s
+for(const n of N){const [x,y]=R.P(n.lx,n.ly),z=n.type==='SMOKE'?[144,18,'169,163,196']:n.type==='MOLOTOV'?[120,7,'255,122,51']:0;if(!z||n.lc<NOW||n.lc-z[1]>NOW)continue;g.beginPath();g.arc(x,y,z[0]*R.k,0,7);g.fillStyle=`rgba(${z[2]},.42)`;g.fill();g.strokeStyle=`rgba(${z[2]},.9)`;g.lineWidth=1.5;g.stroke()}
+const pts=K.map((n,i)=>{const [X,Y]=R.P(n.lx,n.ly);return{n,i,X,Y,r:(mob?11:14)*.9}});spread(pts,2);
+for(const p of pts){const n=p.n,[x,y]=R.P(n.fx,n.fy),L=Math.hypot(p.X-x,p.Y-y),a=n.yaw*Math.PI/180,c=css(VC[n.c]),gr=g.createLinearGradient(x,y,p.X,p.Y);gr.addColorStop(0,'rgba(243,240,255,.25)');gr.addColorStop(1,c);g.strokeStyle=gr;g.lineWidth=mob?1.8:2.5;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+Math.cos(a)*L*.6,y-Math.sin(a)*L*.6,p.X,p.Y);g.stroke();g.beginPath();g.arc(x,y,mob?2:3,0,7);g.fillStyle='#B9B2D6';g.fill()}
+const dead=new Set(D.kills.filter(k=>k.r===RN&&k.clock>=NOW).map(k=>k.v)),ts=[...new Set(D.pos.filter(p=>p[0]===RN).map(p=>p[1]))],t0=ts.reduce((a,b)=>Math.abs(b-NT)<Math.abs(a-NT)?b:a),soft=[];
+for(const p of D.pos.filter(p=>p[0]===RN&&p[1]===t0&&!dead.has(p[2]))){const [x,y]=R.P(p[4],p[5]);g.beginPath();g.arc(x,y,mob?4.5:6,0,7);g.fillStyle=p[3]?'#FFC23D':'#5AA9FF';g.fill();g.lineWidth=1.5;g.strokeStyle='#08070D';g.stroke();soft.push([x,y]);boxes.push([x-5,y-5,x+5,y+5])}
+pts.forEach(blockCircle);
+for(const p of pts)icon(g,p.n.type,p.X,p.Y,mob?11:14,css(VC[p.n.c]));
+for(const p of pts)if(!tag(g,R,p,''+(p.i+1),pts,{f:`600 ${mob?11.5:14}px 'Geist Mono'`,soft}))console.log('BRAK',p.i+1);
+for(const k of ['B','A','Market','Short','Palace','Mid']){const c=D.cells.filter(c=>c.place===k),ax=mean(c,v=>v.x),ay=mean(c,v=>v.y),m=c.reduce((a,b)=>Math.hypot(a.x-ax,a.y-ay)<Math.hypot(b.x-ax,b.y-ay)?a:b),[x,y]=R.P(m.x,m.y);const n={X:x,Y:y,r:0};tag(g,R,n,k,[n],{f:`600 ${mob?11:14}px 'Chakra Petch'`,c:'#B9B2D6',far:mob?20:30,noline:1})}
+label(g,clock(NOW),R.W-(mob?26:36),mob?18:24,{f:`600 ${mob?15:20}px 'Geist Mono'`});
+// Oś: ikona = rzut
+const el=q('#t'),W=el.clientWidth,H=el.clientHeight,d=devicePixelRatio,cv=document.createElement('canvas');cv.width=W*d;cv.height=H*d;cv.style.cssText='width:100%;height:100%;display:block';el.append(cv);const x=cv.getContext('2d');x.scale(d,d);
+const x0=mob?28:44,x1=W-(mob?10:16),A=114,B=62,X=c=>x0+(A-c)/(A-B)*(x1-x0),sz=mob?9.5:15,step=mob?17:27,y0=mob?15:22,yC=H-(mob?33:36);
+x.font=`500 11px 'Geist Mono'`;x.textAlign='center';for(let c=mob?105:110;c>=65;c-=mob?15:5){x.fillStyle='#8A83A8';x.fillText(clock(c),X(c),H-6);x.fillStyle='rgba(190,160,255,.07)';x.fillRect(X(c),4,1,H-22)}
+const kx0=X(K[0].clock)-sz,kx1=X(NOW);x.fillStyle='rgba(155,107,255,.13)';x.strokeStyle='rgba(155,107,255,.6)';x.beginPath();x.roundRect(kx0,3,kx1-kx0,y0+2*step+sz*.82+1,7);x.fill();x.stroke();
+x.font=`600 13px 'Geist Mono'`;x.fillStyle='#FFC23D';x.fillText('T',x0/2,y0+step+4);x.fillStyle='#5AA9FF';x.fillText('CT',x0/2,yC+4);
+// T: dwa tory na flash / HE / molotov, trzeci tylko na smoki (pasek = 18 s zasłony)
+const put=[];for(const [S,base,lanes] of [['T',y0,3],['CT',yC,1]]){const last=Array(lanes).fill(-99);for(const n of N.filter(n=>n.s===S).sort((a,b)=>b.clock-a.clock)){let px=X(n.clock),l=0;if(S==='T')l=n.type==='SMOKE'?2:px-last[0]>=sz*1.8?0:px-last[1]>=sz*1.8||last[1]<last[0]?1:0;px=Math.max(px,last[l]+sz*1.8);last[l]=px;put.push({n,px,y:base+l*step})}}
+for(const {n,y} of put){if(n.type!=='SMOKE')continue;x.fillStyle='rgba(169,163,196,.3)';x.beginPath();x.roundRect(X(n.lc),y-3,Math.min(x1,X(n.lc-18))-X(n.lc),6,3);x.fill()}
+for(const {n,px,y} of put)icon(x,n.type,px,y,sz,css(VC[n.c]));
+x.fillStyle='#FFC23D';x.fillRect(X(PL)-1,4,2,H-22);label(x,'plant '+plant.site,X(PL)+(mob?6:8),mob?yC-2:yC,{f:'600 12px Geist',c:'#FFC23D',a:'left'});x.fillStyle='#F3F0FF';x.fillRect(X(NOW)-1,2,2,H-20);
+for(const k of D.kills.filter(k=>k.r===RN&&k.clock>B)){const px=X(k.clock),y=H-(mob?20:22);x.strokeStyle=k.vs==='T'?'#FFC23D':'#5AA9FF';x.lineWidth=2;x.beginPath();x.moveTo(px-3.5,y-3.5);x.lineTo(px+3.5,y+3.5);x.moveTo(px+3.5,y-3.5);x.lineTo(px-3.5,y+3.5);x.stroke()}
+document.body.dataset.ready='1'})()
+</script>

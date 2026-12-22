@@ -1,0 +1,78 @@
+<!doctype html><html lang=pl><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><title>mapy.callouty B: przypisz dotknięciem</title><link rel=stylesheet href=kit.css>
+<style>.head{display:flex;align-items:center;gap:10px;margin-bottom:12px}.head h1{font-size:24px;line-height:36px}.head .sp{flex:1}
+.seg{display:inline-flex;border:1px solid rgba(190,160,255,.16);border-radius:9px;overflow:hidden}.seg button{height:36px;padding:0 13px;border:0;background:none;color:var(--text-secondary)}.seg .on{background:var(--accent-muted);color:var(--text-primary);box-shadow:inset 0 0 0 1px var(--accent);border-radius:8px}
+.map{position:relative;min-height:0;min-width:0;overflow:hidden;background:var(--canvas)}
+.cta{height:40px;border:0;border-radius:9px;background:var(--accent-2);color:var(--on-accent);font-weight:650;padding:0 18px}
+.ghost{height:40px;border:1px solid rgba(190,160,255,.16);border-radius:9px;background:none;color:var(--text-secondary);padding:0 14px}
+.ov{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-tertiary);font-weight:600}
+.tool{width:40px;height:40px;border-radius:9px;border:1px solid rgba(190,160,255,.16);background:rgba(16,14,25,.9);color:var(--text-secondary);display:grid;place-items:center;font-size:18px;padding:0}.tool.on{border-color:var(--accent);color:var(--text-primary);background:var(--surface-3)}
+.tool svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ex{font-size:11px;color:var(--text-tertiary);border:1px dashed var(--text-disabled);border-radius:5px;padding:1px 5px}
+.info{flex:none}
+@media(max-width:767px){.head{margin-bottom:8px;gap:8px}.head h1{font-size:20px}.chip{padding:0 10px}}
+
+.body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:14px}.map{cursor:pointer}
+.tools{position:absolute;left:12px;bottom:12px;display:flex;gap:6px}
+.pal{padding:12px;display:flex;flex-direction:column;gap:6px;align-self:start}.p{display:flex;align-items:center;gap:10px;height:52px;padding:0 12px;border-radius:10px;border:1px solid transparent;background:var(--surface-2);text-align:left;width:100%}.p b{font:700 17px 'Chakra Petch';flex:1;line-height:1.1}.p b small{display:block;font:500 12px Geist;margin-top:3px;white-space:nowrap}.p .mono{font-size:15px}.p small{color:var(--text-tertiary);font-size:12px}.p i{width:14px;height:14px;border-radius:4px;background:var(--ct-blue)}.p.on{border-color:var(--accent);background:var(--accent-muted)}.p.on i{background:var(--accent)}.p.none i{background:var(--surface-4)}
+.toast{position:absolute;right:12px;bottom:12px;display:flex;gap:10px;align-items:center;height:40px;padding:0 6px 0 14px;border-radius:10px;background:var(--surface-3);border:1px solid rgba(190,160,255,.22);white-space:nowrap}.toast button{height:36px;border:0;background:none;color:var(--accent-hover);font-weight:600;padding:0 8px}
+.cap{display:flex;justify-content:space-between;padding:2px 4px 4px}
+@media(max-width:767px){.main{padding:10px 12px}.body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:8px}.map{margin:0 -12px;border-width:1px 0;border-radius:0}.toast{right:12px;bottom:8px;height:40px;background:rgba(16,14,25,.92);font-size:13px;padding-left:10px;gap:4px}.pal{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0;background:none;border:0}.p{height:46px;gap:7px;padding:0 9px}.p b{font-size:15px}.p b small{font-size:11px;margin-top:1px}.p i{display:none}.cap{display:none}.pal .ghost{grid-column:1/-1;height:38px}.tools{left:12px;bottom:8px;flex-direction:column}.wide{display:none!important}.seg button{padding:0 10px}}
+@media(min-width:768px){.narrow{display:none!important}}
+.seg button{min-width:38px}</style>
+<main><div class=head><h1>Pozycje</h1><button class=chip>Mirage ▾</button><span class="seg wide"><button class=on>CT</button><button>T na A</button><button>T na B</button></span><span class=sp></span><span class="seg wide"><button>Wspólne</button><button class=on>Drużyna</button></span><span class="ex wide">przykład</span><button class="chip narrow on">CT ▾</button><span class=info>i</span></div>
+<div class=body><div class="map panel"><div id=m style="position:absolute;inset:0"></div><div class=tools><button class="tool on" aria-label="Przypisz"><svg viewBox="0 0 24 24"><path d="M9 11V5a2 2 0 0 1 4 0v6l5 1a2 2 0 0 1 2 2l-1 6H10l-5-6 1.500-1.500L9 14z"/></svg></button><button class=tool aria-label="Przetnij obszar"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.100 15.900M14.500 14.500 20 20M8.100 8.100 12 12"/></svg></button></div>
+<div class=toast><span id=msg></span><button>Cofnij</button></div></div><div class="pal panel" id=pal></div></div></main>
+<script src=dane.js></script><script src=kit.js></script><script>// Obszary = pola nazw z dem (D.cells) przyciete do przejsc na radarze (alfa obrazu), wygladzone, z obrysem.
+const N=512,CTS=[['B',['Bombsite B','Shop','Market','Truck','Apartments','B Apartments']],['Short',['Catwalk','Underpass']],['Window',['Snipers Nest','Ladder','Middle']],['Con',['Connector','Jungle']],['A',['Bombsite A','Stairs','Scaffolding','CT Spawn']]];
+const TA=[['Rampa',['T Ramp','Palace Alley']],['Palace',['Palace','Palace Interior']],['Con',['Connector','Jungle','Stairs']],['Mid',['Middle','Top of Mid','Snipers Nest','Ladder']]];
+const TB=[['B Apps',['Apartments','B Apartments']],['Short',['Catwalk']],['Underpass',['Underpass']],['Mid',['Middle','Top of Mid']],['Market',['Shop','Market']]];
+const spotOf=(raw,g=CTS)=>g.find(s=>s[1].includes(raw))?.[0]??'';
+const w2n=(x,y)=>[(x+3230)/10,(1713-y)/10],n2w=(a,b)=>[a*10-3230,1713-b*10];
+async function regions(){const im=new Image();im.src='../../../../../public/maps/de_mirage_radar.webp';await im.decode();const c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0,N,N);const a=g.getImageData(0,0,N,N).data;const walk=new Uint8Array(N*N);for(let i=0;i<N*N;i++)walk[i]=a[i*4+3]>110?1:0;
+const raws=[...new Set(D.cells.map(c=>c.raw))],best=new Float32Array(N*N),own=new Int8Array(N*N).fill(-1);const R=22,S=8.5;
+raws.forEach((r,k)=>{const f=new Float32Array(N*N);for(const c of D.cells)if(c.raw===r){const[cx,cy]=w2n(c.x,c.y);const n=Math.min(1,.35+c.n/40);for(let y=Math.max(0,cy-R|0);y<Math.min(N,cy+R);y++)for(let x=Math.max(0,cx-R|0);x<Math.min(N,cx+R);x++)f[y*N+x]+=n*Math.exp(-((x-cx)**2+(y-cy)**2)/(2*S*S))}
+for(let i=0;i<N*N;i++)if(walk[i]&&f[i]>best[i]&&f[i]>.12){best[i]=f[i];own[i]=k}});
+// Drobne skrawki (<330 px) oddaj sasiadowi: jeden strzepek pola nie jest osobnym miejscem.
+const seen=new Uint8Array(N*N);for(let i=0;i<N*N;i++){if(own[i]<0||seen[i])continue;const px=[i],nb={};seen[i]=1;for(let q=0;q<px.length;q++)for(const j of[px[q]-1,px[q]+1,px[q]-N,px[q]+N]){if(own[j]===own[i]){if(!seen[j]){seen[j]=1;px.push(j)}}else if(own[j]>=0)nb[own[j]]=(nb[own[j]]||0)+1}const t=Object.entries(nb).sort((a,b)=>b[1]-a[1])[0];if(px.length<330&&t)for(const j of px)own[j]=+t[0]}
+return{raws,own,walk,at:(x,y)=>{const[a,b]=w2n(x,y);return raws[own[(b|0)*N+(a|0)]]??null}}}
+/** Obrysy maski: petle punktow [x,y] w pikselach N, wygladzone (wspolna granica = te same punkty). */
+function loops(test){const E=new Map();const add=(x,y,u,v)=>{const k=x+','+y;(E.get(k)??E.set(k,[]).get(k)).push([u,v])};
+for(let y=0;y<N;y++)for(let x=0;x<N;x++){if(!test(x,y))continue;if(!test(x,y-1))add(x,y,x+1,y);if(!test(x+1,y))add(x+1,y,x+1,y+1);if(!test(x,y+1))add(x+1,y+1,x,y+1);if(!test(x-1,y))add(x,y+1,x,y)}
+const out=[];while(E.size){const k=E.keys().next().value;let p=k.split(',').map(Number);const L=[];for(;;){const q=E.get(p+'');if(!q)break;const n=q.pop();if(!q.length)E.delete(p+'');L.push(p);p=n}if(L.length>24)out.push(L.map((_,i)=>{let x=0,y=0;for(let j=-3;j<=3;j++){const p=L[(i+j+L.length)%L.length];x+=p[0]/7;y+=p[1]/7}return[x,y]}))}return out}
+function rdp(P,e){if(P.length<3)return P;const[a,b]=[P[0],P[P.length-1]];const l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;let m=0,i=0;P.forEach((p,j)=>{const d=l===1&&a+''===b+''?Math.hypot(p[0]-a[0],p[1]-a[1]):Math.abs((b[0]-a[0])*(a[1]-p[1])-(a[0]-p[0])*(b[1]-a[1]))/l;if(d>m){m=d;i=j}});return m<e?[a,b]:[...rdp(P.slice(0,i+1),e).slice(0,-1),...rdp(P.slice(i),e)]}
+const area=L=>Math.abs(L.reduce((s,p,i)=>{const q=L[(i+1)%L.length];return s+p[0]*q[1]-q[0]*p[1]},0)/2);
+/** Warstwa nazw: grupy surowych pol pod jedna nazwa. */
+function groups(rg,keyOf){const m=new Map();rg.raws.forEach((r,i)=>{const k=keyOf(r);if(k==null)return;(m.get(k)??m.set(k,new Set()).get(k)).add(i)});return[...m].map(([name,set])=>({name,set,loops:loops((x,y)=>x>=0&&y>=0&&x<N&&y<N&&set.has(rg.own[y*N+x])).filter(l=>area(l)>90)})).map(z=>({...z,anchors:anchors(rg,z.set)}))}
+/** Punkt etykiety: srodek najgrubszego miejsca kazdego duzego kawalka. */
+function anchors(rg,set){const d=new Float32Array(N*N);const inS=i=>set.has(rg.own[i]);for(let i=N;i<N*N;i++)d[i]=inS(i)?Math.min(d[i-1],d[i-N])+1:0;for(let i=N*N-N-1;i>=0;i--)if(d[i])d[i]=Math.min(d[i],d[i+1]+1,d[i+N]+1);
+const seen=new Uint8Array(N*N),out=[];for(let i=0;i<N*N;i++){if(!d[i]||seen[i])continue;const st=[i];seen[i]=1;let n=0,b=i,sx=0,sy=0;const px=[];while(st.length){const j=st.pop();n++;px.push(j);sx+=j%N;sy+=j/N|0;for(const q of[j-1,j+1,j-N,j+N])if(d[q]&&!seen[q]){seen[q]=1;st.push(q)}}
+const mx=sx/n,my=sy/n;let s=-1e9;for(const j of px){const v=Math.min(d[j],16)*2.2-Math.hypot(j%N-mx,(j/N|0)-my)*.45;if(v>s){s=v;b=j}}if(n>260)out.push([b%N,b/N|0,n])}out.sort((a,b)=>b[2]-a[2]);return out.filter((p,i)=>!i||(p[2]>out[0][2]*.4&&Math.hypot(p[0]-out[0][0],p[1]-out[0][1])>75))}
+/** Etykiety bez nakladania: probuje miejsca wokol punktu; nie miesci sie = pomija (pokaze sie po przyblizeniu). */
+function labels(m,items,size){const g=m.ctx,box=[],miss=[];for(const it of items){const s=it.size||size,f=`${it.w||600} ${s}px 'Chakra Petch'`;g.font=f;const w=Math.max(g.measureText(it.t).width,it.sub?0:0)+6,h=s+(it.sub?s+1:0)+3;const[x0,y0]=m.Q(it.x,it.y);let ok=null;for(const[dx,dy]of[[0,0],[0,-.7],[0,.7],[0,-1.2],[0,1.2],[.45,0],[-.45,0],[.5,-.9],[-.5,-.9],[.5,.9],[-.5,.9],[0,-1.8],[0,1.8],[.62,0],[.62,.5],[.62,-.5],[-.62,0],[.62,.9]]){const x=x0+dx*w,y=y0+dy*h,b=[x-w/2,y-h/2,x+w/2,y+h/2];if(b[0]<2||b[1]<2||b[2]>m.W-2||b[3]>m.H-2)continue;if([...box,...(m.block||[])].some(q=>b[0]<q[2]&&b[2]>q[0]&&b[1]<q[3]&&b[3]>q[1]))continue;ok=[x,y,b];break}
+if(!ok){miss.push(it.t);continue}box.push(ok[2]);label(g,it.t,ok[0],ok[1]-(it.sub?s/2+.5:0),{c:it.c||'#F3F0FF',f});if(it.sub)label(g,it.sub,ok[0],ok[1]+s/2+2,{c:it.sc||it.c,f:`600 ${Math.max(11,s-1)}px 'Geist Mono'`})}return box}
+/** Mapa: wlasne przyciecie i zoom. view=[x0,y0,x1,y1] w pikselach obrazu 1024. */
+async function mapa(el,view,pad=10){el.innerHTML='';if(view)CROP.de_mirage=view;const m=await radar(el,{crop:true,alpha:.55,filter:'grayscale(1) brightness(.85)',pad});m.Q=(a,b)=>m.P(...n2w(a,b));m.inv=(X,Y)=>[(X-m.ox)/m.z/2,(Y-m.oy)/m.z/2];return m}
+function draw(m,z,fill,stroke,lw=1.5,dash){const g=m.ctx;g.beginPath();for(const l of z.loops){l.forEach((p,i)=>g[i?'lineTo':'moveTo'](...m.Q(...p)));g.closePath()}if(fill){g.fillStyle=fill;g.fill('evenodd')}if(stroke){g.setLineDash(dash||[]);g.lineWidth=lw;g.lineJoin='round';g.strokeStyle=stroke;g.stroke();g.setLineDash([])}}
+const rgba=(v,a)=>{const h=css(v);return`rgba(${[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)).join()},${a})`};
+const mob=innerWidth<768;const NAMES=new Map(D.cells.map(c=>[c.raw,c.place]));
+
+// Ustawienie CT: gdzie stoi kazdy CT 20 s po starcie rundy (start = pierwszy ruch druzyn w demie).
+const START=r=>D.rounds[r-1].fe;const SETUP=D.pos.filter(p=>p[0]<10&&p[3]===0&&p[1]===START(p[0])+20).map(p=>({r:p[0],who:p[2],x:p[4],y:p[5],raw:D.cells.find(c=>Math.floor(c.x/128)===Math.floor(p[4]/128)&&Math.floor(c.y/128)===Math.floor(p[5]/128))?.raw}));
+const cntSpot=s=>SETUP.filter(p=>spotOf(p.raw)===s).length;
+</script><script>shell();(async()=>{
+const rg=await regions(),el=document.getElementById('m');const as=new Map(rg.raws.map(r=>[r,spotOf(r)]));let act='Con',last='Jungle';
+function paleta(){
+/** Pole z inna nazwa, ktore daje ponad polowe liczby pozycji (A 21, z tego CT Spawn 14). */
+const obce=s=>{if(!s)return'';const all=SETUP.filter(p=>as.get(p.raw)===s),c={};for(const p of all){const k=NAMES.get(p.raw);if(k!==s)c[k]=(c[k]||0)+1}const t=Object.entries(c).sort((a,b)=>b[1]-a[1])[0];return t&&t[1]>4&&t[1]>all.length/2?`<small>${t[0]} <span class=mono style="font-size:inherit">${t[1]}</span></small>`:''};
+const n=s=>SETUP.filter(p=>as.get(p.raw)===s).length;document.getElementById('pal').innerHTML=`<div class=cap><span class=ov>Pozycja CT</span><span class=ov>20 s po starcie</span></div>`+[...CTS.map(s=>s[0]),''].map(s=>`<button class="p ${s===act?'on':''} ${s?'':'none'}" data-s="${s}"><i></i><b>${s||(mob?'Bez':'Bez pozycji')}${obce(s)}</b><span class=mono>${n(s)}</span></button>`).join('')+`<button class="ghost" style="width:100%">+ Nowa pozycja</button>`;
+}
+paleta();const m=await mapa(el,mob?[95,148,700,945]:[95,150,955,885],mob?4:10);const cv=el.querySelector('canvas');const pieces=groups(rg,r=>r),names=groups(rg,r=>NAMES.get(r));
+function paint(){const g=m.ctx;g.clearRect(0,0,m.W,m.H);g.globalAlpha=.6;g.filter='grayscale(1) brightness(.85)';g.drawImage(m.img,m.ox,m.oy,1024*m.z,1024*m.z);g.filter='none';g.globalAlpha=1;
+for(const z of pieces){const s=as.get(z.name);draw(m,z,s===act?rgba('--accent',.5):s?rgba('--ct-blue',.26):rgba('--surface-4',.35),rgba('--canvas',.55),1)}
+const G=groups(rg,r=>as.get(r)||null);for(const z of G)if(z.name!==act)draw(m,z,null,rgba('--ct-blue',.95),2);const a=G.find(z=>z.name===act);if(a)draw(m,a,null,css('--accent-hover'),3);
+const at=z=>(names.find(q=>q.name===z.name&&[...q.set].some(i=>z.set.has(i)))??z).anchors[0];const big=G.map(z=>({t:z.name,x:at(z)[0],y:at(z)[1],size:mob?17:22,w:700}));m.block=mob?[[0,m.H-100,60,m.H],[m.W-190,m.H-52,m.W,m.H]]:[[m.W-260,m.H-58,m.W,m.H]];
+const nm=names.flatMap(z=>G.some(q=>q.name===z.name)?[]:z.anchors.slice(0,1).map(q=>({t:z.name,x:q[0],y:q[1],n:q[2],size:mob?11:13,w:600,c:css('--text-secondary')}))).sort((p,q)=>q.n-p.n);labels(m,[...big,...nm],13);
+document.getElementById('msg').innerHTML=`${NAMES.get(last)} <span class=muted>→</span> <b style="color:var(--accent-hover)">${as.get(last)||'bez pozycji'}</b>`;
+paleta();document.querySelectorAll('.p').forEach(b=>b.onclick=()=>{act=b.dataset.s;paint()})}
+paint();cv.onclick=e=>{const r=cv.getBoundingClientRect(),[a,b]=m.inv(e.clientX-r.left,e.clientY-r.top),k=rg.own[(b|0)*N+(a|0)];if(k<0||k==null)return;last=rg.raws[k];as.set(last,as.get(last)===act?'':act);paint()};
+document.body.dataset.ready='1'})()</script></html>

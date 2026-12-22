@@ -1,0 +1,29 @@
+<!doctype html><meta charset=utf8><meta name=viewport content="width=device-width"><title>heatmapy B: po kliknięciu strefy A</title><link rel=stylesheet href=kit.css><link rel=stylesheet href=heatmapy-wspolne.css>
+<main><div id=h></div><div class=body><div class=map id=m></div><div class=col><div class="panel pad selp" id=sel></div><div class="panel pad lst" id=lst></div></div></div></main>
+<script src=dane.js></script><script src=kit.js></script><script src=heatmapy-wspolne.js></script><script>
+/* Stan po "Zobacz 10 smierci" z heatmapy-a2: ten sam naglowek i ta sama wybrana strefa. Rywal = T (zolty), nasi = CT (niebieski). */
+shell();(async()=>{const SEL='A';naglowek(false);
+const DEATHS=D.kills.filter(k=>!O(k)),mine=DEATHS.filter(k=>k.vp===SEL),W=D.kills.filter(k=>O(k)&&k.ap===SEL).length,ile=(l,f)=>l.reduce((o,k)=>(o[f(k)]=(o[f(k)]||0)+1,o),{});
+const from=ile(mine,k=>k.ap),all=ile(DEATHS,k=>k.ap),L=Object.entries(from).sort((a,b)=>b[1]-a[1]||all[b[0]]-all[a[0]]);
+const R=await radar($('#m'),{pad:M?1:6}),Z=strefy(R.img),g=R.ctx,T=css('--t-gold'),CT=css('--ct-blue');
+g.drawImage(Z.paint(n=>n===SEL?rgba('--text-secondary',.34):from[n]?rgba('--t-gold',.14+.12*from[n]):null),R.ox,R.oy,1024*R.z,1024*R.z);obrys(R,Z,SEL);
+/* linie strzelec -> nasz z grotem przy ofierze */
+const r=M?4.5:6.5,w=M?1.5:2.2;
+for(const k of mine){const a=R.P(k.ax,k.ay),b=R.P(k.vx,k.vy),len=Math.hypot(b[0]-a[0],b[1]-a[1])||1,u=[(b[0]-a[0])/len,(b[1]-a[1])/len],h=M?6:9,e=[b[0]-u[0]*(r+1),b[1]-u[1]*(r+1)],q=[e[0]-u[0]*h,e[1]-u[1]*h],n=[-u[1]*h*.5,u[0]*h*.5];
+for(const[s,d]of[['rgba(8,7,13,.85)',3],[T,0]]){g.strokeStyle=g.fillStyle=s;g.lineJoin='round';g.lineWidth=w+d;g.beginPath();g.moveTo(...a);g.lineTo(...q);g.stroke();g.beginPath();g.moveTo(...e);g.lineTo(q[0]+n[0],q[1]+n[1]);g.lineTo(q[0]-n[0],q[1]-n[1]);g.closePath();if(d){g.lineWidth=d;g.stroke()}g.fill()}}
+const kr0=([x,y],s,c)=>{g.beginPath();g.arc(x,y,s,0,7);g.fillStyle=c;g.fill();g.lineWidth=1.5;g.strokeStyle=css('--canvas');g.stroke()};
+for(const k of mine)kr0(R.P(k.ax,k.ay),M?3:4.5,T);for(const k of mine)kr0(R.P(k.vx,k.vy),r,CT);
+/* podpisy: strefa strzelca i ile smierci w A stamtad */
+const off={Mid:[52,0],Con:[62,0],Jungle:[-26,0],Palace:[0,0],Short:[46,4]};
+for(const[n,c]of L){if(n===SEL)continue;let[X,Y]=px(R,Z.srodek(n));const q=M?.42:1;X+=off[n][0]*q;Y+=off[n][1]*q;label(g,`${n} ${c}`,X,Y,{f:`700 ${M?12:17}px 'Chakra Petch'`})}
+{const[X,Y]=px(R,Z.srodek(SEL)),q=M?.42:1;label(g,SEL,X+34*q,Y+56*q,{f:`700 ${M?16:24}px 'Chakra Petch'`})}
+$('#m').insertAdjacentHTML('beforeend',`<div class=leg><span><i class=o style="background:var(--t-gold)"></i>strzela rywal</span><span><i class=o style="background:var(--ct-blue)"></i>nasz ginie</span>${M?'<span></span>':''}</div>`);
+/* odegranie jak w aplikacji: TRADE_WINDOW_S = 3 s */
+const tr=mine.filter(k=>D.kills.some(q=>q.r===k.r&&q.v===k.a&&O(q)&&q.t>=k.t&&q.t-k.t<=3)).length,[gp,gn]=Object.entries(ile(mine,k=>k.v)).sort((a,b)=>b[1]-a[1])[0],N=mine.length;
+const mom=mine.slice(0,M?2:N),moms=`<div class=mom>${mom.map(k=>`<button><span>▸ R${k.r} z ${k.ap}</span><span class="mono muted">${czas(k.clock)}</span></button>`).join('')}${N>mom.length?`<button><span class="mono sec">+${N-mom.length}</span></button>`:''}</div>`;
+$('#sel').classList.add('sel2');
+$('#sel').innerHTML=`<button class=back>‹ ${M?'Bilans':'Bilans stref'}</button><div class=big ${M?'':'style="margin-top:12px"'}><span class=display>${SEL}</span><b>${W}–${N}</b></div><div class=fact>${M?'':`<span>${NAME(gp)} <span class=mono>${gn}/${N}</span></span>`}<span>Trade <span class=mono>${tr}/${N}</span></span></div>${M?'':moms}`;
+const mx=L[0][1];
+$('#lst').innerHTML=(M?moms:'')+`<div class="src lab"><span class=tyt>Skąd strzela rywal<span class=info>i</span></span><span>do ${SEL}</span><span>wszędzie</span></div>`+L.map(([n,c])=>`<div class=src><span>${n}</span><i style="width:${c/mx*100}%"></i><span class=mono>${c}</span><span class=mono>${all[n]}</span></div>`).join('');
+document.body.dataset.ready='1'})()
+</script>

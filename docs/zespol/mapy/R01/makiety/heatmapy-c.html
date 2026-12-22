@@ -1,0 +1,85 @@
+<!doctype html><meta charset=utf8><meta name=viewport content="width=device-width"><title>heatmapy C</title><link rel=stylesheet href=kit.css><style>
+.head{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.head h1{font-size:26px;line-height:1}.res{font-size:18px;font-weight:600}.head .sp{flex:1}
+.seg{display:inline-flex;border:1px solid rgba(190,160,255,.16);border-radius:9px;height:36px;flex:none}
+.seg b{font-weight:500;padding:0 12px;display:grid;place-items:center;color:var(--text-secondary);white-space:nowrap;border-radius:8px}
+.seg b.on{background:var(--accent-muted);color:var(--text-primary);box-shadow:inset 0 0 0 1px var(--accent)}
+.seg b.ctx{background:var(--ct-blue-muted);color:var(--ct-blue);box-shadow:inset 0 0 0 1px var(--ct-blue)}
+.seg b.off{color:var(--text-disabled)}
+.demo{border:1px dashed var(--warning);color:var(--warning);border-radius:6px;padding:2px 8px;font-size:12px;font-weight:500;white-space:nowrap}
+.map{position:relative;min-width:0;min-height:8px}.map canvas{position:absolute;inset:0}
+.pad{padding:14px 16px}
+.lab{font:600 12px 'Chakra Petch';letter-spacing:.04em;color:var(--text-tertiary);display:flex;align-items:center;gap:8px}.lab .info{margin-left:auto}
+.bad{color:var(--mistake)}.good{color:var(--good)}.sec{color:var(--text-secondary)}
+.go{height:40px;border:0;border-radius:9px;background:var(--accent-2);color:var(--on-accent);font-weight:600;width:100%;white-space:nowrap}
+.body{flex:1;min-height:0;display:grid;grid-template-columns:1fr 340px;gap:16px}
+.col{display:flex;flex-direction:column;gap:12px;min-height:8px}
+.leg{position:absolute;left:0;bottom:0;display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-secondary)}
+.leg span{white-space:nowrap}.leg i{width:12px;height:12px;border-radius:3px;display:inline-block;margin-right:7px;vertical-align:-2px}.leg i.o{border-radius:50%;width:10px;height:10px;vertical-align:-1px}
+.big{display:flex;align-items:baseline;gap:12px;margin:4px 0 10px}.big b{font:700 40px/1 'Geist Mono'}.big .display{font-size:26px}
+.end{margin-left:auto}
+.more{color:var(--text-secondary);height:36px;display:flex;align-items:center;justify-content:space-between}
+@media(max-width:767px){.head{gap:0 8px;margin-bottom:6px;flex-wrap:wrap}.head h1{font-size:20px}.res{font-size:15px}.seg b{padding:0 9px;font-size:13px}.chip{padding:0 9px;font-size:13px}.demo{padding:1px 6px;font-size:11px}.head .br{flex-basis:100%;height:8px}
+.pad{padding:8px 12px}.body{grid-template-columns:1fr;grid-template-rows:314px 1fr;gap:8px}.col{gap:0}.leg{flex-direction:row;flex-wrap:nowrap;gap:0;right:0;justify-content:space-between;font-size:11px}.leg i{margin-right:4px;width:10px;height:10px;vertical-align:-1px}
+.selp{border-bottom:0;border-radius:12px 12px 0 0;display:flex;align-items:center;gap:12px}.selp .big{margin:0;gap:10px}.big b{font-size:26px}.big .display{font-size:18px}.selp .go{width:auto;padding:0 12px;margin-left:auto;height:36px}.lst{border-radius:0 0 12px 12px;border-top:0;padding-top:2px}}
+.body{grid-template-rows:1fr 128px;gap:12px 16px}
+.time{grid-column:1/-1;position:relative}.time canvas{position:absolute;inset:0;width:100%;height:100%}
+.big{margin:2px 0 10px}
+.pl{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;padding:8px 0;color:var(--text-secondary)}
+.pl.hab{color:var(--text-primary);background:var(--surface-2);border-radius:8px;margin:0 -8px;padding:8px}
+.pl b{font-weight:600}.pl span{white-space:nowrap}
+.w{display:flex;gap:3px;align-items:center}.w i{width:14px;height:6px;border-radius:2px;background:var(--surface-4)}.w i.x{background:var(--death-gray)}.hab .w i.x{background:var(--accent-2)}
+.lst{align-self:start}
+@media(max-width:767px){.body{grid-template-rows:312px 104px 1fr;gap:8px}.time{order:2}.lst{order:3;border:1px solid var(--border);border-radius:12px;align-self:start}.pl{padding:0;height:30px;grid-template-columns:1fr auto 104px;align-items:center}.pl.hab{padding:0 8px}.pl b{text-align:right}.w i{width:7px}}
+</style>
+<main><div id=h></div><div class=body><div class=map id=m></div><div class="panel pad lst" id=lst></div><div class="panel time" id=tm></div></div></main>
+<script src=dane.js></script><script src=kit.js></script><script>
+const O=k=>k.as==='CT',M=innerWidth<768,NAME=i=>D.players[i],MY=[2,6,9,1,4];
+const $=s=>document.querySelector(s);
+const czas=s=>{s=Math.round(s);return`${s/60|0}:${String(s%60).padStart(2,'0')}`}; // zegar rundy (kills[].clock)
+const rgba=(v,a)=>{const h=css(v).slice(1);return`rgba(${[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)).join()},${a})`};
+/* Strefy: pola calloutow rozmyte i przyciete do ksztaltu radaru (piksel radaru -> callout). */
+function strefy(img){const N=1024,mk=()=>{const c=document.createElement('canvas');c.width=c.height=N;return c.getContext('2d',{willReadFrequently:true})};
+const base=mk();base.drawImage(img,0,0,N,N);const A=base.getImageData(0,0,N,N).data;const m=MAPS.de_mirage,q=D.cell/m.s;
+const names=[...new Set(D.cells.map(c=>c.place))],best=new Float32Array(N*N),id=new Int16Array(N*N).fill(-1);
+names.forEach((n,i)=>{const g=mk();g.filter='blur(9px)';g.fillStyle='#fff';for(const c of D.cells)if(c.place===n)g.fillRect((c.x-m.x)/m.s-q/2-1,(m.y-c.y)/m.s-q/2-1,q+2,q+2);const d=g.getImageData(0,0,N,N).data;for(let p=0;p<N*N;p++)if(A[p*4+3]>90&&d[p*4+3]>best[p]&&d[p*4+3]>14){best[p]=d[p*4+3];id[p]=i}});
+/* Wysepki do 2 pol siatki (pietra jedno nad drugim) wchlania sasiad: tylko rysunek, liczby bez zmian. */
+{const seen=new Uint8Array(N*N);for(let s=0;s<N*N;s++){if(seen[s]||id[s]<0)continue;const i=id[s],q=[s],nb={};seen[s]=1;for(let h=0;h<q.length;h++)for(const r of[q[h]+1,q[h]-1,q[h]+N,q[h]-N]){if(id[r]===i){if(!seen[r]){seen[r]=1;q.push(r)}}else if(id[r]>=0)nb[id[r]]=(nb[id[r]]||0)+1}
+const t=Object.entries(nb).sort((a,b)=>b[1]-a[1])[0];if(q.length<1500&&t)for(const r of q)id[r]=+t[0]}}
+return{names,id,N,paint(fill){const g=mk(),im=g.createImageData(N,N),px=im.data,pal=names.map(n=>{const f=fill(n);return f&&f.match(/[\d.]+/g).map(Number)});
+for(let y=0;y<N;y++)for(let x=0;x<N;x++){const p=y*N+x,i=id[p];if(i<0)continue;const e=[p+1,p+N,p-1,p-N,p+2,p+2*N].some(r=>id[r]!==i&&id[r]>=0);const f=pal[i];if(e){px[p*4]=8;px[p*4+1]=7;px[p*4+2]=13;px[p*4+3]=f?235:90}else if(f){px[p*4]=f[0];px[p*4+1]=f[1];px[p*4+2]=f[2];px[p*4+3]=f[3]*255}}
+g.putImageData(im,0,0);return g.canvas},
+srodek(n){const i=names.indexOf(n);let sx=0,sy=0,c=0;for(let p=0;p<N*N;p+=3)if(id[p]===i){sx+=p%N;sy+=p/N|0;c++}sx/=c;sy/=c;let b=1e9,r=[sx,sy];for(let p=0;p<N*N;p+=3)if(id[p]===i){const x=p%N,y=p/N|0,q=(x-sx)**2+(y-sy)**2;if(q<b){b=q;r=[x,y]}}return r}}}
+const px=(R,[x,y])=>[R.ox+x*R.z,R.oy+y*R.z];
+const nasi='<span class=seg><b class=on>Nasi</b><b>Rywal</b></span>',strony='<span class=seg><b class=ctx>CT</b><b class=off>T</b></span>';
+const wynik='<span class="res mono"><span class=ct>2</span><span class=muted>:</span><span class=t>8</span></span>';
+/* 1280: wszystko w jednym rzedzie; 360: zakres przy tytule, reszta pod "Filtry". */
+const pasek=(obok,tryb,filtry)=>`<div class=head><h1>Mirage</h1>${obok}${M?`<span class=sp></span>${tryb}<span class=br></span>${nasi}${strony}<span class=sp></span><span class=chip>Filtry ▾</span>`:`${tryb}<span class=sp></span>${nasi}${strony}${filtry.map(f=>`<span class=chip>${f} ▾</span>`).join('')}`}</div>`;
+const NAWYK=2/3; // ta sama strefa w >= 6 z 9 rund; ponizej tylko liczba, bez wyroznienia
+shell();(async()=>{const N=10; // sekund po freeze -> zegar 1:45
+$('#h').outerHTML=pasek(wynik,'',['Wszyscy gracze','Każdy zakup']);
+const cell=new Map(D.cells.map(c=>[c.x+'|'+c.y,c.place])),q=v=>(Math.floor(v/128)+.5)*128,pl=(x,y)=>cell.get(q(x)+'|'+q(y))||'';
+const at=MY.map(p=>{const v=[];for(const{n:r,fe}of D.rounds.slice(0,9)){const s=N+fe,h=D.pos.find(o=>o[0]===r&&o[2]===p&&Math.abs(o[1]-s)<=1);if(h)v.push({r,x:h[4],y:h[5],z:pl(h[4],h[5])})}const c={};v.forEach(o=>c[o.z]=(c[o.z]||0)+1);const top=Object.entries(c).sort((a,b)=>b[1]-a[1])[0];return{p,v,z:top[0],n:top[1],hab:top[1]/v.length>=NAWYK}}).sort((a,b)=>b.n/b.v.length-a.n/a.v.length);
+const R=await radar($('#m'),{pad:M?1:4,alpha:.95,filter:'grayscale(1)'}),g=R.ctx,Z=strefy(R.img);
+const occ={};for(const a of at)for(const o of a.v)occ[o.z]=(occ[o.z]||0)+1;const mo=Math.max(...Object.values(occ));
+g.drawImage(Z.paint(n=>occ[n]?rgba('--ct-blue',.08+.38*occ[n]/mo):null),R.ox,R.oy,1024*R.z,1024*R.z);
+const dot=(x,y,r,c)=>{g.beginPath();g.arc(x,y,r,0,7);g.fillStyle=c;g.fill();g.lineWidth=1.5;g.strokeStyle=css('--canvas');g.stroke()};
+for(const a of[...at].sort((x,y)=>x.hab-y.hab))for(const o of a.v){const[x,y]=R.P(o.x,o.y);dot(x,y,a.hab?(M?5:7):(M?3:4.5),css(a.hab?'--accent-2':'--ct-blue'))}
+const sh=[{B:[-66,-50],Window:[-32,-32],Market:[-24,32],'CT Spawn':[-53,25],A:[8,-40]},{B:[-26,-30],Window:[-15,-12],Market:[-20,24],'CT Spawn':[-28,13],A:[0,-18]}][M?1:0];
+for(const[n,c]of Object.entries(occ).filter(e=>e[1]>=3)){let[X,Y]=px(R,Z.srodek(n));X+=(sh[n]||[0])[0];Y+=(sh[n]||[0,0])[1];label(g,n==='CT Spawn'&&M?'Spawn':n,X,Y-(M?6:9),{f:`600 ${M?11:14}px 'Chakra Petch'`});label(g,(c/9).toFixed(1).replace('.',','),X,Y+(M?7:9),{f:`700 ${M?12:17}px 'Geist Mono'`})}
+const H=at.filter(a=>a.hab);
+$('#m').insertAdjacentHTML('beforeend',`<div class=leg>${H.map(a=>`<span><i class=o style="background:var(--accent-2)"></i>${NAME(a.p)}</span>`).join('')}<span><i class=o style="background:var(--ct-blue)"></i>pozostali, kropka = runda</span><span><span class=mono>1,0</span> średnio graczy${M?'':' w strefie'}</span></div>`);
+$('#lst').innerHTML=`<div class=lab>Gdzie stoimy ${M?`<span class="mono sec">${czas(115-N)}</span>`:''}<span class=info>i</span></div>${M?'':`<div class=big><b>${czas(115-N)}</b><span class=muted><span class=mono>9</span> rund</span></div>`}`+at.map(a=>{const w=`<span class=w>${a.v.map(o=>`<i class=${o.z===a.z?'x':''}></i>`).join('')}</span>`;return`<div class="pl ${a.hab?'hab':''}"><span>${NAME(a.p)}</span>${M?w:''}<b>${a.z} <span class=mono>${a.n}/${a.v.length}</span></b>${M?'':w}</div>`}).join('');
+/* os czasu = suwak: slupki co 5 s z podana skala, w gore zabici rywale, w dol nasze smierci; zegar rundy 1:55 -> 0:00 */
+const T=$('#tm'),r=T.getBoundingClientRect(),d=devicePixelRatio,cv=document.createElement('canvas');cv.width=r.width*d;cv.height=r.height*d;T.append(cv);const t=cv.getContext('2d');t.scale(d,d);
+const x0=M?34:112,x1=r.width-(M?12:20),X=s=>x0+(x1-x0)*s/115,mid=r.height*.44,b=Array.from({length:23},()=>[0,0]);for(const k of D.kills){const i=Math.floor((115-k.clock)/5);if(i<23)b[i][O(k)?0:1]++}
+const mx=Math.max(...b.flat()),S=5,sk=Math.ceil(mx/S)*S,u=(M?34:44)/sk,w=(x1-x0)/23;
+const mono=(s,x,y,a,c='--text-tertiary',f=500)=>label(t,s,x,y,{a,c:css(c),f:`${f} 11px 'Geist Mono'`});
+for(let v=-sk;v<=sk;v+=S){t.fillStyle=rgba('--text-tertiary',v?.18:.5);t.fillRect(x0,mid-v*u-.5,x1-x0,1);mono(Math.abs(v),x0-8,mid-v*u,'right')}
+b.forEach(([a,l],i)=>{t.fillStyle=css('--good');t.fillRect(X(i*5)+1.5,mid-1-a*u,w-3,a*u);t.fillStyle=css('--mistake');t.fillRect(X(i*5)+1.5,mid+1,w-3,l*u)});
+{const i=b.findIndex(x=>x[1]===mx);if(i>=0)t.font="700 11px 'Geist Mono'";t.textAlign='center';t.fillStyle=css('--on-accent');t.fillText(mx,X(i*5)+w/2,mid+mx*u-7)}
+for(let c=115;c>=0;c-=c===115?10:15){if(M&&c%30&&c!==115)continue;mono(czas(c),X(115-c),r.height-(M?10:12),c===115?'left':c===0?'right':'center')}
+if(!M){label(t,'zabici',x0-34,mid-22,{a:'right',c:css('--good'),f:'500 12px Geist'});label(t,'nasi',x0-34,mid+22,{a:'right',c:css('--mistake'),f:'500 12px Geist'})}
+t.fillStyle=css('--accent');t.fillRect(X(N)-1,6,2,r.height-30);t.beginPath();t.arc(X(N),mid,M?9:11,0,7);t.fill();t.lineWidth=3;t.strokeStyle=css('--canvas');t.stroke();
+document.body.dataset.ready='1'})()
+</script>

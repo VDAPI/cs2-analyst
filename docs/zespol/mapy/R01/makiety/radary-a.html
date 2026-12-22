@@ -1,0 +1,20 @@
+<!doctype html><meta charset=utf8><meta name=viewport content="width=device-width"><link rel=stylesheet href=kit.css><style>
+.hero{flex:1;min-height:0;position:relative;background:var(--canvas);overflow:hidden}.map{position:absolute;inset:0 0 0 110px}
+.txt{position:absolute;left:20px;top:16px;bottom:18px;display:flex;flex-direction:column}.txt h1{font-size:28px;line-height:1.1}
+.wyn{font-size:22px;display:flex;gap:8px;margin-top:6px}.wyn i{font-style:normal;color:var(--text-tertiary)}
+.leg{margin-top:auto;display:grid;gap:10px;font-size:14px;color:var(--text-secondary)}.leg span{display:grid;grid-template-columns:22px 26px auto;align-items:center}.leg b{font:600 16px 'Geist Mono';color:var(--text-primary)}
+.d{width:11px;height:11px;border-radius:50%}.leg svg{width:18px;height:10px;margin-left:-2px}.info{position:absolute;right:16px;top:16px}
+.pool{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;height:128px;margin-top:10px}.pool .panel{position:relative;background:var(--canvas);overflow:hidden}.pool .on{border-color:var(--accent)}
+.pool span{position:absolute;left:10px;top:6px;font:600 14px 'Chakra Petch'}
+@media(max-width:767px){.hero{flex:none;height:352px}.map{inset:40px 0 28px 0}.txt{left:12px;right:12px;top:9px;bottom:8px;flex-direction:column}.txt h1{font-size:20px}.wyn{position:absolute;right:32px;top:0;margin:0;font-size:17px}.info{right:10px;top:12px}.leg{display:flex;gap:14px;font-size:12px}.leg span{display:flex;gap:5px}.leg b{font-size:13px}.d{width:9px;height:9px}
+.pool{flex:1;min-height:0;height:auto;grid-template-columns:repeat(3,1fr);margin-top:8px}.pool .on{display:none}}
+</style><main>
+<div class="panel hero"><div class=map id=m></div><div class=txt><h1>Mirage</h1><div id=w></div><div class=leg id=leg></div></div><span class=info>i</span></div>
+<div class=pool id=pool></div></main>
+<script src=dane.js></script><script src=kit.js></script><script src=radary-wspolne.js></script><script>shell();(async()=>{
+const M=innerWidth<768,$=i=>document.getElementById(i);$('w').innerHTML=wynik();
+const m=await radar($('m'),{pad:M?9:14});punkty(m,LAND.de_mirage,{letter:M?18:28,spawn:M?13:17});const k=smierci(m,{s:M?4:6.5,w:M?1.6:2});
+const n=s=>k.filter(x=>x.vs===s).length;$('leg').innerHTML=`<span><i class=d style="background:var(--ct-blue)"></i><b>${n('CT')}</b>ginie CT</span><span><i class=d style="background:var(--t-gold)"></i><b>${n('T')}</b>ginie T</span><span><svg viewBox="0 0 18 10" fill="var(--text-secondary)"><path d="M0 4h11V1l7 4-7 4V6H0z"/></svg><b>${k.filter(x=>x.fk).length}</b>${M?'pierwszy frag':'pierwszy frag'}</span>`;
+for(const[id,name]of POOL){const e=document.createElement('div');e.className='panel'+(id==='mirage'?' on':'');e.innerHTML=`<span>${name}</span>`;$('pool').append(e)}
+for(const[i,[id]]of POOL.entries()){const e=$('pool').children[i];if(!e.offsetWidth)continue;const{ctx:g,W,H}=plotno(e);g.imageSmoothingQuality='high';await kadr(g,id,[8,30,W-16,H-38],{filter:'brightness(1.5)'})}
+document.body.dataset.ready='1'})()</script>
