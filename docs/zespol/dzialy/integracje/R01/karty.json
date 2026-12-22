@@ -1,0 +1,147 @@
+{
+ "id": "integracje-R01",
+ "tytul": "Integracje: audyt",
+ "obszar": "integracje",
+ "data": "2026-12-22",
+ "opis": "FACEIT, Premier, scouting i Discord. Makiety mają dane przykładowe; pierwszy obrazek to porównanie A/B/C.",
+ "karty": [
+  {
+   "id": "integracje.import",
+   "dzial": "Integracje",
+   "tytul": "Dodawanie meczów: FACEIT + Premier",
+   "autor": "integracje.faceit, integracje.steam",
+   "etap": "Makieta",
+   "wersja": "v3",
+   "opis": "Mecze dodaje się dziś na trzech ekranach. Polecam B: jeden ekran „Dodaj mecze” z zakładkami FACEIT, Premier i Plik. Wybierz A, B albo C w notatce.",
+   "gdzie": "/matches, /premier, /upload",
+   "obrazy": [
+    "img/import-abc.jpg",
+    "img/import-b-1280.jpg",
+    "img/import-b-360.jpg",
+    "img/import-dzis.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Czym różnią się A, B i C",
+     "punkty": [
+      "A: trzy ekrany zostają, znika zbędny tekst i zdublowane przyciski (ok. 300 linii).",
+      "B: „Dodaj mecze” zastępuje /upload i /premier. Na /matches zostają statystyki i przeanalizowane mecze. Widać mecze składu i analizę kolegi z drużyny (ok. +850 / −460 linii i jedno nowe pole w bazie).",
+      "C: B i jedna analiza meczu na całą drużynę, ze wspólnym limitem do ustalenia. Zmienia zasady planów (ok. 1400 linii)."
+     ]
+    },
+    {
+     "tytul": "Co znika w B, a co się chowa",
+     "punkty": [
+      "Znika filtr okresu, nazwa rozgrywek i przycisk „Pobierz i analizuj” w wierszu. Zostaje zaznaczenie meczów i jeden przycisk.",
+      "„Zachowaj demo” jest pod „Więcej”. Link do powtórki Valve i usuwanie meczu Premier są pod „⋯”."
+     ]
+    },
+    {
+     "tytul": "Ograniczenia",
+     "punkty": [
+      "Bez klucza FACEIT Downloads API gracz pobiera demo z pokoju i wrzuca je w wierszu meczu.",
+      "Mecz Premier z samym kodem też wymaga pliku. Mapę i wynik znamy dopiero po analizie.",
+      "„Skład 4/5” pojawi się przy nowych meczach. Starsze trzeba raz odświeżyć z FACEIT."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "integracje.scouting",
+   "dzial": "Integracje",
+   "tytul": "Scouting rywali",
+   "autor": "integracje.scouting",
+   "etap": "Makieta",
+   "wersja": "v3",
+   "opis": "Dziś różnica 1–4 pp wygląda jak pewna rada, a to szum. Polecam B: widać, które mapy rywale grają, a rada pojawia się tylko przy dużej różnicy. Wybierz A, B albo C w notatce.",
+   "gdzie": "/scouting",
+   "obrazy": [
+    "img/scouting-abc.jpg",
+    "img/scouting-b-1280.jpg",
+    "img/scouting-b-360.jpg",
+    "img/scouting-dzis.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Czym różnią się A, B i C",
+     "punkty": [
+      "A: ta sama sugestia veto, różnice poniżej 5 pp są szare, a mapa bez meczów rywali ma „nie grają”; mniej tekstu (ok. 150 linii).",
+      "B: zamiast pełnej kolejności banów są występy na mapach, jeden ban przy różnicy od 5 pp i mapy, których rywale nie grają. Do tego „Zapisz rywala” (ok. 350 linii).",
+      "C: B jako zakładka u rywala w Drużynie, bez wpisu w menu (ok. 500 linii). Gracz bez drużyny traci scouting."
+     ]
+    },
+    {
+     "tytul": "Szczegóły B",
+     "punkty": [
+      "W B znikają: „Prawdopodobna mapa”, wybór, kto banuje pierwszy, oraz bany 2 i 3.",
+      "Gdy nie ma wyraźnej różnicy, ekran nic nie doradza. Tak będzie często.",
+      "100 występów to 5 graczy × 20 ostatnich meczów. „Nie grają” nie znaczy, że na pewno zbanują.",
+      "Rywala zapisuje właściciel albo trener drużyny. Inni nie widzą przycisku.",
+      "* „Razem 4/5” powstanie tylko wtedy, gdy FACEIT podaje identyfikator meczu w statystykach gracza. Sprawdzimy to przed budową.",
+      "Liczby linii to szacunek."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "integracje.discord",
+   "dzial": "Integracje",
+   "tytul": "Discord drużyny",
+   "autor": "integracje.discord",
+   "etap": "Makieta",
+   "wersja": "v3",
+   "opis": "Bot obsługuje dziś tylko pojedynczego gracza. Polecam B: jedna wiadomość na kanale drużyny po każdym jej meczu. Wybierz A, B albo C w notatce.",
+   "gdzie": "Ustawienia › Discord, Drużyna › Ustawienia",
+   "obrazy": [
+    "img/discord-abc.jpg",
+    "img/discord-b-1280.jpg",
+    "img/discord-b-360.jpg",
+    "img/discord-dzis.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Czym różnią się A, B i C",
+     "punkty": [
+      "A: zostaje wiadomość prywatna, z poprawnym wynikiem i bez zbędnego tekstu (ok. 60 linii).",
+      "B: A i kanał drużyny, który właściciel lub trener ustawia raz. Jedna wiadomość na mecz, nawet gdy demo wgra kilka osób (ok. 300 linii).",
+      "C: B i bot na serwerze z komendami /druzyna i /rywal (ponad 600 linii). Lepiej po sprawdzeniu, czy B jest używane."
+     ]
+    },
+    {
+     "tytul": "Szczegóły B",
+     "punkty": [
+      "Mecz drużyny to co najmniej 3 graczy ze składu (2 przy składzie dwuosobowym). Nieudane analizy nie trafiają na kanał.",
+      "Żadna obecna funkcja nie znika. Prywatny webhook jest pod „Więcej”.",
+      "Jeśli Discord nie przyjmie przycisków, będą zwykłe linki."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "integracje.naprawy",
+   "dzial": "Integracje",
+   "tytul": "Błędy do naprawy",
+   "autor": "Kierownik działu",
+   "etap": "Audyt",
+   "wersja": "v3",
+   "opis": "Sześć błędów z kodu (naprawa ok. 200 linii), niezależnych od wyboru A/B/C. Na obrazku: Steam ma ikonę Facebooka. Ocena 80+ to zgoda na naprawę wszystkich, numer w notatce to „pomiń”.",
+   "gdzie": "Powiadomienia, /settings, /matches, /premier, /scouting",
+   "obrazy": [
+    "img/naprawy-dzis.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Lista i naprawa",
+     "punkty": [
+      "1. Powiadomienie może pokazać 13:9 po porażce 9:13. To samo dotyczy wyniku w historii FACEIT. Naprawa: wynik od strony gracza.",
+      "2. Synchronizacja FACEIT bierze tylko 20 ostatnich meczów, starsze przepadają. Naprawa: kolejne strony, do 100 meczów, z pominięciem zapisanych.",
+      "3. Gdy FACEIT nie odpowiada, widać zielone „Brak nowych meczów (błędy: 1)” albo nic. Naprawa: jasny komunikat o błędzie.",
+      "4. Gdy nie grasz w pokoju, scouting i tak podpisuje pierwszą drużynę jako Twoją i liczy dla niej veto. Naprawa: wynik dopiero po wyborze strony.",
+      "5. Steam ma w Ustawieniach ikonę Facebooka. Naprawa: ikona Steam.",
+      "6. Rzadkie: historia Premier pokazuje „włączona” bez klucza Steam na serwerze albo po odwołaniu kodu. Naprawa: prawdziwy status."
+     ]
+    }
+   ]
+  }
+ ]
+}
