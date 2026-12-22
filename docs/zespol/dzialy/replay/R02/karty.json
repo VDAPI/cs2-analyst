@@ -1,0 +1,103 @@
+{
+ "id": "replay-R02",
+ "tytul": "Replay 2D: oś rundy i akcje",
+ "obszar": "replay",
+ "data": "2026-12-22",
+ "opis": "Makiety na prawdziwym meczu, nic jeszcze nie jest zbudowane. Suwak ocenia polecany wariant; wolisz inny, wpisz jego literę w notatce.",
+ "karty": [
+  {
+   "id": "replay.os",
+   "dzial": "Replay 2D",
+   "tytul": "Oś rundy 5v5",
+   "autor": "Specjalista: oś rundy",
+   "etap": "Makieta",
+   "wersja": "v3",
+   "opis": "Dziś 18–38 znaczników błędów Twojej drużyny (4 sprawdzone rundy) zlewa się w pasek. Proponuję oś, na której każda linia to żywy gracz i kończy się tam, gdzie zginął.",
+   "gdzie": "/replay/<mecz>, dolny pasek",
+   "sekcje": [
+    {
+     "tytul": "Warianty",
+     "punkty": [
+      "C Stan 5v5 (polecam): przewagę widać bez klikania, wszystko w jednym pasku z Play",
+      "A Dwa tory: straty CT nad osią, T pod osią",
+      "B Walki: każda wymiana to jeden blok"
+     ]
+    },
+    {
+     "tytul": "Kiedy stoi „!”",
+     "punkty": [
+      "Ostatni poważny błąd gracza Twojej drużyny w 2 s przed jego śmiercią od strzału, gdy rywali było najwyżej o 2 więcej",
+      "Sprawdzone rundy: 38 → 1, 26 → 2, 33 → 3, 18 → 2",
+      "Reszta błędów zostaje na liście obok"
+     ]
+    },
+    {
+     "tytul": "Do sprawdzenia",
+     "punkty": [
+      "Reguła sprawdzona na 4 rundach jednego meczu, tylko po stronie CT",
+      "Dolny pasek jest wyższy: 115 px zamiast 64 na komputerze",
+      "Szkice A i B są wcześniejsze: stary nagłówek, licznik i nazwa błędu"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/os-1.jpg",
+    "karty/os-2.jpg",
+    "karty/os-5.jpg",
+    "karty/os-3.jpg",
+    "karty/os-4.jpg"
+   ]
+  },
+  {
+   "id": "replay.highlighty",
+   "dzial": "Replay 2D",
+   "tytul": "Akcje z meczów",
+   "autor": "Specjalista: highlighty",
+   "etap": "Makieta",
+   "wersja": "v3",
+   "opis": "Dziś drużyna nie ma w tym meczu żadnej akcji. Proponuję jeden duży odtwarzacz, zwartą listę i akcje drużyny: tu wychodzi 1 retake i dwa 2K.",
+   "gdzie": "/clips",
+   "sekcje": [
+    {
+     "tytul": "Warianty",
+     "punkty": [
+      "A Lista i jeden odtwarzacz (polecam): najlepsza akcja z ostatniego meczu gotowa do wysłania",
+      "B Akcje w meczu: wejście z ekranu meczu",
+      "C Skrót meczu: najlepsze akcje jako jeden film"
+     ]
+    },
+    {
+     "tytul": "Jak działa",
+     "punkty": [
+      "2K: dwa zabójstwa w 5 s, najwyżej dwie na mecz, także z przegranych rund",
+      "Retake: wygrana po podłożeniu bomby, co najmniej 2 CT i nie mniej rywali",
+      "Bez drużyny ekran startuje na „Ja”; „Wszyscy” to także rywale",
+      "Przerwy między zabójstwami są wycięte; wymaga przeróbki zapisu pliku i linku",
+      "Wejście z ekranu meczu zostaje"
+     ]
+    },
+    {
+     "tytul": "Do Twojej decyzji",
+     "punkty": [
+      "Zakładka „Błędy” znika z tego ekranu: klipy błędów są w raporcie, ale przepada jedna lista z wielu meczów",
+      "Nazwa w menu: „Akcje” zamiast „Klipy”",
+      "Z odtwarzacza znikają „1×” i „od początku”"
+     ]
+    },
+    {
+     "tytul": "Do sprawdzenia",
+     "punkty": [
+      "Prawdziwy jest tylko mecz 2:8; starsze mecze na makiecie, także na zrzucie „Dziś”, są testowe",
+      "Szkice B i C są wcześniejsze: bez przycisku linku"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/highlighty-1.jpg",
+    "karty/highlighty-2.jpg",
+    "karty/highlighty-3.jpg",
+    "karty/highlighty-4.jpg"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,222 @@
+{
+ "id": "replay-R01",
+ "tytul": "Replay 2D: propozycje",
+ "obszar": "replay",
+ "data": "2026-12-22",
+ "opis": "Makiety na prawdziwym meczu, nic jeszcze nie jest zbudowane. Suwak ocenia polecany wariant; wolisz inny, wpisz jego literę w notatce.",
+ "karty": [
+  {
+   "id": "replay.odtwarzacz",
+   "dzial": "Replay 2D",
+   "tytul": "Jeden ekran replay",
+   "autor": "Specjalista: odtwarzacz",
+   "etap": "Makieta",
+   "wersja": "v3",
+   "opis": "Dziś Play jest pod ekranem, a replay ma dwa różne widoki. Proponuję jeden na całe okno: sterowanie zawsze widoczne, mapa większa o 37% na laptopie.",
+   "gdzie": "/replay/<mecz>",
+   "sekcje": [
+    {
+     "tytul": "Warianty",
+     "punkty": [
+      "A Scena (polecam): składy, mapa i błędy naraz; na telefonie pod mapą są zakładki",
+      "B Stół trenera: mapa po lewej, jeden panel z zakładkami",
+      "C Sama mapa: reszta dopiero po kliknięciu"
+     ]
+    },
+    {
+     "tytul": "Naprawiamy przy okazji",
+     "punkty": [
+      "Runda startuje po freeze time (dziś 20 s bez ruchu)",
+      "Jeden zegar jak w grze; dziś replay pokazuje 0:26, a opis błędu 1:49 dla tej samej chwili",
+      "4× to naprawdę 4× (dziś 3,75×)",
+      "Położenie graczy odczytywane 4 razy częściej, więc obrót jest płynny"
+     ]
+    },
+    {
+     "tytul": "Co się chowa",
+     "punkty": [
+      "Menu boczne: wracasz strzałką",
+      "Nicki, granaty i wzrok pod ikoną warstw, oba linki do momentu pod ikoną linku",
+      "Rada, „Ćwicz lineup” i liczby pod (i) przy błędzie",
+      "Wykres szansy na rundę, dopóki model nie jest wiarygodny",
+      "Notatki i playlista rund zostają"
+     ]
+    },
+    {
+     "tytul": "Lista błędów",
+     "punkty": [
+      "Grałeś w meczu: od razu widzisz swoje",
+      "Mecz Twojej drużyny bez Ciebie: poważne błędy Twoich graczy",
+      "Oglądasz cudzy mecz: tylko poważne, jeden wiersz na gracza"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/odtwarzacz-1.jpg",
+    "karty/odtwarzacz-2.jpg",
+    "karty/odtwarzacz-3.jpg",
+    "karty/odtwarzacz-4.jpg",
+    "karty/odtwarzacz-5.jpg"
+   ]
+  },
+  {
+   "id": "replay.wyglad",
+   "dzial": "Replay 2D",
+   "tytul": "Czytelny radar",
+   "autor": "Specjalista: wygląd",
+   "etap": "Makieta",
+   "wersja": "v3",
+   "opis": "Dziś nicki wchodzą na siebie, a stożki wzroku robią plamy przez ściany. Proponuję jaśniejszą mapę i podpisy z bronią i HP, które się nie stykają.",
+   "gdzie": "/replay/<mecz>, klipy",
+   "sekcje": [
+    {
+     "tytul": "Warianty",
+     "punkty": [
+      "B Transmisja (polecam): nick, broń i HP przy każdym graczu; na telefonie nick i pasek HP",
+      "A Czysto: same numery, nick tylko wybranego gracza",
+      "C Ruch: numery i ślad ostatnich 5 sekund"
+     ]
+    },
+    {
+     "tytul": "Granaty i wzrok",
+     "punkty": [
+      "Rzut widać od wyrzucenia; dziś dopiero 1 s przed wybuchem i ze złego miejsca",
+      "Smoke ma właściwą wielkość na każdej mapie, sekundy na środku",
+      "Pole widzenia tylko u wybranego gracza, kończy się na ścianach i smoke’ach"
+     ]
+    },
+    {
+     "tytul": "Do sprawdzenia",
+     "punkty": [
+      "Sprawdzone tylko na Mirage, także w ruchu na 10-sekundowym nagraniu",
+      "Pole widzenia nie zna skrzyń ani wysokości",
+      "Ciasne grupy graczy: podpisy odsuwają się od siebie także w klipach i raporcie"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/wyglad-1.jpg",
+    "karty/wyglad-2.jpg",
+    "karty/wyglad-3.jpg",
+    "karty/wyglad-4.jpg",
+    "karty/wyglad-5.jpg"
+   ]
+  },
+  {
+   "id": "replay.rysowanie",
+   "dzial": "Replay 2D",
+   "tytul": "Rysunek z notatką",
+   "autor": "Specjalista: rysowanie",
+   "etap": "Makieta",
+   "wersja": "v3",
+   "opis": "Dziś w replay można tylko wbić pinezkę, i to tylko ten, kto wgrał demo. Proponuję: pauza, strzałka, notatka, Zapisz, i widzi to cała drużyna.",
+   "gdzie": "/replay/<mecz>",
+   "sekcje": [
+    {
+     "tytul": "Warianty",
+     "punkty": [
+      "B Rysunek z notatką (polecam): moment zostaje na liście, Play nie kasuje szkicu",
+      "A Szybki pisak: znika po wznowieniu",
+      "C Do tablicy taktyk: ustawienie z tej chwili jako początek taktyki; dobre na później"
+     ]
+    },
+    {
+     "tytul": "Do Twojej decyzji",
+     "punkty": [
+      "Widzi i rysuje cała drużyna, usuwa autor, trener albo właściciel drużyny",
+      "Bez notatek „tylko dla mnie” w meczu drużynowym",
+      "Stare notatki zostają prywatne, dopóki autor sam ich nie udostępni"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/rysowanie-1.jpg",
+    "karty/rysowanie-2.jpg",
+    "karty/rysowanie-3.jpg",
+    "karty/rysowanie-4.jpg"
+   ]
+  },
+  {
+   "id": "replay.wspolne",
+   "dzial": "Replay 2D",
+   "tytul": "Wspólne oglądanie",
+   "autor": "Specjalista: wspólne oglądanie",
+   "etap": "Makieta",
+   "wersja": "v3",
+   "opis": "Dziś każdy ogląda demo osobno. Proponuję: trener prowadzi na żywo i wszyscy widzą to samo, a nieobecni oglądają później tę samą listę momentów.",
+   "gdzie": "/replay/<mecz>, mecze drużyny",
+   "sekcje": [
+    {
+     "tytul": "Warianty",
+     "punkty": [
+      "C Momenty i na żywo (polecam): przygotowanie, sesja i obejrzenie później",
+      "A Pokój na żywo: tylko wspólna sesja",
+      "B Lista momentów: tylko oglądanie we własnym czasie"
+     ]
+    },
+    {
+     "tytul": "Jak działa",
+     "punkty": [
+      "Prowadzi właściciel drużyny albo trener, gracz dołącza jednym przyciskiem",
+      "Rysunek trenera pojawia się u wszystkich od razu",
+      "Gracz może w każdej chwili oglądać sam i wrócić",
+      "Po sesji trener widzi, kto jeszcze nie widział momentu",
+      "Rozmowa zostaje na Discordzie"
+     ]
+    },
+    {
+     "tytul": "Koszt",
+     "punkty": [
+      "Największa praca z całej listy: stałe połączenie na żywo i zapis momentów drużyny",
+      "Dwa kroki: najpierw sesja na żywo (jak wariant A), potem lista momentów"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/wspolne-1.jpg",
+    "karty/wspolne-2.jpg",
+    "karty/wspolne-3.jpg",
+    "karty/wspolne-4.jpg"
+   ]
+  },
+  {
+   "id": "replay.klipy",
+   "dzial": "Replay 2D",
+   "tytul": "Klip z replay",
+   "autor": "Specjalista: klipy",
+   "etap": "Makieta",
+   "wersja": "v3",
+   "opis": "Dziś z replay nie da się zrobić klipu. Proponuję przycisk „Klip”: bierze ostatnie 10 s, można je poprawić, drugi klik daje plik na Discorda.",
+   "gdzie": "/replay/<mecz>, przy osi",
+   "sekcje": [
+    {
+     "tytul": "Warianty",
+     "punkty": [
+      "C Ostatnie 10 s i uchwyty (polecam): 2 kliknięcia, zakres do poprawienia",
+      "A Ostatnie 10 s: 1 kliknięcie, bez poprawiania",
+      "B Zaznacz na osi: na telefonie trudno trafić palcem"
+     ]
+    },
+    {
+     "tytul": "Format",
+     "punkty": [
+      "MP4 pod jednym przyciskiem, GIF schowany pod strzałką",
+      "Zmierzone na klipie 30 s z tego meczu: MP4 6 MB, GIF 10 MB i gorsza jakość"
+     ]
+    },
+    {
+     "tytul": "Do Twojej decyzji",
+     "punkty": [
+      "Czy link do klipu może tworzyć każdy z drużyny; dziś tylko osoba, która wgrała demo"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/klipy-1.jpg",
+    "karty/klipy-2.jpg",
+    "karty/klipy-3.jpg",
+    "karty/klipy-4.jpg"
+   ]
+  }
+ ]
+}
