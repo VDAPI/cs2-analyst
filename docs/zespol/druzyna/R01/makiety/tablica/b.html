@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../kit/kit.css"><script>const KIT='../kit/'</script><script src="../kit/kit.js"></script><script src="tab.js"></script>
+<style>.nb{display:inline-grid;place-items:center;border-radius:5px;background:color-mix(in srgb,var(--c) 22%,transparent);color:var(--c);font:700 11px "Geist Mono";flex:none}
+.g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:14px}
+.mx{display:grid;grid-template-columns:86px repeat(5,minmax(0,1fr));padding:8px;align-content:start}
+.mx>*{min-height:66px;padding:6px 4px;display:grid;justify-items:center;align-content:center;gap:4px;font-size:12.5px;text-align:center;border-top:1px solid var(--divider);min-width:0}
+.mx>.hd{min-height:58px;border:0;color:var(--text-tertiary)}.hd .mono{font-weight:600;font-size:14px}.mx .on{background:var(--accent-muted)}.mx .hd.on{border-radius:10px 10px 0 0;color:var(--text-primary);font-weight:600}.mx .lst.on{border-radius:0 0 10px 10px}
+.mx .nm{justify-content:start;justify-items:start;grid-auto-flow:column;align-items:center;gap:7px;font-weight:600;font-size:13px}.num{width:20px;height:20px;border-radius:50%;background:var(--t-gold);color:var(--on-accent);display:grid;place-items:center;font-weight:700;font-size:11px}
+.mx [data-i]{cursor:pointer}.sel{box-shadow:inset 0 0 0 2px var(--text-primary);border-radius:9px}.foot{display:flex;align-items:center;gap:10px;padding:10px 12px}
+.fr4{position:absolute;right:10px;bottom:10px;background:var(--glass-bg);color:var(--text-secondary)}
+.sh{display:none}@media(max-width:760px){.g{grid-template-columns:1fr}.head .chip.dk,.head .btn .lb,.lg{display:none}.mx{grid-template-columns:68px repeat(5,minmax(0,1fr));padding:4px}.mx>*{min-height:46px;padding:3px 1px;font-size:10.5px}.mx .num{display:none}.mx .nm{font-size:12.5px;padding-left:5px}.hd .mono{font-size:12px}.ar{display:none}}
+.mx svg.ic{display:block}.sm2{display:flex;align-items:center;font-size:11.5px}.sm2 b{font-weight:400;color:var(--text-secondary)}.sm2 .ic{width:12px;height:12px}@media(max-width:760px){.sm2 .ic{display:none!important}.sm2{font-size:10px}.sm2:before{content:'→';margin-right:2px}}</style><body><script>
+let I=2,SEL='mako',U=0,raf=0;
+shell(`<div class="g"><div><div class="map"><svg id="map"></svg><span class="chip fr4">4 z 5 rywali w kadrze</span></div></div><div class="card" style="padding:0"><div class="mx" id="mx"></div><div class="foot" id="ft"></div></div></div>`,{tab:'Taktyki',title:'<span class="t3" style="font-weight:500;font-size:.75em">Taktyki /</span> Exec A',right:`<span class="chip dk"><span class="tt">T</span> Mirage</span><span class="chip dk">vs Team Orka</span><span class="btn">${ic('edit')}<span class="lb">Edytuj</span></span><span class="btn ico">${ic('dots')}</span>`});
+const map=document.getElementById('map');
+function go(){const m=innerWidth<=760,vb=m?[382,398,545,482]:[340,300,610,600];map.setAttribute('viewBox',vb.join(' '));const k=vb[2]/map.getBoundingClientRect().width*(m?.85:.95);
+ map.innerHTML=`<image href="${KIT}mirage.webp" width="1024" height="1024" opacity=".85"/>`+drawStep(I,{k,sel:SEL,u:U,play:!!raf||U>0});
+ mx.innerHTML=`<div class="hd"></div>`+STEPS.map((s,i)=>`<div class="hd ${i===I?'on':''}" data-i="${i}"><span class="mono">${clk(s.c)}</span>${s.n}</div>`).join('')+OUR.map((n,r)=>`<div class="nm"><span class="num">${r+1}</span>${n}</div>`+STEPS.map((s,i)=>{const a=acts(i,n);return `<div class="${i===I?'on':''} ${r===4?'lst':''} ${i===I&&n===SEL?'sel':''}" data-i="${i}" data-n="${n}">${a.nades.map(g=>nb(g[0])+`<span>${g[1]}</span>`+(a.run?`<span class="tt sm2">${ic('right')}<b>${a.run}</b></span>`:'')).join('')||(a.run?`<span class="tt">${ic('run')}</span><span>${a.run}</span>`:`<span class="t3">${i&&STEPS[i-1].to[n]===a.at?'·':a.at}</span>`)}</div>`}).join('')).join('');
+ ft.innerHTML=`<button class="btn cta" id="pl" style="border:0;font-family:inherit;cursor:pointer;min-height:40px">${ic(raf?'pause':'play')}Odtwórz</button><span class="t2" style="font-size:13px">${STEPS[I].call}</span>`}
+document.onclick=e=>{const q=e.target.closest('[data-i]'),p=e.target.closest('[data-p]');if(q){stop();I=+q.dataset.i;SEL=q.dataset.n||SEL;U=0;go()}else if(p){SEL=p.dataset.p;go()}else if(e.target.closest('#pl')){raf?(stop(),go()):play()}};
+function stop(){cancelAnimationFrame(raf);raf=0}
+function play(){if(I>=4)I=0;U=0;let t0=performance.now();const f=t=>{U=(t-t0)/stepMs(I);if(U>=1){I++;U=0;t0=t;if(I>=4){raf=0;go();return}}raf=requestAnimationFrame(f);go()};raf=requestAnimationFrame(f)}
+onresize=go;go();
+</script>

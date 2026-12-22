@@ -1,0 +1,47 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="../kit/kit.css"><script>const KIT='../kit/'</script><script src="../kit/kit.js"></script><script src="tab.js"></script>
+<style>
+body{overflow:hidden}.st{position:relative;height:100vh;min-height:700px;background:var(--canvas)}
+.st>svg{position:absolute;inset:0;width:100%;height:100%}
+.fl{position:absolute;background:color-mix(in srgb,var(--surface-1) 92%,transparent);border:1px solid var(--border);border-radius:14px}
+.top{position:absolute;left:0;right:0;top:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 14px;background:linear-gradient(var(--canvas) 65%,transparent)}
+.top h1{font-size:20px}.nb{display:inline-grid;place-items:center;border-radius:5px;background:color-mix(in srgb,var(--c) 22%,transparent);color:var(--c);font:700 11px "Geist Mono";flex:none}
+.tools{left:14px;top:50%;transform:translateY(-54%);padding:6px;display:grid;gap:2px}
+.tool{width:56px;height:52px;border-radius:10px;display:grid;place-items:center;align-content:center;gap:4px;font-size:11px;color:var(--text-secondary)}.tool .ic{width:19px;height:19px}
+.tool.on{background:var(--accent-muted);color:var(--text-primary);box-shadow:inset 0 0 0 1px var(--border-active)}
+.pan{right:14px;top:66px;width:290px;padding:14px 8px 8px}.pan .h{display:flex;align-items:center;gap:8px;padding:0 8px}
+.p{display:grid;grid-template-columns:22px 60px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:46px;padding:6px 8px;border-radius:9px;cursor:pointer}.p.on{background:var(--accent-muted);box-shadow:inset 0 0 0 1px var(--border-active)}
+.num{width:22px;height:22px;border-radius:50%;background:var(--t-gold);color:var(--on-accent);display:grid;place-items:center;font-weight:700;font-size:12px}
+.tm{width:62px;height:32px;border-radius:8px;border:1px solid var(--border-hover);background:var(--surface-2);color:var(--text-primary);text-align:center;font-weight:600;font-size:15px}.tm:focus{outline:2px solid var(--accent)}.del{width:32px;height:32px;margin-right:-4px;border-radius:8px;display:grid;place-items:center;color:var(--mistake)}.ttl{display:grid}.sv{font-size:11px;line-height:1.1;gap:3px;align-items:center}.sv .ic{width:11px;height:11px}
+.do{display:flex;flex-wrap:wrap;gap:3px 10px;font-size:13px}.do span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.riv{border-top:1px solid var(--divider);margin:8px 8px 0;padding:10px 0 4px;display:flex;align-items:center;gap:8px;font-size:12px}
+.tl{left:14px;right:318px;bottom:14px;height:86px;display:flex;align-items:center;gap:18px;padding:0 16px}
+.play{width:46px;height:46px;border-radius:50%;background:var(--accent-2);color:var(--on-accent);display:grid;place-items:center;flex:none;border:0;cursor:pointer}.play .ic{fill:currentColor}
+.ax{flex:1;display:grid;grid-template-columns:repeat(5,1fr);position:relative;min-width:0}
+.ax .ln{position:absolute;left:10%;right:10%;top:29px;height:3px;border-radius:3px;background:var(--surface-3)}.ax .ln i{display:block;height:100%;background:var(--accent);border-radius:3px}
+.s{display:grid;justify-items:center;gap:5px;position:relative;cursor:pointer;color:var(--text-tertiary);font-size:12px}.s .c{font:600 13px/16px "Geist Mono"}.s .d{width:15px;height:15px;border-radius:50%;background:var(--surface-3);border:3px solid var(--surface-1);box-shadow:0 0 0 1px var(--border-hover)}
+.s.past .d{background:var(--accent)}.s.on{color:var(--text-primary);font-weight:600}.s.on .d{background:var(--accent);box-shadow:0 0 0 2px var(--text-primary)}.s .nm{display:flex;gap:4px;align-items:center;height:18px;white-space:nowrap}
+.gap{position:absolute;right:0;top:5px;transform:translateX(50%);font:500 10.5px "Geist Mono";color:var(--text-tertiary);font-weight:500}
+.st .mob{display:none}
+@media(max-width:760px){body{overflow:auto}.st{height:auto;min-height:0;display:flex;flex-direction:column}.st>svg{position:static;height:318px;flex:none;order:1}.fl{position:static;border-width:1px 0 0;border-radius:0;background:var(--surface-1)}
+.top{position:static;height:52px;padding:0 8px;gap:6px;background:var(--surface-1);border-bottom:1px solid var(--border)}.top h1{font-size:17px;flex:1;white-space:nowrap}.desk{display:none!important}.st .mob{display:inline-flex}.ttl{flex:1}.tm{height:40px}.del{width:42px;height:42px}
+.tools{order:3;transform:none;display:grid;grid-template-columns:repeat(6,1fr);padding:4px 6px}.tool{width:auto;height:48px}
+.tl{order:2;height:78px;padding:0 6px 0 10px;gap:4px}.pan{order:4;width:auto;padding:10px 8px 14px}.p{min-height:42px;padding:4px 8px}.gap{display:none}.add{width:30px}.play{width:44px;height:44px}.s .nm .nb{display:none}.s{min-width:0;font-size:11.5px}.s.on .d{}}
+</style><body><script>
+let I=3,SEL='dzik',U=0,raf=0;const M=()=>innerWidth<=760;
+document.body.innerHTML=`<div class="st"><svg id="map" preserveAspectRatio="xMidYMid slice"></svg>
+<div class="top"><span class="btn ghost ico" title="Taktyki">${ic('back')}</span><span class="t3 desk">Taktyki /</span><span class="ttl"><h1>Exec A</h1><span class="t3 mob sv">${ic('ok')}Zapisano</span></span><span class="chip"><span class="tt">T</span> Mirage</span><a class="chip desk vio" title="Runda, z której powstała taktyka">${ic('play')}Team Orka <span class="mono">13:9</span> · <span class="mono">R14</span></a><span class="sp desk"></span><span class="t3 sm row desk" style="gap:5px">${ic('ok')}Zapisano</span><span class="btn ghost ico">${ic('undo')}</span><span class="btn ghost ico desk">${ic('redo')}</span><span class="btn ghost ico" title="Nazwa, mapa, duplikuj, PNG, usuń">${ic('dots')}</span></div>
+<div class="fl tools">${[['hand','Wybierz',1],['run','Ruch'],['nade','Granat'],['enemy','Rywal'],['pen','Rysuj'],['text','Tekst']].map(t=>`<span class="tool ${t[2]?'on':''}">${ic(t[0])}${t[1]}</span>`).join('')}</div>
+<div class="fl pan" id="pan"></div><div class="fl tl" id="tl"></div></div>`;
+const map=document.getElementById('map');
+function go(){const m=M(),vb=m?[382,398,545,482]:[95,206,1232,770];map.setAttribute('viewBox',vb.join(' '));const r=map.getBoundingClientRect(),k=1/Math.max(r.width/vb[2],r.height/vb[3])*(m?.82:1);
+ map.innerHTML=`<image href="${KIT}mirage.webp" width="1024" height="1024" opacity=".85"/>`+drawStep(I,{k,sel:SEL,u:U,play:!!raf||U>0});
+ const s=STEPS[I];
+ pan.innerHTML=`<div class="h"><h2>${s.n}</h2><span class="sp"></span><input class="tm mono" aria-label="Czas kroku na zegarze" inputmode="numeric" value="${clk(s.c-(STEPS[I+1]?(s.c-STEPS[I+1].c)*U:0))}"></div><div class="t2" style="padding:2px 8px 8px;font-size:13px">${s.call}</div>`+OUR.map((n,i)=>{const a=acts(I,n);return `<div class="p ${n===SEL?'on':''}" data-p="${n}"><span class="num">${i+1}</span><b>${n}</b><div class="do">${a.nades.map(g=>`<span>${nb(g[0])}${g[1]}</span>`).join('')}${a.run?`<span class="tt">${ic('right')}<span style="color:var(--text-primary)">${a.run}</span></span>`:a.nades.length?'':`<span class="t3">${a.at}</span>`}</div>${n===SEL?`<span class="del" title="Usuń z kroku">${ic('trash')}</span>`:''}</div>`}).join('')+`<div class="riv"><span class="ct">${ic('eye')}</span><div><span class="t2" style="white-space:nowrap">Team Orka: 2 A · Con · Window · B</span><div class="t3"><span class="mono">11/28</span> rund${M()?' · 4 z 5 w kadrze':''}</div></div></div>`;
+ tl.innerHTML=`<button class="play" aria-label="Odtwórz">${ic(raf?'pause':'play')}</button><div class="ax"><div class="ln"><i style="width:${(I+U)/4*100}%"></i></div>${STEPS.map((q,i)=>`<div class="s ${i===I?'on':i<I?'past':''}" data-i="${i}"><span class="c">${clk(q.c)}</span><span class="d"></span><span class="nm">${q.n}${q.nades.map(g=>nb(g[1],16)).join('')}</span>${STEPS[i+1]?`<span class="gap">${q.c-STEPS[i+1].c} s</span>`:''}</div>`).join('')}</div><span class="btn ico add" title="Dodaj krok">${ic('plus')}</span>`}
+document.onclick=e=>{const p=e.target.closest('[data-p]'),q=e.target.closest('[data-i]');if(e.target.closest('.del,.tm'))return;if(p){SEL=SEL===p.dataset.p?null:p.dataset.p;go()}else if(q){stop();I=+q.dataset.i;U=0;go()}else if(e.target.closest('.play')){if(raf){stop();go()}else play()}};
+/* czas kroku: m:ss, zawsze między sąsiednimi krokami */
+document.onchange=e=>{if(!e.target.matches('.tm'))return;const m=/^([01]):([0-5]\d)$/.exec(e.target.value.trim()),v=m?m[1]*60+ +m[2]:NaN,hi=I?STEPS[I-1].c-1:115,lo=STEPS[I+1]?STEPS[I+1].c+1:0;if(v>=lo&&v<=hi)STEPS[I].c=v;U=0;go()};
+function stop(){cancelAnimationFrame(raf);raf=0}
+function play(){if(I>=4)I=0;U=0;let t0=performance.now();const f=t=>{U=(t-t0)/stepMs(I);if(U>=1){I++;U=0;t0=t;if(I>=4){raf=0;go();return}}raf=requestAnimationFrame(f);go()};raf=requestAnimationFrame(f)}
+onresize=go;go();
+</script>

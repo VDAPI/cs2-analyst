@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="../kit/kit.css"><script>const KIT='../kit/'</script><script src="../kit/kit.js"></script><script src="util.js"></script>
+<style>
+.sets{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:10px;margin-bottom:14px}
+.set{padding:11px 14px;cursor:pointer;display:grid;gap:7px;color:inherit;text-align:left;font:inherit}.set.on{border-color:var(--accent);background:var(--accent-muted)}
+.set{align-content:space-between}.set h3{font-size:16px}.sets.ctn h3{font:600 13px/1.35 "Geist"}.set .bar i{background:var(--c)}
+.lay{grid-template-columns:minmax(0,1.32fr) minmax(0,1fr);align-items:stretch}
+.mapc{padding:0;overflow:hidden}.mapc .map{border:0;border-radius:0;border-bottom:1px solid var(--border)}
+.k{display:flex;gap:8px;margin:12px 0}.k div{flex:1;background:var(--surface-2);border-radius:9px;padding:8px 11px;display:flex;align-items:baseline;gap:8px;white-space:nowrap}.k div+div{flex:1.7}.k b{font:700 20px "Geist Mono"}.k span{font-size:12px;color:var(--text-tertiary)}
+.sig{display:flex;align-items:center;gap:8px;padding:9px 11px;border-radius:9px;border:1px solid var(--border-hover);margin-bottom:6px}
+.g{display:grid;grid-template-columns:20px minmax(0,1fr) auto 46px 28px;gap:10px;align-items:center;padding:9px 6px;border-top:1px solid var(--divider);cursor:pointer;border-radius:6px}.g:first-child{border:0}.g.on{background:var(--surface-3)}
+.g .mono{text-align:right}.g svg.ic{color:var(--accent-hover)}
+.gl{flex:1;display:flex;flex-direction:column}.gl .g{flex:1;max-height:78px}.col{display:flex;flex-direction:column}.act{display:flex;gap:8px;margin-top:auto;padding-top:12px}.act .btn{flex:1}
+@media(max-width:760px){.lay{grid-template-columns:minmax(0,1fr)}.sets{display:flex;overflow-x:auto;margin:0 -14px 12px;padding:0 14px;scrollbar-width:none}.set{flex:0 0 auto;min-width:150px}.ctn .set{width:172px}.head .sp{display:none}.g .own{display:none}.g{grid-template-columns:20px minmax(0,1fr) auto 42px 16px;gap:8px;padding:9px 0}.k b{font-size:17px}.k div{padding:8px 9px;gap:6px}.k span{font-size:11px}}
+</style><body><script>
+const S={side:location.hash.includes('ct')?'CT':'T',set:+(location.hash.match(/\d/)||[0])[0],g:-1};
+document.head.insertAdjacentHTML('beforeend',`<style>${CSS}</style>`);
+function draw(){
+ const T=S.side==='T',list=SETS[S.side],s=list[S.set],c=T?'var(--t-gold)':'var(--ct-blue)';
+ shell(`${tool(S.side)}
+ <div class="sets ${T?'':'ctn'}" data-scroll style="--n:${list.length}">${list.map((x,i)=>`<button class="card set ${i===S.set?'on':''}" data-set="${i}" style="--c:${c}"><h3>${nb(x.n)}${x.l?` <span class="t3 sm" style="font-family:Geist;font-weight:500">${x.l}</span>`:''}</h3><span class="row"><span class="bar sp"><i style="width:${x.r/SIDE[S.side].r*100}%"></i></span>${frac(x.r,SIDE[S.side].r)}</span></button>`).join('')}</div>
+ <div class="grid lay"><div class="card mapc">${setSvg(s,S.g)}${axis(s,S.side,S.g)}</div>
+ <div class="card col"><div class="row"><h2>${nb(s.n)}</h2><span class="t3 sm">${s.l}</span><span class="sp"></span><span class="info">i</span></div>
+ <div class="k"><div><b>${s.w}/${s.r}</b><span>wygrane</span></div>${T?`<div><b>${s.hit}</b><span>wejście <span class="mono">${s.range}</span></span></div>`:''}</div>
+ ${T?`<div class="sig"><span class="t3">Po</span><b>${s.sig[0]}</b><span class="t3">grają</span><b class="tt">${s.sig[1]}</b><span class="sp"></span>${frac(s.sig[2],s.sig[3])}</div>`:''}
+ <div class="gl">${s.g.map((g,i)=>`<div class="g ${S.g===i?'on':''}" data-g="${i}">${badge(g,i)}<div style="min-width:0"><b>${TN[g[0]]} ${g[2]}</b><div class="t3 sm">z ${g[1]} · ${g[3]}</div></div><span class="mono t2">${when(g,S.side)}</span>${frac(g[7],s.r)}${ic('play')}</div>`).join('')}</div>
+ <div class="act"><span class="btn cta">${ic('play')}Odtwórz ${s.r} rund${s.r>1&&s.r<5?'y':''}</span><span class="btn">Na tablicę</span></div></div></div>`,head(S.side));
+ document.querySelectorAll('[data-set]').forEach(e=>e.onclick=()=>{S.set=+e.dataset.set;S.g=-1;draw()});
+ document.querySelectorAll('[data-g]').forEach(e=>e.onclick=()=>{S.g=S.g===+e.dataset.g?-1:+e.dataset.g;draw()});
+ document.querySelectorAll('[data-side]').forEach(e=>e.onclick=()=>{S.side=e.dataset.side;S.set=0;S.g=-1;draw()});
+}
+draw();
+</script>

@@ -1,0 +1,9 @@
+.av{width:34px;height:34px;border-radius:50%;background:var(--surface-3);display:grid;place-items:center;font:700 14px "Chakra Petch";color:var(--accent-hover);flex:none}
+.ro{display:inline-flex;gap:6px;align-items:baseline;font-size:13px;white-space:nowrap}.ro i{font:700 11px "Geist Mono";font-style:normal}
+.btn.inv{min-height:32px;padding:0 10px;font-size:12px;color:var(--accent-hover);border-color:var(--border-active);background:none}
+.pro{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary)}.pro:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.dots{display:inline-flex;gap:4px}.dots i{width:16px;height:8px;border-radius:4px;background:var(--accent)}
+.info{text-transform:none;letter-spacing:0}.sw{width:36px;height:20px;border-radius:99px;background:var(--accent);position:relative;flex:none}.sw:after{content:"";position:absolute;right:3px;top:3px;width:14px;height:14px;border-radius:50%;background:var(--on-accent)}
+.dodaj{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.cand{display:flex;align-items:center;gap:10px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:7px 7px 7px 12px;white-space:nowrap}.cand .p{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;background:var(--accent-muted);color:var(--accent-hover)}
+.iv{display:inline-grid;justify-items:center;gap:2px}.iv small{font-size:11px;line-height:1.2;color:var(--warning)}.warn .dots i{background:var(--warning)}
+@media(max-width:760px){.head h1{width:100%}#cta{flex:1;min-height:44px}.head .btn.ico{width:44px;min-height:44px}.head .sp{display:none}.btn.inv{min-height:40px}.cand{width:100%;padding:6px 6px 6px 12px}.cand .p{width:40px;height:40px;margin-left:auto}.dodaj h2{width:100%}}

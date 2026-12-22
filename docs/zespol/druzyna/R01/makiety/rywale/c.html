@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../kit/kit.css"><link rel="stylesheet" href="c.css"><script>const KIT='../kit/'</script><script src="../kit/kit.js"></script><script src="c.js"></script>
+<style>.mx{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.hd{font:700 14px "Chakra Petch"}.rh{grid-column:1/-1;display:flex;align-items:center;gap:10px;margin-top:4px}.rh h2{font-size:16px}.rh:after{content:"";flex:1;height:1px;background:var(--divider)}
+.cell{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;padding:10px;align-items:center}.cell .map svg{height:150px}.cell .v{font:700 20px "Geist Mono"}.cell .x{display:grid;gap:5px;align-content:center}
+.cell.few .map{opacity:.35}.note{padding:12px 14px;display:flex;flex-direction:column;gap:8px;border-style:dashed;border-color:var(--border-hover)}.note div{display:flex;gap:8px}.lb{display:none}
+@media(max-width:760px){.mx{grid-template-columns:1fr}.hd{display:none}.lb{display:block}.hid{display:none}.cell{grid-template-columns:130px minmax(0,1fr)}.cell .map svg{height:140px}}</style><body><script>
+const cell=(c,side,crop,svg,t,v,sub,r)=>`<div class="card cell ${v?'':'few'}">${radar(svg,{crop,dim:.8})}<div class="x"><span class="over lb ${c}">${side}</span><b>${t}</b>${v?`<span class="v ${c}">${v}</span>`:''}<span class="t3 sm">${sub}</span>${r?`<span>${rd(...r)}</span>`:''}</div></div>`;
+const note=(a)=>`<div class="card note"><span class="over lb">Nasz plan</span>${a.map(x=>`<div><span class="sd ${x[0]==='CT'?'ct':'tt'}">${x[0]}</span><span>${x[1]}</span></div>`).join('')}</div>`;
+const B=[90,140,560,560],F=[70,120,900,900],A=[400,415,500,500];
+const apps=(n)=>path(ROUTE.apps.concat(ROUTE.appsToB.slice(1)),{w:12})+tk([555,178],{c:T,t:n,R:34});
+const def=[['ticket',1],['triple',2],['market',3],['window',4],['van',5]].map(([p,t])=>tk(p==='market'?[235,360]:p,{t,R:36})).join('');
+go(head(CTA(5))+`<div class="mx"><span class="hd tt">Gdy atakują</span><span class="hd ct">Gdy bronią</span><span class="hd">Nasz plan</span>
+<div class="rh"><h2>Pistolet</h2></div>${cell('tt','Gdy atakują',[60,130,560,560],apps(5),'5 przez B Apps','3/4','plant ~1:20',['Betonik',1])}${cell('ct','Gdy bronią',F,def,'2 A · Window · 2 B','3/4','bez wczesnej agresji',['Klub 23',1])}${note([['CT','Trzech na B, Con pusty'],['T','Wejście na A, Window w smoke']])}
+<div class="rh"><h2>Po przegranym pistolecie</h2></div>${cell('tt','Gdy atakują',[60,130,560,560],apps(4),'Force i znów B','2/3','force 3/3',['Betonik',2])}${cell('ct','Gdy bronią',F,'','Za mało rund','','2 rundy: force i eco')}${note([['CT','Dystans, nie wchodźcie w SMG']])}
+<div class="rh"><h2>Pełny zakup</h2></div>${cell('tt','Gdy atakują',A,splitA(20,1.9,false),'Split A: Con + Rampa\u00a0A','10/25','wejście ~0:55',['Szum',15])}${cell('ct','Gdy bronią',F,stackA(36,1,false),'Na B zostaje jeden','21/28','atak na B: przegrali 5/7',['Betonik',18])}${note([['CT','Con: hollow i pietruch do 0:45'],['T','Szybkie B: B Apps + Short']])}
+</div><div class="row wrap" style="margin-top:16px"><span class="t3 sm">Cała analiza Mirage</span>${['Ustawienia','Zagrywki','Utility','Pojedynki','Rundy'].map((x,i)=>`<span class="btn ${['ct','tt'][i]||''}">${x}</span>`).join('')}</div>`);
+document.querySelectorAll('.cell svg[viewBox]').forEach(s=>s.querySelector('image')&&s.setAttribute('preserveAspectRatio','xMidYMid slice'));
+</script>

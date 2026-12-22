@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../kit/kit.css"><link rel="stylesheet" href="c.css"><script>const KIT='../kit/'</script><script src="../kit/kit.js"></script><script src="c.js"></script>
+<style>.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.bt{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);margin-top:14px}
+.fact{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--divider)}.fact:first-of-type{border:0}
+@media(max-width:760px){.g3,.bt{grid-template-columns:minmax(0,1fr)}}</style><body><script>
+const card=(k,tag,cls,crop,svg,title,v,vl,sub,ans,done,r,ex='')=>`<div class="card ins ${k}"><div style="position:relative"><span class="tag ${cls}">${tag}</span>${ex}${radar(svg,{crop,dim:.8})}</div><div class="bd"><h2>${title}</h2><div class="val"><b class="${cls}">${v}</b><span class="t2">${vl}</span></div><div class="t2 sm">${sub}</div><div class="ans"><span>${ans}</span>${add(done)}</div>${rds(r)}</div></div>`;
+go(head(CTA(6))+`<div class="grid g3">`
++card('k1','Gdy atakują','tt',MOB?[200,440,780,400]:[395,425,500,425],splitA(MOB?28:24,MOB?1.15:1),'Split A: Con + Rampa A','11/35','wejść','na A idą <b class="mono">24/35</b>, około <b class="mono">0:55</b>','Trzymajcie Con do 0:45',1,[['Szum',15],['Betonik',7]],smLeg)
++card('k2','Gdy bronią','ct',MOB?[90,150,900,740]:[70,120,980,833],stackA(MOB?34:27,MOB?46:38),'Na B zostaje jeden','21/28','rund CT (Full)','gdy atak szedł na B, przegrali <b class="mono">5/7</b>','Szybkie B: B Apps + Short',1,[['Szum',8],['Betonik',18]])
++card('k3','Gracz','ct',MOB?[340,385,480,227]:[330,290,440,374],awpMid(17,22),'kefir z AWP: Window','24/28','rund CT (Full)','<b class="mono">9</b> pierwszych fragów na midzie','Smoke Window na start',0,[['Szum',4],['Klub 23',5]])
++`</div><div class="grid bt">${plan()}<div class="card"><h2>Pistolety i force</h2><div style="margin:6px 0 12px">${[['Pistolet T na B','3/4'],['Force po przegranym pistolecie','4/5']].map(f=>`<div class="fact"><span class="t2">${f[0]}</span><span class="sp"></span><b class="mono">${f[1]}</b><span class="vio">${ic('play')}</span></div>`).join('')}</div><div class="over" style="margin-bottom:8px">Cała analiza Mirage</div>${deep}</div></div>`);
+document.querySelectorAll('.ins .map svg').forEach(s=>s.setAttribute('preserveAspectRatio','xMidYMid '+(s.closest('.k2')?'meet':'slice')));
+</script>

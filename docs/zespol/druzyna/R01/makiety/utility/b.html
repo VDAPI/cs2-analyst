@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="../kit/kit.css"><script>const KIT='../kit/'</script><script src="../kit/kit.js"></script><script src="util.js"></script>
+<style>
+.gal{grid-template-columns:repeat(2,minmax(0,1fr))}.c{padding:0;overflow:hidden;display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr)}.c.on{border-color:var(--accent)}
+.c .map{border:0;border-radius:0;height:100%}.c .map svg{height:100%}.b{padding:13px 14px;display:flex;flex-direction:column;min-width:0}
+.b h3{font-size:17px}.m{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:8px;align-items:center;padding:4px 0;font-size:13px}.m div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.f{display:flex;align-items:center;gap:8px;margin-top:auto;padding-top:8px}.b .bar i{background:var(--t-gold)}
+@media(max-width:760px){.gal{grid-template-columns:minmax(0,1fr)}.c{grid-template-columns:minmax(0,1fr)}.head .sp{display:none}}
+</style><body><script>
+document.head.insertAdjacentHTML('beforeend',`<style>${CSS}</style>`);
+shell(`${tool('T')}
+<div class="grid gal">${SETS.T.map((s,i)=>`<div class="card c ${i?'':'on'}">${setSvg(s,-1,1.45,false)}<div class="b"><div class="row"><h3>${s.n}</h3><span class="sp"></span>${frac(s.r,42)}</div><div class="t3 sm" style="margin-bottom:7px">${s.l} · wygrane <span class="mono">${s.w}/${s.r}</span></div>${s.g.map((g,j)=>`<div class="m">${badge(g,j)}<div>${TN[g[0]]} ${g[2]} <span class="t3">${g[3]}</span></div><span class="mono t2">${when(g,'T')}</span></div>`).join('')}<div class="f"><span class="mono sm tt">${s.hit}</span><span class="t3 sm">wejście</span><span class="sp"></span><span class="rd">${ic('play')}${s.r}</span></div></div></div>`).join('')}</div>`,head('T'));
+</script>

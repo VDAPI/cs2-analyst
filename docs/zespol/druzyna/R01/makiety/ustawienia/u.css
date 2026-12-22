@@ -1,0 +1,14 @@
+.crumb{color:var(--text-tertiary);font-weight:500;font-size:.72em}
+.main{padding-top:16px}.head{margin-bottom:8px}.tabs{margin-bottom:14px}
+.seg i,.chip i{font-style:normal}.seg b i{color:var(--text-tertiary);font-weight:500;font-size:12px;margin-left:2px}
+.bar1{margin-bottom:12px}.maps{gap:6px}.mp{padding:4px 10px 4px 4px;border:1px solid transparent;background:var(--surface-1);color:var(--text-tertiary)}.mp img{width:22px;height:22px;border-radius:50%;object-fit:cover}.mp.on{background:var(--accent-muted);border-color:var(--accent);color:var(--text-primary)}
+.map{position:relative}.ov{position:absolute;left:10px;top:10px;display:flex;gap:6px;align-items:center}.ov .chip,.leg{background:rgba(8,7,13,.82);border:1px solid var(--border)}
+.leg{position:absolute;right:10px;bottom:10px;border-radius:99px;padding:3px 10px;font-size:11px;color:var(--text-secondary);display:flex;gap:10px;align-items:center}.leg i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ct-blue);opacity:.6;margin-right:5px}.leg i.b{width:12px;height:12px;opacity:1;vertical-align:-1px}
+.mini{width:60px;height:60px;border-radius:8px;background:var(--canvas);flex:none}
+.rd{border-color:var(--border);color:var(--text-primary);min-height:30px}.rd svg{width:10px;height:10px;fill:currentColor}.rd.w svg{color:var(--ct-blue)}.rd.l svg{color:var(--t-gold)}
+.no{width:22px;height:22px;border-radius:50%;background:var(--ct-blue);color:var(--on-accent);display:grid;place-items:center;font:700 12px "Geist Mono";flex:none}
+.bar i{background:var(--ct-blue)}
+@media(max-width:760px){.seg[data-scroll]{max-width:100%;overflow-x:auto;scrollbar-width:none}.seg b{white-space:nowrap;padding:7px 11px}.bar1{gap:8px}.leg{font-size:10px;gap:8px;right:6px;bottom:6px}.ov{left:6px;top:6px}}
+.tk .tn{font:700 16px "Geist Mono";fill:#08070D}.tk .nk{font:700 19px "Geist"}.tk .fr{font:500 15px "Geist Mono"}.tk .nk,.tk .fr{fill:#F3F0FF;stroke:#08070D;stroke-width:5px;paint-order:stroke}
+.nk.d-1{transform:translate(-24px,-1px)}.fr.d-1{transform:translate(-24px,16px)}.nk.d1{transform:translate(24px,-1px)}.fr.d1{transform:translate(24px,16px)}.nk.d0{transform:translate(0,36px)}.fr.d0{transform:translate(0,53px)}
+@media(max-width:760px){.tk circle{r:25px}.tk .tn{font-size:27px}.tk .nk{font-size:31px;stroke-width:7px}.tk .fr{display:none}.nk.d-1{transform:translate(-33px,10px)}.nk.d1{transform:translate(33px,10px)}.nk.d0{transform:translate(8px,57px)}.zn text{font-size:30px!important;stroke-width:6px}.zn text+text{transform:translateY(10px)}}

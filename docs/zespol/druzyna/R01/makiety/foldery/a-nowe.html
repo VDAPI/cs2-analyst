@@ -1,0 +1,15 @@
+<!doctype html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Rywale · A, 6 nowych dem</title><link rel="stylesheet" href="../kit/kit.css"><link rel="stylesheet" href="f.css"><script>const KIT='../kit/'</script><script src="../kit/kit.js"></script><script src="f.js"></script>
+<style>.lay{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}.pl{display:grid;grid-template-columns:78px 1fr 34px;gap:12px;align-items:center;padding:6px 0}.fld{display:grid;gap:6px;margin-top:12px}.fld>span{font-size:12px;color:var(--text-secondary)}
+.d{display:flex;align-items:center;gap:12px;padding:10px 16px;border-top:1px solid var(--divider)}@media(max-width:760px){.lay{grid-template-columns:minmax(0,1fr)}}</style>
+<body><script>
+const pl=(n,k,s)=>`<div class="pl"><b style="${s?'color:var(--text-tertiary);font-weight:500':''}">${n}</b><div class="bar"><i style="width:${k*20}%;${s?'background:var(--text-tertiary)':''}"></i></div><span class="mono sm ${s?'t3':''}">${k}/5</span></div>`;
+const d=(m,s,o,n)=>`<div class="d"><div style="flex:1;min-width:0"><b>${NM[m]} <span class="mono">${s}</span></b><div class="t3 sm tr">vs ${SK[o]?`<span class="t2">${SK[o][0]}</span>`:o}</div></div><span class="mono sm ${n===5?'good':'warn'}">${n}/5</span></div>`;
+shell(`<div class="grid lay"><div class="card"><div class="ch"><h2>Skład</h2><span class="info">i</span><span class="sp"></span>${maps([['mirage',2],['inferno',2],['nuke',1]])}</div>
+<div class="sec">${pl('szarpak',5)}${pl('lumen',5)}${pl('kefir',5)}${pl('bzyk',5)}${pl('ostry',4)}${pl('orzech',1,1)}
+<div class="fld"><span>Nazwa</span><div class="inp" style="border-color:var(--accent)"><span class="row" style="gap:2px">Team Orka<span class="caret"></span></span><span></span></div></div>
+<div class="fld"><span>Folder</span><div class="inp">${ic('folder')}Liga jesień<span class="sp"></span>${ic('down')}</div></div>
+<div class="act" style="margin-top:14px"><span class="btn cta">Zapisz rywala</span><span class="btn">Anuluj</span></div></div></div>
+<div class="card"><div class="ch"><h2>Wgrane dziś</h2><span class="mono t3">6</span><span class="sp"></span><span class="btn">${ic('plus')}Dodaj</span></div>
+${d('mirage','13:9','szum',5)}${d('mirage','13:11','bet',5)}${d('inferno','13:4','iskra, sadza, popiol, zar, dym',5)}${d('inferno','11:13','szum',4)}${d('nuke','13:8','ster, kil, maszt, reja, bosman',5)}
+<div class="d"><div style="flex:1;min-width:0"><div class="row"><b class="tr">orka_mirage_3.dem</b><span class="sp"></span><span class="mono sm t2">62%</span></div><div class="bar" style="margin-top:6px"><i style="width:62%"></i></div></div></div></div></div>`,{tab:'Rywale',title:'<span class="crumb">Rywale /</span> Nowy rywal'});
+</script></body></html>

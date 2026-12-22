@@ -1,0 +1,41 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../kit/kit.css"><script>const KIT='../kit/'</script><script src="../kit/kit.js"></script><script src="mecz.js"></script>
+<style>
+.main .tabs{margin-bottom:14px}
+.top{display:flex;align-items:center;gap:18px;margin-bottom:14px}
+.g{display:grid;grid-template-columns:190px minmax(0,1fr);gap:16px;padding:12px 14px;margin-bottom:12px;align-items:center}
+.g .n{font:700 34px/1 "Geist Mono";margin-bottom:8px}.g h2{font-size:16px;line-height:1.25}
+.ms{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.m{border-radius:10px;overflow:hidden;border:1px solid var(--border);background:var(--surface-2)}
+.m.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.m .map{border:0;border-radius:0}
+.m p{display:flex;align-items:center;gap:8px;padding:6px 10px;font-size:13px;white-space:nowrap}.m p svg{width:14px;height:14px;color:var(--accent-hover)}
+.m.on p{background:var(--accent);color:var(--on-accent)}.m.on p *{color:var(--on-accent)}
+.det{grid-column:1/-1;display:grid;grid-template-columns:repeat(5,auto) 1fr auto;gap:8px 22px;align-items:center;border-top:1px solid var(--divider);padding-top:12px;font-size:13px}
+.det .mono{margin-right:6px}
+.rest{display:flex;align-items:center;gap:10px;padding:10px 14px}
+@media(max-width:760px){
+ .head{gap:8px}.head .sp{display:none}.head h1{width:100%}.head .seg{flex:1}.head .seg b{flex:1;text-align:center;padding:7px 4px}.head .cta{width:100%;min-height:42px}
+ .top{flex-wrap:wrap;gap:10px}.top .seg{width:100%}.top .seg b{flex:1;text-align:center}
+ .g{grid-template-columns:minmax(0,1fr);gap:10px;padding:12px}.g .hd{display:flex;gap:10px;align-items:center}.g .n{font-size:24px;margin:0}
+ .ms{gap:6px}.m p{padding:7px 8px;font-size:12px;justify-content:space-between}.m p .h{display:none}
+ .det{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 12px}.det .sp{display:none}.det .btn{grid-column:1/-1;min-height:40px}.rest{flex-wrap:wrap}
+}
+</style><body><script>
+const CT='#5AA9FF',T='#FFC23D';
+/* us = nasi żywi, d = nasze śmierci w kolejności, e = rywal, k = nasze zabójstwo, l = linia strzału na pierwszą śmierć */
+const mini=(n,t,clock,{crop,z=1,us=[],d=[],e=[],k=[],c4,l=[]})=>{const s=RND[n-1][1],our=s==='CT'?CT:T,opp=s==='CT'?T:CT;
+ return `<div class="m ${n===19?'on':''}">${radar(l.map(([a,b])=>shot(a,b)).join('')+(c4?C4(c4,12):'')+k.map(p=>X(p,{color:opp,s:7,w:4})).join('')+e.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="8" fill="${opp}" stroke="#08070D" stroke-width="3"/>`).join('')+us.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="8" fill="${our}" stroke="#08070D" stroke-width="3"/>`).join('')+d.map((p,i)=>X(p,{s:8,w:5})+(d.length>1?label(p,i+1,{size:17,dx:17,dy:-6,color:'#FF4D6A'}):'')).join(''),{crop:[...crop,280*z,165*z]})}<p><b class="mono">R${n}</b><span class="h">${t}</span><span class="sp h"></span><span class="mono h">${clock}</span>${ic('play')}</p></div>`};
+const RA=[520,565],row=[
+ [mini(15,'Split A','1:02',{crop:RA,d:[[668,641]],us:[[770,612]],e:[[545,712]],l:[[[545,712],[668,641]]]}),
+  mini(19,'Split A','0:51',{crop:[492,556],z:1.13,d:[[655,642]],us:[[790,590]],e:[[512,692]],l:[[[512,692],[655,642]]]}),
+  mini(22,'Split A','0:48',{crop:[500,570],d:[[640,650]],us:[[764,640]],e:[[540,690]],l:[[[540,690],[640,650]]]})],
+ [mini(6,'1-2-2','1:21',{crop:[380,395],k:[[600,475]],d:[[412,512],[515,520]],us:[],e:[[560,470],[640,440]],l:[[[560,470],[412,512]],[[640,440],[515,520]]]}),
+  mini(12,'1-1-3','0:58',{crop:[135,165],k:[[300,190]],d:[[182,205],[165,285]],us:[[235,315]],e:[[245,190],[330,190]],l:[[[245,190],[182,205]]]}),
+  mini(16,'Exec B','0:44',{crop:[135,165],k:[[182,205]],d:[[240,205],[290,240]],us:[[375,195]],e:[[160,285]],l:[[[160,285],[240,205]]]})],
+ [mini(1,'pistolet','C4 0:19',{crop:[400,690],c4:[575,768],d:[[466,820],[512,720]],us:[[430,800]],e:[[600,800],[620,700]],l:[[[600,800],[466,820]]]}),
+  mini(2,'force','1:14',{crop:[400,560],d:[[515,600],[540,692]],us:[[450,628]],e:[[645,645],[590,660]],l:[[[645,645],[540,692]]]}),
+  mini(3,'eco','1:20',{crop:[520,675],d:[[655,797],[592,800]],us:[[545,745]],e:[[745,772],[690,800]],l:[[[745,772],[655,797]]]})]];
+const det=`<div class="det"><span><span class="mono t2">0:55</span>2 smoke, molotov</span><span><span class="mono t2">0:51</span><b class="bad">mako ginie</b>, najbliżej vexi 18 m</span><span><span class="mono t2">0:41</span>Plant A <b class="mono">3v4</b></span><span><span class="mono t2">C4 0:22</span><b class="mono bad">0v2</b></span><span></span><span class="sp"></span><span class="btn pri">${ic('play')}R19 w 2D</span></div>`;
+const g=([t,a],i)=>`<div class="card g"><div class="hd"><div class="n bad">${a.length}</div><h2>${t}</h2></div><div class="ms">${row[i].join('')}</div>${i?'':det}</div>`;
+shell(`<div class="top"><div class="seg"><b class="on">Przegrane <span class="mono">13</span></b><b>Wygrane <span class="mono">9</span></b></div><span class="mono"><b class="ct">CT</b> 6:6</span><span class="mono"><b class="tt">T</b> 3:7</span><span class="sp"></span><span class="info">i</span></div>`+WHY.map(g).join('')+`<div class="card rest"><b class="mono t2">4</b><span class="t3">pozostałe</span>${[[9,'retake 2v3'],[17,'eco'],[20,'force'],[21,'eco']].map(([n,t])=>`<span class="rd">${`R${n}`} <span class="t3" style="font:400 12px Geist">${t}</span></span>`).join('')}</div>`,{tab:'Mecze',title:head,right});
+</script>

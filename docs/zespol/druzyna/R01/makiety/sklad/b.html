@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../kit/kit.css"><link rel="stylesheet" href="s.css"><script>const KIT='../kit/'</script><script src="../kit/kit.js"></script><script src="dane.js"></script>
+<style>
+.lay{grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:12px;align-items:stretch}.top{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap}.top .seg b .mono{color:var(--text-tertiary);font-size:11px;margin-left:4px}
+.map{position:relative}.ov{position:absolute;left:10px;bottom:10px;display:flex;gap:6px;align-items:center}.ov .chip{background:var(--glass-bg)}
+.pl{padding:6px;display:flex;flex-direction:column}.pl>.p1{flex:1}.p1{display:grid;grid-template-columns:26px minmax(0,1fr) auto 66px;gap:10px;align-items:center;padding:9px 10px;border-top:1px solid var(--divider)}.p1:first-child{border:0}
+.no{width:26px;height:26px;border-radius:50%;background:var(--ct-blue);color:var(--on-accent);display:grid;place-items:center;font:700 13px "Geist Mono"}.p1 .rs{display:flex;gap:12px;color:var(--text-secondary)}.p1 .rs .ro{font-size:12px}
+.rt{font:700 17px "Geist Mono";text-align:right}.rt small{display:block;font:400 11px 'Geist Mono';color:var(--text-tertiary)}.pl>.h1r{flex:none;padding:8px 10px 6px}.h1r span:nth-child(n+3){text-align:right}.h1r+*{border-top:1px solid var(--divider)!important}.pc{text-align:right;font-size:13px}.pc .mono{color:var(--text-tertiary);font-size:11px}
+.sel{border:1px solid var(--accent);background:var(--accent-muted);border-radius:12px;margin:2px 0}.sel .p1{border:0;flex:none}
+.st{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding:8px 8px 12px;margin:0 6px;border-top:1px solid var(--border)}.st div{text-align:center}.st b{font:600 15px "Geist Mono";display:block}.st small{font:400 11px "Geist Mono";color:var(--text-tertiary);display:block}.st span{font-size:11px;color:var(--text-secondary)}
+.ppl{margin-top:12px;padding:12px 14px;display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:16px}.q{display:flex;gap:10px;align-items:center;white-space:nowrap}.q .av{width:28px;height:28px;font-size:12px}
+@media(max-width:760px){.lay{grid-template-columns:minmax(0,1fr)}.top .seg{width:100%}.top .seg b{flex:1;text-align:center;padding:9px 0}.top .seg b .mono{display:none}.p1{padding:10px 8px}.ppl{grid-template-columns:minmax(0,1fr);justify-content:stretch;gap:12px}}
+</style><body><script>
+const B='#5AA9FF',mb=innerWidth<=760;
+/* pozycje CT 20 s po starcie (zegar 1:35), Mirage: 41 rund CT (12+11+12+6); pietruch 24 (nie grał 14 i 3 gru) */
+const POS={mako:['Jungle',23,41,[450,628],[16,14]],vexi:['B',38,41,[182,215],[14,30]],dzik:['A',29,41,[552,772],[26,18]],hollow:['Window',31,41,[409,505],[8,30]],pietruch:['Market',15,24,[250,455],[24,20]]};
+const ALT={x:235,y:300,r:[44,40],n:11,k:[245,455,3]};
+let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
+const cl=(c,r,n)=>Array.from({length:n},()=>{const a=rnd()*6.283,q=Math.sqrt(rnd());return[c[0]+Math.cos(a)*q*r[0],c[1]+Math.sin(a)*q*r[1]]});
+const dot=(a,o)=>a.map(([x,y])=>`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6.5" fill="${B}" opacity="${o}" stroke="#08070D"/>`).join('');
+const five=G.filter(g=>!g.res),me='vexi';
+const tk=five.filter(g=>g.n!==me).map((g)=>token(POS[g.n][3],{color:B,txt:five.indexOf(g)+1,label:mb?'':g.n,op:mb?.7:.55,r:mb?27:17})).join('');
+const m=radar(tk+dot(cl([186,226],[17,46],27),.85)+dot(cl([225,330],[40,34],11),.85)+dot(cl([272,418],[10,8],3),.85)+`<circle cx="186" cy="214" r="${mb?34:23}" fill="none" stroke="#9B6BFF" stroke-width="4"/>`+token([186,214],{color:B,txt:2,r:mb?27:17})+label([186,214],'vexi',mb?{dx:82,dy:12,size:34}:{dy:-30,size:20}),{dim:.8}).replace(/<\/div>$/,`<div class="ov"><span class="chip"><span class="mono">1:35</span> na zegarze <span class="info">i</span></span></div></div>`);
+const nm={vexi:'Van'};
+const row=g=>{const p=POS[g.n];return `<div class="p1"><span class="no">${five.indexOf(g)+1}</span><div style="min-width:0"><b>${g.n}</b><div class="rs">${roles(g)}</div></div><div class="pc">${p[0]}<div class="mono">${p[1]}/${p[2]}</div></div><span class="rt ${g.rt===best[0]?'lime':''}">${g.rt.toFixed(2)}<small>${g.m} ${g.m<5?'mecze':'meczów'}</small></span></div>`};
+const st=g=>`<div class="st">${COL.slice(1).map(c=>`<div><span>${c[0]}</span><b>${c[1](g)}</b><small>${c[2](g)||'&nbsp;'}</small></div>`).join('')}</div>`;
+const q=(n,r,x)=>`<div class="q"><span class="av">${n[0].toUpperCase()}</span><b>${n}</b><span class="t3 sm">${r}</span><span class="sp"></span>${x}</div>`;
+shell(`<div class="top"><div class="seg">${[['Mirage',4],['Inferno',4],['Nuke',3],['Ancient',3]].map((x,i)=>`<b class="${i?'':'on'}">${x[0]}<span class="mono">${x[1]}</span></b>`).join('')}</div><div class="seg"><b class="on ct">CT</b><b>T</b></div></div>
+<div class="grid lay">${m}<div class="card pl"><div class="p1 h1r over"><span></span><span>Gracz</span><span>Zwykle</span><span>Rating</span></div>${five.map(g=>g.n===me?`<div class="sel">${row(g)}${st(g)}</div>`:row(g)).join('')}</div></div>
+<div class="card ppl">${q('sowa','rezerwa · 4 mecze',inv())}${q('pietruch','brak konta',inv())}${q('rogal','trener','<span class="pro">Pro</span>')}<div class="q"><span class="btn ghost" style="padding:0;color:var(--accent-hover)">${ic('plus')}Dodaj z dem</span><span class="sp"></span><span class="sm warn">Miejsca Pro <b class="mono">5/5</b></span></div></div>`,{tab:'Skład',right:LINK});tabOn();
+</script>

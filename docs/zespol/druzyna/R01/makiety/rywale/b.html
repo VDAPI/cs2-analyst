@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../kit/kit.css"><link rel="stylesheet" href="c.css"><script>const KIT='../kit/'</script><script src="../kit/kit.js"></script><script src="c.js"></script>
+<style>.l{grid-template-columns:minmax(0,1.32fr) minmax(0,1fr)}.bt{grid-template-columns:minmax(0,1.32fr) minmax(0,1fr);margin-top:14px;align-items:start}
+.it{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:12px 14px;border-top:1px solid var(--divider);min-height:62px}.it:first-child{border:0}
+.it.on{background:var(--accent-muted);box-shadow:inset 3px 0 0 var(--accent);padding-bottom:14px}.it .n{font:700 17px "Geist Mono"}.it .ex{grid-column:2/4;display:grid;gap:10px;margin-top:8px}
+@media(max-width:760px){.l,.bt{grid-template-columns:minmax(0,1fr)}.it.on .add{white-space:nowrap}}</style><body><script>
+const it=(s,c,t,sub,n,ex='')=>`<div class="it ${ex?'on':''}"><span class="sd ${c}">${s}</span><div><b>${t}</b><div class="t3 sm">${sub}</div></div><span class="n ${c}">${n}</span>${ex?`<div class="ex">${ex}</div>`:''}</div>`;
+go(head(CTA(6))+`<div class="grid l"><div style="position:relative">${radar(splitA(19,1.05)+(MOB?'':tk('tSpawn',{c:T,t:'5',R:16})),{crop:MOB?[330,440,560,400]:[70,140,900,760],dim:.85})}${smLeg}</div>
+<div class="card" style="padding:0;overflow:hidden">${it('T','tt','Split A: Con + Rampa A','na A idą 24/35, około 0:55','11/35',`<div class="ans" style="background:var(--surface-1)"><span>Trzymajcie Con do 0:45</span>${add(1)}</div>${rds([['Szum',15],['Betonik',7]])}`)}${it('CT','ct','Na B zostaje jeden','gdy atak szedł na B, przegrali 5/7','21/28')}${it('CT','ct','kefir z AWP: Window','9 pierwszych fragów na midzie','24/28')}${it('T','tt','Pistolet T na B','B Apps, bez smoke','3/4')}${it('–','t2','Force po przegranym pistolecie','SMG i pancerz','4/5')}</div></div>
+<div class="grid bt">${plan()}<div class="card"><h2 style="margin-bottom:12px">Cała analiza Mirage</h2>${deep}</div></div>`);
+</script>

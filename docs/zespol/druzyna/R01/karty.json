@@ -1,0 +1,367 @@
+{
+ "id": "druzyna-R01",
+ "tytul": "Drużyna: audyt i makiety",
+ "obszar": "druzyna",
+ "data": "2026-12-22",
+ "opis": "Najpierw karta „Gdzie mają być rywale”, reszta zakłada wariant A. Nazwy drużyn i liczby na makietach są przykładowe.",
+ "karty": [
+  {
+   "id": "druzyna.wejscie",
+   "dzial": "Drużyna",
+   "tytul": "Decyzja: gdzie mają być rywale",
+   "autor": "Kierownik działu",
+   "etap": "Makieta",
+   "wersja": "v5",
+   "opis": "Dziś rywal jest w trzech miejscach menu, a dwa z nich liczą tę samą analizę inaczej. Polecam A: jedno wejście „Drużyna” z zakładką Rywale. Wybierz A, B albo C w notatce.",
+   "gdzie": "Menu, grupa Drużyna",
+   "obrazy": [
+    "img/wejscie-1.jpg",
+    "img/wejscie-2.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Co się zmieni przy A",
+     "punkty": [
+      "Foldery zostają: grupują rywali, np. liga albo LAN",
+      "Rywale i ich dema będą widoczne dla całej drużyny (dziś folder widzi tylko ten, kto go założył)",
+      "Scouting z pokoju FACEIT ma własną kartę w dziale Integracje; stamtąd zapisujesz rywala do tej zakładki",
+      "To duża zmiana, dlatego pytam o nią najpierw"
+     ]
+    },
+    {
+     "tytul": "Ocena krytyka",
+     "punkty": [
+      "4,0 na 5 (v4; w v5 weszły jego ostatnie poprawki)"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "druzyna.rywale",
+   "dzial": "Drużyna",
+   "tytul": "Kartka na rywala",
+   "autor": "Specjalista: rywale",
+   "etap": "Makieta",
+   "wersja": "v2",
+   "opis": "Przed meczem widzisz 3 najważniejsze rzeczy o rywalu na mapie, radę do każdej i rundy do obejrzenia. Dziś są to dwie długie strony tekstu bez mapy. Polecam A.",
+   "gdzie": "/team, rywal",
+   "obrazy": [
+    "img/rywale-1.jpg",
+    "img/rywale-2.jpg",
+    "img/rywale-3.jpg",
+    "img/rywale-4.jpg",
+    "img/rywale-5.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Różnice",
+     "punkty": [
+      "A: trzy małe mapy obok siebie, rady dodajesz do planu meczu",
+      "B: jedna duża mapa, widać jeden wniosek naraz",
+      "C: ściąga na pistolety, eco i full; najsłabsza, gdy mamy mało dem"
+     ]
+    },
+    {
+     "tytul": "Zanim to zbudujemy",
+     "punkty": [
+      "Dziś wejście na bombę jest wykrywane za wcześnie i powstają fałszywe „Rush”. To trzeba naprawić najpierw",
+      "Gdy danych jest za mało, kartka pokaże mniej niż 3 rzeczy"
+     ]
+    },
+    {
+     "tytul": "Ocena krytyka",
+     "punkty": [
+      "4,2 na 5"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "druzyna.mecz",
+   "dzial": "Drużyna",
+   "tytul": "Dlaczego przegraliśmy mecz",
+   "autor": "Specjalista: mecz",
+   "etap": "Makieta",
+   "wersja": "v2",
+   "opis": "Pasek wszystkich rund, trzy powody porażki i mapa rundy z przyciskiem do 2D. Dziś ekran ma 9 sekcji tekstu i ani jednej mapy. Polecam A.",
+   "gdzie": "Mecz, Analiza drużynowa",
+   "obrazy": [
+    "img/mecz-1.jpg",
+    "img/mecz-2.jpg",
+    "img/mecz-3.jpg",
+    "img/mecz-4.jpg",
+    "img/mecz-5.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Różnice",
+     "punkty": [
+      "A: jedna runda na dużej mapie, obok powody",
+      "B: wszystkie przegrane rundy naraz, bez zagrywek i paska rund"
+     ]
+    },
+    {
+     "tytul": "Jak liczymy powód",
+     "punkty": [
+      "Jedna przegrana runda ma jeden powód, według stałej kolejności, bez zgadywania przez ML"
+     ]
+    },
+    {
+     "tytul": "Ocena krytyka",
+     "punkty": [
+      "4,2 na 5"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "druzyna.panel",
+   "dzial": "Drużyna",
+   "tytul": "Przegląd drużyny",
+   "autor": "Specjalista: panel",
+   "etap": "Makieta",
+   "wersja": "v2",
+   "opis": "Forma z ostatnich meczów, pula map i trzy rzeczy na trening, w których tracicie najwięcej do rywali. Każda ma rundy do obejrzenia. Polecam A.",
+   "gdzie": "/team, drużyna",
+   "obrazy": [
+    "img/panel-1.jpg",
+    "img/panel-2.jpg",
+    "img/panel-3.jpg",
+    "img/panel-4.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Co znika z wierzchu",
+     "punkty": [
+      "8 kafelków bez punktu odniesienia",
+      "Lista błędów, w której zawsze wygrywa „bieg przy wrogu”",
+      "Tabela graczy przechodzi do zakładki Skład"
+     ]
+    },
+    {
+     "tytul": "Na trening",
+     "punkty": [
+      "Porównujemy Was z rywalami z tych samych meczów",
+      "Rzecz trafia na listę dopiero od 20 prób"
+     ]
+    },
+    {
+     "tytul": "Ocena krytyka",
+     "punkty": [
+      "4,2 na 5"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "druzyna.ustawienia",
+   "dzial": "Drużyna",
+   "tytul": "Ustawienia CT na mapie",
+   "autor": "Specjalista: ustawienia",
+   "etap": "Makieta",
+   "wersja": "v2",
+   "opis": "Widać, gdzie stoi piątka i jak często gra każde ustawienie. Działa tak samo dla Was i dla rywala. Polecam A.",
+   "gdzie": "Analiza mapy, CT",
+   "obrazy": [
+    "img/ustawienia-1.jpg",
+    "img/ustawienia-2.jpg",
+    "img/ustawienia-3.jpg",
+    "img/ustawienia-4.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Zanim to zbudujemy",
+     "punkty": [
+      "Dziś runda, w której ktoś szybko zginął, liczy się jako osobne ustawienie",
+      "Pozycje z różnych map mieszają się u jednego gracza"
+     ]
+    },
+    {
+     "tytul": "Ocena krytyka",
+     "punkty": [
+      "4,4 na 5"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "druzyna.utility",
+   "dzial": "Drużyna",
+   "tytul": "Zestawy granatów",
+   "autor": "Specjalista: utility",
+   "etap": "Makieta",
+   "wersja": "v3",
+   "opis": "Przy każdej zagrywce widać, kto, skąd i dokąd rzuca, ile sekund przed wejściem i w ilu rundach się to powtarza. Polecam A.",
+   "gdzie": "Analiza mapy, Utility",
+   "obrazy": [
+    "img/utility-1.jpg",
+    "img/utility-2.jpg",
+    "img/utility-3.jpg",
+    "img/utility-4.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Zanim to zbudujemy",
+     "punkty": [
+      "Dziś zapisujemy miejsce gracza w chwili wybuchu, a nie rzutu. Strzałki byłyby fałszywe, w teście średnio o 200 jednostek",
+      "Ten sam błąd widać dziś w replayu i w granatach; naprawia go dział Parser"
+     ]
+    },
+    {
+     "tytul": "Ocena krytyka",
+     "punkty": [
+      "4,0 na 5 (v2; w v3 weszły jego poprawki)"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "druzyna.katy",
+   "dzial": "Drużyna",
+   "tytul": "Pojedynki na pozycjach",
+   "autor": "Specjalista: pojedynki",
+   "etap": "Makieta",
+   "wersja": "v3",
+   "opis": "Dla każdego gracza: na których pozycjach wygrywa i przegrywa strzelaniny, z którego kąta ginie i w których rundach. Polecam A.",
+   "gdzie": "Analiza mapy, Pojedynki",
+   "obrazy": [
+    "img/katy-1.jpg",
+    "img/katy-2.jpg",
+    "img/katy-3.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Różnice",
+     "punkty": [
+      "A: lepsze dla gracza, widać kąty na mapie",
+      "B: lepsze dla trenera, widać całą piątkę naraz"
+     ]
+    },
+    {
+     "tytul": "Zanim to zbudujemy",
+     "punkty": [
+      "Po dogrywce strony są dziś zamienione",
+      "Dziś liczą się też granaty i zabicia kolegów"
+     ]
+    },
+    {
+     "tytul": "Ocena krytyka",
+     "punkty": [
+      "4,0 na 5 (v2; w v3 weszły jego poprawki)"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "druzyna.foldery",
+   "dzial": "Drużyna",
+   "tytul": "Rywale i ich dema",
+   "autor": "Specjalista: foldery",
+   "etap": "Makieta",
+   "wersja": "v2",
+   "opis": "Wrzucasz dema, a one same trafiają do znanych rywali. Pytamy tylko o te, których nie jesteśmy pewni. Polecam A.",
+   "gdzie": "Drużyna, Rywale",
+   "obrazy": [
+    "img/foldery-1.jpg",
+    "img/foldery-2.jpg",
+    "img/foldery-3.jpg",
+    "img/foldery-4.jpg",
+    "img/foldery-5.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Kiedy samo, kiedy pytanie",
+     "punkty": [
+      "3 lub więcej znanych graczy: demo trafia samo",
+      "2 znanych: pytamy, z podpowiedzią",
+      "0–1: propozycja nowej drużyny"
+     ]
+    },
+    {
+     "tytul": "Błędy w obecnej wersji",
+     "punkty": [
+      "„Zapisz jako folder drużyny” otwiera pusty folder",
+      "Ten sam mecz pod inną nazwą pliku liczy się dwa razy",
+      "Data meczu to dziś data analizy"
+     ]
+    },
+    {
+     "tytul": "Ocena krytyka",
+     "punkty": [
+      "4,0 na 5"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "druzyna.sklad",
+   "dzial": "Drużyna",
+   "tytul": "Skład drużyny",
+   "autor": "Specjalista: skład",
+   "etap": "Makieta",
+   "wersja": "v2",
+   "opis": "Jedna tabela: role, statystyki i konto każdego gracza. Graczy dodajesz z dem jednym przyciskiem, bez wklejania SteamID. Polecam A.",
+   "gdzie": "Drużyna, Skład",
+   "obrazy": [
+    "img/sklad-1.jpg",
+    "img/sklad-2.jpg",
+    "img/sklad-3.jpg",
+    "img/sklad-4.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Miejsca w planie",
+     "punkty": [
+      "Dziś plan Team ma 5 miejsc, więc piątka z trenerem się nie mieści",
+      "Dział Konto proponuje 7 miejsc, ta decyzja jest na ich karcie „Co daje plan Drużyna”"
+     ]
+    },
+    {
+     "tytul": "Ocena krytyka",
+     "punkty": [
+      "4,0 na 5"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "druzyna.tablica",
+   "dzial": "Drużyna",
+   "tytul": "Tablica taktyk z ruchem",
+   "autor": "Specjalista: tablica",
+   "etap": "Makieta",
+   "wersja": "v2",
+   "opis": "Mapa na cały ekran, kroki na zegarze rundy i odtwarzanie: gracze idą, granaty lecą. Lista taktyk ma miniatury map. Polecam A.",
+   "gdzie": "Drużyna, Taktyki",
+   "obrazy": [
+    "img/tablica-1.jpg",
+    "img/tablica-2.jpg",
+    "img/tablica-3.jpg",
+    "img/tablica-4.jpg",
+    "img/tablica-5.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Błędy w obecnej wersji",
+     "punkty": [
+      "„Na tablicę” z rundy zamienia strony",
+      "Zmiany zrobione w trakcie zapisu znikają",
+      "Duże rysunki nie dają się zapisać"
+     ]
+    },
+    {
+     "tytul": "Zapis",
+     "punkty": [
+      "Proponuję zapis automatyczny, bez przycisku"
+     ]
+    },
+    {
+     "tytul": "Ocena krytyka",
+     "punkty": [
+      "4,0 na 5"
+     ]
+    }
+   ]
+  }
+ ]
+}

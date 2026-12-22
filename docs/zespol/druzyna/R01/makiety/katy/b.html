@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../kit/kit.css"><link rel="stylesheet" href="katy.css"><script>const KIT='../kit/'</script><script src="../kit/kit.js"></script><script src="dane.js"></script>
+<style>
+.lay{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}
+.mx{display:grid;grid-template-columns:78px repeat(5,minmax(0,1fr));gap:4px;font-size:13px;align-items:center}
+.mx .h{font-weight:600;text-align:center;padding:4px 0 2px}.mx .h .mono{display:block;font-size:11px;font-weight:500;color:var(--text-tertiary)}
+.c{height:43px;display:grid;place-items:center;border-radius:8px;font:600 14px "Geist Mono";background:var(--surface-2);color:var(--text-secondary)}
+.c.good{background:rgba(61,245,160,.2);color:var(--good)}.c.bad{background:rgba(255,77,106,.22);color:var(--mistake)}
+.c.few{background:none;border:1px dashed var(--border);color:var(--text-tertiary);font-weight:500;font-size:12px}.c.none{background:none;color:var(--border-hover)}
+.c.on{outline:2px solid var(--accent);outline-offset:1px}
+.g{grid-column:1/-1;margin-top:6px}
+.an{display:grid;grid-template-columns:62px minmax(0,1fr) 36px;gap:10px;align-items:center;padding:4px 0;font-size:13px}
+@media(max-width:760px){.lay{grid-template-columns:1fr}.mx{grid-template-columns:52px repeat(5,minmax(0,1fr));gap:3px;font-size:12px}.c{font-size:12px;height:40px}.c.few{font-size:11px}.card.w{padding:12px 10px}.side2{width:100%;display:flex}.side2 b{flex:1;text-align:center}}
+</style><body><script>
+const G=[['A',['A','Stairs','Jungle','CT']],['Mid',['Con','Window','Short']],['B',['Market','B','Van']]];
+const cell=(k,p)=>{const v=KD[k][p];return v?`<span class="c ${verdict(v)} ${k==='Short'&&p==='hollow'?'on':''}">${v.join(':')}</span>`:'<span class="c none">–</span>'};
+const map=(crop,u)=>radar(duels(u)+`<circle cx="484" cy="426" r="${11*u}" fill="${COL.bad}" stroke="#F3F0FF" stroke-width="${3*u}"/>`+T(484,426-18*u,'Short',14*u)+T(694,402,'Top Mid 2:6',12*u)+T(592,516,'Mid 1:3',12*u)+T(410,436,'Window 0:2',12*u),{crop});
+shell(`${HEAD()}
+<div class="grid lay"><div class="card w"><div class="mx"><span></span>${TEAM.players.map(p=>`<span class="h">${p}</span>`).join('')}
+${G.map(g=>`<span class="over g">${g[0]}</span>${g[1].map(k=>`<b>${k}</b>${TEAM.players.map(p=>cell(k,p)).join('')}`).join('')}`).join('')}</div>${LEG}</div>
+<div class="card w"><div class="row" style="margin-bottom:10px"><h2>hollow · Short</h2><span class="sp"></span><span class="t3 sm">14 pojedynków</span><span class="mono" style="font-weight:700;font-size:18px"><span class="good">3</span>:<span class="bad">11</span></span></div>
+${map([365,345,410,215],1)}
+<div style="margin:10px 0 12px">${ANG.map(a=>`<div class="an"><span class="t2">${a[0]}</span>${sq(a[1],a[2])}${kd([a[1],a[2]])}</div>`).join('')}</div>${rounds()}</div></div>`,{tab:'Przegląd',right:maps});
+</script>

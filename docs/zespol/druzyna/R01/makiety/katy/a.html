@@ -1,0 +1,42 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../kit/kit.css"><link rel="stylesheet" href="katy.css"><script>const KIT='../kit/'</script><script src="../kit/kit.js"></script><script src="dane.js"></script>
+<style>
+.pl{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.pp{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-1);font-weight:600;color:var(--text-secondary)}
+.pp.on{border-color:var(--accent);background:var(--accent-muted);color:var(--text-primary)}.pp .w{font-size:13px;white-space:nowrap}
+.lay{grid-template-columns:minmax(0,1.42fr) minmax(0,1fr);align-items:start}
+.li{display:grid;grid-template-columns:10px 74px minmax(0,1fr) 48px;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--divider)}
+.li>i{width:10px;height:10px;border-radius:50%}
+.pb{display:flex;height:8px;border-radius:9px;overflow:hidden;gap:2px}.pb u{height:100%;background:var(--good);opacity:.85}.pb u+u{background:var(--mistake)}
+
+.sel{border:1px solid rgba(255,77,106,.4);background:var(--surface-2);border-radius:10px;padding:12px;margin:10px 0 6px}
+.an{display:grid;grid-template-columns:62px minmax(0,1fr) 36px;gap:10px;align-items:center;padding:4px 0;font-size:13px}
+.f3{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:12px;margin:10px 0;padding:9px 0;border:solid var(--divider);border-width:1px 0}.f3 .num{font-weight:700;font-size:16px}.f3 .t3{font-size:11px;line-height:1.25}
+@media(max-width:760px){.lay{grid-template-columns:1fr}.pl{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}.side2{grid-column:1/-1;display:flex}.side2 b{flex:1;text-align:center}.pp{flex-direction:column;gap:1px;padding:7px 2px;font-size:12px}.pp .w{font-size:11px;white-space:normal;text-align:center}}
+</style><body><script>
+const me='hollow',sel='Short';
+const spots=Object.keys(KD).filter(k=>KD[k][me]).map(k=>({k,v:KD[k][me],w:verdict(KD[k][me]),n:KD[k][me][0]+KD[k][me][1]})).sort((a,b)=>b.n-a.n);
+const map=(crop,u)=>radar(spots.filter(s=>s.k!==sel).map(s=>{const[x,y]=POS[s.k],r=s.w==='few'?9*u:u>1?33:8+Math.sqrt(s.n)*4.2,c=COL[s.w];
+ return s.w==='few'?`<g opacity=".45"><circle cx="${x}" cy="${y}" r="${r}" fill="#08070D" fill-opacity=".6" stroke="${c}" stroke-width="2" stroke-dasharray="4 3"/>${T(x,y+r+13*u,`${s.k} ${s.v.join(':')}`,12*u,'#C9C4DE')}</g>`
+ :`<g opacity=".5"><circle cx="${x}" cy="${y}" r="${r}" fill="${c}" fill-opacity=".9" stroke="#08070D" stroke-width="3"/><text x="${x}" y="${y}" dy=".36em" text-anchor="middle" font-family="Geist Mono" font-weight="700" font-size="${14*u}" fill="#08070D">${s.v.join(':')}</text>${T(x,y+r+14*u,s.k,14*u)}</g>`}).join('')
+ +duels(u)+`<circle cx="484" cy="426" r="${13*u}" fill="${COL.bad}" stroke="#F3F0FF" stroke-width="${3*u}"/>`+T(484,426-20*u,'Short 3:11',17*u)
+ +T(690,398,'→ Top Mid 2:6',13*u,'#C9C4DE')+T(u>1?606:592,u>1?524:514,'→ Mid 1:3',13*u,'#C9C4DE')+T(396,u>1?456:462,'→ Window 0:2',13*u,'#C9C4DE','end'),{crop,dim:.9});
+const li=(s)=>`<div class="li"><i style="background:${COL[s.w]}"></i><b>${s.k}</b><span class="pb"><u style="width:${s.v[0]/s.n*100}%"></u><u style="flex:1"></u></span>${kd(s.v)}</div>`;
+const by=(w)=>spots.filter(s=>s.w===w);
+shell(`${HEAD()}
+<div class="pl">${TEAM.players.map(p=>`<div class="pp ${p===me?'on':''}">${p}${worst(p)?`<span class="w bad">${worst(p)} <b class="mono" style="display:inline-block">${KD[worst(p)][p].join(':')}</b></span>`:'<span class="t3">–</span>'}</div>`).join('')}</div>
+<div class="grid lay"><div>
+ <div class="d">${map([130,150,640,685],1)}</div><div class="m">${map([130,150,640,685],1.5)}</div>
+ ${LEG}
+</div>
+<div class="card" style="padding-top:12px">
+ <div class="over" style="color:var(--mistake)">Przegrywa</div>
+ <div class="sel"><div class="row"><h2>Short</h2><span class="sp"></span><span class="mono" style="font-weight:700;font-size:18px"><span class="good">3</span>:<span class="bad">11</span></span></div>
+  <div style="margin-top:8px">${ANG.map(a=>`<div class="an"><span class="t2">${a[0]}</span>${sq(a[1],a[2])}${kd([a[1],a[2]])}</div>`).join('')}</div>
+  <div class="f3">${[['6/11','pierwsza śmierć rundy'],['5/11','od AWP'],['8/11','bez trade’u']].map(f=>`<div><div class="num">${f[0]}</div><div class="t3">${f[1]}</div></div>`).join('')}</div>
+  ${rounds()}
+  <div class="row sm wrap" style="margin-top:9px;padding-top:9px;border-top:1px solid var(--divider);gap:4px 12px"><span class="t3">Inni tutaj</span>${TEAM.players.filter(p=>p!==me&&KD[sel][p]).sort((a,b)=>KD[sel][b][0]+KD[sel][b][1]-KD[sel][a][0]-KD[sel][a][1]).map(p=>`<span>${p} <span class="mono t2">${KD[sel][p].join(':')}</span></span>`).join('')}</div>
+ </div>
+ <div class="over" style="color:var(--good);margin:12px 0 6px">Wygrywa</div>${by('good').map(li).join('')}
+ <div class="over" style="margin:10px 0 6px">Bez przewagi</div>${by('even').map(li).join('')}
+</div></div>`,{tab:'Przegląd',right:maps});
+</script>
