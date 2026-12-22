@@ -1,0 +1,270 @@
+{
+ "id": "trener-R00",
+ "tytul": "Trener: audyt",
+ "obszar": "trener",
+ "data": "2026-12-22",
+ "opis": "Propozycje po ocenie krytyka. Dane w makietach są przykładowe. Pierwszy obraz to propozycja, ostatnie to stan obecny.",
+ "karty": [
+  {
+   "id": "trener.plan",
+   "dzial": "Trener",
+   "tytul": "Trening: zakładka „Dziś”",
+   "autor": "trener.plan",
+   "etap": "Makieta",
+   "wersja": "v2",
+   "opis": "Trener, Trening i Postęp to dziś trzy ekrany i 1434 słowa. Proponujemy jeden ekran „Trening” z trzema zakładkami; „Dziś” mówi, co ćwiczyć, ile minut i po co (90 słów).",
+   "gdzie": "/coach, /training, /progress",
+   "obrazy": [
+    "img/plan-a.jpg",
+    "img/teraz-coach.jpg",
+    "img/teraz-training.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Decyzja",
+     "punkty": [
+      "Czy łączymy te trzy ekrany w jeden? Stare adresy przekierują na „Trening”.",
+      "Jeden cel na metrykę, ustawiany w poniedziałek i stały do niedzieli. Dziś zmienia się po każdym meczu i ma dwie różne liczby."
+     ]
+    },
+    {
+     "tytul": "Co się chowa",
+     "punkty": [
+      "„Dlaczego”, opis ćwiczenia i instrukcja .cfg są pod (i) albo „Więcej”.",
+      "Znika przycisk „Ustaw cele z planu”: cele tygodnia śledzą się same."
+     ]
+    },
+    {
+     "tytul": "Odpadło u krytyka",
+     "punkty": [
+      "Tablica cel × dzień (3.4): dużo pustych pól, dwa układy na telefon i komputer.",
+      "Sesja krok po kroku (3.6): gubi widok tygodnia."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "trener.ai",
+   "dzial": "Trener",
+   "tytul": "Trening: zakładka „Porady”",
+   "autor": "trener.ai",
+   "etap": "Makieta",
+   "wersja": "v2",
+   "opis": "Porada miała 9 bloków tekstu i przycisk do momentu na samym dole. Teraz to kadr z meczu, jedno zdanie i liczba teraz → cel. Reszta otwiera się pod kartą.",
+   "gdzie": "/coach i raport meczu",
+   "obrazy": [
+    "img/ai-a.jpg",
+    "img/ai-raport.jpg",
+    "img/teraz-coach.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Decyzja",
+     "punkty": [
+      "Czy wszystkie rady skracamy do 10 słów? Dziś mają średnio 17.",
+      "Czy „odegrać kolegę” zamieniamy na „refrag”?"
+     ]
+    },
+    {
+     "tytul": "W raporcie",
+     "punkty": [
+      "Karta „Trener AI” powtarza „Top 3 do poprawy”, więc łączymy je w jedno. Wymaga zgody działu Raport."
+     ]
+    },
+    {
+     "tytul": "Przykłady nowych rad",
+     "punkty": [
+      "Bieg przy wrogu: „Blisko wroga idź na Shifcie.”",
+      "Przeładowanie: „Najpierw schowaj się za ścianą, potem przeładuj.”",
+      "Śmierć bez refraga: „Walcz tylko, gdy kolega dobiegnie w 3 sekundy.”"
+     ]
+    },
+    {
+     "tytul": "Odpadło u krytyka",
+     "punkty": [
+      "Jedna duża scena (3.8): na telefonie nie widać momentu od razu.",
+      "Wiersze ze słupkami (3.8): nierówne wykresy na telefonie."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "trener.postep",
+   "dzial": "Trener",
+   "tytul": "Trening: zakładka „Postęp”",
+   "autor": "trener.postep",
+   "etap": "Makieta",
+   "wersja": "v2",
+   "opis": "Dziś ta sama metryka ma obok siebie „dobrze” i „gorzej”. Teraz każdy cel to jedna linia: gdzie byłeś, gdzie jesteś i ile brakuje.",
+   "gdzie": "/progress",
+   "obrazy": [
+    "img/postep-a.jpg",
+    "img/teraz-progress.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Co się chowa",
+     "punkty": [
+      "Pozostałe metryki i odznaki są pod dwoma kaflami na dole.",
+      "Mecze otwierają się z miniatur map pod wykresem.",
+      "Znika akapit tłumaczący wykresy i słowa „dobrze / uwaga / źle”."
+     ]
+    },
+    {
+     "tytul": "Zmiana liczenia",
+     "punkty": [
+      "Porównujemy 5 ostatnich meczów z 5 wcześniejszymi. Dziś są tam trzy różne okna."
+     ]
+    },
+    {
+     "tytul": "Odpadło u krytyka",
+     "punkty": [
+      "Jedna metryka z dużym wykresem (3.6).",
+      "Tabela mecz po meczu (3.4): nie mieści 20 i 50 meczów."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "trener.pro",
+   "dzial": "Trener",
+   "tytul": "Ty vs pro",
+   "autor": "trener.pro",
+   "etap": "Makieta",
+   "wersja": "v2",
+   "opis": "„Graj jak pro” i „Normy pro” to dziś dwa ekrany tabel (1080 słów). Teraz jeden: 5 największych różnic, krótka rada i mapa pozycji.",
+   "gdzie": "/play-like-pro, /pro",
+   "obrazy": [
+    "img/pro-a.jpg",
+    "img/pro-normy.jpg",
+    "img/pro-brak.jpg",
+    "img/teraz-pro.jpg",
+    "img/teraz-plp.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Decyzja",
+     "punkty": [
+      "Czy łączymy te dwa ekrany?",
+      "Bez dem pro ukrywamy szacunki i porównujemy z Twoją rangą (3. obraz). Zgoda?"
+     ]
+    },
+    {
+     "tytul": "Co się chowa",
+     "punkty": [
+      "Pełne tabele są pod „Wszystkie normy” (2. obraz). Rady do roli i liczba dem są pod (i)."
+     ]
+    },
+    {
+     "tytul": "Odpadło u krytyka",
+     "punkty": [
+      "Runda krok po kroku (3.0): aplikacja nie ma danych o typowej trasie.",
+      "Wszystkie metryki na jednej skali (3.2): powtarza to samo dwa razy."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "trener.znajomi",
+   "dzial": "Trener",
+   "tytul": "Znajomi",
+   "autor": "trener.znajomi",
+   "etap": "Makieta",
+   "wersja": "v2",
+   "opis": "12 przycisków metryk i zaproszenia na samym dole. Teraz od razu widać Twoje miejsce, ile brakuje do następnego i wyzwania tygodnia.",
+   "gdzie": "/friends",
+   "obrazy": [
+    "img/znajomi-a.jpg",
+    "img/znajomi-pusto.jpg",
+    "img/teraz-friends.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Co się chowa",
+     "punkty": [
+      "4 metryki na wierzchu, pozostałe 8 pod „Więcej”.",
+      "Zasady rankingu są pod (i)."
+     ]
+    },
+    {
+     "tytul": "Odpadło u krytyka",
+     "punkty": [
+      "Tabela „kto w czym najlepszy” (3.2): nie mieści się przy wielu znajomych.",
+      "Mały blok w Treningu (3.0): i tak potrzebuje osobnego ekranu."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "trener.profil",
+   "dzial": "Trener",
+   "tytul": "Profil publiczny",
+   "autor": "trener.profil",
+   "etap": "Makieta",
+   "wersja": "v2",
+   "opis": "Obcy widzi dziś wykresy ze „źle” i 12 odznak. Teraz w 5 sekund: rola, poziom, 3 liczby, mapy i klipy. Ta sama karta pokazuje się po wklejeniu linku na Discordzie.",
+   "gdzie": "/u/<nick>",
+   "obrazy": [
+    "img/profil-a.jpg",
+    "img/profil-discord.jpg",
+    "img/teraz-profile.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Prywatność",
+     "punkty": [
+      "Rola, poziom FACEIT, mapy i klipy nie są dziś publiczne. Każde ma osobny przełącznik w ustawieniach, domyślnie wyłączony.",
+      "Publicznie nie pokazujemy słabych stron, pozycji na mapie ani niezdobytych odznak."
+     ]
+    },
+    {
+     "tytul": "Odpadło u krytyka",
+     "punkty": [
+      "Karta skautingowa (2.8): pokazuje rywalom, gdzie stoisz.",
+      "Najlepsze akcje (3.8): ciężka strona, pusta bez klipów."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "trener.naprawy",
+   "dzial": "Trener",
+   "tytul": "Błędy do naprawy bez czekania",
+   "autor": "cały dział",
+   "etap": "Koncepcja",
+   "wersja": "v1",
+   "opis": "Audyt znalazł błędy, które warto naprawić niezależnie od wyglądu. Ocena 80 lub więcej oznacza zgodę na naprawę.",
+   "gdzie": "/u/<nick>, /progress, /coach, /friends, /play-like-pro",
+   "obrazy": [],
+   "sekcje": [
+    {
+     "tytul": "Prywatność (najpierw)",
+     "punkty": [
+      "Profil może pokazać statystyki innej osoby, gdy Twojego Steama nie ma we wgranych demach, np. gdy trener wgrywa mecze gracza.",
+      "Link do raportu wysłany jednej osobie pojawia się też na publicznym profilu.",
+      "Niezdobyta odznaka „Czysty mecz” zdradza publicznie liczbę poważnych błędów."
+     ]
+    },
+    {
+     "tytul": "Złe liczby",
+     "punkty": [
+      "Oglądanie postępu innego gracza może zaliczyć Twoje cele jego meczami.",
+      "Obejrzenie planu innego gracza kasuje Twoje odhaczone dni.",
+      "Cel tygodnia oddala się po każdym meczu.",
+      "W rankingu 1 wygrany pojedynek na 1 wygrywa z 60 na 100.",
+      "Cele „trafienia w głowę” i „odegrane śmierci” są wyższe niż typowy wynik pro.",
+      "Porównanie z pro koloruje na zielono wynik słabszy od większości pro."
+     ]
+    },
+    {
+     "tytul": "Wygląd",
+     "punkty": [
+      "Na mapie pozycji gracz zasłania zawodowca.",
+      "Pod ekranem Postęp jest duża pusta przestrzeń.",
+      "„3 przeanalizowanych meczów” zamiast „3 przeanalizowane mecze”."
+     ]
+    }
+   ]
+  }
+ ]
+}

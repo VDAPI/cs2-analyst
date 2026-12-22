@@ -1,0 +1,100 @@
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ty vs pro</title><link rel="stylesheet" href="../kit/kit.css"><style>
+
+.hd{display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap}.hd h1{margin-right:auto}
+.pick{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-1);font-weight:600;white-space:nowrap}
+.pick .i{width:15px;height:15px;color:var(--text-tertiary)}
+.tabs>*{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;white-space:nowrap}.tabs.side>.on{background:var(--t-gold)}
+.tabs.vs>.on{background:var(--accent-2)}.tabs .i{width:14px;height:14px}
+.dotY,.dotP{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}.dotY{background:var(--accent)}.dotP{border:2.5px solid var(--accent-2)}
+.leg{display:flex;gap:14px;font-size:12px;color:var(--text-secondary)}.leg span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.leg .info{justify-content:center}.mono,.ev em,.st td.num{word-spacing:-.35em}.y{color:var(--accent-hover)}.p{color:var(--accent-2)}
+.head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.map{position:relative;width:100%;border-radius:10px;overflow:hidden;background:var(--canvas)}
+.map svg{display:block;width:100%;height:auto}
+.lab{position:absolute;transform:translate(-50%,0);background:var(--glass-bg);border:1px solid var(--border);border-radius:7px;padding:2px 8px;font-size:12px;line-height:18px;white-space:nowrap;font-weight:600}
+.lab .mono{margin-left:6px}
+.acc{display:flex;align-items:center;gap:10px;min-height:52px}.acc>.i{color:var(--text-tertiary);margin-left:auto}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chip{display:inline-flex;gap:7px;align-items:center;height:30px;padding:0 11px;border-radius:8px;background:var(--surface-2);font-size:13px;color:var(--text-secondary);white-space:nowrap}
+.chip b{font:600 12px GeistMono;color:var(--mistake)}.chip b.up{color:var(--good)}
+@media(max-width:767px){.hd{gap:8px;margin-bottom:12px}.hd h1{width:auto}.hd .tabs.vs{width:100%}.tabs.vs>*{flex:1;justify-content:center;padding:0 6px}.card{padding:14px}}
+.leg{flex-wrap:wrap;gap:4px 14px}.kP{width:3px;height:14px;border-radius:2px;background:var(--accent-2)}.kR{width:22px;height:8px;border-radius:9px;background:var(--accent-2);opacity:.38}
+.nt{font-size:12px;color:var(--text-tertiary);white-space:nowrap}h2{white-space:nowrap}
+summary{list-style:none;cursor:pointer}summary::-webkit-details-marker{display:none}details[open]>summary .chev{transform:rotate(180deg)}
+.zaw{position:relative}.zaw>summary{display:flex;align-items:center;justify-content:center;gap:7px;height:32px;width:100%}.tabs>.zaw{padding:0}.zaw>summary{padding:0 12px}
+.star{width:15px;height:15px;color:var(--text-tertiary)}.star.on{color:var(--warning);fill:currentColor}
+.pop{position:absolute;right:-4px;top:42px;z-index:5;width:250px;padding:6px;border:1px solid var(--border-hover);border-radius:12px;background:var(--surface-2);box-shadow:var(--shadow-lg);color:var(--text-primary)}
+.pop div{display:flex;align-items:center;gap:10px;height:40px;padding:0 10px;border-radius:8px}.pop div:first-child{background:var(--surface-3)}.pop .mono{margin-left:auto;font-size:12px;font-weight:400;color:var(--text-tertiary)}
+.norm{margin-top:16px;padding:4px 16px}.norm h2{font-size:16px;margin-right:8px}
+.all{display:grid;grid-template-columns:1fr 1fr;gap:0 32px;padding:4px 0 14px}.all .cat{break-inside:avoid;padding-top:10px}.all .nr{display:grid;grid-template-columns:minmax(0,1fr) 64px 64px;gap:8px;padding:6px 0;border-top:1px solid var(--divider);font-size:13px}.all .nr .mono{text-align:right}
+@media(max-width:767px){h2{font-size:16px}.all{grid-template-columns:minmax(0,1fr)}.tabs.vs>.zaw{padding:0}.zaw>summary{padding:0 6px}}
+
+.lay{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:16px}.lay>.card{display:flex;flex-direction:column}
+.d{padding:13px 0 15px;border-top:1px solid var(--divider);flex:1;display:flex;flex-direction:column;justify-content:center}.d:first-of-type{border:0}
+.d .r{display:flex;align-items:baseline;gap:10px}.d h3{font:600 15px Geist;flex:1;min-width:0}.d .v{font-size:24px;font-weight:600;line-height:1}.d .p{font-size:16px;min-width:46px;text-align:right}.d .y{color:var(--text-primary)}
+.d p{font-size:13px;color:var(--text-tertiary);margin:2px 0 12px}
+.tr{position:relative;height:8px;border-radius:9px;background:var(--surface-3)}.tr i{position:absolute;top:0;bottom:0;border-radius:9px;background:var(--accent-2);opacity:.38}.tr u{position:absolute;top:-3px;width:3px;height:14px;border-radius:2px;background:var(--accent-2);transform:translateX(-50%)}
+.tr s{position:absolute;top:0;height:8px;background:linear-gradient(90deg,var(--accent),transparent);opacity:.35}.tr b{position:absolute;top:-4px;width:16px;height:16px;border-radius:50%;background:var(--accent);border:3px solid var(--surface-1);transform:translateX(-50%);box-shadow:0 0 0 1.5px var(--accent-hover)}
+.tm{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin-top:16px;padding:14px 0}.tm>div{padding:0 18px;border-left:1px solid var(--divider)}.tm>div:first-child{border:0}.tm .mono{font-size:20px;font-weight:600}.tm .mono+.mono{font-size:14px;margin-left:8px;font-weight:500}
+
+.nopro{display:none;align-items:center;gap:10px;margin-bottom:16px;padding:10px 16px}.nopro .i{color:var(--text-tertiary)}
+.off .nopro{display:flex}.off .p,.off .leg .pp{color:var(--text-secondary)}.off .dotP{border-color:var(--text-secondary)}.off .tr i,.off .tr u{background:var(--text-secondary)}.off .tabs.vs>.on{background:var(--surface-4);color:var(--text-primary)}.off .dis{color:var(--text-disabled)}
+@media(max-width:767px){.lay{grid-template-columns:minmax(0,1fr)}.d{padding:10px 0 13px}.d p{margin-bottom:9px}.tm{grid-template-columns:1fr 1fr;row-gap:14px}.tm>div{padding:0 14px}.tm>div:nth-child(3){border:0}}
+
+.d{padding:10px 0 13px}.d p{margin-bottom:10px}.d .p{min-width:52px}.sc{display:flex;justify-content:space-between;font-size:12px;color:var(--text-tertiary);padding:2px 0 0}.off .kP,.off .kR{background:var(--text-secondary)}.head.h1{margin-bottom:8px}@media(min-width:768px){.lay{grid-template-columns:minmax(0,1fr) 500px}}.head h2 .nt{font:400 12px Geist;margin-left:8px}.off .nopro{margin-bottom:12px}.tm .sm{white-space:nowrap}
+@media(max-width:767px){.d{padding:9px 0 11px}.d p{margin-bottom:8px}.d .v{font-size:20px}.d h3{font-size:14px}.sc{font-size:11px}.sc .leg{font-size:11px;gap:8px;flex-wrap:nowrap}.sc .leg span{gap:4px}.sc .kR{width:16px}.tm>div{padding:0 10px}.tm .sm{font-size:11px}}
+.d .nd{font-size:13px;color:var(--text-tertiary);white-space:nowrap}
+.all{display:block;padding:0 0 14px}.cols{columns:2;column-gap:40px}.all .cat{padding-top:12px}.all .cat>b,.wp b{font:600 13px "Chakra Petch";color:var(--text-secondary)}
+.all .nr{grid-template-columns:minmax(0,1fr) 58px 58px 84px;padding:4px 0}.all .nr .q{color:var(--text-tertiary)}.all .nr .mono{white-space:nowrap}
+.all .hr{border:0;font-size:12px;color:var(--text-tertiary)}.all .hr span{text-align:right}.all .hr .p{color:var(--accent-2)}
+.wp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 28px;padding:12px 14px 8px;margin-bottom:4px;border-radius:10px;background:var(--surface-2)}.wp .nr{grid-template-columns:minmax(0,1fr) 34px 34px 50px;gap:5px}.wp .hr b{white-space:nowrap}.acc .chips{flex-wrap:nowrap}@media(min-width:768px){.off .d{padding:5px 0 7px}.off .d p{margin-bottom:8px}}
+@media(max-width:767px){.hd .pick{padding:0 10px;gap:4px}.tabs.side>*{padding:0 8px}.tabs.side{gap:2px;padding:4px 3px}.hd h1{font-size:22px}.cols{columns:1}.wp{grid-template-columns:minmax(0,1fr);gap:10px;padding:10px 12px}.all .nr{grid-template-columns:minmax(0,1fr) 48px 48px 62px;gap:4px}.all .wp .nr{grid-template-columns:minmax(0,1fr) 34px 34px 50px}.acc{gap:6px}.acc .chip{padding:0 8px;gap:5px}}
+</style></head>
+<body data-nav="Ty vs pro" data-items="Trening,Klipy" data-pro="Ty vs pro,Plan i płatności"><main id="main">
+<div class="hd"><h1>Ty vs pro</h1><span class="pick">Mirage<svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="tabs side"><span>Obie</span><span class="on">T</span><span>CT</span></span><span class="tabs vs" id="vs"><span class="on">Pro (entry)</span><span>FACEIT 7</span><details class="zaw" id="zaw"><summary><svg class="i star on" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>Zawodnik 1<svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="pop"><div><svg class="i star on" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>Zawodnik 1<span class="mono">6 meczów</span></div><div><svg class="i star" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>Zawodnik 2<span class="mono">4 mecze</span></div><div><svg class="i star" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>Zawodnik 3<span class="mono">4 mecze</span></div></div></details></span></div>
+<div class="card nopro"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" ><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg><span class="grow">Nie mamy jeszcze dem pro. Porównujemy z graczami twojej rangi.</span></div>
+<div class="lay"><section class="card"><div class="head h1"><h2>Największe różnice</h2><span class="row" style="gap:8px"><span class="nt" id="smp">pro: <span class="mono">14</span> meczów</span><span class="info">i</span></span></div><div class="sc"><span>słabiej</span><span class="leg"><span><i class="dotY"></i>Ty</span><span><i class="kP"></i><span id="who">Pro</span></span><span><i class="kR"></i>środkowe <span class="mono" style="margin-left:-2px">50%</span></span></span><span>lepiej</span></div><div id="dl" style="display:contents"></div></section>
+<section class="card"><div class="head"><h2>Pozycje po <span class="mono">20 s</span></h2><span class="leg"><span><i class="dotY"></i>Ty</span><span class="pp"><i class="dotP"></i>Pro</span></span></div><div class="map" id="m"></div></section></div>
+<section class="card tm" id="tm"></section>
+<details class="card norm"><summary class="acc"><h2>Wszystkie normy</h2><div class="chips" id="ch"></div><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="all" id="all"></div></details>
+</main><script src="../kit/shell.js"></script><script>
+document.querySelector('#top>span:last-child').textContent='krzychu';
+if(location.hash==='#lista')zaw.open=true;
+const off=location.hash==='#brak-pro';document.body.classList.toggle('off',off);
+// [name, unit, ty, p25, p50, p75, 1 = more is better, advice, FACEIT 7 [p25,p50,p75]]
+const G=[['Strzelanie',[['Pierwsze strzały w ruchu','%',26,8,12,17,-1,'Stań przed strzałem.',[12,18,24]],['Czas counter-strafe','ms',58,45,55,68,-1],['Celność 1. kuli','%',44,42,48,55,1],['Trafienia w głowę','%',22,20,24,28,1],['Kontrola sprayu','%',37,25,30,35,1]]],
+['Celowanie',[['Celownik: odchylenie od głowy','°',14.2,5,7,10,-1,'Trzymaj celownik na wysokości głowy.'],['Czas reakcji','ms',215,90,160,250,-1],['Time to damage','ms',610,400,550,750,-1],['Trafienia z pre-aimu','%',36,33,42,52,1],['Overflick','%',28,15,25,35,-1]]],
+['Pojedynki',[['Przegrane suche peeki','%',70,30,42,55,-1,'Wchodź za flashem kolegi.',[42,52,62]],['Wygrane otwarcia rundy','%',44,36,50,64,1],['Reload w złym momencie','',3.4,1,3,5,-1]]],
+['Ruch i dźwięk',[['Bieg przy wrogu','',10.5,4,7,12,-1],['Zbędne skoki','',2.6,1,3,5,-1]]],
+['Utility',[['Smoke\'i bez wpływu','%',31,0,10,20,-1,'Rzucaj z gotowego lineupu.',[14,22,29]],['Oślepienie wrogów na flash','s',1.2,1.1,1.5,2,1],['Oślepienie swoich na flash','s',.4,.15,.3,.5,-1],['Flashe z wejściem','%',84,60,70,80,1],['Obrażenia na HE','HP',15,8,13,19,1],['Obrażenia na molotova','HP',6,4,7,11,1],['Niewykorzystane utility','$',238,140,210,280,-1]]],
+['Gra zespołowa',[['Refragi','%',22,27,38,50,1,'Trzymaj się bliżej kolegi.',[23,28,35]],['Śmierci odegrane przez team','%',16,14,20,27,1]]],
+['Ekonomia',[['Przegrane force\'y','',.6,0,0,1,-1]]]];
+const f=(v,u)=>v+(u==='%'||u==='°'?u:u?' '+u:'');
+const z=([n,u,v,a,p,b,d])=>{const w=d>0?v<p:v>p,h=w?(d>0?p-a:b-p):(d>0?b-p:p-a);return v===p?0:d*(v-p)/(h||1)};
+const ALL=G.flatMap(([c,m])=>m),BAD=ALL.filter(m=>z(m)<-1).sort((x,y)=>z(x)-z(y));
+// Reference: pro, or the player's rank when there are no pro demos yet (null = no data).
+const ref=m=>off?m[8]||null:[m[3],m[4],m[5]],WHO=off?'FACEIT 7':'Pro';
+const nr=(n,u,v,r,d)=>{const q=r?z([n,u,v,...r,d]):0;return `<div class="nr"><span>${n}</span><span class="mono ${q<-1?'bad':q>1?'good':''}">${f(v,u)}</span><span class="mono p">${r?f(r[1],u):'–'}</span><span class="mono q">${r?r[0]+'–'+r[2]:'–'}</span></div>`};
+const HR=t=>`<div class="nr hr">${t?`<b>${t}</b>`:'<i></i>'}<span>Ty</span><span class="p">${WHO}</span><span class="mono">p25–p75</span></div>`;
+const WP=[['Pierwsze strzały w ruchu',-1,[['Karabiny',24,7,11,15],['AWP',9,3,6,10],['SMG',38,15,21,28],['Pistolety',33,10,15,21]]],['Celność 1. kuli',1,[['Karabiny',45,44,50,57],['AWP',61,60,68,75],['SMG',37,34,40,47],['Pistolety',39,36,43,50]]],['Trafienia w głowę',1,[['Karabiny',23,21,26,30],['AWP',7,5,8,12],['SMG',19,16,20,25],['Pistolety',29,26,32,38]]]];
+document.getElementById('all').innerHTML=`<div class="wp">${WP.map(([n,d,r])=>`<div>${HR(n)}${r.map(w=>nr(w[0],'%',w[1],off?null:w.slice(2),d)).join('')}</div>`).join('')}</div><div class="cols">${G.map(([c,ms])=>`<div class="cat">${HR(c)}${ms.map(m=>nr(m[0],m[1],m[2],ref(m),m[6])).join('')}</div>`).join('')}</div>`;
+const SP=[['Top mid',706,446,46,20,0,-1],['T Ramp',776,612,24,38,1,1],['Palace',752,776,12,28,0,1],['B Apps',586,214,18,14,0,-1]];
+const K=7.2,rad=s=>K*Math.sqrt(s);
+function posMap(el,[x,y,w,h],pro=true,extra='',labels=true){
+ let s=`<svg viewBox="${x} ${y} ${w} ${h}" role="img" aria-label="Pozycje 20 s po starcie, Mirage T"><image href="../../../../../public/maps/de_mirage_radar.webp" width="1024" height="1024" opacity=".62"/>`;
+ for(const [n,a,b,m,p] of SP){s+=`<circle cx="${a}" cy="${b}" r="${rad(m)}" fill="var(--accent)" fill-opacity=".5" stroke="var(--accent-hover)" stroke-width="3"/>`;}
+ if(pro)for(const [n,a,b,m,p] of SP)s+=`<circle cx="${a}" cy="${b}" r="${rad(p)}" fill="none" stroke="var(--canvas)" stroke-width="10" opacity=".7"/><circle cx="${a}" cy="${b}" r="${rad(p)}" fill="none" stroke="var(--accent-2)" stroke-width="5"/>`;
+ s+=extra+'</svg>';let l='';
+ if(labels)for(const [n,a,b,m,p,k,d] of SP){const r=rad(Math.max(m,pro?p:0))+8;const Y=d>0?b+r:b-r;
+  l+=`<span class="lab" style="left:${(a-x)/w*100}%;top:${(Y-y)/h*100}%;transform:translate(-50%,${d>0?'0':'-100%'})">${n}<span class="mono y">${m}%</span>${pro?`<span class="mono p">${p}%</span>`:''}</span>`}
+ el.innerHTML=s+l;}
+// Same bar for every row: right = better, the line = median, the band = p25–p75.
+const D=(off?BAD.filter(m=>m[8]).map(m=>[...m.slice(0,3),...m[8],...m.slice(6)]).sort((x,y)=>z(x)-z(y)):BAD);
+dl.innerHTML=D.map(m=>{const [n,u,v,a,p,b,d,t]=m,h=d>0?p-a:b-p,X=v=>66+d*(v-p)/h*21;const x=Math.max(4,X(v)),lo=Math.min(X(a),X(b)),hi=Math.min(98,Math.max(X(a),X(b)));
+return `<div class="d"><div class="r"><h3>${n}</h3><span class="mono v y">${f(v,u)}</span><span class="mono p">${f(p,u)}</span></div><p>${t}</p><div class="tr"><i style="left:${lo}%;width:${hi-lo}%"></i><u style="left:66%"></u><b style="left:${x}%"></b></div></div>`}).join('');
+if(off){who.textContent='FACEIT 7';smp.innerHTML='FACEIT 7: <span class="mono">86</span> meczów';vs.innerHTML='<span class="dis">Pro</span><span class="on">FACEIT 7</span><span class="dis">Zawodnik</span>';document.querySelectorAll('.leg .pp').forEach(e=>e.remove());
+dl.insertAdjacentHTML('beforeend',BAD.filter(m=>!m[8]).map(m=>`<div class="d"><div class="r"><h3>${m[0]}</h3><span class="mono v y">${f(m[2],m[1])}</span><span class="nd">brak danych</span></div><p>${m[7]}</p><div class="tr"></div></div>`).join(''));}
+posMap(m,[90,off?92:80,870,off?790:885],!off);
+tm.innerHTML=(off?[['Pierwszy kontakt drużyny','29%','25%'],['Pierwsza walka','31 s','29 s'],['Śmierć','48 s','46 s'],['Najbliższy kolega','11.6 m','10.2 m']]:[['Pierwszy kontakt drużyny','29%','41%'],['Pierwsza walka','31 s','24 s'],['Śmierć','48 s','41 s'],['Najbliższy kolega','11.6 m','7.4 m']]).map(([n,a,b])=>`<div><div class="sm ter">${n}</div><span class="mono">${a}</span><span class="mono p">${b}</span></div>`).join('');
+ch.innerHTML=off?'':`<span class="chip"><b>${BAD.length}</b>słabiej</span><span class="chip"><b class="up">${ALL.filter(m=>z(m)>1).length}</b>lepiej</span>`;
+if(location.hash==='#normy'){const d=document.querySelector('.norm');d.open=true;document.getElementById('main').style.paddingBottom='140px';scrollTo(0,d.getBoundingClientRect().top+scrollY-72);document.fonts.ready.then(()=>scrollTo(0,d.getBoundingClientRect().top+scrollY-72));}
+</script></body></html>

@@ -1,20 +1,34 @@
 # Dział Trener i rozwój (`trener`): stan
 
-Wątek „Dział Trener: porady i trening”, otwarty 2026-12-15 18:53 PL, kilka minut przed twardym końcem 19:00.
-Zrobione: tylko ta karta startowa. Bez zmian w kodzie, bez kart na stronie ocen.
+2026-12-22: audyt R00 gotowy, bez zmian w kodzie aplikacji. Czekamy na oceny i decyzje właściciela na stronie ocen (runda `trener-R00`).
+- Karta działu: `docs/zespol/trener/KARTA.md`. Runda: `docs/zespol/trener/R00/` (`karty.json`, `makiety/`, `img/`, `kit/`, `BRIEF.md`, `V2.md`).
+- Makiety po krytyku (przeszły ≥ 4.0): `plan-a` 4.2, `ai-a` 4.2, `ai-raport` 4.0, `postep-a` 4.0, `pro-a` 4.0, `znajomi-a` 4.4, `profil-a` 4.2. Pozostałe warianty odpadły i zostają tylko w repo.
+  Po ocenie wprowadzono poprawki krytyka (wspólne liczby, zakładki, kolejność celów); trzeciej oceny nie było.
 
-## Specjaliści (po jednym na funkcję) + krytyk (średnia ≥ 4/5)
-| Funkcja | Pliki | Linie |
-|---|---|---|
-| `trener.ai` AI coach, krótko, bez lania wody | `src/lib/coach/`, `(dashboard)/coach` | 1794 + 151 |
-| `trener.plan` plan i trening dnia | `src/lib/training/`, `(dashboard)/training` | 558 + 296 |
-| `trener.postep` postępy i cele | `src/lib/progress/`, `(dashboard)/progress` | 1042 + 335 |
-| `trener.pro` „Graj jak pro” i /pro | `(dashboard)/{pro,play-like-pro}` | 241 + 419 |
-| `trener.znajomi` znajomi, ranking, wyzwania | `src/lib/friends/`, `(dashboard)/friends` | 424 + 337 |
-| `trener.profil` profil publiczny i udostępnianie | `/u/[slug]`, `/s/[token]` | — |
+## Decyzje do właściciela
+1. /coach + /training + /progress = jeden ekran „Trening” (Dziś / Porady / Postęp).
+2. „Graj jak pro” + „Normy pro” = „Ty vs pro”; bez dem pro żadnych szacunków na tym ekranie.
+3. Cel tygodnia zamrożony w poniedziałek, jeden na metrykę.
+4. Rady ≤ 10 słów, „refrag” zamiast „odegrać”.
+5. Karta „Trener AI” w raporcie scalona z „Top 3” (razem z działem Raport).
+6. Profil: rola, poziom, mapy i klipy tylko za zgodą, osobne przełączniki.
 
-## Następne kroki (gdy właściciel wznowi)
-1. Audyt bez zmian w kodzie: zrzuty desktop + 360 px każdego ekranu, liczba słów na wierzchu, co powtarza raport.
-2. Hipoteza do sprawdzenia: /coach, /training i /progress mają się złożyć w jeden ekran „Trening” (plan tygodnia + dziś + postęp), porada = 1 zdanie + cel liczbowy, reszta pod (i).
-3. Karty A/B/C z rekomendacją na stronie ocen (89aabfcd…), po krytyku.
-4. Pierwsze pytanie do właściciela: czy łączymy /coach + /training + /progress w jeden ekran.
+## Błędy znalezione w kodzie (szczegóły)
+Sprawdzone przez kierownika w kodzie:
+- `src/app/u/[slug]/page.tsx:50`: profil nie sprawdza `all.how`, a `src/lib/progress/identity.ts:64` zwraca najczęstszego gracza z dem (cudze statystyki pod nazwą konta).
+- `src/app/u/[slug]/page.tsx:62` i `:145`: aktywny link raportu trafia na publiczny profil.
+- `src/app/(dashboard)/progress/page.tsx:127–141`: cele konta oceniane meczami wybranego gracza i zapisywane.
+- `src/lib/coach/persist.ts:181`: zmiana gracza kasuje `doneDays`.
+Zgłoszone przez specjalistów, do potwierdzenia przy naprawie:
+- `src/lib/progress/badges.ts:150`: postęp „Czysty mecz” zdradza liczbę błędów.
+- `src/lib/coach/plan.ts:39,129,257`: dwa wzory na cel, cel liczony od bieżącej średniej.
+- `src/lib/friends/ranking.ts:61`, `challenges.ts:106`: brak progu liczby prób; `load.ts:214`: ranking bierze też gracza dobranego po częstości.
+- `src/lib/progress/metrics.ts:84,92,104`: cele ostrzejsze niż P25/P75 pro z `src/lib/norms/reference.ts`.
+- `src/app/(dashboard)/play-like-pro/page.tsx:92,313–326`: cicha zmiana mapy, kolor bez tolerancji, podpis „Pro: rola” przy normie wszystkich pro.
+- `src/components/roles/spots-map.tsx:59`: pro pod punktami gracza.
+- `src/components/layout/app-shell.tsx:18`: `<main>` bez `relative`, ukryte napisy `sr-only` wydłużają stronę /progress (sprawdzone w przeglądarce).
+- `src/lib/i18n/messages/pl.ts:671`: odmiana „3 przeanalizowanych meczów”.
+- `src/lib/coach/ai.ts`: brak limitu słów w schemacie, tekst ucinany po znakach.
+
+## Następny krok
+Oceny ≥ 80 → budowa. Kolejność: naprawy prywatności, zamrożony cel, ekran „Trening”, „Ty vs pro”, profil, znajomi.

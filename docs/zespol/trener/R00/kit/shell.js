@@ -1,0 +1,5 @@
+// <body data-nav="Trening" data-items="Trening,Klipy"> wraps #main in the app shell. data-items = the "Rozwój" group as proposed.
+(() => { const b = document.body, on = b.dataset.nav, items = (b.dataset.items || 'Postęp,Trener,Trening,Klipy').split(',');
+if (b.dataset.shell === 'none') return;
+const g = { Mecze: ['Mecze','Raport','Wgraj demo'], 'Rozwój': items, 'Mapa i taktyka': [], Gracze: (b.dataset.players || 'Gracze,Porównanie,Znajomi').split(','), 'Drużyna': [], 'Pro i plan': (b.dataset.pro || 'Normy pro,Graj jak pro,Plan i płatności').split(',') };
+b.insertAdjacentHTML('afterbegin', `<nav id="side"><div class="logo"><b>◎</b><span>CS2 <span class="lime">Analyst</span></span></div>${Object.entries(g).map(([k,v]) => `<div class="g">${k}</div>${v.map(x => `<div class="n${x===on?' on':''}">${x}</div>`).join('')}`).join('')}</nav><header id="top"><span class="m">CS2 <span class="lime">Analyst</span></span><span>Gracz testowy</span></header><nav id="bot">${['Mecze','Raport','Wgraj','Replay 2D','Więcej'].map((x,i)=>`<span class="${i===4?'on':''}">${x}</span>`).join('')}</nav>`); })();

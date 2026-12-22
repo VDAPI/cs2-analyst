@@ -1,0 +1,88 @@
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ty vs pro</title><link rel="stylesheet" href="../kit/kit.css"><style>
+
+.hd{display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap}.hd h1{margin-right:auto}
+.pick{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-1);font-weight:600;white-space:nowrap}
+.pick .i{width:15px;height:15px;color:var(--text-tertiary)}
+.tabs>*{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;white-space:nowrap}.tabs.side>.on{background:var(--t-gold)}
+.tabs.vs>.on{background:var(--accent-2)}.tabs .i{width:14px;height:14px}
+.dotY,.dotP{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}.dotY{background:var(--accent)}.dotP{border:2.5px solid var(--accent-2)}
+.leg{display:flex;gap:14px;font-size:12px;color:var(--text-secondary)}.leg span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.leg .info{justify-content:center}.mono,.ev em,.st td.num{word-spacing:-.35em}.y{color:var(--accent-hover)}.p{color:var(--accent-2)}
+.head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.map{position:relative;width:100%;border-radius:10px;overflow:hidden;background:var(--canvas)}
+.map svg{display:block;width:100%;height:auto}
+.lab{position:absolute;transform:translate(-50%,0);background:var(--glass-bg);border:1px solid var(--border);border-radius:7px;padding:2px 8px;font-size:12px;line-height:18px;white-space:nowrap;font-weight:600}
+.lab .mono{margin-left:6px}
+.acc{display:flex;align-items:center;gap:10px;min-height:52px}.acc>.i{color:var(--text-tertiary);margin-left:auto}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chip{display:inline-flex;gap:7px;align-items:center;height:30px;padding:0 11px;border-radius:8px;background:var(--surface-2);font-size:13px;color:var(--text-secondary);white-space:nowrap}
+.chip b{font:600 12px GeistMono;color:var(--mistake)}.chip b.up{color:var(--good)}
+@media(max-width:767px){.hd{gap:8px;margin-bottom:12px}.hd h1{width:auto}.hd .tabs.vs{width:100%}.tabs.vs>*{flex:1;justify-content:center;padding:0 6px}.card{padding:14px}}
+.leg{flex-wrap:wrap;gap:4px 14px}.kP{width:3px;height:14px;border-radius:2px;background:var(--accent-2)}.kR{width:22px;height:8px;border-radius:9px;background:var(--accent-2);opacity:.38}
+.nt{font-size:12px;color:var(--text-tertiary);white-space:nowrap}h2{white-space:nowrap}
+summary{list-style:none;cursor:pointer}summary::-webkit-details-marker{display:none}details[open]>summary .chev{transform:rotate(180deg)}
+.zaw{position:relative}.zaw>summary{display:flex;align-items:center;justify-content:center;gap:7px;height:32px;width:100%}.tabs>.zaw{padding:0}.zaw>summary{padding:0 12px}
+.star{width:15px;height:15px;color:var(--text-tertiary)}.star.on{color:var(--warning);fill:currentColor}
+.pop{position:absolute;right:-4px;top:42px;z-index:5;width:250px;padding:6px;border:1px solid var(--border-hover);border-radius:12px;background:var(--surface-2);box-shadow:var(--shadow-lg);color:var(--text-primary)}
+.pop div{display:flex;align-items:center;gap:10px;height:40px;padding:0 10px;border-radius:8px}.pop div:first-child{background:var(--surface-3)}.pop .mono{margin-left:auto;font-size:12px;font-weight:400;color:var(--text-tertiary)}
+.norm{margin-top:16px;padding:4px 16px}.norm h2{font-size:16px;margin-right:8px}
+.all{display:grid;grid-template-columns:1fr 1fr;gap:0 32px;padding:4px 0 14px}.all .cat{break-inside:avoid;padding-top:10px}.all .nr{display:grid;grid-template-columns:minmax(0,1fr) 64px 64px;gap:8px;padding:6px 0;border-top:1px solid var(--divider);font-size:13px}.all .nr .mono{text-align:right}
+@media(max-width:767px){h2{font-size:16px}.all{grid-template-columns:minmax(0,1fr)}.tabs.vs>.zaw{padding:0}.zaw>summary{padding:0 6px}}
+
+@media(min-width:768px){#main{padding-bottom:12px}}
+.lay{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px}.rc{display:flex;flex-direction:column;gap:16px}
+.ch{position:relative;--c:112px}.zone{position:absolute;top:0;bottom:0;left:calc(var(--c) + (100% - var(--c))*.44);width:calc((100% - var(--c))*.22);background:var(--accent-2-muted);border:dashed var(--accent-2);border-width:0 1px;border-radius:4px}
+.zh{display:grid;grid-template-columns:112px 44fr 22fr 34fr;font-size:12px;font-weight:600;color:var(--text-tertiary);text-align:center;padding-bottom:8px}
+.rw{position:relative;display:grid;grid-template-columns:var(--c) 1fr;align-items:center;height:82px;border-top:1px solid var(--divider)}.rw>span{font-weight:600;font-size:14px}.rw>div{position:relative;height:100%}
+.pt{position:absolute;top:calc(50% + 12px);width:18px;height:18px;border-radius:50%;transform:translate(-50%,-50%);background:var(--good)}
+.pt.b{width:26px;height:26px;background:var(--mistake);color:var(--on-accent);display:grid;place-items:center;font:700 13px GeistMono}
+.pl{position:absolute;top:calc(50% - 26px);font-size:12px;line-height:16px;font-weight:600;white-space:nowrap}
+.nn{position:absolute;left:55%;top:50%;transform:translate(-50%,-50%);font-size:12px;color:var(--text-secondary);white-space:nowrap}
+.li{display:grid;grid-template-columns:24px 1fr auto auto;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--divider)}.li:first-child{border:0;padding-top:0}.li:last-child{padding-bottom:0}.li .k{width:24px;height:24px;border-radius:50%;background:var(--mistake);color:var(--on-accent);display:grid;place-items:center;font:700 12px GeistMono}.li .p{min-width:36px;text-align:right}.li b{font-weight:600}
+.ex{display:flex;flex-direction:column;gap:6px;padding:0 0 10px 34px}.ex .w{display:grid;grid-template-columns:62px 1fr 34px 36px;gap:10px;align-items:center;font-size:12px;color:var(--text-secondary)}.ex .w .bar u{position:absolute;top:-3px;width:3px;height:12px;background:var(--accent-2);border-radius:2px}.ex .w .mono{text-align:right}.ex .w .mono:not(.p){color:var(--text-primary)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}.tm{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:4px 0 14px}.tm .mono{font-size:18px;font-weight:600}.tm .mono+.mono{font-size:14px;margin-left:8px;font-weight:500}.two details[open]{grid-column:1/-1}
+@media(max-width:767px){.lay{grid-template-columns:minmax(0,1fr);gap:12px}.rc{gap:12px}.ch{--c:0px}.rw{height:63px;grid-template-columns:1fr}.rw>span{position:absolute;top:4px;left:0;font-size:11px;font-weight:500;color:var(--text-tertiary);z-index:1}.zh{grid-template-columns:0 44fr 22fr 34fr;font-size:11px}.pl{top:20px;font-size:11px;line-height:14px}.pt{top:47px;width:14px;height:14px}.pt.b{width:22px;height:22px;font-size:12px}.nn{font-size:11px;top:50%}.two{grid-template-columns:minmax(0,1fr);gap:0}}
+</style></head>
+<body data-nav="Ty vs pro" data-items="Trening,Klipy" data-pro="Ty vs pro,Plan i płatności"><main id="main">
+<div class="hd"><h1>Ty vs pro</h1><span class="pick">Mirage<svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="tabs side"><span class="on">T</span><span>CT</span></span><span class="tabs vs" id="vs"><span class="on">Pro (entry)</span><span>FACEIT 7</span><details class="zaw" id="zaw"><summary><svg class="i star on" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>Zawodnik 1<svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="pop"><div><svg class="i star on" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>Zawodnik 1<span class="mono">6 meczów</span></div><div><svg class="i star" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>Zawodnik 2<span class="mono">4 mecze</span></div><div><svg class="i star" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>Zawodnik 3<span class="mono">4 mecze</span></div></div></details></span></div>
+<div class="lay"><section class="card" style="padding-bottom:6px"><div class="head"><h2>Wszystkie umiejętności</h2><span class="row" style="gap:8px"><span class="nt">pro: <span class="mono">14</span> meczów</span><span class="info">i</span></span></div>
+<div class="zh"><span></span><span>słabiej</span><span class="p">jak pro</span><span>lepiej</span></div><div class="ch" id="c"></div></section>
+<div class="rc"><section class="card" id="l"></section><section class="card" style="padding:12px 16px 16px"><div class="head" style="margin-bottom:8px"><h3>Pozycje po <span class="mono">20 s</span></h3><span class="leg"><span><i class="dotY"></i>Ty</span><span class="pp"><i class="dotP"></i>Pro</span></span></div><div class="map" id="m"></div></section></div></div>
+<div class="two"><details class="card norm"><summary class="acc"><h2>Wszystkie normy</h2><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="all" id="all"></div></details>
+<details class="card norm"><summary class="acc"><h2>Więcej</h2><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="tm" id="tm"></div></details></div>
+</main><script src="../kit/shell.js"></script><script>
+document.querySelector('#top>span:last-child').textContent='krzychu';
+if(location.hash==='#lista')zaw.open=true;
+const off=location.hash==='#brak-pro';document.body.classList.toggle('off',off);
+// [name, unit, ty, p25, p50, p75, 1 = more is better, advice, FACEIT 7 [p25,p50,p75]]
+const G=[['Strzelanie',[['Pierwsze strzały w ruchu','%',26,8,12,17,-1,'Stań przed strzałem.',[12,18,24]],['Czas counter-strafe','ms',58,45,55,68,-1],['Celność 1. kuli','%',44,42,48,55,1],['Trafienia w głowę','%',22,20,24,28,1],['Kontrola sprayu','%',37,25,30,35,1]]],
+['Celowanie',[['Celownik: odchylenie od głowy','°',14.2,5,7,10,-1,'Trzymaj celownik na wysokości głowy.'],['Czas reakcji','ms',215,90,160,250,-1],['Time to damage','ms',610,400,550,750,-1],['Trafienia z pre-aimu','%',36,33,42,52,1],['Overflick','%',28,15,25,35,-1]]],
+['Pojedynki',[['Przegrane suche peeki','%',70,30,42,55,-1,'Wchodź za flashem kolegi.',[42,52,62]],['Wygrane otwarcia rundy','%',44,36,50,64,1],['Reload w złym momencie','',3.4,1,3,5,-1]]],
+['Ruch i dźwięk',[['Bieg przy wrogu','',10.5,4,7,12,-1],['Zbędne skoki','',2.6,1,3,5,-1]]],
+['Utility',[['Smoke\'i bez wpływu','%',31,0,10,20,-1,'Rzucaj z gotowego lineupu.',[14,22,29]],['Oślepienie wrogów na flash','s',1.2,1.1,1.5,2,1],['Oślepienie swoich na flash','s',.4,.15,.3,.5,-1],['Flashe z wejściem','%',84,60,70,80,1],['Obrażenia na HE','HP',15,8,13,19,1],['Obrażenia na molotova','HP',6,4,7,11,1],['Niewykorzystane utility','$',238,140,210,280,-1]]],
+['Gra zespołowa',[['Refragi','%',22,27,38,50,1,'Trzymaj się bliżej kolegi.',[23,28,35]],['Śmierci odegrane przez team','%',16,14,20,27,1]]],
+['Ekonomia',[['Przegrane force\'y','',.6,0,0,1,-1]]]];
+const f=(v,u)=>v+(u==='%'||u==='°'?u:u?' '+u:'');
+const z=([n,u,v,a,p,b,d])=>{const w=d>0?v<p:v>p,h=w?(d>0?p-a:b-p):(d>0?b-p:p-a);return v===p?0:d*(v-p)/(h||1)};
+const ALL=G.flatMap(([c,m])=>m),BAD=ALL.filter(m=>z(m)<-1).sort((x,y)=>z(x)-z(y));
+document.getElementById('all').innerHTML=G.map(([c,ms])=>`<div class="cat"><b class="sm sec">${c}</b>${ms.map(m=>`<div class="nr"><span>${m[0]}</span><span class="mono ${z(m)<-1?'bad':z(m)>1?'good':''}">${f(m[2],m[1])}</span><span class="mono p">${f(m[4],m[1])}</span></div>`).join('')}</div>`).join('');
+const SP=[['Top mid',706,446,46,20,0,-1],['T Ramp',776,612,24,38,1,1],['Palace',752,776,12,28,0,1],['B Apps',586,214,18,14,0,-1]];
+const K=7.2,rad=s=>K*Math.sqrt(s);
+function posMap(el,[x,y,w,h],pro=true,extra='',labels=true){
+ let s=`<svg viewBox="${x} ${y} ${w} ${h}" role="img" aria-label="Pozycje 20 s po starcie, Mirage T"><image href="../../../../../public/maps/de_mirage_radar.webp" width="1024" height="1024" opacity=".62"/>`;
+ for(const [n,a,b,m,p] of SP){s+=`<circle cx="${a}" cy="${b}" r="${rad(m)}" fill="var(--accent)" fill-opacity=".5" stroke="var(--accent-hover)" stroke-width="3"/>`;}
+ if(pro)for(const [n,a,b,m,p] of SP)s+=`<circle cx="${a}" cy="${b}" r="${rad(p)}" fill="none" stroke="var(--canvas)" stroke-width="10" opacity=".7"/><circle cx="${a}" cy="${b}" r="${rad(p)}" fill="none" stroke="var(--accent-2)" stroke-width="5"/>`;
+ s+=extra+'</svg>';let l='';
+ if(labels)for(const [n,a,b,m,p,k,d] of SP){const r=rad(Math.max(m,pro?p:0))+8;const Y=d>0?b+r:b-r;
+  l+=`<span class="lab" style="left:${(a-x)/w*100}%;top:${(Y-y)/h*100}%;transform:translate(-50%,${d>0?'0':'-100%'})">${n}<span class="mono y">${m}%</span>${pro?`<span class="mono p">${p}%</span>`:''}</span>`}
+ el.innerHTML=s+l;}
+c.innerHTML='<div class="zone"></div>'+G.map(([n,ms])=>{const X=m=>55+z(m)*(z(m)>0?14:15.5);let ok=0;
+const s=ms.map(m=>{const q=z(m);if(Math.abs(q)<=1){ok++;return ''}const x=Math.max(6,Math.min(92,X(m))),k=BAD.indexOf(m)+1;
+return `<b class="pl" data-x="${x}">${m[0].split(':')[0]}</b><i class="pt ${k?'b':''}" style="left:${x}%;font-style:normal">${k||''}</i>`}).join('');
+return `<div class="rw"><span>${n}</span><div>${s}<span class="nn"><span class="mono">${ok}</span> w normie</span></div></div>`}).join('');
+// Labels sit centred over their point, pushed back inside the chart and out of the pro band.
+const lay=()=>document.querySelectorAll('.pl').forEach(e=>{const W=e.parentNode.clientWidth,w=e.offsetWidth,x=+e.dataset.x,[lo,hi]=x<50?[0,W*.44-3-w]:[W*.66+5,W-w];e.style.left=Math.max(lo,Math.min(hi,x/100*W-w/2))+'px'});
+document.fonts.ready.then(lay);addEventListener('resize',lay);
+l.innerHTML=BAD.map((m,i)=>`<div class="li"><span class="k">${i+1}</span><b>${m[0].split(':')[0]}</b><span class="mono">${f(m[2],m[1])}</span><span class="mono p">${f(m[4],m[1])}</span></div>${i?'':`<div class="ex">${[['Karabiny',24,11],['Pistolety',33,15],['SMG',38,21]].map(([w,v,p])=>`<div class="w"><span>${w}</span><div class="bar"><i style="width:${v*2}%"></i><u style="left:${p*2}%"></u></div><span class="mono">${v}%</span><span class="mono p">${p}%</span></div>`).join('')}</div>`}`).join('');
+posMap(m,[90,92,870,812]);
+tm.innerHTML=[['Pierwszy kontakt drużyny','29%','41%'],['Pierwsza walka','31 s','24 s'],['Śmierć','48 s','41 s'],['Najbliższy kolega','11.6 m','7.4 m']].map(([n,a,b])=>`<div><div class="sm ter">${n}</div><span class="mono">${a}</span><span class="mono p">${b}</span></div>`).join('');
+</script></body></html>
