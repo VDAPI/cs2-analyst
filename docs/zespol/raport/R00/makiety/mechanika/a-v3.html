@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mechanika</title><link rel="stylesheet" href="../kit.css">
+<style>
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:inherit;padding:0}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1280px;margin:0 auto;padding:24px}
+header{display:flex;align-items:center;gap:16px;margin-bottom:16px}
+h1{font-size:26px;line-height:1.2;font-weight:700}
+.meta{display:flex;align-items:center;gap:8px;color:var(--text-secondary);font-size:14px}
+.meta img{width:44px;height:28px;object-fit:cover;border-radius:5px}
+.sum{margin-left:auto;display:flex;gap:18px;font-size:13px;color:var(--text-secondary)}
+.sum span{display:inline-flex;align-items:center;gap:6px}.sum b{font:600 13px/1.5 'Geist Mono';color:var(--text-primary)}
+svg.g{width:10px;height:10px;flex:none;display:block}
+.gorzej{--k:var(--mistake)}.blisko{--k:var(--warning)}.jak,.lepiej{--k:var(--good)}.malo{--k:var(--text-tertiary)}
+
+/* tabela umiejętności: lewo = wybrany gracz, prawo = drużyna */
+.mx{overflow:hidden}
+.row{display:grid;grid-template-columns:206px 126px minmax(0,1fr) 150px 404px;column-gap:20px;align-items:center;min-height:78px;padding:0 0 0 20px;border-top:1px solid var(--border)}
+.row.head{min-height:58px;border-top:0;font-size:12px;color:var(--text-tertiary)}
+.row.first{background:var(--surface-2)}
+.name{font-weight:600;font-size:15px;line-height:1.3;display:flex;align-items:center;gap:8px}
+.adv{font-size:13px;color:var(--text-secondary);margin-top:3px}
+.najp{font:700 11px/1.3 Geist;letter-spacing:.08em;text-transform:uppercase;color:var(--accent-2);margin-bottom:2px}
+.val{font:600 24px/1.15 'Geist Mono';letter-spacing:-.02em}.val.no{color:var(--text-tertiary)}
+.n{font-size:12px;color:var(--text-tertiary);white-space:nowrap}.n b{font:500 12px 'Geist Mono'}
+.verd{display:flex;align-items:center;gap:7px;font-weight:600;font-size:14px;color:var(--k);white-space:nowrap}
+.lnk{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--accent-hover);margin-top:4px;white-space:nowrap}
+.lnk.cta{background:var(--accent-2);color:var(--on-accent);font-weight:600;border-radius:8px;padding:6px 12px;margin-top:7px}
+.lnk svg{width:8px;height:9px}
+.sc{position:relative;height:44px}
+.sc .tr{position:absolute;left:0;right:0;top:14px;height:10px;border-radius:5px;background:linear-gradient(90deg,var(--mistake-muted) 40%,transparent 40% 60%,var(--good-muted) 60%)}
+.sc .pro{position:absolute;left:40%;width:20%;top:11px;height:16px;border-radius:4px;background:var(--surface-4);border:1px solid var(--border-active)}
+.sc .e{position:absolute;top:30px;font:500 11px/1.2 'Geist Mono';color:var(--text-tertiary);transform:translateX(-50%);white-space:nowrap}
+.sc .o{position:absolute;top:12px;width:2px;height:14px;margin-left:-1px;border-radius:1px;background:var(--text-tertiary);opacity:.75}
+.sc .dot{position:absolute;top:9px;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:var(--k);border:3px solid var(--surface-1);box-shadow:0 0 0 1px var(--k)}
+.sc .dot.maly{background:var(--surface-1);box-shadow:inset 0 0 0 3px var(--k)}
+.sc.off .tr,.sc.off .pro{opacity:.35}
+.axis{position:relative;height:18px;font-size:12px;color:var(--text-secondary)}
+.axis span{position:absolute}.axis .c{left:50%;transform:translateX(-50%);display:flex;gap:6px;align-items:center;white-space:nowrap}.axis .r{right:0}
+.team{align-self:stretch;display:grid;grid-template-columns:repeat(5,1fr);background:rgba(190,160,255,.03);border-left:1px solid var(--border);padding:0 8px}
+.cell,.ph{display:flex;align-items:center;justify-content:center;border-inline:1px solid transparent;min-width:0}
+.cell i{font:500 13px/1 'Geist Mono';display:flex;gap:6px;align-items:center;justify-content:center;width:calc(100% - 8px);height:44px;border-radius:7px;color:var(--text-primary);background:color-mix(in srgb,var(--k) var(--a,18%),var(--surface-1))}
+.cell svg{color:var(--k)}.lepiej i{--a:30%}.jak i{--a:11%}
+.cell.malo i{background:var(--surface-1);border:1px dashed var(--border-hover);color:var(--text-tertiary);font:500 12px Geist}
+.ph{font-size:13px;font-weight:600;color:var(--text-secondary);position:relative;white-space:nowrap}
+.ph span{overflow:hidden;text-overflow:ellipsis;padding:0 4px}
+.on{background:var(--accent-muted);border-inline-color:var(--border-active)}
+.ph.on{color:var(--text-primary);box-shadow:inset 0 2px 0 var(--accent)}
+.seg{display:inline-flex;background:var(--surface-2);border:1px solid var(--border);border-radius:9px;padding:3px}
+.seg button{padding:5px 11px;border-radius:6px;font-size:13px;font-weight:600;color:var(--text-secondary)}
+.seg button[aria-pressed=true]{background:var(--surface-4);color:var(--text-primary)}
+.pick{display:none}.maps{display:none}
+
+.bot{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:16px;align-items:start}
+.bot .card{padding:14px 20px 8px}
+h2{font:600 16px/1.3 'Chakra Petch';display:flex;align-items:center;gap:8px}
+table{width:100%;border-collapse:collapse}
+th{font:500 12px Geist;color:var(--text-tertiary);text-align:right;padding:8px 0 6px}th:first-child,td:first-child{text-align:left}
+td{border-top:1px solid var(--border);height:40px;text-align:right;font:500 14px 'Geist Mono';white-space:nowrap}
+td:first-child{font:500 14px Geist}td small{font-size:12px;color:var(--text-tertiary)}
+td .verd{display:inline-flex;font:600 13px Geist}td small{white-space:nowrap}
+details>summary{list-style:none;cursor:pointer;font-size:13px;color:var(--accent-hover);height:40px;display:flex;align-items:center;gap:6px;border-top:1px solid var(--border)}
+summary::-webkit-details-marker{display:none}summary svg{width:9px;height:9px}details[open] summary svg{transform:rotate(180deg)}
+
+@media(max-width:1023px){
+.wrap{padding:16px}
+header{flex-wrap:wrap;gap:4px 12px;margin-bottom:12px}h1{font-size:22px}.sum{display:none}.meta{margin-left:auto}.meta img{display:none}
+.pick{display:flex;gap:4px;margin-bottom:10px}
+.pick button{flex:1 1 0;min-width:0;height:46px;border-radius:9px;background:var(--surface-1);border:1px solid var(--border);text-align:center;font-size:12px;font-weight:600;color:var(--text-secondary);overflow:hidden;white-space:nowrap}
+.pick button[aria-pressed=true]{background:var(--accent-muted);border-color:var(--accent);color:var(--text-primary)}
+.row{grid-template-columns:minmax(0,1fr) auto;padding:9px 14px 5px;gap:0 10px;min-height:0;align-items:start}
+.row .team,.head>*:not(.ax){display:none}
+.row.head{display:block;min-height:0;padding:10px 14px 4px}
+.row.head+.row{border-top:0}
+.nm{grid-column:1;grid-row:1}.vv{grid-column:2;grid-row:1;text-align:right;display:flex;align-items:baseline;gap:8px}
+.vv .val{font-size:18px}.vv .n{display:none}
+.scw{grid-column:1/-1;grid-row:2}.sc{height:38px}.sc .tr{top:10px}.sc .pro{top:7px}.sc .dot{top:5px}.sc .o{top:8px}.sc .e{top:26px}
+.vd{grid-column:1/-1;grid-row:3;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:24px}
+.vd .verd{font-size:13px}.vd .n2{display:inline!important;margin-left:8px;font-weight:400}
+.vd .lnk{margin:0;min-height:44px;padding-left:16px}.vd .lnk.cta{padding:0 16px;margin:4px 0}
+.row:not(.first) .vd:has(.lnk){margin:-8px 0 -8px}
+.name{font-size:14px}.adv{font-size:13px;margin-top:0}
+.maps{display:block;margin-top:12px;padding:12px 5px 8px}
+.mh{display:flex;align-items:center;justify-content:space-between;padding:0 8px 8px}.maps .seg button{min-height:44px;padding:0 12px}
+.mr{display:grid;grid-template-columns:70px repeat(5,minmax(0,1fr))}
+.mr>b{font:500 12px/1.2 Geist;color:var(--text-secondary);align-self:center;padding-left:8px}
+.mr .cell,.mr .ph{height:50px}.mr .ph{font-size:11px;height:44px;font-weight:500;letter-spacing:-.02em}.mr .ph span{padding:0}
+.mr .cell i{flex-direction:column;gap:5px;font-size:12px;width:calc(100% - 4px);height:44px}.mr .cell.malo i{font-size:11px}
+.bot{grid-template-columns:minmax(0,1fr);gap:12px;margin-top:12px}.bot .card{padding:12px 14px 6px}
+details>summary{height:44px}h2+details>summary{margin-top:8px}td{height:44px}
+}
+.n2{display:none}
+</style>
+<style>
+/* v2 */
+.miejsce{--k:var(--accent-hover)}
+.row{min-height:66px}
+.row.first{min-height:88px}
+.row.head{min-height:88px;align-items:end}
+.row.head>div:not(.team){margin-bottom:12px}
+.team.th{grid-template-rows:46px 42px;align-self:stretch}
+.tools{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;padding:0 6px}
+.leg{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--text-tertiary);white-space:nowrap}
+.ring{width:8px;height:8px;border-radius:50%;border:2px solid var(--text-secondary);flex:none}
+.cell i{position:relative;height:42px;white-space:nowrap}
+.cell i .ring{position:absolute;top:4px;right:4px;width:7px;height:7px;border-width:1.5px}
+.cell.miejsce i{flex-direction:column;gap:5px;background:var(--surface-2)}
+.cell small{font:500 11px/1 Geist;color:var(--text-tertiary)}
+.row.sub{min-height:36px;background:var(--surface-2)}
+.row.sub .team{background:none}
+.row.sub h3{font:600 13px/1.3 Geist;color:var(--text-secondary);grid-column:1/3;display:flex;align-items:center;gap:8px}
+.row .axis{font-size:12px;color:var(--text-tertiary)}
+.sc .pro{left:var(--a0,40%);width:var(--aw,20%)}
+.sc .tr{background:linear-gradient(90deg,var(--mistake-muted) var(--a0,40%),transparent var(--a0,40%) calc(var(--a0,40%) + var(--aw,20%)),var(--good-muted) calc(var(--a0,40%) + var(--aw,20%)))}
+.sc.miejsce .tr{background:var(--surface-3)}
+.sc.miejsce .e:first-of-type{transform:none}
+.sc.miejsce .e.r{transform:translateX(-100%)}
+.plc{font:600 14px/1.4 Geist;color:var(--text-primary);white-space:nowrap}.plc b{font:600 15px/1.4 'Geist Mono'}
+.l2{display:flex;align-items:center;gap:4px}
+.lnk{margin-top:2px}.lnk.cta{margin-top:6px;padding:6px 11px}
+.bot table{table-layout:fixed}.bot td{height:35px}.bot .card{padding-bottom:6px}
+td .plc b{font-size:14px}td.z{color:var(--text-tertiary)}
+details>summary{height:35px}
+@media(max-width:1023px){
+.row,.row.first{min-height:0}
+.row.head{min-height:0;padding:10px 14px 0}.row.head>div:not(.team){margin-bottom:0}
+.row.sub{display:grid;grid-template-columns:1fr;padding:10px 14px}.row.sub h3{grid-column:1;font-size:13px}.row.sub .axis{display:none}
+.row.sub+.row{border-top:0}
+.vd .lnk.cta{margin:4px 0}
+.vv .val{font-size:18px}
+.leg{padding:8px 8px 2px}
+.mr{grid-template-columns:62px repeat(5,minmax(0,1fr))}.mr>b{padding-left:6px}.mr .cell i{height:44px}.mr .cell i .ring{position:static;width:6px;height:6px}.mr .l2{gap:3px}
+.vd>div{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px}.vd .n2{margin-left:0!important}
+.mr .cell small{letter-spacing:-.02em}
+.bot td{height:42px}details>summary{height:44px}
+}
+/* v3 */
+header{gap:12px}.back{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;margin:0 -4px 0 -11px;border-radius:8px;color:var(--text-secondary)}.back:hover{background:var(--surface-2);color:var(--text-primary)}
+.row{grid-template-columns:214px 112px minmax(0,1fr) 192px 404px;min-height:66px}
+.row.head{min-height:84px}.wrap{padding-block:20px}
+.cell i{flex-direction:column;gap:5px;height:46px}
+.cell .l1{display:flex;align-items:center;gap:6px}
+.cell small{font:500 11px/1 'Geist Mono';color:var(--text-secondary)}
+.cell.miejsce small{font-family:Geist}
+.maly{--k:var(--text-tertiary)!important}
+.cell.maly i{background:var(--surface-2);color:var(--text-tertiary)}.cell.maly small{color:var(--text-tertiary)}
+.verd.maly{font-weight:500}.plc.maly,.plc.maly b{color:var(--text-tertiary);font-weight:500}
+.sc .dot.maly{background:var(--surface-1);box-shadow:inset 0 0 0 3px var(--k)}
+.leg{gap:10px;font-size:12px}.leg span{display:inline-flex;align-items:center;gap:5px}.leg .g{color:var(--k)}
+.leg .kr{width:2px;height:12px;border-radius:1px;background:var(--text-tertiary)}
+.leg .kt{width:11px;height:11px;border-radius:50%;background:var(--mistake)}
+.leg .sz{width:14px;height:12px;border-radius:3px;background:var(--surface-3);border:1px solid var(--border-hover)}
+.axw{display:grid;gap:9px}
+.klucz{display:grid;gap:5px;justify-items:start}.klucz .leg{font-size:11px;gap:9px}
+.row .axis{color:var(--text-secondary)}
+.i{position:relative;cursor:pointer}.i::after{content:"";position:absolute;inset:-9px}
+.dymek{position:absolute;z-index:20;max-width:270px;padding:10px 12px;border-radius:9px;background:var(--surface-4);border:1px solid var(--border-hover);box-shadow:var(--shadow-md);font-size:13px;line-height:1.45;color:var(--text-primary)}
+.bot td .k1{display:inline-flex;align-items:center;gap:6px;color:var(--accent-hover);height:100%;padding-left:14px}.k1 svg{width:8px;height:9px}
+.bot td{height:35px}.podp{display:none}
+@media(max-width:1023px){
+.row{min-height:0;grid-template-columns:minmax(0,1fr) auto}.back{width:44px;height:44px;margin:-6px -4px -6px -14px}
+.row.head{min-height:0;padding-bottom:7px}.row.head>.ax{margin:0}.vd .lnk.cta{padding:0 13px}.leg{padding:0}
+.maps>.klucz{padding:10px 8px 4px;gap:8px}
+.mr .cell{height:52px}.mr .cell i{height:46px;gap:6px}.mr .cell .l1{gap:4px;letter-spacing:-.03em}.mr .cell .l1 .g{width:8px;height:8px}.mr .cell small{letter-spacing:-.03em}
+.i::after{inset:-13px}
+.bot td{height:44px}
+.ip td{height:50px}.ip td:first-child{font-size:13px;line-height:1.3}.ip td:nth-child(2) small,.ip :is(th,td,col):nth-child(5){display:none}
+.podp{display:block;font:500 12px/1.3 'Geist Mono';color:var(--text-tertiary);margin-top:1px}.podp a{display:inline-flex;align-items:center;gap:5px;font-family:Geist;color:var(--accent-hover);position:relative}.podp a::after{content:"";position:absolute;inset:-24px -20px -8px -14px}.podp svg{width:7px;height:8px}
+}
+</style></head><body><div class="wrap">
+<header><a class="back" href="#mecz" aria-label="Wróć do meczu" title="Wróć do meczu"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 9H3M8 4 3 9l5 5"/></svg></a><h1 class="d">Mechanika</h1><div class="meta"><img src="../img/mirage_thumb.webp" alt=""><span>Mirage</span><b class="m">2:8</b></div></header>
+<div class="pick" id="pick"></div>
+<section class="card mx" id="mx"></section>
+<section class="card maps" id="maps"></section>
+<div class="bot"><section class="card" id="guns"></section><section class="card" id="more"></section></div>
+</div>
+<script>
+const D=[{"nick": "Ty", "team": "my", "ruch": {"l": 5, "n": 14, "x": 35.714285714285715, "koszt": 3}, "kula": {"l": 7, "n": 14, "x": 50.0}, "cross": {"x": 5.3, "n": 10, "koszt": 1}, "ttd": {"x": 266, "n": 8}, "reakcja": {"x": 305, "n": 2}, "bronie": [{"n": "M4A1-S", "strz": 66, "traf": 17, "poj": 5, "bieg": 2}, {"n": "AK-47", "strz": 27, "traf": 0, "poj": 0, "bieg": 0}, {"n": "Deagle", "strz": 16, "traf": 1, "poj": 2, "bieg": 1}, {"n": "USP-S", "strz": 12, "traf": 3, "poj": 1, "bieg": 1}, {"n": "P2000", "strz": 10, "traf": 1, "poj": 1, "bieg": 1}, {"n": "SSG 08", "strz": 6, "traf": 3, "poj": 5, "bieg": 0}], "spray": {"l": 11, "n": 43, "x": 25.58139534883721}, "bieg": {"x": 16, "koszt": 5}, "hs": {"l": 3, "n": 25, "x": 12.0}, "strafe": {"x": 43, "n": 10}, "pre": {"l": 5, "n": 8, "x": 62.5}, "over": {"l": 1, "n": 2, "x": 50.0}, "skok": {"x": 1, "koszt": 1}, "reload": {"x": 1, "koszt": 1}}, {"nick": "Kolega 1", "team": "my", "ruch": {"l": 1, "n": 10, "x": 10.0, "koszt": 1}, "kula": {"l": 2, "n": 10, "x": 20.0}, "cross": {"x": 1.9, "n": 7, "koszt": 0}, "ttd": {"x": 453, "n": 5}, "reakcja": {"x": 203, "n": 4}, "bronie": [{"n": "M4A4", "strz": 34, "traf": 5, "poj": 2, "bieg": 0}, {"n": "M4A1-S", "strz": 22, "traf": 4, "poj": 4, "bieg": 0}, {"n": "P2000", "strz": 18, "traf": 3, "poj": 2, "bieg": 1}, {"n": "AK-47", "strz": 4, "traf": 0, "poj": 1, "bieg": 0}, {"n": "SSG 08", "strz": 1, "traf": 1, "poj": 1, "bieg": 0}], "spray": {"l": 4, "n": 21, "x": 19.047619047619047}, "bieg": {"x": 11, "koszt": 3}, "hs": {"l": 3, "n": 13, "x": 23.076923076923077}, "strafe": {"x": 32, "n": 3}, "pre": {"l": 3, "n": 5, "x": 60.0}, "over": {"l": 0, "n": 0, "x": null}, "skok": {"x": 0, "koszt": 0}, "reload": {"x": 4, "koszt": 2}}, {"nick": "Kolega 2", "team": "my", "ruch": {"l": 7, "n": 21, "x": 33.333333333333336, "koszt": 5}, "kula": {"l": 6, "n": 21, "x": 28.571428571428573}, "cross": {"x": 7.3, "n": 11, "koszt": 0}, "ttd": {"x": 328, "n": 9}, "reakcja": {"x": 188, "n": 7}, "bronie": [{"n": "AK-47", "strz": 48, "traf": 9, "poj": 4, "bieg": 1}, {"n": "M4A1-S", "strz": 35, "traf": 8, "poj": 3, "bieg": 1}, {"n": "FAMAS", "strz": 19, "traf": 4, "poj": 2, "bieg": 0}, {"n": "USP-S", "strz": 17, "traf": 3, "poj": 2, "bieg": 1}, {"n": "Five-SeveN", "strz": 14, "traf": 4, "poj": 2, "bieg": 2}, {"n": "Deagle", "strz": 14, "traf": 1, "poj": 7, "bieg": 1}, {"n": "MP9", "strz": 5, "traf": 3, "poj": 1, "bieg": 1}], "spray": {"l": 14, "n": 53, "x": 26.41509433962264}, "bieg": {"x": 22, "koszt": 6}, "hs": {"l": 3, "n": 32, "x": 9.375}, "strafe": {"x": 50, "n": 6}, "pre": {"l": 3, "n": 9, "x": 33.333333333333336}, "over": {"l": 1, "n": 1, "x": 100.0}, "skok": {"x": 1, "koszt": 1}, "reload": {"x": 0, "koszt": 0}}, {"nick": "Kolega 3", "team": "my", "ruch": {"l": 8, "n": 13, "x": 61.53846153846154, "koszt": 6}, "kula": {"l": 3, "n": 13, "x": 23.076923076923077}, "cross": {"x": 1.9, "n": 11, "koszt": 0}, "ttd": {"x": 281, "n": 5}, "reakcja": {"x": 180, "n": 4}, "bronie": [{"n": "MP9", "strz": 22, "traf": 3, "poj": 3, "bieg": 2}, {"n": "P2000", "strz": 16, "traf": 3, "poj": 5, "bieg": 3}, {"n": "FAMAS", "strz": 12, "traf": 0, "poj": 2, "bieg": 1}, {"n": "P250", "strz": 10, "traf": 5, "poj": 1, "bieg": 1}, {"n": "Deagle", "strz": 7, "traf": 1, "poj": 1, "bieg": 0}, {"n": "M4A1-S", "strz": 5, "traf": 0, "poj": 1, "bieg": 1}, {"n": "SSG 08", "strz": 1, "traf": 0, "poj": 0, "bieg": 0}], "spray": {"l": 2, "n": 9, "x": 22.22222222222222}, "bieg": {"x": 19, "koszt": 6}, "hs": {"l": 2, "n": 12, "x": 16.666666666666668}, "strafe": {"x": 40, "n": 5}, "pre": {"l": 4, "n": 5, "x": 80.0}, "over": {"l": 0, "n": 0, "x": null}, "skok": {"x": 2, "koszt": 1}, "reload": {"x": 2, "koszt": 0}}, {"nick": "Kolega 4", "team": "my", "ruch": {"l": 3, "n": 10, "x": 30.0, "koszt": 1}, "kula": {"l": 4, "n": 10, "x": 40.0}, "cross": {"x": 3.1, "n": 8, "koszt": 0}, "ttd": {"x": 344, "n": 5}, "reakcja": {"x": 125, "n": 6}, "bronie": [{"n": "USP-S", "strz": 23, "traf": 5, "poj": 3, "bieg": 1}, {"n": "M4A4", "strz": 11, "traf": 4, "poj": 3, "bieg": 1}, {"n": "Deagle", "strz": 4, "traf": 2, "poj": 3, "bieg": 0}, {"n": "CZ75-Auto", "strz": 3, "traf": 2, "poj": 1, "bieg": 1}, {"n": "AWP", "strz": 2, "traf": 0, "poj": 0, "bieg": 0}], "spray": {"l": 2, "n": 3, "x": 66.66666666666667}, "bieg": {"x": 10, "koszt": 4}, "hs": {"l": 2, "n": 13, "x": 15.384615384615385}, "strafe": {"x": 65, "n": 5}, "pre": {"l": 3, "n": 5, "x": 60.0}, "over": {"l": 1, "n": 1, "x": 100.0}, "skok": {"x": 0, "koszt": 0}, "reload": {"x": 1, "koszt": 0}}, {"nick": "Rywal 1", "team": "rywale", "ruch": {"l": 5, "n": 16, "x": 31.25, "koszt": 2}, "kula": {"l": 12, "n": 16, "x": 75.0}, "cross": {"x": 3.1, "n": 10, "koszt": 0}, "ttd": {"x": 227, "n": 8}, "reakcja": {"x": 156, "n": 4}, "bronie": [{"n": "MAC-10", "strz": 46, "traf": 17, "poj": 6, "bieg": 4}, {"n": "AK-47", "strz": 14, "traf": 5, "poj": 2, "bieg": 1}, {"n": "AWP", "strz": 13, "traf": 6, "poj": 6, "bieg": 0}, {"n": "P250", "strz": 3, "traf": 1, "poj": 2, "bieg": 0}], "spray": {"l": 8, "n": 36, "x": 22.22222222222222}, "bieg": {"x": 14, "koszt": 5}, "hs": {"l": 5, "n": 29, "x": 17.24137931034483}, "strafe": {"x": 36, "n": 8}, "pre": {"l": 5, "n": 8, "x": 62.5}, "over": {"l": 0, "n": 0, "x": null}, "skok": {"x": 3, "koszt": 2}, "reload": {"x": 0, "koszt": 0}}, {"nick": "Rywal 2", "team": "rywale", "ruch": {"l": 2, "n": 15, "x": 13.333333333333334, "koszt": 2}, "kula": {"l": 4, "n": 15, "x": 26.666666666666668}, "cross": {"x": 2.3, "n": 7, "koszt": 1}, "ttd": {"x": 281, "n": 5}, "reakcja": {"x": 219, "n": 4}, "bronie": [{"n": "AK-47", "strz": 121, "traf": 7, "poj": 11, "bieg": 2}, {"n": "Glock-18", "strz": 33, "traf": 4, "poj": 2, "bieg": 0}, {"n": "Deagle", "strz": 4, "traf": 1, "poj": 2, "bieg": 0}, {"n": "AWP", "strz": 1, "traf": 0, "poj": 0, "bieg": 0}], "spray": {"l": 1, "n": 38, "x": 2.6315789473684212}, "bieg": {"x": 17, "koszt": 6}, "hs": {"l": 5, "n": 12, "x": 41.666666666666664}, "strafe": {"x": 25, "n": 9}, "pre": {"l": 4, "n": 5, "x": 80.0}, "over": {"l": 0, "n": 0, "x": null}, "skok": {"x": 0, "koszt": 0}, "reload": {"x": 1, "koszt": 0}}, {"nick": "Rywal 3", "team": "rywale", "ruch": {"l": 2, "n": 11, "x": 18.181818181818183, "koszt": 2}, "kula": {"l": 3, "n": 11, "x": 27.272727272727273}, "cross": {"x": 2.5, "n": 5, "koszt": 0}, "ttd": {"x": 94, "n": 3}, "reakcja": {"x": 164, "n": 2}, "bronie": [{"n": "AK-47", "strz": 61, "traf": 2, "poj": 1, "bieg": 0}, {"n": "SSG 08", "strz": 19, "traf": 2, "poj": 5, "bieg": 0}, {"n": "MAC-10", "strz": 14, "traf": 0, "poj": 1, "bieg": 1}, {"n": "Glock-18", "strz": 8, "traf": 3, "poj": 2, "bieg": 1}, {"n": "R8", "strz": 6, "traf": 0, "poj": 2, "bieg": 0}], "spray": {"l": 2, "n": 14, "x": 14.285714285714286}, "bieg": {"x": 10, "koszt": 2}, "hs": {"l": 4, "n": 7, "x": 57.142857142857146}, "strafe": {"x": 34, "n": 6}, "pre": {"l": 3, "n": 3, "x": 100.0}, "over": {"l": 0, "n": 0, "x": null}, "skok": {"x": 0, "koszt": 0}, "reload": {"x": 0, "koszt": 0}}, {"nick": "Rywal 4", "team": "rywale", "ruch": {"l": 8, "n": 15, "x": 53.333333333333336, "koszt": 5}, "kula": {"l": 3, "n": 15, "x": 20.0}, "cross": {"x": 2.7, "n": 8, "koszt": 0}, "ttd": {"x": 266, "n": 6}, "reakcja": {"x": 227, "n": 4}, "bronie": [{"n": "AK-47", "strz": 149, "traf": 17, "poj": 14, "bieg": 8}, {"n": "MAC-10", "strz": 19, "traf": 5, "poj": 1, "bieg": 0}, {"n": "Glock-18", "strz": 6, "traf": 0, "poj": 0, "bieg": 0}], "spray": {"l": 11, "n": 63, "x": 17.46031746031746}, "bieg": {"x": 26, "koszt": 10}, "hs": {"l": 7, "n": 22, "x": 31.818181818181817}, "strafe": {"x": 39, "n": 5}, "pre": {"l": 4, "n": 6, "x": 66.66666666666667}, "over": {"l": 0, "n": 0, "x": null}, "skok": {"x": 1, "koszt": 1}, "reload": {"x": 1, "koszt": 1}}, {"nick": "Rywal 5", "team": "rywale", "ruch": {"l": 4, "n": 23, "x": 17.391304347826086, "koszt": 4}, "kula": {"l": 10, "n": 23, "x": 43.47826086956522}, "cross": {"x": 1.9, "n": 12, "koszt": 0}, "ttd": {"x": 156, "n": 9}, "reakcja": {"x": 195, "n": 10}, "bronie": [{"n": "AK-47", "strz": 217, "traf": 33, "poj": 17, "bieg": 3}, {"n": "Deagle", "strz": 23, "traf": 3, "poj": 6, "bieg": 1}, {"n": "Glock-18", "strz": 1, "traf": 0, "poj": 0, "bieg": 0}], "spray": {"l": 13, "n": 79, "x": 16.455696202531644}, "bieg": {"x": 19, "koszt": 7}, "hs": {"l": 9, "n": 36, "x": 25.0}, "strafe": {"x": 19, "n": 8}, "pre": {"l": 9, "n": 9, "x": 100.0}, "over": {"l": 0, "n": 0, "x": null}, "skok": {"x": 0, "koszt": 0}, "reload": {"x": 1, "koszt": 1}}];
+// lo/hi = gorsza i lepsza krawędź typowego zakresu pro (dane.json metryki.pro, szacunkowe), med = środek.
+// Liczniki: norma na 24 rundy przeliczona na 10 rund. dir = miara bez działającej normy: tylko miejsce w meczu (-1 mniej = lepiej).
+const S=[
+{k:'ruch',nazwa:'Strzał w ruchu',krotko:'Strzał w ruchu',lo:17,hi:8,med:12,j:'%',co:'pojedynków',rada:'Zatrzymaj się, potem strzelaj.',i:'Pojedynki, w których pierwszy strzał padł w biegu lub w skoku.'},
+{k:'kula',nazwa:'Celność 1. kuli',krotko:'Celność 1.&nbsp;kuli',lo:42,hi:55,med:48,j:'%',co:'pojedynków',rada:'Najpierw wyceluj, potem klik.',i:'Pojedynki, w których trafiła pierwsza kula.'},
+{k:'spray',nazwa:'Spray',krotko:'Spray',lo:25,hi:35,med:30,j:'%',co:'kul',rada:'Krótsze serie, ściągaj w dół.',i:'Trafienia od 4. kuli w seriach z automatu, które trafiły wroga.'},
+{k:'bieg',nazwa:'Bieg przy wrogu',krotko:'Bieg przy wrogu',dir:-1,j:'',rada:'Przy znanym wrogu idź na Shift.',i:'Ile razy biegłeś w zasięgu słuchu wroga, o którym wiedział twój team.'},
+{k:'cross',nazwa:'Crosshair',krotko:'Crosshair',dir:-1,j:'°',i:'Kąt od celownika do głowy wroga, gdy go zobaczyłeś.'},
+{k:'ttd',nazwa:'Czas do trafienia',krotko:'Czas do trafienia (ms)',dir:-1,j:' ms',i:'Od zobaczenia wroga do pierwszego trafienia.'}];
+const I=[
+{k:'hs',nazwa:'Trafienia w głowę',lo:20,hi:28,med:24,j:'%'},
+{k:'skok',nazwa:'Skok przy wrogu',lo:2.1,hi:.4,med:1,j:''},
+{k:'reload',nazwa:'Reload przy wrogu',lo:2.1,hi:.4,med:1,j:''},
+{k:'strafe',nazwa:'Counter-strafe',dir:-1,j:' ms'},
+{k:'pre',nazwa:'Pre-aim',dir:1,j:'%'},
+{k:'reakcja',nazwa:'Reakcja',dir:-1,j:' ms'},
+{k:'over',nazwa:'Overflick',lo:35,hi:15,med:25,j:'%'}];
+const SL={gorzej:'Gorzej',blisko:'Blisko',jak:'Jak pro',lepiej:'Lepiej',malo:'Brak prób'};
+const G={gorzej:'<path d="M0 1h10L5 9z"/>',blisko:'<path d="M0 3.5h10v3H0z"/>',jak:'<circle cx="5" cy="5" r="4.2"/>',lepiej:'<path d="M0 9h10L5 1z"/>',malo:'<path d="M1 4.2h8v1.6H1z"/>'};
+const g=v=>`<svg class="g" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">${G[v]}</svg>`;
+const play='<svg viewBox="0 0 8 9" fill="currentColor" aria-hidden="true"><path d="M0 0l8 4.5L0 9z"/></svg>';
+const arr='<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M1 3l4 4 4-4"/></svg>';
+const ii=t=>`<button class="i" title="${t}" aria-label="${t}">i</button>`;
+const MIN=10; // jedna reguła: próba zawsze obok wyniku; poniżej 10 prób ocena jest szara
+const pl=n=>String(n).replace('.',',');
+const T=(s,x)=>(x-s.lo)/(s.hi-s.lo); // 0..1 = zakres pro, <0 gorzej, >1 lepiej
+const ma=(s,p)=>p[s.k]&&p[s.k].x!=null;
+const wmeczu=s=>D.filter(p=>ma(s,p)).map(p=>p[s.k].x);
+// jedna ocena na wszystkie miejsca ekranu
+function oc(s,p){const d=p[s.k];if(!ma(s,p))return{v:'malo'};const n=d.n,maly=n!=null&&n<MIN;
+ if(s.dir){const w=wmeczu(s);return{v:'miejsce',maly,m:1+w.filter(x=>s.dir*(x-d.x)>1e-9).length,z:w.length}}
+ const t=T(s,d.x);let v=t<0?'gorzej':t>1?'lepiej':'jak';
+ if(v=='gorzej'&&d.l!=null&&T(s,100*(d.l+(s.hi>s.lo?1:-1))/n)>=0)v='blisko'; // jedna próba dzieli od pro
+ return{v,t,maly}}
+const sz=o=>o.maly?' maly':'';
+const pos=(s,x)=>{if(s.dir){const w=wmeczu(s),a=Math.min(...w),b=Math.max(...w),u=(x-a)/(b-a);return 4+92*(s.dir<0?1-u:u)}
+ const t=T(s,x);return t<0?40-36*(1-Math.exp(t/1.6)):t>1?60+36*(1-Math.exp((1-t)/1.6)):40+20*t};
+const licz=(s,x)=>pl(s.j=='°'?x.toFixed(1):Math.round(x))+s.j;
+const wart=(s,d)=>d.l!=null&&d.n<MIN?`${d.l}/${d.n}`:licz(s,d.x);
+const odm=(n,a,b,c)=>n==1?a:n%10>1&&n%10<5&&(n<12||n>14)?b:c;
+const miejsce=o=>`${o.m}. z ${o.z}`;
+let sel='Ty',kto='my';
+const lista=()=>D.filter(p=>p.team==kto);
+function skala(s,p){const o=oc(s,p),d=p[s.k];
+ const inni=D.filter(q=>q!=p&&ma(s,q));
+ const kreski=inni.map(q=>`<span class="o" title="${q.nick}" style="left:${pos(s,q[s.k].x)}%"></span>`).join('');
+ const dot=o.v=='malo'?'':`<span class="dot${sz(o)}" style="left:${pos(s,d.x)}%"></span>`;
+ if(s.dir){const w=wmeczu(s),a=Math.min(...w),b=Math.max(...w),bez=x=>licz(s,x).replace(' ms','');
+  return `<div class="sc ${o.v}"><div class="tr"></div><span class="e" style="left:0">${bez(s.dir<0?b:a)}</span><span class="e r" style="left:100%">${bez(s.dir<0?a:b)}</span>${kreski}${dot}</div>`}
+ const a0=40,aw=20;
+ return `<div class="sc ${o.v} ${o.v=='malo'?'off':''}" style="--a0:${a0}%;--aw:${aw}%"><div class="tr"></div><div class="pro"></div><span class="e" style="left:${a0+aw/2}%">pro ≈${s.med}${s.j}</span>${kreski}${dot}</div>`}
+const cell=(s,p)=>{const o=oc(s,p),d=p[s.k];
+ const opis=o.v=='malo'?SL.malo:wart(s,d)+(d.n!=null?`, próba ${d.n}`:'')+', '+(o.m?miejsce(o):SL[o.v])+(o.maly?', mała próba':'');
+ const tr=o.v=='malo'?'–':`<span class="l1">${wart(s,d).replace(' ms','')}${o.m?'':g(o.v)}</span>`+(o.m?`<small>${miejsce(o)}</small>`:o.maly?'':`<small>${d.l}/${d.n}</small>`);
+ return `<button class="cell ${o.v}${sz(o)} ${p.nick==sel?'on':''}" data-p="${p.nick}" title="${opis}" aria-label="${p.nick}, ${s.nazwa}: ${opis}"><i>${tr}</i></button>`};
+const phs=()=>lista().map(p=>`<button class="ph ${p.nick==sel?'on':''}" data-p="${p.nick}" aria-pressed="${p.nick==sel}"><span>${p.nick}</span></button>`).join('');
+const seg=()=>`<div class="seg"><button data-t="my" aria-pressed="${kto=='my'}">Drużyna</button><button data-t="rywale" aria-pressed="${kto!='my'}">Rywale</button></div>`;
+const pod=(s,d)=>s.k=='bieg'?'w meczu':d.l!=null?(d.n<MIN?s.co:`<b>${d.l}/${d.n}</b> ${s.co}`):`próba <b>${d.n}</b>`;
+const ocena=o=>o.m?`<span class="plc${sz(o)}"><b>${o.m}.</b><span style="margin:0 .4em 0 .25em">z</span><b>${o.z}</b></span>`:`<span class="verd ${o.v}${sz(o)}">${g(o.v)}${SL[o.v]}</span>`;
+// „Najpierw to”: gorsza od pro, z największą liczbą kosztownych sytuacji
+const koszt=(s,p)=>p[s.k].koszt||0;
+const klucz=()=>`<div class="klucz"><span class="leg">${['gorzej','blisko','jak','lepiej'].map(v=>`<span class="${v}">${g(v)}${{gorzej:'gorzej',blisko:'blisko',jak:'jak pro',lepiej:'lepiej'}[v]}</span>`).join('')}</span><span class="leg"><span><b class="sz"></b>szare: próba poniżej ${MIN}</span></span></div>`;
+const linie=()=>`<span class="leg"><span><b class="kt" style="background:var(--text-primary)"></b>${sel}</span><span><b class="kr"></b>inni gracze</span></span>`;
+function rys(){const P=D.find(p=>p.nick==sel);
+ const top=S.filter(s=>oc(s,P).v=='gorzej'&&!oc(s,P).maly).sort((a,b)=>koszt(b,P)-koszt(a,P))[0];
+ pick.innerHTML=lista().map(p=>`<button data-p="${p.nick}" aria-pressed="${p.nick==sel}">${p.nick}</button>`).join('');
+ const wiersz=s=>{const d=P[s.k],o=oc(s,P),f=s==top,c=koszt(s,P);
+  const l=c?`${c} ${odm(c,'kosztowna sytuacja','kosztowne sytuacje','kosztownych sytuacji')}`:'';
+  return `<div class="row ${f?'first':''}"><div class="nm">${f?'<div class="najp">Najdalej od pro</div>':''}<div class="name">${s.nazwa}${ii(s.i)}</div>${s.rada&&!o.maly&&(o.v=='gorzej'||c&&s.dir)?`<div class="adv">${s.rada}</div>`:''}</div>
+ <div class="vv"><div class="val ${o.v=='malo'?'no':''}">${o.v=='malo'?'–':wart(s,d)}</div><div class="n">${pod(s,d)}</div></div><div class="scw">${skala(s,P)}</div>
+ <div class="vd"><div>${ocena(o)}<span class="n n2">${pod(s,d)}</span></div>${l?`<a class="lnk ${f?'cta':''}" href="#raport">${l} ${play}</a>`:''}</div>
+ <div class="team">${lista().map(p=>cell(s,p)).join('')}</div></div>`};
+ mx.innerHTML=`<div class="row head"><div class="d" style="font-size:18px;font-weight:600;color:var(--text-primary)">${sel}</div><div></div><div class="ax axw">${linie()}<div class="axis"><span>gorzej</span><span class="c">wobec pro ${ii('Pole „pro” to typowy zakres gracza pro, na razie szacunkowy (≈). Kreski to inni gracze z meczu. Szara ocena: mniej niż 10 prób. Pomarańczowe „blisko”: jedna próba dzieli od pro.')}</span><span class="r">lepiej</span></div></div><div></div><div class="team th"><div class="tools">${seg()}${klucz()}</div>${phs()}</div></div>`
+ +S.filter(s=>!s.dir).map(wiersz).join('')
+ +`<div class="row sub"><h3>Na tle graczy z meczu ${ii('Nie mamy jeszcze dobrej normy pro dla tych miar, więc pokazujemy miejsce wśród graczy z tego meczu.')}</h3><div class="axis"><span>najgorszy</span><span class="r">najlepszy</span></div><div></div><div class="team">${lista().map(p=>`<div class="cell ${p.nick==sel?'on':''}"></div>`).join('')}</div></div>`
+ +S.filter(s=>s.dir).map(wiersz).join('');
+ maps.innerHTML=`<div class="mh"><h2>Wszyscy</h2>${seg()}</div><div class="mr"><b></b>${phs()}</div>`+S.map(s=>`<div class="mr"><b>${s.krotko}</b>${lista().map(p=>cell(s,p)).join('')}</div>`).join('')+klucz();
+ const br=[...P.bronie].sort((a,b)=>b.bieg-a.bieg||b.poj-a.poj||b.strz-a.strz),A=br.slice(0,6),B=br.slice(6);
+ const tr=b=>`<tr><td>${b.n}</td><td>${b.strz}</td><td>${b.strz<10?`${b.traf}/${b.strz}`:`<small>${b.traf}/${b.strz}</small> ${Math.round(100*b.traf/b.strz)}%`}</td><td class="${b.bieg?'':'z'}">${b.poj?`${b.bieg}/${b.poj}`:'–'}</td></tr>`;
+ const cg='<colgroup><col style="width:30%"><col style="width:16%"><col style="width:29%"><col style="width:25%"></colgroup>';
+ guns.innerHTML=`<h2>Bronie ${ii('W ruchu: w ilu pojedynkach pierwszy strzał z tej broni padł w biegu lub w skoku.')}</h2><table>${cg}<tr><th>Broń</th><th>Strzały</th><th>Trafienia</th><th>W ruchu</th></tr>${A.map(tr).join('')}</table>${B.length?`<details><summary>Reszta broni <span class="m">${B.length}</span> ${arr}</summary><table>${cg}${B.map(tr).join('')}</table></details>`:''}`;
+ const M=I.map(s=>[s,oc(s,P),P[s.k]]).map(x=>[...x,x[1].v=='malo'?2:x[1].maly?1:0]).sort((a,b)=>a[3]-b[3]);
+ const mt=([s,o,d])=>{const c=koszt(s,P);return `<tr><td>${s.nazwa}${c?`<span class="podp"><a href="#raport">${c} ${odm(c,'kosztowna','kosztowne','kosztownych')} ${play}</a></span>`:d.n!=null&&!(o.maly&&d.l!=null)&&o.v!='malo'?`<span class="podp">${d.l!=null?d.l+'/'+d.n:'próba '+d.n}</span>`:''}</td><td>${o.v=='malo'?'–':o.maly&&d.l!=null?wart(s,d):`${d.n!=null?`<small>${d.l!=null?d.l+'/'+d.n:'próba '+d.n}</small> `:''}${wart(s,d)}`}</td><td><small>${s.dir?'':'≈'+s.med+s.j}</small></td><td>${ocena(o)}</td><td>${c?`<a class="k1" href="#raport" aria-label="${s.nazwa}: ${c} ${odm(c,'kosztowna sytuacja','kosztowne sytuacje','kosztownych sytuacji')}">${c} ${play}</a>`:''}</td></tr>`};
+ const cm='<colgroup>'+(innerWidth<1024?[41,18,14,27,0]:[32,23,11,18,16]).map(x=>`<col style="width:${x}%">`).join('')+'</colgroup>';
+ const N=innerWidth<1024?3:M.length>5?5:M.length;
+ more.innerHTML=`<h2>Inne pomiary ${ii('Skok i reload: ile razy przy wrogu w 10 rundach. „3. z 10”: miejsce wśród graczy z meczu. Szare: mniej niż 10 prób.')}</h2><table class="ip">${cm}<tr><th>Pomiar</th><th>Wynik</th><th>Pro</th><th></th><th>Kosztowne</th></tr>${M.slice(0,N).map(mt).join('')}</table><details><summary>Reszta <span class="m">${M.length-N}</span> ${arr}</summary><table class="ip">${cm}${M.slice(N).map(mt).join('')}</table></details>`;
+}
+let dy=null;const zamknij=()=>{if(dy){dy.b.setAttribute('aria-expanded','false');dy.remove();dy=null}};
+document.addEventListener('keydown',e=>{if(e.key=='Escape')zamknij()});
+document.addEventListener('click',e=>{const q=e.target.closest('.i'),bylo=dy&&dy.b;zamknij();
+ if(q){e.preventDefault();if(q==bylo)return;dy=document.createElement('div');dy.className='dymek';dy.setAttribute('role','status');dy.textContent=q.getAttribute('aria-label');dy.b=q;q.setAttribute('aria-expanded','true');document.body.append(dy);
+  const k=q.getBoundingClientRect(),w=dy.offsetWidth;dy.style.left=Math.max(12,Math.min(k.left+k.width/2-w/2,document.documentElement.clientWidth-w-12))+'px';dy.style.top=k.bottom+scrollY+8+'px';return}
+ const b=e.target.closest('[data-p],[data-t]');if(!b)return;if(b.dataset.t){if(b.dataset.t!=kto){kto=b.dataset.t;sel=lista()[0].nick}}else sel=b.dataset.p;rys()});
+matchMedia('(max-width:1023px)').addEventListener('change',rys);rys();
+</script></body></html>

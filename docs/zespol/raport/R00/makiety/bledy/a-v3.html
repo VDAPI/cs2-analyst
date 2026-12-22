@@ -1,0 +1,127 @@
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Błędy A v3: Oś sekund</title><link rel="stylesheet" href="../kit.css"><style>
+body{padding:24px}main{max-width:1232px;margin:0 auto}@media(max-width:700px){body{padding:16px}}
+/* --- karta --- */
+.bl{container-type:inline-size;min-width:0}
+.bl button,.bl summary{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.bl summary{list-style:none}.bl summary::-webkit-details-marker{display:none}
+.bl :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.bl ul,.bl ol{list-style:none;padding:0;margin:0}
+.bl-top{display:flex;align-items:center;gap:28px;margin-bottom:12px}
+.bl-top h2{font-size:20px;font-weight:600;line-height:1.2;white-space:nowrap}
+.bl-pas{flex:1;display:flex;flex-wrap:wrap;gap:6px}
+.bl .bl-pas button{flex:1 1 0;min-width:44px;height:52px;border:1px solid var(--border);border-radius:8px;background:var(--surface-1);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1.15}
+.bl-pas b{font-size:15px;font-weight:600;color:var(--text-secondary)}.bl-pas span{font-size:12px;color:var(--text-tertiary)}
+.bl .bl-pas button:hover{border-color:var(--border-active)}
+.bl .bl-pas button[aria-current]{background:var(--accent);border-color:var(--accent)}
+.bl-pas span{display:flex;align-items:center;gap:4px}.bl-pas svg{width:9px;height:9px;color:var(--mistake);flex:none}
+.bl .bl-pas .zyje{border-style:dashed;border-color:var(--border-hover);background:none}
+.bl-pas .zyje svg{width:11px;height:11px;color:var(--good)}
+.bl .bl-pas [aria-current] :is(b,span,svg){color:var(--on-accent)}
+.bl-k{display:grid;grid-template-columns:440px minmax(0,1fr);overflow:hidden}
+.bl-kadr{position:relative;overflow:hidden;aspect-ratio:1;background:var(--canvas);align-self:start}
+.bl-kadr img{display:block;width:100%;height:100%;object-fit:cover;transform:scale(1.03)}
+.bl .bl-st.prawa{left:auto;right:12px}
+.bl-st{position:absolute;left:12px;top:12px;font-size:14px;font-weight:600;line-height:1;padding:8px 10px;border-radius:6px;background:var(--overlay)}
+.bl .bl-play{position:absolute;left:12px;bottom:12px;width:48px;height:48px;border-radius:50%;background:var(--overlay);border:1px solid var(--border-active);display:grid;place-items:center;padding-left:2px}
+.bl-p{padding:20px 28px 24px;display:flex;flex-direction:column;min-width:0}
+.bl-h{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--text-secondary);font-size:15px}
+.bl-kto{display:flex;align-items:center;gap:8px}.bl-kto svg{width:14px;height:14px;flex:none;color:var(--mistake)}.zyje .bl-kto{color:var(--good)}.zyje .bl-kto svg{width:16px;height:16px;color:inherit}
+.bl-v{font-size:13px;line-height:1;padding:6px 8px;border-radius:6px;background:var(--surface-3)}
+.bl-os{display:flex;align-items:flex-end;margin:22px 0 0!important}
+.bl-os li{flex:var(--n) 1 0;max-width:calc(var(--n)*180px)}
+.bl-os li.g{flex:var(--n) 1 0;max-width:none}
+.bl-os li>div{display:flex}
+.bl-os li>span,.bl-os li.g{border-top:2px solid var(--surface-4)}
+.bl-os li>span{display:block;margin-top:8px;padding-top:7px;text-align:center;font-size:13px;line-height:18px;color:var(--text-tertiary)}
+.bl-os li.g{height:27px}
+.bl-os li.dalej{flex:1 1 0;max-width:none;height:27px;border-top:2px dashed var(--border-hover);position:relative}
+.bl-os li.dalej::after{content:"";position:absolute;right:1px;top:-6px;width:8px;height:8px;border:solid var(--text-tertiary);border-width:2px 2px 0 0;transform:rotate(45deg)}
+.bl-os li.on>span{color:var(--text-primary);border-color:var(--accent)}
+.bl .bl-mk{flex:1 1 0;min-width:0;height:44px;margin:0 3px;border-radius:8px;background:var(--mistake-muted);font-size:13px;font-weight:500;display:flex;align-items:center;justify-content:center;gap:5px}
+.bl .bl-mk.lekki{background:none;box-shadow:inset 0 0 0 1px var(--border-hover);color:var(--text-secondary)}
+.bl .bl-mk.sm{background:var(--surface-4)}.bl-mk.sm svg{color:var(--mistake)}.bl-mk svg{flex:none;width:11px;height:11px}
+.bl .bl-mk.gl{background:var(--mistake);color:var(--on-accent);font-weight:600}
+.bl .bl-mk[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:2px}
+.bl-d{margin-top:20px;padding-top:20px;border-top:1px solid var(--border);min-height:160px}
+.bl-o{display:flex;align-items:center;gap:8px;min-height:20px;position:relative}
+.bl button.i{border:1px solid var(--border-hover);color:var(--text-tertiary);font:600 11px/1 Geist;position:relative;flex:none}
+.bl button.i::after{content:"";position:absolute;inset:-14px}
+.bl button.i[aria-expanded=true]{border-color:var(--accent);color:var(--text-primary)}
+.bl-pop{font-size:13px;line-height:18px;padding:5px 12px;margin:-4px 0;border-radius:8px;background:var(--surface-3);color:var(--text-secondary)}
+.bl-pop[hidden]{display:none}.bl-pop b{color:var(--text-primary);font-weight:500}
+.bl-d h3{font-size:30px;font-weight:600;line-height:1.15;margin:6px 0 12px}
+.bl-f{display:flex;flex-wrap:wrap;gap:4px 24px;font-size:15px;color:var(--text-secondary)}
+.bl-f .m,.bl-m b{word-spacing:-.35em}
+.bl-f b{font-weight:600;font-size:16px;color:var(--mistake)}
+.bl-m{display:grid;grid-template-columns:1fr auto;gap:8px 12px;align-items:baseline;font-size:15px;color:var(--text-secondary)}
+.bl-m b{font-size:16px;font-weight:600;color:var(--mistake)}.bl-m s{text-decoration:none;color:var(--text-tertiary);font-size:13px}
+.bl-m i{grid-column:1/3;height:6px;border-radius:3px;background:var(--surface-3);position:relative}
+.bl-m i::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--p);border-radius:3px;background:var(--mistake)}
+.bl-m i::after{content:"";position:absolute;top:-4px;left:var(--q);width:2px;height:14px;background:var(--text-primary)}
+.bl-m+.bl-f{margin-top:10px}
+.bl-r{color:var(--accent-2);font-weight:600;font-size:21px;line-height:1.3;margin-top:14px}
+.bl-a{display:flex;gap:10px;margin-top:auto;padding-top:16px}
+.bl .bl-btn{flex:0 1 260px;height:44px;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:8px;background:var(--accent);color:var(--on-accent);font-weight:600;font-size:14px}
+.bl .bl-btn:hover{background:var(--accent-hover)}
+.bl-menu{position:relative}.bl .bl-menu summary{width:44px;height:44px;display:grid;place-items:center;border:1px solid var(--border-hover);border-radius:8px;color:var(--text-secondary)}
+.bl .bl-menu ul{position:absolute;right:0;bottom:52px;z-index:5;padding:6px;width:190px;background:var(--surface-3);border:1px solid var(--border-hover);border-radius:10px;box-shadow:var(--shadow-lg)}
+.bl .bl-menu li button{display:block;width:100%;text-align:left;height:44px;padding:0 12px;border-radius:6px;font-size:14px}.bl .bl-menu li button:hover{background:var(--surface-4)}
+/* węższa kolumna (np. układ „Odprawa”) i telefon: przyczyny z tej samej sekundy jedna nad drugą */
+@container(max-width:1000px){
+.bl-top{flex-wrap:wrap;gap:12px}.bl-pas{flex:1 0 100%}
+.bl-k{grid-template-columns:360px minmax(0,1fr)}.bl-p{padding:16px 20px 20px}
+.bl-kadr{aspect-ratio:auto;align-self:stretch;min-height:360px}.bl-kadr img{position:absolute;inset:0}.bl-d{min-height:140px}
+.bl-os li{flex:1 0 58px;max-width:84px}.bl-os.jeden li{max-width:264px}.bl .bl-os.jeden li>div{flex-direction:row;gap:0}.bl .jeden .bl-mk{flex:1}.bl-os li.g{flex:var(--n) 1 0}
+.bl-os li>div{flex-direction:column;gap:6px}.bl .bl-mk{flex:none;margin:0 2px;font-size:12px}.bl-mk svg{display:none}
+.bl-os li.duzo{flex:2 0 116px;max-width:168px}.bl-os li.duzo>div{display:grid;grid-template-columns:1fr 1fr;gap:6px 0}.bl-os li.dalej{flex:1 1 0;max-width:none}
+.bl-o{flex-wrap:wrap}.bl-pop{flex:1 0 100%;margin:0 0 4px}.bl-pop b{display:block}.bl .bl-btn{flex:1}
+.bl-d h3{font-size:24px}.bl-r{font-size:18px}
+}
+@container(max-width:640px){
+.bl-top h2{font-size:18px}
+.bl-pas button{flex-basis:18%!important;height:46px!important}
+.bl-k{display:block}.bl-kadr{aspect-ratio:4/3;min-height:0}.bl-kadr.wys{aspect-ratio:1}.bl-kadr img{object-position:var(--pos,50% 50%)}
+.bl-p{padding:12px 14px 14px}.bl-h{font-size:14px}
+.bl-os{margin:12px -8px 0!important}.bl-os li{flex:1 0 58px;max-width:110px}.bl-os.jeden li{max-width:none}.bl-os li.g{flex:var(--n) 1 0}
+.bl-os li>span{margin-top:6px;padding-top:5px;font-size:12px}.bl-os li.g{height:25px}
+.bl-d{margin-top:10px;padding-top:12px;min-height:0}.bl-d h3{margin:2px 0 8px;font-size:22px}.bl-f,.bl-m{font-size:14px}.bl-r{font-size:17px;margin-top:8px}
+}
+.bl-os li.duzo~li .bl-mk.kon svg{display:none}
+</style></head><body><main>
+<!-- karta: początek -->
+<section class="bl" aria-label="Kosztowne sytuacje">
+<div class="bl-top"><h2 class="d"><span class="m">10</span> kosztownych sytuacji</h2><nav class="bl-pas" aria-label="Sytuacje"><button data-i="0" class="" aria-label="R1 0:25, śmierć"><b class="m">R1</b><span class="m"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>0:25</span></button><button data-i="1" class="" aria-label="R3 0:50, śmierć"><b class="m">R3</b><span class="m"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>0:50</span></button><button data-i="2" class="" aria-label="R4 1:29, śmierć"><b class="m">R4</b><span class="m"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>1:29</span></button><button data-i="3" class="zyje" aria-label="R5 1:27, bez śmierci"><b class="m">R5</b><span class="m"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>1:27</span></button><button data-i="4" class="" aria-label="R5 1:15, śmierć"><b class="m">R5</b><span class="m"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>1:15</span></button><button data-i="5" class="" aria-label="R6 0:53, śmierć"><b class="m">R6</b><span class="m"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>0:53</span></button><button data-i="6" class="" aria-label="R7 1:29, śmierć"><b class="m">R7</b><span class="m"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>1:29</span></button><button data-i="7" class="zyje" aria-label="R8 1:38, bez śmierci"><b class="m">R8</b><span class="m"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>1:38</span></button><button data-i="8" class="" aria-label="R8 1:19, śmierć"><b class="m">R8</b><span class="m"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>1:19</span></button><button data-i="9" class="" aria-label="R9 1:16, śmierć"><b class="m">R9</b><span class="m"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>1:16</span></button></nav></div>
+<article class="card bl-k">
+<div class="bl-kadr"><img alt=""><span class="bl-st m"></span><button class="bl-play" aria-label="Odtwórz klip"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg></button></div>
+<div class="bl-p"><div class="bl-h"><span class="bl-kto"></span><span class="bl-v m"></span></div>
+<ol class="bl-os" aria-label="Przyczyny"></ol>
+<div class="bl-d" aria-live="polite"></div>
+<div class="bl-a"><button class="bl-btn"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg> W replayu</button><details class="bl-menu"><summary aria-label="Więcej"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><g fill="currentColor"><circle cx="3" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="13" cy="8" r="1.4"/></g></svg></summary><ul></ul></details></div></div>
+</article></section>
+<!-- karta: koniec -->
+</main><script>(()=>{const S=[{"r": "R1", "c": "0:25", "sm": true, "z": "Zabija Rywal 5, Desert Eagle", "v": "2v2", "m": [{"c": "0:30", "n": "Bieg", "t": "Bieg przy wrogu", "r": "Przy znanym wrogu idź na Shift.", "f": [["2×", "w tej sytuacji"]], "p": null, "g": false, "s": false, "k": false, "kl": ["0:30", "r1-noise-4", 30]}, {"c": "0:28", "n": "Bieg", "t": "Bieg przy wrogu", "r": "Przy znanym wrogu idź na Shift.", "f": [["3 s", "przed śmiercią"], ["2×", "w tej sytuacji"]], "p": null, "g": false, "s": false, "k": true, "kl": ["0:28", "r1-noise-1", 30]}, {"c": "0:25", "n": "Giniesz sam", "t": "Giniesz sam", "r": "Walcz, gdy kolega jest obok.", "f": [], "p": {"l": "Najbliższy kolega", "v": "6,5 s", "m": "maks. 3 s", "p": 80, "q": 37}, "g": true, "s": true, "k": true, "kl": ["0:25", "r1-untraded_death-1", 30]}]}, {"r": "R3", "c": "0:50", "sm": true, "z": "Zabija Rywal 5, AK-47", "v": "2v5", "m": [{"c": "0:50", "n": "Giniesz sam", "t": "Giniesz sam", "r": "Walcz, gdy kolega jest obok.", "f": [], "p": {"l": "Najbliższy kolega", "v": "10,7 s", "m": "maks. 3 s", "p": 80, "q": 22}, "g": true, "s": true, "k": true, "kl": ["0:50", "r3-untraded_death-1", 50]}]}, {"r": "R4", "c": "1:29", "sm": true, "z": "Zabija Rywal 4, AK-47", "v": "3v5", "m": [{"c": "1:34", "n": "Bieg", "t": "Bieg przy wrogu", "r": "Przy znanym wrogu idź na Shift.", "f": [["5 s", "przed śmiercią"], ["3×", "w tej sytuacji"]], "p": null, "g": false, "s": false, "k": true, "kl": ["1:34", "r4-noise-1", 55]}, {"c": "1:31", "n": "Bieg", "t": "Bieg przy wrogu", "r": "Przy znanym wrogu idź na Shift.", "f": [["2 s", "przed śmiercią"], ["3×", "w tej sytuacji"]], "p": null, "g": false, "s": false, "k": true, "kl": ["1:31", "r4-noise-2", 45]}, {"c": "1:30", "n": "Bieg", "t": "Bieg przy wrogu", "r": "Przy znanym wrogu idź na Shift.", "f": [["1 s", "przed śmiercią"], ["3×", "w tej sytuacji"]], "p": null, "g": false, "s": false, "k": true, "kl": ["1:30", "r4-noise-3", 45]}, {"c": "1:30", "n": "Crosshair", "t": "Crosshair obok głowy", "r": "Celuj w krawędź, zza której wyjdzie wróg.", "f": [["35°", "od głowy wroga"]], "p": null, "g": false, "s": false, "k": true, "kl": ["1:30", "r4-crosshair-1", 35]}, {"c": "1:30", "n": "Peek", "t": "Peek bez flasha", "r": "Poczekaj na flash albo kolegę.", "f": [], "p": null, "g": false, "s": false, "k": true, "kl": ["1:30", "r4-dry_peek-1", 35]}, {"c": "1:30", "n": "Strzał", "t": "Strzał w ruchu", "r": "Zatrzymaj się, potem strzelaj.", "f": [], "p": {"l": "Pudło przy prędkości", "v": "145", "m": "maks. 78", "p": 80, "q": 43}, "g": false, "s": false, "k": true, "kl": ["1:30", "r4-moving_shot-1", 35]}, {"c": "1:30", "n": "Flick", "t": "Za długi flick", "r": "Ustaw celownik bliżej wroga przed peekiem.", "f": [["11°", "za daleko"]], "p": null, "g": false, "s": false, "k": true, "kl": ["1:30", "r4-moving_shot-1", 35]}, {"c": "1:29", "n": "Giniesz sam", "t": "Giniesz sam", "r": "Walcz, gdy kolega jest obok.", "f": [], "p": {"l": "Najbliższy kolega", "v": "7,8 s", "m": "maks. 3 s", "p": 80, "q": 31}, "g": true, "s": true, "k": true, "kl": ["1:29", "r4-untraded_death-1", 35]}]}, {"r": "R5", "c": "1:27", "sm": false, "z": "Przeżyłeś", "v": "4v5", "m": [{"c": "1:27", "n": "Strzał", "t": "Strzał w ruchu", "r": "Zatrzymaj się, potem strzelaj.", "f": [], "p": {"l": "Pudło przy prędkości", "v": "107", "m": "maks. 77", "p": 80, "q": 58}, "g": true, "s": false, "k": true, "kl": ["1:27", "r5-late_strafe-1", 80]}]}, {"r": "R5", "c": "1:15", "sm": true, "z": "Zabija Rywal 5, AK-47", "v": "3v2", "m": [{"c": "1:19", "n": "Bieg", "t": "Bieg przy wrogu", "r": "Przy znanym wrogu idź na Shift.", "f": [["4 s", "przed śmiercią"], ["2×", "w tej sytuacji"]], "p": null, "g": false, "s": false, "k": true, "kl": ["1:19", "r5-noise-1", 55]}, {"c": "1:18", "n": "Bieg", "t": "Bieg przy wrogu", "r": "Przy znanym wrogu idź na Shift.", "f": [["3 s", "przed śmiercią"], ["2×", "w tej sytuacji"]], "p": null, "g": true, "s": false, "k": true, "kl": ["1:18", "r5-noise-2", 55]}, {"c": "1:16", "n": "Strzał", "t": "Strzał w ruchu", "r": "Zatrzymaj się, potem strzelaj.", "f": [], "p": {"l": "Pudło przy prędkości", "v": "105", "m": "maks. 77", "p": 80, "q": 59}, "g": false, "s": false, "k": true, "kl": ["1:16", "r5-moving_shot-1", 55]}, {"c": "1:15", "n": "Śmierć", "t": "Śmierć", "r": "", "f": [["Rywal 5", "AK-47"]], "p": null, "g": false, "s": true, "k": true, "kl": ["1:15", "r5-untraded_death-1", 50]}]}, {"r": "R6", "c": "0:53", "sm": true, "z": "Zabija Rywal 5, AK-47", "v": "2v3", "m": [{"c": "0:55", "n": "Skok", "t": "Skok przy wrogu", "r": "Nie skacz tuż przed walką.", "f": [["2 s", "przed śmiercią"]], "p": null, "g": false, "s": false, "k": true, "kl": ["0:55", "r6-jump-1", 50]}, {"c": "0:55", "n": "Bieg", "t": "Bieg przy wrogu", "r": "Przy znanym wrogu idź na Shift.", "f": [["2 s", "przed śmiercią"], ["2×", "w tej sytuacji"]], "p": null, "g": false, "s": false, "k": true, "kl": ["0:55", "r6-noise-1", 50]}, {"c": "0:54", "n": "Bieg", "t": "Bieg przy wrogu", "r": "Przy znanym wrogu idź na Shift.", "f": [["1 s", "przed śmiercią"], ["2×", "w tej sytuacji"]], "p": null, "g": false, "s": false, "k": true, "kl": ["0:54", "r6-noise-2", 90]}, {"c": "0:53", "n": "Giniesz sam", "t": "Giniesz sam", "r": "Walcz, gdy kolega jest obok.", "f": [], "p": {"l": "Najbliższy kolega", "v": "7 s", "m": "maks. 3 s", "p": 80, "q": 34}, "g": true, "s": true, "k": true, "kl": ["0:53", "r6-retake_solo-1", 90]}]}, {"r": "R7", "c": "1:29", "sm": true, "z": "Zabija Rywal 2, AK-47", "v": "4v4", "m": [{"c": "1:31", "n": "Reload", "t": "Reload przy wrogu", "r": "Przeładuj za ścianą.", "f": [["2 s", "przed śmiercią"]], "p": null, "g": false, "s": false, "k": true, "kl": ["1:31", "r7-reload-1", 85]}, {"c": "1:29", "n": "Granaty", "t": "Granaty w ręce", "r": "Rzuć je przed walką.", "f": [["Smoke i HE", ""], ["600 $", ""]], "p": null, "g": false, "s": false, "k": true, "kl": ["1:29", "r7-death_with_utility-1", 85]}, {"c": "1:29", "n": "Giniesz sam", "t": "Giniesz sam", "r": "Walcz, gdy kolega jest obok.", "f": [], "p": {"l": "Najbliższy kolega", "v": "3,5 s", "m": "maks. 3 s", "p": 80, "q": 69}, "g": true, "s": true, "k": true, "kl": ["1:29", "r7-untraded_death-1", 85]}]}, {"r": "R8", "c": "1:38", "sm": false, "z": "Przeżyłeś", "v": "5v5", "m": [{"c": "1:38", "n": "Brak trade'u", "t": "Brak trade'u", "r": "Od razu wyjdź na zabójcę kolegi.", "f": [["1 s", "do kolegi"], ["1:17", "Rywal 5 zabija ciebie"]], "p": null, "g": true, "s": false, "k": true, "kl": ["1:38", "r8-missed_trade-1", 35]}]}, {"r": "R8", "c": "1:19", "sm": true, "z": "Zabija Rywal 5, AK-47", "v": "3v5", "m": [{"c": "1:19", "n": "Bieg", "t": "Bieg przy wrogu", "r": "Przy znanym wrogu idź na Shift.", "f": [["2 s", "przed śmiercią"]], "p": null, "g": true, "s": false, "k": true, "kl": ["1:19", "r8-noise-1", 25]}, {"c": "1:17", "n": "Śmierć", "t": "Śmierć", "r": "", "f": [["Rywal 5", "AK-47, headshot"]], "p": null, "g": false, "s": true, "k": true, "kl": ["1:19", "r8-noise-1", 25]}]}, {"r": "R9", "c": "1:16", "sm": true, "z": "Zabija Rywal 5, AK-47", "v": "1v3", "m": [{"c": "1:16", "n": "Granaty", "t": "Granaty w ręce", "r": "Rzuć je przed walką.", "f": [["Smoke i flash", ""], ["500 $", ""]], "p": null, "g": true, "s": false, "k": true, "kl": ["1:16", "r9-death_with_utility-1", 50]}, {"c": "1:16", "n": "Śmierć", "t": "Śmierć", "r": "", "f": [["Rywal 5", "AK-47"]], "p": null, "g": false, "s": true, "k": true, "kl": ["1:16", "r9-death_with_utility-1", 50]}]}],X="<svg viewBox=\"0 0 16 16\" width=\"12\" height=\"12\" aria-hidden=\"true\"><path d=\"M3 3l10 10M13 3L3 13\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\"/></svg>",OK="<svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 8.5l3.2 3L13 4.5\"/></svg>";
+const el=document.querySelector('.bl'),q=s=>el.querySelector(s),sek=t=>{const[a,b]=t.split(':');return a*60+ +b};
+let s,mi;
+function kadr(){const m=s.m[mi],[c,f,y]=m.kl,im=q('.bl-kadr img');
+ im.src=`../klipy3/${f}.jpg`;im.alt=`${s.r} ${c}, ${m.t}`;im.style.setProperty('--pos','50% '+y+'%');
+ q('.bl-kadr').classList.toggle('wys',f.startsWith('r9'));q('.bl-st').classList.toggle('prawa',f.startsWith('r7'));q('.bl-st').textContent=`${s.r} ${c}`}
+function znacznik(i){mi=i;const m=s.m[i];
+ el.querySelectorAll('.bl-mk').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.m===i));
+ el.querySelectorAll('.bl-os li').forEach(l=>l.classList.toggle('on',!!l.querySelector('[aria-pressed=true]')));
+ q('.bl-d').innerHTML=`<div class="bl-o"><p class="over">${m.g?'Główna przyczyna':m.s?'Koniec':m.k?'Też miało wpływ':'Bez kary'}</p>${m.g?`<button class="i" aria-label="Jak wybieramy" aria-expanded="false">i</button><p class="bl-pop" hidden><span>Pierwsza, która pasuje:</span> <b>Giniesz sam › Bieg › Strzał › inne</b></p>`:''}</div>
+ <h3 class="d">${m.t}</h3>${m.p?`<div class="bl-m"><span>${m.p.l}</span><span class="m"><b>${m.p.v}</b> <s>/ ${m.p.m}</s></span><i style="--p:${m.p.p}%;--q:${m.p.q}%"></i></div>`:''}
+ ${m.f.length?`<p class="bl-f">${m.f.map(f=>`<span><b class="${/\d/.test(f[0])?'m':''}">${f[0]}</b> ${f[1]}</span>`).join('')}</p>`:''}${m.r?`<p class="bl-r">${m.r}</p>`:''}`;kadr()}
+function pokaz(i){s=S[i];el.querySelectorAll('.bl-pas button').forEach((b,j)=>j===i?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current'));
+ q('.bl-k').classList.toggle('zyje',!s.sm);q('.bl-kto').innerHTML=(s.sm?X:OK)+s.z;q('.bl-v').textContent=s.v;
+ const g=[];s.m.forEach((m,j)=>{const o=g.at(-1);o&&o.c===m.c?o.m.push([m,j]):g.push({c:m.c,m:[[m,j]]})});
+ q('.bl-os').classList.toggle('jeden',g.length===1);q('.bl-os').innerHTML=g.map((o,j)=>{const d=j?sek(g[j-1].c)-sek(o.c)-1:0;return(d>0?`<li class="g" aria-hidden="true" style="--n:${d*.35}"></li>`:'')+`<li class="${o.m.length>2?'duzo':''}" style="--n:${o.m.length}"><div>${o.m.map(([m,k])=>`<button class="bl-mk ${m.g?'gl':m.s?'sm':m.k?'':'lekki'}${m.s?' kon':''}" data-m="${k}">${m.s?X:''}${m.n}</button>`).join('')}</div><span class="m">${o.c}</span></li>`}).join('')+(s.sm?'':'<li class="dalej" aria-hidden="true"></li>');
+ q('.bl-menu').open=false;q('.bl-menu ul').innerHTML=['Udostępnij klip','Pobierz klip'].map(x=>`<li><button>${x}</button></li>`).join('');
+ znacznik(s.m.findIndex(m=>m.g))}
+document.addEventListener('click',e=>{const b=e.target.closest('.bl-pas button,.bl-mk,.bl button.i'),p=q('.bl-pop'),mn=q('.bl-menu');
+ if(!mn.contains(e.target))mn.open=false;
+ if(b&&b.matches('.i')){p.hidden=!p.hidden;b.setAttribute('aria-expanded',!p.hidden);return}
+ if(p&&!p.contains(e.target)&&!p.hidden){p.hidden=true;q('button.i').setAttribute('aria-expanded',false)}
+ if(b)b.dataset.m!=null?znacznik(+b.dataset.m):pokaz(+b.dataset.i)});
+S.forEach(x=>x.m.forEach(m=>{new Image().src=`../klipy3/${m.kl[1]}.jpg`}));
+pokaz(S.findIndex(x=>x.r==='R6'));
+})()</script></body></html>

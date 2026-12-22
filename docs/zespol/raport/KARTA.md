@@ -1,28 +1,42 @@
 # Dział: Raport gracza (`raport`)
 
-Wątek (kierownik): „Dział Raport: raport meczu gracza” · start 2026-12-15 · stan: audyt (faza 0, zaczęty)
+Wątek (kierownik): „Dział Raport: raport meczu gracza” · stan 2026-12-22: audyt R00 gotowy, 5 kart na stronie ocen (runda `raport-R00`), czekamy na decyzje właściciela. Kodu aplikacji nie zmieniano.
 
 ## Cel
-Gracz w 10 sekund widzi 3 najważniejsze rzeczy do poprawy z meczu; każdy błąd = moment w rundzie, klip 2D, jedna rada, porównanie z pro. Reszta pod (i).
+Gracz w 10 sekund widzi 3 najważniejsze rzeczy do poprawy z meczu; każda = moment w rundzie, klip 2D, jedna rada. Reszta pod (i) albo w zakładkach.
 
-## Stan obecny (audyt wstępny, bez zmian w kodzie)
-- `/report/[matchId]`: page.tsx 228 linii, report-body.tsx 509, finding-card.tsx 158. Na wierzchu naraz: 6 kafli podsumowania, top issue, karta roli, tabela „Ty vs pro”, trener AI, lista FindingView (5 miejsc), linie norm. Za dużo bloków i tekstu na jednym ekranie (zgodne ze skargą właściciela).
-- Do sprawdzenia w następnej sesji: zrzuty desktop 1280 / mobile 360, liczba słów na wierzchu, które bloki dublują się z /mechanics, /economy, /compare, /players.
-- Kandydaci do cięcia/schowania pod (i): opis kategorii przy każdej karcie, powtórzone normy rang przy każdej metryce, długie rady (jedno zdanie max).
+## Audyt (prawdziwe demo Mirage 2:8, jeden gracz)
+- `/report`: 1495 słów, ok. 9 ekranów na 1280 i 14 na 360. „Top 3” zaczyna się 3 ekrany niżej (telefon: ponad 4). Ta sama rada 3–4 razy (rola, trener, top 3, kategorie).
+- 57 błędów w 10 rundach. Po poprawie danych i jednej złej śmierci (R5, kolega 2,8 s dalej) 45, czyli 10 kosztownych sytuacji, w tym 8 śmierci. Sytuacja = błędy jednego gracza w odstępie ≤ 5 s.
+- Błędy danych:
+  - trafienia M4A1-S/USP-S = 0 (`ShotEvent` ma `_silencer`, `DamageEvent` nie) → Analiza;
+  - ekonomia czytana na `round_freeze_end`, przed końcem zakupów → Parser;
+  - prędkość w `RoundTicks` 4× za duża (znalazł Parser, u nas też 4,00×) → Parser.
+- Dwa zegary: `Finding.roundTime` zawiera 20 s freeze time, a teksty mają czas gry. **To nasz plik (`src/lib/findings/`), nasza poprawka.**
+- Sprzeczności: ta sama metryka „dobrze” i „gorzej niż pro”; „Koszt błędów −102,6 pp” obok „Wpływ +0,5 pp”.
+- `/mechanics` ok. 1200 słów i 4 ekrany; `/matches/<id>` nie mówi, kto wygrał, 8 równych przycisków, 11 kolumn; `/compare` te same statystyki 3 razy; profil 11 sekcji.
 
-## Rzeczy (specjaliści, po jednym na rzecz)
-| Id | Rola | Pliki | Wersja | Ocena | Stan |
-|---|---|---|---|---|---|
-| `raport.gora` | specjalista | `report/[matchId]/report-body.tsx` (góra) | – | – | audyt |
-| `raport.bledy` | specjalista | `report/[matchId]/finding-card.tsx`, `src/lib/findings/view.ts` | – | – | audyt |
-| `raport.mechanika` | specjalista | `(dashboard)/mechanics/` | – | – | czeka |
-| `raport.ekonomia` | specjalista | `(dashboard)/economy/` | – | – | czeka |
-| `raport.tablica` | specjalista | tabela wyników i rundy | – | – | czeka |
-| `raport.porownanie` | specjalista | `(dashboard)/compare/` | – | – | czeka |
-| `raport.gracz` | specjalista | `(dashboard)/players/` | – | – | czeka |
-| krytyk | krytyk | tylko czyta | – | – | – |
+## Rzeczy
+| Id | Wersja | Krytyk | Stan |
+|---|---|---|---|
+| `raport.audyt` (sytuacje zamiast błędów) | v1 | bez rubryki | na stronie, decyzja |
+| `raport.gora` | v3 | 4,2 | na stronie, decyzja |
+| `raport.tablica` | v3 | 4,0 | na stronie, decyzja |
+| `raport.mechanika` | v3 | 4,0 | na stronie, decyzja |
+| `raport.gracz` | v3 | 4,0 | na stronie, decyzja |
+| `raport.ekonomia` | v3 | 3,8 | R01 |
+| `raport.porownanie` | v3 | 3,8 | R01 |
+| `raport.bledy` | v3 | 3,8 | zastąpione oknem klipu z góry raportu |
+
+Oceny i uwagi: `R00/krytyk.md`. Makiety HTML: `R00/makiety/<rzecz>/a-v3.html`, dane: `R00/makiety/dane-v3.json`.
+
+## Zależności
+- **Analiza** proponuje ukryć 15 typów błędów (m.in. bieg, skok, retake solo, zły force, śmierć z kasą) i sama zrobi grupowanie w sytuacje w detektorach. Własnego grupowania nie budujemy. Po ich zmianach zostaje 11–12 błędów na gracza.
+- **Trener** chce połączyć kartę „Trener AI” z top 3. U nas trener jest w zakładce; ustalić po decyzji właściciela.
+- **Replay**: rozsuwanie podpisów na klipach 2D. W makiecie góry są rozsunięte ręcznie.
+- **UI**: wybrany styl A/B/C nakładamy na te układy.
 
 ## Wznowienie
-1. Zrzuty obecnego raportu (360 i 1280) → karty audytu na stronę ocen (slug w `docs/zespol/STRONA.md`), dopisywać, nie nadpisywać.
-2. Poczekać na przewodnik stylu działu UI (`docs/zespol/styl/`), nie dublować.
-3. Dla `raport.gora` i `raport.bledy`: warianty A/B/C → krytyk (≥4/5) → strona → decyzja właściciela. Kod dopiero po akceptacji.
+1. Odczytać oceny z bazy strony (runda `raport-R00`) i decyzje z czatu.
+2. R01: ekonomia i porównanie według `R00/krytyk.md`.
+3. Kod dopiero po akceptacji i po poprawkach danych (Parser, Analiza). Pierwszy krok: jeden zegar w `src/lib/findings/`.

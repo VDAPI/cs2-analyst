@@ -1,0 +1,3401 @@
+{
+ "uwaga": "Prawdziwe demo Mirage, nicki zmienione. Czasy = zegar gry (pozostały czas rundy), jak w CS2. Wersja v3: poprawione 3 błędy aplikacji (prędkość 4x, trafienia M4A1-S/USP-S, ekonomia czytana przed końcem zakupów); bez R5 \"śmierć bez trade\" (kolega 2,8 s, czyli w normie 3 s).",
+ "mecz": {
+  "mapa": "Mirage",
+  "wynikMojZespol": 2,
+  "wynikRywale": 8,
+  "rund": 10
+ },
+ "liczby": {
+  "bledow": 45,
+  "sytuacji": 17,
+  "sytuacjiKosztownych": 10,
+  "smierciWKosztownych": 8
+ },
+ "kazdyGracz": [
+  {
+   "nick": "Kolega 4",
+   "bledow": 26,
+   "sytuacji": 13,
+   "kosztownych": 8
+  },
+  {
+   "nick": "Rywal 1",
+   "bledow": 39,
+   "sytuacji": 17,
+   "kosztownych": 11
+  },
+  {
+   "nick": "Rywal 2",
+   "bledow": 40,
+   "sytuacji": 18,
+   "kosztownych": 9
+  },
+  {
+   "nick": "Rywal 3",
+   "bledow": 35,
+   "sytuacji": 18,
+   "kosztownych": 7
+  },
+  {
+   "nick": "Kolega 1",
+   "bledow": 28,
+   "sytuacji": 14,
+   "kosztownych": 10
+  },
+  {
+   "nick": "Kolega 2",
+   "bledow": 47,
+   "sytuacji": 16,
+   "kosztownych": 11
+  },
+  {
+   "nick": "Ty",
+   "bledow": 47,
+   "sytuacji": 17,
+   "kosztownych": 10
+  },
+  {
+   "nick": "Kolega 3",
+   "bledow": 53,
+   "sytuacji": 18,
+   "kosztownych": 13
+  },
+  {
+   "nick": "Rywal 4",
+   "bledow": 52,
+   "sytuacji": 22,
+   "kosztownych": 13
+  },
+  {
+   "nick": "Rywal 5",
+   "bledow": 40,
+   "sytuacji": 15,
+   "kosztownych": 10
+  }
+ ],
+ "sytuacje": [
+  {
+   "runda": 1,
+   "od": "0:40",
+   "do": "0:35",
+   "kosztowna": false,
+   "smierc": false,
+   "bledy": [
+    {
+     "typ": "noise",
+     "nazwa": "Bieg przy wrogu",
+     "czas": "0:40",
+     "detal": "bieg w zasięgu słuchu znanego wroga",
+     "waga": "medium",
+     "kosztowal": false
+    },
+    {
+     "typ": "air_shot",
+     "nazwa": "Strzał w powietrzu",
+     "czas": "0:38",
+     "detal": "strzał w powietrzu z P2000",
+     "waga": "low",
+     "kosztowal": false
+    },
+    {
+     "typ": "noise",
+     "nazwa": "Bieg przy wrogu",
+     "czas": "0:36",
+     "detal": "bieg w zasięgu słuchu znanego wroga",
+     "waga": "medium",
+     "kosztowal": false
+    },
+    {
+     "typ": "moving_shot",
+     "nazwa": "Strzał w ruchu",
+     "czas": "0:35",
+     "detal": "P2000: pierwszy strzał pojedynku w powietrzu, trafienie",
+     "waga": "low",
+     "kosztowal": false
+    },
+    {
+     "typ": "air_shot",
+     "nazwa": "Strzał w powietrzu",
+     "czas": "0:35",
+     "detal": "strzał w powietrzu z P2000",
+     "waga": "low",
+     "kosztowal": false
+    }
+   ]
+  },
+  {
+   "runda": 1,
+   "od": "0:30",
+   "do": "0:25",
+   "kosztowna": true,
+   "smierc": true,
+   "bledy": [
+    {
+     "typ": "noise",
+     "nazwa": "Bieg przy wrogu",
+     "czas": "0:30",
+     "detal": "bieg w zasięgu słuchu znanego wroga",
+     "waga": "medium",
+     "kosztowal": false
+    },
+    {
+     "typ": "noise",
+     "nazwa": "Bieg przy wrogu",
+     "czas": "0:28",
+     "detal": "bieg słyszalny dla wroga, potem trafienie",
+     "waga": "high",
+     "kosztowal": true
+    },
+    {
+     "typ": "untraded_death",
+     "nazwa": "Śmierć bez trade'u",
+     "czas": "0:25",
+     "detal": "najbliższy kolega 1626 u dalej (ok. 6.5 s biegu), nikt nie mógł odegrać",
+     "waga": "high",
+     "kosztowal": true
+    }
+   ]
+  },
+  {
+   "runda": 2,
+   "od": "1:31",
+   "do": "1:30",
+   "kosztowna": false,
+   "smierc": false,
+   "bledy": [
+    {
+     "typ": "noise",
+     "nazwa": "Bieg przy wrogu",
+     "czas": "1:31",
+     "detal": "bieg w zasięgu słuchu znanego wroga",
+     "waga": "medium",
+     "kosztowal": false
+    },
+    {
+     "typ": "noise",
+     "nazwa": "Bieg przy wrogu",
+     "czas": "1:30",
+     "detal": "bieg w zasięgu słuchu znanego wroga",
+     "waga": "medium",
+     "kosztowal": false
+    }
+   ]
+  },
+  {
+   "runda": 2,
+   "od": "0:57",
+   "do": "0:56",
+   "kosztowna": false,
+   "smierc": false,
+   "bledy": [
+    {
+     "typ": "moving_shot",
+     "nazwa": "Strzał w ruchu",
+     "czas": "0:57",
+     "detal": "USP-S: pierwszy strzał pojedynku w powietrzu, trafienie",
+     "waga": "low",
+     "kosztowal": false
+    },
+    {
+     "typ": "air_shot",
+     "nazwa": "Strzał w powietrzu",
+     "czas": "0:57",
+     "detal": "strzał w powietrzu z USP-S",
+     "waga": "low",
+     "kosztowal": false
+    },
+    {
+     "typ": "air_shot",
+     "nazwa": "Strzał w powietrzu",
+     "czas": "0:57",
+     "detal": "strzał w powietrzu z USP-S",
+     "waga": "low",
+     "kosztowal": false
+    },
+    {
+     "typ": "air_shot",
+     "nazwa": "Strzał w powietrzu",
+     "czas": "0:56",
+     "detal": "strzał w powietrzu z USP-S",
+     "waga": "low",
+     "kosztowal": false
+    },
+    {
+     "typ": "air_shot",
+     "nazwa": "Strzał w powietrzu",
+     "czas": "0:56",
+     "detal": "strzał w powietrzu z USP-S",
+     "waga": "low",
+     "kosztowal": false
+    },
+    {
+     "typ": "air_shot",
+     "nazwa": "Strzał w powietrzu",
+     "czas": "0:56",
+     "detal": "strzał w powietrzu z USP-S",
+     "waga": "low",
+     "kosztowal": false
+    },
+    {
+     "typ": "air_shot",
+     "nazwa": "Strzał w powietrzu",
+     "czas": "0:56",
+     "detal": "strzał w powietrzu z USP-S",
+     "waga": "low",
+     "kosztowal": false
+    }
+   ]
+  },
+  {
+   "runda": 3,
+   "od": "1:17",
+   "do": "1:16",
+   "kosztowna": false,
+   "smierc": false,
+   "bledy": [
+    {
+     "typ": "noise",
+     "nazwa": "Bieg przy wrogu",
+     "czas": "1:17",
+     "detal": "bieg w zasięgu słuchu znanego wroga",
+     "waga": "medium",
+     "kosztowal": false
+    },
+    {
+     "typ": "missed_trade",
+     "nazwa": "Brak trade'u kolegi",
+     "czas": "1:16",
+     "detal": "Kolega 2 zginął 665 u od ciebie, zabójca nie dostał odpowiedzi w 3 s",
+     "waga": "high",
+     "kosztowal": false
+    }
+   ]
+  },
+  {
+   "runda": 3,
+   "od": "0:50",
+   "do": "0:50",
+   "kosztowna": true,
+   "smierc": true,
+   "bledy": [
+    {
+     "typ": "untraded_death",
+     "nazwa": "Śmierć bez trade'u",
+     "czas": "0:50",
+     "detal": "najbliższy kolega 2686 u dalej (ok. 10.7 s biegu), nikt nie mógł odegrać",
+     "waga": "high",
+     "kosztowal": true
+    }
+   ]
+  },
+  {
+   "runda": 4,
+   "od": "1:52",
+   "do": "1:52",
+   "kosztowna": false,
+   "smierc": false,
+   "bledy": [
+    {
+     "typ": "air_shot",
+     "nazwa": "Strzał w powietrzu",
+     "czas": "1:52",
+     "detal": "strzał w powietrzu z Desert Eagle",
+     "waga": "low",
+     "kosztowal": false
+    }
+   ]
+  },
+  {
+   "runda": 4,
+   "od": "1:34",
+   "do": "1:29",
+   "kosztowna": true,
+   "smierc": true,
+   "bledy": [
+    {
+     "typ": "noise",
+     "nazwa": "Bieg przy wrogu",
+     "czas": "1:34",
+     "detal": "bieg słyszalny dla wroga, potem trafienie",
+     "waga": "high",
+     "kosztowal": true
+    },
+    {
+     "typ": "noise",
+     "nazwa": "Bieg przy wrogu",
+     "czas": "1:31",
+     "detal": "bieg słyszalny dla wroga, potem trafienie",
+     "waga": "high",
+     "kosztowal": true
+    },
+    {
+     "typ": "noise",
+     "nazwa": "Bieg przy wrogu",
+     "czas": "1:30",
+     "detal": "bieg słyszalny dla wroga, potem trafienie",
+     "waga": "high",
+     "kosztowal": true
+    },
+    {
+     "typ": "crosshair",
+     "nazwa": "Crosshair placement",
+     "czas": "1:30",
+     "detal": "35° w poziomie od głowy wroga, przegrany pojedynek",
+     "waga": "high",
+     "kosztowal": true
+    },
+    {
+     "typ": "dry_peek",
+     "nazwa": "Suchy peek",
+     "czas": "1:30",
+     "detal": "ciasny peek bez flasha, przegrany",
+     "waga": "high",
+     "kosztowal": true
+    },
+    {
+     "typ": "moving_shot",
+     "nazwa": "Strzał w ruchu",
+     "czas": "1:30",
+     "detal": "Desert Eagle: pierwszy strzał pojedynku przy 145 u/s (celnie poniżej 78), pudło",
+     "waga": "medium",
+     "kosztowal": true
+    },
+    {
+     "typ": "overflick",
+     "nazwa": "Overflick",
+     "czas": "1:30",
+     "detal": "przestrzelony flick o 11°",
+     "waga": "medium",
+     "kosztowal": true
+    },
+    {
+     "typ": "untraded_death",
+     "nazwa": "Śmierć bez trade'u",
+     "czas": "1:29",
+     "detal": "najbliższy kolega 1941 u dalej (ok. 7.8 s biegu), nikt nie mógł odegrać",
+     "waga": "high",
+     "kosztowal": true
+    }
+   ]
+  },
+  {
+   "runda": 5,
+   "od": "1:27",
+   "do": "1:27",
+   "kosztowna": true,
+   "smierc": false,
+   "bledy": [
+    {
+     "typ": "late_strafe",
+     "nazwa": "Strzał w trakcie hamowania",
+     "czas": "1:27",
+     "detal": "M4A1-S: strzał po 22 ms hamowania przy 107 u/s (celnie poniżej 77), pudło",
+     "waga": "medium",
+     "kosztowal": true
+    }
+   ]
+  },
+  {
+   "runda": 5,
+   "od": "1:19",
+   "do": "1:15",
+   "kosztowna": true,
+   "smierc": true,
+   "bledy": [
+    {
+     "typ": "noise",
+     "nazwa": "Bieg przy wrogu",
+     "czas": "1:19",
+     "detal": "bieg słyszalny dla wroga, potem trafienie",
+     "waga": "high",
+     "kosztowal": true
+    },
+    {
+     "typ": "noise",
+     "nazwa": "Bieg przy wrogu",
+     "czas": "1:18",
+     "detal": "bieg słyszalny dla wroga, potem trafienie",
+     "waga": "high",
+     "kosztowal": true
+    },
+    {
+     "typ": "moving_shot",
+     "nazwa": "Strzał w ruchu",
+     "czas": "1:16",
+     "detal": "M4A1-S: pierwszy strzał pojedynku przy 105 u/s (celnie poniżej 77), pudło",
+     "waga": "medium",
+     "kosztowal": true
+    }
+   ]
+  },
+  {
+   "runda": 6,
+   "od": "0:55",
+   "do": "0:53",
+   "kosztowna": true,
+   "smierc": true,
+   "bledy": [
+    {
+     "typ": "jump",
+     "nazwa": "Zbędny skok",
+     "czas": "0:55",
+     "detal": "skok przy wrogu, potem trafienie",
+     "waga": "high",
+     "kosztowal": true
+    },
+    {
+     "typ": "noise",
+     "nazwa": "Bieg przy wrogu",
+     "czas": "0:55",
+     "detal": "bieg słyszalny dla wroga, potem trafienie",
+     "waga": "high",
+     "kosztowal": true
+    },
+    {
+     "typ": "noise",
+     "nazwa": "Bieg przy wrogu",
+     "czas": "0:54",
+     "detal": "bieg słyszalny dla wroga, potem trafienie",
+     "waga": "high",
+     "kosztowal": true
+    },
+    {
+     "typ": "retake_solo",
+     "nazwa": "Samotny retake",
+     "czas": "0:53",
+     "detal": "retake po plancie: zginąłeś sam, najbliższy CT 1755 u dalej",
+     "waga": "high",
+     "kosztowal": true
+    }
+   ]
+  },
+  {
+   "runda": 7,
+   "od": "1:31",
+   "do": "1:29",
+   "kosztowna": true,
+   "smierc": true,
+   "bledy": [
+    {
+     "typ": "reload",
+     "nazwa": "Reload w złym momencie",
+     "czas": "1:31",
+     "detal": "śmierć w trakcie przeładowania",
+     "waga": "high",
+     "kosztowal": true
+    },
+    {
+     "typ": "untraded_death",
+     "nazwa": "Śmierć bez trade'u",
+     "czas": "1:29",
+     "detal": "najbliższy kolega 881 u dalej (ok. 3.5 s biegu), nikt nie mógł odegrać",
+     "waga": "high",
+     "kosztowal": true
+    },
+    {
+     "typ": "death_with_utility",
+     "nazwa": "Śmierć z utility",
+     "czas": "1:29",
+     "detal": "Śmierć o 1:29 jako CT z niewykorzystanymi granatami: smoke, HE (600 $)",
+     "waga": "medium",
+     "kosztowal": true
+    }
+   ]
+  },
+  {
+   "runda": 8,
+   "od": "1:48",
+   "do": "1:48",
+   "kosztowna": false,
+   "smierc": false,
+   "bledy": [
+    {
+     "typ": "he_no_effect",
+     "nazwa": "HE bez efektu",
+     "czas": "1:48",
+     "detal": "HE na T Ramp o 1:48 jako CT: 0 obrażeń",
+     "waga": "low",
+     "kosztowal": false
+    }
+   ]
+  },
+  {
+   "runda": 8,
+   "od": "1:38",
+   "do": "1:38",
+   "kosztowna": true,
+   "smierc": false,
+   "bledy": [
+    {
+     "typ": "missed_trade",
+     "nazwa": "Brak trade'u kolegi",
+     "czas": "1:38",
+     "detal": "Kolega 4 zginął 245 u od ciebie, zabójca nie dostał odpowiedzi w 3 s, potem zabił jeszcze 1",
+     "waga": "high",
+     "kosztowal": true
+    }
+   ]
+  },
+  {
+   "runda": 8,
+   "od": "1:24",
+   "do": "1:24",
+   "kosztowna": false,
+   "smierc": false,
+   "bledy": [
+    {
+     "typ": "noise",
+     "nazwa": "Bieg przy wrogu",
+     "czas": "1:24",
+     "detal": "bieg w zasięgu słuchu znanego wroga",
+     "waga": "medium",
+     "kosztowal": false
+    }
+   ]
+  },
+  {
+   "runda": 8,
+   "od": "1:19",
+   "do": "1:19",
+   "kosztowna": true,
+   "smierc": true,
+   "bledy": [
+    {
+     "typ": "noise",
+     "nazwa": "Bieg przy wrogu",
+     "czas": "1:19",
+     "detal": "bieg słyszalny dla wroga, potem trafienie",
+     "waga": "high",
+     "kosztowal": true
+    }
+   ]
+  },
+  {
+   "runda": 9,
+   "od": "1:16",
+   "do": "1:16",
+   "kosztowna": true,
+   "smierc": true,
+   "bledy": [
+    {
+     "typ": "death_with_utility",
+     "nazwa": "Śmierć z utility",
+     "czas": "1:16",
+     "detal": "Śmierć o 1:16 jako CT z niewykorzystanymi granatami: smoke, flash (500 $)",
+     "waga": "medium",
+     "kosztowal": true
+    }
+   ]
+  }
+ ],
+ "gracze": [
+  {
+   "nick": "Kolega 4",
+   "team": "my",
+   "k": 2,
+   "d": 9,
+   "a": 3,
+   "flashAsysty": 0,
+   "adr": 42.5,
+   "rating": 0.43,
+   "hs": 100,
+   "fk": 0,
+   "fd": 3,
+   "clutch": [
+    0,
+    0
+   ],
+   "utilDmg": 52
+  },
+  {
+   "nick": "Rywal 1",
+   "team": "rywale",
+   "k": 11,
+   "d": 5,
+   "a": 4,
+   "flashAsysty": 0,
+   "adr": 120.7,
+   "rating": 1.68,
+   "hs": 36.4,
+   "fk": 2,
+   "fd": 0,
+   "clutch": [
+    0,
+    0
+   ],
+   "utilDmg": 119
+  },
+  {
+   "nick": "Rywal 2",
+   "team": "rywale",
+   "k": 5,
+   "d": 7,
+   "a": 2,
+   "flashAsysty": 0,
+   "adr": 56.6,
+   "rating": 0.83,
+   "hs": 80,
+   "fk": 0,
+   "fd": 1,
+   "clutch": [
+    0,
+    0
+   ],
+   "utilDmg": 60
+  },
+  {
+   "nick": "Rywal 3",
+   "team": "rywale",
+   "k": 4,
+   "d": 2,
+   "a": 1,
+   "flashAsysty": 0,
+   "adr": 31.3,
+   "rating": 0.92,
+   "hs": 100,
+   "fk": 0,
+   "fd": 0,
+   "clutch": [
+    0,
+    0
+   ],
+   "utilDmg": 0
+  },
+  {
+   "nick": "Kolega 1",
+   "team": "my",
+   "k": 3,
+   "d": 8,
+   "a": 2,
+   "flashAsysty": 1,
+   "adr": 52.3,
+   "rating": 0.59,
+   "hs": 66.7,
+   "fk": 0,
+   "fd": 2,
+   "clutch": [
+    0,
+    4
+   ],
+   "utilDmg": 64
+  },
+  {
+   "nick": "Kolega 2",
+   "team": "my",
+   "k": 6,
+   "d": 7,
+   "a": 2,
+   "flashAsysty": 0,
+   "adr": 74.1,
+   "rating": 0.98,
+   "hs": 16.7,
+   "fk": 0,
+   "fd": 2,
+   "clutch": [
+    0,
+    1
+   ],
+   "utilDmg": 7
+  },
+  {
+   "nick": "Ty",
+   "team": "my",
+   "k": 8,
+   "d": 8,
+   "a": 1,
+   "flashAsysty": 0,
+   "adr": 77.4,
+   "rating": 1.1,
+   "hs": 25,
+   "fk": 0,
+   "fd": 0,
+   "clutch": [
+    0,
+    1
+   ],
+   "utilDmg": 59
+  },
+  {
+   "nick": "Kolega 3",
+   "team": "my",
+   "k": 4,
+   "d": 9,
+   "a": 0,
+   "flashAsysty": 0,
+   "adr": 34.1,
+   "rating": 0.55,
+   "hs": 50,
+   "fk": 1,
+   "fd": 1,
+   "clutch": [
+    0,
+    1
+   ],
+   "utilDmg": 0
+  },
+  {
+   "nick": "Rywal 4",
+   "team": "rywale",
+   "k": 10,
+   "d": 5,
+   "a": 1,
+   "flashAsysty": 0,
+   "adr": 94.2,
+   "rating": 1.48,
+   "hs": 60,
+   "fk": 5,
+   "fd": 0,
+   "clutch": [
+    0,
+    0
+   ],
+   "utilDmg": 117
+  },
+  {
+   "nick": "Rywal 5",
+   "team": "rywale",
+   "k": 11,
+   "d": 4,
+   "a": 1,
+   "flashAsysty": 0,
+   "adr": 113.9,
+   "rating": 1.68,
+   "hs": 72.7,
+   "fk": 1,
+   "fd": 0,
+   "clutch": [
+    0,
+    2
+   ],
+   "utilDmg": 80
+  }
+ ],
+ "rundy": [
+  {
+   "nr": 1,
+   "strona": "CT",
+   "wygrana": false,
+   "powod": "ELIMINATION",
+   "dmg": 32,
+   "bomba": [
+    [
+     "PLANTED",
+     "0:07"
+    ]
+   ],
+   "zabojstwa": [
+    {
+     "czas": "1:28",
+     "kto": "Rywal 1",
+     "kogo": "Kolega 1",
+     "bron": "p250",
+     "hs": true
+    },
+    {
+     "czas": "1:09",
+     "kto": "Kolega 2",
+     "kogo": "Rywal 1",
+     "bron": "fiveseven",
+     "hs": false
+    },
+    {
+     "czas": "1:06",
+     "kto": "Rywal 3",
+     "kogo": "Kolega 4",
+     "bron": "glock",
+     "hs": true
+    },
+    {
+     "czas": "1:05",
+     "kto": "Rywal 2",
+     "kogo": "Kolega 2",
+     "bron": "glock",
+     "hs": true
+    },
+    {
+     "czas": "1:00",
+     "kto": "Kolega 3",
+     "kogo": "Rywal 4",
+     "bron": "hkp2000",
+     "hs": true
+    },
+    {
+     "czas": "0:26",
+     "kto": "Kolega 3",
+     "kogo": "Rywal 2",
+     "bron": "hkp2000",
+     "hs": false
+    },
+    {
+     "czas": "0:25",
+     "kto": "Rywal 5",
+     "kogo": "Ty",
+     "bron": "deagle",
+     "hs": true
+    },
+    {
+     "czas": "0:00",
+     "kto": "Rywal 3",
+     "kogo": "Kolega 3",
+     "bron": "glock",
+     "hs": true
+    }
+   ],
+   "ekonomiaPoZakupach": {
+    "Ty": {
+     "sprzet": 850,
+     "zostalo": 150,
+     "wydane": 650
+    },
+    "Kolega 1": {
+     "sprzet": 850,
+     "zostalo": 150,
+     "wydane": 650
+    },
+    "Kolega 2": {
+     "sprzet": 800,
+     "zostalo": 0,
+     "wydane": 800
+    },
+    "Kolega 3": {
+     "sprzet": 850,
+     "zostalo": 150,
+     "wydane": 650
+    },
+    "Kolega 4": {
+     "sprzet": 800,
+     "zostalo": 0,
+     "wydane": 800
+    },
+    "Rywal 1": {
+     "sprzet": 300,
+     "zostalo": 500,
+     "wydane": 300
+    },
+    "Rywal 2": {
+     "sprzet": 200,
+     "zostalo": 800,
+     "wydane": 0
+    },
+    "Rywal 3": {
+     "sprzet": 1000,
+     "zostalo": 0,
+     "wydane": 800
+    },
+    "Rywal 4": {
+     "sprzet": 200,
+     "zostalo": 800,
+     "wydane": 0
+    },
+    "Rywal 5": {
+     "sprzet": 700,
+     "zostalo": 100,
+     "wydane": 700
+    }
+   },
+   "sprzetMy": 4150,
+   "sprzetRywal": 2400
+  },
+  {
+   "nr": 2,
+   "strona": "CT",
+   "wygrana": true,
+   "powod": "BOMB_DEFUSED",
+   "dmg": 171,
+   "bomba": [
+    [
+     "PLANTED",
+     "1:13"
+    ],
+    [
+     "DEFUSED",
+     "0:44"
+    ]
+   ],
+   "zabojstwa": [
+    {
+     "czas": "1:33",
+     "kto": "Kolega 3",
+     "kogo": "Rywal 2",
+     "bron": "mp9",
+     "hs": true
+    },
+    {
+     "czas": "1:32",
+     "kto": "Kolega 4",
+     "kogo": "Rywal 3",
+     "bron": "usp_silencer",
+     "hs": true
+    },
+    {
+     "czas": "1:30",
+     "kto": "Rywal 4",
+     "kogo": "Kolega 4",
+     "bron": "ak47",
+     "hs": true
+    },
+    {
+     "czas": "1:27",
+     "kto": "Kolega 2",
+     "kogo": "Rywal 4",
+     "bron": "usp_silencer",
+     "hs": false
+    },
+    {
+     "czas": "1:27",
+     "kto": "Rywal 1",
+     "kogo": "Kolega 1",
+     "bron": "ak47",
+     "hs": true
+    },
+    {
+     "czas": "1:22",
+     "kto": "Rywal 1",
+     "kogo": "Kolega 3",
+     "bron": "ak47",
+     "hs": false
+    },
+    {
+     "czas": "0:56",
+     "kto": "Ty",
+     "kogo": "Rywal 1",
+     "bron": "usp_silencer",
+     "hs": false
+    },
+    {
+     "czas": "0:56",
+     "kto": "Kolega 2",
+     "kogo": "Rywal 5",
+     "bron": "ak47",
+     "hs": false
+    }
+   ],
+   "ekonomiaPoZakupach": {
+    "Ty": {
+     "sprzet": 1900,
+     "zostalo": 350,
+     "wydane": 1700
+    },
+    "Kolega 1": {
+     "sprzet": 200,
+     "zostalo": 2050,
+     "wydane": 0
+    },
+    "Kolega 2": {
+     "sprzet": 200,
+     "zostalo": 2200,
+     "wydane": 0
+    },
+    "Kolega 3": {
+     "sprzet": 2750,
+     "zostalo": 100,
+     "wydane": 2550
+    },
+    "Kolega 4": {
+     "sprzet": 200,
+     "zostalo": 1900,
+     "wydane": 0
+    },
+    "Rywal 1": {
+     "sprzet": 4200,
+     "zostalo": 50,
+     "wydane": 4000
+    },
+    "Rywal 2": {
+     "sprzet": 700,
+     "zostalo": 3650,
+     "wydane": 700
+    },
+    "Rywal 3": {
+     "sprzet": 3350,
+     "zostalo": 800,
+     "wydane": 3350
+    },
+    "Rywal 4": {
+     "sprzet": 4200,
+     "zostalo": 50,
+     "wydane": 4000
+    },
+    "Rywal 5": {
+     "sprzet": 2400,
+     "zostalo": 1950,
+     "wydane": 1700
+    }
+   },
+   "sprzetMy": 5250,
+   "sprzetRywal": 14850
+  },
+  {
+   "nr": 3,
+   "strona": "CT",
+   "wygrana": false,
+   "powod": "ELIMINATION",
+   "dmg": 26,
+   "bomba": [
+    [
+     "PLANTED",
+     "0:39"
+    ]
+   ],
+   "zabojstwa": [
+    {
+     "czas": "1:16",
+     "kto": "Rywal 4",
+     "kogo": "Kolega 2",
+     "bron": "mac10",
+     "hs": true
+    },
+    {
+     "czas": "1:01",
+     "kto": "Rywal 5",
+     "kogo": "Kolega 4",
+     "bron": "ak47",
+     "hs": true
+    },
+    {
+     "czas": "0:52",
+     "kto": "Rywal 3",
+     "kogo": "Kolega 3",
+     "bron": "ssg08",
+     "hs": true
+    },
+    {
+     "czas": "0:50",
+     "kto": "Rywal 5",
+     "kogo": "Ty",
+     "bron": "ak47",
+     "hs": true
+    },
+    {
+     "czas": "0:49",
+     "kto": "Kolega 1",
+     "kogo": "Rywal 2",
+     "bron": "m4a1",
+     "hs": false
+    },
+    {
+     "czas": "0:45",
+     "kto": "Rywal 1",
+     "kogo": "Kolega 1",
+     "bron": "mac10",
+     "hs": true
+    }
+   ],
+   "ekonomiaPoZakupach": {
+    "Ty": {
+     "sprzet": 5700,
+     "zostalo": 1650,
+     "wydane": 2800
+    },
+    "Kolega 1": {
+     "sprzet": 5300,
+     "zostalo": 450,
+     "wydane": 5100
+    },
+    "Kolega 2": {
+     "sprzet": 5600,
+     "zostalo": 4400,
+     "wydane": 1900
+    },
+    "Kolega 3": {
+     "sprzet": 4200,
+     "zostalo": 200,
+     "wydane": 4000
+    },
+    "Kolega 4": {
+     "sprzet": 5900,
+     "zostalo": 0,
+     "wydane": 5700
+    },
+    "Rywal 1": {
+     "sprzet": 1950,
+     "zostalo": 1400,
+     "wydane": 1750
+    },
+    "Rywal 2": {
+     "sprzet": 5100,
+     "zostalo": 950,
+     "wydane": 4900
+    },
+    "Rywal 3": {
+     "sprzet": 3100,
+     "zostalo": 100,
+     "wydane": 2900
+    },
+    "Rywal 4": {
+     "sprzet": 2750,
+     "zostalo": 0,
+     "wydane": 2550
+    },
+    "Rywal 5": {
+     "sprzet": 4300,
+     "zostalo": 50,
+     "wydane": 4100
+    }
+   },
+   "sprzetMy": 26700,
+   "sprzetRywal": 17200
+  },
+  {
+   "nr": 4,
+   "strona": "CT",
+   "wygrana": false,
+   "powod": "ELIMINATION",
+   "dmg": 48,
+   "bomba": [
+    [
+     "PLANTED",
+     "1:19"
+    ]
+   ],
+   "zabojstwa": [
+    {
+     "czas": "1:36",
+     "kto": "Rywal 1",
+     "kogo": "Kolega 4",
+     "bron": "mac10",
+     "hs": false
+    },
+    {
+     "czas": "1:31",
+     "kto": "Rywal 5",
+     "kogo": "Kolega 2",
+     "bron": "ak47",
+     "hs": true
+    },
+    {
+     "czas": "1:29",
+     "kto": "Rywal 4",
+     "kogo": "Ty",
+     "bron": "ak47",
+     "hs": false
+    },
+    {
+     "czas": "1:17",
+     "kto": "Rywal 5",
+     "kogo": "Kolega 3",
+     "bron": "ak47",
+     "hs": false
+    },
+    {
+     "czas": "1:10",
+     "kto": "Rywal 4",
+     "kogo": "Kolega 1",
+     "bron": "ak47",
+     "hs": true
+    }
+   ],
+   "ekonomiaPoZakupach": {
+    "Ty": {
+     "sprzet": 700,
+     "zostalo": 2350,
+     "wydane": 700
+    },
+    "Kolega 1": {
+     "sprzet": 200,
+     "zostalo": 2150,
+     "wydane": 0
+    },
+    "Kolega 2": {
+     "sprzet": 2100,
+     "zostalo": 3900,
+     "wydane": 1900
+    },
+    "Kolega 3": {
+     "sprzet": 1350,
+     "zostalo": 250,
+     "wydane": 1350
+    },
+    "Kolega 4": {
+     "sprzet": 200,
+     "zostalo": 1400,
+     "wydane": 0
+    },
+    "Rywal 1": {
+     "sprzet": 2600,
+     "zostalo": 5500,
+     "wydane": 50
+    },
+    "Rywal 2": {
+     "sprzet": 3900,
+     "zostalo": 500,
+     "wydane": 3700
+    },
+    "Rywal 3": {
+     "sprzet": 4200,
+     "zostalo": 2150,
+     "wydane": 1500
+    },
+    "Rywal 4": {
+     "sprzet": 5100,
+     "zostalo": 2650,
+     "wydane": 1200
+    },
+    "Rywal 5": {
+     "sprzet": 5000,
+     "zostalo": 2800,
+     "wydane": 1100
+    }
+   },
+   "sprzetMy": 4550,
+   "sprzetRywal": 20800
+  },
+  {
+   "nr": 5,
+   "strona": "CT",
+   "wygrana": true,
+   "powod": "ELIMINATION",
+   "dmg": 128,
+   "bomba": [],
+   "zabojstwa": [
+    {
+     "czas": "1:30",
+     "kto": "Rywal 4",
+     "kogo": "Kolega 1",
+     "bron": "ak47",
+     "hs": false
+    },
+    {
+     "czas": "1:26",
+     "kto": "Ty",
+     "kogo": "Rywal 1",
+     "bron": "m4a1_silencer",
+     "hs": false
+    },
+    {
+     "czas": "1:23",
+     "kto": "Ty",
+     "kogo": "Rywal 2",
+     "bron": "m4a1_silencer",
+     "hs": false
+    },
+    {
+     "czas": "1:20",
+     "kto": "Kolega 3",
+     "kogo": "Rywal 3",
+     "bron": "p250",
+     "hs": false
+    },
+    {
+     "czas": "1:18",
+     "kto": "Rywal 4",
+     "kogo": "Kolega 4",
+     "bron": "ak47",
+     "hs": true
+    },
+    {
+     "czas": "1:15",
+     "kto": "Kolega 2",
+     "kogo": "Rywal 4",
+     "bron": "m4a1_silencer",
+     "hs": false
+    },
+    {
+     "czas": "1:15",
+     "kto": "Rywal 5",
+     "kogo": "Ty",
+     "bron": "ak47",
+     "hs": false
+    },
+    {
+     "czas": "1:07",
+     "kto": "Rywal 5",
+     "kogo": "Kolega 3",
+     "bron": "ak47",
+     "hs": true
+    },
+    {
+     "czas": "1:02",
+     "kto": "Kolega 2",
+     "kogo": "Rywal 5",
+     "bron": "m4a1_silencer",
+     "hs": false
+    }
+   ],
+   "ekonomiaPoZakupach": {
+    "Ty": {
+     "sprzet": 4450,
+     "zostalo": 0,
+     "wydane": 4250
+    },
+    "Kolega 1": {
+     "sprzet": 4100,
+     "zostalo": 150,
+     "wydane": 3900
+    },
+    "Kolega 2": {
+     "sprzet": 4100,
+     "zostalo": 1900,
+     "wydane": 3900
+    },
+    "Kolega 3": {
+     "sprzet": 300,
+     "zostalo": 1850,
+     "wydane": 300
+    },
+    "Kolega 4": {
+     "sprzet": 700,
+     "zostalo": 2600,
+     "wydane": 700
+    },
+    "Rywal 1": {
+     "sprzet": 2600,
+     "zostalo": 8750,
+     "wydane": 300
+    },
+    "Rywal 2": {
+     "sprzet": 5100,
+     "zostalo": 2550,
+     "wydane": 1200
+    },
+    "Rywal 3": {
+     "sprzet": 4200,
+     "zostalo": 4500,
+     "wydane": 900
+    },
+    "Rywal 4": {
+     "sprzet": 5100,
+     "zostalo": 5600,
+     "wydane": 900
+    },
+    "Rywal 5": {
+     "sprzet": 5100,
+     "zostalo": 5950,
+     "wydane": 700
+    }
+   },
+   "sprzetMy": 13650,
+   "sprzetRywal": 22100
+  },
+  {
+   "nr": 6,
+   "strona": "CT",
+   "wygrana": false,
+   "powod": "BOMB_EXPLODED",
+   "dmg": 167,
+   "bomba": [
+    [
+     "PLANTED",
+     "1:04"
+    ],
+    [
+     "EXPLODED",
+     "0:23"
+    ]
+   ],
+   "zabojstwa": [
+    {
+     "czas": "1:31",
+     "kto": "Rywal 4",
+     "kogo": "Kolega 4",
+     "bron": "hegrenade",
+     "hs": false
+    },
+    {
+     "czas": "1:30",
+     "kto": "Rywal 1",
+     "kogo": "Kolega 2",
+     "bron": "awp",
+     "hs": false
+    },
+    {
+     "czas": "1:20",
+     "kto": "Rywal 1",
+     "kogo": "Kolega 3",
+     "bron": "awp",
+     "hs": false
+    },
+    {
+     "czas": "0:59",
+     "kto": "Ty",
+     "kogo": "Rywal 2",
+     "bron": "m4a1_silencer",
+     "hs": false
+    },
+    {
+     "czas": "0:57",
+     "kto": "Ty",
+     "kogo": "Rywal 1",
+     "bron": "m4a1_silencer",
+     "hs": false
+    },
+    {
+     "czas": "0:53",
+     "kto": "Rywal 5",
+     "kogo": "Ty",
+     "bron": "ak47",
+     "hs": true
+    },
+    {
+     "czas": "0:20",
+     "kto": "Kolega 1",
+     "kogo": "Rywal 4",
+     "bron": "m4a1_silencer",
+     "hs": true
+    }
+   ],
+   "ekonomiaPoZakupach": {
+    "Ty": {
+     "sprzet": 4050,
+     "zostalo": 0,
+     "wydane": 3850
+    },
+    "Kolega 1": {
+     "sprzet": 5500,
+     "zostalo": 1000,
+     "wydane": 2400
+    },
+    "Kolega 2": {
+     "sprzet": 4900,
+     "zostalo": 1850,
+     "wydane": 3900
+    },
+    "Kolega 3": {
+     "sprzet": 5450,
+     "zostalo": 150,
+     "wydane": 5250
+    },
+    "Kolega 4": {
+     "sprzet": 5950,
+     "zostalo": 100,
+     "wydane": 5750
+    },
+    "Rywal 1": {
+     "sprzet": 7150,
+     "zostalo": 3200,
+     "wydane": 6950
+    },
+    "Rywal 2": {
+     "sprzet": 1000,
+     "zostalo": 2950,
+     "wydane": 1000
+    },
+    "Rywal 3": {
+     "sprzet": 5500,
+     "zostalo": 400,
+     "wydane": 5500
+    },
+    "Rywal 4": {
+     "sprzet": 5100,
+     "zostalo": 2700,
+     "wydane": 4900
+    },
+    "Rywal 5": {
+     "sprzet": 5000,
+     "zostalo": 3150,
+     "wydane": 1100
+    }
+   },
+   "sprzetMy": 25850,
+   "sprzetRywal": 23750
+  },
+  {
+   "nr": 7,
+   "strona": "CT",
+   "wygrana": false,
+   "powod": "ELIMINATION",
+   "dmg": 98,
+   "bomba": [
+    [
+     "PLANTED",
+     "0:51"
+    ]
+   ],
+   "zabojstwa": [
+    {
+     "czas": "1:37",
+     "kto": "Rywal 4",
+     "kogo": "Kolega 3",
+     "bron": "ak47",
+     "hs": true
+    },
+    {
+     "czas": "1:31",
+     "kto": "Ty",
+     "kogo": "Rywal 5",
+     "bron": "m4a1_silencer",
+     "hs": true
+    },
+    {
+     "czas": "1:29",
+     "kto": "Rywal 2",
+     "kogo": "Ty",
+     "bron": "ak47",
+     "hs": false
+    },
+    {
+     "czas": "1:25",
+     "kto": "Kolega 4",
+     "kogo": "Rywal 2",
+     "bron": "deagle",
+     "hs": true
+    },
+    {
+     "czas": "1:21",
+     "kto": "Rywal 1",
+     "kogo": "Kolega 1",
+     "bron": "awp",
+     "hs": false
+    },
+    {
+     "czas": "1:08",
+     "kto": "Rywal 1",
+     "kogo": "Kolega 4",
+     "bron": "awp",
+     "hs": false
+    },
+    {
+     "czas": "0:53",
+     "kto": "Kolega 2",
+     "kogo": "Rywal 4",
+     "bron": "famas",
+     "hs": true
+    },
+    {
+     "czas": "0:44",
+     "kto": "Rywal 1",
+     "kogo": "Kolega 2",
+     "bron": "awp",
+     "hs": true
+    }
+   ],
+   "ekonomiaPoZakupach": {
+    "Ty": {
+     "sprzet": 5100,
+     "zostalo": 0,
+     "wydane": 2000
+    },
+    "Kolega 1": {
+     "sprzet": 4600,
+     "zostalo": 300,
+     "wydane": 2400
+    },
+    "Kolega 2": {
+     "sprzet": 3450,
+     "zostalo": 0,
+     "wydane": 3250
+    },
+    "Kolega 3": {
+     "sprzet": 1550,
+     "zostalo": 0,
+     "wydane": 1550
+    },
+    "Kolega 4": {
+     "sprzet": 1100,
+     "zostalo": 400,
+     "wydane": 1100
+    },
+    "Rywal 1": {
+     "sprzet": 6950,
+     "zostalo": 150,
+     "wydane": 6750
+    },
+    "Rywal 2": {
+     "sprzet": 4600,
+     "zostalo": 2050,
+     "wydane": 4400
+    },
+    "Rywal 3": {
+     "sprzet": 5500,
+     "zostalo": 3000,
+     "wydane": 1200
+    },
+    "Rywal 4": {
+     "sprzet": 5100,
+     "zostalo": 1900,
+     "wydane": 4600
+    },
+    "Rywal 5": {
+     "sprzet": 5000,
+     "zostalo": 5850,
+     "wydane": 1100
+    }
+   },
+   "sprzetMy": 15800,
+   "sprzetRywal": 27150
+  },
+  {
+   "nr": 8,
+   "strona": "CT",
+   "wygrana": false,
+   "powod": "BOMB_EXPLODED",
+   "dmg": 0,
+   "bomba": [
+    [
+     "PLANTED",
+     "1:19"
+    ],
+    [
+     "EXPLODED",
+     "0:38"
+    ]
+   ],
+   "zabojstwa": [
+    {
+     "czas": "1:37",
+     "kto": "Rywal 5",
+     "kogo": "Kolega 4",
+     "bron": "ak47",
+     "hs": true
+    },
+    {
+     "czas": "1:24",
+     "kto": "Rywal 1",
+     "kogo": "Kolega 3",
+     "bron": "awp",
+     "hs": false
+    },
+    {
+     "czas": "1:17",
+     "kto": "Rywal 5",
+     "kogo": "Ty",
+     "bron": "ak47",
+     "hs": true
+    },
+    {
+     "czas": "1:15",
+     "kto": "Rywal 2",
+     "kogo": "Kolega 2",
+     "bron": "ak47",
+     "hs": true
+    },
+    {
+     "czas": "1:08",
+     "kto": "Kolega 1",
+     "kogo": "Rywal 5",
+     "bron": "hkp2000",
+     "hs": true
+    },
+    {
+     "czas": "0:37",
+     "kto": "Rywal 4",
+     "kogo": "Kolega 1",
+     "bron": "ak47",
+     "hs": false
+    }
+   ],
+   "ekonomiaPoZakupach": {
+    "Ty": {
+     "sprzet": 1000,
+     "zostalo": 1200,
+     "wydane": 1000
+    },
+    "Kolega 1": {
+     "sprzet": 500,
+     "zostalo": 1900,
+     "wydane": 300
+    },
+    "Kolega 2": {
+     "sprzet": 2200,
+     "zostalo": 0,
+     "wydane": 2200
+    },
+    "Kolega 3": {
+     "sprzet": 700,
+     "zostalo": 1200,
+     "wydane": 700
+    },
+    "Kolega 4": {
+     "sprzet": 500,
+     "zostalo": 2100,
+     "wydane": 500
+    },
+    "Rywal 1": {
+     "sprzet": 7250,
+     "zostalo": 2900,
+     "wydane": 800
+    },
+    "Rywal 2": {
+     "sprzet": 5100,
+     "zostalo": 700,
+     "wydane": 4900
+    },
+    "Rywal 3": {
+     "sprzet": 5500,
+     "zostalo": 4750,
+     "wydane": 1800
+    },
+    "Rywal 4": {
+     "sprzet": 5100,
+     "zostalo": 250,
+     "wydane": 4900
+    },
+    "Rywal 5": {
+     "sprzet": 5000,
+     "zostalo": 4600,
+     "wydane": 800
+    }
+   },
+   "sprzetMy": 4900,
+   "sprzetRywal": 27950
+  },
+  {
+   "nr": 9,
+   "strona": "CT",
+   "wygrana": false,
+   "powod": "ELIMINATION",
+   "dmg": 104,
+   "bomba": [],
+   "zabojstwa": [
+    {
+     "czas": "1:37",
+     "kto": "Rywal 4",
+     "kogo": "Kolega 2",
+     "bron": "ak47",
+     "hs": true
+    },
+    {
+     "czas": "1:30",
+     "kto": "Rywal 2",
+     "kogo": "Kolega 4",
+     "bron": "ak47",
+     "hs": true
+    },
+    {
+     "czas": "1:26",
+     "kto": "Rywal 2",
+     "kogo": "Kolega 1",
+     "bron": "ak47",
+     "hs": true
+    },
+    {
+     "czas": "1:25",
+     "kto": "Rywal 3",
+     "kogo": "Kolega 3",
+     "bron": "ak47",
+     "hs": true
+    },
+    {
+     "czas": "1:23",
+     "kto": "Ty",
+     "kogo": "Rywal 2",
+     "bron": "ssg08",
+     "hs": true
+    },
+    {
+     "czas": "1:21",
+     "kto": "Ty",
+     "kogo": "Rywal 1",
+     "bron": "ssg08",
+     "hs": false
+    },
+    {
+     "czas": "1:16",
+     "kto": "Rywal 5",
+     "kogo": "Ty",
+     "bron": "ak47",
+     "hs": false
+    }
+   ],
+   "ekonomiaPoZakupach": {
+    "Ty": {
+     "sprzet": 3750,
+     "zostalo": 50,
+     "wydane": 3550
+    },
+    "Kolega 1": {
+     "sprzet": 4800,
+     "zostalo": 0,
+     "wydane": 4600
+    },
+    "Kolega 2": {
+     "sprzet": 2200,
+     "zostalo": 200,
+     "wydane": 2200
+    },
+    "Kolega 3": {
+     "sprzet": 3600,
+     "zostalo": 200,
+     "wydane": 3400
+    },
+    "Kolega 4": {
+     "sprzet": 4700,
+     "zostalo": 0,
+     "wydane": 4500
+    },
+    "Rywal 1": {
+     "sprzet": 7250,
+     "zostalo": 5700,
+     "wydane": 800
+    },
+    "Rywal 2": {
+     "sprzet": 5100,
+     "zostalo": 2650,
+     "wydane": 1850
+    },
+    "Rywal 3": {
+     "sprzet": 5500,
+     "zostalo": 7350,
+     "wydane": 1200
+    },
+    "Rywal 4": {
+     "sprzet": 5100,
+     "zostalo": 3150,
+     "wydane": 900
+    },
+    "Rywal 5": {
+     "sprzet": 5000,
+     "zostalo": 3600,
+     "wydane": 4800
+    }
+   },
+   "sprzetMy": 19050,
+   "sprzetRywal": 27950
+  },
+  {
+   "nr": 10,
+   "strona": "CT",
+   "wygrana": false,
+   "powod": "ELIMINATION",
+   "bomba": [],
+   "zabojstwa": [],
+   "ekonomiaPoZakupach": {},
+   "sprzetMy": 0,
+   "sprzetRywal": 0
+  }
+ ],
+ "top3obecne": [
+  {
+   "typ": "untraded_death",
+   "tytul": "Giniesz tam, gdzie nikt cię nie odegra",
+   "etykieta": "Śmierć bez trade'u",
+   "dlaczego": "Śmierć bez kolegi w zasięgu trade'u to czysta strata: wróg nic nie oddaje, a team gra w osłabieniu.",
+   "rada": "Graj w zasięgu kolegi (do ok. 3 s biegu) albo nie bierz pojedynku sam; najpierw info, potem walka razem.",
+   "cwiczenie": "W kolejnym meczu przed każdym peekiem sprawdź na radarze, czy ktoś jest w zasięgu trade'u.",
+   "metryka": {
+    "key": "traded_deaths",
+    "type": "untraded_death",
+    "label": "Śmierci odegrane przez team",
+    "value": 0,
+    "unit": "%",
+    "threshold": "≥ 25% dobrze, < 12% źle",
+    "status": "bad",
+    "samples": 8,
+    "hint": "0 z 8 śmierci odegrane w 3 s; 7 bez kolegi w zasięgu."
+   },
+   "ileMomentow": 5,
+   "kosztowne": 5
+  },
+  {
+   "typ": "noise",
+   "tytul": "Biegasz przy wrogu i zdradzasz pozycję",
+   "etykieta": "Bieg przy wrogu",
+   "dlaczego": "Kroki słychać z ok. 1100 jednostek; wróg wie, gdzie jesteś, i czeka z celownikiem.",
+   "rada": "W zasięgu słuchu znanego wroga idź na Shift; biegnij tylko, gdy i tak cię widzi albo walczy kolega.",
+   "cwiczenie": "W meczu: zanim wyjdziesz z przejścia przy znanym wrogu, przełącz się na chód.",
+   "metryka": {
+    "key": "noise",
+    "type": "noise",
+    "label": "Bieg przy wrogu",
+    "value": 16,
+    "unit": "",
+    "threshold": "0–7 dobrze, > 14 źle",
+    "status": "bad",
+    "samples": 16,
+    "hint": "Bieg (kroki słychać) w zasięgu 1100 jednostek od wroga, o którym team wiedział. 9 skończyło się trafieniem."
+   },
+   "ileMomentow": 16,
+   "kosztowne": 9
+  },
+  {
+   "typ": "moving_shot",
+   "tytul": "Strzelasz w ruchu",
+   "etykieta": "Strzał w ruchu",
+   "dlaczego": "Powyżej 34% maksymalnej prędkości broni CS2 dodaje rozrzut, więc pierwsza kula leci obok głowy.",
+   "rada": "Zanim klikniesz, zatrzymaj się: puść klawisz ruchu i stuknij przeciwny (counter-strafe), dopiero potem strzał.",
+   "cwiczenie": "Mapa Aim Botz: strafe A-D i strzał dopiero po zatrzymaniu, 5 minut przed każdą grą.",
+   "metryka": {
+    "key": "moving_first",
+    "type": "moving_shot",
+    "label": "Pierwsze strzały w ruchu",
+    "value": 36,
+    "unit": "%",
+    "threshold": "≤ 10% dobrze, > 25% źle",
+    "status": "bad",
+    "samples": 14,
+    "hint": "5 z 14 pojedynków zaczętych w ruchu."
+   },
+   "ileMomentow": 4,
+   "kosztowne": 2
+  }
+ ],
+ "wszystkieTypy": [
+  {
+   "typ": "untraded_death",
+   "tytul": "Giniesz tam, gdzie nikt cię nie odegra",
+   "rada": "Graj w zasięgu kolegi (do ok. 3 s biegu) albo nie bierz pojedynku sam; najpierw info, potem walka razem.",
+   "ile": 5,
+   "kosztowne": 5,
+   "waga": "high"
+  },
+  {
+   "typ": "noise",
+   "tytul": "Biegasz przy wrogu i zdradzasz pozycję",
+   "rada": "W zasięgu słuchu znanego wroga idź na Shift; biegnij tylko, gdy i tak cię widzi albo walczy kolega.",
+   "ile": 16,
+   "kosztowne": 9,
+   "waga": "high"
+  },
+  {
+   "typ": "moving_shot",
+   "tytul": "Strzelasz w ruchu",
+   "rada": "Zanim klikniesz, zatrzymaj się: puść klawisz ruchu i stuknij przeciwny (counter-strafe), dopiero potem strzał.",
+   "ile": 4,
+   "kosztowne": 2,
+   "waga": "high"
+  },
+  {
+   "typ": "missed_trade",
+   "tytul": "Nie odgrywasz kolegów",
+   "rada": "Gdy kolega ginie obok, od razu wychodź na jego zabójcę (najlepiej z innego kąta), zanim ten zmieni pozycję.",
+   "ile": 2,
+   "kosztowne": 1,
+   "waga": "high"
+  },
+  {
+   "typ": "death_with_utility",
+   "tytul": "Giniesz z niewykorzystanymi granatami",
+   "rada": "Zanim wejdziesz w walkę, użyj przynajmniej jednego granatu: flash przed peekiem, molotov na pozycję, smoke na odcięcie.",
+   "ile": 2,
+   "kosztowne": 2,
+   "waga": "medium"
+  },
+  {
+   "typ": "retake_solo",
+   "tytul": "Idziesz na retake sam",
+   "rada": "Zbierz się z kolegami przed wejściem i wchodźcie razem z utility, z różnych stron, w tym samym momencie.",
+   "ile": 1,
+   "kosztowne": 1,
+   "waga": "medium"
+  },
+  {
+   "typ": "crosshair",
+   "tytul": "Celownik nie czeka na głowę wroga",
+   "rada": "Trzymaj celownik na wysokości głowy i przy krawędzi, zza której może wyjść wróg; nie celuj w ściany ani w podłogę.",
+   "ile": 1,
+   "kosztowne": 1,
+   "waga": "medium"
+  },
+  {
+   "typ": "dry_peek",
+   "tytul": "Peekujesz na sucho i przegrywasz",
+   "rada": "Przed peekiem na znaną pozycję poproś o flash albo idź tak, żeby kolega mógł cię odegrać (trade).",
+   "ile": 1,
+   "kosztowne": 1,
+   "waga": "medium"
+  },
+  {
+   "typ": "overflick",
+   "tytul": "Przestrzeliwujesz flicki",
+   "rada": "Obniż czułość albo celuj bliżej wroga przed peekiem, żeby flick był krótszy.",
+   "ile": 1,
+   "kosztowne": 1,
+   "waga": "low"
+  },
+  {
+   "typ": "reload",
+   "tytul": "Przeładowujesz przy wrogu",
+   "rada": "Przeładowuj schowany za ścianą albo dopiero, gdy w magazynku zostało mało; przy wrogu dobij pistoletem.",
+   "ile": 1,
+   "kosztowne": 1,
+   "waga": "medium"
+  },
+  {
+   "typ": "headshots",
+   "tytul": "Mało trafień w głowę",
+   "rada": "Prowadź celownik na wysokości głowy, a nie ciała, także podczas ruchu po mapie.",
+   "ile": 0,
+   "kosztowne": 0,
+   "waga": "high"
+  },
+  {
+   "typ": "air_shot",
+   "tytul": "Strzelasz w powietrzu",
+   "rada": "Nie strzelaj w trakcie skoku; wyląduj, zatrzymaj się i dopiero strzelaj.",
+   "ile": 9,
+   "kosztowne": 0,
+   "waga": "low"
+  },
+  {
+   "typ": "jump",
+   "tytul": "Skaczesz przy wrogu",
+   "rada": "Przy wrogu skacz tylko po to, żeby wejść na murek lub zebrać info jump-peekiem, nigdy przed walką.",
+   "ile": 1,
+   "kosztowne": 1,
+   "waga": "medium"
+  },
+  {
+   "typ": "late_strafe",
+   "tytul": "Strzelasz, zanim skończysz hamować",
+   "rada": "Hamuj wcześniej: zacznij counter-strafe, gdy widzisz krawędź ściany, nie dopiero wroga.",
+   "ile": 1,
+   "kosztowne": 1,
+   "waga": "low"
+  },
+  {
+   "typ": "death_with_money",
+   "tytul": "Giniesz z dużą kasą",
+   "rada": "Wydaj resztę na utility i pancerz albo dropnij broń; w ostatniej rundzie połowy wydaj wszystko.",
+   "ile": 1,
+   "kosztowne": 1,
+   "waga": "low"
+  },
+  {
+   "typ": "predictable_position",
+   "tytul": "Jako CT stoisz co rundę w tym samym miejscu",
+   "rada": "Co 2–3 rundy zmień pozycję albo timing (inny kąt, agresja, cofnięcie); bądź tam, gdzie wróg się nie spodziewa.",
+   "ile": 0,
+   "kosztowne": 0,
+   "waga": "medium"
+  },
+  {
+   "typ": "spray",
+   "tytul": "Spray się rozjeżdża",
+   "rada": "Na dystansie strzelaj seriami 3–5 kul zamiast pełnego sprayu, a pełny spray ćwicz na ścianie.",
+   "ile": 0,
+   "kosztowne": 0,
+   "waga": "medium"
+  },
+  {
+   "typ": "he_no_effect",
+   "tytul": "Granaty HE nie zadają obrażeń",
+   "rada": "Rzucaj HE tam, gdzie wróg jest teraz (po info, na stack przy wejściu), najlepiej razem z kolegą albo po trafionym flashu.",
+   "ile": 1,
+   "kosztowne": 0,
+   "waga": "low"
+  },
+  {
+   "typ": "preaim",
+   "tytul": "Mało trafień z pre-aimu",
+   "rada": "Ucz się typowych pozycji wrogów na mapie i peekuj z celownikiem już na nich.",
+   "ile": 0,
+   "kosztowne": 0,
+   "waga": "low"
+  },
+  {
+   "typ": "bad_force",
+   "tytul": "Force buy kosztuje was pełny zakup",
+   "rada": "Forsuj tylko w rundach, które muszą być wygrane (ostatnia połowy, match point) albo gdy po save i tak nie kupicie.",
+   "ile": 0,
+   "kosztowne": 0,
+   "waga": "low"
+  },
+  {
+   "typ": "ttd",
+   "tytul": "Za długo do pierwszego trafienia",
+   "rada": "Poprawiaj crosshair placement i zatrzymanie przed strzałem; to one skracają czas do trafienia.",
+   "ile": 0,
+   "kosztowne": 0,
+   "waga": "low"
+  },
+  {
+   "typ": "first_bullet",
+   "tytul": "Pierwsza kula rzadko trafia",
+   "rada": "Postaw celownik na wysokości głowy i strzelaj pierwszą kulą z miejsca, zamiast od razu sprayować.",
+   "ile": 0,
+   "kosztowne": 0,
+   "waga": "low"
+  }
+ ],
+ "metryki": [
+  {
+   "klucz": "moving_first",
+   "nazwa": "Pierwsze strzały w ruchu",
+   "wartosc": 36,
+   "jednostka": "%",
+   "status": "bad",
+   "prog": "≤ 10% dobrze, > 25% źle",
+   "probka": 14,
+   "pro": {
+    "p25": 8,
+    "p50": 12,
+    "p75": 17,
+    "zrodlo": "reference"
+   },
+   "werdykt": "worse"
+  },
+  {
+   "klucz": "strafe",
+   "nazwa": "Czas counter-strafe",
+   "wartosc": 43,
+   "jednostka": "ms",
+   "status": "good",
+   "prog": "≤ 70 ms dobrze, > 100 ms źle",
+   "probka": 10,
+   "pro": {
+    "p25": 45,
+    "p50": 55,
+    "p75": 68,
+    "zrodlo": "reference"
+   },
+   "werdykt": "better"
+  },
+  {
+   "klucz": "first_bullet",
+   "nazwa": "Celność 1. kuli",
+   "wartosc": 50,
+   "jednostka": "%",
+   "status": "good",
+   "prog": "≥ 35% dobrze, < 22% źle",
+   "probka": 14,
+   "pro": {
+    "p25": 42,
+    "p50": 48,
+    "p75": 55,
+    "zrodlo": "reference"
+   },
+   "werdykt": "within"
+  },
+  {
+   "klucz": "hs",
+   "nazwa": "Trafienia w głowę",
+   "wartosc": 12,
+   "jednostka": "%",
+   "status": "bad",
+   "prog": "≥ 28% dobrze, < 18% źle",
+   "probka": 25,
+   "pro": {
+    "p25": 20,
+    "p50": 24,
+    "p75": 28,
+    "zrodlo": "reference"
+   },
+   "werdykt": "worse"
+  },
+  {
+   "klucz": "crosshair",
+   "nazwa": "Crosshair placement",
+   "wartosc": 5.3,
+   "jednostka": "°",
+   "status": "good",
+   "prog": "≤ 6° dobrze, > 12° źle",
+   "probka": 10,
+   "pro": {
+    "p25": 5,
+    "p50": 7,
+    "p75": 10,
+    "zrodlo": "reference"
+   },
+   "werdykt": "within"
+  },
+  {
+   "klucz": "reaction",
+   "nazwa": "Czas reakcji",
+   "wartosc": 305,
+   "jednostka": "ms",
+   "status": "none",
+   "prog": "≤ 300 ms dobrze, > 450 ms źle",
+   "probka": 2,
+   "pro": {
+    "p25": 90,
+    "p50": 160,
+    "p75": 250,
+    "zrodlo": "reference"
+   },
+   "werdykt": null
+  },
+  {
+   "klucz": "ttd",
+   "nazwa": "Time to damage",
+   "wartosc": 266,
+   "jednostka": "ms",
+   "status": "good",
+   "prog": "≤ 600 ms dobrze, > 900 ms źle",
+   "probka": 8,
+   "pro": {
+    "p25": 400,
+    "p50": 550,
+    "p75": 750,
+    "zrodlo": "reference"
+   },
+   "werdykt": "better"
+  },
+  {
+   "klucz": "spray",
+   "nazwa": "Kontrola sprayu",
+   "wartosc": 26,
+   "jednostka": "%",
+   "status": "warn",
+   "prog": "≥ 30% dobrze, < 18% źle",
+   "probka": 43,
+   "pro": {
+    "p25": 25,
+    "p50": 30,
+    "p75": 35,
+    "zrodlo": "reference"
+   },
+   "werdykt": "within"
+  },
+  {
+   "klucz": "preaim",
+   "nazwa": "Trafienia z pre-aimu",
+   "wartosc": 63,
+   "jednostka": "%",
+   "status": "good",
+   "prog": "≥ 40% dobrze, < 20% źle",
+   "probka": 8,
+   "pro": {
+    "p25": 33,
+    "p50": 42,
+    "p75": 52,
+    "zrodlo": "reference"
+   },
+   "werdykt": "better"
+  },
+  {
+   "klucz": "overflick",
+   "nazwa": "Overflick",
+   "wartosc": 50,
+   "jednostka": "%",
+   "status": "none",
+   "prog": "≤ 25% dobrze, > 40% źle",
+   "probka": 2,
+   "pro": {
+    "p25": 15,
+    "p50": 25,
+    "p75": 35,
+    "zrodlo": "reference"
+   },
+   "werdykt": null
+  },
+  {
+   "klucz": "dry_peek",
+   "nazwa": "Przegrane suche peeki",
+   "wartosc": 17,
+   "jednostka": "%",
+   "status": "good",
+   "prog": "≤ 40% dobrze, > 60% źle",
+   "probka": 6,
+   "pro": {
+    "p25": 30,
+    "p50": 42,
+    "p75": 55,
+    "zrodlo": "reference"
+   },
+   "werdykt": "better"
+  },
+  {
+   "klucz": "noise",
+   "nazwa": "Bieg przy wrogu",
+   "wartosc": 16,
+   "jednostka": "",
+   "status": "bad",
+   "prog": "0–7 dobrze, > 14 źle",
+   "probka": 16,
+   "pro": {
+    "p25": 4,
+    "p50": 7,
+    "p75": 12,
+    "zrodlo": "reference"
+   },
+   "werdykt": "worse"
+  },
+  {
+   "klucz": "jump",
+   "nazwa": "Zbędne skoki",
+   "wartosc": 1,
+   "jednostka": "",
+   "status": "good",
+   "prog": "0–3 dobrze, > 6 źle",
+   "probka": 4,
+   "pro": {
+    "p25": 1,
+    "p50": 3,
+    "p75": 5,
+    "zrodlo": "reference"
+   },
+   "werdykt": "within"
+  },
+  {
+   "klucz": "reload",
+   "nazwa": "Reload w złym momencie",
+   "wartosc": 1,
+   "jednostka": "",
+   "status": "good",
+   "prog": "0–3 dobrze, > 6 źle",
+   "probka": 15,
+   "pro": {
+    "p25": 1,
+    "p50": 3,
+    "p75": 5,
+    "zrodlo": "reference"
+   },
+   "werdykt": "within"
+  },
+  {
+   "klucz": "traded_deaths",
+   "nazwa": "Śmierci odegrane przez team",
+   "wartosc": 0,
+   "jednostka": "%",
+   "status": "bad",
+   "prog": "≥ 25% dobrze, < 12% źle",
+   "probka": 8,
+   "pro": {
+    "p25": 14,
+    "p50": 20,
+    "p75": 27,
+    "zrodlo": "reference"
+   },
+   "werdykt": "worse"
+  },
+  {
+   "klucz": "trades",
+   "nazwa": "Wykorzystane trade'y",
+   "wartosc": 33,
+   "jednostka": "%",
+   "status": "none",
+   "prog": "≥ 45% dobrze, < 20% źle",
+   "probka": 3,
+   "pro": {
+    "p25": 27,
+    "p50": 38,
+    "p75": 50,
+    "zrodlo": "reference"
+   },
+   "werdykt": null
+  },
+  {
+   "klucz": "opening",
+   "nazwa": "Wygrane otwarcia rundy",
+   "wartosc": null,
+   "jednostka": "%",
+   "status": "none",
+   "prog": "≥ 50% dobrze, < 35% źle",
+   "probka": 0,
+   "pro": {
+    "p25": 36,
+    "p50": 50,
+    "p75": 64,
+    "zrodlo": "reference"
+   },
+   "werdykt": null
+  },
+  {
+   "klucz": "same_spot",
+   "nazwa": "Ta sama pozycja CT",
+   "wartosc": 56,
+   "jednostka": "%",
+   "status": "warn",
+   "prog": "≤ 50% dobrze, > 70% źle",
+   "probka": 9,
+   "pro": {
+    "p25": 45,
+    "p50": 60,
+    "p75": 75,
+    "zrodlo": "reference"
+   },
+   "werdykt": "within"
+  },
+  {
+   "klucz": "bad_force",
+   "nazwa": "Przegrane force'y bez zakupu",
+   "wartosc": 0,
+   "jednostka": "",
+   "status": "good",
+   "prog": "0 dobrze",
+   "probka": 1,
+   "pro": {
+    "p25": 0,
+    "p50": 0,
+    "p75": 1,
+    "zrodlo": "reference"
+   },
+   "werdykt": "within"
+  },
+  {
+   "klucz": "flash_blind",
+   "nazwa": "Oślepienie wrogów na flash",
+   "wartosc": 0.5,
+   "jednostka": "s",
+   "status": "none",
+   "prog": "≥ 1,2 s dobrze, < 0,6 s źle",
+   "probka": 2,
+   "pro": {
+    "p25": 1.1,
+    "p50": 1.5,
+    "p75": 2,
+    "zrodlo": "reference"
+   },
+   "werdykt": null
+  },
+  {
+   "klucz": "team_flash",
+   "nazwa": "Oślepienie swoich na flash",
+   "wartosc": 0,
+   "jednostka": "s",
+   "status": "none",
+   "prog": "≤ 0,3 s dobrze, > 0,8 s źle",
+   "probka": 2,
+   "pro": {
+    "p25": 0.15,
+    "p50": 0.3,
+    "p75": 0.5,
+    "zrodlo": "reference"
+   },
+   "werdykt": null
+  },
+  {
+   "klucz": "flash_follow",
+   "nazwa": "Flashe z wejściem",
+   "wartosc": 0,
+   "jednostka": "%",
+   "status": "none",
+   "prog": "≥ 60% dobrze, < 35% źle",
+   "probka": 1,
+   "pro": {
+    "p25": 60,
+    "p50": 70,
+    "p75": 80,
+    "zrodlo": "reference"
+   },
+   "werdykt": null
+  },
+  {
+   "klucz": "smoke_wasted",
+   "nazwa": "Smoke'i bez wpływu",
+   "wartosc": 0,
+   "jednostka": "%",
+   "status": "none",
+   "prog": "≤ 15% dobrze, > 35% źle",
+   "probka": 1,
+   "pro": {
+    "p25": 0,
+    "p50": 10,
+    "p75": 20,
+    "zrodlo": "reference"
+   },
+   "werdykt": null
+  },
+  {
+   "klucz": "he_damage",
+   "nazwa": "Obrażenia na HE",
+   "wartosc": 20,
+   "jednostka": "HP",
+   "status": "none",
+   "prog": "≥ 15 HP dobrze, < 6 HP źle",
+   "probka": 3,
+   "pro": {
+    "p25": 8,
+    "p50": 13,
+    "p75": 19,
+    "zrodlo": "reference"
+   },
+   "werdykt": null
+  },
+  {
+   "klucz": "molotov_damage",
+   "nazwa": "Obrażenia na molotova",
+   "wartosc": 0,
+   "jednostka": "HP",
+   "status": "none",
+   "prog": "≥ 10 HP dobrze, < 3 HP źle",
+   "probka": 1,
+   "pro": {
+    "p25": 4,
+    "p50": 7,
+    "p75": 11,
+    "zrodlo": "reference"
+   },
+   "werdykt": null
+  },
+  {
+   "klucz": "unused_utility",
+   "nazwa": "Utility niewykorzystane na śmierć",
+   "wartosc": 238,
+   "jednostka": "$",
+   "status": "warn",
+   "prog": "≤ 200 $ dobrze, > 350 $ źle",
+   "probka": 8,
+   "pro": {
+    "p25": 140,
+    "p50": 210,
+    "p75": 280,
+    "zrodlo": "reference"
+   },
+   "werdykt": "within"
+  }
+ ],
+ "mechanika": [
+  {
+   "nick": "Rywal 1",
+   "strzaly": 76,
+   "pierwszeWRuchu": [
+    5,
+    16
+   ],
+   "pierwszaKula": [
+    12,
+    16
+   ],
+   "hs": [
+    5,
+    29
+   ],
+   "spray": [
+    17,
+    53
+   ],
+   "counterStrafeMs": 36,
+   "bronie": [
+    {
+     "hits": 17,
+     "shots": 46,
+     "weapon": "mac10",
+     "headHits": 2,
+     "firstShots": 6,
+     "movingShots": 24,
+     "firstShotHits": 5,
+     "firstShotsMoving": 4
+    },
+    {
+     "hits": 5,
+     "shots": 14,
+     "weapon": "ak47",
+     "headHits": 1,
+     "firstShots": 2,
+     "movingShots": 1,
+     "firstShotHits": 0,
+     "firstShotsMoving": 1
+    },
+    {
+     "hits": 6,
+     "shots": 13,
+     "weapon": "awp",
+     "headHits": 1,
+     "firstShots": 6,
+     "movingShots": 3,
+     "firstShotHits": 6,
+     "firstShotsMoving": 0
+    },
+    {
+     "hits": 1,
+     "shots": 3,
+     "weapon": "p250",
+     "headHits": 1,
+     "firstShots": 2,
+     "movingShots": 0,
+     "firstShotHits": 1,
+     "firstShotsMoving": 0
+    }
+   ]
+  },
+  {
+   "nick": "Kolega 1",
+   "strzaly": 79,
+   "pierwszeWRuchu": [
+    1,
+    10
+   ],
+   "pierwszaKula": [
+    2,
+    10
+   ],
+   "hs": [
+    3,
+    13
+   ],
+   "spray": [
+    11,
+    50
+   ],
+   "counterStrafeMs": 32,
+   "bronie": [
+    {
+     "hits": 5,
+     "shots": 34,
+     "weapon": "m4a1",
+     "headHits": 0,
+     "firstShots": 2,
+     "movingShots": 2,
+     "firstShotHits": 0,
+     "firstShotsMoving": 0
+    },
+    {
+     "hits": 4,
+     "shots": 22,
+     "weapon": "m4a1_silencer",
+     "headHits": 1,
+     "firstShots": 4,
+     "movingShots": 3,
+     "firstShotHits": 0,
+     "firstShotsMoving": 0
+    },
+    {
+     "hits": 3,
+     "shots": 18,
+     "weapon": "hkp2000",
+     "headHits": 2,
+     "firstShots": 2,
+     "movingShots": 8,
+     "firstShotHits": 1,
+     "firstShotsMoving": 1
+    },
+    {
+     "hits": 0,
+     "shots": 4,
+     "weapon": "ak47",
+     "headHits": 0,
+     "firstShots": 1,
+     "movingShots": 0,
+     "firstShotHits": 0,
+     "firstShotsMoving": 0
+    },
+    {
+     "hits": 1,
+     "shots": 1,
+     "weapon": "ssg08",
+     "headHits": 0,
+     "firstShots": 1,
+     "movingShots": 0,
+     "firstShotHits": 1,
+     "firstShotsMoving": 0
+    }
+   ]
+  },
+  {
+   "nick": "Rywal 2",
+   "strzaly": 159,
+   "pierwszeWRuchu": [
+    2,
+    15
+   ],
+   "pierwszaKula": [
+    4,
+    15
+   ],
+   "hs": [
+    5,
+    12
+   ],
+   "spray": [
+    8,
+    65
+   ],
+   "counterStrafeMs": 25,
+   "bronie": [
+    {
+     "hits": 7,
+     "shots": 121,
+     "weapon": "ak47",
+     "headHits": 3,
+     "firstShots": 11,
+     "movingShots": 6,
+     "firstShotHits": 2,
+     "firstShotsMoving": 2
+    },
+    {
+     "hits": 4,
+     "shots": 33,
+     "weapon": "glock",
+     "headHits": 2,
+     "firstShots": 2,
+     "movingShots": 14,
+     "firstShotHits": 1,
+     "firstShotsMoving": 0
+    },
+    {
+     "hits": 1,
+     "shots": 4,
+     "weapon": "deagle",
+     "headHits": 0,
+     "firstShots": 2,
+     "movingShots": 0,
+     "firstShotHits": 1,
+     "firstShotsMoving": 0
+    },
+    {
+     "hits": 0,
+     "shots": 1,
+     "weapon": "awp",
+     "headHits": 0,
+     "firstShots": 0,
+     "movingShots": 0,
+     "firstShotHits": 0,
+     "firstShotsMoving": 0
+    }
+   ]
+  },
+  {
+   "nick": "Kolega 2",
+   "strzaly": 152,
+   "pierwszeWRuchu": [
+    7,
+    21
+   ],
+   "pierwszaKula": [
+    6,
+    21
+   ],
+   "hs": [
+    3,
+    32
+   ],
+   "spray": [
+    26,
+    95
+   ],
+   "counterStrafeMs": 50,
+   "bronie": [
+    {
+     "hits": 9,
+     "shots": 48,
+     "weapon": "ak47",
+     "headHits": 0,
+     "firstShots": 4,
+     "movingShots": 5,
+     "firstShotHits": 1,
+     "firstShotsMoving": 1
+    },
+    {
+     "hits": 8,
+     "shots": 35,
+     "weapon": "m4a1_silencer",
+     "headHits": 0,
+     "firstShots": 3,
+     "movingShots": 4,
+     "firstShotHits": 2,
+     "firstShotsMoving": 1
+    },
+    {
+     "hits": 4,
+     "shots": 19,
+     "weapon": "famas",
+     "headHits": 1,
+     "firstShots": 2,
+     "movingShots": 0,
+     "firstShotHits": 0,
+     "firstShotsMoving": 0
+    },
+    {
+     "hits": 3,
+     "shots": 17,
+     "weapon": "usp_silencer",
+     "headHits": 0,
+     "firstShots": 2,
+     "movingShots": 12,
+     "firstShotHits": 0,
+     "firstShotsMoving": 1
+    },
+    {
+     "hits": 4,
+     "shots": 14,
+     "weapon": "fiveseven",
+     "headHits": 1,
+     "firstShots": 2,
+     "movingShots": 9,
+     "firstShotHits": 2,
+     "firstShotsMoving": 2
+    },
+    {
+     "hits": 1,
+     "shots": 14,
+     "weapon": "deagle",
+     "headHits": 0,
+     "firstShots": 7,
+     "movingShots": 6,
+     "firstShotHits": 1,
+     "firstShotsMoving": 1
+    },
+    {
+     "hits": 3,
+     "shots": 5,
+     "weapon": "mp9",
+     "headHits": 1,
+     "firstShots": 1,
+     "movingShots": 2,
+     "firstShotHits": 0,
+     "firstShotsMoving": 1
+    }
+   ]
+  },
+  {
+   "nick": "Rywal 3",
+   "strzaly": 108,
+   "pierwszeWRuchu": [
+    2,
+    11
+   ],
+   "pierwszaKula": [
+    3,
+    11
+   ],
+   "hs": [
+    4,
+    7
+   ],
+   "spray": [
+    4,
+    34
+   ],
+   "counterStrafeMs": 34,
+   "bronie": [
+    {
+     "hits": 2,
+     "shots": 61,
+     "weapon": "ak47",
+     "headHits": 1,
+     "firstShots": 1,
+     "movingShots": 18,
+     "firstShotHits": 0,
+     "firstShotsMoving": 0
+    },
+    {
+     "hits": 2,
+     "shots": 19,
+     "weapon": "ssg08",
+     "headHits": 1,
+     "firstShots": 5,
+     "movingShots": 2,
+     "firstShotHits": 2,
+     "firstShotsMoving": 0
+    },
+    {
+     "hits": 0,
+     "shots": 14,
+     "weapon": "mac10",
+     "headHits": 0,
+     "firstShots": 1,
+     "movingShots": 7,
+     "firstShotHits": 0,
+     "firstShotsMoving": 1
+    },
+    {
+     "hits": 3,
+     "shots": 8,
+     "weapon": "glock",
+     "headHits": 2,
+     "firstShots": 2,
+     "movingShots": 3,
+     "firstShotHits": 1,
+     "firstShotsMoving": 1
+    },
+    {
+     "hits": 0,
+     "shots": 6,
+     "weapon": "revolver",
+     "headHits": 0,
+     "firstShots": 2,
+     "movingShots": 0,
+     "firstShotHits": 0,
+     "firstShotsMoving": 0
+    }
+   ]
+  },
+  {
+   "nick": "Rywal 4",
+   "strzaly": 174,
+   "pierwszeWRuchu": [
+    8,
+    15
+   ],
+   "pierwszaKula": [
+    3,
+    15
+   ],
+   "hs": [
+    7,
+    22
+   ],
+   "spray": [
+    19,
+    97
+   ],
+   "counterStrafeMs": 39,
+   "bronie": [
+    {
+     "hits": 17,
+     "shots": 149,
+     "weapon": "ak47",
+     "headHits": 5,
+     "firstShots": 14,
+     "movingShots": 34,
+     "firstShotHits": 3,
+     "firstShotsMoving": 8
+    },
+    {
+     "hits": 5,
+     "shots": 19,
+     "weapon": "mac10",
+     "headHits": 2,
+     "firstShots": 1,
+     "movingShots": 2,
+     "firstShotHits": 0,
+     "firstShotsMoving": 0
+    },
+    {
+     "hits": 0,
+     "shots": 6,
+     "weapon": "glock",
+     "headHits": 0,
+     "firstShots": 0,
+     "movingShots": 6,
+     "firstShotHits": 0,
+     "firstShotsMoving": 0
+    }
+   ]
+  },
+  {
+   "nick": "Ty",
+   "strzaly": 137,
+   "pierwszeWRuchu": [
+    5,
+    14
+   ],
+   "pierwszaKula": [
+    7,
+    14
+   ],
+   "hs": [
+    3,
+    25
+   ],
+   "spray": [
+    18,
+    68
+   ],
+   "counterStrafeMs": 43,
+   "bronie": [
+    {
+     "hits": 17,
+     "shots": 66,
+     "weapon": "m4a1_silencer",
+     "headHits": 1,
+     "firstShots": 5,
+     "movingShots": 13,
+     "firstShotHits": 2,
+     "firstShotsMoving": 2
+    },
+    {
+     "hits": 0,
+     "shots": 27,
+     "weapon": "ak47",
+     "headHits": 0,
+     "firstShots": 0,
+     "movingShots": 1,
+     "firstShotHits": 0,
+     "firstShotsMoving": 0
+    },
+    {
+     "hits": 1,
+     "shots": 16,
+     "weapon": "deagle",
+     "headHits": 0,
+     "firstShots": 2,
+     "movingShots": 8,
+     "firstShotHits": 0,
+     "firstShotsMoving": 1
+    },
+    {
+     "hits": 3,
+     "shots": 12,
+     "weapon": "usp_silencer",
+     "headHits": 1,
+     "firstShots": 1,
+     "movingShots": 12,
+     "firstShotHits": 1,
+     "firstShotsMoving": 1
+    },
+    {
+     "hits": 1,
+     "shots": 10,
+     "weapon": "hkp2000",
+     "headHits": 0,
+     "firstShots": 1,
+     "movingShots": 7,
+     "firstShotHits": 1,
+     "firstShotsMoving": 1
+    },
+    {
+     "hits": 3,
+     "shots": 6,
+     "weapon": "ssg08",
+     "headHits": 1,
+     "firstShots": 5,
+     "movingShots": 0,
+     "firstShotHits": 3,
+     "firstShotsMoving": 0
+    }
+   ]
+  },
+  {
+   "nick": "Rywal 5",
+   "strzaly": 241,
+   "pierwszeWRuchu": [
+    4,
+    23
+   ],
+   "pierwszaKula": [
+    10,
+    23
+   ],
+   "hs": [
+    9,
+    36
+   ],
+   "spray": [
+    26,
+    120
+   ],
+   "counterStrafeMs": 19,
+   "bronie": [
+    {
+     "hits": 33,
+     "shots": 217,
+     "weapon": "ak47",
+     "headHits": 8,
+     "firstShots": 17,
+     "movingShots": 18,
+     "firstShotHits": 7,
+     "firstShotsMoving": 3
+    },
+    {
+     "hits": 3,
+     "shots": 23,
+     "weapon": "deagle",
+     "headHits": 1,
+     "firstShots": 6,
+     "movingShots": 7,
+     "firstShotHits": 3,
+     "firstShotsMoving": 1
+    },
+    {
+     "hits": 0,
+     "shots": 1,
+     "weapon": "glock",
+     "headHits": 0,
+     "firstShots": 0,
+     "movingShots": 1,
+     "firstShotHits": 0,
+     "firstShotsMoving": 0
+    }
+   ]
+  },
+  {
+   "nick": "Kolega 3",
+   "strzaly": 73,
+   "pierwszeWRuchu": [
+    8,
+    13
+   ],
+   "pierwszaKula": [
+    3,
+    13
+   ],
+   "hs": [
+    2,
+    12
+   ],
+   "spray": [
+    9,
+    42
+   ],
+   "counterStrafeMs": 40,
+   "bronie": [
+    {
+     "hits": 3,
+     "shots": 22,
+     "weapon": "mp9",
+     "headHits": 1,
+     "firstShots": 3,
+     "movingShots": 13,
+     "firstShotHits": 0,
+     "firstShotsMoving": 2
+    },
+    {
+     "hits": 3,
+     "shots": 16,
+     "weapon": "hkp2000",
+     "headHits": 1,
+     "firstShots": 5,
+     "movingShots": 8,
+     "firstShotHits": 1,
+     "firstShotsMoving": 3
+    },
+    {
+     "hits": 0,
+     "shots": 12,
+     "weapon": "famas",
+     "headHits": 0,
+     "firstShots": 2,
+     "movingShots": 1,
+     "firstShotHits": 0,
+     "firstShotsMoving": 1
+    },
+    {
+     "hits": 5,
+     "shots": 10,
+     "weapon": "p250",
+     "headHits": 0,
+     "firstShots": 1,
+     "movingShots": 3,
+     "firstShotHits": 1,
+     "firstShotsMoving": 1
+    },
+    {
+     "hits": 1,
+     "shots": 7,
+     "weapon": "deagle",
+     "headHits": 0,
+     "firstShots": 1,
+     "movingShots": 2,
+     "firstShotHits": 1,
+     "firstShotsMoving": 0
+    },
+    {
+     "hits": 0,
+     "shots": 5,
+     "weapon": "m4a1_silencer",
+     "headHits": 0,
+     "firstShots": 1,
+     "movingShots": 2,
+     "firstShotHits": 0,
+     "firstShotsMoving": 1
+    },
+    {
+     "hits": 0,
+     "shots": 1,
+     "weapon": "ssg08",
+     "headHits": 0,
+     "firstShots": 0,
+     "movingShots": 0,
+     "firstShotHits": 0,
+     "firstShotsMoving": 0
+    }
+   ]
+  },
+  {
+   "nick": "Kolega 4",
+   "strzaly": 43,
+   "pierwszeWRuchu": [
+    3,
+    10
+   ],
+   "pierwszaKula": [
+    4,
+    10
+   ],
+   "hs": [
+    2,
+    13
+   ],
+   "spray": [
+    9,
+    22
+   ],
+   "counterStrafeMs": 65,
+   "bronie": [
+    {
+     "hits": 5,
+     "shots": 23,
+     "weapon": "usp_silencer",
+     "headHits": 1,
+     "firstShots": 3,
+     "movingShots": 10,
+     "firstShotHits": 1,
+     "firstShotsMoving": 1
+    },
+    {
+     "hits": 4,
+     "shots": 11,
+     "weapon": "m4a1",
+     "headHits": 0,
+     "firstShots": 3,
+     "movingShots": 1,
+     "firstShotHits": 0,
+     "firstShotsMoving": 1
+    },
+    {
+     "hits": 2,
+     "shots": 4,
+     "weapon": "deagle",
+     "headHits": 1,
+     "firstShots": 3,
+     "movingShots": 1,
+     "firstShotHits": 2,
+     "firstShotsMoving": 0
+    },
+    {
+     "hits": 2,
+     "shots": 3,
+     "weapon": "cz75a",
+     "headHits": 0,
+     "firstShots": 1,
+     "movingShots": 3,
+     "firstShotHits": 1,
+     "firstShotsMoving": 1
+    },
+    {
+     "hits": 0,
+     "shots": 2,
+     "weapon": "awp",
+     "headHits": 0,
+     "firstShots": 0,
+     "movingShots": 0,
+     "firstShotHits": 0,
+     "firstShotsMoving": 0
+    }
+   ]
+  }
+ ],
+ "aim": [
+  {
+   "nick": "Rywal 1",
+   "pojedynki": 19,
+   "crosshair": 3.1,
+   "reakcja": 156,
+   "reakcjaProb": 4,
+   "ttd": 227,
+   "peeki": [
+    6,
+    9
+   ],
+   "bieg": 14
+  },
+  {
+   "nick": "Kolega 1",
+   "pojedynki": 17,
+   "crosshair": 1.9,
+   "reakcja": 203,
+   "reakcjaProb": 4,
+   "ttd": 453,
+   "peeki": [
+    1,
+    7
+   ],
+   "bieg": 11
+  },
+  {
+   "nick": "Rywal 2",
+   "pojedynki": 16,
+   "crosshair": 2.3,
+   "reakcja": 219,
+   "reakcjaProb": 4,
+   "ttd": 281,
+   "peeki": [
+    2,
+    3
+   ],
+   "bieg": 17
+  },
+  {
+   "nick": "Kolega 2",
+   "pojedynki": 20,
+   "crosshair": 7.3,
+   "reakcja": 188,
+   "reakcjaProb": 7,
+   "ttd": 328,
+   "peeki": [
+    4,
+    8
+   ],
+   "bieg": 22
+  },
+  {
+   "nick": "Rywal 3",
+   "pojedynki": 11,
+   "crosshair": 2.5,
+   "reakcja": 164,
+   "reakcjaProb": 2,
+   "ttd": 94,
+   "peeki": [
+    2,
+    5
+   ],
+   "bieg": 10
+  },
+  {
+   "nick": "Rywal 4",
+   "pojedynki": 18,
+   "crosshair": 2.7,
+   "reakcja": 227,
+   "reakcjaProb": 4,
+   "ttd": 266,
+   "peeki": [
+    5,
+    6
+   ],
+   "bieg": 26
+  },
+  {
+   "nick": "Ty",
+   "pojedynki": 18,
+   "crosshair": 5.3,
+   "reakcja": 305,
+   "reakcjaProb": 2,
+   "ttd": 266,
+   "peeki": [
+    3,
+    6
+   ],
+   "bieg": 16
+  },
+  {
+   "nick": "Rywal 5",
+   "pojedynki": 22,
+   "crosshair": 1.9,
+   "reakcja": 195,
+   "reakcjaProb": 10,
+   "ttd": 156,
+   "peeki": [
+    4,
+    7
+   ],
+   "bieg": 19
+  },
+  {
+   "nick": "Kolega 3",
+   "pojedynki": 19,
+   "crosshair": 1.9,
+   "reakcja": 180,
+   "reakcjaProb": 4,
+   "ttd": 281,
+   "peeki": [
+    3,
+    10
+   ],
+   "bieg": 19
+  },
+  {
+   "nick": "Kolega 4",
+   "pojedynki": 12,
+   "crosshair": 3.1,
+   "reakcja": 125,
+   "reakcjaProb": 6,
+   "ttd": 344,
+   "peeki": [
+    0,
+    3
+   ],
+   "bieg": 10
+  }
+ ],
+ "wnioski": {
+  "Giniesz sam": [
+   "R1 0:25",
+   "R3 0:50",
+   "R4 1:29",
+   "R6 0:53",
+   "R7 1:29"
+  ],
+  "Bieg przy wrogu": [
+   "R1 0:25",
+   "R4 1:29",
+   "R5 1:15",
+   "R6 0:53",
+   "R8 1:19"
+  ],
+  "Strzał w ruchu": [
+   "R4 1:29",
+   "R5 1:27",
+   "R5 1:15"
+  ],
+  "Granaty w ręce": [
+   "R7 1:29",
+   "R9 1:16"
+  ],
+  "Brak trade'u": [
+   "R8 1:38"
+  ]
+ }
+}

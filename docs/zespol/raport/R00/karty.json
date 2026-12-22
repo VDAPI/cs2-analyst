@@ -1,0 +1,42 @@
+{"id":"raport-R00","tytul":"Raport: audyt i makiety","obszar":"raport","data":"2026-12-22",
+"opis":"Dane z prawdziwego meczu Mirage 2:8, nicki zmienione. Krytyk przepuścił 4 z 7 ekranów. Suwak ocenia propozycję, uwagi wpisz w notatce.",
+"karty":[
+{"id":"raport.audyt","dzial":"Raport gracza","tytul":"Pokazywać sytuacje, nie pojedyncze błędy","autor":"kierownik działu","etap":"Koncepcja","wersja":"v1",
+"opis":"Raport pokazuje jednemu graczowi 57 błędów w 10 rundach. Po naprawie danych i połączeniu tego, co dzieje się w tej samej chwili, zostaje 10 sytuacji, które coś kosztowały. Polecam liczyć sytuacje.","gdzie":"/report/<mecz>",
+"obrazy":["img/audyt.jpg"],
+"sekcje":[
+{"tytul":"Decyzja","punkty":["Czy raport liczy sytuacje zamiast pojedynczych błędów? Pełna lista zostaje w zakładce „Wszystkie błędy”.","Czy z wierzchu znika „szansa wygranej” w procentach i etykieta „Poważny błąd”? Przejdą pod (i)."]},
+{"tytul":"Błędy znalezione po drodze","punkty":["Trafienia z M4A1-S i USP-S liczą się jako 0, więc celność jest zaniżona. Naprawia dział Analiza.","Kasa jest czytana, zanim gracze skończą kupować. Stąd fałszywa „śmierć z kasą 3600 $”. Naprawia dział Parser.","Prędkość jest zawyżona 4 razy, stąd fałszywe biegi i skoki. Znalazł to dział Parser, u nas wyszło tak samo.","Raport miesza dwa zegary: ta sama śmierć ma raz 0:45, raz 1:29. To poprawia nasz dział."]},
+{"tytul":"Jak liczyłem","punkty":["Błędy jednego gracza w odstępie do 5 sekund to jedna sytuacja.","To jeden mecz, więc w innych liczby będą inne."]}]},
+{"id":"raport.gora","dzial":"Raport gracza","tytul":"Góra raportu: trzy wnioski","autor":"raport.gora","etap":"Makieta","wersja":"v3",
+"opis":"Raport zaczyna się od trzech rzeczy, które najczęściej kosztowały, każda z klipem i jedną radą. Dziś trzeba do nich przewinąć 3 ekrany, a na telefonie ponad 4.","gdzie":"/report/<mecz>",
+"obrazy":["img/gora-1280.jpg","img/gora-360.jpg","img/gora-klip.jpg"],
+"sekcje":[
+{"tytul":"Decyzja","punkty":["Czy Rola, Trener AI, Ty vs pro i Co idzie dobrze przechodzą do zakładek? Nic nie znika."]},
+{"tytul":"Do poprawy przy budowie","punkty":["W oknie klipu dodać przycisk „W replayu”.","Klipy mają tu ręcznie rozsunięte podpisy. W aplikacji trzeba to samo zrobić w rysowaniu klipu 2D."]},
+{"tytul":"Zależy od działu Analiza","punkty":["Analiza poleca ukryć „Bieg przy wrogu”. Jeśli się zgodzisz, na jego miejsce wejdzie następny najczęstszy błąd, a układ zostaje."]},
+{"tytul":"Ocena krytyka","punkty":["4,2 na 5.","Odpadły dwa inne układy: oś meczu (3,6) i klip z listą (3,4). Osobna karta sytuacji (3,8) powtarzała okno klipu."]}]},
+{"id":"raport.tablica","dzial":"Raport gracza","tytul":"Strona meczu","autor":"raport.tablica","etap":"Makieta","wersja":"v3",
+"opis":"Od razu widać, kto wygrał, jak szły rundy i gdzie kliknąć dalej. Dziś „CT 2 : 8 T” nie mówi, kto wygrał, a przycisków jest 8 jednakowych.","gdzie":"/matches/<mecz>",
+"obrazy":["img/tablica-1280.jpg","img/tablica-360.jpg","img/dzis-mecz.jpg"],
+"sekcje":[
+{"tytul":"Co się chowa","punkty":["Tabela ma 6 kolumn zamiast 11. Reszta jest pod „Więcej kolumn”."]},
+{"tytul":"Do poprawy przy budowie","punkty":["Usunąć z osi przegrane 1vX, zostawić wygrane i 3K.","Mecz na 24 rundy trzeba podzielić na połowy, żeby kafle się zmieściły."]},
+{"tytul":"Ocena krytyka","punkty":["4,0 na 5.","Trzeci obraz to stan dzisiejszy."]}]},
+{"id":"raport.mechanika","dzial":"Raport gracza","tytul":"Mechanika","autor":"raport.mechanika","etap":"Makieta","wersja":"v3",
+"opis":"Jedna tabela: Twój wynik, zakres pro i cała drużyna obok. Dziś to prawie 1200 słów i 4 ekrany przewijania.","gdzie":"/mechanics/<mecz>",
+"obrazy":["img/mechanika-1280.jpg","img/mechanika-360.jpg","img/dzis-mechanika.jpg"],
+"sekcje":[
+{"tytul":"Decyzja","punkty":["W makiecie nie ma rodzajów peeków, przegranych suchych peeków i listy momentów. Czy mogą przejść do okna klipu w raporcie?"]},
+{"tytul":"Uczciwość liczb","punkty":["Poniżej 10 prób wynik jest szary, bez oceny.","Wartości pro są szacunkowe (≈), dopóki nie ma norm z dem pro."]},
+{"tytul":"Do poprawy przy budowie","punkty":["Trafienia w głowę przenieść do głównej tabeli zamiast czasu do trafienia."]},
+{"tytul":"Ocena krytyka","punkty":["4,0 na 5.","Trzeci obraz to stan dzisiejszy."]}]},
+{"id":"raport.gracz","dzial":"Raport gracza","tytul":"Profil gracza: mecz po meczu","autor":"raport.gracz","etap":"Makieta","wersja":"v3",
+"opis":"Dziesięć ostatnich meczów w jednej siatce: widać, który błąd wraca, na jakiej mapie, i można go od razu obejrzeć. Dziś profil to 11 sekcji jedna pod drugą.","gdzie":"/players/<gracz>",
+"obrazy":["img/gracz-1280.jpg","img/gracz-360.jpg","img/gracz-1mecz.jpg","img/dzis-gracz.jpg"],
+"sekcje":[
+{"tytul":"Decyzja","punkty":["Czy mogą zniknąć: wykres broni (te same liczby są w tabeli), wypisany numer SteamID (zostaje przycisk Steam) i liczba decoyów?"]},
+{"tytul":"O danych","punkty":["Pierwsze dwa obrazy mają liczby przykładowe. Trzeci to profil po jednym, prawdziwym meczu. Czwarty to stan dzisiejszy."]},
+{"tytul":"Do poprawy przy budowie","punkty":["Mapę wybierać po liczbie błędów na mecz, nie po sumie."]},
+{"tytul":"Ocena krytyka","punkty":["4,0 na 5."]}]}
+]}

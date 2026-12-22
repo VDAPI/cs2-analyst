@@ -1,0 +1,177 @@
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ekonomia · Mirage 2:8</title><link rel="stylesheet" href="../kit.css"><style>
+body{padding:16px 24px 20px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;text-align:inherit}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+header{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+h1{font-size:26px;line-height:1.2;font-weight:700}h2{font:600 16px/1.2 'Chakra Petch',Geist}
+.wyn{font-size:20px;font-weight:600;color:var(--text-secondary)}
+.back{display:grid;place-items:center;width:36px;height:36px;border:1px solid var(--border);border-radius:8px;color:var(--text-secondary)}
+.card{margin-bottom:12px}
+details{position:relative;flex:none}summary{list-style:none;cursor:pointer;display:grid;place-items:center;width:28px;height:28px}summary::-webkit-details-marker{display:none}
+.dym{position:absolute;z-index:20;left:0;top:32px;width:300px;background:var(--surface-3);border:1px solid var(--border-hover);border-radius:8px;padding:12px 14px;font:400 13px/1.45 Geist;color:var(--text-secondary);box-shadow:var(--shadow-lg)}
+/* wniosek */
+.wn{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;padding:12px 0}
+.pyt{padding:0 18px}.pyt .q{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600;color:var(--text-secondary)}
+.pyt strong{display:block;font:700 32px/1.15 'Chakra Petch',Geist;color:var(--accent-2)}
+.wy{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;gap:0 14px;align-items:center;margin-right:12px;padding:8px 18px;border-radius:8px;border:1px solid transparent;position:relative;min-height:72px}
+.wy::before{content:'';position:absolute;left:-1px;top:10px;bottom:10px;width:1px;background:var(--border-hover)}
+.wy:hover{background:var(--surface-2)}.wy[aria-pressed=true]{background:var(--accent-muted);border-color:var(--border-active)}.wy[aria-pressed=true]::before{opacity:0}
+.wy .m{grid-row:1/3;font-size:46px;line-height:1;font-weight:700;letter-spacing:-.03em}
+.wy b{font-size:16px;font-weight:600;line-height:1.3;align-self:end}.wy small{font-size:13px;color:var(--text-secondary);align-self:start}
+/* siatka */
+.pasek{display:flex;align-items:center;gap:4px;padding:8px 18px 0;min-height:40px}
+.nav{margin-left:auto;display:none;align-items:center;font:500 13px/1 'Geist Mono',monospace;color:var(--text-secondary)}
+.nav.jest{display:flex}.nav button{width:44px;height:44px;display:grid;place-items:center;color:var(--text-primary)}.nav button:disabled{color:var(--text-disabled);cursor:default}
+.ram{position:relative;padding-bottom:10px}
+.ram,.g,.scroll{--n:104px}
+.scroll{overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}.scroll::-webkit-scrollbar{display:none}
+.g{display:grid;position:relative;min-width:max-content;width:100%}
+.n{box-shadow:-2px 0 0 var(--surface-1);position:sticky;left:0;z-index:4;background:var(--surface-1);padding:0 6px 0 18px;display:flex;align-items:center;font-size:13px;color:var(--text-secondary);white-space:nowrap}
+.n.ty{color:var(--text-primary);font-weight:600}
+.n.kto{font:600 15px/1.2 'Chakra Petch',Geist;color:var(--text-primary);flex-direction:column;align-items:flex-start;justify-content:center;gap:4px}
+.st{border-radius:5px;padding:0 7px;font:700 11px/18px 'Geist Mono',monospace}
+.st.CT{background:var(--ct-blue-muted);color:var(--ct-blue)}.st.T{background:var(--t-gold-muted);color:var(--t-gold)}
+.sel{margin:0 1px;border-radius:8px;background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--border-hover);z-index:1;pointer-events:none}
+.zmiana{border-left:1px dashed var(--text-tertiary);z-index:1;pointer-events:none}
+.zmiana span{position:relative}
+.pusta{margin:4px 5px;border:1px dashed var(--border-hover);border-radius:8px;display:grid;place-items:center}
+.pusta span{writing-mode:vertical-rl;transform:rotate(180deg);font-size:12px;color:var(--text-tertiary)}
+.r,.t,.b,.x,.l{position:relative;z-index:2;transition:opacity .15s}.gas{opacity:.18}
+.r{height:46px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:13px;line-height:18px;color:var(--text-secondary)}
+.r[aria-pressed=true]{color:var(--text-primary);font-weight:700}
+.w{display:inline-grid;place-items:center;min-width:20px;height:18px;border-radius:5px;font:700 11px/1 'Geist Mono',monospace}
+.w.W{background:var(--good-muted);color:var(--good)}.w.P{background:var(--surface-4);color:var(--text-secondary)}
+.t{height:22px;font-size:12px;line-height:22px;text-align:center;color:var(--text-secondary)}
+.l{font-size:13px;line-height:18px;height:18px;text-align:center;font-weight:500}
+.b{height:86px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start}
+.b.g1{justify-content:flex-end;border-bottom:1px solid var(--text-tertiary)}
+.b i{display:block;width:min(34px,62%);border-radius:0 0 4px 4px;flex:none}.b.g1 i{border-radius:4px 4px 0 0}
+.b.CT i{background:var(--ct-blue)}.b.T i{background:var(--t-gold)}
+/* złe zakupy */
+.gl{display:flex;align-items:center;gap:8px;padding:8px 18px 0;min-height:48px}
+.gl .ile{font:700 18px/1 'Geist Mono',monospace;color:var(--mistake)}.gl .ile.zero{color:var(--good)}
+.seg{display:flex;border:1px solid var(--border);border-radius:8px;padding:2px;margin-left:auto}
+.seg button{height:32px;padding:0 14px;border-radius:6px;font-size:13px;font-weight:600;color:var(--text-secondary)}
+.seg button[aria-pressed=true]{background:var(--accent-muted);color:var(--text-primary)}
+.zz{display:grid;grid-template-columns:150px minmax(0,520px) 1fr;gap:0 24px;padding:0 18px 10px;align-items:center}
+.zz+.zz{border-top:1px solid var(--divider);padding-top:10px}
+.zz .nr{display:grid;gap:4px}.zz .nr>span{display:flex;align-items:center;gap:8px}.zz .nr b{font:700 28px/1 'Geist Mono',monospace}.zz .nr small{font-size:13px;color:var(--text-secondary)}
+.zt{width:100%;border-collapse:collapse;font-size:14px;line-height:20px}
+.zt th{font:500 12px/18px Geist;color:var(--text-tertiary);text-align:right;padding:0 0 2px 16px;vertical-align:bottom}.zt th:first-child{text-align:left;padding-left:0}
+.zt td{padding:2px 0 2px 16px;text-align:right;white-space:nowrap}.zt td:first-child{text-align:left;padding-left:0;white-space:normal}
+.zt td b{font-weight:600;display:inline-block;min-width:84px}.zt td span{color:var(--text-secondary);font-size:13px}.zt .m{font-weight:600}
+.sku{justify-self:end;display:grid;gap:8px;font-size:14px;color:var(--text-secondary)}.rada{color:var(--text-primary);font-size:14px;font-weight:600;display:flex;gap:8px;align-items:center}.rada svg{color:var(--good);flex:none}
+.ok{display:flex;padding:0 18px 12px;font-size:15px;font-weight:600;color:var(--good)}
+.pod{display:flex;align-items:center;gap:4px 18px;flex-wrap:wrap;border-top:1px solid var(--border);padding:8px 18px 4px;font-size:13px;color:var(--text-secondary)}
+.pod h3{font:600 16px/1.2 'Chakra Petch',Geist;color:var(--text-primary);margin-right:auto}.pod .m{color:var(--text-primary);font-weight:600}
+.rep{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;border:1px solid var(--border-hover);border-radius:8px;font-size:13px;font-weight:600;color:var(--text-primary);white-space:nowrap}
+.g2 .r{height:28px}
+.x{height:32px;padding:2px 4px;display:grid}
+.p{border-radius:6px;font-size:12px;font-weight:500;line-height:1;display:flex;align-items:center;justify-content:center;gap:7px;border:1px solid transparent;color:var(--text-primary)}
+.p .m{font-weight:600}
+.PISTOL{border:1px dashed var(--border-hover);color:var(--text-tertiary)}
+.ECO{border-color:var(--border);color:var(--text-tertiary)}
+.HALF_BUY{background:color-mix(in srgb,var(--accent) 13%,var(--surface-1));color:var(--text-secondary)}
+.FORCE_BUY{background:color-mix(in srgb,var(--accent) 27%,var(--surface-1))}
+.FULL_BUY{background:color-mix(in srgb,var(--accent) 46%,var(--surface-1))}
+.zla .p{border:2px solid var(--mistake);color:var(--text-primary)}
+.test{background:var(--warning);color:var(--on-accent);font:700 14px/32px Geist;text-align:center;border-radius:8px;margin-bottom:12px}
+@media(max-width:700px){
+ body{padding:12px 16px 24px}header{gap:10px}h1{font-size:22px}.wyn{font-size:18px}.back{width:44px;height:44px;margin-left:-4px}
+ summary{width:44px;height:44px}.dym{top:44px;width:270px}
+ .wn{grid-template-columns:1fr 1fr;padding:6px 8px 8px}.pyt{grid-column:1/3;padding:0 6px 8px;display:grid}.pyt .q{min-height:36px}.pyt details{margin:-4px 0}.pyt .dym{left:-150px}.pyt strong{font-size:28px}
+ .wy{grid-template-columns:1fr;margin:0;padding:8px;gap:2px;align-content:start}.wy .m{grid-row:1;font-size:42px;margin-bottom:4px}.wy b{font-size:15px}.wy::before{display:none}.wy+.wy::before{display:block;left:-3px}
+ .pasek{padding:4px 0 0 14px}
+ .ram,.g,.scroll{--n:78px}.n{padding:0 4px 0 14px}
+ .gl{padding:8px 14px 0;gap:4px}.seg button{height:44px;padding:0 13px}.gl .dym{left:-110px}
+ .zz{grid-template-columns:minmax(0,1fr);gap:8px;padding:6px 14px 14px}.zz .nr{grid-template-columns:auto 1fr;align-items:center;gap:12px}.zz .nr b{font-size:24px}
+ .zt th{padding-left:10px}.zt td{padding:5px 0 5px 10px;vertical-align:top}.zt td b{display:block}.zt td span{display:block;line-height:17px}
+ .sku{justify-self:start;gap:6px}
+ .pod{padding:10px 14px 6px}.pod h3{flex:1 0 60%}.rep{height:44px;order:-1;margin-left:auto}.pod h3{order:-2;flex:1}.pod .inf{flex:none}
+ .g2 .r{height:44px}.x{height:38px;padding:2px 3px}.p{flex-direction:column;gap:3px}
+}
+</style></head><body>
+<header><button class="back" aria-label="Mecz"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9H4m4.500-4.500L4 9l4.500 4.500"/></svg></button><h1 class="d">Ekonomia</h1><span class="wyn">Mirage <span class="m">2:8</span></span></header>
+<section class="card wn" id="wn"></section>
+<section class="card"><div class="pasek"><h2>Sprzęt drużyn</h2><div class="nav" id="nav"><button aria-label="Wcześniejsze rundy" id="wl"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4L6 9l5 5"/></svg></button><span id="zak"></span><button aria-label="Późniejsze rundy" id="wp"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4l5 5-5 5"/></svg></button></div></div>
+<div class="ram"><div class="scroll" id="s1"><div class="g" id="g1"></div></div></div></section>
+<section class="card"><div id="zle"></div><div class="pod" id="pod"></div>
+<div class="ram"><div class="scroll" id="s2"><div class="g g2" id="g2"></div></div></div></section>
+<script>
+const R=[{"nr": 1, "strona": "CT", "wygrana": false, "pistol": true, "g": {"Ty": {"sprzet": 850, "zostalo": 150, "wydane": 650}, "Kolega 1": {"sprzet": 850, "zostalo": 150, "wydane": 650}, "Kolega 2": {"sprzet": 800, "zostalo": 0, "wydane": 800}, "Kolega 3": {"sprzet": 850, "zostalo": 150, "wydane": 650}, "Kolega 4": {"sprzet": 800, "zostalo": 0, "wydane": 800}, "Rywal 1": {"sprzet": 300, "zostalo": 500, "wydane": 300}, "Rywal 2": {"sprzet": 200, "zostalo": 800, "wydane": 0}, "Rywal 3": {"sprzet": 1000, "zostalo": 0, "wydane": 800}, "Rywal 4": {"sprzet": 200, "zostalo": 800, "wydane": 0}, "Rywal 5": {"sprzet": 700, "zostalo": 100, "wydane": 700}}, "zleMy": [], "zleRy": []}, {"nr": 2, "strona": "CT", "wygrana": true, "pistol": false, "g": {"Ty": {"sprzet": 1900, "zostalo": 350, "wydane": 1700}, "Kolega 1": {"sprzet": 200, "zostalo": 2050, "wydane": 0}, "Kolega 2": {"sprzet": 200, "zostalo": 2200, "wydane": 0}, "Kolega 3": {"sprzet": 2750, "zostalo": 100, "wydane": 2550}, "Kolega 4": {"sprzet": 200, "zostalo": 1900, "wydane": 0}, "Rywal 1": {"sprzet": 4200, "zostalo": 50, "wydane": 4000}, "Rywal 2": {"sprzet": 700, "zostalo": 3650, "wydane": 700}, "Rywal 3": {"sprzet": 3350, "zostalo": 800, "wydane": 3350}, "Rywal 4": {"sprzet": 4200, "zostalo": 50, "wydane": 4000}, "Rywal 5": {"sprzet": 2400, "zostalo": 1950, "wydane": 1700}}, "zleMy": [], "zleRy": [["Rywal 2", "A"]]}, {"nr": 3, "strona": "CT", "wygrana": false, "pistol": false, "g": {"Ty": {"sprzet": 5700, "zostalo": 1650, "wydane": 2800}, "Kolega 1": {"sprzet": 5300, "zostalo": 450, "wydane": 5100}, "Kolega 2": {"sprzet": 5600, "zostalo": 4400, "wydane": 1900}, "Kolega 3": {"sprzet": 4200, "zostalo": 200, "wydane": 4000}, "Kolega 4": {"sprzet": 5900, "zostalo": 0, "wydane": 5700}, "Rywal 1": {"sprzet": 1950, "zostalo": 1400, "wydane": 1750}, "Rywal 2": {"sprzet": 5100, "zostalo": 950, "wydane": 4900}, "Rywal 3": {"sprzet": 3100, "zostalo": 100, "wydane": 2900}, "Rywal 4": {"sprzet": 2750, "zostalo": 0, "wydane": 2550}, "Rywal 5": {"sprzet": 4300, "zostalo": 50, "wydane": 4100}}, "zleMy": [], "zleRy": []}, {"nr": 4, "strona": "CT", "wygrana": false, "pistol": false, "g": {"Ty": {"sprzet": 700, "zostalo": 2350, "wydane": 700}, "Kolega 1": {"sprzet": 200, "zostalo": 2150, "wydane": 0}, "Kolega 2": {"sprzet": 2100, "zostalo": 3900, "wydane": 1900}, "Kolega 3": {"sprzet": 1350, "zostalo": 250, "wydane": 1350}, "Kolega 4": {"sprzet": 200, "zostalo": 1400, "wydane": 0}, "Rywal 1": {"sprzet": 2600, "zostalo": 5500, "wydane": 50}, "Rywal 2": {"sprzet": 3900, "zostalo": 500, "wydane": 3700}, "Rywal 3": {"sprzet": 4200, "zostalo": 2150, "wydane": 1500}, "Rywal 4": {"sprzet": 5100, "zostalo": 2650, "wydane": 1200}, "Rywal 5": {"sprzet": 5000, "zostalo": 2800, "wydane": 1100}}, "zleMy": [], "zleRy": []}, {"nr": 5, "strona": "CT", "wygrana": true, "pistol": false, "g": {"Ty": {"sprzet": 4450, "zostalo": 0, "wydane": 4250}, "Kolega 1": {"sprzet": 4100, "zostalo": 150, "wydane": 3900}, "Kolega 2": {"sprzet": 4100, "zostalo": 1900, "wydane": 3900}, "Kolega 3": {"sprzet": 300, "zostalo": 1850, "wydane": 300}, "Kolega 4": {"sprzet": 700, "zostalo": 2600, "wydane": 700}, "Rywal 1": {"sprzet": 2600, "zostalo": 8750, "wydane": 300}, "Rywal 2": {"sprzet": 5100, "zostalo": 2550, "wydane": 1200}, "Rywal 3": {"sprzet": 4200, "zostalo": 4500, "wydane": 900}, "Rywal 4": {"sprzet": 5100, "zostalo": 5600, "wydane": 900}, "Rywal 5": {"sprzet": 5100, "zostalo": 5950, "wydane": 700}}, "zleMy": [], "zleRy": []}, {"nr": 6, "strona": "CT", "wygrana": false, "pistol": false, "g": {"Ty": {"sprzet": 4050, "zostalo": 0, "wydane": 3850}, "Kolega 1": {"sprzet": 5500, "zostalo": 1000, "wydane": 2400}, "Kolega 2": {"sprzet": 4900, "zostalo": 1850, "wydane": 3900}, "Kolega 3": {"sprzet": 5450, "zostalo": 150, "wydane": 5250}, "Kolega 4": {"sprzet": 5950, "zostalo": 100, "wydane": 5750}, "Rywal 1": {"sprzet": 7150, "zostalo": 3200, "wydane": 6950}, "Rywal 2": {"sprzet": 1000, "zostalo": 2950, "wydane": 1000}, "Rywal 3": {"sprzet": 5500, "zostalo": 400, "wydane": 5500}, "Rywal 4": {"sprzet": 5100, "zostalo": 2700, "wydane": 4900}, "Rywal 5": {"sprzet": 5000, "zostalo": 3150, "wydane": 1100}}, "zleMy": [], "zleRy": []}, {"nr": 7, "strona": "CT", "wygrana": false, "pistol": false, "g": {"Ty": {"sprzet": 5100, "zostalo": 0, "wydane": 2000}, "Kolega 1": {"sprzet": 4600, "zostalo": 300, "wydane": 2400}, "Kolega 2": {"sprzet": 3450, "zostalo": 0, "wydane": 3250}, "Kolega 3": {"sprzet": 1550, "zostalo": 0, "wydane": 1550}, "Kolega 4": {"sprzet": 1100, "zostalo": 400, "wydane": 1100}, "Rywal 1": {"sprzet": 6950, "zostalo": 150, "wydane": 6750}, "Rywal 2": {"sprzet": 4600, "zostalo": 2050, "wydane": 4400}, "Rywal 3": {"sprzet": 5500, "zostalo": 3000, "wydane": 1200}, "Rywal 4": {"sprzet": 5100, "zostalo": 1900, "wydane": 4600}, "Rywal 5": {"sprzet": 5000, "zostalo": 5850, "wydane": 1100}}, "zleMy": [], "zleRy": []}, {"nr": 8, "strona": "CT", "wygrana": false, "pistol": false, "g": {"Ty": {"sprzet": 1000, "zostalo": 1200, "wydane": 1000}, "Kolega 1": {"sprzet": 500, "zostalo": 1900, "wydane": 300}, "Kolega 2": {"sprzet": 2200, "zostalo": 0, "wydane": 2200}, "Kolega 3": {"sprzet": 700, "zostalo": 1200, "wydane": 700}, "Kolega 4": {"sprzet": 500, "zostalo": 2100, "wydane": 500}, "Rywal 1": {"sprzet": 7250, "zostalo": 2900, "wydane": 800}, "Rywal 2": {"sprzet": 5100, "zostalo": 700, "wydane": 4900}, "Rywal 3": {"sprzet": 5500, "zostalo": 4750, "wydane": 1800}, "Rywal 4": {"sprzet": 5100, "zostalo": 250, "wydane": 4900}, "Rywal 5": {"sprzet": 5000, "zostalo": 4600, "wydane": 800}}, "zleMy": [["Ty", "B"], ["Kolega 2", "B"], ["Kolega 3", "B"]], "zleRy": []}, {"nr": 9, "strona": "CT", "wygrana": false, "pistol": false, "g": {"Ty": {"sprzet": 3750, "zostalo": 50, "wydane": 3550}, "Kolega 1": {"sprzet": 4800, "zostalo": 0, "wydane": 4600}, "Kolega 2": {"sprzet": 2200, "zostalo": 200, "wydane": 2200}, "Kolega 3": {"sprzet": 3600, "zostalo": 200, "wydane": 3400}, "Kolega 4": {"sprzet": 4700, "zostalo": 0, "wydane": 4500}, "Rywal 1": {"sprzet": 7250, "zostalo": 5700, "wydane": 800}, "Rywal 2": {"sprzet": 5100, "zostalo": 2650, "wydane": 1850}, "Rywal 3": {"sprzet": 5500, "zostalo": 7350, "wydane": 1200}, "Rywal 4": {"sprzet": 5100, "zostalo": 3150, "wydane": 900}, "Rywal 5": {"sprzet": 5000, "zostalo": 3600, "wydane": 4800}}, "zleMy": [], "zleRy": []}, {"nr": 10, "strona": "CT", "wygrana": false, "pistol": false, "g": {}, "zleMy": [], "zleRy": []}],OP={"8|Kolega 2": "Deagle, pancerz, granaty", "8|Ty": "Deagle, granat", "8|Kolega 3": "Deagle", "2|Rywal 2": "Deagle"},P={"ECO": 1000, "HALF": 2500, "FORCE": 4000, "CT": 3900, "T": 3700},TEST=false;
+const NAZ={PISTOL:'Pistol',ECO:'Eco',HALF_BUY:'Half',FORCE_BUY:'Force',FULL_BUY:'Full'};
+const MY=['Ty','Kolega 1','Kolega 2','Kolega 3','Kolega 4'],RY=[1,2,3,4,5].map(i=>'Rywal '+i);
+const $=q=>document.getElementById(q),tel=()=>innerWidth<=700;
+const k=v=>v<1000?''+v:(Math.round(v/100)/10).toFixed(1).replace('.',',')+'k';
+const typ=(r,v)=>r.pistol?'PISTOL':v<P.ECO?'ECO':v<P.HALF?'HALF_BUY':v<P.FORCE?'FORCE_BUY':'FULL_BUY';
+const jest=r=>!!r.g.Ty,G=R.filter(jest),sum=(r,L,p)=>L.reduce((a,n)=>a+r.g[n][p],0);
+G.forEach(r=>{r.eM=sum(r,MY,'sprzet');r.eR=sum(r,RY,'sprzet')});
+const rw=s=>s==='CT'?'T':'CT',wp=r=>`<span class="w ${r.wygrana?'W':'P'}">${r.wygrana?'W':'P'}</span>`;
+const zgodni=(r,L)=>{const c={};L.forEach(n=>{const t=typ(r,r.g[n].sprzet);c[t]=(c[t]||0)+1});return Math.max(...Object.values(c))};
+const GR={tan:G.filter(r=>r.eM<r.eR),dro:G.filter(r=>r.eM>r.eR)},wyg=a=>a.filter(r=>r.wygrana).length;
+let kto=location.hash.includes('rywale')?'ry':'my',filtr=null,wyb=0;
+const nr=location.hash.match(/r(\d+)/)?.[1],bad=()=>G.filter(r=>r[kto==='my'?'zleMy':'zleRy'].length);
+wyb=+nr||(bad()[0]||G[0]).nr;
+const mloss=G.filter(r=>!r.wygrana),part=x=>x.length?wyg(x)/x.length:0;
+const odp=!mloss.some(r=>r.eM<r.eR)?'Nie':mloss.some(r=>r.eM>r.eR)?'Nie tylko':'Tak';
+function wniosek(){
+ const f=(id,n)=>`<button class="wy" data-f="${id}" aria-pressed="${filtr===id}"><span class="m">${wyg(GR[id])}/${GR[id].length}</span><b>${n}</b><small>wygranych</small></button>`;
+ $('wn').innerHTML=`<div class="pyt"><div class="q">Przegrywaliśmy sprzętem?<details name="i"><summary aria-label="Jak liczymy"><span class="i">i</span></summary><div class="dym">Suma sprzętu 5 graczy po końcu zakupów, razem z pistoletówką. ${TEST?'':'Bez R10: brak danych.'}</div></details></div><strong>${odp}</strong></div>`+f('tan','Tańszy sprzęt')+f('dro','Droższy sprzęt');
+ document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filtr=filtr===b.dataset.f?null:b.dataset.f;wniosek();siatki();if(filtr)idz(GR[filtr][0].nr,true)});
+}
+const PTAK='<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.500l3.500 3.500L13 4.500"/></svg>';
+function zle(){
+ const L=kto==='my'?MY:RY,K=kto==='my'?'zleMy':'zleRy',Z=bad(),ile=Z.reduce((a,r)=>a+r[K].length,0);
+ $('zle').innerHTML=`<div class="gl"><h2>Złe zakupy</h2><span class="ile ${ile?'':'zero'}">${ile}</span><details name="i"><summary aria-label="Kiedy zakup jest zły"><span class="i">i</span></summary><div class="dym">Zły zakup coś kosztował: wydatek na eco zabrał karabin z pancerzem w następnej rundzie albo ktoś z kasą nie kupił broni i runda przepadła.</div></details>
+ <div class="seg"><button data-k="my" aria-pressed="${kto==='my'}">My</button><button data-k="ry" aria-pressed="${kto!=='my'}">Rywale</button></div></div>`+
+ (!ile?`<div class="ok">Bez złych zakupów</div>`:Z.slice(0,TEST?3:99).map(r=>{
+  const nx=R.find(x=>x.nr===r.nr+1),B=r[K][0][1]==='B',ct=(r.strona==='CT')===(kto==='my'),kar=ct?P.CT:P.T,br=ct?'M4':'AK',o=n=>OP[r.nr+'|'+n]||'';
+  const mial=n=>nx.g[n].wydane+nx.g[n].zostalo,ZL=r[K].filter(z=>z[1]===r[K][0][1]).map(z=>z[0]).sort((a,b)=>r.g[a].zostalo-r.g[b].zostalo);
+  const min=B?kar-Math.min(...ZL.map(n=>mial(n)-r.g[n].zostalo)):0;
+  return `<div class="zz"><div class="nr"><span><b>R${r.nr}</b>${wp(r)}</span><small>${B?'Kupno na eco':L.filter(n=>r.g[n].sprzet>=P.HALF).length+' z 5 z bronią'}</small></div>
+  <table class="zt"><tr><th>Kupił</th><th>Zostało</th><th>${B?'Kasa w R'+nx.nr:'Skutek'}</th></tr>${ZL.map(n=>`<tr><td><b>${n}</b><span>${o(n)}</span></td><td class="m">${k(r.g[n].zostalo)}</td><td class="${B?'m':''}">${B?k(mial(n)):'runda przegrana'}</td></tr>`).join('')}${B?`<tr class="cel"><td><span>Trzeba na ${br} z pancerzem</span></td><td class="m">${k(min)}</td><td class="m">${k(kar)}</td></tr>`:''}</table>
+  <div class="sku">${B?`<span>Bez ${br} w R${nx.nr}: <b class="m" style="color:var(--text-primary)">${ZL.length}/5</b></span>`:''}${kto==='ry'?'':`<div class="rada">${PTAK}<span>${B?`Na tym eco zostaw <span class="m">${k(min)}</span>`:'Drużyna kupuje? Kup z nią'}</span></div>`}</div></div>`}).join(''));
+ document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{kto=b.dataset.k;const z=bad()[0];if(z)wyb=z.nr;zle();siatki();idz(wyb)});
+}
+const HB=66,MAX=Math.max(...G.flatMap(r=>[r.eM,r.eR])),SK=HB/MAX;
+function siatki(){
+ const L=kto==='my'?MY:RY,K=kto==='my'?'zleMy':'zleRy',W=s1.clientWidth-78,mn=tel()?W/Math.round(W/50):R.length>12?46:60;
+ const kol=`var(--n) ${R.map(r=>jest(r)?`minmax(${r.nr===wyb&&!tel()?82:mn}px,1fr)`:tel()?mn+'px':'40px').join(' ')}`;
+ let h='',w=R.find(r=>r.nr===wyb);
+ const c=(y,i,cl,t)=>{h+=`<div class="${cl}" style="grid-row:${y};grid-column:${i+2}">${t}</div>`},n=(y,cl,t)=>{h+=`<div class="n ${cl}" style="grid-row:${y};grid-column:1">${t}</div>`};
+ const glowa=(z)=>R.forEach((r,i)=>{const gas=filtr&&z&&!GR[filtr].includes(r)?' gas':'';
+  h+=`<button class="r m${gas}" data-r="${r.nr}" ${jest(r)?'':'disabled'} aria-pressed="${r.nr===wyb}" aria-label="Runda ${r.nr}" style="grid-row:1;grid-column:${i+2}">${r.nr}${z?wp(r):''}</button>`;
+  if(r.nr===wyb&&jest(r))h+=`<div class="sel" style="grid-row:1/${z?6:7};grid-column:${i+2}"></div>`;
+  if(i&&R[i-1].strona!==r.strona)h+=`<div class="zmiana" style="grid-row:1/${z?6:7};grid-column:${i+2}"></div>`;
+  if(!jest(r))h+=`<div class="pusta" style="grid-row:2/${z?6:7};grid-column:${i+2}"><span>brak danych</span></div>`});
+ // wykres
+ const st=s=>`<span class="st ${s}">${s}</span>`,s0=TEST?R[R.length-1].strona:R[0].strona;
+ n(1,'','Runda');n('2/4','kto','My'+(TEST?'':st(s0)));n('4/6','kto','Rywale'+(TEST?'':st(rw(s0))));glowa(true);
+ R.forEach((r,i)=>{if(!jest(r))return;const g=filtr&&!GR[filtr].includes(r)?' gas':'';
+  c(2,i,'t'+g,NAZ[typ(r,r.eM/5)]);c(3,i,'b g1 '+r.strona+g,`<div class="l m">${k(r.eM)}</div><i style="height:${r.eM*SK}px"></i>`);
+  c(4,i,'b '+rw(r.strona)+g,`<i style="height:${r.eR*SK}px"></i><div class="l m">${k(r.eR)}</div>`);c(5,i,'t'+g,NAZ[typ(r,r.eR/5)])});
+ $('g1').style.gridTemplateColumns=kol;$('g1').innerHTML=h;
+ // gracze: kwoty tylko w wybranej rundzie
+ h='';n(1,'','Runda');glowa(false);
+ L.forEach((o,j)=>{n(2+j,o==='Ty'?'ty':'',o);R.forEach((r,i)=>{if(!jest(r))return;const v=r.g[o].sprzet,t=typ(r,v);
+  c(2+j,i,'x'+(r[K].some(z=>z[0]===o)?' zla':''),`<div class="p ${t}">${NAZ[t]}${r.nr===wyb?`<span class="m">${k(v)}</span>`:''}</div>`)})});
+ $('g2').style.gridTemplateColumns=kol;$('g2').innerHTML=h;
+ $('pod').innerHTML=`<h3>Zakupy graczy</h3><span class="inf">R${wyb}: ten sam zakup <span class="m">${zgodni(w,L)}/5</span></span><span class="inf">zostało <span class="m">${k(sum(w,L,'zostalo'))}</span></span><button class="rep" data-replay="${wyb}"><svg width="10" height="12" fill="currentColor"><path d="M0 0l10 6-10 6z"/></svg>Replay R${wyb}</button>`;
+ document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const x=s1.scrollLeft;wyb=+b.dataset.r;siatki();s1.scrollLeft=s2.scrollLeft=x;stan()});
+ stan();
+}
+const s1=$('s1'),s2=$('s2');
+function stan(){const N=$('g1').querySelector('.n').offsetWidth,m=s1.scrollWidth-s1.clientWidth,x=s1.scrollLeft;
+ $('nav').classList.toggle('jest',m>1);$('wl').disabled=x<=2;$('wp').disabled=x>=m-2;
+ const v=[...$('g1').querySelectorAll('.r')].filter(e=>e.offsetLeft+e.offsetWidth/2>x+N&&e.offsetLeft+e.offsetWidth/2<x+s1.clientWidth);
+ if(v.length)$('zak').textContent=v[0].dataset.r+'–'+v[v.length-1].dataset.r+' z '+R.length}
+let src=s1; // przewija jedna siatka, druga idzie za nią
+const prowadz=a=>{src=a};
+[[s1,s2],[s2,s1]].forEach(([a,b])=>{['pointerdown','touchstart','wheel'].forEach(e=>a.addEventListener(e,()=>prowadz(a,b),{passive:true}));a.onscroll=()=>{if(src!==a)return;b.scrollLeft=a.scrollLeft;stan()}});
+const idz=(q,lewo)=>{const e=$('g1').querySelector(`[data-r="${q}"]`),N=$('g1').querySelector('.n').offsetWidth;prowadz(s1,s2);s1.scrollLeft=e.offsetLeft-N-(lewo?0:Math.floor((s1.clientWidth-N)/e.offsetWidth/2)*e.offsetWidth)};
+const krok=d=>{prowadz(s1,s2);s1.scrollBy({left:d*(s1.clientWidth-$('g1').querySelector('.n').offsetWidth),behavior:'smooth'})};
+$('wl').onclick=()=>krok(-1);$('wp').onclick=()=>krok(1);let sz=innerWidth;addEventListener('resize',()=>{if(sz!==innerWidth){sz=innerWidth;siatki()}});
+if(TEST)document.body.insertAdjacentHTML('afterbegin','<div class="test">TEST UKŁADU: liczby losowe, 24 rundy</div>');
+wniosek();zle();siatki();idz(wyb);
+</script></body></html>
