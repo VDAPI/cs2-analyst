@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Styl B · Czysty esport · raport drużyny</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+@font-face { font-family: "Geist"; src: url("../../../../../src/fonts/Geist-Variable-subset.woff2") format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "Geist Mono"; src: url("../../../../../src/fonts/GeistMono-Variable-subset.woff2") format("woff2"); font-weight: 100 900; }
+
+:root {
+  --canvas: #08070D; --surface-1: #100E19; --surface-2: #181528; --surface-3: #211C36; --surface-4: #2A2442;
+  --text-primary: #F3F0FF; --text-secondary: #B9B2D6; --text-tertiary: #8A83A8; --text-disabled: #4A4560;
+  --accent: #9B6BFF; --accent-hover: #B08CFF; --accent-muted: rgba(155, 107, 255, 0.15); --accent-glow: rgba(155, 107, 255, 0.35);
+  --accent-2: #C6FF3D; --accent-2-hover: #D6FF73; --accent-2-muted: rgba(198, 255, 61, 0.14); --accent-2-glow: rgba(198, 255, 61, 0.35);
+  --on-accent: #08070D;
+  --ct-blue: #5AA9FF; --ct-blue-muted: rgba(90, 169, 255, 0.15);
+  --t-gold: #FFC23D; --t-gold-muted: rgba(255, 194, 61, 0.15);
+  --death-gray: #6E6890;
+  --mistake: #FF4D6A; --mistake-muted: rgba(255, 77, 106, 0.15);
+  --good: #3DF5A0; --good-muted: rgba(61, 245, 160, 0.15);
+  --warning: #FFB020; --warning-muted: rgba(255, 176, 32, 0.15);
+  --border: rgba(190, 160, 255, 0.12); --border-hover: rgba(190, 160, 255, 0.22); --border-active: rgba(155, 107, 255, 0.55);
+  --divider: rgba(190, 160, 255, 0.06);
+  --display: "Chakra Petch", "Geist", sans-serif;
+  --sans: "Geist", system-ui, sans-serif;
+  --mono: "Geist Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { background: var(--canvas); }
+body { background: var(--canvas); color: var(--text-primary); font: 400 15px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 40px; }
+.label { font: 600 11px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--text-tertiary); }
+.info { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border-hover); color: var(--text-tertiary); font: 600 11px/1 var(--mono); flex: none; }
+.more { color: var(--accent); font: 600 13px/1 var(--sans); text-decoration: none; white-space: nowrap; }
+
+/* top bar */
+.top { border-bottom: 1px solid var(--divider); }
+.top .wrap { height: 56px; display: flex; align-items: center; gap: 14px; }
+.logo { font: 700 15px/1 var(--display); letter-spacing: .06em; }
+.logo b { color: var(--accent); }
+.crumb { color: var(--text-tertiary); font-size: 13px; }
+
+/* hero */
+.hero { padding-top: 56px; padding-bottom: 48px; }
+.meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pill { border: 1px solid var(--border-hover); border-radius: 999px; padding: 4px 10px; font: 600 12px/1 var(--sans); color: var(--text-secondary); }
+.pill.map { border-color: var(--border-active); color: var(--text-primary); }
+.score { display: flex; align-items: center; gap: 32px; margin-top: 28px; }
+.team { font: 700 40px/1 var(--display); letter-spacing: -.01em; }
+.team small { display: block; margin-top: 8px; font: 500 13px/1 var(--sans); letter-spacing: 0; color: var(--text-tertiary); }
+.team.them { color: var(--text-secondary); text-align: right; }
+.nums { font: 700 88px/1 var(--mono); letter-spacing: -.04em; display: flex; align-items: center; gap: 18px; }
+.nums .win { color: var(--accent-2); }
+.nums .sep { color: var(--text-disabled); font-size: 56px; }
+.nums .lose { color: var(--text-secondary); }
+.halves { margin-top: 14px; display: flex; gap: 18px; font-size: 13px; color: var(--text-tertiary); }
+.halves .ct { color: var(--ct-blue); } .halves .t { color: var(--t-gold); }
+.hero-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+.actions { display: flex; gap: 10px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 18px; border-radius: 8px; font: 600 14px/1 var(--sans); text-decoration: none; border: 1px solid transparent; white-space: nowrap; }
+.btn.cta { background: var(--accent-2); color: var(--on-accent); box-shadow: 0 0 24px var(--accent-2-muted); }
+.btn.ghost { border-color: var(--border-hover); color: var(--text-primary); }
+
+section { padding: 40px 0; border-top: 1px solid var(--divider); }
+.sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+h2 { font: 700 28px/1.1 var(--display); letter-spacing: -.01em; }
+
+/* insights */
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.card { position: relative; background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 24px; display: flex; flex-direction: column; min-height: 228px; overflow: hidden; }
+.card::before { content: ""; position: absolute; left: 0; top: 0; right: 0; height: 2px; background: var(--c); }
+.card .row { display: flex; align-items: center; justify-content: space-between; }
+.tag { display: inline-flex; align-items: center; gap: 6px; font: 600 12px/1 var(--sans); color: var(--c); }
+.tag::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--c); }
+.big { margin-top: 22px; font: 700 64px/1 var(--mono); letter-spacing: -.04em; color: var(--text-primary); }
+.big span { font-size: 28px; color: var(--text-tertiary); letter-spacing: 0; }
+.line { margin-top: 12px; font: 600 17px/1.3 var(--display); }
+.vs { margin-top: auto; padding-top: 18px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--text-tertiary); }
+.vs b { font-weight: 500; color: var(--text-secondary); }
+.c-bad { --c: var(--mistake); } .c-warn { --c: var(--warning); } .c-good { --c: var(--good); }
+
+/* rounds */
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--text-tertiary); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.halfs { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.half-h { display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 12px; }
+.half-h .side { font: 600 12px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.rounds { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; }
+.r { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.r .n { font: 500 10px/1 var(--mono); color: var(--text-tertiary); }
+.r .box { width: 100%; height: 36px; border-radius: 6px; border: 1px solid var(--border); display: grid; place-items: center; font: 700 11px/1 var(--mono); color: var(--text-disabled); position: relative; }
+.r.w.ct .box { background: var(--ct-blue-muted); border-color: var(--ct-blue); color: var(--ct-blue); }
+.r.w.t .box { background: var(--t-gold-muted); border-color: var(--t-gold); color: var(--t-gold); }
+.r.pistol .box::after { content: ""; position: absolute; top: -4px; right: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--canvas); }
+.r.flag .box { outline: 1px solid var(--mistake); outline-offset: 2px; }
+.r .wp { width: 100%; height: 26px; display: flex; align-items: flex-end; background: var(--divider); border-radius: 3px; overflow: hidden; }
+.r .wp i { display: block; width: 100%; background: var(--accent); opacity: .55; }
+.r .wp i.lo { background: var(--mistake); opacity: .7; }
+.wp-h { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 12px; color: var(--text-tertiary); }
+
+/* moment */
+.moment { display: grid; grid-template-columns: 1.1fr 1fr; gap: 32px; align-items: center; }
+.radar { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+.radar svg { display: block; width: 100%; height: auto; }
+.m-info .label { margin-bottom: 14px; }
+.m-title { font: 700 30px/1.1 var(--display); letter-spacing: -.01em; }
+.m-title em { font-style: normal; color: var(--mistake); }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-top: 28px; }
+.stat { background: var(--surface-1); padding: 18px 20px; }
+.stat .v { margin-top: 10px; font: 700 30px/1 var(--mono); letter-spacing: -.02em; }
+.stat .v small { font-size: 14px; color: var(--text-tertiary); font-weight: 500; letter-spacing: 0; }
+.stat .v.bad { color: var(--mistake); }
+.m-foot { margin-top: 24px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.advice { margin-top: 20px; display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-left: 2px solid var(--accent); background: var(--accent-muted); border-radius: 0 8px 8px 0; font-size: 14px; color: var(--text-primary); }
+
+@media (max-width: 900px) {
+  .cards { grid-template-columns: 1fr; }
+  .card { min-height: 0; }
+  .halfs { grid-template-columns: 1fr; gap: 22px; }
+  .moment { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  body { font-size: 14px; }
+  .wrap { padding: 0 16px; }
+  .crumb { display: none; }
+  .hero { padding-top: 28px; padding-bottom: 32px; }
+  .score { gap: 0; justify-content: space-between; margin-top: 22px; }
+  .team { font-size: 18px; }
+  .team small { font-size: 11px; }
+  .nums { font-size: 44px; gap: 6px; }
+  .nums .sep { font-size: 28px; }
+  .halves { justify-content: center; }
+  .actions { width: 100%; }
+  .actions .btn { flex: 1; }
+  section { padding: 32px 0; }
+  h2 { font-size: 22px; }
+  .sec-head { margin-bottom: 18px; }
+  .card { padding: 20px; }
+  .big { margin-top: 16px; font-size: 52px; }
+  .rounds { gap: 3px; }
+  .r .box { height: 30px; border-radius: 5px; font-size: 9px; }
+  .r .n { font-size: 9px; }
+  .r .wp { height: 20px; }
+  .m-title { font-size: 24px; }
+  .stat { padding: 14px 16px; }
+  .stat .v { font-size: 24px; }
+  .radar { padding: 8px; }
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <span class="logo">CS2<b>·</b>ANALYST</span>
+    <span class="crumb">Drużyna NOVA / Mecze / Raport</span>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <div class="meta">
+      <span class="pill map">Mirage</span>
+      <span class="pill">FACEIT</span>
+      <span class="pill mono">18.12.2026 · 21:40</span>
+    </div>
+    <div class="score">
+      <div class="team">NOVA<small>Twoja drużyna</small></div>
+      <div class="nums mono"><span class="win">13</span><span class="sep">:</span><span class="lose">11</span></div>
+      <div class="team them">KRAKEN<small>Rywal</small></div>
+    </div>
+    <div class="hero-row">
+      <div class="halves mono"><span><span class="ct">CT</span> 7:5</span><span><span class="t">T</span> 6:6</span><span>52:14 min</span></div>
+      <div class="actions">
+        <a class="btn ghost" href="#">Udostępnij</a>
+        <a class="btn cta" href="#">Otwórz replay 2D</a>
+      </div>
+    </div>
+  </div>
+
+  <section>
+    <div class="wrap">
+      <div class="sec-head"><h2>3 wnioski</h2><a class="more" href="#">Wszystkie <span class="mono">11</span> ▸</a></div>
+      <div class="cards">
+        <article class="card c-bad">
+          <div class="row"><span class="tag">Wymiany</span><span class="info">i</span></div>
+          <div class="big mono">38<span>%</span></div>
+          <div class="line">Wymienione śmierci entry</div>
+          <div class="vs"><span>pro <b class="mono">61%</b> · <span class="mono">5/13</span></span><a class="more" href="#">Runda 17 ▸</a></div>
+        </article>
+        <article class="card c-warn">
+          <div class="row"><span class="tag">Rotacje CT</span><span class="info">i</span></div>
+          <div class="big mono">4<span>/5</span></div>
+          <div class="line">Przegrane retake po zejściu z A</div>
+          <div class="vs"><span>rotacja przy <b class="mono">≤2</b> kontaktach</span><a class="more" href="#">Runda 10 ▸</a></div>
+        </article>
+        <article class="card c-good">
+          <div class="row"><span class="tag">Execute A</span><span class="info">i</span></div>
+          <div class="big mono">7<span>/9</span></div>
+          <div class="line">Wygrane wejścia Palace + Ramp</div>
+          <div class="vs"><span>reszta T <b class="mono">0/3</b></span><a class="more" href="#">Runda 21 ▸</a></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Rundy</h2>
+        <div class="legend">
+          <span><i style="background:var(--ct-blue-muted);border:1px solid var(--ct-blue)"></i>wygrana CT</span>
+          <span><i style="background:var(--t-gold-muted);border:1px solid var(--t-gold)"></i>wygrana T</span>
+          <span><i style="border:1px solid var(--border-hover)"></i>przegrana</span>
+          <span><i style="background:var(--accent);border-radius:50%"></i>pistolet</span>
+        </div>
+      </div>
+      <div class="halfs">
+        <div>
+          <div class="half-h"><span class="side" style="color:var(--ct-blue)">1. połowa · CT</span><span class="mono" style="color:var(--text-secondary)">7:5</span></div>
+          <div class="rounds" id="h1"></div>
+        </div>
+        <div>
+          <div class="half-h"><span class="side" style="color:var(--t-gold)">2. połowa · T</span><span class="mono" style="color:var(--text-secondary)">6:6</span></div>
+          <div class="rounds" id="h2"></div>
+        </div>
+      </div>
+      <div class="wp-h"><span>Słupek = szansa wygranej na starcie rundy · litera = zakup (P/E/F/K)</span><span class="info">i</span></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap moment">
+      <div class="radar">
+        <svg viewBox="0 0 400 360" role="img" aria-label="Mirage, runda 17, 1:12">
+          <g fill="var(--surface-3)" stroke="var(--border-hover)" stroke-width="1">
+            <!-- B site + apps + short + market -->
+            <rect x="40" y="40" width="96" height="78" rx="6"/>
+            <rect x="130" y="52" width="140" height="30" rx="4"/>
+            <rect x="120" y="112" width="34" height="52" rx="4"/>
+            <rect x="28" y="118" width="46" height="62" rx="4"/>
+            <!-- mid + window -->
+            <rect x="140" y="160" width="190" height="34" rx="4"/>
+            <rect x="262" y="82" width="30" height="80" rx="4"/>
+            <!-- T spawn -->
+            <rect x="320" y="140" width="60" height="120" rx="6"/>
+            <!-- A: ramp, palace, site, jungle/connector, CT -->
+            <rect x="216" y="240" width="110" height="30" rx="4"/>
+            <rect x="196" y="300" width="100" height="34" rx="4"/>
+            <rect x="110" y="236" width="110" height="98" rx="6"/>
+            <rect x="96" y="190" width="56" height="52" rx="4"/>
+            <rect x="34" y="270" width="80" height="60" rx="6"/>
+          </g>
+          <g font-family="Geist, sans-serif" font-size="10" fill="var(--text-tertiary)" letter-spacing=".04em">
+            <text x="50" y="108">B SITE</text>
+            <text x="180" y="71">B APPS</text>
+            <text x="124" y="146" transform="rotate(-90 137 140)">SHORT</text>
+            <text x="32" y="152">MARKET</text>
+            <text x="160" y="186">MID</text>
+            <text x="200" y="154">WINDOW</text>
+            <text x="100" y="214">CONN.</text>
+            <text x="98" y="232">JUNGLE</text>
+            <text x="140" y="296" fill="var(--text-secondary)">A SITE</text>
+            <text x="292" y="234">RAMP</text>
+            <text x="230" y="321">PALACE</text>
+            <text x="44" y="322">CT</text>
+            <text x="334" y="204">T</text>
+          </g>
+          <!-- kill line -->
+          <line x1="158" y1="262" x2="222" y2="256" stroke="var(--mistake)" stroke-width="1.5" stroke-dasharray="4 4"/>
+          <!-- trade distance -->
+          <line x1="222" y1="256" x2="302" y2="254" stroke="var(--text-tertiary)" stroke-width="1" stroke-dasharray="2 3"/>
+          <text x="250" y="288" font-family="Geist Mono, monospace" font-size="10" fill="var(--text-secondary)">1 140 u</text>
+          <!-- CT -->
+          <g fill="var(--ct-blue)" stroke="var(--canvas)" stroke-width="2">
+            <circle cx="158" cy="262" r="6.5"/><circle cx="140" cy="222" r="6.5"/><circle cx="214" cy="170" r="6.5"/><circle cx="100" cy="64" r="6.5"/><circle cx="82" cy="292" r="6.5"/>
+          </g>
+          <!-- T (us) -->
+          <g fill="var(--t-gold)" stroke="var(--canvas)" stroke-width="2">
+            <circle cx="302" cy="254" r="6.5"/><circle cx="284" cy="317" r="6.5"/><circle cx="300" cy="176" r="6.5"/><circle cx="236" cy="66" r="6.5"/>
+          </g>
+          <!-- death -->
+          <circle cx="222" cy="256" r="14" fill="var(--mistake-muted)" stroke="var(--mistake)" stroke-width="1.5"/>
+          <path d="M216 250 L228 262 M228 250 L216 262" stroke="var(--mistake)" stroke-width="2.5" stroke-linecap="round"/>
+          <text x="208" y="286" font-family="Geist, sans-serif" font-size="11" font-weight="600" fill="var(--text-primary)">kuba</text>
+        </svg>
+      </div>
+      <div class="m-info">
+        <div class="label"><span class="mono">R17 · 1:12</span> · Moment rundy</div>
+        <h2 class="m-title"><em>kuba</em> pada na Ramp bez wymiany</h2>
+        <div class="stats">
+          <div class="stat"><div class="label">Najbliższy kolega</div><div class="v mono">1 140 <small>u</small></div></div>
+          <div class="stat"><div class="label">Szansa rundy</div><div class="v mono bad">54→31<small>%</small></div></div>
+        </div>
+        <div class="advice">Drugi gracz max <span class="mono">400 u</span> za entry na Ramp.</div>
+        <div class="m-foot"><a class="btn ghost" href="#">▶ Zobacz w replayu</a><a class="more" href="#">Więcej ▸</a></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+// our team: CT in rounds 1-12, T in 13-24. 13:11
+const won = [1,1,0,1,1,0,0,1,1,0,1,0, 0,0,1,1,0,1,1,0,1,0,0,1];
+const buy = "PFFEKKKKKKKK" + "PEFKKKKKFKKK";
+const wp  = [50,63,58,41,57,70,64,49,61,66,58,62, 50,34,38,55,59,52,63,57,61,56,51,58];
+const flag = [10,17];
+function cell(i) {
+  const r = i + 1, ct = r <= 12;
+  const d = document.createElement("div");
+  d.className = "r " + (ct ? "ct" : "t") + (won[i] ? " w" : "") + (r === 1 || r === 13 ? " pistol" : "") + (flag.includes(r) ? " flag" : "");
+  d.innerHTML = `<span class="n">${r}</span><div class="box">${buy[i]}</div><div class="wp"><i class="${wp[i] < 45 ? "lo" : ""}" style="height:${Math.max(8,Math.min(100,(wp[i]-25)*2))}%"></i></div>`;
+  return d;
+}
+for (let i = 0; i < 24; i++) document.getElementById(i < 12 ? "h1" : "h2").appendChild(cell(i));
+</script>
+</body>
+</html>

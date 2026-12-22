@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Styl C · Tablica trenera</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+@font-face{font-family:"Chakra Petch";src:url("fonts/cp600.woff2") format("woff2");font-weight:600;unicode-range:U+0000-00FF,U+2000-206F}
+@font-face{font-family:"Chakra Petch";src:url("fonts/cp600-ext.woff2") format("woff2");font-weight:600;unicode-range:U+0100-024F}
+@font-face{font-family:"Chakra Petch";src:url("fonts/cp700.woff2") format("woff2");font-weight:700;unicode-range:U+0000-00FF,U+2000-206F}
+@font-face{font-family:"Chakra Petch";src:url("fonts/cp700-ext.woff2") format("woff2");font-weight:700;unicode-range:U+0100-024F}
+@font-face{font-family:"Geist";src:url("../../../../../src/fonts/Geist-Variable-subset.woff2") format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Geist Mono";src:url("../../../../../src/fonts/GeistMono-Variable-subset.woff2") format("woff2");font-weight:100 900;font-display:swap}
+:root{
+  --canvas:#08070D;--surface-1:#100E19;--surface-2:#181528;--surface-3:#211C36;--surface-4:#2A2442;
+  --text-primary:#F3F0FF;--text-secondary:#B9B2D6;--text-tertiary:#8A83A8;--text-disabled:#4A4560;
+  --accent:#9B6BFF;--accent-muted:rgba(155,107,255,0.15);--accent-glow:rgba(155,107,255,0.35);
+  --accent-2:#C6FF3D;--accent-2-muted:rgba(198,255,61,0.14);--accent-2-glow:rgba(198,255,61,0.35);
+  --on-accent:#08070D;
+  --ct-blue:#5AA9FF;--ct-blue-muted:rgba(90,169,255,0.15);--t-gold:#FFC23D;--t-gold-muted:rgba(255,194,61,0.15);
+  --mistake:#FF4D6A;--mistake-muted:rgba(255,77,106,0.15);--good:#3DF5A0;--good-muted:rgba(61,245,160,0.15);
+  --death-gray:#6E6890;
+  --border:rgba(190,160,255,0.12);--border-hover:rgba(190,160,255,0.22);--border-active:rgba(155,107,255,0.55);
+  --divider:rgba(190,160,255,0.06);--shadow-lg:0 8px 24px rgba(0,0,0,0.7);
+  --radius-sm:6px;--radius-md:8px;--radius-lg:12px;--radius-full:9999px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--canvas);color:var(--text-primary);font-family:"Geist",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.mono{font-family:"Geist Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.disp{font-family:"Chakra Petch",sans-serif}
+.lbl{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-tertiary);font-weight:500}
+.wrap{max-width:1200px;margin:0 auto;padding:20px 24px 32px}
+
+/* header */
+.head{display:flex;align-items:center;gap:20px;padding-bottom:16px;border-bottom:1px solid var(--divider)}
+.back{color:var(--text-tertiary);text-decoration:none;font-size:13px}
+.map{font-family:"Chakra Petch";font-weight:700;font-size:22px;letter-spacing:.06em}
+.score{display:flex;align-items:baseline;gap:12px;margin-left:auto}
+.team{font-family:"Chakra Petch";font-weight:600;font-size:16px}
+.team.us{color:var(--text-primary)} .team.them{color:var(--text-tertiary)}
+.sc{font-size:30px;font-weight:600}
+.sc .w{color:var(--accent-2)} .sc .l{color:var(--text-tertiary)}
+.meta{color:var(--text-tertiary);font-size:12px}
+
+/* board */
+.board{display:grid;grid-template-columns:minmax(0,600px) minmax(0,1fr);gap:28px;margin-top:20px;align-items:start}
+.radar{position:relative;width:100%;aspect-ratio:1/1;background:var(--surface-1);border:1px solid var(--border);border-radius:var(--radius-lg);overflow:hidden}
+.radar svg{display:block;width:100%;height:100%}
+.moment{position:absolute;left:14px;top:12px;display:flex;gap:10px;align-items:baseline;font-size:12px;color:var(--text-tertiary)}
+.moment b{color:var(--text-primary);font-weight:600}
+.bubble{position:absolute;left:38.5%;top:50.5%;transform:translateY(-100%);background:var(--surface-2);border:1px solid var(--border-active);border-radius:var(--radius-md);padding:8px 10px;box-shadow:var(--shadow-lg);display:flex;align-items:center;gap:10px;white-space:nowrap;font-size:13px;color:var(--text-secondary)}
+.bubble .bn{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:var(--accent-2);color:var(--on-accent);font-size:11px;font-weight:700}
+.bubble .n{font-size:15px;font-weight:600;color:var(--mistake)}
+.bubble .more{color:var(--accent);font-size:12px;text-decoration:none}
+.bubble:after{content:"";position:absolute;left:14px;bottom:-6px;width:10px;height:10px;background:var(--surface-2);border-right:1px solid var(--border-active);border-bottom:1px solid var(--border-active);transform:rotate(45deg)}
+
+/* side rail */
+.rail{display:flex;flex-direction:column;gap:18px}
+.pins{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pin{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:var(--radius-md);border:1px solid var(--border);background:var(--surface-1);color:var(--text-tertiary);font-size:13px;cursor:pointer}
+.pin .num{width:24px;height:24px;border-radius:var(--radius-full);display:grid;place-items:center;font-family:"Geist Mono";font-size:12px;font-weight:700;border:1.5px solid var(--accent);color:var(--accent)}
+.pin .d{margin-left:auto;color:var(--mistake)}
+.pin .lab{display:none}
+.pin.on{border-color:var(--border-active);background:var(--surface-2);color:var(--text-primary)}
+.pin.on .num{background:var(--accent-2);border-color:var(--accent-2);color:var(--on-accent)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;font-size:12px;color:var(--text-tertiary)}
+.legend i{display:inline-block;vertical-align:middle;margin-right:6px}
+.dot{width:10px;height:10px;border-radius:50%}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kpi{background:var(--surface-1);border:1px solid var(--border);border-radius:var(--radius-md);padding:10px}
+.kpi .v{font-size:20px;font-weight:600;margin-top:4px}
+
+/* timeline */
+.tl{}
+.tl-head{display:flex;align-items:center;gap:16px;margin-bottom:10px}
+.tl-key{display:flex;gap:14px;margin-left:auto;font-size:11px;color:var(--text-tertiary)}
+.halves{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.half{background:var(--surface-1);border:1px solid var(--border);border-radius:var(--radius-lg);padding:10px 10px 8px}
+.half-h{display:flex;justify-content:space-between;margin-bottom:6px;font-size:11px}
+.cols{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px}
+.col{display:flex;flex-direction:column;align-items:center;gap:4px;position:relative}
+.mk{height:22px;display:flex;align-items:end}
+.mk span{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-family:"Geist Mono";font-size:11px;font-weight:700;border:1.5px solid var(--accent);color:var(--accent);background:var(--canvas)}
+.mk span.on{background:var(--accent-2);border-color:var(--accent-2);color:var(--on-accent);box-shadow:0 0 0 4px var(--accent-2-muted)}
+.wp{width:100%;height:56px;background:var(--surface-2);border-radius:3px;position:relative;overflow:hidden}
+.wp i{position:absolute;left:0;right:0;bottom:0;background:var(--accent-muted);border-top:2px solid var(--accent)}
+.wp.half50:after{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px dashed var(--border-hover)}
+.res{width:100%;height:10px;border-radius:2px}
+.buy{font-family:"Geist Mono";font-size:10px;color:var(--text-tertiary);height:12px;line-height:12px}
+.rn{font-family:"Geist Mono";font-size:10px;color:var(--text-disabled)}
+.col.sel .rn{color:var(--accent-2)}
+.col.sel .wp{outline:1.5px solid var(--accent-2);outline-offset:1px}
+.wpn{position:absolute;top:3px;left:0;right:0;text-align:center;font-family:"Geist Mono";font-size:10px;color:var(--text-secondary)}
+
+@media (max-width:760px){
+  .wrap{padding:12px 12px 24px}
+  .head{flex-wrap:wrap;gap:6px 12px}
+  .score{margin-left:0;width:100%;justify-content:space-between}
+  .sc{font-size:26px}
+  .board{grid-template-columns:minmax(0,1fr);gap:14px;margin-top:12px}
+  .radar{border-radius:var(--radius-md)}
+  .bubble{left:8px;right:8px;top:auto;bottom:8px;transform:none;font-size:12px;padding:6px 8px;gap:8px;justify-content:flex-start}
+  .bubble .more{margin-left:auto}
+  .bubble:after{display:none}
+  .legend{gap:6px 14px;font-size:11px}
+  .rail{gap:14px}
+  .pin{padding:6px 8px;gap:6px;font-size:12px}
+  .kpis{order:-1}
+  .halves{grid-template-columns:minmax(0,1fr)}
+  .tl-key{display:none}
+  .tl{margin-top:4px}
+  .cols{gap:3px}
+  .mk span{width:18px;height:18px;font-size:10px}
+  .wp{height:48px}
+  .wpn{display:none}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="head">
+    <a class="back" href="#">← Mecze drużyny</a>
+    <span class="map">MIRAGE</span>
+    <span class="meta mono">21.12.2026 · 47:12</span>
+    <div class="score">
+      <span class="team us">Kraken</span>
+      <span class="sc mono"><span class="w">13</span><span class="l"> : </span><span class="l">11</span></span>
+      <span class="team them">Nova</span>
+    </div>
+  </header>
+
+  <section class="board">
+    <div class="stage">
+    <div class="radar" aria-label="Radar: runda 8">
+      <svg viewBox="0 0 1000 1000" role="img">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent-2)"/></marker>
+          <marker id="ahT" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--t-gold)"/></marker>
+          <pattern id="grid" width="50" height="50" patternUnits="userSpaceOnUse"><path d="M50 0H0V50" fill="none" stroke="var(--divider)" stroke-width="1.5"/></pattern>
+        </defs>
+        <rect width="1000" height="1000" fill="url(#grid)"/>
+        <!-- map outline (union trick: thick stroke underneath, fill on top) -->
+        <g id="m" fill="var(--border-hover)" stroke="var(--border-hover)" stroke-width="10" stroke-linejoin="round">
+          <rect x="90" y="90" width="230" height="210"/>   <!-- B site -->
+          <rect x="300" y="120" width="460" height="70"/>  <!-- apps -->
+          <rect x="700" y="120" width="80" height="300"/>  <!-- apps to T -->
+          <rect x="300" y="250" width="120" height="60"/>  <!-- short to B -->
+          <rect x="340" y="290" width="80" height="160"/>  <!-- short -->
+          <rect x="100" y="300" width="150" height="110"/> <!-- market -->
+          <rect x="90" y="410" width="200" height="150"/>  <!-- CT -->
+          <rect x="280" y="380" width="100" height="70"/>  <!-- window -->
+          <rect x="300" y="440" width="540" height="80"/>  <!-- mid -->
+          <rect x="780" y="380" width="170" height="210"/> <!-- T spawn -->
+          <rect x="290" y="520" width="110" height="120"/> <!-- jungle/connector -->
+          <rect x="130" y="555" width="120" height="50"/>  <!-- CT to A -->
+          <rect x="110" y="600" width="270" height="230"/> <!-- A site -->
+          <rect x="600" y="585" width="230" height="80"/>  <!-- ramp T -->
+          <rect x="380" y="620" width="240" height="75"/>  <!-- ramp top -->
+          <rect x="640" y="660" width="80" height="200"/>  <!-- palace in -->
+          <rect x="380" y="780" width="340" height="80"/>  <!-- palace -->
+        </g>
+                <g fill="var(--surface-2)">
+          <rect x="90" y="90" width="230" height="210"/><rect x="300" y="120" width="460" height="70"/><rect x="700" y="120" width="80" height="300"/><rect x="300" y="250" width="120" height="60"/><rect x="340" y="290" width="80" height="160"/><rect x="100" y="300" width="150" height="110"/><rect x="90" y="410" width="200" height="150"/><rect x="280" y="380" width="100" height="70"/><rect x="300" y="440" width="540" height="80"/><rect x="780" y="380" width="170" height="210"/><rect x="290" y="520" width="110" height="120"/><rect x="130" y="555" width="120" height="50"/><rect x="110" y="600" width="270" height="230"/><rect x="600" y="585" width="230" height="80"/><rect x="380" y="620" width="240" height="75"/><rect x="640" y="660" width="80" height="200"/><rect x="380" y="780" width="340" height="80"/>
+        </g>
+        <!-- site letters -->
+        <g font-family="Chakra Petch" font-weight="700" font-size="96" fill="var(--surface-4)">
+          <text x="105" y="285">B</text><text x="130" y="815">A</text>
+        </g>
+        <!-- callouts -->
+        <g font-family="Geist" font-size="24" fill="var(--text-tertiary)" text-anchor="middle">
+          <text x="520" y="162">Apps</text>
+          <text x="400" y="370" transform="rotate(-90 400 370)">Short</text>
+          <text x="212" y="362">Market</text>
+          <text x="245" y="530">CT</text>
+          <text x="286" y="440" text-anchor="start" font-size="21">Window</text>
+          <text x="610" y="488">Mid</text>
+          <text x="865" y="492">T</text>
+          <text x="300" y="632" text-anchor="start">Jungle</text>
+          <text x="690" y="652">Ramp</text>
+          <text x="540" y="852">Palace</text>
+        </g>
+
+        <!-- coach chalk: T execute arrows -->
+        <g fill="none" stroke="var(--t-gold)" stroke-width="4" stroke-dasharray="2 10" stroke-linecap="round" opacity=".7">
+          <path d="M860 600 C 760 600, 660 615, 600 640" marker-end="url(#ahT)"/>
+          <path d="M690 800 C 600 800, 500 800, 420 805" marker-end="url(#ahT)"/>
+        </g>
+        <!-- coach chalk: late rotation B -> A (lime) -->
+        <path d="M215 205 C 180 300, 160 380, 175 470 S 205 570, 215 640" fill="none" stroke="var(--accent-2)" stroke-width="5" stroke-dasharray="14 10" stroke-linecap="round" marker-end="url(#ah)"/>
+        <text x="60" y="400" font-family="Geist Mono" font-size="22" fill="var(--accent-2)" transform="rotate(-90 60 400)" text-anchor="middle">+14 s</text>
+        <!-- chalk circle around connector -->
+        <path d="M302 560 C 300 528, 340 515, 375 528 C 405 540, 405 595, 372 608 C 335 620, 304 600, 303 572" fill="none" stroke="var(--accent)" stroke-width="3.5" stroke-linecap="round"/>
+
+        <!-- kill line -->
+        <line x1="470" y1="650" x2="350" y2="568" stroke="var(--mistake)" stroke-width="3" opacity=".8"/>
+
+        <!-- players: T -->
+        <g fill="var(--t-gold)" stroke="var(--canvas)" stroke-width="4">
+          <circle cx="470" cy="650" r="17"/><circle cx="560" cy="660" r="17"/><circle cx="790" cy="603" r="17"/>
+          <circle cx="470" cy="805" r="17"/><circle cx="590" cy="805" r="17"/>
+        </g>
+        <!-- players: CT (Kraken) -->
+        <g fill="var(--ct-blue)" stroke="var(--canvas)" stroke-width="4">
+          <circle cx="290" cy="700" r="17"/><circle cx="325" cy="405" r="17"/><circle cx="178" cy="440" r="17"/><circle cx="255" cy="160" r="17"/>
+        </g>
+        <!-- death -->
+        <g stroke="var(--mistake)" stroke-width="7" stroke-linecap="round">
+          <line x1="337" y1="555" x2="363" y2="581"/><line x1="363" y1="555" x2="337" y2="581"/>
+        </g>
+        <!-- pin 2 -->
+        <g>
+          <circle cx="395" cy="535" r="19" fill="var(--accent-2)" stroke="var(--canvas)" stroke-width="4"/>
+          <text x="395" y="543" text-anchor="middle" font-family="Geist Mono" font-weight="700" font-size="22" fill="var(--on-accent)">2</text>
+        </g>
+      </svg>
+      <div class="moment"><b class="mono">R8</b><span class="mono">1:12</span><span class="mono">4v5</span></div>
+      <div class="bubble"><span class="bn mono">2</span><span>Sam w Connector, bez trade'u</span><span class="n mono">−21%</span><a class="more" href="#">2D ▸</a></div>
+    </div>
+
+      <div class="legend">
+        <span><i class="dot" style="background:var(--ct-blue)"></i>Kraken</span>
+        <span><i class="dot" style="background:var(--t-gold)"></i>Nova</span>
+        <span><i style="color:var(--mistake);font-weight:700">✕</i>śmierć</span>
+        <span><i style="width:18px;border-top:2px dashed var(--accent-2)"></i>rotacja</span>
+      </div>
+    </div>
+
+    <aside class="rail">
+      <div class="kpis">
+        <div class="kpi"><div class="lbl">CT</div><div class="v mono" style="color:var(--ct-blue)">7:5</div></div>
+        <div class="kpi"><div class="lbl">T</div><div class="v mono" style="color:var(--t-gold)">6:6</div></div>
+        <div class="kpi"><div class="lbl">Pistolety</div><div class="v mono">0/2</div></div>
+      </div>
+      <div>
+        <div class="lbl" style="margin-bottom:8px">Znaczniki</div>
+        <div class="pins">
+          <div class="pin"><span class="num">1</span><span class="mono">R2</span><span class="lab">Force</span><span class="d mono">−$9k</span></div>
+          <div class="pin on"><span class="num">2</span><span class="mono">R8</span><span class="lab">Connector</span><span class="d mono">−21%</span></div>
+          <div class="pin"><span class="num">3</span><span class="mono">R19</span><span class="lab">Palace</span><span class="d mono">−18%</span></div>
+        </div>
+      </div>
+  <div class="tl">
+        <div class="tl-head">
+          <span class="lbl">Rundy · szansa na start, %</span>
+          <div class="tl-key mono"><span>P pistolet</span><span>F full</span><span>f force</span><span>e eco</span></div>
+        </div>
+        <div class="halves" id="halves"></div>
+      </div>
+    </aside>
+  </section>
+
+</div>
+<script>
+// 24 rounds: Kraken CT 1-12, T 13-24. w = won by Kraken, b = buy, p = pre-round win chance (%)
+const R=[
+ [0,'P',50],[0,'f',22],[0,'e',9],[1,'F',55],[1,'F',68],[1,'F',72],[1,'F',70],[0,'F',66],[1,'f',48],[1,'F',60],[1,'F',71],[0,'F',64],
+ [0,'P',50],[0,'e',30],[1,'f',41],[1,'F',58],[0,'F',63],[1,'F',52],[0,'F',61],[1,'f',47],[0,'F',59],[1,'f',44],[0,'F',57],[1,'F',49]];
+const pins={2:1,8:2,19:3}, sel=8;
+const host=document.getElementById('halves');
+[0,1].forEach(h=>{
+  const side=h?'T':'CT', col=h?'var(--t-gold)':'var(--ct-blue)';
+  let us=0,them=0; for(let i=h*12;i<h*12+12;i++) R[i][0]?us++:them++;
+  let html=`<div class="half"><div class="half-h"><span class="lbl" style="color:${col}">${side}</span><span class="mono" style="color:var(--text-secondary)">${us}:${them}</span></div><div class="cols">`;
+  for(let i=h*12;i<h*12+12;i++){
+    const [w,b,p]=R[i], n=i+1, pin=pins[n];
+    html+=`<div class="col${n===sel?' sel':''}">
+      <div class="mk">${pin?`<span class="${n===sel?'on':''}">${pin}</span>`:''}</div>
+      <div class="wp half50"><i style="height:${p}%"></i><span class="wpn">${p}</span></div>
+      <div class="res" style="background:${w?col:'var(--surface-3)'}"></div>
+      <div class="buy">${b}</div>
+      <div class="rn">${n}</div></div>`;
+  }
+  host.insertAdjacentHTML('beforeend',html+'</div></div>');
+});
+</script>
+</body>
+</html>

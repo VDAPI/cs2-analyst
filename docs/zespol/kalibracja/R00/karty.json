@@ -1,0 +1,16 @@
+{
+ "id": "kalibracja-R00",
+ "tytul": "Runda 0: obecne ekrany",
+ "obszar": "kalibracja",
+ "data": "2026-12-22",
+ "opis": "Tak aplikacja wygląda dziś. Oceń wygląd i układ, nie liczby: to mecz testowy, więc nicki i wyniki są sztuczne.",
+ "karty": [
+  {"id":"kalibracja.druzyna","dzial":"Analiza drużyny","tytul":"Analiza drużyny","autor":"Obecna wersja","etap":"Na stronie","wersja":"v0","opis":"Najważniejszy ekran dla drużyn. Dziś to głównie lista zdań.","gdzie":"/matches/<id>/team","obrazy":["img/druzyna-1280.png","img/druzyna-1280-dol.png"]},
+  {"id":"kalibracja.replay","dzial":"Replay 2D","tytul":"Replay 2D","autor":"Obecna wersja","etap":"Na stronie","wersja":"v0","opis":"Mapa z graczami, błędy rundy obok, sterowanie pod mapą.","gdzie":"/replay/<id>","obrazy":["img/replay-1280.png","img/replay-1280-sterowanie.png"]},
+  {"id":"kalibracja.raport","dzial":"Raport gracza","tytul":"Raport meczu","autor":"Obecna wersja","etap":"Na stronie","wersja":"v0","opis":"Rola gracza na górze, trzy najważniejsze błędy dopiero niżej.","gdzie":"/report/<id>","obrazy":["img/raport-1280.png","img/raport-1280-blad.png","img/raport-360.png"]},
+  {"id":"kalibracja.lista","dzial":"Konto i mecze","tytul":"Lista meczów","autor":"Obecna wersja","etap":"Na stronie","wersja":"v0","opis":"Twoje statystyki i przeanalizowane mecze.","gdzie":"/matches","obrazy":["img/lista-1280.png","img/lista-360.png"]},
+  {"id":"kalibracja.trener","dzial":"Trener i rozwój","tytul":"Plan treningu","autor":"Obecna wersja","etap":"Na stronie","wersja":"v0","opis":"Cele na tydzień i ćwiczenia. AI na zrzucie jest wyłączone.","gdzie":"/coach","obrazy":["img/trener-1280.png"]},
+  {"id":"kalibracja.ml","dzial":"ML i szansa wygranej","tytul":"Szansa na rundę","autor":"Obecna wersja","etap":"Na stronie","wersja":"v0","opis":"Wykres pod replayem, na wstępnym modelu. Oceń, czy w ogóle go potrzebujesz.","gdzie":"/replay/<id>, pod mapą","obrazy":["img/ml-1280.png"]},
+  {"id":"kalibracja.landing","dzial":"Styl i UI","tytul":"Strona główna","autor":"Obecna wersja","etap":"Na stronie","wersja":"v0","opis":"Pierwszy ekran dla nowych osób. Nie pokazuje produktu ani drużyn.","gdzie":"/","obrazy":["img/landing-1280.png","img/landing-360.png"]}
+ ]
+}

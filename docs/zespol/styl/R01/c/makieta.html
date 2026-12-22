@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Styl C · Tablica trenera</title>
+<style>
+@font-face{font-family:"Chakra Petch";src:url("fonts/cp600.woff2") format("woff2");font-weight:600;unicode-range:U+0000-00FF,U+2000-206F}
+@font-face{font-family:"Chakra Petch";src:url("fonts/cp600-ext.woff2") format("woff2");font-weight:600;unicode-range:U+0100-024F}
+@font-face{font-family:"Chakra Petch";src:url("fonts/cp700.woff2") format("woff2");font-weight:700;unicode-range:U+0000-00FF,U+2000-206F}
+@font-face{font-family:"Chakra Petch";src:url("fonts/cp700-ext.woff2") format("woff2");font-weight:700;unicode-range:U+0100-024F}
+@font-face{font-family:"Geist";src:url("../../../../../src/fonts/Geist-Variable-subset.woff2") format("woff2");font-weight:100 900}
+@font-face{font-family:"Geist Mono";src:url("../../../../../src/fonts/GeistMono-Variable-subset.woff2") format("woff2");font-weight:100 900}
+/* tokeny z src/styles/globals.css */
+:root{
+  --canvas:#08070D;--surface-1:#100E19;--surface-2:#181528;--surface-3:#211C36;--surface-4:#2A2442;
+  --text-primary:#F3F0FF;--text-secondary:#B9B2D6;--text-tertiary:#8A83A8;
+  --accent:#9B6BFF;--accent-muted:rgba(155,107,255,.15);--accent-2:#C6FF3D;--on-accent:#08070D;
+  --ct-blue:#5AA9FF;--t-gold:#FFC23D;--mistake:#FF4D6A;--warning:#FFB020;--good:#3DF5A0;
+  --border:rgba(190,160,255,.12);--border-hover:rgba(190,160,255,.22);--radius-md:8px;--radius-lg:12px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--canvas);color:var(--text-primary);font-family:"Geist",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;text-align:left;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:var(--radius-md)}
+.mono{font-family:"Geist Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.disp{font-family:"Chakra Petch",sans-serif}
+
+.app{display:grid;grid-template-columns:64px minmax(0,1fr);min-height:100vh}
+.nav{border-right:1px solid var(--border);padding:16px 0;display:flex;flex-direction:column;align-items:center;gap:8px}
+.nav a{width:44px;height:44px;display:grid;place-items:center;border-radius:var(--radius-md);color:var(--text-tertiary)}
+.nav a.on{background:var(--accent-muted);color:var(--accent)}
+.nav svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.main{padding:16px 24px 24px;max-width:1240px;width:100%}
+
+.head{display:flex;align-items:center;gap:8px;height:44px;margin-bottom:8px}
+.head a{width:44px;height:44px;margin-left:-12px;display:grid;place-items:center;color:var(--text-secondary)}
+.head h1{font-size:24px;font-weight:700}
+.head span{margin-left:8px;font-size:13px;color:var(--text-tertiary)}
+
+/* jedna tablica: mapa + notatki + oś, bez kart w środku */
+.board{display:grid;grid-template:"map score" auto "map notes" 1fr "axis axis" auto / minmax(0,1fr) 400px;
+  background:var(--surface-1);border:1px solid var(--border);border-radius:var(--radius-lg)}
+
+/* radar */
+.map{cursor:pointer;grid-area:map;position:relative;margin:8px 0 0 8px;aspect-ratio:862/768;align-self:start}
+.map>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.map image{filter:grayscale(1) brightness(.92) contrast(1.05)}
+.map .ink{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.at{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;line-height:1}
+.dot{width:16px;height:16px;border-radius:50%;box-shadow:0 0 0 3px var(--canvas)}
+.x{width:18px;height:18px}.x svg{display:block;width:100%;height:100%}
+.co{font-size:13px;font-weight:500;color:var(--text-secondary);text-shadow:0 0 4px var(--canvas),0 0 4px var(--canvas),0 0 2px var(--canvas)}
+.co.site{font-family:"Chakra Petch",sans-serif;font-weight:700;font-size:24px;color:var(--text-primary)}
+.nick{transform:translate(0,-50%);font-size:13px;font-weight:600;color:var(--text-primary);text-shadow:0 0 4px var(--canvas),0 0 4px var(--canvas),0 0 3px var(--canvas),0 0 2px var(--canvas)}
+.nick.c{transform:translate(-50%,-50%)}.nick.r{margin-left:15px}.nick.l{transform:translate(-100%,-50%);margin-left:-15px}
+.dist{font-size:20px;font-weight:700;padding:4px 7px;border-radius:6px;background:var(--canvas)}
+.dist.goal{font-size:13px;font-weight:600;padding:3px 6px;color:var(--good)}
+.dist.gap{transform:translate(7px,7px)}.co.from{transform:translate(0,-50%)}
+.when{position:absolute;left:16px;bottom:16px;display:grid;gap:6px;font-size:16px;line-height:1;color:var(--text-secondary)}
+.when b{font-size:32px;font-weight:600;color:var(--text-primary)}
+.nr{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--c);color:var(--on-accent);
+  font-family:"Geist Mono",monospace;font-size:14px;font-weight:700;line-height:1}
+.map .nr{box-shadow:0 0 0 3px var(--canvas)}
+
+/* wynik */
+.score{grid-area:score;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:26px 24px 22px 16px;gap:12px}
+.score .t{font-size:20px;font-weight:600}
+.score .t:last-child{text-align:right;color:var(--text-tertiary)}
+.score .s{font-size:60px;font-weight:600;letter-spacing:-.04em;line-height:1;color:var(--text-tertiary)}
+.score .s b{color:var(--accent-2);font-weight:600}
+.score .s i{font-style:normal;font-size:40px;margin:0 2px;vertical-align:5px}
+
+/* wnioski */
+.notes{grid-area:notes;display:flex;flex-direction:column;padding:0 24px 8px 16px}
+.row{flex:1 1 auto;display:grid;grid-template-columns:24px minmax(0,1fr) 20px;column-gap:12px;align-content:center;width:100%;
+  border-top:1px solid var(--border);padding:12px 0}
+.row .ti{font-family:"Chakra Petch",sans-serif;font-size:20px;font-weight:600;line-height:26px}
+.row .i{width:20px;height:20px;margin-top:2px;border:1.5px solid var(--text-tertiary);border-radius:50%;display:grid;place-items:center;color:var(--text-secondary)}
+.row .i svg{width:12px;height:12px;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;fill:none}
+.row:hover .i,.row[aria-expanded=true] .i{border-color:var(--accent);color:var(--accent)}
+.row .v{grid-column:2/4;display:grid;grid-template:"n p" auto "n g" auto "r r" auto/auto 1fr;align-content:center;column-gap:16px;row-gap:4px;margin-top:8px}
+.row .n{grid-area:n;font-size:56px;line-height:1;font-weight:600;letter-spacing:-.03em;color:var(--c)}
+.row .p{grid-area:p;align-self:end;font-size:18px;line-height:22px;color:var(--text-secondary)}
+.row .g{grid-area:g;font-size:14px;line-height:18px;color:var(--text-secondary)}
+.row .rs{grid-area:r;display:flex;gap:6px;margin-top:10px}
+.rs span{min-width:32px;height:24px;border-radius:4px;display:grid;place-items:center;font-size:13px;font-weight:600;
+  background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--border-hover);color:var(--text-secondary)}
+.rs .w{background:var(--accent-2);box-shadow:none;color:var(--on-accent)}
+.row .d{grid-column:2/4;display:none;margin-top:10px;font-size:14px;line-height:20px;color:var(--text-primary);text-wrap:balance}
+.row .d span{display:block;color:var(--text-secondary);margin-bottom:2px}
+.row[aria-expanded=true] .d{display:block}
+
+/* oś rund */
+.axis{grid-area:axis;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;padding:12px 24px 16px;border-top:1px solid var(--border)}
+.hh{display:flex;align-items:baseline;gap:8px;font-size:14px;color:var(--text-secondary);height:20px}
+.hh b{font-weight:600;font-size:16px}
+.key{grid-column:1/-1;margin-top:-12px;text-align:center;font-size:12px;line-height:16px;color:var(--text-tertiary)}
+.cols{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;margin-top:10px}
+.col{position:relative;display:grid;justify-items:center}
+.col .mk{height:35px}
+.col .b{width:100%;height:28px;border-radius:4px;display:grid;place-items:center;font-size:13px;font-weight:600;
+  background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--border-hover);color:var(--text-secondary)}
+.col.w .b{background:var(--accent-2);box-shadow:none;color:var(--on-accent)}
+.col .z{font-size:12px;line-height:16px;margin-top:6px;color:var(--text-tertiary)}
+.col.has{cursor:pointer}
+.col .ring{position:absolute;left:-4px;top:30px;width:calc(100% + 8px);height:38px;overflow:visible;display:none;pointer-events:none}
+.col .ring path{fill:none;stroke:var(--c);stroke-width:2.5;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.col.pick .ring{display:block}
+/* przygaszenie tłem, nie przezroczystością: numery i litery zostają czytelne */
+.axis.sel .col:not(.pick) .b{background:none}
+.axis.sel .col.w:not(.pick) .b,.off .rs .w{background:color-mix(in srgb,var(--accent-2) 20%,var(--surface-1));color:color-mix(in srgb,var(--accent-2) 80%,var(--surface-1))}
+.axis.sel .col:not(.pick) .nr,.off .nr{background:none;color:var(--c);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--c) 50%,var(--surface-1))}
+.off .ti{color:var(--text-secondary)}
+.off .n{color:color-mix(in srgb,var(--c) 88%,var(--surface-1))}
+.off .p,.off .g{color:var(--text-tertiary)}
+
+@media (max-width:760px){
+  .app{display:block}
+  .nav{display:none}
+  .main{padding:4px 0 16px}
+  .head{margin:0;padding:0 12px}
+  .head a{margin-left:-14px}
+  .head h1{font-size:20px;margin-left:-8px}
+  .head span{margin-left:auto;font-size:12px}
+  .board{display:flex;flex-direction:column;background:none;border:0;border-radius:0}
+  .score{order:0;padding:4px 12px 8px}
+  .score .t{font-size:16px}
+  .score .s{font-size:40px}
+  .score .s i{font-size:28px}
+  .map{order:1;width:100%;margin:0;align-self:auto;background:var(--surface-1)}
+  .axis{order:3;grid-template-columns:minmax(0,1fr);gap:8px;padding:14px 12px 10px}
+  .notes{order:2;padding:0 12px}
+  .row:first-child{border-top:0}
+  .key{margin-top:4px;font-size:11px}
+  .dot{width:11px;height:11px;box-shadow:0 0 0 2px var(--canvas)}
+  .x{width:14px;height:14px}
+  .co{font-size:11px}.co.site{font-size:16px}
+  .nick{font-size:11px}.nick.r{margin-left:10px}.nick.l{margin-left:-10px}
+.dist{font-size:14px;padding:2px 4px}.dist.goal{font-size:11px;padding:2px 4px}
+  .when{left:12px;bottom:12px;gap:4px;font-size:12px}.when b{font-size:20px}
+  .map .nr{width:18px;height:18px;font-size:12px;box-shadow:0 0 0 2px var(--canvas)}
+  .hh{font-size:13px;height:18px}.hh b{font-size:14px}
+  .cols{gap:4px;margin-top:6px}
+  .col .mk{height:25px}.col .mk .nr{width:18px;height:18px;font-size:12px}
+  .col .ring{left:-3px;top:21px;width:calc(100% + 6px);height:36px}
+  .col .b{font-size:12px}
+  .col .z{font-size:11px;line-height:14px;margin-top:4px}
+  .row{flex:none;grid-template-columns:24px minmax(0,1fr) auto 20px;column-gap:10px;align-items:center;align-content:start;padding:12px 0}
+  .row .nr{grid-area:1/1}
+  .row .ti{grid-area:1/2;font-size:15px;line-height:20px}
+  .row .i{grid-area:1/4;margin:0}
+  .row .v{display:contents}
+  .row .n{grid-area:1/3;font-size:24px;text-align:right}
+  .row .p{grid-area:2/3;font-size:12px;line-height:18px;text-align:right}
+  .row .g{grid-area:2/2;font-size:13px}
+  .row .rs{grid-area:3/2/auto/5;gap:4px;margin-top:6px}
+  .rs span{min-width:28px;height:20px;font-size:12px}
+  .row .d{grid-area:4/2/auto/5;margin-top:8px;text-wrap:pretty}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="nav" aria-label="Menu">
+    <a class="on" href="#" aria-label="Mecze"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M10 10v9"/></svg></a>
+    <a href="#" aria-label="Rozwój"><svg viewBox="0 0 24 24"><path d="M4 18l6-7 4 4 6-9M15 6h5v5"/></svg></a>
+    <a href="#" aria-label="Mapa i taktyka"><svg viewBox="0 0 24 24"><path d="M9 4L3 6.5v13L9 17l6 3 6-2.5v-13L15 7zM9 4v13M15 7v13"/></svg></a>
+    <a href="#" aria-label="Gracze"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/></svg></a>
+    <a href="#" aria-label="Drużyna"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/></svg></a>
+  </nav>
+  <main class="main">
+    <header class="head">
+      <a href="#" aria-label="Mecze drużyny"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
+      <h1 class="disp" id="mapa"></h1><span class="mono" id="meta"></span>
+    </header>
+    <section class="board">
+      <div class="map" id="map"></div>
+      <div class="score" id="score"></div>
+      <div class="notes" id="notes"></div>
+      <div class="axis" id="axis"></div>
+    </section>
+  </main>
+</div>
+
+<script type="application/json" id="dane">
+{
+ "mecz": {"mapa":"Mirage","zrodlo":"FACEIT","data":"18.12.2026","my":"Wilki","rywal":"Kruki","wynik":[13,11],"ct":[7,5],"t":[6,6],"start":"CT","pistolety":"1/2"},
+ "rundy_opis": "w = wygrana Wilków; zakup Wilków: P pistolet, E eco, S force, F full",
+ "rundy": [
+  {"r":1,"s":"CT","w":1,"z":"P"},{"r":2,"s":"CT","w":1,"z":"S"},{"r":3,"s":"CT","w":1,"z":"F"},{"r":4,"s":"CT","w":0,"z":"F"},
+  {"r":5,"s":"CT","w":1,"z":"F"},{"r":6,"s":"CT","w":0,"z":"F"},{"r":7,"s":"CT","w":0,"z":"S"},{"r":8,"s":"CT","w":0,"z":"E"},
+  {"r":9,"s":"CT","w":1,"z":"F"},{"r":10,"s":"CT","w":0,"z":"F"},{"r":11,"s":"CT","w":1,"z":"F"},{"r":12,"s":"CT","w":1,"z":"F"},
+  {"r":13,"s":"T","w":0,"z":"P"},{"r":14,"s":"T","w":0,"z":"E"},{"r":15,"s":"T","w":1,"z":"F"},{"r":16,"s":"T","w":1,"z":"F"},
+  {"r":17,"s":"T","w":0,"z":"F"},{"r":18,"s":"T","w":0,"z":"F"},{"r":19,"s":"T","w":0,"z":"E"},{"r":20,"s":"T","w":1,"z":"F"},
+  {"r":21,"s":"T","w":1,"z":"F"},{"r":22,"s":"T","w":0,"z":"F"},{"r":23,"s":"T","w":1,"z":"F"},{"r":24,"s":"T","w":1,"z":"F"}],
+ "wnioski": [
+  {"nr":1,"kolor":"--mistake","strona":"T","tytul":"Śmierci w Palace bez wymiany","liczba":"4","porownanie":"pro 1","wynik":"0/4 rund wygranych","rundy":[14,17,18,22],"gracze":"kuba 3 · vex 1","pod_i":"Drugi gracz wchodzi do 2 s za pierwszym, max 10 m."},
+  {"nr":2,"kolor":"--warning","strona":"CT","tytul":"Za wczesna rotacja z B","liczba":"3","porownanie":"pro 1","wynik":"0/3 rund wygranych","rundy":[4,6,10],"gracze":"olo 2 · miki 1","pod_i":"Rotacja dopiero, gdy widać 3 rywali albo bombę."},
+  {"nr":3,"kolor":"--good","strona":"CT","tytul":"Retake A","liczba":"4/5","porownanie":"pro 2/5","wynik":"4/5 rund wygranych","rundy":[3,5,8,9,12],"gracze":"cała drużyna","pod_i":"Wspólne wejście z CT i Jungle po dwóch flashach."}],
+ "moment": {"runda":17,"czas":"0:43","strona_my":"T","sklady":"4 v 5","wniosek":1,
+  "zdanie":"kuba ginie w Palace, vex 23 m za nim",
+  "px_opis":"współrzędne w pikselach radaru 1024x1024; 1 px = 5 u = 9,5 cm",
+  "smierc":{"nick":"kuba","x":662,"y":800},
+  "zabojca":{"nick":"nox","x":530,"y":645},
+  "najblizszy":{"nick":"vex","x":848,"y":652,"dystans_m":23,"cel_m":10},
+  "T":[{"nick":"vex","x":848,"y":652},{"nick":"olo","x":620,"y":470},{"nick":"miki","x":710,"y":415},{"nick":"zed","x":590,"y":235}],
+  "CT":[{"nick":"nox","x":530,"y":645},{"nick":"","x":440,"y":805},{"nick":"","x":510,"y":565},{"nick":"","x":445,"y":440},{"nick":"","x":255,"y":345}],
+  "callouty":[{"t":"A","x":555,"y":780},{"t":"B","x":235,"y":290},{"t":"Palace","x":785,"y":803},{"t":"Ramp","x":715,"y":610},{"t":"Mid","x":620,"y":420}]}
+}
+</script>
+<script>
+const D=JSON.parse(document.getElementById('dane').textContent), M=D.mecz, Q=D.moment, $=id=>document.getElementById(id);
+const V={x:92,y:148,w:862,h:768};                       // przycięty radar, px pliku 1024x1024
+const at=(x,y)=>`left:${(x-V.x)/V.w*100}%;top:${(y-V.y)/V.h*100}%`;
+const W=nr=>D.wnioski.find(w=>w.nr===nr), nrOf=r=>D.wnioski.find(w=>w.rundy.includes(r));
+let open=0;
+
+$('mapa').textContent=M.mapa; $('meta').textContent=`${M.zrodlo} · ${M.data}`;
+$('score').innerHTML=`<span class="t disp">${M.my}</span><span class="s mono"><b>${M.wynik[0]}</b><i>:</i>${M.wynik[1]}</span><span class="t disp">${M.rywal}</span>`;
+
+$('notes').innerHTML=D.wnioski.map(w=>`<button class="row" data-nr="${w.nr}" aria-expanded="false" style="--c:var(${w.kolor})">
+  <span class="nr">${w.nr}</span><span class="ti">${w.tytul}</span>
+  <span class="i" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M6 5.5v4M6 2.7v.1"/></svg></span>
+  <span class="v"><span class="n mono">${w.liczba}</span><span class="p mono">${w.porownanie}</span><span class="g">${w.gracze}</span>
+  <span class="rs mono" aria-label="Rundy">${w.rundy.map(r=>`<span${D.rundy[r-1].w?' class="w"':''}>${r}</span>`).join('')}</span></span>
+  <span class="d"><span>${w.wynik}</span>${w.pod_i.replace(/(\d) (?=[ms]\b)/g,'$1\u00a0')}</span></button>`).join('');
+
+const RING='M20 3C52-1 92 1 97 14c4 13-22 22-49 22C20 36 1 30 3 17 4 6 22 1 60 4';
+$('axis').innerHTML=['CT','T'].map(s=>{
+  const [a,b]=M[s.toLowerCase()];
+  return `<div><div class="hh"><b class="disp" style="color:var(${s==='CT'?'--ct-blue':'--t-gold'})">${s}</b><span class="mono">${a}:${b}</span></div>
+  <div class="cols">${D.rundy.filter(r=>r.s===s).map(r=>{const w=nrOf(r.r);
+    return `<div class="col${r.w?' w':''}${w?' has':''}" data-r="${r.r}"${w?` data-nr="${w.nr}" style="--c:var(${w.kolor})"`:''}>
+      <span class="mk">${w?`<span class="nr">${w.nr}</span>`:''}</span><span class="b mono">${r.r}</span><span class="z mono">${r.z}</span>
+      ${w?`<svg class="ring" viewBox="0 0 100 38" preserveAspectRatio="none"><path d="${RING}"/></svg>`:''}</div>`}).join('')}</div></div>`}).join('')+'<div class="key">P pistolet · E eco · S force · F full</div>';
+
+/* rysunki trenera: trzy elementy liczone z danych, wspólne dla wszystkich wniosków */
+const ink=(d,c,w=3,x='')=>`<path class="ink" d="${d}" stroke="var(${c})" stroke-width="${w}" ${x}/>`;
+const cut=(a,b,ra,rb)=>{const t=Math.atan2(b.y-a.y,b.x-a.x),c=Math.cos(t),s=Math.sin(t);return {t,x1:a.x+c*ra,y1:a.y+s*ra,x2:b.x-c*rb,y2:b.y-s*rb}};
+const ring=({x,y},r,c)=>ink(`M${x-r*.35} ${y-r*1.02}C${x+r*.5} ${y-r*1.25} ${x+r*1.15} ${y-r*.55} ${x+r*1.05} ${y+r*.15}C${x+r*.95} ${y+r*.9} ${x+r*.2} ${y+r*1.12} ${x-r*.4} ${y+r*.95}C${x-r*1.05} ${y+r*.75} ${x-r*1.2} ${y-r*.1} ${x-r*.85} ${y-r*.6}C${x-r*.55} ${y-r*1} ${x} ${y-r*1.2} ${x+r*.45} ${y-r*.95}`,c);
+const line=(a,b,c,{ra=0,rb=0,w=2.5,x=''}={})=>{const q=cut(a,b,ra,rb);return ink(`M${q.x1} ${q.y1}L${q.x2} ${q.y2}`,c,w,x)};
+const arrow=(a,b,c,ra,rb,l=22)=>{const q=cut(a,b,ra,rb),p=d=>`${q.x2-l*Math.cos(q.t+d)} ${q.y2-l*Math.sin(q.t+d)}`;
+  return ink(`M${q.x1} ${q.y1}L${q.x2} ${q.y2}M${p(.5)}L${q.x2} ${q.y2}L${p(-.5)}`,c)};
+/* numer wniosku stoi zawsze 36 jednostek za okręgiem, więc go nie dotyka też na 360 px */
+const mark=(w,{x,y},r,deg)=>{const a=deg*Math.PI/180,l=r*1.2+36;return `<span class="at nr" style="${at(x+l*Math.cos(a),y+l*Math.sin(a))};--c:var(${w.kolor})">${w.nr}</span>`};
+const co=(q,k='')=>`<span class="at co${q.t.length===1?' site':''}${k}" style="${at(q.x,q.y)}">${q.t}</span>`;
+
+function drawMap(){
+  const w=W(open||Q.wniosek), here=w.nr===Q.wniosek, c=w.kolor, C=Object.fromEntries(Q.callouty.map(q=>[q.t,q]));
+  let s='',h=Q.callouty.map(q=>co(q,q.t==='Palace'?' from':'')).join(''),when='';
+  if(here){
+    const k=Q.smierc,z=Q.zabojca,v=Q.najblizszy, px=v.cel_m/0.095;
+    s+=line(z,k,'--mistake',{w:1.5,x:'opacity=".75"'});
+    if(open) s+=`<circle class="ink" cx="${k.x}" cy="${k.y}" r="${px}" stroke="var(--good)" stroke-width="2" stroke-dasharray="6 6" mask="url(#gap)"/>`;
+    s+=ring(k,30,c)+line(v,k,'--text-primary',{ra:22,rb:42});
+    h+=[...Q.CT.map(p=>[p,'--ct-blue']),...Q.T.map(p=>[p,'--t-gold'])].map(([p,f])=>`<span class="at dot" style="${at(p.x,p.y)};background:var(${f})"></span>`).join('');
+    h+=`<span class="at x" style="${at(k.x,k.y)}"><svg viewBox="0 0 18 18"><path d="M3 3l12 12M15 3L3 15" stroke="var(--mistake)" stroke-width="4" stroke-linecap="round"/></svg></span>`;
+    h+=`<span class="at nick c" style="${at(k.x+18,k.y+56)}">${k.nick}</span><span class="at nick r" style="${at(v.x,v.y)}">${v.nick}</span><span class="at nick l" style="${at(z.x,z.y)}">${z.nick}</span>`;
+    h+=`<span class="at dist gap mono" style="${at(v.x+(k.x-v.x)*.32,v.y+(k.y-v.y)*.32)}">${v.dystans_m} m</span>`;
+    if(open) h+=`<span class="at dist goal mono" style="${at(k.x,k.y-px)}">${v.cel_m} m</span>`;
+    h+=mark(w,k,30,145);
+    when=`<b>R${Q.runda}</b><span>${Q.czas}</span><span><span style="color:var(--t-gold)">${Q.sklady[0]}</span> v <span style="color:var(--ct-blue)">${Q.sklady.at(-1)}</span></span>`;
+  }else if(w.nr===2){
+    s+=ring(C.B,60,c)+arrow(C.B,C.A,c,74,44); h+=mark(w,C.B,60,-45);
+  }else{
+    s+=ring(C.A,60,c); h+=mark(w,C.A,60,-45);
+  }
+  $('map').innerHTML=`<svg viewBox="${V.x} ${V.y} ${V.w} ${V.h}" role="img" aria-label="${here?Q.zdanie:w.tytul}">
+    <defs><filter id="chalk" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><feTurbulence type="fractalNoise" baseFrequency=".045" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="5"/></filter>
+    <mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><path d="M0 0h1024v1024H0z" fill="white"/><circle cx="${C.A.x}" cy="${C.A.y}" r="28"/></mask>
+    <clipPath id="cut"><rect x="${V.x}" y="${V.y}" width="${V.w}" height="${V.h}"/></clipPath></defs>
+    <image href="../../../../../public/maps/de_mirage_radar.webp" width="1024" height="1024" clip-path="url(#cut)"/>
+    <g filter="url(#chalk)">${s}</g></svg>${h}<div class="when mono">${when}</div>`;
+}
+function set(n){
+  open=n;
+  document.querySelectorAll('.row').forEach(r=>{r.setAttribute('aria-expanded',+r.dataset.nr===n);r.classList.toggle('off',!!n&&+r.dataset.nr!==n)});
+  $('axis').classList.toggle('sel',!!n);
+  document.querySelectorAll('.col').forEach(c=>c.classList.toggle('pick',n?+c.dataset.nr===n:+c.dataset.r===Q.runda));
+  drawMap();
+}
+/* na osi liczy się najbliższy znacznik (22 px w bok), więc palec trafia też na 360 px */
+function axisHit(e){
+  const cols=[...document.querySelectorAll('.col.has')].map(c=>{const b=c.getBoundingClientRect();
+    return {n:+c.dataset.nr,dx:Math.max(b.left-e.clientX,0,e.clientX-b.right),dy:Math.max(b.top-e.clientY,0,e.clientY-b.bottom)}})
+    .filter(c=>c.dx<=22&&c.dy===0).sort((a,b)=>a.dx-b.dx);
+  return cols[0]?.n||0;
+}
+document.addEventListener('click',e=>{
+  const row=e.target.closest('.row'), n=row?+row.dataset.nr:e.target.closest('.map')&&!open?Q.wniosek:e.target.closest('.axis')?axisHit(e):0;
+  set(n===open?0:n);
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')set(0)});
+set(0);
+</script>
+</body>
+</html>

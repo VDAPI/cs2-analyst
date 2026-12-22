@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Styl A — Studio taktyczne · raport drużyny</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap&subset=latin-ext" rel="stylesheet">
+<style>
+@font-face { font-family: "Geist"; src: url("../../../../../src/fonts/Geist-Variable-subset.woff2") format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "Geist Mono"; src: url("../../../../../src/fonts/GeistMono-Variable-subset.woff2") format("woff2"); font-weight: 100 900; }
+
+/* Tokeny skopiowane z src/styles/globals.css (:root) */
+:root {
+  --canvas: #08070D; --surface-1: #100E19; --surface-2: #181528; --surface-3: #211C36; --surface-4: #2A2442;
+  --text-primary: #F3F0FF; --text-secondary: #B9B2D6; --text-tertiary: #8A83A8; --text-disabled: #4A4560;
+  --accent: #9B6BFF; --accent-muted: rgba(155, 107, 255, 0.15); --accent-glow: rgba(155, 107, 255, 0.35);
+  --accent-2: #C6FF3D; --accent-2-muted: rgba(198, 255, 61, 0.14);
+  --on-accent: #08070D;
+  --ct-blue: #5AA9FF; --ct-blue-muted: rgba(90, 169, 255, 0.15);
+  --t-gold: #FFC23D; --t-gold-muted: rgba(255, 194, 61, 0.15);
+  --death-gray: #6E6890;
+  --mistake: #FF4D6A; --mistake-muted: rgba(255, 77, 106, 0.15);
+  --good: #3DF5A0; --good-muted: rgba(61, 245, 160, 0.15);
+  --warning: #FFB020;
+  --border: rgba(190, 160, 255, 0.12); --border-hover: rgba(190, 160, 255, 0.22);
+  --border-active: rgba(155, 107, 255, 0.55); --divider: rgba(190, 160, 255, 0.06);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.7);
+  --radius-sm: 6px; --radius-md: 8px;
+  --font-display: "Chakra Petch", "Geist", sans-serif;
+  --font-sans: "Geist", -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--canvas); color: var(--text-primary); font-family: var(--font-sans); font-size: 13px; line-height: 1.35; }
+body { overflow-x: hidden; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.lbl { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--text-tertiary); font-weight: 500; }
+.ct { color: var(--ct-blue); } .t { color: var(--t-gold); } .bad { color: var(--mistake); } .ok { color: var(--good); } .dim { color: var(--text-tertiary); }
+
+/* Szkielet: wąska szyna + scena */
+.app { display: grid; grid-template-columns: 48px 1fr; min-height: 100vh; }
+.rail { border-right: 1px solid var(--border); background: var(--surface-1); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0; }
+.rail .logo { width: 26px; height: 26px; border-radius: 6px; background: var(--accent); color: var(--on-accent); font: 700 12px var(--font-display); display: grid; place-items: center; margin-bottom: 10px; }
+.rail a { width: 32px; height: 32px; border-radius: 6px; display: grid; place-items: center; color: var(--text-tertiary); }
+.rail a.on { background: var(--accent-muted); color: var(--accent); box-shadow: inset 2px 0 0 var(--accent); }
+.rail svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.6; }
+
+.scene { padding: 16px 20px 28px; display: grid; gap: 12px; min-width: 0;
+  background-image: linear-gradient(var(--divider) 1px, transparent 1px), linear-gradient(90deg, var(--divider) 1px, transparent 1px);
+  background-size: 24px 24px; }
+.panel { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius-sm); min-width: 0; }
+.ph { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.ph h2 { font: 600 11px var(--font-display); letter-spacing: .14em; text-transform: uppercase; color: var(--text-secondary); }
+
+/* (i) */
+.i { position: relative; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--border-hover); color: var(--text-tertiary); font: 600 10px var(--font-mono); cursor: help; flex: none; background: transparent; }
+.i.open { border-color: var(--accent); color: var(--accent); background: var(--accent-muted); }
+.tip { position: absolute; z-index: 5; top: 40px; right: 4px; width: 272px; max-width: calc(100vw - 32px); background: var(--surface-3); border: 1px solid var(--border-active); border-radius: var(--radius-sm); padding: 10px 12px; box-shadow: var(--shadow-lg); font: 400 12px/1.45 var(--font-sans); color: var(--text-secondary); text-align: left; cursor: default; }
+.tip::before { content: ""; position: absolute; top: -5px; right: 14px; width: 8px; height: 8px; background: var(--surface-3); border-left: 1px solid var(--border-active); border-top: 1px solid var(--border-active); transform: rotate(45deg); }
+.tip b { color: var(--text-primary); font-weight: 600; }
+.tip .row { display: flex; gap: 8px; justify-content: space-between; border-top: 1px solid var(--border); margin-top: 8px; padding-top: 6px; font-size: 11px; }
+
+/* Nagłówek meczu */
+.match { display: grid; grid-template-columns: auto 1fr auto; align-items: stretch; }
+.map { position: relative; width: 132px; border-right: 1px solid var(--border); padding: 10px 12px; display: flex; flex-direction: column; justify-content: space-between;
+  background: linear-gradient(135deg, var(--surface-3), var(--surface-1)); border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.map .name { font: 700 18px var(--font-display); letter-spacing: .08em; }
+.score { display: flex; align-items: center; justify-content: center; gap: 18px; padding: 10px 16px; }
+.team { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.team.r { align-items: flex-end; text-align: right; }
+.team .n { font: 600 15px var(--font-display); letter-spacing: .04em; white-space: nowrap; }
+.big { font: 600 44px/1 var(--font-mono); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.big .sep { color: var(--text-disabled); margin: 0 4px; }
+.big .w { color: var(--accent-2); }
+.meta { display: grid; grid-template-columns: repeat(3, auto); gap: 4px 18px; align-content: center; padding: 10px 16px; border-left: 1px solid var(--border); }
+.meta .v { font: 500 13px var(--font-mono); }
+
+/* KPI */
+.kpis { display: grid; grid-template-columns: repeat(5, 1fr); }
+.kpi { padding: 10px 12px; border-right: 1px solid var(--border); display: grid; gap: 4px; min-width: 0; }
+.kpi:last-child { border-right: 0; }
+.kpi .v { font: 600 24px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.kpi .c { font: 500 11px var(--font-mono); color: var(--text-tertiary); white-space: nowrap; }
+.kpi .c b { font-weight: 600; }
+.kpi .v.best { color: var(--accent-2); }
+
+/* Środek: wnioski + radar */
+.ins-panel { display: flex; flex-direction: column; }
+.ins-panel .ins { flex: 1; }
+.mid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; }
+.ins { display: grid; grid-template-columns: 34px 92px minmax(0,1fr) auto; align-items: center; gap: 12px; padding: 12px; border-bottom: 1px solid var(--border); position: relative; }
+.ins:last-child { border-bottom: 0; }
+.ins.sel { background: linear-gradient(90deg, var(--mistake-muted), transparent 60%); box-shadow: inset 2px 0 0 var(--mistake); }
+.rank { font: 600 11px var(--font-mono); color: var(--text-disabled); }
+.ins .v { font: 600 34px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.ins .what { display: grid; gap: 5px; min-width: 0; }
+.ins .t1 { font: 600 13px var(--font-display); letter-spacing: .03em; }
+.ins .cmp { font: 500 11px var(--font-mono); color: var(--text-tertiary); display: flex; gap: 10px; flex-wrap: wrap; }
+.rounds { display: flex; gap: 3px; flex-wrap: wrap; }
+.rchip { font: 500 10px var(--font-mono); padding: 1px 5px; border-radius: 3px; border: 1px solid var(--border-hover); color: var(--text-secondary); }
+.rchip.on { border-color: var(--mistake); color: var(--mistake); background: var(--mistake-muted); }
+.side-tag { font: 600 9px var(--font-mono); padding: 1px 4px; border-radius: 3px; letter-spacing: .06em; }
+.side-tag.T { background: var(--t-gold-muted); color: var(--t-gold); } .side-tag.CT { background: var(--ct-blue-muted); color: var(--ct-blue); }
+
+.radar-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 132px; }
+.radar { padding: 10px; border-right: 1px solid var(--border); }
+.radar svg { display: block; width: 100%; height: auto; max-height: 300px; }
+.moment { padding: 10px 12px; display: grid; gap: 10px; align-content: start; }
+.moment .v { font: 600 22px/1 var(--font-mono); }
+.wpd { display: flex; align-items: baseline; gap: 6px; font: 600 13px var(--font-mono); }
+.legend { display: grid; gap: 4px; font: 500 11px var(--font-mono); color: var(--text-tertiary); }
+.legend span::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 0; background: currentColor; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: var(--radius-sm); font: 600 11px var(--font-display); letter-spacing: .08em; text-transform: uppercase; border: 1px solid var(--border-active); color: var(--accent); background: var(--accent-muted); text-decoration: none; }
+.btn.cta { background: var(--accent-2); border-color: var(--accent-2); color: var(--on-accent); }
+
+/* Oś rund */
+.tl { padding: 10px 12px 12px; display: grid; gap: 8px; }
+.tl-legend { display: flex; gap: 14px; flex-wrap: wrap; font: 500 10px var(--font-mono); color: var(--text-tertiary); }
+.tl-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.halves { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+.half { display: grid; grid-template-columns: 34px repeat(12, minmax(0, 1fr)); gap: 2px; padding: 0 6px; }
+.half + .half { border-left: 1px dashed var(--border-hover); }
+.half .hl { grid-row: 1 / span 5; display: flex; flex-direction: column; justify-content: space-between; padding: 2px 0; }
+.cell-n { font: 500 9px var(--font-mono); color: var(--text-disabled); text-align: center; }
+.cell-w { height: 18px; border-radius: 2px; position: relative; }
+.cell-w.W { background: var(--accent-2); }
+.cell-w.L { background: var(--surface-3); border: 1px solid var(--border-hover); }
+.cell-w.sel { outline: 2px solid var(--mistake); outline-offset: 1px; }
+.cell-w.pist::after { content: ""; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: var(--on-accent); }
+.cell-w.L.pist::after { background: var(--text-secondary); }
+.cell-b { font: 600 9px var(--font-mono); text-align: center; color: var(--text-tertiary); }
+.cell-b.F { color: var(--text-secondary); } .cell-b.E { color: var(--text-disabled); } .cell-b.S { color: var(--warning); }
+.cell-wp svg { display: block; width: 100%; height: 16px; }
+.mark { height: 3px; border-radius: 2px; }
+.mark.on { background: var(--mistake); }
+
+/* Mobile */
+@media (max-width: 900px) {
+  .mid { grid-template-columns: 1fr; }
+  .kpis { grid-template-columns: repeat(3, 1fr); }
+  .kpi:nth-child(3) { border-right: 0; }
+  .kpi:nth-child(n+4) { border-top: 1px solid var(--border); }
+  .halves { grid-template-columns: 1fr; gap: 10px; }
+  .half + .half { border-left: 0; border-top: 1px dashed var(--border-hover); padding-top: 10px; }
+}
+@media (max-width: 640px) {
+  .app { grid-template-columns: 1fr; }
+  .rail { display: none; }
+  .scene { padding: 10px 10px 20px; gap: 10px; }
+  .match { grid-template-columns: 1fr; }
+  .map { width: auto; flex-direction: row; align-items: center; border-right: 0; border-bottom: 1px solid var(--border); border-radius: var(--radius-sm) var(--radius-sm) 0 0; padding: 8px 12px; }
+  .score { gap: 10px; padding: 12px 8px; }
+  .team .n { font-size: 13px; }
+  .big { font-size: 38px; }
+  .meta { border-left: 0; border-top: 1px solid var(--border); grid-template-columns: repeat(3, 1fr); gap: 2px 8px; padding: 8px 12px; }
+  .kpis { grid-template-columns: repeat(2, 1fr); }
+  .kpi:nth-child(n) { border-right: 1px solid var(--border); border-top: 0; }
+  .kpi:nth-child(2n) { border-right: 0; }
+  .kpi:nth-child(n+3) { border-top: 1px solid var(--border); }
+  .kpi:last-child { grid-column: span 2; border-right: 0; }
+  .ins { grid-template-columns: 74px minmax(0,1fr) auto; gap: 10px; padding: 12px 10px; }
+  .ins .rank { display: none; }
+  .ins .v { font-size: 30px; }
+  .radar-wrap { grid-template-columns: 1fr; }
+  .radar { border-right: 0; border-bottom: 1px solid var(--border); }
+  .moment { grid-template-columns: 1fr 1fr; }
+  .moment .act { grid-column: span 2; display: flex; gap: 8px; }
+  .moment .act .btn { flex: 1; }
+  .half { grid-template-columns: repeat(12, minmax(0, 1fr)); padding: 0; }
+  .half .hl { grid-row: auto; grid-column: 1 / -1; flex-direction: row; gap: 8px; align-items: center; padding: 0 0 2px; }
+  .tip { position: static; grid-column: 1 / -1; width: auto; max-width: none; margin-top: 2px; }
+  .tip::before { display: none; }
+  .ph { flex-wrap: wrap; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="rail" aria-label="Nawigacja">
+    <div class="logo">CA</div>
+    <a href="#" title="Mecze"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg></a>
+    <a href="#" class="on" title="Drużyna"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M15 14.5c3 0 6 2 6 5"/></svg></a>
+    <a href="#" title="Replay 2D"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l6-3.5z"/></svg></a>
+    <a href="#" title="Taktyka"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 12h16M12 4v16"/></svg></a>
+    <a href="#" title="Rozwój"><svg viewBox="0 0 24 24"><path d="M4 18l5-6 4 3 7-9"/></svg></a>
+  </nav>
+
+  <main class="scene">
+    <!-- Nagłówek meczu -->
+    <section class="panel match" aria-label="Mecz">
+      <div class="map">
+        <span class="lbl">Mapa</span>
+        <span class="name">MIRAGE</span>
+        <span class="lbl" style="color:var(--ct-blue)">Start CT</span>
+      </div>
+      <div class="score">
+        <div class="team r"><span class="n">Wilki</span><span class="lbl">Twoja drużyna</span></div>
+        <div class="big"><span class="w">13</span><span class="sep">:</span>11</div>
+        <div class="team"><span class="n">Kruki</span><span class="lbl">Rywal</span></div>
+      </div>
+      <div class="meta">
+        <span class="lbl">Data</span><span class="lbl">Czas</span><span class="lbl">Źródło</span>
+        <span class="v">21.12.2026</span><span class="v">47:12</span><span class="v" style="color:var(--text-secondary)">FACEIT</span>
+      </div>
+    </section>
+
+    <!-- KPI drużyny: wartość + porównanie -->
+    <section class="panel kpis" aria-label="Liczby drużyny">
+      <div class="kpi"><span class="lbl">Wymiany</span><span class="v mono">41%</span><span class="c">pro <b>58%</b> · <b class="bad">−17</b></span></div>
+      <div class="kpi"><span class="lbl">Wejścia T</span><span class="v mono">5/12</span><span class="c">rywal <b>8/12</b></span></div>
+      <div class="kpi"><span class="lbl">ADR</span><span class="v mono best">84</span><span class="c">rywal <b>76</b> · <b class="ok">+8</b></span></div>
+      <div class="kpi"><span class="lbl">Dmg granatów</span><span class="v mono">212</span><span class="c">rywal <b>347</b></span></div>
+      <div class="kpi"><span class="lbl">Clutche</span><span class="v mono">2/5</span><span class="c">rywal <b>1/4</b></span></div>
+    </section>
+
+    <div class="mid">
+      <!-- 3 wnioski -->
+      <section class="panel ins-panel" aria-label="Najważniejsze wnioski">
+        <div class="ph"><h2>3 wnioski</h2><span class="lbl mono">wg kosztu rund</span></div>
+
+        <div class="ins sel">
+          <span class="rank">01</span>
+          <span class="v mono bad">5</span>
+          <div class="what">
+            <span class="t1">Śmierci bez wymiany · Palace</span>
+            <span class="cmp"><span>rywal 2</span><span>pro ≤ 2</span><span class="bad">−1,4 rundy</span></span>
+            <div class="rounds"><span class="side-tag T">T</span><span class="rchip">14</span><span class="rchip on">17</span><span class="rchip">19</span><span class="rchip">21</span><span class="rchip">23</span></div>
+          </div>
+          <button class="i open" aria-expanded="true">i</button>
+          <div class="tip" role="tooltip"><b>Wejście przez Palace bez drugiego gracza.</b> Najbliższy kolega dalej niż 900 u, więc rywal na A site zabija bez ryzyka. Wchodźcie parą: drugi gracz 2 s za entry.
+              <span class="row mono"><span>Średni dystans do kolegi</span><span class="bad">1 340 u</span></span>
+              <span class="row mono"><span>Pro, ta sama sytuacja</span><span class="ok">520 u</span></span>
+            </div>
+        </div>
+
+        <div class="ins">
+          <span class="rank">02</span>
+          <span class="v mono bad">4</span>
+          <div class="what">
+            <span class="t1">Wczesna rotacja z B · CT</span>
+            <span class="cmp"><span>widzieli ≤ 1 wroga</span><span class="bad">4 z 4 przegrane</span></span>
+            <div class="rounds"><span class="side-tag CT">CT</span><span class="rchip">4</span><span class="rchip">7</span><span class="rchip">10</span><span class="rchip">12</span></div>
+          </div>
+          <button class="i">i</button>
+        </div>
+
+        <div class="ins">
+          <span class="rank">03</span>
+          <span class="v mono ok">83%</span>
+          <div class="what">
+            <span class="t1">Retake A po stracie bomby</span>
+            <span class="cmp"><span>5/6 wygrane</span><span>pro 34%</span><span class="ok">utrzymać</span></span>
+            <div class="rounds"><span class="side-tag CT">CT</span><span class="rchip">2</span><span class="rchip">5</span><span class="rchip">6</span><span class="rchip">8</span><span class="rchip">9</span><span class="rchip">11</span></div>
+          </div>
+          <button class="i">i</button>
+        </div>
+      </section>
+
+      <!-- Mini-radar momentu -->
+      <section class="panel" aria-label="Moment">
+        <div class="ph"><h2>Runda 17 · 0:58</h2><span class="side-tag T">WILKI T</span></div>
+        <div class="radar-wrap">
+          <div class="radar">
+            <svg viewBox="0 0 400 330" role="img" aria-label="Mirage, runda 17: śmierć w Palace">
+              <defs>
+                <pattern id="g" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="var(--divider)"/></pattern>
+              </defs>
+              <rect width="400" height="330" fill="url(#g)"/>
+              <g fill="var(--surface-2)" stroke="var(--border-hover)" stroke-width="1">
+                <!-- B -->
+                <rect x="28" y="22" width="92" height="74" rx="2"/>
+                <rect x="120" y="34" width="104" height="38" rx="2"/>
+                <rect x="32" y="96" width="42" height="74"/>
+                <rect x="128" y="94" width="40" height="66"/>
+                <!-- Mid / Window / Connector -->
+                <rect x="168" y="138" width="172" height="40"/>
+                <rect x="132" y="160" width="36" height="34"/>
+                <rect x="186" y="178" width="34" height="48"/>
+                <!-- T spawn -->
+                <rect x="340" y="104" width="46" height="130" rx="2"/>
+                <!-- CT -->
+                <rect x="34" y="170" width="68" height="70"/>
+                <!-- Jungle, A site, Ramp, Palace -->
+                <rect x="140" y="214" width="46" height="40"/>
+                <rect x="100" y="234" width="108" height="76" rx="2"/>
+                <rect x="208" y="226" width="80" height="34"/>
+                <rect x="288" y="226" width="52" height="34"/>
+                <rect x="216" y="276" width="90" height="34"/>
+                <rect x="306" y="250" width="34" height="60"/>
+              </g>
+              <g fill="var(--accent)" fill-opacity=".08">
+                <rect x="28" y="22" width="92" height="74"/>
+                <rect x="100" y="234" width="108" height="76"/>
+              </g>
+              <g font-family="Geist Mono, monospace" font-size="9" letter-spacing=".08em" fill="var(--text-tertiary)">
+                <text x="58" y="16">B SITE</text>
+                <text x="146" y="28">B APPS</text>
+                <text x="36" y="134" transform="rotate(-90 40 134)" dx="-12">MARKET</text>
+                <text x="131" y="90">SHORT</text>
+                <text x="240" y="134">MID</text>
+                <text x="134" y="157">WIN</text>
+                <text x="189" y="206" fill="var(--text-disabled)">CON</text>
+                <text x="143" y="250">JUNGLE</text>
+                <text x="46" y="248">CT</text>
+                <text x="128" y="324">A SITE</text>
+                <text x="226" y="222">RAMP</text>
+                <text x="238" y="322">PALACE</text>
+                <text x="350" y="100">T</text>
+              </g>
+              <!-- Bomba (Palace / A) -->
+              <!-- Linia strzału -->
+              <line x1="160" y1="282" x2="236" y2="292" stroke="var(--mistake)" stroke-width="1.5" stroke-dasharray="4 3"/>
+              <!-- Zasięg wymiany (900 u) -->
+              <circle cx="236" cy="292" r="44" fill="none" stroke="var(--mistake)" stroke-opacity=".45" stroke-dasharray="2 3"/>
+              <!-- CT (Kruki) -->
+              <g fill="var(--ct-blue)" stroke="var(--canvas)" stroke-width="1.5">
+                <circle cx="160" cy="282" r="6"/>
+                <circle cx="170" cy="234" r="6"/>
+                <circle cx="70" cy="200" r="6"/>
+                <circle cx="150" cy="134" r="6"/>
+                <circle cx="76" cy="58" r="6"/>
+              </g>
+              <!-- T (Wilki) -->
+              <g fill="var(--t-gold)" stroke="var(--canvas)" stroke-width="1.5">
+                <circle cx="324" cy="274" r="6"/>
+                <circle cx="300" cy="244" r="6"/>
+                <circle cx="252" cy="158" r="6"/>
+                <circle cx="196" cy="52" r="6"/>
+              </g>
+              <!-- Śmierć: X -->
+              <g stroke="var(--mistake)" stroke-width="2.5" stroke-linecap="round">
+                <path d="M230 286l12 12M242 286l-12 12"/>
+              </g>
+              <circle cx="236" cy="292" r="11" fill="none" stroke="var(--mistake)" stroke-width="1.2"/>
+              <g font-family="Geist Mono, monospace" font-size="10" font-weight="600">
+                <text x="216" y="272" fill="var(--mistake)">kuba</text>
+                <text x="330" y="292" fill="var(--t-gold)">vex</text>
+                <text x="140" y="300" fill="var(--ct-blue)">NOX</text>
+              </g>
+            </svg>
+          </div>
+          <div class="moment">
+            <div><span class="lbl">Dystans do kolegi</span><div class="v mono bad">1 340<span class="dim" style="font-size:12px"> u</span></div></div>
+            <div><span class="lbl">Szansa rundy</span>
+              <div class="wpd"><span>46%</span><span class="dim">→</span><span class="bad">31%</span></div>
+            </div>
+            <div class="legend"><span class="t">Wilki 4</span><span class="ct">Kruki 5</span><span class="bad">kuba ✕</span></div>
+            <div class="act"><a class="btn" href="#">Replay 2D ▸</a></div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Oś rund -->
+    <section class="panel" aria-label="Oś rund">
+      <div class="ph"><h2>Rundy</h2>
+        <div class="tl-legend">
+          <span><i style="background:var(--accent-2)"></i>wygrana</span>
+          <span><i style="background:var(--surface-3);border:1px solid var(--border-hover)"></i>przegrana</span>
+          <span>● pistolet</span>
+          <span>F/S/E zakup</span>
+          <span><i style="background:var(--mistake);height:3px;vertical-align:2px"></i>wniosek</span>
+          <button class="i" aria-label="Szansa rundy">i</button>
+        </div>
+      </div>
+      <div class="tl"><div class="halves" id="halves"></div></div>
+    </section>
+  </main>
+</div>
+
+<script>
+// Wilki: CT 1–12, T 13–24. W/L z perspektywy Wilków. Wynik 13:11.
+const res = "WWWLLWLWWLWL" + "LLWWLWLWLWLW";
+// Zakup Wilków: P pistolet, F pełny, S force, E eco
+const buy = "PSFFFFFSFFFF" + "PEFFSFFFSFFF";
+const flagged = new Set([4,7,10,12,14,17,19,21,23]); // rundy z wnioskami 01–02
+// Szansa wygranej (Wilki) w punktach rundy: start → … → koniec
+function wpLine(r, win) {
+  const seed = (r * 37) % 11;
+  const start = buy[r-1] === "E" ? 18 : buy[r-1] === "S" ? 38 : 45 + seed * 1.8;
+  const mid1 = Math.max(8, Math.min(92, start + (win ? 6 : -4) + (seed % 3 - 1) * 8));
+  const mid2 = Math.max(6, Math.min(94, mid1 + (win ? 14 : -16)));
+  return [start, mid1, mid2, win ? 100 : 0];
+}
+const halves = document.getElementById("halves");
+[[1, "CT", "ct", "7:5"], [13, "T", "t", "6:6"]].forEach(([from, side, cls, sc]) => {
+  const h = document.createElement("div");
+  h.className = "half";
+  h.innerHTML = `<div class="hl"><span class="lbl ${cls}" style="color:var(--${side === "CT" ? "ct-blue" : "t-gold"})">${side}</span><span class="mono" style="font-size:12px;font-weight:600">${sc}</span></div>`;
+  const rows = { n: "", w: "", b: "", wp: "", m: "" };
+  for (let r = from; r < from + 12; r++) {
+    const win = res[r-1] === "W";
+    const b = buy[r-1];
+    const pts = wpLine(r, win).map((v, i) => `${(i / 3 * 24).toFixed(1)},${(15 - v / 100 * 14).toFixed(1)}`).join(" ");
+    rows.n += `<div class="cell-n">${r}</div>`;
+    rows.w += `<div class="cell-w ${win ? "W" : "L"}${b === "P" ? " pist" : ""}${r === 17 ? " sel" : ""}" title="Runda ${r}"></div>`;
+    rows.b += `<div class="cell-b ${b}">${b === "P" ? "" : b}</div>`;
+    rows.wp += `<div class="cell-wp"><svg viewBox="0 0 24 16" preserveAspectRatio="none"><line x1="0" y1="8" x2="24" y2="8" stroke="var(--border)" stroke-width=".6"/><polyline points="${pts}" fill="none" stroke="var(--${win ? "accent" : "death-gray"})" stroke-width="1.4" vector-effect="non-scaling-stroke"/></svg></div>`;
+    rows.m += `<div class="mark${flagged.has(r) ? " on" : ""}"></div>`;
+  }
+  h.innerHTML += rows.n + rows.w + rows.b + rows.wp + rows.m;
+  halves.appendChild(h);
+});
+</script>
+</body>
+</html>

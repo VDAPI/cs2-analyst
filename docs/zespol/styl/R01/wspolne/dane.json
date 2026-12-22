@@ -1,0 +1,24 @@
+{
+ "mecz": {"mapa":"Mirage","zrodlo":"FACEIT","data":"18.12.2026","my":"Wilki","rywal":"Kruki","wynik":[13,11],"ct":[7,5],"t":[6,6],"start":"CT","pistolety":"1/2"},
+ "rundy_opis": "w = wygrana Wilków; zakup Wilków: P pistolet, E eco, S force, F full",
+ "rundy": [
+  {"r":1,"s":"CT","w":1,"z":"P"},{"r":2,"s":"CT","w":1,"z":"S"},{"r":3,"s":"CT","w":1,"z":"F"},{"r":4,"s":"CT","w":0,"z":"F"},
+  {"r":5,"s":"CT","w":1,"z":"F"},{"r":6,"s":"CT","w":0,"z":"F"},{"r":7,"s":"CT","w":0,"z":"S"},{"r":8,"s":"CT","w":0,"z":"E"},
+  {"r":9,"s":"CT","w":1,"z":"F"},{"r":10,"s":"CT","w":0,"z":"F"},{"r":11,"s":"CT","w":1,"z":"F"},{"r":12,"s":"CT","w":1,"z":"F"},
+  {"r":13,"s":"T","w":0,"z":"P"},{"r":14,"s":"T","w":0,"z":"E"},{"r":15,"s":"T","w":1,"z":"F"},{"r":16,"s":"T","w":1,"z":"F"},
+  {"r":17,"s":"T","w":0,"z":"F"},{"r":18,"s":"T","w":0,"z":"F"},{"r":19,"s":"T","w":0,"z":"E"},{"r":20,"s":"T","w":1,"z":"F"},
+  {"r":21,"s":"T","w":1,"z":"F"},{"r":22,"s":"T","w":0,"z":"F"},{"r":23,"s":"T","w":1,"z":"F"},{"r":24,"s":"T","w":1,"z":"F"}],
+ "wnioski": [
+  {"nr":1,"kolor":"--mistake","strona":"T","tytul":"Śmierci w Palace bez wymiany","liczba":"4","porownanie":"pro 1","wynik":"0/4 rund wygranych","rundy":[14,17,18,22],"gracze":"kuba 3 · vex 1","pod_i":"Drugi gracz wchodzi do 2 s za pierwszym, max 10 m."},
+  {"nr":2,"kolor":"--warning","strona":"CT","tytul":"Za wczesna rotacja z B","liczba":"3","porownanie":"pro 1","wynik":"0/3 rund wygranych","rundy":[4,6,10],"gracze":"olo 2 · miki 1","pod_i":"Rotacja dopiero, gdy widać 3 rywali albo bombę."},
+  {"nr":3,"kolor":"--good","strona":"CT","tytul":"Retake A","liczba":"4/5","porownanie":"pro 2/5","wynik":"4/5 rund wygranych","rundy":[3,5,8,9,12],"gracze":"cała drużyna","pod_i":"Wspólne wejście z CT i Jungle po dwóch flashach."}],
+ "moment": {"runda":17,"czas":"0:43","strona_my":"T","sklady":"4 v 5","wniosek":1,
+  "zdanie":"kuba ginie w Palace, vex 23 m za nim",
+  "px_opis":"współrzędne w pikselach radaru 1024x1024; 1 px = 5 u = 9,5 cm",
+  "smierc":{"nick":"kuba","x":662,"y":800},
+  "zabojca":{"nick":"nox","x":530,"y":645},
+  "najblizszy":{"nick":"vex","x":848,"y":652,"dystans_m":23,"cel_m":10},
+  "T":[{"nick":"vex","x":848,"y":652},{"nick":"olo","x":620,"y":470},{"nick":"miki","x":710,"y":415},{"nick":"zed","x":590,"y":235}],
+  "CT":[{"nick":"nox","x":530,"y":645},{"nick":"","x":440,"y":805},{"nick":"","x":510,"y":565},{"nick":"","x":445,"y":440},{"nick":"","x":255,"y":345}],
+  "callouty":[{"t":"A","x":555,"y":780},{"t":"B","x":235,"y":290},{"t":"Palace","x":785,"y":803},{"t":"Ramp","x":715,"y":610},{"t":"Mid","x":620,"y":420}]}
+}
