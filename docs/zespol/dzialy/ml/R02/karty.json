@@ -1,0 +1,75 @@
+{
+ "id": "ml-R02",
+ "tytul": "ML: liczby i pro w raporcie",
+ "obszar": "ml",
+ "data": "2026-12-22",
+ "opis": "Suwak ocenia polecany wariant, a inny wpisz w notatce (np. „A”). W aplikacji nic się jeszcze nie zmieniło.",
+ "karty": [
+  {
+   "id": "ml.koszt",
+   "dzial": "ML",
+   "tytul": "Koszt błędu",
+   "autor": "Specjalista ml.koszt",
+   "etap": "Makieta",
+   "wersja": "v3",
+   "opis": "Polecam B: ukryć liczbę i sumy kosztów w raporcie, dopóki model nie przejdzie testu na CS2. Potem jedna krótka liczba zamiast zdania.",
+   "gdzie": "Raport meczu, karta błędu. Obraz 1: makieta, 2: dziś, na danych testowych",
+   "obrazy": [
+    "img/karta-koszt.png",
+    "img/koszt-karta-1280.png"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Co wyszło w audycie",
+     "punkty": [
+      "Kolejność ma sens: śmierć w 2 na 1 kosztuje zwykle 37 pp, a w 4 lub 5 na 1 ok. 1 pp.",
+      "W 30% śmierci obecny i próbny model różnią się o ponad 5 pp.",
+      "W 1 na 1 szansa myli się średnio o 12,5 pp, a ogółem o 1,0 pp."
+     ]
+    },
+    {
+     "tytul": "Szczegóły wariantu B",
+     "punkty": [
+      "Do testu chowamy też „Koszt błędów”, „Wpływ na rundy” i sumy przy grupach błędów. Klipy układamy według wagi błędu.",
+      "Test: co najmniej 50 meczów CS2, opis w karcie „Lepszy model”. Koszt pokazujemy tylko tam, gdzie dwa modele różnią się o najwyżej 5 pp.",
+      "Pod (i) jest szansa przed i po, tu 61 → 43%.",
+      "Reszta karty zostaje. Makieta skraca teksty i nie pokazuje wszystkich przycisków."
+     ]
+    }
+   ],
+   "zmiana": "Osobny test samego kosztu, waga błędu zostaje obok liczby."
+  },
+  {
+   "id": "ml.pro",
+   "dzial": "ML",
+   "tytul": "Co zrobiłby pro",
+   "autor": "Specjalista ml.pro",
+   "etap": "Makieta",
+   "wersja": "v4",
+   "opis": "Polecam B: przycisk znika, dopóki nie sprawdzimy odpowiedzi na 50 demach pro. Potem pojawi się tylko przy błędach, na które ma odpowiedź.",
+   "gdzie": "Raport meczu, karta błędu. Obraz 1: makieta, 2: dziś, na danych testowych",
+   "obrazy": [
+    "img/karta-pro.png",
+    "img/pro-1280.png"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Kiedy się pokaże",
+     "punkty": [
+      "Co najmniej 5 podobnych rund z 3 różnych meczów pro: ta sama mapa, strona i liczba żywych, czas do 10 s i miejsce do 500 jednostek od Twojego. Progi sprawdzimy na tych 50 demach.",
+      "Liczymy to raz po analizie, a po dodaniu dem pro także dla starszych raportów. Otwieranie raportu nie zwolni."
+     ]
+    },
+    {
+     "tytul": "Szczegóły",
+     "punkty": [
+      "Klipy pro zostają. Wpływ zagrania w pp czeka na test modelu.",
+      "Odpowiedzi porównamy z klipami, zanim zobaczą je gracze.",
+      "Liczby na makiecie są przykładowe."
+     ]
+    }
+   ],
+   "zmiana": "Jeden jasny warunek włączenia, klip pro i Twoje zagranie na makiecie."
+  }
+ ]
+}

@@ -1,0 +1,112 @@
+{
+ "id": "ml-R01",
+ "tytul": "ML: audyt i kierunki",
+ "obszar": "ml",
+ "data": "2026-12-22",
+ "opis": "Kolejność: poprawki parsera, mecze CS2, test modelu, potem liczby w raporcie. Suwak ocenia polecany wariant, a inny wpisz w notatce (np. „A”). W aplikacji nic się jeszcze nie zmieniło.",
+ "karty": [
+  {
+   "id": "ml.model",
+   "dzial": "ML",
+   "tytul": "Lepszy model",
+   "autor": "Specjalista ml.model",
+   "etap": "Audyt",
+   "wersja": "v2",
+   "opis": "Polecam B: nowy model, bo w 1 na 1 obecny mocno się myli. To rzadkie sytuacje, więc ogólny błąd spadnie niewiele: z 1,0 do ok. 0,7 pp.",
+   "gdzie": "Wykres z audytu, tego ekranu nie ma w aplikacji",
+   "obrazy": [
+    "img/karta-model.png"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Kiedy nowy model wejdzie",
+     "punkty": [
+      "Uczymy na ok. 1250 meczach i sprawdzamy na ok. 300 odłożonych. Obecny typ modelu uczymy tak samo, żeby porównanie było równe.",
+      "Musi być lepszy ogółem i w 1 na 1.",
+      "W żadnej innej sytuacji nie może być gorszy o więcej niż 1 pp."
+     ]
+    },
+    {
+     "tytul": "Test na CS2",
+     "punkty": [
+      "Co najmniej 50 meczów CS2 i średni błąd ogółem do 3 pp.",
+      "Osobno sprawdzamy 1 na 1, eco, 5 na 5 i sytuacje po plancie: do 5 pp. Która nie przejdzie albo ma za mało rund, nie pokazuje liczby.",
+      "1 na 1 zdarza się rzadko, więc może długo zostać bez liczby.",
+      "Mecze pro i mecze graczy sprawdzamy osobno, po 50."
+     ]
+    },
+    {
+     "tytul": "Skąd te liczby",
+     "punkty": [
+      "Próbny model uczył się na 250 meczach i nie widział testowych. Obecny widział je przy nauce, więc porównanie jest dla niego korzystne, a i tak wypada słabiej.",
+      "To błąd średni w grupach podobnych sytuacji. Pojedyncza liczba może mylić się bardziej.",
+      "Sytuacje 1 na 1 to ok. 1% czasu rund.",
+      "Po plancie próbny model wypadł trochę gorzej: 1,3 zamiast 0,7 pp.",
+      "Przy równej liczbie żywych (4 na 4 i mniej) poprawa jest mała: 3,7 na 3,4 pp."
+     ]
+    }
+   ],
+   "zmiana": "Dodany błąd ogółem, równe zasady porównania, ostrzejszy test."
+  },
+  {
+   "id": "ml.dane",
+   "dzial": "ML",
+   "tytul": "Skąd dane z CS2",
+   "autor": "Specjalista ml.dane",
+   "etap": "Audyt",
+   "wersja": "v2",
+   "opis": "Polecam A + B. Trener modelu bierze już każde wgrane demo, a regulamin nie mówi o tym jasno. Do czasu zmiany regulaminu wyłączymy naukę na demach graczy.",
+   "gdzie": "Decyzja, bez ekranu",
+   "obrazy": [
+    "img/karta-dane.png"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Co trzeba zrobić",
+     "punkty": [
+      "Najpierw poprawki parsera. Dział Parser znalazł, że wznowiona runda liczy się dwa razy, a trener w demie jako 11. gracz. Do tego czasu nie dodajemy dem pro i nie uczymy na demach CS2.",
+      "Opisać naukę modelu w regulaminie i polityce prywatności. W demach są też dane innych graczy, więc tekst powinien sprawdzić prawnik od RODO.",
+      "Mecze graczy sprawdzą model dla FACEIT, dema pro sprawdzą go dla pro. Na każdy test potrzeba 50 meczów.",
+      "Liczby meczów w Twojej bazie nie znam, bo komputer z aplikacją nie był dostępny. Widać ją w /admin/ml.",
+      "Czy dema z FACEIT wolno tak użyć, trzeba jeszcze potwierdzić w ich regulaminie."
+     ]
+    },
+    {
+     "tytul": "Dlaczego nie gotowe zbiory",
+     "punkty": [
+      "CounterStrike-25K: ok. 7 tys. meczów z HLTV, zakaz użytku komercyjnego.",
+      "CounterQuant: licencja pozwala, ale dema są z HLTV.",
+      "PureSkill: zakaz użytku komercyjnego."
+     ]
+    }
+   ],
+   "zmiana": "Sprawa zgody na wierzchu, cel każdego źródła doprecyzowany."
+  },
+  {
+   "id": "ml.wykres",
+   "dzial": "ML",
+   "tytul": "Wykres szansy",
+   "autor": "Specjalista ml.wykres",
+   "etap": "Makieta",
+   "wersja": "v2",
+   "opis": "Polecam B: bez procentów, z zaznaczonym największym zwrotem rundy. Pokaże się w ok. 4 rundach na 24, w reszcie zostanie sama krzywa.",
+   "gdzie": "Replay 2D, nad osią czasu. Obraz 1: makieta na prawdziwej rundzie pro CS:GO, 2: dziś na telefonie, na danych testowych",
+   "obrazy": [
+    "img/karta-wykres.png",
+    "img/wykres-replay-360.png"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Szczegóły",
+     "punkty": [
+      "Klik w przełom przenosi tam replay.",
+      "Przełom zaznaczamy, gdy największy skok jest o co najmniej 10 pp większy od drugiego. W meczach pro CS:GO to 16% rund.",
+      "Obecny i próbny model wskazały ten sam moment w 77% takich rund. Do testu na CS2 przełom może więc być czasem zły.",
+      "Dziś na telefonie procenty łamią się na dwie linie. To poprawiamy."
+     ]
+    }
+   ],
+   "zmiana": "Prawdziwa runda na makiecie, policzone, jak często widać przełom."
+  }
+ ]
+}
