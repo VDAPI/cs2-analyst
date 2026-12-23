@@ -1,0 +1,275 @@
+import { Badge, Card } from "@/components/ui";
+import { InfoPopover } from "@/components/match";
+import { prisma } from "@/lib/db/prisma";
+import { causeAdvice, causeName } from "@/lib/findings/causes";
+import {
+  buildPlayerHistory,
+  CAUSE_RATE,
+  mapShares,
+  positionRows,
+  rateRows,
+  strengthsAndWeaknesses,
+  type PlayerHistory,
+  type RateRow,
+} from "@/lib/findings/player-history";
+import { situationHref } from "@/lib/findings/situations";
+import { fmtRoundTime, replayHref } from "@/lib/findings/view";
+import type { Locale } from "@/lib/i18n/config";
+import type { MessageKey, TFunction } from "@/lib/i18n/translate";
+import { proNorm } from "@/lib/norms/norms";
+import { getNormTable } from "@/lib/norms/persist";
+import { aggregateAim, aggregateMechanics, aggregateTactics, aggregateUtility } from "@/lib/progress/metrics";
+import { makeWorldToCanvas } from "@/lib/canvas/radar";
+import { mapDisplayName } from "@/lib/utils/mapNames";
+import { getMapConfig } from "@/lib/utils/maps";
+import { cn } from "@/lib/utils/cn";
+import { CauseBoard, type BoardCause, type BoardMap, type BoardMatch, type BoardSituation } from "./cause-board";
+import { bestAndWorstMap, mapRows } from "./map-rows";
+import { MapsCard } from "./maps-card";
+import { makeNum, shortDay, type Num } from "./num";
+import { loadPlaceNames, loadWindow, refreshOneStale, type Entry, type WindowMatch } from "./load";
+
+/** Positions listed per map. */
+const POSITIONS = 6;
+
+/** The first tab: causes over the latest matches, sides, rates against pros, maps. `entries` newest first. */
+export async function Overview({
+  entries,
+  steamId,
+  userId,
+  t,
+  locale,
+}: {
+  entries: Entry[];
+  steamId: string;
+  userId: string;
+  t: TFunction;
+  locale: Locale;
+}) {
+  const num = makeNum(locale);
+  const recent = [...entries].reverse();
+  const maps = [...new Set(recent.map((e) => e.map))];
+  const [matches, placeOf, norms] = await Promise.all([
+    loadWindow(recent.map((e) => e.matchId), steamId),
+    loadPlaceNames(userId, maps),
+    getNormTable(prisma, { pools: ["pro"], map: maps.length === 1 ? maps[0] : undefined }),
+  ]);
+  refreshOneStale(matches);
+
+  const history = buildPlayerHistory(matches, steamId);
+  const rates = rateRows(
+    {
+      mech: aggregateMechanics(matches.flatMap((m) => m.mech ?? [])),
+      aim: aggregateAim(matches.flatMap((m) => m.aim ?? [])),
+      tactics: aggregateTactics(matches.flatMap((m) => m.tactics ?? [])),
+      utility: aggregateUtility(matches.flatMap((m) => m.utility ?? [])),
+    },
+    (key) => proNorm(norms, key, { map: maps.length === 1 ? maps[0] : undefined })
+  );
+  const positions = positionRows(
+    matches.map((m) => ({ map: m.map, sideOf: m.sideOf, kills: m.match.kills })),
+    steamId,
+    placeOf
+  );
+  const rows = mapRows(entries);
+  const { best, worst } = bestAndWorstMap(rows);
+
+  return (
+    <div className="space-y-4">
+      <CauseBoard
+        steamId={steamId}
+        matches={recent.map((e, i): BoardMatch => ({
+          id: e.matchId,
+          costly: history.costly[i],
+          map: e.map,
+          name: mapDisplayName(e.map),
+          ...mapCode(e.map),
+          date: shortDay(e.date),
+          score: `${e.own}:${e.enemy}`,
+          result: e.result,
+          rating: e.hltvRating,
+          ratingText: num(e.hltvRating, 2),
+          stale: matches[i].stale,
+        }))}
+        situations={history.situations.map((s): BoardSituation => {
+          const m = matches[s.match];
+          return {
+            m: s.match,
+            key: s.key,
+            round: s.round,
+            side: s.side,
+            lost: s.lost,
+            death: s.death,
+            clock: m.stale ? null : fmtRoundTime(s.time, s.plantTime),
+            at: s.pos && onRadar(m.map, s.pos),
+            place: s.pos && placeOf(m.map, s.pos),
+            from: s.from,
+            tick: s.tick,
+            to: s.to,
+            target: s.target,
+            report: situationHref(m.matchId, steamId, s.key),
+            replay: replayHref(m.matchId, { id: s.findingId, roundNumber: s.round, tick: s.tick, steamId }),
+          };
+        })}
+        causes={history.causes.map((c): BoardCause => {
+          const rate = rates.find((r) => r.key === CAUSE_RATE[c.cause]);
+          return {
+            key: c.cause,
+            name: t(causeName(c.cause)),
+            advice: t(causeAdvice(c.cause)),
+            counts: c.counts,
+            total: c.total,
+            situations: c.situations,
+            maps: mapShares(
+              c.situations.map((i) => history.situations[i]),
+              recent.map((e, i) => (history.costly[i] == null ? null : e.map))
+            ).map((s) => ({ map: s.map, perMatch: num(s.perMatch, 1) })),
+            rate: rate ? { label: rateLabel(t, rate), pct: `${num(rate.pct)}%`, sample: `${rate.hits}/${rate.of}`, pro: proLabel(rate, num) } : null,
+          };
+        })}
+        maps={Object.fromEntries(maps.map((m) => [m, boardMap(m)]))}
+        average={num(recent.reduce((s, e) => s + e.hltvRating, 0) / recent.length, 2)}
+        costlyTotal={history.situations.length}
+      />
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1.5fr)]">
+        <SidesCard matches={matches} history={history} t={t} num={num} />
+        <RatesCard rates={rates} t={t} num={num} />
+        <MapsCard
+          className="md:max-xl:col-span-2"
+          maps={rows.map((r) => ({
+            map: r.map,
+            name: mapDisplayName(r.map),
+            record: `${r.wins}:${r.losses}`,
+            rating: num(r.rating, 2),
+            mark: r.map === best ? "best" : r.map === worst ? "worst" : null,
+            positions: positions.filter((p) => p.map === r.map).slice(0, POSITIONS),
+          }))}
+        />
+      </div>
+    </div>
+  );
+}
+
+const CODES: Record<string, [string, string]> = { de_dust2: ["D2", "D2"], de_anubis: ["ANU", "AB"] };
+
+/** Column heads narrower than the map's name. */
+function mapCode(map: string): Pick<BoardMatch, "code" | "codeShort"> {
+  const name = mapDisplayName(map).toUpperCase();
+  const [code, codeShort] = CODES[map] ?? [name.slice(0, 3), name.slice(0, 2)];
+  return { code, codeShort };
+}
+
+function onRadar(map: string, p: { x: number; y: number; z: number }): BoardSituation["at"] {
+  const config = getMapConfig(map);
+  if (!config) return null;
+  const { x, y } = makeWorldToCanvas(config, 100)(p.x, p.y);
+  return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, lower: config.lower != null && p.z < config.lower.below };
+}
+
+function boardMap(map: string): BoardMap {
+  const c = getMapConfig(map);
+  return {
+    config: c ? { posX: c.posX, posY: c.posY, scale: c.scale, width: c.width, height: c.height, radarImage: c.radarImage } : null,
+    lowerImage: c?.lower?.radarImage ?? null,
+  };
+}
+
+const rateLabel = (t: TFunction, r: RateRow) => t(`raport.gracz.rates.${r.key}` as MessageKey);
+const proLabel = (r: RateRow, num: Num) => `pro ${r.measured ? "" : "≈"}${num(r.pro)}%`;
+
+function SidesCard({ matches, history, t, num }: { matches: WindowMatch[]; history: PlayerHistory; t: TFunction; num: Num }) {
+  const ready = matches.map((_, i) => history.costly[i] != null);
+  const of = (side: "CT" | "T") => {
+    const rounds = matches.flatMap((m, i) => m.rounds.filter((r) => r.side === side).map((r) => ({ ...r, judged: ready[i] })));
+    const n = rounds.length;
+    const sum = (f: (r: (typeof rounds)[number]) => number) => rounds.reduce((s, r) => s + f(r), 0);
+    const won = sum((r) => Number(r.won));
+    const frags = sum((r) => r.frags.length);
+    const hs = sum((r) => r.frags.filter((k) => k.headshot).length);
+    const judged = sum((r) => Number(r.judged));
+    const costly = history.situations.filter((s) => s.side === side).length;
+    return {
+      won: n ? `${num((won / n) * 100)}%` : "–",
+      kd: n ? `${frags}/${sum((r) => r.deaths)}` : "–",
+      adr: n ? num(sum((r) => r.damage) / n) : "–",
+      hs: frags ? `${num((hs / frags) * 100)}%` : "–",
+      costly: judged ? num(costly / judged, 2) : "–",
+      rounds: n,
+      sample: { won: n ? `${won}/${n}` : null, hs: frags ? `${hs}/${frags}` : null },
+    };
+  };
+  const ct = of("CT");
+  const tt = of("T");
+  const rows: Array<[label: string, ct: string, t: string, ctSample?: string | null, tSample?: string | null]> = [
+    [t("raport.gracz.roundsWon"), ct.won, tt.won, ct.sample.won, tt.sample.won],
+    ["K/D", ct.kd, tt.kd],
+    ["ADR", ct.adr, tt.adr],
+    ["HS", ct.hs, tt.hs, ct.sample.hs, tt.sample.hs],
+    [t("raport.gracz.costlyPerRound"), ct.costly, tt.costly],
+  ];
+  const value = "flex items-baseline gap-1.5 font-mono text-[15px] font-semibold tabular-nums";
+  const small = "text-[11px] font-normal text-[var(--text-tertiary)]";
+  return (
+    <Card>
+      <div className="mb-1 flex items-center justify-between">
+        <Badge variant="ct" className={cn(!ct.rounds && "opacity-40")}>CT</Badge>
+        <h2 className="font-display text-base font-semibold">{t("raport.gracz.sides")}</h2>
+        <Badge variant="t" className={cn(!tt.rounds && "opacity-40")}>T</Badge>
+      </div>
+      <dl>
+        {rows.map(([label, a, b, sa, sb]) => (
+          <div key={label} className="grid h-10 grid-cols-[1fr_auto_1fr] items-center gap-2 border-t border-[var(--border)] first:border-0">
+            <dd className={value}>
+              {a} {sa && <span className={small}>{sa}</span>}
+            </dd>
+            <dt className="order-none text-center text-xs text-[var(--text-secondary)]">{label}</dt>
+            <dd className={cn(value, "justify-end")}>
+              {sb && <span className={small}>{sb}</span>} {b}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </Card>
+  );
+}
+
+/** "Good" and "bad" only against measured pros; next to estimates it is just nearer and farther. */
+function RatesCard({ rates, t, num }: { rates: RateRow[]; t: TFunction; num: Num }) {
+  const { strong, weak } = strengthsAndWeaknesses(rates);
+  const measured = [...strong, ...weak].every((r) => r.measured);
+  const column = (title: string, rows: RateRow[], color: string) => (
+    <div className="min-w-0">
+      <h3 className="mb-1 font-display text-sm font-semibold" style={{ color: measured ? color : undefined }}>{title}</h3>
+      {rows.length === 0 && <p className="border-t border-[var(--border)] py-3 text-[13px] text-[var(--text-tertiary)]">–</p>}
+      <dl>
+        {rows.map((r) => (
+          <div key={r.key} className="border-t border-[var(--border)] py-2.5">
+            <dt className="truncate text-[13px] text-[var(--text-secondary)]">{rateLabel(t, r)}</dt>
+            <dd className="mt-0.5 flex items-baseline justify-between gap-1 whitespace-nowrap font-mono text-[11px] tabular-nums text-[var(--text-tertiary)]">
+              <span>
+                <span className="text-[15px] font-semibold text-[var(--text-primary)]">{num(r.pct)}%</span> {r.hits}/{r.of}
+              </span>
+              <span>{proLabel(r, num)}</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+  return (
+    <Card className="md:p-4">
+      <h2 className="mb-2 flex items-center gap-2 font-display text-base font-semibold">
+        {t("raport.gracz.vsPro")}
+        <InfoPopover>{t(measured ? "raport.gracz.vsProMeasured" : "raport.gracz.vsProInfo")}</InfoPopover>
+      </h2>
+      {rates.length === 0 ? (
+        <p className="py-3 text-sm text-[var(--text-tertiary)]">{t("raport.gracz.noRates")}</p>
+      ) : (
+        <div className="grid grid-cols-2 gap-4">
+          {column(t(measured ? "raport.gracz.strong" : "raport.gracz.near"), strong, "var(--good)")}
+          {column(t(measured ? "raport.gracz.weak" : "raport.gracz.far"), weak, "var(--mistake)")}
+        </div>
+      )}
+    </Card>
+  );
+}

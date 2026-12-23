@@ -13,6 +13,8 @@
  * 7. costly situations: grouping, the death that ends one, main cause, insights, game clock,
  * 8. the mechanics screen: furthest metric, small samples, scale, moments,
  * 9. comparing two players: the 99% test, the three groups, who won the matches they shared.
+ * 7. costly situations: grouping, the death that ends one, main cause, insights, game clock.
+ * 8. a player over several matches: causes per match, map choice, positions, rates against pros, form.
  *
  * No demo file or database required — everything here is pure.
  */
@@ -32,6 +34,11 @@ import { CAUSES, causeAdvice, causeName, causeOf } from "@/lib/findings/causes";
 import { buildSituations, costlyCounts, type Situation, type SituationKill } from "@/lib/findings/situations";
 import { buildMechanicsView, mechanicsMoments, PRO_BAND, scalePos } from "@/lib/findings/mechanics-view";
 import { compareStats, COMPARE_STATS, summarizeShared, Z_CERTAIN, type CompareMatch, type SharedMatch } from "@/lib/match/compare";
+import {
+  buildPlayerHistory, form, mapShares, MIN_RATE_SAMPLES, positionRows, RATE_PARTS, rateRows, strengthsAndWeaknesses,
+  type HistoryMatchInput, type RateInput,
+} from "@/lib/findings/player-history";
+import { proNorm } from "@/lib/norms/norms";
 import { createT } from "@/lib/i18n/translate";
 import type { MovementMoment } from "@/lib/analysis/movement";
 import type { AimMoment } from "@/lib/analysis/aim";
@@ -329,6 +336,66 @@ check("teammates: no duels; better in 1 of 3 matches is not a winner, 2 of 3 is"
   const twice = summarizeShared([shared({ opponents: false }), shared({ opponents: false }), even]);
   return !once.opponents && once.duels.a === 0 && once.winner === null && once.better.b === 1 && twice.winner === "b";
 })());
+// ─── 8. A player over several matches ────────────────────
+
+const spot = (x: number) => ({ x, y: 0, z: 0 });
+const histKill = (k: SituationKill, victimX: number, attackerX = 0) => ({ ...k, victimPos: spot(victimX), attackerPos: spot(attackerX) });
+const frag = (roundNumber: number, second: number): SituationKill => ({ ...dies(roundNumber, second), victimSteamId: E, attackerSteamId: P });
+const histMatch = (over: Partial<HistoryMatchInput> = {}): HistoryMatchInput => ({
+  matchId: "m", map: "de_mirage",
+  match: { ...sitMatch, kills: [histKill(dies(1, 30), 100), histKill(dies(2, 21), 200), histKill(frag(3, 41), 0, 300)] },
+  findings: sitFindings.map((f) => ({ ...f, targetSteamId: E })),
+  sideOf: (r) => (r <= 2 ? "CT" : "T"),
+  winners: new Map([[1, "T"], [2, "CT"], [3, "T"]]),
+  ...over,
+});
+const waiting = histMatch({ matchId: "w", findings: null });
+const quiet = histMatch({ matchId: "q", map: "de_nuke", findings: [] });
+const hist = buildPlayerHistory([histMatch(), waiting, quiet, histMatch({ matchId: "m2", map: "de_nuke" })], P);
+check("history counts what the match report counts, null while a match waits", hist.costly.join() === `${sit.costly.length},,0,${sit.costly.length}`);
+const movingRow = hist.causes.find((c) => c.cause === "movingShot")!;
+check("a cause's cells are its situations per match", movingRow.counts.join() === "2,0,0,2" && movingRow.total === 4 && movingRow.deaths === 2);
+check("newest match first, its rounds in order", movingRow.situations.map((i) => `${hist.situations[i].match}:${hist.situations[i].round}`).join() === "3:1,3:3,0:1,0:3");
+check("causes rank as in the report", hist.causes.slice(0, 3).map((c) => c.cause).join() === sit.insights.map((i) => i.cause).join());
+check("side, result, killer and place come with a situation", (() => {
+  const [r1, r2, r3, r3late] = hist.situations;
+  return r1.side === "CT" && r1.lost && r1.target === E && r1.pos?.x === 100 && !r2.lost && r3.side === "T" && r3.pos?.x === 300 && !r3.death && r3late.pos === null;
+})());
+const shares = mapShares([0, 0, 0, 1, 2, 2, 3, 3, 3].map((match) => ({ match })), ["mirage", "mirage", "nuke", "inferno", null]);
+check("map by situations per match, single matches last", shares.map((s) => `${s.map}:${s.perMatch}`).join() === "mirage:2,inferno:3,nuke:2");
+const places = positionRows(
+  [{ map: "de_mirage", sideOf: () => "CT", kills: [histKill(frag(1, 5), 0, 1), histKill(dies(1, 9), 1), histKill(dies(2, 9), 2), histKill(dies(3, 9), -1)] }],
+  P,
+  (_, p) => (p.x === 1 ? "Mid" : p.x === 2 ? "mid" : null)
+);
+check("one row per place, unnamed spots left out", places.length === 1 && places[0].kills === 1 && places[0].deaths === 2);
+
+const mechSum = { firstShots: 20, firstShotsMoving: 5, firstShotHits: 9, hits: 40, headHits: 7, counterStrafes: 0, counterStrafeAvgMs: null };
+const tacSum = {
+  rounds: 20, deaths: 14, tradedDeaths: 2, isolatedDeaths: 5, tradeChances: 9, tradesMade: 4, openingDuels: 7, openingWins: 6,
+  anchorRounds: 10, sameSpotRounds: 6, forceRounds: 1, badForces: 0,
+};
+const utilSum = {
+  smokes: 9, smokesVoid: 1, smokesEarly: 0, flashes: 12, flashesBlinding: 8, flashesFollowed: 5, flashEnemySec: 9, flashTeamSec: 1, teamFlashes: 1,
+  hes: 3, heDamage: 20, molotovs: 2, molotovDamage: 9, nadeTeamDamage: 0, nadesNoEffect: 1, deaths: 14, deathsWithUtility: 3, unusedUtilityValue: 900, inventoryData: true,
+};
+const rateInput: RateInput = { mech: mechSum, aim: null, tactics: tacSum, utility: utilSum };
+const reportValues = new Map(playerMetrics(mechSum, null, tacSum, utilSum).map((m) => [m.key, m]));
+check("rates are the report's own percentages", (Object.keys(RATE_PARTS) as Array<keyof typeof RATE_PARTS>).every((k) => {
+  const parts = RATE_PARTS[k](rateInput);
+  const m = reportValues.get(k);
+  return parts ? m?.value === Math.round((parts[0] / parts[1]) * 100) && m.samples === parts[1] : m == null;
+}));
+check("aim rates too", playerMetrics(null, aimSummary).filter((m) => m.key in RATE_PARTS).every((m) => {
+  const parts = RATE_PARTS[m.key as keyof typeof RATE_PARTS]({ mech: null, aim: aimSummary, tactics: null, utility: null })!;
+  return parts[1] === m.samples && (m.samples === 0 || m.value === Math.round((parts[0] / parts[1]) * 100));
+}));
+const rateList = rateRows(rateInput, (k) => proNorm(null, k));
+const { strong, weak } = strengthsAndWeaknesses(rateList);
+check("too few attempts are not compared", !rateList.some((r) => r.key === "opening" || r.of < MIN_RATE_SAMPLES));
+check("weak: shooting on the move and untraded deaths; strong: trades", weak[0].key === "moving_first" && weak.some((r) => r.key === "traded_deaths") && strong.some((r) => r.key === "trades"));
+check("a rate is on one list only, estimates are marked", !strong.some((s) => weak.includes(s)) && rateList.every((r) => !r.measured));
+check("form: last three against the ones before", form([1, 1, 1, 1.3, 1.3, 1.3])!.toFixed(2) === "0.30" && form([1, 1, 1, 1.5, 1.5]) === null);
 
 // ─── Report ──────────────────────────────────────────────
 
