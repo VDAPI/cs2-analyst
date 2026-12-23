@@ -241,6 +241,42 @@ export function shortPlace(map: string, place: string): string {
   return mapLanes(map)?.names[key] ?? SITES[key] ?? place.replace(/^([AB]) site$/, "$1");
 }
 
+/**
+ * The bombsite a T standing at a callout has gone for: past the point where
+ * the way still leads to both. Names off these lists follow their CT position
+ * ("Big Box" is part of Ramp), then the only site they are a lane to.
+ */
+const SIDES: Record<string, Record<Site, string[]>> = {
+  de_mirage: {
+    A: ["tramp", "palacealley", "palace", "palaceinterior", "scaffolding", "connector", "con", "jungle", "stairs"],
+    B: ["apartments", "bapartments", "bapps", "catwalk", "short", "underpass", "shop", "market", "truck"],
+  },
+  de_nuke: {
+    A: ["squeaky", "hut", "hutroof", "mini", "rafters", "heaven", "hell", "crane"],
+    B: ["trophy", "ramp", "control", "secret", "tunnels", "observation", "decon", "backvents"],
+  },
+  de_inferno: {
+    A: ["topofmid", "topmid", "apartments", "apps", "balcony", "pit", "quad", "arch", "library", "short", "long"],
+    B: ["banana", "ruins", "ct"],
+  },
+};
+
+/** Which bombsite a T at this callout is going for; null where both are still open. */
+export function sideOfPlace(map: string, place: string, level?: string): Site | null {
+  const key = placeKey(place);
+  if (SITES[key]) return SITES[key] as Site;
+  const sides = SIDES[map.split("@")[0]];
+  const listed = (k: string) => (["A", "B"] as const).find((site) => sides?.[site].includes(k)) ?? null;
+  if (listed(key)) return listed(key);
+  // Rooms everybody walks through say nothing yet (Lobby on Nuke).
+  if (mapLanes(map)?.pass?.includes(key)) return null;
+  const { ctSpot, laneA, laneB } = placeRole(map, place, level);
+  const spot = ctSpot === "A" || ctSpot === "B" ? ctSpot : listed(placeKey(ctSpot));
+  const toA = laneA !== "" && laneA !== "Mid";
+  const toB = laneB !== "" && laneB !== "Mid";
+  return spot ?? (toA !== toB ? (toA ? "A" : "B") : null);
+}
+
 /** What a callout means on this map; `level` ("upper" / "lower") when the floor is known. */
 export function placeRole(map: string, place: string, level?: string): PlaceRole {
   const lanes = mapLanes(map);
