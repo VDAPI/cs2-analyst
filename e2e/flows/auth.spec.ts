@@ -31,7 +31,8 @@ test("rejestracja, wejście do aplikacji i wylogowanie", async ({ page }, testIn
   await expect(start).toBeVisible();
   await expect(start.getByRole("link", { name: "Zobacz przykładowy raport" })).toHaveAttribute("href", "/demo");
   await page.goto("/library");
-  await expect(page.getByText("Brak zapisanych analiz")).toBeVisible();
+  await expect(page).toHaveURL(/\/matches$/);
+  await expect(start).toBeVisible();
 
   await page.getByRole("button", { name: "Menu konta" }).click();
   await page.getByRole("button", { name: "Wyloguj" }).click();

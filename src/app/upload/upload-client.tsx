@@ -262,6 +262,8 @@ export function UploadClient({
 
   const pending = items.filter((i) => i.status === "pending" || i.status === "error").length;
   const started = items.some((i) => i.uploadId);
+  // Files go one after another: leaving earlier would drop the ones still waiting.
+  const allSent = started && !running && !items.some((i) => i.status === "pending");
   const allSettled = items.length > 0 && items.every((i) => i.status === "done" || i.status === "error");
   const generalItems = items.filter((i) => !i.faceitMatch && !i.steamMatch);
   const hasSlots = faceitSlots.length > 0 || steamSlots.length > 0;
@@ -522,21 +524,21 @@ export function UploadClient({
             </div>
           )}
 
-          {started && (
+          {allSent && (
             <p className="text-center text-xs text-[var(--text-tertiary)]">{t("upload.notifyHint")}</p>
           )}
 
-          {started && !single && (
+          {allSent && !single && (
             <div className="flex flex-col gap-2 sm:flex-row">
-              <Link href="/queue" className="flex-1">
+              <Link href="/matches" className="flex-1">
                 <Button variant="secondary" className="w-full">
-                  <ListOrdered className="h-4 w-4" aria-hidden /> {t("upload.queue")}
+                  <ListOrdered className="h-4 w-4" aria-hidden /> {t("matchList.openList")}
                 </Button>
               </Link>
-              {allSettled && (
-                <Link href={kind === "TEAM" ? `/team-analysis${folderId ? `/${folderId}` : ""}` : "/library"} className="flex-1">
+              {allSettled && kind === "TEAM" && (
+                <Link href={`/team-analysis${folderId ? `/${folderId}` : ""}`} className="flex-1">
                   <Button variant="secondary" className="w-full">
-                    {t("upload.library")}
+                    {t("matchList.openTeam")}
                   </Button>
                 </Link>
               )}

@@ -21,7 +21,7 @@ const monthlyLimit = (page: Page) => [page.getByText(/W tym miesiącu/i).locator
 const lastRefresh = (page: Page) => [page.getByText(/Ostatnie przeliczenie/)];
 
 const SCREENS: Screen[] = [
-  { name: "mecze", path: () => "/matches" },
+  { name: "mecze", path: () => "/matches", volatile: (page) => [page.getByTestId("plan-usage")] },
   { name: "mecz", path: (s) => `/matches/${s.matchIds[0]}` },
   { name: "raporty", path: () => "/report" },
   { name: "raport", path: (s) => `/report/${s.matchIds[0]}` },
@@ -31,8 +31,6 @@ const SCREENS: Screen[] = [
   // Today's day of that plan: same reason.
   { name: "trening", path: () => "/training", noScreenshot: true },
   { name: "upload", path: () => "/upload", volatile: (page) => [page.getByText(/Zostało \d+/)] },
-  { name: "kolejka", path: () => "/queue" },
-  { name: "biblioteka", path: () => "/library", volatile: monthlyLimit },
   { name: "premier", path: () => "/premier" },
   { name: "gracze", path: () => "/players" },
   { name: "gracz", path: (s) => `/players/${s.playerSteamId}` },
