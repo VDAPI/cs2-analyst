@@ -43,7 +43,9 @@ import { numbersVsPro } from "@/lib/findings/numbers";
 import { proNorm } from "@/lib/norms/norms";
 import { SITUATION_CLIP_S, buildSituations, costlyCounts, shownSituations, situationClip, type Situation, type SituationKill } from "@/lib/findings/situations";
 import type { FindingView } from "@/lib/findings/view";
-import { findingFact, toSituationView } from "@/components/match/situation-view";
+import { calmTracks, findingFact, toBigRoundView, toDeathViews, toSituationView } from "@/components/match/situation-view";
+import { bigRounds, buildRoundLine, weaponCounts } from "@/lib/findings/round-line";
+import { ruleSideAtRound } from "@/lib/utils/sideSplit";
 import { insightNumber, metricOfCause } from "@/components/match/situation-metric";
 import { clipShareSchema } from "@/lib/clips/clip-schema";
 import { METRIC_UNIT } from "@/lib/norms/view";
@@ -444,11 +446,12 @@ check("every finding type has a fact or stays silent, never a raw key", FINDING_
 }));
 
 const rate = (samples: number, value = 36, unit = "%") => ({ key: "moving_first", type: "moving_shot" as const, label: "x", value, unit, threshold: "", status: "bad" as const, samples, hint: "" });
-const pro12 = { metric: "moving_first", p10: null, p25: 8, p50: 12, p75: 17, p90: null, n: 0, source: "reference" as const, map: "all" };
+const pro12 = { metric: "moving_first", p10: null, p25: 8, p50: 12, p75: 17, p90: null, n: 90, source: "pro" as const, map: "all" };
 const number = (cause: (typeof CAUSES)[number], metrics: ReturnType<typeof rate>[]) =>
   insightNumber(createT("pl"), "pl", cause, { metrics, times: 16, costly: 9, proOf: () => pro12 });
-check("card number: a small sample as a fraction, pro on the same scale", number("movingShot", [rate(14)])?.value === "5/14" && number("movingShot", [rate(14)])?.beside?.value === "≈2/14");
-check("card number: a big sample in percent", number("movingShot", [rate(80)])?.value === "36%" && number("movingShot", [rate(80)])?.beside?.value === "≈12%");
+check("card number: a small sample as a fraction, pro on the same scale", number("movingShot", [rate(14)])?.value === "5/14" && number("movingShot", [rate(14)])?.beside?.value === "2/14");
+check("card number: a big sample in percent", number("movingShot", [rate(80)])?.value === "36%" && number("movingShot", [rate(80)])?.beside?.value === "12%");
+check("card number: an estimate for pros is never shown", insightNumber(createT("pl"), "pl", "movingShot", { metrics: [rate(80)], times: 16, costly: 9, proOf: () => ({ ...pro12, n: 0, source: "reference" as const }) })?.beside === null);
 check("card number: too few samples get no pro median", number("movingShot", [rate(3)])?.beside === null);
 check("card number: a cause without a rate counts", number("noise", [])?.value === "16" && number("noise", [])?.beside?.value === "9");
 check("card number: nothing to say when every one was costly", insightNumber(createT("pl"), "pl", "noise", { metrics: [], times: 2, costly: 2, proOf: () => pro12 }) === null);
@@ -478,6 +481,36 @@ check("a death with a mistake opens its situation, the others their own clip", (
 })());
 check("main killer: three deaths and at least half of them", mainKiller(deathRows)?.n === 3 && mainKiller(deathRows.slice(0, 2)) === null &&
   mainKiller([...deathRows, ...deathRows.map((d) => ({ ...d, kill: { ...d.kill, attackerSteamId: X } })), { ...deathRows[0], kill: { ...deathRows[0].kill, attackerSteamId: M } }]) === null);
+
+// ─── 13. The match as one line of rounds ─────────────────
+
+const by = (round: number, second: number, attacker: string, victim: string, weapon = "ak47"): SituationKill => ({ ...dies(round, second), attackerSteamId: attacker, victimSteamId: victim, weapon });
+const lineKills = [by(1, 5, P, E), by(1, 9, P, X), by(1, 12, E, P), by(2, 5, P, M), by(13, 3, P, E), by(13, 40, P, X, "hegrenade"), by(25, 3, P, E), by(25, 6, P, X), by(28, 30, X, P)];
+const lineMatch = { ...deathMatch, kills: lineKills, sideAt: (side: "CT" | "T", round: number) => ruleSideAtRound(side, round, 30) };
+const lineRounds = Array.from({ length: 30 }, (_, i) => ({ number: i + 1, winner: i % 2 ? "CT" : "T" }));
+const lineDeaths = playerDeaths(lineMatch, P, teams, []);
+const line = buildRoundLine(lineRounds, lineMatch, P, teams, [{ key: "R1-1", round: 1 }, { key: "R1-2", round: 1 }, { key: "R7-1", round: 7 }], lineDeaths);
+const cell = (nr: number) => line.flatMap((h) => h.rounds).find((r) => r.nr === nr)!;
+check("round line: halves of 12, overtime halves of 3", line.map((h) => h.rounds.length).join() === "12,12,3,3" && line.map((h) => h.overtime).join() === "false,false,true,true");
+check("round line: sides swap at half time and inside the overtime", line[0].side !== line[1].side && line[2].side === line[1].side && line[3].side !== line[2].side);
+check("round line: the result is the player's team's", line.every((h) => h.rounds.every((r) => r.won === (lineRounds[r.nr - 1].winner === h.side)) && h.won + h.lost === h.rounds.length));
+check("round line: enemies only, a teammate is not a kill", cell(1).kills === 2 && cell(2).kills === 0 && cell(13).kills === 2);
+check("round line: a costly situation first, else the death, else no clip", cell(1).clip === "R1-1" && cell(1).died && cell(7).clip === "R7-1" && !cell(7).died && !cell(28).costly && cell(28).clip === lineDeaths[1].key && cell(3).clip === null);
+check("best round: most kills, then won, then the fastest", (() => {
+  const best = bigRounds(line, lineKills, P, teams)[0];
+  const tied = [1, 13, 25].filter((nr) => cell(nr).won === cell(best.round).won);
+  return cell(best.round).won === [1, 13, 25].some((nr) => cell(nr).won) && best.kills.length === 2 && (!tied.includes(25) || best.round === 25);
+})());
+check("best round: one kill is nothing to show", bigRounds(buildRoundLine(lineRounds, { ...lineMatch, kills: [lineKills[0]] }, P, teams, [], []), [lineKills[0]], P, teams).length === 0);
+check("weapons of a round, most used first", weaponCounts([{ weapon: "awp" }, { weapon: "ak47" }, { weapon: "ak47" }], (w) => w) === "ak47 ×2, awp");
+const viewed = toDeathViews(playerDeaths({ ...lineMatch, kills: [by(4, 9, E, P, "hegrenade"), by(5, 9, E, P, "knife_t"), by(6, 9, E, P, "world"), by(8, 9, E, P, "inferno")] }, P, teams, []), [], P, new Map(), viewCtx("pl"));
+check("weapons without a gun have a name", viewed.list.map((d) => d.weapon).join() === "HE,nóż,upadek,Molotov");
+check("every death says what the round looked like", viewed.clips.every((c) => c.numbers.length >= 3));
+const bigViews = bigRounds(line, lineKills, P, teams).map((round) => ({ round, view: toBigRoundView(round, P, new Map([[25, 10_000]]), viewCtx("pl")) }));
+const calm = calmTracks(bigViews, lineDeaths, viewCtx("pl"));
+check("nothing costly: the best round leads, then what the deaths share", calm[0].tone === "good" && calm[0].count === "2K" && calm.slice(1).every((x) => x.tone === "plain" && x.keys.length >= 2 && x.of === 2));
+check("one death and no big rounds still gives a line", calmTracks([], [lineDeaths[0]], viewCtx("pl")).map((x) => x.id).join() === "only");
+
 const spread = spreadMarks([{ x: 100, y: 100 }, { x: 100, y: 100 }, { x: 110, y: 100 }, { x: 900, y: 900 }], 50);
 check("map badges never cover each other, lone ones stay put", spread.every((a, i) => spread.every((b, j) => i === j || Math.hypot(a.x - b.x, a.y - b.y) > 45)) && spread[3].x === 900);
 const metricOf = (key: string, value: number, samples: number, unit = "%") => ({ key, value, samples, unit, label: key, threshold: "", status: "none" }) as unknown as Parameters<typeof numbersVsPro>[0][number];

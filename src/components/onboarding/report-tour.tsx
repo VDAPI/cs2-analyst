@@ -120,11 +120,12 @@ export function ReportTour({
       });
     };
     measure();
-    window.addEventListener("scroll", measure, { passive: true });
+    // Capture: in the app the page scrolls inside `main`, and that scroll never reaches the window.
+    window.addEventListener("scroll", measure, { passive: true, capture: true });
     window.addEventListener("resize", measure);
     return () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", measure);
+      window.removeEventListener("scroll", measure, { capture: true });
       window.removeEventListener("resize", measure);
     };
   }, [key]);

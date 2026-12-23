@@ -5,17 +5,18 @@
  */
 import { causeAdvice, causeName, causeOf, type Cause } from "@/lib/findings/causes";
 import { findingDef } from "@/lib/findings/catalog";
-import { RELOAD_DEATH_S, situationClip, type Situation, type SituationMatch } from "@/lib/findings/situations";
+import { RELOAD_DEATH_S, TOP_INSIGHTS, situationClip, type Situation, type SituationMatch } from "@/lib/findings/situations";
 import { SEVERITY_RANK } from "@/lib/findings/report";
 import { fmtRoundTime, replayHref, type FindingView } from "@/lib/findings/view";
-import type { PlayerDeath } from "@/lib/findings/deaths";
+import { mainKiller, type PlayerDeath } from "@/lib/findings/deaths";
+import { weaponCounts, type BigRound } from "@/lib/findings/round-line";
 import { findingClipShare, type ClipShare } from "@/lib/clips/clip";
 import { normalizeWeapon } from "@/lib/analysis/movement";
 import { COSTLY_AFTER_S } from "@/lib/analysis/aim";
 import { weaponLabel } from "@/lib/utils/weapons";
 import type { TFunction } from "@/lib/i18n/format";
 import type { Locale } from "@/lib/i18n/config";
-import { num } from "./situation-metric";
+import { num, type InsightNumber } from "./situation-metric";
 import { isolate } from "./situation-parts";
 
 /** One dot on the window's timeline: the mistakes of one second, or the death. */
@@ -25,6 +26,8 @@ export interface SituationPoint {
   causes: Cause[];
   label: string;
   death: boolean;
+  /** A kill of the player's best round. */
+  kill?: boolean;
   target: string | null;
 }
 
@@ -48,8 +51,13 @@ export interface SituationView {
   main: Cause | null;
   /** What the demo says about the death, mistake or not. */
   facts: string[];
-  /** What the round looked like, for a death without a detected mistake. */
+  /** What the round looked like when the player died; empty without a death. */
   numbers: Array<{ label: string; value: string }>;
+  /** Callout where the player died. */
+  place: string | null;
+  /** A good round instead of a mistake: "4K", "AK-47 ×3, AWP". */
+  good: { name: string; text: string } | null;
+  /** `name` is empty when nobody else did it (a fall, the bomb, an own grenade). */
   death: { name: string; weapon: string; headshot: boolean } | null;
   /** The main cause first; empty for a death without a detected mistake. */
   rows: SituationRow[];
@@ -58,6 +66,25 @@ export interface SituationView {
   /** Null when there is nothing to name the shared clip by. */
   share: ClipShare | null;
   replayHref: string;
+}
+
+/** One line of the list beside the clip: a cause, or a fact about the match when nothing was costly. */
+export interface InsightView {
+  id: string;
+  cause: Cause | null;
+  /** Red for mistakes, lime for the best round, neutral for plain facts. */
+  tone: "mistake" | "good" | "plain";
+  count: string;
+  /** "z 6"; null when it would only repeat the count. */
+  of: number | null;
+  name: string;
+  /** One piece of advice, or the fact in a few words. */
+  advice: string;
+  number: InsightNumber | null;
+  /** Keys of its situations, in time order. */
+  keys: string[];
+  /** The one the clip opens on. */
+  shown: string;
 }
 
 /** One line of the death list. */
@@ -181,10 +208,14 @@ export function findingFact(f: FindingView, s: Pick<Situation, "death">, c: Situ
   }
 }
 
-const gun = (weapon: string) => {
-  const w = normalizeWeapon(weapon);
-  return w ? weaponLabel(w) : weapon.toUpperCase();
+/** What killed whom, by name: guns, grenades, the knife, a fall. */
+const gun = (weapon: string, t: TFunction) => {
+  if (/^(knife|bayonet)/.test(weapon)) return t("raport.gora.dead.knife");
+  if (weapon.startsWith("world")) return t("raport.gora.dead.fall");
+  return weaponLabel(normalizeWeapon(weapon) ?? weapon);
 };
+
+const killerName = (k: { attackerSteamId: string; attackerName: string }, victim: string) => (k.attackerSteamId === victim ? "" : k.attackerName);
 
 export function toSituationView(s: Situation, c: SituationContext): SituationView {
   const { t, match } = c;
@@ -235,7 +266,9 @@ export function toSituationView(s: Situation, c: SituationContext): SituationVie
     main: s.main,
     facts: [],
     numbers: [],
-    death: s.death ? { name: s.death.attackerName, weapon: gun(s.death.weapon), headshot: s.death.headshot } : null,
+    place: null,
+    good: null,
+    death: s.death ? { name: killerName(s.death, s.findings[0].steamId), weapon: gun(s.death.weapon, t), headshot: s.death.headshot } : null,
     rows,
     points,
     clip,
@@ -283,10 +316,13 @@ export function toDeathViews(
   const list = deaths.map((d): DeathView => {
     const { kill } = d;
     const facts = deathFacts(d, c);
+    const place = kill.victimPosX == null || kill.victimPosY == null ? null : (c.placeOf?.({ x: kill.victimPosX, y: kill.victimPosY, z: kill.victimPosZ ?? 0 }) ?? null);
+    // The numbers of the death already say whether it was traded.
+    const shown = deathFacts({ ...d, tradedAfter: null }, c);
     const known = situations.find((s) => s.key === d.key);
-    const weapon = gun(kill.weapon);
+    const weapon = gun(kill.weapon, t);
     if (known) {
-      known.facts = facts;
+      Object.assign(known, { facts: shown, numbers: deathNumbers(d, c), place });
     } else {
       const start = startOf.get(kill.roundNumber) ?? kill.tick;
       const plant = match.plants.get(kill.roundNumber);
@@ -300,10 +336,11 @@ export function toDeathViews(
         time,
         costly: false,
         main: null,
-        // The numbers below already say whether it was traded.
-        facts: deathFacts({ ...d, tradedAfter: null }, c),
+        facts: shown,
         numbers: deathNumbers(d, c),
-        death: { name: kill.attackerName, weapon, headshot: kill.headshot },
+        place,
+        good: null,
+        death: { name: killerName(kill, steamId), weapon, headshot: kill.headshot },
         rows: [],
         points: [{ tick: kill.tick, time, causes: [], label: t("raport.gora.death"), death: true, target: kill.attackerSteamId }],
         clip: { ...range, tick: kill.tick, target: kill.attackerSteamId, severity: "low" },
@@ -322,9 +359,74 @@ export function toDeathViews(
       side: d.side,
       at: { x: kill.victimPosX ?? 0, y: kill.victimPosY ?? 0, z: kill.victimPosZ },
       from: { x: kill.attackerPosX ?? 0, y: kill.attackerPosY ?? 0, z: kill.attackerPosZ },
-      place: kill.victimPosX == null || kill.victimPosY == null ? null : (c.placeOf?.({ x: kill.victimPosX, y: kill.victimPosY, z: kill.victimPosZ ?? 0 }) ?? null),
+      place,
       mistake: known?.costly ? known.rows[0].name : null,
     };
   });
   return { list, clips };
+}
+
+const BEST_LEAD_S = 3;
+
+/** A clip of a round with several kills: from shortly before the first kill, at most as long as any other. */
+export function toBigRoundView(best: BigRound, steamId: string, startOf: Map<number, number>, c: SituationContext): SituationView {
+  const { t, match } = c;
+  const start = startOf.get(best.round);
+  const plant = match.plants.get(best.round);
+  const last = best.kills[best.kills.length - 1];
+  const live = (tick: number) => (tick - (start ?? tick)) / match.tickRate;
+  const clock = (tick: number) => (start == null ? "" : fmtRoundTime(Math.max(0, live(tick)), plant == null ? null : live(plant)));
+  const range = situationClip({ from: best.kills[0].tick - BEST_LEAD_S * match.tickRate, to: last.tick }, match.tickRate);
+  return {
+    key: `K${best.round}-${best.kills[0].tick}`,
+    round: best.round,
+    time: clock(last.tick),
+    costly: false,
+    main: null,
+    facts: [],
+    numbers: [],
+    place: null,
+    good: { name: `${best.kills.length}K`, text: weaponCounts(best.kills, (w) => gun(w, t)) },
+    death: null,
+    rows: [],
+    points: best.kills.map((k) => ({ tick: k.tick, time: clock(k.tick), causes: [], label: gun(k.weapon, t), death: false, kill: true, target: k.victimSteamId })),
+    clip: { ...range, tick: last.tick, target: last.victimSteamId, severity: "low" },
+    share: null,
+    replayHref: `/replay/${c.matchId}?round=${best.round}&tick=${range.from}&player=${steamId}`,
+  };
+}
+
+/** Fewer rounds or deaths of a kind than this are no pattern. */
+const MIN_PATTERN = 2;
+const MULTI_KILLS = 3;
+
+/**
+ * What the first tab leads with when no mistake cost anything: the player's
+ * best round, then what the deaths have in common, and for a player who hardly
+ * died the other big rounds. Facts only, no advice.
+ */
+export function calmTracks(
+  /** `bigRounds` with their clips, the best first. */
+  big: Array<{ round: BigRound; view: SituationView }>,
+  deaths: PlayerDeath[],
+  { t }: SituationContext
+): InsightView[] {
+  const line = (id: string, name: string, keys: string[], advice: string, over: Partial<InsightView> = {}): InsightView =>
+    ({ id, cause: null, tone: "plain", count: String(keys.length), of: null, name, advice, number: null, keys, shown: keys[0], ...over });
+  const alike = (id: string, name: string, list: PlayerDeath[], advice: string) =>
+    list.length < MIN_PATTERN ? [] : [line(id, name, list.map((d) => d.key), advice, { of: deaths.length })];
+  const weapons = (list: PlayerDeath[]) => weaponCounts(list.map((d) => d.kill), (w) => gun(w, t));
+  const [best, ...others] = big;
+  const multi = others.filter((x) => x.round.kills.length >= MULTI_KILLS).sort((a, b) => a.round.round - b.round.round);
+  const killer = mainKiller(deaths);
+  const from = deaths.filter((d) => d.kill.attackerName === killer?.name);
+  const first = deaths.filter((d) => d.first);
+  return [
+    ...(best ? [line("best", t("raport.gora.fix.best"), [best.view.key], best.view.good?.text ?? "", { tone: "good", count: `${best.round.kills.length}K` })] : []),
+    ...alike("killer", t("raport.gora.fix.killer", { name: killer?.name ?? "" }), from, weapons(from)),
+    ...alike("first", t("raport.gora.fix.first"), first, t("raport.gora.fix.traded", { n: first.filter((d) => d.tradedAfter != null).length })),
+    ...(multi.length > 0 ? [line("multi", t("raport.gora.fix.multi"), multi.map((x) => x.view.key), t("raport.gora.fix.multiText"))] : []),
+    ...alike("untraded", t("raport.gora.fix.untraded"), deaths.filter((d) => d.tradedAfter == null), t("raport.gora.fix.untradedText")),
+    ...(deaths.length === 1 ? [line("only", t("raport.gora.fix.only"), [deaths[0].key], [killerName(deaths[0].kill, deaths[0].kill.victimSteamId), weapons(deaths)].filter(Boolean).join(", "))] : []),
+  ].slice(0, TOP_INSIGHTS);
 }

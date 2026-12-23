@@ -7,6 +7,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { playerDeaths } from "@/lib/findings/deaths";
 import { getFindings, loadLiveStarts } from "@/lib/findings/persist";
 import { loadHitsTaken, loadPlayerReport, loadSituationMatch } from "@/lib/findings/player-report";
+import { bigRounds, buildRoundLine } from "@/lib/findings/round-line";
 import { buildSituations, costlyCounts } from "@/lib/findings/situations";
 import { toFindingView } from "@/lib/findings/view";
 
@@ -19,6 +20,7 @@ export const REPORT_MATCH_SELECT = {
   map: true,
   scoreCT: true,
   scoreT: true,
+  rounds: { orderBy: { number: "asc" }, select: { number: true, winner: true } },
   players: { select: { steamId: true, name: true, team: true, kills: true, deaths: true, adr: true, hltvRating: true } },
 } satisfies Prisma.MatchSelect;
 export type ReportMatch = Prisma.MatchGetPayload<{ select: typeof REPORT_MATCH_SELECT }>;
@@ -39,10 +41,13 @@ export async function loadReport(
   const situations = buildSituations(findings, situationMatch, player.steamId);
   const teamOf = new Map(match.players.map((p) => [p.steamId, p.team]));
   const deaths = playerDeaths(situationMatch, player.steamId, teamOf, situations.all);
+  const halves = buildRoundLine(match.rounds, situationMatch, player.steamId, teamOf, situations.costly, deaths);
+  // The best round fills in for a missing cause; with nothing costly the other big ones are shown too.
+  const big = bigRounds(halves, situationMatch.kills, player.steamId, teamOf).slice(0, situations.costly.length > 0 ? 1 : undefined);
   const [loaded, hits, { startOf }] = await Promise.all([
     loadPlayerReport(prisma, match.id, player.steamId, findings),
     loadHitsTaken(prisma, match.id, player.steamId),
-    loadLiveStarts(prisma, match.id, deaths.filter((d) => !d.situation).map((d) => d.kill.roundNumber)),
+    loadLiveStarts(prisma, match.id, [...deaths.filter((d) => !d.situation).map((d) => d.kill.roundNumber), ...big.map((b) => b.round)]),
   ]);
   return {
     match,
@@ -53,6 +58,8 @@ export async function loadReport(
     situationMatch,
     situations,
     deaths,
+    halves,
+    big,
     startOf,
     nameOf: new Map(match.players.map((p) => [p.steamId, p.name])),
   };

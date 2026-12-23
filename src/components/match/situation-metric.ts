@@ -29,7 +29,7 @@ const MAX_FRACTION = 30;
 export interface InsightNumber {
   label: string;
   value: string;
-  /** What stands next to it: "pro ≈2/14" or "w tym kosztownych 9". */
+  /** What stands next to it: "pro 2/14" or "w tym kosztownych 9". */
   beside: { label: string; value: string } | null;
 }
 
@@ -67,12 +67,14 @@ export function insightNumber(
   }
   const fraction = m.unit === "%" && m.samples <= MAX_FRACTION;
   const show = (v: number) => (fraction ? `${Math.round((v * m.samples) / 100)}/${m.samples}` : localNumbers(formatNormValue(v, m.unit), locale));
-  const pro = m.samples >= MIN_METRIC_SAMPLES ? proOf(key) : null;
+  // Estimates don't agree with what our own code measures, so only norms measured on pro demos are shown.
+  const norm = m.samples >= MIN_METRIC_SAMPLES ? proOf(key) : null;
+  const pro = norm?.source === "pro" ? norm : null;
   return {
     label: t(`raport.gora.metric.${key}` as MessageKey),
     value: show(m.value),
     beside: pro
-      ? { label: t("raport.gora.metric.pro"), value: `${pro.source === "reference" ? "≈" : ""}${show(pro.p50)}` }
+      ? { label: t("raport.gora.metric.pro"), value: show(pro.p50) }
       : null,
   };
 }

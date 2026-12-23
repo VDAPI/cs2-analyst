@@ -1,11 +1,10 @@
 import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 import { MatchCoach } from "@/components/coach/match-coach";
-import { metricText, normText, numbersSummary, ProNumbers } from "@/components/match/pro-numbers";
+import { metricText, nameOfMetric, normText, numbersSummary, ProNumbers } from "@/components/match/pro-numbers";
 import { SituationBoard } from "@/components/match/situation-board";
-import type { InsightView } from "@/components/match/situation-card";
 import { insightNumber, localNumbers } from "@/components/match/situation-metric";
-import { toDeathViews, toSituationView } from "@/components/match/situation-view";
+import { calmTracks, toBigRoundView, toDeathViews, toSituationView, type InsightView } from "@/components/match/situation-view";
 import { RoleCard } from "@/components/roles/role-card";
 import { EmptyState, FindingTag, InfoPopover, LazyDetails } from "@/components/ui";
 import { coachAiEnabled } from "@/lib/coach/ai";
@@ -18,11 +17,11 @@ import { loadPlaceNames } from "@/lib/findings/place-names";
 import type { Point } from "@/lib/findings/player-history";
 import { numbersVsPro } from "@/lib/findings/numbers";
 import { type ReportIssue, type ReportMetric } from "@/lib/findings/report";
-import { shownSituations } from "@/lib/findings/situations";
+import { TOP_INSIGHTS, shownSituations } from "@/lib/findings/situations";
 import type { FindingView } from "@/lib/findings/view";
 import type { getT } from "@/lib/i18n/server";
 import { pluralForm } from "@/lib/i18n/translate";
-import { proNorm } from "@/lib/norms/norms";
+import { proNorm, type ProNorm } from "@/lib/norms/norms";
 import { getNormTable } from "@/lib/norms/persist";
 import { loadReportNorms, type ReportNorms } from "@/lib/norms/report-norms";
 import { proText } from "@/lib/norms/view";
@@ -41,13 +40,15 @@ export interface TabProps {
 const loadNorms = ({ report: r, i18n }: TabProps) =>
   loadReportNorms(prisma, { matchId: r.match.id, steamId: r.player.steamId, map: r.match.map, metrics: r.metrics, rounds: r.rounds, t: i18n.t });
 
+/** Only medians measured on pro demos are shown: the estimates don't agree with what our own code measures. */
+const measured = (norm: ProNorm | null | undefined) => (norm?.source === "pro" ? norm : null);
+
 // ─── Do poprawy ──────────────────────────────────────────
 
 export async function FixTab({ report: r, ctx, i18n, situation, userId }: TabProps & { situation: string | null; userId: string | null }) {
   const { t, locale } = i18n;
   const { situations, match, player } = r;
   const n = situations.costly.length;
-  const deaths = situations.costly.filter((s) => s.death).length;
 
   // The only norms this tab reads: pro medians (a cached table).
   const [table, placeOf] = await Promise.all([
@@ -59,7 +60,11 @@ export async function FixTab({ report: r, ctx, i18n, situation, userId }: TabPro
   const insights = situations.insights.map(({ cause, situations: list }, i): InsightView => {
     const same = mine.filter((f) => causeOf(f.type) === cause);
     return {
+      id: cause,
       cause,
+      tone: "mistake",
+      count: String(list.length),
+      of: n > list.length ? n : null,
       name: t(causeName(cause)),
       advice: t(causeAdvice(cause)),
       keys: list.map((s) => s.key),
@@ -75,15 +80,18 @@ export async function FixTab({ report: r, ctx, i18n, situation, userId }: TabPro
   const context = { t, locale, matchId: match.id, match: r.situationMatch, nameOf: r.nameOf, hits: r.hits, placeOf: placeOf ? (p: Point) => placeOf(match.map, p) : undefined };
   const views = situations.all.map((s) => toSituationView(s, context));
   const dead = toDeathViews(r.deaths, views, player.steamId, r.startOf, context);
+  // Nothing was costly: the best round and what the deaths have in common take the place of the causes.
+  // One or two causes leave room for the best round next to them.
+  const big = r.big.map((round) => ({ round, view: toBigRoundView(round, player.steamId, r.startOf, context) }));
   const { near, far } = numbersVsPro(r.metrics, (key) => proNorm(table, key, { map: match.map }));
 
   return (
     <SituationBoard
       key={player.steamId}
-      situations={[...views, ...dead.clips]}
-      insights={insights}
+      halves={r.halves}
+      situations={[...views, ...dead.clips, ...big.map((b) => b.view)]}
+      insights={n > 0 ? [...insights, ...calmTracks(big, [], context)].slice(0, TOP_INSIGHTS) : calmTracks(big, r.deaths, context)}
       title={t(`raport.gora.costly.${pluralForm(locale, n)}`)}
-      deaths={{ n: deaths, label: t(`raport.gora.deaths.${pluralForm(locale, deaths)}`) }}
       deathList={{ items: dead.list, traded: r.deaths.filter((d) => d.tradedAfter != null).length, mainKiller: mainKiller(r.deaths) }}
       crop={radarCrop(match.map)}
       numbers={{
@@ -141,12 +149,13 @@ const VERDICT_TONE: Record<string, string> = {
   worse: "text-[var(--mistake)]",
 };
 
-/** Every number of the match next to the pro and rank medians; judged only against norms measured on pros. */
+/** Every number of the match next to the medians of other players and, once measured, of pros; judged only against pros. */
 export async function ProTab(props: TabProps & { own: boolean }) {
   const { i18n } = props;
   const { t } = i18n;
   const norms = await loadNorms(props);
   if (!norms || norms.metrics.length === 0) return <EmptyState title={t("raport.gora.noData.title")} />;
+  const pros = norms.metrics.some((m) => measured(norms.cmpOf.get(m.key)?.pro));
   return (
     <section className="space-y-3">
       <div className="flex min-h-11 items-center gap-3">
@@ -167,7 +176,8 @@ export async function ProTab(props: TabProps & { own: boolean }) {
             <tr>
               <th>{t("norms.colMetric")}</th>
               <th className="!text-right">{t("norms.colYou")}</th>
-              <th className="!text-right">{t("norms.colPro")}</th>
+              <th className="!text-right max-sm:hidden">{t("raport.gora.pro.tries")}</th>
+              {pros && <th className="!text-right">{t("norms.colPro")}</th>}
               <th className="!text-right">{norms.rankName}</th>
               {norms.anyMeasured && <th className="!text-right">{t("norms.colStanding")}</th>}
             </tr>
@@ -175,14 +185,14 @@ export async function ProTab(props: TabProps & { own: boolean }) {
           <tbody>
             {norms.metrics.map((m) => {
               const cmp = norms.cmpOf.get(m.key);
-              const verdict = cmp?.pro?.source === "pro" ? cmp.verdict : null;
+              const pro = measured(cmp?.pro);
+              const verdict = pro && cmp ? cmp.verdict : null;
               return (
                 <tr key={m.key}>
                   <td className="min-w-[120px] max-w-[150px] !whitespace-normal sm:max-w-[260px]">{m.label}</td>
                   <td className={cn("!text-right font-semibold", verdict ? VERDICT_TONE[verdict] : "!text-[var(--text-primary)]")}>{metricText(m, i18n)}</td>
-                  <td className="!text-right">
-                    {cmp?.pro ? `${cmp.pro.source === "reference" ? "≈" : ""}${normText(cmp.pro.p50, m.unit, i18n)}` : ""}
-                  </td>
+                  <td className="!text-right max-sm:hidden">{m.samples}</td>
+                  {pros && <td className="!text-right">{pro ? normText(pro.p50, m.unit, i18n) : ""}</td>}
                   <td className="!text-right">{cmp?.rank ? normText(cmp.rank.p50, m.unit, i18n) : ""}</td>
                   {norms.anyMeasured && (
                     <td className={cn("!text-right !font-sans text-xs", verdict && VERDICT_TONE[verdict])}>
@@ -224,12 +234,12 @@ function Strengths({ metrics, norms, i18n }: { metrics: ReportMetric[]; norms: R
   return (
     <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
       {metrics.map((m) => {
-        const pro = proText(norms?.cmpOf.get(m.key)?.pro ?? null, m.unit);
+        const pro = proText(measured(norms?.cmpOf.get(m.key)?.pro), m.unit);
         return (
           <li key={m.key} className="flex items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-3">
             <CheckCircle2 className="h-5 w-5 shrink-0 text-[var(--good)]" aria-hidden />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{m.label}</p>
+              <p className="text-sm font-medium leading-snug">{nameOfMetric(m, i18n)}</p>
               <p className="font-mono text-xs text-[var(--text-tertiary)]">
                 {localNumbers(t("raport.gora.good.target", { target: goodPart(m.threshold) }) + (pro ? ` · ${pro}` : ""), locale)}
               </p>
@@ -324,7 +334,7 @@ function IssueDetails({
         <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-[var(--text-tertiary)]">
           {metric && <span>{t("raport.gora.all.threshold", { threshold: metric.threshold })}</span>}
           {metric && <span>{t("raport.gora.all.samples", { n: metric.samples })}</span>}
-          <span className="text-[var(--text-secondary)]">{localNumbers((metric && proText(cmp?.pro ?? null, metric.unit)) || def.pro, locale)}</span>
+          {metric && measured(cmp?.pro) && <span className="text-[var(--text-secondary)]">{localNumbers(proText(measured(cmp?.pro), metric.unit) ?? "", locale)}</span>}
           {metric && cmp?.rank && norms && (
             <span>
               {norms.rankName}: <span className="font-mono">{normText(cmp.rank.p50, metric.unit, i18n)}</span>
