@@ -35,6 +35,8 @@ import { loadWindow, refreshOneStale, type Entry, type WindowMatch } from "./loa
 
 /** Positions listed per map. */
 const POSITIONS = 6;
+/** The replay opens this many ticks before a kill or a death (3 s). */
+const REPLAY_LEAD = 3 * 64;
 
 /** The first tab: causes over the latest matches, sides, rates against pros, maps. `entries` newest first. */
 export async function Overview({
@@ -92,13 +94,20 @@ export async function Overview({
     const at = makeWorldToCanvas(config, 1024);
     return matches
       .filter((m) => m.map === map)
-      .flatMap((m) => m.match.kills)
+      .flatMap((m) => m.match.kills.map((k) => ({ ...k, matchId: m.matchId })))
       .filter((k) => k.attackerSteamId !== k.victimSteamId)
-      .flatMap((k) => {
+      .map((k) => {
         const kill = k.attackerSteamId === steamId;
         const pos = kill ? k.attackerPos : k.victimPos;
         const p = at(pos.x, pos.y, pos.z);
-        return [{ x: Math.round(p.x), y: Math.round(p.y), kill }];
+        return {
+          x: Math.round(p.x),
+          y: Math.round(p.y),
+          kill,
+          round: k.roundNumber,
+          other: kill ? null : k.attackerName,
+          href: `/replay/${k.matchId}?round=${k.roundNumber}&tick=${k.tick - REPLAY_LEAD}&player=${steamId}`,
+        };
       });
   };
   const bothSides = (["CT", "T"] as const).every((side) => matches.some((m) => m.rounds.some((r) => r.side === side)));
@@ -168,7 +177,7 @@ export async function Overview({
             panels: bothSides ? ["gracz.pro", "gracz.strony"] : ["gracz.pro"],
             content: [
               <Panel key="pro" id="gracz.pro" title={t("raport.gracz.vsPro")} summary={numbersSummary(far, { t, locale })} className="grow-0">
-                <ProNumbers near={near} far={far} i18n={{ t, locale }} />
+                <ProNumbers near={near} far={far} i18n={{ t, locale }} stacked />
               </Panel>,
               // One side of a short match would only repeat its score.
               bothSides && <SidesPanel key="sides" matches={matches} history={history} t={t} num={num} />,

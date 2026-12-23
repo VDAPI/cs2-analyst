@@ -102,7 +102,7 @@ test("przykładowa analiza bez logowania", async ({ page }) => {
   await expectCanvasPainted(page, "canvas[aria-label='Kadr z klipu 2D']");
   await page.getByTestId("insight-clip").first().click();
   await expectCanvasPainted(page, "[role=dialog] canvas");
-  await expect(page.getByRole("link", { name: "W replayu" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Replay" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   // Another player's report.
   const picker = page.getByRole("button", { name: /^Wybierz gracza/ });

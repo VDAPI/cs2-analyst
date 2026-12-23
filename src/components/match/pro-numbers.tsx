@@ -4,6 +4,7 @@ import { formatMetric, type ReportMetric } from "@/lib/findings/report";
 import type { getT } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/format";
 import { formatNormValue } from "@/lib/norms/view";
+import { cn } from "@/lib/utils/cn";
 import { localNumbers } from "./situation-metric";
 
 type I18n = Pick<Awaited<ReturnType<typeof getT>>, "t" | "locale">;
@@ -31,7 +32,7 @@ const sampleText = (m: ReportMetric, { t }: I18n) =>
  * tries behind each. The report (one match) and the player profile (the latest
  * matches summed) show the same list, so one match reads the same in both.
  */
-export function ProNumbers({ near, far, i18n }: { near: NumberRow[]; far: NumberRow[]; i18n: I18n }) {
+export function ProNumbers({ near, far, i18n, stacked = false }: { near: NumberRow[]; far: NumberRow[]; i18n: I18n; /** One list under the other, also on a wide screen. */ stacked?: boolean }) {
   const { t } = i18n;
   if (near.length + far.length === 0) {
     return <p className="px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{t("raport.gora.numbers.few")}</p>;
@@ -61,7 +62,7 @@ export function ProNumbers({ near, far, i18n }: { near: NumberRow[]; far: Number
     </div>
   );
   return (
-    <div className="grid grid-cols-1 divide-y divide-[var(--border)] sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+    <div className={cn("grid grid-cols-1 divide-y divide-[var(--border)]", !stacked && "sm:grid-cols-2 sm:divide-x sm:divide-y-0")}>
       {far.length > 0 && column(t("raport.gora.numbers.far"), far, t("raport.gora.numbers.info"))}
       {near.length > 0 && column(t("raport.gora.numbers.near"), near, far.length === 0 ? t("raport.gora.numbers.info") : undefined)}
     </div>

@@ -1,10 +1,12 @@
 /** The report of a seeded match: costly situations, their clip window, the tabs, the jump into the replay. */
 import { expect, expectCanvasPainted, expectNoHorizontalScroll, test } from "../fixtures";
 
+/** The account's player has costly situations in the second match and none in the first. */
+const COSTLY = 1;
 const PREVIEW = "canvas[aria-label='Kadr z klipu 2D']";
 
 test("raport pokazuje trzy wnioski z klipem i radą", async ({ page, seed }) => {
-  await page.goto(`/report/${seed.matchIds[0]}`);
+  await page.goto(`/report/${seed.matchIds[COSTLY]}`);
   await expect(page.locator("h1").first()).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: /^\d+ kosztown/ })).toBeVisible();
   await expect(page.getByTestId("insight-advice").first()).toBeVisible();
@@ -14,7 +16,7 @@ test("raport pokazuje trzy wnioski z klipem i radą", async ({ page, seed }) => 
 });
 
 test("okno klipu: klawiatura, adres i przejście do replayu", async ({ page, seed }) => {
-  const matchId = seed.matchIds[0];
+  const matchId = seed.matchIds[COSTLY];
   await page.goto(`/report/${matchId}`);
   await expectCanvasPainted(page, PREVIEW);
   await page.getByRole("button", { name: /Obejrzyj/ }).click();
@@ -36,11 +38,24 @@ test("okno klipu: klawiatura, adres i przejście do replayu", async ({ page, see
 
   // The address alone opens the same clip; from there the replay starts at that round.
   await page.goto(first);
-  await clip.getByRole("link", { name: "W replayu" }).click();
+  await clip.getByRole("link", { name: "Replay" }).filter({ visible: true }).click();
   await expect(page).toHaveURL(new RegExp(`/replay/${matchId}\\?.*round=\\d+`));
   const round = new URL(page.url()).searchParams.get("round");
   await expect(page.getByRole("button", { name: new RegExp(`^Runda ${round},`) })).toHaveAttribute("aria-current", "true");
   await expectCanvasPainted(page);
+});
+
+test("mecz bez kosztownych błędów: liczby, lista śmierci i klip każdej z nich", async ({ page, seed }) => {
+  await page.goto(`/report/${seed.matchIds[0]}`);
+  await expect(page.getByRole("heading", { level: 2, name: "Bez kosztownych błędów" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Najdalej od pro" })).toBeVisible();
+  await page.getByRole("button", { name: /^Otwórz klip śmierci: runda \d+/ }).first().click();
+  const clip = page.getByRole("dialog");
+  await expectCanvasPainted(page, "[role=dialog] canvas");
+  await expect(clip.getByText("Odległość do rywala")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(clip).toHaveCount(0);
+  await expectNoHorizontalScroll(page);
 });
 
 test("wszystkie błędy: rada, ćwiczenie i podgląd 2D przy każdym", async ({ page, seed }) => {
@@ -68,7 +83,7 @@ test("zakładki raportu mieszczą się na ekranie", async ({ page, seed }) => {
 });
 
 test("przewodnik po raporcie otwiera się z przycisku", async ({ page, seed }) => {
-  await page.goto(`/report/${seed.matchIds[0]}`);
+  await page.goto(`/report/${seed.matchIds[COSTLY]}`);
   // The seeded account has finished the guide: it doesn't open by itself.
   await expect(page.getByTestId("insight-advice").first()).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Wybierz gracza" })).toHaveCount(0);

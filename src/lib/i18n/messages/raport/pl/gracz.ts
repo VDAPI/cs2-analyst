@@ -70,6 +70,9 @@ export const gracz = {
   killed: "zabójstwa",
   died: "śmierci",
   spots: "Zabójstwa i śmierci na mapie {map}",
+  spotKill: "Zabójstwo w rundzie {n}, otwórz replay",
+  spotDeath: "Śmierć w rundzie {n}, {name}, otwórz replay",
+  spotInfo: "Kropka otwiera replay 3 s przed zabójstwem albo śmiercią.",
   otherPlaces: "Pozostałe miejsca",
   noPlaces: "Brak nazw pozycji dla tej mapy.",
 

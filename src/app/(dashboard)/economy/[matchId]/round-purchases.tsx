@@ -13,6 +13,7 @@ import { shortMoney } from "./money";
 
 /** Gear of a player with everything: AWP, vest and helmet, kit and grenades. */
 const BAR_MAX = 7000;
+const SIDE_TEXT = { CT: "text-[var(--ct-blue)]", T: "text-[var(--t-gold)]" } as const;
 
 /** One round: the advice, then both teams' players with gear and cash left. */
 export function RoundPurchases({
@@ -68,7 +69,7 @@ export function RoundPurchases({
           <ChevronRight className="h-4 w-4" aria-hidden />
         </Button>
         {advised.length > 0 && (
-          <div className="flex min-w-0 items-center gap-1.5 max-md:order-last max-md:basis-full max-md:flex-wrap md:overflow-x-auto md:[scrollbar-width:none] md:ml-4 md:flex-1">
+          <div className="flex min-w-0 items-center gap-1.5 max-md:order-last max-md:grow max-md:basis-3/5 max-md:flex-wrap md:overflow-x-auto md:[scrollbar-width:none] md:ml-4 md:flex-1">
             <span className="shrink-0 text-[13px] text-[var(--text-secondary)]">{t("raport.ekonomia.advices")}</span>
             {advised.map((r) => (
               <button
@@ -83,6 +84,11 @@ export function RoundPurchases({
               </button>
             ))}
           </div>
+        )}
+        {us && them && (
+          <span className="order-last ml-auto flex gap-1.5 font-mono text-sm font-semibold tabular-nums md:hidden">
+            <span className={SIDE_TEXT[us.side]}>{money(us.gear)}</span>:<span className={SIDE_TEXT[them.side]}>{money(them.gear)}</span>
+          </span>
         )}
         <Link href={`/replay/${matchId}?round=${n}`} aria-label={t("raport.ekonomia.replay", { n })} className={cn(buttonVariants({ size: "sm" }), "ml-auto text-[13px]")}>
           <Play className="h-3.5 w-3.5" aria-hidden />

@@ -247,23 +247,33 @@ function SingleHead({ steamId, matches }: BoardData) {
   const m = matches[0];
   return (
     <div className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-1)]">
-      <Link
-        href={`/report/${m.id}?player=${steamId}`}
-        title={t("raport.gracz.openReport")}
-        className="flex h-14 min-w-0 items-center gap-3 rounded-lg px-3 hover:bg-[var(--surface-2)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)]"
-      >
-        <ClipboardCheck className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" aria-hidden />
-        <span className="font-display text-lg font-semibold">{m.name}</span>
-        <span className="font-mono text-base font-semibold tabular-nums" style={{ color: resultColor(m.result) }}>
-          {m.score}
+      <div className="flex min-w-0 flex-1 flex-col pb-2 @lg:flex-row @lg:items-center @lg:pb-0">
+        <Link
+          href={`/report/${m.id}?player=${steamId}`}
+          title={t("raport.gracz.openReport")}
+          className="flex h-11 min-w-0 @lg:h-14 items-center gap-3 rounded-lg px-3 hover:bg-[var(--surface-2)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)]"
+        >
+          <ClipboardCheck className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" aria-hidden />
+          <span className="font-display text-lg font-semibold">{m.name}</span>
+          <span className="font-mono text-base font-semibold tabular-nums" style={{ color: resultColor(m.result) }}>
+            {m.score}
+          </span>
+          <span className="hidden font-mono text-[13px] tabular-nums text-[var(--text-tertiary)] @lg:inline">{m.date}</span>
+          <ChevronRight className="h-4 w-4 text-[var(--text-tertiary)]" aria-hidden />
+        </Link>
+        <span className="flex items-center pr-3 @lg:ml-auto">
+          <SituationsLabel full />
+          <span className="ml-2 font-mono text-[15px] font-semibold tabular-nums">{m.costly ?? "–"}</span>
         </span>
-        <span className="hidden font-mono text-[13px] tabular-nums text-[var(--text-tertiary)] @lg:inline">{m.date}</span>
-        <ChevronRight className="h-4 w-4 text-[var(--text-tertiary)]" aria-hidden />
+      </div>
+      <Link
+        href={`/replay/${m.id}?player=${steamId}`}
+        aria-label={t("raport.gracz.inReplay")}
+        className={cn(buttonVariants({ variant: "primary" }), "mr-2 h-11 w-11 shrink-0 gap-2 p-0 @lg:h-9 @lg:w-auto @lg:px-3.5")}
+      >
+        <Play className="h-3.5 w-3.5 fill-current" aria-hidden />
+        <span className="hidden @lg:inline">{t("raport.gracz.inReplay")}</span>
       </Link>
-      <span className="ml-auto flex items-center pr-3">
-        <SituationsLabel full />
-        <span className="ml-3 font-mono text-[15px] font-semibold tabular-nums">{m.costly ?? "–"}</span>
-      </span>
     </div>
   );
 }

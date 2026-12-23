@@ -2,6 +2,8 @@
 import { expect, expectNoHorizontalScroll, test } from "../fixtures";
 
 test("mecz: wynik, runda z adresu i strzałki", async ({ page, seed }) => {
+  // No smooth scroll to the panel: a click during it would miss.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`/matches/${seed.matchIds[0]}?r=3`);
   await expect(page.getByTestId("match-score")).toContainText(/Wygrana|Przegrana|Remis/);
 

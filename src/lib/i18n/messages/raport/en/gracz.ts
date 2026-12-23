@@ -70,6 +70,9 @@ export const gracz = {
   killed: "kills",
   died: "deaths",
   spots: "Kills and deaths on {map}",
+  spotKill: "Kill in round {n}, open the replay",
+  spotDeath: "Death in round {n}, {name}, open the replay",
+  spotInfo: "A dot opens the replay 3 s before the kill or death.",
   otherPlaces: "Other places",
   noPlaces: "No position names for this map.",
 
