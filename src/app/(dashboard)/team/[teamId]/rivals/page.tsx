@@ -9,6 +9,7 @@ import { checkMonthlyDemoLimit } from "@/lib/limits";
 import { getTeamContext } from "@/lib/team/load";
 import { loadRivalDemos, type RivalDemosState } from "@/lib/team/rival-demos";
 import { countOldDemos } from "@/lib/team/rival-import";
+import { rivalToPrepare } from "@/lib/team/overview";
 import { loadRivalList, rivalCandidates } from "@/lib/team/rival-list";
 import { canManageRivals } from "@/lib/team/roster";
 import { PanelGroup } from "@/components/studio";
@@ -49,6 +50,7 @@ export default async function RivalsPage({ params }: Props) {
   const [limit, oldDemos, candidates, access] = canManage
     ? await Promise.all([checkMonthlyDemoLimit(userId), countOldDemos(prisma, userId), rivalCandidates(prisma, ctx, userId), loadTeamAccess(prisma, teamId)])
     : [null, 0, null, null];
+  const next = rivalToPrepare(list.rows);
   const full = access != null && !access.paid && (await prisma.teamRival.count({ where: { teamId } })) >= access.limits.rivals;
   const oldKey = { one: "teamRivals.oldOne", few: "teamRivals.oldFew", many: "teamRivals.oldMany" } as const;
 
@@ -69,7 +71,7 @@ export default async function RivalsPage({ params }: Props) {
       {oldDemos > 0 && <OldFolders teamId={teamId} text={t(oldKey[pluralForm(locale, oldDemos)], { n: oldDemos })} />}
       {(list.rows.length > 0 || list.groups.length > 0 || !canManage) && (
         <PanelGroup panels={["rywale.lista"]}>
-          <RivalList teamId={teamId} rows={list.rows} groups={list.groups} canManage={canManage} />
+          <RivalList teamId={teamId} rows={list.rows} groups={list.groups} canManage={canManage} prepare={next?.next ? next.rival.id : null} />
         </PanelGroup>
       )}
     </TeamFrame>

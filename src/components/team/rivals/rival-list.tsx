@@ -3,8 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronDown, ChevronRight, Folder, FolderPlus, Loader2, Pencil } from "lucide-react";
-import { Button, Input, useToast } from "@/components/ui";
+import { Check, ChevronDown, ChevronRight, Folder, FolderPlus, Loader2, Pencil, Upload } from "lucide-react";
+import { Badge, Button, Input, useToast } from "@/components/ui";
 import { Panel, usePanel } from "@/components/studio";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { pluralForm } from "@/lib/i18n/format";
@@ -14,19 +14,20 @@ import { cn } from "@/lib/utils/cn";
 import { formatShortDate } from "@/lib/utils/formatters";
 import { mapThumbUrl } from "@/lib/utils/maps";
 import { mapDisplayName } from "@/lib/utils/mapNames";
+import { pickDemosFor } from "./rival-uploads";
 
 /** Below this the whole list fits on one screen. */
 const SEARCH_FROM = 8;
 const NEW_GROUP = "+";
-const COLUMNS = "@[52rem]/studio:grid @[52rem]/studio:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_112px_132px] @[52rem]/studio:gap-x-5";
+const COLUMNS = "@[52rem]/studio:grid @[52rem]/studio:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_72px_112px_148px] @[52rem]/studio:gap-x-5";
 
 interface Group {
   id: string;
   name: string;
 }
 
-/** The team's rivals in groups (league, tournament): demos per map, the newest demo, our last match. */
-export function RivalList({ teamId, rows, groups, canManage }: { teamId: string; rows: RivalListRow[]; groups: Group[]; canManage: boolean }) {
+/** The team's rivals in groups (league, tournament): demos per map (each opens that map's sheet), the plan so far, how we did against them. `prepare` = the next one to get ready for. */
+export function RivalList({ teamId, rows, groups, canManage, prepare }: { teamId: string; rows: RivalListRow[]; groups: Group[]; canManage: boolean; prepare: string | null }) {
   const t = useT();
   const toast = useToast();
   const router = useRouter();
@@ -57,6 +58,7 @@ export function RivalList({ teamId, rows, groups, canManage }: { teamId: string;
           rival={r}
           groups={groups}
           canManage={canManage}
+          prepare={r.id === prepare}
           onMove={(to) => (to === NEW_GROUP ? setAdding({ rivalId: r.id }) : void call("", "PATCH", { rivalId: r.id, folderId: to || null }))}
         />
       ))}
@@ -104,6 +106,7 @@ export function RivalList({ teamId, rows, groups, canManage }: { teamId: string;
           <div className={cn("min-w-0 flex-1 py-2", COLUMNS)}>
             <span>{t("teamRivals.colRival")}</span>
             <span>{t("teamRivals.colMaps")}</span>
+            <span>{t("teamRivals.colPlan")}</span>
             <span>{t("teamRivals.colLast")}</span>
             <span>{t("teamRivals.colMet")}</span>
           </div>
@@ -192,6 +195,9 @@ function GroupSection({
   );
 }
 
+const mapChip =
+  "relative z-10 inline-flex h-9 items-center gap-1.5 rounded-md border border-[var(--border)] pl-1.5 pr-2.5 text-[13px] font-semibold transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-muted)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11";
+
 const rowIcon =
   "relative grid h-9 w-9 shrink-0 place-items-center rounded-md text-[var(--text-tertiary)] transition-colors hover:text-[var(--text-primary)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11 pointer-coarse:w-11";
 
@@ -239,12 +245,14 @@ function Row({
   rival: r,
   groups,
   canManage,
+  prepare,
   onMove,
 }: {
   teamId: string;
   rival: RivalListRow;
   groups: Group[];
   canManage: boolean;
+  prepare: boolean;
   onMove: (groupId: string) => void;
 }) {
   const t = useT();
@@ -252,60 +260,71 @@ function Row({
   const locale = useLocale();
   const met = r.lastMeeting;
   const { won, lost, drawn } = r.record;
+  const sheet = `/team/${teamId}/rivals/${r.id}`;
   return (
     <li className="relative flex items-center border-b border-[var(--border)] px-3 last:border-b-0 transition-colors hover:bg-[var(--surface-2)] sm:px-5">
-      {/* The link covers the row; the group picker sits above it. */}
-      <Link
-        href={`/team/${teamId}/rivals/${r.id}`}
-        className={cn(
-          "flex min-w-0 flex-1 flex-col gap-y-2 py-3 after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:shadow-[inset_0_0_0_2px_var(--accent)] @[52rem]/studio:items-center @[52rem]/studio:py-2.5",
-          COLUMNS
-        )}
-      >
-        <span className="min-w-0">
-          <span className="flex min-w-0 items-center gap-2">
-            <span className="truncate font-display text-base font-semibold">{r.name}</span>
-            {r.busy > 0 && (
-              <span className="inline-flex shrink-0 items-center gap-1 text-xs text-[var(--accent-hover)]">
-                <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden />
-                {t("teamRivals.busy")}
-              </span>
-            )}
-          </span>
-          <span className="block truncate text-[13px] text-[var(--text-secondary)]">{r.players.length > 0 ? r.players.join(", ") : t("teamRivals.noPlayers")}</span>
-        </span>
-        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+      <div className={cn("flex min-w-0 flex-1 flex-col gap-y-2 py-3 @[52rem]/studio:items-center @[52rem]/studio:py-2.5", COLUMNS)}>
+        <div className="min-w-0">
+          <div className="flex min-w-0 items-center gap-2">
+            {/* The link covers the row; the maps, "add demos" and the group picker sit above it. */}
+            <Link
+              href={sheet}
+              className="truncate font-display text-base font-semibold after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:shadow-[inset_0_0_0_2px_var(--accent)]"
+            >
+              {r.name}
+            </Link>
+            {prepare && <Badge className="shrink-0">{t("teamRivals.prepare")}</Badge>}
+          </div>
+          <p className="truncate text-[13px] text-[var(--text-secondary)]">{r.players.length > 0 ? r.players.join(", ") : t("teamRivals.noPlayers")}</p>
+        </div>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {r.maps.map((m) => (
-            <span key={m.map} className="inline-flex items-center gap-1.5 text-[13px] text-[var(--text-secondary)]">
+            <Link key={m.map} href={`${sheet}?map=${m.map}`} aria-label={`${r.name}, ${mapDisplayName(m.map)}: ${t(`teamRival.demos.${pluralForm(locale, m.demos)}`, { n: m.demos })}`} className={mapChip}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={mapThumbUrl(m.map)} alt="" className="h-7 w-7 object-contain" />
+              <img src={mapThumbUrl(m.map)} alt="" className="h-6 w-6 object-contain brightness-200" />
               {mapDisplayName(m.map)}
-              {/* On a phone there is no column heading to say what the number counts. */}
-              <span className="font-mono font-semibold tabular-nums text-[var(--text-primary)] @[52rem]/studio:hidden">{t(`teamRival.demos.${pluralForm(locale, m.demos)}`, { n: m.demos })}</span>
-              <span className="hidden font-mono font-semibold tabular-nums text-[var(--text-primary)] @[52rem]/studio:inline">{m.demos}</span>
-            </span>
+              <span className="font-mono font-normal tabular-nums text-[var(--text-secondary)]">{m.demos}</span>
+              {!!m.plan && <Check className="h-3.5 w-3.5 text-[var(--good)]" aria-label={t("teamRivals.planned")} />}
+            </Link>
           ))}
-          {r.maps.length === 0 && <span className="text-[13px] text-[var(--text-tertiary)]">{t("teamRivals.noDemos")}</span>}
-        </span>
-        <span className="flex flex-wrap items-center gap-x-5 gap-y-1 @[52rem]/studio:contents">
+          {r.busy > 0 && (
+            <span className="inline-flex items-center gap-1.5 text-[13px] text-[var(--text-secondary)]">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)] motion-reduce:animate-none" aria-hidden />
+              {t("teamRivals.busy", { n: r.busy })}
+            </span>
+          )}
+          {r.maps.length === 0 &&
+            r.busy === 0 &&
+            (canManage ? (
+              <Button variant="secondary" size="sm" className="relative z-10 pointer-coarse:h-11" onClick={() => pickDemosFor(r.id)}>
+                <Upload className="h-3.5 w-3.5" aria-hidden />
+                {t("teamRivals.addDemos")}
+              </Button>
+            ) : (
+              <span className="text-[13px] text-[var(--text-tertiary)]">{t("teamRivals.noDemos")}</span>
+            ))}
+        </div>
+        <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 @[52rem]/studio:contents">
+          <Fact label={t("teamRivals.colPlan")}>{r.plan > 0 && <span className="font-mono text-base font-semibold tabular-nums text-[var(--text-primary)]">{r.plan}</span>}</Fact>
           <Fact label={t("teamRivals.colLast")}>{r.lastDemo && <span className="font-mono tabular-nums">{formatShortDate(r.lastDemo)}</span>}</Fact>
           <Fact label={t("teamRivals.colMet")}>
             {met && (
               <>
-                <span className="font-mono tabular-nums">
-                  <b className={cn("text-base font-semibold", won > lost ? "text-[var(--accent-2)]" : "text-[var(--text-primary)]")}>
-                    {won}–{lost}
-                    {drawn > 0 && `–${drawn}`}
-                  </b>
-                  {" · "}
-                  {met.us}:{met.them}
+                <b className={cn("font-mono text-base font-semibold tabular-nums", won > lost ? "text-[var(--accent-2)]" : "text-[var(--text-primary)]")}>
+                  {won}–{lost}
+                  {drawn > 0 && `–${drawn}`}
+                </b>
+                <span className="ml-2 text-xs text-[var(--text-tertiary)] @[52rem]/studio:ml-0 @[52rem]/studio:block">
+                  {t("teamRivals.lastly")}{" "}
+                  <span className="font-mono tabular-nums">
+                    {met.us}:{met.them}, {formatShortDate(met.date)}
+                  </span>
                 </span>
-                <span className="ml-2 font-mono text-[13px] tabular-nums text-[var(--text-tertiary)] @[52rem]/studio:ml-0 @[52rem]/studio:block">{formatShortDate(met.date)}</span>
               </>
             )}
           </Fact>
-        </span>
-      </Link>
+        </div>
+      </div>
       {canManage && groups.length > 0 && (
         <span className={cn(rowIcon, "z-10 focus-within:shadow-[0_0_0_3px_var(--accent-glow)]")}>
           <Folder className="h-4 w-4" aria-hidden />

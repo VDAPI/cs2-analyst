@@ -80,6 +80,7 @@ export const teamOverviewPl = {
   loss: "przegrana",
   draw: "remis",
   // Mistakes
+  more: "Jeszcze {n}",
   mistakes: "Błędy graczy",
   mistakesOf: "{n} z {of} meczów",
   loading: "Liczę…",

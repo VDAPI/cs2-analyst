@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { AlertCircle, ArrowRight, CheckCircle2, CircleDashed, Loader2, Pencil, RotateCw, Trash2, X } from "lucide-react";
 import { Button, Input, buttonVariants, useToast } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
+import { waitParts } from "@/components/match-list/format";
 import type { RivalDemo, RivalDemosState } from "@/lib/team/rival-demos";
 import { TEAM_NAME_MAX } from "@/lib/team/roster";
 import { cn } from "@/lib/utils/cn";
@@ -112,6 +113,9 @@ export function RivalQueue({
   const total = state.demos.length + waiting.length;
   const done = state.demos.filter(isReady).length;
   // All of it worked: the header says so, the rows have nothing left to tell.
+  // Said once for all of them; files still being sent have no place in the queue yet.
+  const waits = state.demos.filter(inFlight).flatMap((d) => (d.readyInS == null ? [] : [d.readyInS]));
+  const wait = waits.length > 0 ? waitParts(Math.max(...waits)) : null;
   const settled = header && state.ready && done === total;
   if (!header && total === 0) return null;
 
@@ -168,6 +172,12 @@ export function RivalQueue({
                 {done}/{total}
               </span>{" "}
               {t("teamRivals.done")}
+              {wait && (
+                <>
+                  {" · "}
+                  {t("teamRivals.restIn")} <span className="whitespace-nowrap font-semibold text-[var(--text-primary)]">{t(`queue.${wait.unit}`, { n: wait.n })}</span>
+                </>
+              )}
             </p>
             {state.ready && (
               <Link href={`/team/${teamId}/rivals/${rivalId}`} className={buttonVariants({ variant: main ? "cta" : "secondary", size: "md", className: "px-4" })}>
@@ -299,17 +309,20 @@ function Row({
   return (
     <li className="relative flex min-h-11 items-center gap-3 border-t border-[var(--border)] px-3 py-1 text-sm sm:px-5">
       {icon}
-      <span className="min-w-0 flex-1 truncate">{title}</span>
-      {status && (
-        <span
-          className={cn(
-            "shrink-0 text-[13px]",
-            tone === "error" ? "text-[var(--mistake)]" : tone === "warn" ? "text-[var(--warning)]" : "text-[var(--text-secondary)]"
-          )}
-        >
-          {status}
-        </span>
-      )}
+      {/* A reason with a button next to it takes the whole line on a phone: the title goes above it. */}
+      <span className={cn("flex min-w-0 flex-1 items-center gap-x-3", (tone === "error" || tone === "warn") && "max-sm:flex-col max-sm:items-stretch max-sm:py-1")}>
+        <span className="min-w-0 flex-1 truncate">{title}</span>
+        {status && (
+          <span
+            className={cn(
+              "shrink-0 text-[13px]",
+              tone === "error" ? "text-[var(--mistake)] max-sm:shrink" : tone === "warn" ? "text-[var(--warning)]" : "text-[var(--text-secondary)]"
+            )}
+          >
+            {status}
+          </span>
+        )}
+      </span>
       {pct !== undefined && <span className="w-10 shrink-0 text-right font-mono text-[13px] tabular-nums">{pct}%</span>}
       {children}
       {pct !== undefined && (
@@ -346,8 +359,8 @@ function DemoRow({ demo: d, onRetry, onUnlink }: { demo: RivalDemo; onRetry: () 
       return <Row tone="done" title={title} status={<span className="sr-only">{t("teamRivals.done")}</span>} />;
     case "failed":
       return (
-        <Row tone="error" title={title} status={t("teamRivals.failed")}>
-          {d.mine && <RetryButton onClick={onRetry} />}
+        <Row tone="error" title={title} status={d.failure ? t(`queue.failure.${d.failure}`) : t("teamRivals.failed")}>
+          {d.retryable && <RetryButton onClick={onRetry} />}
           <button type="button" onClick={onUnlink} className={cn(iconButton, "-mr-2")} aria-label={t("teamRivals.remove")}>
             <X className="h-4 w-4" aria-hidden />
           </button>

@@ -26,7 +26,6 @@ import { Mistakes, TopMistake, loadMistakes } from "@/components/team/overview/m
 import { NextRival } from "@/components/team/overview/next-rival";
 import { MarkLegend, shareText } from "@/components/team/overview/share";
 import { TeamSwitch } from "@/components/team/overview/team-switch";
-import { RareSection } from "@/components/team/rival/rare-section";
 import { UpgradeHint } from "@/components/billing/upgrade-hint";
 import { TeamLiveStrip } from "@/components/replay/live/live-strip";
 import { TeamFrame } from "@/components/team/team-frame";
@@ -117,7 +116,7 @@ export default async function TeamOverviewPage({ params }: Props) {
   const weakSide = sideLeak(played);
   const leak = leakLeads(weakSide, train) ? weakSide : null;
   // A step of the weak side is not said again among the other numbers.
-  const said = (key: string) => leak?.steps.some((s) => s.key === key) && key !== "firstKill";
+  const said = (key: string) => leak?.steps.some((s) => s.key === key);
   const numbers = rest.filter((x) => !said(x.key));
   const trainings = train.filter((x) => !said(x.key));
   const opponents = new Map(matches.map((m) => [m.input.matchId, opponentOf(m.others, rivals)]));
@@ -173,7 +172,7 @@ export default async function TeamOverviewPage({ params }: Props) {
           ),
         }}
         right={{
-          panels: ["druzyna.mecze", ...(d.maps.length > 1 ? ["druzyna.mapy"] : [])],
+          panels: ["druzyna.mecze", ...(d.maps.length > 1 ? ["druzyna.mapy"] : []), "druzyna.bledy"],
           content: (
             <>
               <Panel
@@ -209,6 +208,20 @@ export default async function TeamOverviewPage({ params }: Props) {
                   <MapPool t={t} teamId={teamId} d={d} />
                 </Panel>
               )}
+              <Panel
+                id="druzyna.bledy"
+                className="grow-0"
+                title={t("teamOverview.mistakes")}
+                summary={
+                  <Suspense fallback={<span className="font-sans font-normal">{t("teamOverview.loading")}</span>}>
+                    <TopMistake t={t} locale={locale} mistakes={mistakes} of={inputs.length} />
+                  </Suspense>
+                }
+              >
+                <Suspense fallback={<p className="px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{t("teamOverview.loading")}</p>}>
+                  <Mistakes t={t} locale={locale} mistakes={mistakes} of={inputs.length} />
+                </Suspense>
+              </Panel>
             </>
           ),
         }}
@@ -218,18 +231,6 @@ export default async function TeamOverviewPage({ params }: Props) {
           <UpgradeHint text={t("teamOverview.freeMatches", { n: heads.length, all: all.length })} action={t("teamOverview.plan")} />
         </div>
       )}
-      <RareSection
-        title={t("teamOverview.mistakes")}
-        summary={
-          <Suspense fallback={t("teamOverview.loading")}>
-            <TopMistake t={t} locale={locale} mistakes={mistakes} of={inputs.length} />
-          </Suspense>
-        }
-      >
-        <Suspense fallback={<p className="px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{t("teamOverview.loading")}</p>}>
-          <Mistakes t={t} locale={locale} mistakes={mistakes} of={inputs.length} />
-        </Suspense>
-      </RareSection>
     </>
   );
 }

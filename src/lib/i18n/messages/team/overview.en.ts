@@ -76,6 +76,7 @@ export const teamOverviewEn: Messages["teamOverview"] = {
   win: "win",
   loss: "loss",
   draw: "draw",
+  more: "{n} more",
   mistakes: "Player mistakes",
   mistakesOf: "{n} of {of} matches",
   loading: "Counting…",

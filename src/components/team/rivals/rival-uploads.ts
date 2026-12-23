@@ -44,6 +44,11 @@ export function useRivalUploads(): SendItem[] {
   return useSyncExternalStore(subscribe, () => items, () => NONE);
 }
 
+/** The drop zone's file dialog, opened for one rival from anywhere on the screen ("add demos" in the list). */
+let picker: ((rivalId: string) => void) | null = null;
+export const setPicker = (open: typeof picker) => void (picker = open);
+export const pickDemosFor = (rivalId: string) => picker?.(rivalId);
+
 const warnBeforeLeaving = (e: BeforeUnloadEvent) => e.preventDefault();
 
 /** POST /api/uploads with progress (fetch can't report it). */
