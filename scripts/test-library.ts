@@ -12,7 +12,11 @@
  *
  * No database, demo file or network needed.
  */
-import { mkdtemp, writeFile, access } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, utimes, writeFile, access } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { gzipSync, zstdCompressSync } from "node:zlib";
+import { receiveDemo, sweepPartialUploads, UploadError } from "@/lib/uploads/receive-demo";
+import { demoPacking, unpackedName } from "@/lib/uploads/packing";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getR2Config, objectTarget, signS3Request } from "@/lib/storage/r2";
@@ -187,6 +191,73 @@ async function main() {
   check("deleted demo state", demoState({ demoDeletedAt: new Date(), keepDemo: true, status: "COMPLETED" }) === "deleted");
   check("kept demo state", demoState({ demoDeletedAt: null, keepDemo: true, status: "COMPLETED" }) === "kept");
   check("DOWNLOADING maps to the downloading stage", queueStage("DOWNLOADING") === "downloading");
+
+  await uploads();
+}
+
+/** Uses the system bzip2 (on CI images and every Linux / macOS). */
+const bzip2Sync = (data: Buffer) => execFileSync("bzip2", ["-c"], { input: data, maxBuffer: 1 << 26 });
+
+/** Demo uploads: streamed to disk, packed files unpacked on the way. */
+async function uploads() {
+  const dir = await mkdtemp(join(tmpdir(), "cs2a-upload-"));
+  // Bigger than any stream buffer and not compressible to nothing.
+  const demo = Buffer.concat([Buffer.from("PBDEMS2\0"), Buffer.from(Array.from({ length: 3_000_000 }, (_, i) => (i * i) >> 7 & 0xff))]);
+  const send = async (name: string, body: Buffer, opts: { maxBytes?: number; fieldsLast?: boolean } = {}) => {
+    const form = new FormData();
+    if (!opts.fieldsLast) form.set("keepDemo", "true");
+    form.set("file", new File([new Uint8Array(body)], name));
+    if (opts.fieldsLast) form.set("keepDemo", "true");
+    const packed = new Response(form);
+    const bytes = new Uint8Array(await packed.arrayBuffer());
+    const req = new Request("http://localhost/api/uploads", {
+      method: "POST",
+      body: bytes,
+      headers: { "content-type": packed.headers.get("content-type")!, "content-length": String(bytes.length) },
+    });
+    return receiveDemo(req, { dir, maxBytes: opts.maxBytes });
+  };
+  const refused = async (...args: Parameters<typeof send>) =>
+    send(...args).then(() => null, (err: unknown) => (err instanceof UploadError ? `${err.status} ${err.message}` : `unexpected ${err}`));
+
+  for (const [name, body] of [
+    ["m.dem", demo],
+    ["m.dem.gz", gzipSync(demo)],
+    ["m.dem.zst", zstdCompressSync(demo)],
+    ["m.DEM.ZST", zstdCompressSync(demo)],
+    ["m.dem.bz2", bzip2Sync(demo)],
+  ] as const) {
+    const got = await send(name, body);
+    check(`${name} arrives whole`, demo.equals(await readFile(got.path)) && got.size === demo.length);
+    check(`${name} is stored under the demo's own name`, /^m\.dem$/i.test(got.fileName));
+    await got.discard();
+  }
+  const late = await send("m.dem", demo, { fieldsLast: true });
+  check("form fields are read before and after the file", late.field("keepDemo") === "true" && late.field("nope") === null);
+  await late.discard();
+
+  check("other files are refused", (await refused("notes.txt", demo)) === "400 Only .dem files are accepted");
+  check("a renamed file is refused", (await refused("m.dem", Buffer.alloc(100_000, 65))) === "400 This file is not a CS2 demo");
+  check("a CS:GO demo is refused, also packed", (await refused("m.dem.gz", gzipSync(Buffer.concat([Buffer.from("HL2DEMO\0"), demo])))) === "400 This is a CS:GO demo. Only CS2 demos can be analysed.");
+  check("a tiny file is refused", (await refused("m.dem", Buffer.from("PB"))) === "400 This file is not a CS2 demo");
+  for (const [name, body] of [["m.dem.gz", gzipSync(demo)], ["m.dem.bz2", bzip2Sync(demo)]] as const) {
+    check(`a cut ${name} is refused`, (await refused(name, body.subarray(0, body.length >> 1))) === "400 The packed file is damaged");
+  }
+  const damaged = Buffer.from(zstdCompressSync(demo));
+  damaged.fill(0, 0, 4);
+  check("a .zst that is not one is refused", (await refused("m.dem.zst", damaged)) === "400 The packed file is damaged");
+  check("the size limit counts unpacked bytes", (await refused("m.dem.zst", zstdCompressSync(demo), { maxBytes: 1_000_000 })) === "413 File too large (max 700MB)");
+  check("refused uploads leave nothing behind", (await readdir(dir)).length === 0);
+
+  const stale = join(dir, "old.part");
+  await writeFile(stale, "x");
+  await writeFile(join(dir, "new.part"), "x");
+  await writeFile(join(dir, "kept.dem"), "x");
+  await utimes(stale, new Date(0), new Date(0));
+  check("only uploads that stopped long ago are swept", (await sweepPartialUploads(1000, dir)) === 1 && (await readdir(dir)).sort().join() === "kept.dem,new.part");
+
+  check("packing by name", demoPacking("a.dem") === "none" && demoPacking("a.dem.bz2") === "bz2" && demoPacking("a.zst") === null && demoPacking("a.dem.zip") === null);
+  check("unpacked name", unpackedName("1-ab.dem.zst") === "1-ab.dem" && unpackedName("a.dem") === "a.dem");
 }
 
 main().then(() => {
