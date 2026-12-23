@@ -14,12 +14,14 @@ Pliki: `src/components/ui/`, `src/components/layout/`, `src/components/landing/`
 - **Wspólne klocki**: `src/components/studio/`, `src/lib/studio/` (test `npm run test:studio`), `InfoPopover` i `LinkTabs`
   w `src/components/ui/`. Przykład użycia: `styl/R02/przyklad.tsx`.
 - **Menu, zestaw ui, strona główna** (PR 89, karty `ui-R01`, uwagi krytyka w `dzialy/ui/R01/krytyk.md`).
+- **Przegląd całej aplikacji po przebudowie** (PR 95, 99, 103, karty `ui-R02`): wygrana na limonkowo, przegrana neutralnie;
+  jedna lista meczów (`src/components/tools/`: `ToolScreen`, `MatchRows`) w Replayu, Raporcie, Ekonomii, Granatach i Heatmapach;
+  lista graczy (`src/lib/progress/player-list.ts`). Krytyk 4,0.
 
 ## Następne kroki
-1. Menu maleje razem z działami: `/queue`, `/library` usuwa Konto, `/progress`, `/coach`, `/pro` Trener, `/team-analysis` Drużyna.
-   Pozycję usuwa się dopiero razem z przekierowaniem starego adresu.
+1. Listy narzędzi czytają do 1000 meczów z graczami, żeby pokazać 15 (`allHeatMatches`): przy dużych bibliotekach czytać najpierw same nagłówki.
 2. Wspólny `Select`, pasek statystyk dzielony liniami zamiast ramek (`StatCard`), nagłówki stron publicznych (cennik, regulamin).
-3. Po przebudowie ekranów przez działy: przegląd tekstów, pustych stanów i 360 px.
+3. Gdy własna kopia dema nie ma replayu, a kopia kolegi ma, Replay pokazuje „Brak replayu”.
 
 ## Wzorce zrzutów
 `--update-snapshots` pomija różnice poniżej 2%, więc po zmianie menu trzeba `--update-snapshots=all`. Bez `--no-deps`,
