@@ -30,6 +30,8 @@ export interface SceneFrame {
   view: { x: number; y: number; w: number; h: number };
   /** "full": nick, weapon, HP. "small" (phones, small clips): nick and an HP bar. */
   labels: "full" | "small" | "off";
+  /** With "small": the selected player still gets weapon and HP (clips have no player list beside them). */
+  selectedInFull?: boolean;
   layers: { grenades: boolean; sight: boolean };
   selected: string | null;
   /** The mistake being shown: marks the player and the line to the enemy. */
@@ -200,8 +202,7 @@ export function createScene(options: SceneOptions): Scene {
         add(b.kill.victimSteamId, b, kit.text.layout(ctx, name, 0, "", "nick", small));
       }
       for (const t of tokens) {
-        // The selected player always shows the weapon and HP, on phones too.
-        const mode = small && t.p.steamId !== selected ? "small" : "full";
+        const mode = small && !(frame.selectedInFull && t.p.steamId === selected) ? "small" : "full";
         add(t.p.steamId, { x: t.x, y: t.y, r: r + ringWidth(t.p.steamId) }, kit.text.layout(ctx, t.p.name, t.p.health, shortWeapon(t.p.weapon, knife), mode, small));
       }
       const spots = labels.place(

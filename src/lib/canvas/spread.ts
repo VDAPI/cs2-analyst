@@ -108,7 +108,7 @@ export class TimerLayout {
           Math.abs(t.y - cloud.y - dy * cloud.r) < t.r + h / 2 - slack
       );
     const old = this.spot.get(id);
-    const spot = old && !busy(old, 3) ? old : TIMER_SPOTS.find((s) => !busy(s, 0)) ?? old ?? TIMER_SPOTS[0];
+    const spot = old && !busy(old, 1) ? old : TIMER_SPOTS.find((s) => !busy(s, 0)) ?? old ?? TIMER_SPOTS[0];
     this.spot.set(id, spot);
     const e = this.springs.to(id, spot[0] * cloud.r, spot[1] * cloud.r, dt);
     return { x: cloud.x + e.x, y: cloud.y + e.y };

@@ -71,7 +71,7 @@ export function bombAt(bombs: ReplayBombEvent[], tick: number): { plant: ReplayB
   return { plant, end: bombs.find((b) => b.type !== "PLANTED" && b.tick >= plant.tick && b.tick <= tick) ?? null };
 }
 
-/** The same words as the replay's player list (`weapon-name.ts`). */
+/** Shared with the replay lists (`weapon-name.ts`), which add the kill feed keys. */
 const SHORT_NAMES: Record<string, string> = {
   "Desert Eagle": "Deagle",
   "Dual Berettas": "Dualies",
@@ -82,11 +82,12 @@ const SHORT_NAMES: Record<string, string> = {
   "R8 Revolver": "R8",
   "PP-Bizon": "Bizon",
   "Zeus x27": "Zeus",
-  "Smoke Grenade": "Smoke",
-  Flashbang: "Flash",
+  "Smoke Grenade": "smoke",
+  Flashbang: "flash",
   "High Explosive Grenade": "HE",
-  "Incendiary Grenade": "Molotov",
-  "Decoy Grenade": "Decoy",
+  "Incendiary Grenade": "molo",
+  Molotov: "molo",
+  "Decoy Grenade": "decoy",
   "C4 Explosive": "C4",
 };
 const KNIFE = /knife|bayonet|karambit|dagger/i;
