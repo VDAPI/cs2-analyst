@@ -75,6 +75,8 @@ export interface DeathView {
   /** Where the player and the killer stood, world units; the height picks the floor on Nuke and Vertigo. */
   at: { x: number; y: number; z?: number };
   from: { x: number; y: number; z?: number };
+  /** Callout where the player died. */
+  place: string | null;
   /** A costly mistake led to it. */
   mistake: string | null;
 }
@@ -87,6 +89,8 @@ export interface SituationContext {
   nameOf: Map<string, string>;
   /** Enemy hits the player took, in tick order. */
   hits: Array<{ roundNumber: number; tick: number; attackerSteamId: string }>;
+  /** Callout at a world position of this match's map. */
+  placeOf?: (p: { x: number; y: number; z: number }) => string | null;
 }
 
 /** Running speed, units a second: turns a distance into "how far away" a player understands. */
@@ -318,6 +322,7 @@ export function toDeathViews(
       side: d.side,
       at: { x: kill.victimPosX ?? 0, y: kill.victimPosY ?? 0, z: kill.victimPosZ },
       from: { x: kill.attackerPosX ?? 0, y: kill.attackerPosY ?? 0, z: kill.attackerPosZ },
+      place: kill.victimPosX == null || kill.victimPosY == null ? null : (c.placeOf?.({ x: kill.victimPosX, y: kill.victimPosY, z: kill.victimPosZ ?? 0 }) ?? null),
       mistake: known?.costly ? known.rows[0].name : null,
     };
   });

@@ -7,11 +7,11 @@ import { BUY_SYNC_DESYNC_THRESHOLD } from "@/lib/utils/buySync";
 import type { BuyTypeKey } from "@/lib/utils/buyType";
 import { cn } from "@/lib/utils/cn";
 
-/** One violet scale, the richer the buy the stronger the fill: red and green stay for mistakes and good plays. */
+/** One neutral scale, the richer the buy the lighter the fill: violet stays for switches and the replay, red and green for mistakes and good plays. */
 const BUY_CLASS: Record<BuyTypeKey, string> = {
-  FULL_BUY: "bg-[color-mix(in_srgb,var(--accent)_46%,var(--surface-1))] text-[var(--text-primary)]",
-  FORCE_BUY: "bg-[color-mix(in_srgb,var(--accent)_27%,var(--surface-1))] text-[var(--text-primary)]",
-  HALF_BUY: "bg-[color-mix(in_srgb,var(--accent)_13%,var(--surface-1))] text-[var(--text-secondary)]",
+  FULL_BUY: "bg-[color-mix(in_srgb,var(--text-secondary)_26%,var(--surface-1))] text-[var(--text-primary)]",
+  FORCE_BUY: "bg-[color-mix(in_srgb,var(--text-secondary)_16%,var(--surface-1))] text-[var(--text-primary)]",
+  HALF_BUY: "bg-[color-mix(in_srgb,var(--text-secondary)_8%,var(--surface-1))] text-[var(--text-secondary)]",
   ECO: "border border-[var(--border)] text-[var(--text-secondary)]",
   PISTOL: "border border-dashed border-[var(--border-hover)] text-[var(--text-secondary)]",
   UNKNOWN: "text-[var(--text-tertiary)]",

@@ -2,12 +2,8 @@ import { after } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { resultFor } from "@/components/match";
-import { getPlaceLookup } from "@/lib/analysis/persist-utility";
 import { findingsStamp, getFindings } from "@/lib/findings/persist";
-import type { HistoryFinding, HistoryKill, Point } from "@/lib/findings/player-history";
-import { lanesKey, shortPlace } from "@/lib/team/map-lanes";
-import { loadMapLanes, positionsTeamId } from "@/lib/team/map-lanes-load";
-import { withZones } from "@/lib/team/zones";
+import type { HistoryFinding, HistoryKill } from "@/lib/findings/player-history";
 import { createSideResolver, type Side } from "@/lib/utils/sideSplit";
 
 /** The only matches this page reads: the viewer's own, with this player in them. */
@@ -176,23 +172,6 @@ export function refreshOneStale(matches: WindowMatch[]) {
       rebuilding.delete(next.id);
     }
   });
-}
-
-/** One name per place on every map: drawn zones, then callouts, in the players' short form. */
-export async function loadPlaceNames(userId: string, maps: string[]): Promise<(map: string, p: Point) => string | null> {
-  const teamId = await positionsTeamId(prisma, userId);
-  const lookups = new Map(
-    await Promise.all(
-      [...new Set(maps)].map(async (map) => {
-        const [{ zones }, base] = await Promise.all([loadMapLanes(prisma, map, teamId), getPlaceLookup(prisma, map)]);
-        return [map, withZones(zones, base, map)] as const;
-      })
-    )
-  );
-  return (map, p) => {
-    const name = lookups.get(map)?.(p);
-    return name ? shortPlace(lanesKey(map, teamId), name) : null;
-  };
 }
 
 /** Matches read for the positions tab. */

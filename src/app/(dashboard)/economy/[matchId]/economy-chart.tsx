@@ -87,7 +87,7 @@ export function EconomyChart({
             <span className="flex h-[42px] items-end gap-1.5 text-xs font-normal leading-[22px] text-[var(--text-tertiary)] md:h-[46px]">
               {i === 0 && (
                 <>
-                  <span className="mb-1.5 h-2.5 w-2.5 shrink-0 rounded-sm bg-[var(--good-muted)] shadow-[inset_0_0_0_1px_var(--good)]" />
+                  <span className="mb-1.5 h-2.5 w-2.5 shrink-0 rounded-sm bg-[var(--accent-2-muted)] shadow-[inset_0_0_0_1px_var(--accent-2)]" />
                   {t("raport.ekonomia.won")}
                 </>
               )}
@@ -142,7 +142,7 @@ export function EconomyChart({
                         <span
                           className={cn(
                             "relative grid h-[22px] w-[calc(100%-2px)] max-w-[26px] place-items-center rounded font-mono text-xs font-semibold leading-none tabular-nums md:min-w-[26px] md:text-[13px]",
-                            r.won ? "bg-[var(--good-muted)] text-[var(--good)]" : "bg-[var(--surface-3)] text-[var(--text-secondary)] group-aria-pressed:bg-[var(--surface-4)] group-aria-pressed:text-[var(--text-primary)]"
+                            r.won ? "bg-[var(--accent-2-muted)] text-[var(--accent-2)]" : "bg-[var(--surface-3)] text-[var(--text-secondary)] group-aria-pressed:bg-[var(--surface-4)] group-aria-pressed:text-[var(--text-primary)]"
                           )}
                         >
                           {r.number}

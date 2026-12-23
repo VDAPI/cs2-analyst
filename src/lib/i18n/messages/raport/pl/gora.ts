@@ -52,7 +52,7 @@ export const gora = {
   fix: { noCostly: "Bez kosztownych błędów", watchDeaths: "Obejrzyj śmierci" },
   dead: {
     distance: "Odległość do rywala",
-    alive: "Żywi po śmierci",
+    alive: "Żywi, drużyna : rywale",
     frags: "Zabójstwa wcześniej",
     trade: "Odegrana",
     noTrade: "nie",

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Map as MapIcon, Play } from "lucide-react";
+import { ChevronDown, ClipboardCheck, ChevronLeft, ChevronRight, ExternalLink, Map as MapIcon, Play } from "lucide-react";
 import { resultColor, type MatchResult } from "@/components/match";
 import { LazyFindingClip } from "@/components/replay/finding-clip-lazy";
 import { InfoPopover, buttonVariants } from "@/components/ui";
@@ -231,33 +231,37 @@ function GridHead({ steamId, matches, average, costlyTotal }: BoardData) {
   );
 }
 
-function SituationsLabel() {
+/** `full` where nothing around says what is costly. */
+function SituationsLabel({ full = false }: { full?: boolean }) {
   const t = useT();
   return (
     <span className="flex items-center gap-2 whitespace-nowrap pl-3 text-[13px] text-[var(--text-secondary)]">
-      {t("raport.gracz.costly")}
+      {t(full ? "raport.gracz.costlyFull" : "raport.gracz.costly")}
       <InfoPopover label={t("raport.wspolne.info")}>{t("raport.gracz.costlyInfo")}</InfoPopover>
     </span>
   );
 }
 
 function SingleHead({ steamId, matches }: BoardData) {
+  const t = useT();
   const m = matches[0];
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-1)]">
       <Link
         href={`/report/${m.id}?player=${steamId}`}
-        className="flex h-14 min-w-0 items-center gap-3 rounded-lg px-3 hover:bg-[var(--surface-1)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)]"
+        title={t("raport.gracz.openReport")}
+        className="flex h-14 min-w-0 items-center gap-3 rounded-lg px-3 hover:bg-[var(--surface-2)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)]"
       >
+        <ClipboardCheck className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" aria-hidden />
         <span className="font-display text-lg font-semibold">{m.name}</span>
         <span className="font-mono text-base font-semibold tabular-nums" style={{ color: resultColor(m.result) }}>
           {m.score}
         </span>
-        <span className="font-mono text-[13px] tabular-nums text-[var(--text-tertiary)]">{m.date}</span>
+        <span className="hidden font-mono text-[13px] tabular-nums text-[var(--text-tertiary)] @lg:inline">{m.date}</span>
         <ChevronRight className="h-4 w-4 text-[var(--text-tertiary)]" aria-hidden />
       </Link>
       <span className="ml-auto flex items-center pr-3">
-        <SituationsLabel />
+        <SituationsLabel full />
         <span className="ml-3 font-mono text-[15px] font-semibold tabular-nums">{m.costly ?? "–"}</span>
       </span>
     </div>

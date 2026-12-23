@@ -30,6 +30,8 @@ export const gracz = {
   sum: "Suma",
   rating: "Rating",
   costly: "Kosztowne",
+  costlyFull: "Kosztowne błędy",
+  openReport: "Otwórz raport meczu",
   costlyInfo:
     "Sytuacje, w których błąd skończył się śmiercią, obrażeniami albo przegraną walką. Jedna sytuacja może mieć kilka przyczyn, więc wiersze nie sumują się do tej liczby.",
   rarer: "Rzadsze",

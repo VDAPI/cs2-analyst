@@ -56,7 +56,7 @@ export const ekonomia = {
   numbers: "Wszystkie liczby",
   avgGear: "Średni sprzęt {side}",
   bothFull: "Full po obu stronach",
-  upsets: "Wygrane z fullem rywala",
+  upsets: "Słabszy zakup ograł full",
   upsetsInfo: "Rundy wygrane z eco, half albo force, gdy druga drużyna miała full. {we} : {they}.",
   type: "Zakup",
   total: "Razem",

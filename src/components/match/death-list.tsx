@@ -40,8 +40,10 @@ export function DeathList({
                 {d.killer} <span className="text-[var(--text-secondary)]">{d.weapon}</span>
                 {d.headshot && <span className="ml-1.5 text-xs text-[var(--text-tertiary)]">{t("raport.gora.headshot")}</span>}
               </span>
-              {(d.mistake || d.facts.length > 0) && (
+              {(d.place || d.mistake || d.facts.length > 0) && (
                 <span className="text-[13px] text-[var(--text-secondary)] sm:ml-auto sm:text-right">
+                  {d.place && <span className="text-[var(--text-primary)]">{d.place}</span>}
+                  {d.place && (d.mistake || d.facts.length > 0) && " · "}
                   {d.mistake && <span className="font-medium text-[var(--mistake)]">{d.mistake}</span>}
                   {d.mistake && d.facts.length > 0 && " · "}
                   <Nums>{d.facts.join(" · ")}</Nums>

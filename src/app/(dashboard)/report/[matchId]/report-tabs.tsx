@@ -14,6 +14,8 @@ import { loadFeedbackWeights, loadRatings, matchCoachText } from "@/lib/coach/pe
 import { prisma } from "@/lib/db/prisma";
 import { causeAdvice, causeName, causeOf } from "@/lib/findings/causes";
 import { mainKiller } from "@/lib/findings/deaths";
+import { loadPlaceNames } from "@/lib/findings/place-names";
+import type { Point } from "@/lib/findings/player-history";
 import { numbersVsPro } from "@/lib/findings/numbers";
 import { type ReportIssue, type ReportMetric } from "@/lib/findings/report";
 import { shownSituations } from "@/lib/findings/situations";
@@ -41,14 +43,17 @@ const loadNorms = ({ report: r, i18n }: TabProps) =>
 
 // ─── Do poprawy ──────────────────────────────────────────
 
-export async function FixTab({ report: r, ctx, i18n, situation }: TabProps & { situation: string | null }) {
+export async function FixTab({ report: r, ctx, i18n, situation, userId }: TabProps & { situation: string | null; userId: string | null }) {
   const { t, locale } = i18n;
   const { situations, match, player } = r;
   const n = situations.costly.length;
   const deaths = situations.costly.filter((s) => s.death).length;
 
   // The only norms this tab reads: pro medians (a cached table).
-  const table = await getNormTable(prisma, { pools: ["pro"], map: match.map }).catch(() => null);
+  const [table, placeOf] = await Promise.all([
+    getNormTable(prisma, { pools: ["pro"], map: match.map }).catch(() => null),
+    loadPlaceNames(userId, [match.map]).catch(() => null),
+  ]);
   const shown = shownSituations(situations.insights);
   const mine = r.report.issues.flatMap((i) => i.findings);
   const insights = situations.insights.map(({ cause, situations: list }, i): InsightView => {
@@ -67,7 +72,7 @@ export async function FixTab({ report: r, ctx, i18n, situation }: TabProps & { s
       }),
     };
   });
-  const context = { t, locale, matchId: match.id, match: r.situationMatch, nameOf: r.nameOf, hits: r.hits };
+  const context = { t, locale, matchId: match.id, match: r.situationMatch, nameOf: r.nameOf, hits: r.hits, placeOf: placeOf ? (p: Point) => placeOf(match.map, p) : undefined };
   const views = situations.all.map((s) => toSituationView(s, context));
   const dead = toDeathViews(r.deaths, views, player.steamId, r.startOf, context);
   const { near, far } = numbersVsPro(r.metrics, (key) => proNorm(table, key, { map: match.map }));

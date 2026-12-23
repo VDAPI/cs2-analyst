@@ -14,6 +14,7 @@ import {
 } from "@/lib/findings/player-history";
 import { numbersVsPro } from "@/lib/findings/numbers";
 import { playerMetrics } from "@/lib/findings/report";
+import { loadPlaceNames } from "@/lib/findings/place-names";
 import { situationHref } from "@/lib/findings/situations";
 import { fmtRoundTime, replayHref } from "@/lib/findings/view";
 import type { Locale } from "@/lib/i18n/config";
@@ -30,7 +31,7 @@ import { CauseBoard, type BoardCause, type BoardMatch, type BoardSituation } fro
 import { bestAndWorstMap, mapRows } from "./map-rows";
 import { MapsPanel } from "./maps-card";
 import { makeNum, shortDay, type Num } from "./num";
-import { loadPlaceNames, loadWindow, refreshOneStale, type Entry, type WindowMatch } from "./load";
+import { loadWindow, refreshOneStale, type Entry, type WindowMatch } from "./load";
 
 /** Positions listed per map. */
 const POSITIONS = 6;
@@ -100,6 +101,7 @@ export async function Overview({
         return [{ x: Math.round(p.x), y: Math.round(p.y), kill }];
       });
   };
+  const bothSides = (["CT", "T"] as const).every((side) => matches.some((m) => m.rounds.some((r) => r.side === side)));
   const rows = mapRows(entries);
   const { best, worst } = bestAndWorstMap(rows);
 
@@ -163,12 +165,13 @@ export async function Overview({
       <Studio inset>
         <StudioColumns
           left={{
-            panels: ["gracz.pro", "gracz.strony"],
+            panels: bothSides ? ["gracz.pro", "gracz.strony"] : ["gracz.pro"],
             content: [
               <Panel key="pro" id="gracz.pro" title={t("raport.gracz.vsPro")} summary={numbersSummary(far, { t, locale })} className="grow-0">
                 <ProNumbers near={near} far={far} i18n={{ t, locale }} />
               </Panel>,
-              <SidesPanel key="sides" matches={matches} history={history} t={t} num={num} />,
+              // One side of a short match would only repeat its score.
+              bothSides && <SidesPanel key="sides" matches={matches} history={history} t={t} num={num} />,
             ],
           }}
           right={{ panels: ["gracz.mapy"], content: <MapsPanel
@@ -210,6 +213,7 @@ function onRadar(map: string, p: { x: number; y: number; z: number }): BoardSitu
 const rateLabel = (t: TFunction, r: RateRow) => t(`raport.gracz.rates.${r.key}` as MessageKey);
 const proLabel = (r: RateRow, num: Num) => `pro ${r.measured ? "" : "≈"}${num(r.pro)}%`;
 
+/** Shown only when both sides were played. */
 function SidesPanel({ matches, history, t, num }: { matches: WindowMatch[]; history: PlayerHistory; t: TFunction; num: Num }) {
   const ready = matches.map((_, i) => history.costly[i] != null);
   const of = (side: "CT" | "T") => {
@@ -227,57 +231,43 @@ function SidesPanel({ matches, history, t, num }: { matches: WindowMatch[]; hist
       adr: n ? num(sum((r) => r.damage) / n) : "–",
       hs: frags ? `${num((hs / frags) * 100)}%` : "–",
       costly: judged ? num(costly / judged, 2) : "–",
-      rounds: n,
       sample: { won: n ? `${won}/${n}` : null, hs: frags ? `${hs}/${frags}` : null },
     };
   };
   const ct = of("CT");
   const tt = of("T");
-  // One half of a short match: a column of dashes would say nothing.
-  const both = ct.rounds > 0 && tt.rounds > 0;
   const rows: Array<[label: string, ct: string, t: string, ctSample?: string | null, tSample?: string | null]> = [
     [t("raport.gracz.roundsWon"), ct.won, tt.won, ct.sample.won, tt.sample.won],
-    // With one side played the rest repeats the profile's head.
-    ...(both
-      ? ([
-          ["K/D", ct.kd, tt.kd],
-          ["ADR", ct.adr, tt.adr],
-          ["HS", ct.hs, tt.hs, ct.sample.hs, tt.sample.hs],
-          ...(history.situations.length > 0 ? [[t("raport.gracz.costlyPerRound"), ct.costly, tt.costly] as [string, string, string]] : []),
-        ] as Array<[string, string, string, (string | null)?, (string | null)?]>)
-      : []),
+    ["K/D", ct.kd, tt.kd],
+    ["ADR", ct.adr, tt.adr],
+    ["HS", ct.hs, tt.hs, ct.sample.hs, tt.sample.hs],
   ];
+  if (history.situations.length > 0) rows.push([t("raport.gracz.costlyPerRound"), ct.costly, tt.costly]);
   const value = "flex items-baseline gap-1.5 font-mono text-[15px] font-semibold tabular-nums";
   const small = "text-xs font-normal text-[var(--text-tertiary)]";
   return (
     <Panel
       id="gracz.strony"
       title={t("raport.gracz.sides")}
-      summary={[ct.rounds > 0 && `CT ${ct.won}`, tt.rounds > 0 && `T ${tt.won}`].filter(Boolean).join(" · ")}
+      summary={`CT ${ct.won} · T ${tt.won}`}
       bodyClassName="px-3 pb-1 sm:px-5"
       actions={
-        both && (
-          <span className="ml-auto flex gap-2">
-            <Badge variant="ct">CT</Badge>
-            <Badge variant="t">T</Badge>
-          </span>
-        )
+        <span className="ml-auto flex gap-2">
+          <Badge variant="ct">CT</Badge>
+          <Badge variant="t">T</Badge>
+        </span>
       }
     >
       <dl>
         {rows.map(([label, a, b, sa, sb]) => (
-          <div key={label} className={cn("grid h-10 items-center gap-2 border-t border-[var(--border)] first:border-0", both ? "grid-cols-[1fr_auto_1fr]" : "grid-cols-[1fr_auto]")}>
-            {ct.rounds > 0 && (
-              <dd className={cn(value, !both && "order-1")}>
-                {a} {sa && <span className={small}>{sa}</span>}
-              </dd>
-            )}
-            <dt className={cn("text-[13px] text-[var(--text-secondary)]", both && "text-center")}>{both ? label : `${label} ${ct.rounds > 0 ? "CT" : "T"}`}</dt>
-            {tt.rounds > 0 && (
-              <dd className={cn(value, "justify-end")}>
-                {sb && <span className={small}>{sb}</span>} {b}
-              </dd>
-            )}
+          <div key={label} className="grid h-10 grid-cols-[1fr_auto_1fr] items-center gap-2 border-t border-[var(--border)] first:border-0">
+            <dd className={value}>
+              {a} {sa && <span className={small}>{sa}</span>}
+            </dd>
+            <dt className="text-center text-[13px] text-[var(--text-secondary)]">{label}</dt>
+            <dd className={cn(value, "justify-end")}>
+              {sb && <span className={small}>{sb}</span>} {b}
+            </dd>
           </div>
         ))}
       </dl>

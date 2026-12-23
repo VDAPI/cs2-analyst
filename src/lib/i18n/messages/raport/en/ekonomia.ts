@@ -56,7 +56,7 @@ export const ekonomia = {
   numbers: "All numbers",
   avgGear: "Average {side} gear",
   bothFull: "Full buy on both sides",
-  upsets: "Wins against a full buy",
+  upsets: "Weaker buy beat a full buy",
   upsetsInfo: "Rounds won on an eco, half or force buy against a full buy. {we} : {they}.",
   type: "Buy",
   total: "Total",

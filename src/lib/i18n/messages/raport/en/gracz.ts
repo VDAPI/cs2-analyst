@@ -30,6 +30,8 @@ export const gracz = {
   sum: "Total",
   rating: "Rating",
   costly: "Costly",
+  costlyFull: "Costly mistakes",
+  openReport: "Open the match report",
   costlyInfo:
     "Situations where a mistake ended in a death, damage or a lost fight. One situation can have several causes, so the rows don't add up to this number.",
   rarer: "Less common",

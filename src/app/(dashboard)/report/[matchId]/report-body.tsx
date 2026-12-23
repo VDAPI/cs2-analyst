@@ -102,7 +102,7 @@ export function ReportBody({
             />
           </ReportTabStrip>
           <Suspense key={`${player.steamId}:${open}`} fallback={<div className="h-64 animate-pulse rounded-xl bg-[var(--surface-1)]" />}>
-            {open === "fix" && <FixTab {...props} situation={situation} />}
+            {open === "fix" && <FixTab {...props} situation={situation} userId={viewer?.userId ?? null} />}
             {open === "role" && <RoleTab {...props} own={own} />}
             {open === "coach" && viewer && <CoachTab {...props} userId={viewer.userId} />}
             {open === "pro" && <ProTab {...props} own={own} />}
