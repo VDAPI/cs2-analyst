@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TrendingUp } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
@@ -13,7 +12,7 @@ import { loadProgress } from "@/lib/progress/load";
 import { buildProgressView } from "@/lib/progress/view";
 import { computeBadges } from "@/lib/progress/badges";
 import { PROGRESS_WINDOW, formatProgressValue, progressMetric } from "@/lib/progress/metrics";
-import { isValidSlug, sharePath } from "@/lib/sharing/share";
+import { isValidSlug } from "@/lib/sharing/share";
 import { formatDate } from "@/lib/utils/formatters";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 
@@ -52,6 +51,7 @@ export default async function PublicProfilePage({ params }: Props) {
     userId: user.id,
     sessionSteamId: user.steamId,
     faceitNickname: user.faceitNickname,
+    confirmedOnly: true,
     limit: 200,
   });
   const matches = all.matches;
@@ -59,13 +59,8 @@ export default async function PublicProfilePage({ params }: Props) {
   const view = buildProgressView(recent);
   const goals = await prisma.goal.findMany({ where: { userId: user.id, achievedAt: { not: null } }, select: { achievedAt: true } });
   const badges = computeBadges(matches, goals.map((g) => g.achievedAt!.toISOString()));
-  const shares = all.steamId
-    ? await prisma.share.findMany({
-        where: { userId: user.id, kind: "report", steamId: all.steamId, revokedAt: null, matchId: { in: recent.map((m) => m.matchId) } },
-        select: { matchId: true, token: true },
-      })
-    : [];
-  const shareOf = new Map(shares.map((s) => [s.matchId, s.token]));
+  // Earned badges only: progress towards "clean match" would give away the number of serious mistakes.
+  const earned = badges.filter((b) => b.earned);
   const name = user.name ?? matches[matches.length - 1]?.player.name ?? slug;
   const ratingDef = progressMetric("rating")!;
 
@@ -95,22 +90,24 @@ export default async function PublicProfilePage({ params }: Props) {
               {view.series
                 .filter((s) => PROFILE_METRICS.includes(s.key) && s.hasData)
                 .map((s) => (
-                  <MetricTrendCard key={s.key} series={s} height={90} />
+                  <MetricTrendCard key={s.key} series={s} height={90} verdicts={false} />
                 ))}
             </div>
           </section>
 
-          <section aria-labelledby="odznaki" className="space-y-3">
-            <SectionTitle>
-              <span id="odznaki">
-                {t("profile.badges")}{" "}
-                <span className="font-mono text-sm font-normal text-[var(--text-tertiary)]">
-                  {t("progress.badgesCount", { n: badges.filter((b) => b.earned).length, total: badges.length })}
+          {earned.length > 0 && (
+            <section aria-labelledby="odznaki" className="space-y-3">
+              <SectionTitle>
+                <span id="odznaki">
+                  {t("profile.badges")}{" "}
+                  <span className="font-mono text-sm font-normal text-[var(--text-tertiary)]">
+                    {t("progress.badgesCount", { n: earned.length, total: badges.length })}
+                  </span>
                 </span>
-              </span>
-            </SectionTitle>
-            <BadgeGrid badges={badges} />
-          </section>
+              </SectionTitle>
+              <BadgeGrid badges={earned} />
+            </section>
+          )}
 
           <section aria-labelledby="ostatnie" className="space-y-3">
             <SectionTitle>
@@ -120,9 +117,7 @@ export default async function PublicProfilePage({ params }: Props) {
               {[...view.history]
                 .reverse()
                 .slice(0, RECENT)
-                .map((h) => {
-                  const token = shareOf.get(h.matchId);
-                  return (
+                .map((h) => (
                     <li
                       key={h.matchId}
                       className="flex min-h-14 items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-2.5"
@@ -144,17 +139,8 @@ export default async function PublicProfilePage({ params }: Props) {
                         </p>
                         <p className="text-[11px] text-[var(--text-tertiary)]">{t("progressMetrics.rating")}</p>
                       </div>
-                      {token && (
-                        <Link
-                          href={sharePath(token)}
-                          className="flex min-h-10 shrink-0 items-center rounded-lg px-2 text-sm font-medium text-[var(--accent-hover)] hover:bg-[var(--surface-2)]"
-                        >
-                          {t("profile.report")}
-                        </Link>
-                      )}
                     </li>
-                  );
-                })}
+                ))}
             </ul>
           </section>
         </>

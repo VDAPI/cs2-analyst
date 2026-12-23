@@ -31,11 +31,33 @@ import { filterHistory, historyMaps } from "@/lib/faceit/filters";
 import { userResult } from "@/lib/faceit/sync";
 import { demoState, queueStage } from "@/lib/library";
 import type { FaceitMatchDetail } from "@/lib/faceit/types";
+import { dateFromFileName, faceitIdFromFileName, pickMatchDate, playedAtHint } from "@/lib/parsers/match-date";
 
 const checks: [string, boolean][] = [];
 const check = (label: string, ok: boolean) => checks.push([label, ok]);
 
+function matchDates() {
+  const uploadedAt = new Date("2026-12-20T10:00:00Z");
+  const iso = (d: Date | null) => d?.toISOString() ?? null;
+  check("GOTV file name gives the match time", iso(dateFromFileName("auto0-20261215-201500-1234-de_mirage-CS2.dem")) === "2026-12-15T20:15:00.000Z");
+  check("MatchZy file name gives the match time", iso(dateFromFileName("2026-12-15_20-15-07_2_de_nuke_a_vs_b.dem")) === "2026-12-15T20:15:07.000Z");
+  check("bare date in a file name reads as noon", iso(dateFromFileName("navi-vs-faze-2026-12-14-inferno.dem")) === "2026-12-14T12:00:00.000Z");
+  check("ids and impossible dates are not dates",
+    ["1-20240115-1111-2222-3333-444455556666-1-1.dem", "match730_003712345678901234567_0123456789_271.dem", "472514809.dem", "x-2026-02-31.dem", "a20240115b.dem"]
+      .every((n) => dateFromFileName(n) === null));
+  check("FACEIT id from a demo's name", faceitIdFromFileName("1-20240115-1111-2222-3333-444455556666-1-1.dem") === "1-20240115-1111-2222-3333-444455556666");
+  const day = (d: string) => new Date(`${d}T00:00:00Z`);
+  const pick = (o: Partial<Parameters<typeof pickMatchDate>[0]>) => pickMatchDate({ fileName: "demo.dem", uploadedAt, ...o });
+  check("FACEIT date beats the file's", pick({ faceitDate: day("2026-12-01"), playedAt: day("2026-12-02") }).getTime() === day("2026-12-01").getTime());
+  check("file name beats the file time", iso(pick({ fileName: "2026-12-03.dem", playedAt: day("2026-12-05") })) === "2026-12-03T12:00:00.000Z");
+  check("no source at all: the upload time", pick({}).getTime() === uploadedAt.getTime());
+  check("a date after the upload or before CS2 is ignored", pick({ playedAt: day("2027-01-05") }).getTime() === uploadedAt.getTime() && pick({ playedAt: day("2019-01-05") }).getTime() === uploadedAt.getTime());
+  check("fileDate field: number in, junk out", playedAtHint(String(day("2026-12-02").getTime()), uploadedAt)?.getTime() === day("2026-12-02").getTime() &&
+    ["", "abc", "0", null, NaN, "1e99"].every((v) => playedAtHint(v, uploadedAt) === null));
+}
+
 async function main() {
+  matchDates();
   // ─── 1. SigV4 against the AWS docs example ─────────────
   const headers = signS3Request({
     method: "GET",

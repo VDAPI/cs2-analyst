@@ -15,3 +15,5 @@ export { Pager, pageSlice } from "./pager";
 export { EmptyState } from "./empty-state";
 export { SectionTitle } from "./section-title";
 export { LazyDetails } from "./lazy-details";
+export { InfoPopover } from "./info-popover";
+export { LinkTabs, type LinkTab } from "./link-tabs";

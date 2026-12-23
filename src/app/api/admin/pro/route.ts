@@ -6,6 +6,7 @@ import { getAdminUser } from "@/lib/admin/session";
 import { demoParseQueue } from "@/lib/queue";
 import { LOCAL_DEMO_DIR, storeDemoFile } from "@/lib/storage/demo-store";
 import { classifyDemoHeader, DEMO_HEADER_BYTES, demoHeaderError } from "@/lib/security/demo-file";
+import { playedAtHint } from "@/lib/parsers/match-date";
 import { getProPoolUserId, labelFromFileName, sanitizeLabel } from "@/lib/norms/pro-pool";
 
 const MAX_FILE_SIZE = 700 * 1024 * 1024;
@@ -49,6 +50,7 @@ export async function POST(req: Request) {
       status: "QUEUED",
       pro: true,
       proLabel,
+      playedAt: playedAtHint(form.get("fileDate")),
     },
   });
 

@@ -65,7 +65,7 @@ export async function POST(req: Request) {
     const pick = todo.map((m) => m.id).join(",");
     return NextResponse.json({
       mode: "upload",
-      uploadUrl: pick ? `/upload?faceit=${pick}` : "/upload",
+      uploadUrl: pick ? `/upload?tab=file&faceit=${pick}` : "/upload?tab=file",
       skipped,
     });
   }

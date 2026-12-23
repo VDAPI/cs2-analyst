@@ -79,7 +79,7 @@ export default async function PlayersPage() {
     }
   }
 
-  // Sort by avg HLTV descending
+  // Sort by avg rating descending
   const players = Array.from(playerMap.values())
     .map((p) => ({
       steamId: p.steamId,
@@ -126,7 +126,7 @@ export default async function PlayersPage() {
               <span className="font-mono tabular-nums text-[var(--text-primary)]">{players.length}</span>{" "}
               {players.length === 1 ? "gracz" : pluralPl(players.length, "gracze", "graczy")}
             </p>
-            <p className="text-xs text-[var(--text-tertiary)]">Sortowanie: śr. rating HLTV</p>
+            <p className="text-xs text-[var(--text-tertiary)]">Sortowanie: śr. rating</p>
           </div>
           <div className="table-scroll">
             <table className="data-table">
@@ -138,7 +138,7 @@ export default async function PlayersPage() {
                   <th scope="col" title="Średnio zabójstw na mecz">Śr. K</th>
                   <th scope="col" title="Średnio śmierci na mecz">Śr. D</th>
                   <th scope="col">ADR</th>
-                  <th scope="col" title="Średni rating HLTV">Rating</th>
+                  <th scope="col" title="Średni rating">Rating</th>
                   <th scope="col">HS%</th>
                   <th scope="col" title="Pierwsze zabójstwa w rundzie (opening kills)">FK</th>
                   <th scope="col" title="Pierwsze śmierci w rundzie (opening deaths)">FD</th>

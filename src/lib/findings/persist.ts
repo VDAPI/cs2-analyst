@@ -4,6 +4,7 @@
  * mechanics/aim/tactics/utility stats, and lazily by the report, the replay and the findings
  * API for matches analysed before S10 or with older analysis versions.
  */
+import { ANALYSIS_TX } from "@/lib/analysis/tx";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { getMechanicsStats } from "@/lib/analysis/persist-mechanics";
 import { getAimStats } from "@/lib/analysis/persist-aim";
@@ -105,7 +106,7 @@ export async function computeAndPersistFindings(prisma: PrismaClient, matchId: s
         findingsWpModel: model.id,
       },
     });
-  });
+  }, ANALYSIS_TX);
   return drafts.length;
 }
 
@@ -178,5 +179,5 @@ async function rescoreFindingImpacts(prisma: PrismaClient, matchId: string): Pro
       });
     }
     await tx.match.update({ where: { id: matchId }, data: { findingsWpModel: model.id } });
-  }, { timeout: 30_000 });
+  }, ANALYSIS_TX);
 }

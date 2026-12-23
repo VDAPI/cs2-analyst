@@ -38,11 +38,6 @@ export async function POST(req: Request, { params }: Props) {
 
   const body = schema.safeParse(await req.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-  // Checked again under the team lock below; this one spares the work before it.
-  const { limits, paid } = await loadTeamAccess(prisma, teamId);
-  const limitReached = () =>
-    NextResponse.json({ error: "Rival limit", max: limits.rivals, upgrade: !paid }, { status: 409 });
-  if ((await prisma.teamRival.count({ where: { teamId } })) >= limits.rivals) return limitReached();
 
   let name: string;
   let steamIds: string[];
@@ -62,15 +57,20 @@ export async function POST(req: Request, { params }: Props) {
     steamIds = [...new Set(body.data.steamIds)];
   }
 
-  // Re-count under the team lock: parallel creates could all pass the early check.
+  const { limits, paid } = await loadTeamAccess(prisma, teamId);
   const userId = session.user.id;
-  const rival = await withTeamLock(prisma, teamId, async (tx) => {
-    if ((await tx.teamRival.count({ where: { teamId } })) >= limits.rivals) return null;
+  // Under the team lock: parallel creates could all see the last free slot.
+  const result = await withTeamLock(prisma, teamId, async (tx) => {
+    const rivals = await tx.teamRival.findMany({ where: { teamId }, select: { id: true, steamIds: true } });
+    // Saving the same players again opens the rival they already have, also at the limit.
+    const same = rivals.find((r) => r.steamIds.length === steamIds.length && steamIds.every((id) => r.steamIds.includes(id)));
+    if (same) return { id: same.id, existed: true };
+    if (rivals.length >= limits.rivals) return null;
     return tx.teamRival.create({
       data: { teamId, name, steamIds, createdById: userId },
       select: { id: true },
     });
   });
-  if (!rival) return limitReached();
-  return NextResponse.json({ id: rival.id });
+  if (!result) return NextResponse.json({ error: "Rival limit", max: limits.rivals, upgrade: !paid }, { status: 409 });
+  return NextResponse.json(result);
 }
