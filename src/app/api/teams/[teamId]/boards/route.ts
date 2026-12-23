@@ -70,7 +70,7 @@ export async function POST(req: Request, { params }: Props) {
   const side = body.data.side ?? null;
   const rivalId = fromRival?.rivalId ?? body.data.rivalId ?? null;
   const rival = rivalId ? await prisma.teamRival.findFirst({ where: { id: rivalId, teamId }, select: { id: true, name: true, steamIds: true } }) : null;
-  if (rivalId && !rival) return fail("Rival not found", 404);
+  if (fromRival && !rival) return fail("Rival not found", 404);
   const draft: Draft = { data: emptyBoard(), map, side, rivalId: rival?.id ?? null, name: [mapDisplayName(map), side].filter(Boolean).join(" ") };
 
   if (copyOf) {

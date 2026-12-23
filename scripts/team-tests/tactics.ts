@@ -1,18 +1,18 @@
 /** Tactics: board edits across steps, playback, label room, autosave without races; run by `npm run test:team`. */
 import { BoardSaver, type SaveState, type SendResult } from "../../src/components/team/tactics/board-saver";
+import { WHOLE, between, closeUp, fitSize, placeMap } from "../../src/components/team/tactics/board-camera";
 import { nadeLeft, planLabels, playClock, playFrame, stepMs, throwSpot } from "../../src/lib/canvas/board-draw";
 import {
   MAX_BOARD_BYTES, MAX_ITEMS, MAX_POINTS, MAX_STEPS,
   addPlayer, boardBytes, boardFromPlay, boardFromTokens, clockText, deleteStep, emptyBoard, endOf, fitBoard, insertStep, movePlayer, nextStep, parseBoardData, parseClock,
-  playerIn, removeItem, renamePlayer, setWay, simplifyStroke, spawnOf, stepName, wayOf, worldToBoard,
+  playerIn, removeItem, renamePlayer, setWay, simplifyStroke, spawnSpots, stepName, wayOf, worldToBoard,
   type BoardArrow, type BoardData, type BoardItem, type BoardStep, type XY,
 } from "../../src/lib/team/board";
 import { placeAt } from "../../src/lib/team/board-place-name";
 import { zoneProposals } from "../../src/lib/team/zone-proposals";
-import { getMapConfig } from "../../src/lib/utils/maps";
+import { ACTIVE_DUTY_MAPS, getMapConfig } from "../../src/lib/utils/maps";
 
 type Check = (label: string, ok: boolean) => void;
-const MAPS = ["de_ancient", "de_anubis", "de_cache", "de_dust2", "de_inferno", "de_mirage", "de_nuke"];
 const player = (id: string, x: number, y: number, label = id): BoardItem => ({ id, kind: "player", side: "T", label, x, y });
 const way = (id: string, by: string, ...points: XY[]): BoardArrow & { by: string } => ({ id, kind: "arrow", color: "t", by, points });
 const at = (steps: BoardStep[], step: number, id: string) => {
@@ -24,28 +24,28 @@ export function run(check: Check) {
   data(check);
   editing(check);
   playback(check);
+  camera(check);
   size(check);
   saver(check);
 }
 
 function data(check: Check) {
   const mirage = getMapConfig("de_mirage")!;
-  check(
-    "tactics: spawns sit in the spawn zones",
-    MAPS.every((map) => {
-      const config = getMapConfig(map)!;
-      return (["CT", "T"] as const).every((side) => {
-        const zone = zoneProposals(map).find((z) => z.name === `${side} Spawn`)!;
-        const pts = zone.points.map((p) => worldToBoard(config, p[0], p[1]));
-        const [x, y] = spawnOf(map, side)!;
-        const mid = (v: number[]) => (Math.min(...v) + Math.max(...v)) / 2;
-        return Math.abs(mid(pts.map((p) => p.x)) - x) < 0.002 && Math.abs(mid(pts.map((p) => p.y)) - y) < 0.002;
-      });
-    })
-  );
+  for (const map of ACTIVE_DUTY_MAPS) {
+    const config = getMapConfig(map)!;
+    for (const side of ["CT", "T"] as const) {
+      const spots = spawnSpots(map, side) ?? [];
+      const zone = zoneProposals(map).find((z) => z.name === `${side} Spawn`)!.points.map((p): XY => { const b = worldToBoard(config, p[0], p[1]); return [b.x, b.y]; });
+      const places = [{ name: "Spawn", points: zone }];
+      check(`tactics: ${map} ${side} starts at its spawn`, spots.length === 5 && spots.every((s) => placeAt(places, s) != null || zone.some(([x, y]) => Math.hypot(x - s[0], y - s[1]) < 0.06)));
+      // 360 × 436 px is the map's box on a 360 px phone; a token with its edge is 26 px wide.
+      const px = fitSize(config, 360, 436);
+      check(`tactics: ${map} ${side} tokens stand apart on a phone`, spots.every((a, i) => spots.every((b, k) => k <= i || Math.hypot(a[0] - b[0], a[1] - b[1]) * px >= 26)));
+    }
+  }
   const ours = emptyBoard("", { map: "de_mirage", side: "T", names: ["Kuba", "", "Olo"] }).steps[0].items;
   check("tactics: a board with a side starts with our five, by name", ours.length === 5 && ours.every((i) => i.kind === "player" && i.side === "T") && ours.map((i) => (i.kind === "player" ? i.label : "")).join() === "Kuba,2,Olo,4,5");
-  check("tactics: every start fits the map", MAPS.every((map) => parseBoardData(emptyBoard("", { map }), map) != null) && parseBoardData(emptyBoard("", { map: "de_unknown", side: "CT" }), "de_unknown") != null);
+  check("tactics: every start fits the map", ACTIVE_DUTY_MAPS.every((map) => parseBoardData(emptyBoard("", { map }), map) != null) && parseBoardData(emptyBoard("", { map: "de_unknown", side: "CT" }), "de_unknown") != null);
 
   const old = { v: 2, steps: [{ name: "1", items: [player("a", 0.2, 0.3), { id: "s", kind: "util", type: "SMOKE", x: 0.5, y: 0.5 }, { id: "l", kind: "arrow", color: "lime", points: [[0.1, 0.1], [0.2, 0.2]] }] }, { name: "Wejście", items: [] }] };
   check("tactics: boards from before clocks and throwers open as they are", JSON.stringify(parseBoardData(old, "de_mirage")) === JSON.stringify(old));
@@ -122,8 +122,29 @@ function playback(check: Check) {
   const crowd = Array.from({ length: 5 }, (_, i) => player(`p${i}`, 0.5 + i * 0.01, 0.5, "Aposthrophe"));
   const plan = (w: number) => planLabels(crowd, new Map(), { size: w, ui: 1, unitPx: w / 5120, visible: { x: 0, y: 0, w, h: w } }).names.size;
   check("tactics: a crowd on a phone drops names without room, a large map keeps them", plan(340) < 5 && plan(340) > 0 && plan(900) === 5);
+  const stairs: BoardItem[] = [["s1", 0.5, 0.5], ["s2", 0.53, 0.5], ["s3", 0.8, 0.8]].map(([id, x, y]) => ({ id: String(id), kind: "util", type: "SMOKE", x: Number(x), y: Number(y) }));
+  const said = (items: BoardItem[]) => planLabels(items, new Map(stairs.map((s) => [s.id, "Stairs"])), { size: 360, ui: 1, unitPx: 0.07, visible: { x: 0, y: 0, w: 360, h: 360 } }).callouts;
+  check("tactics: smokes next to each other say their place once, one under a player says nothing", said(stairs).size === 2 && said(stairs).has("s3") && !said([...stairs, player("a", 0.8, 0.86)]).has("s3"));
   const edge = planLabels([player("a", 0.99, 0.5, "Zoob1119"), player("b", 0.9, 0.5, "daMAGE")], new Map(), { size: 340, ui: 1, unitPx: 0.07, visible: { x: 0, y: 0, w: 340, h: 340 } }).names.get("a");
   check("tactics: a name at the edge moves back onto the screen", !edge || edge.side === "left" || edge.dx < 0);
+}
+
+function camera(check: Check) {
+  const config = getMapConfig("de_mirage")!;
+  const box = { w: 360, h: 436 };
+  const fit = fitSize(config, box.w, box.h);
+  const step: BoardStep = { name: "", items: [player("a", 0.5, 0.4), player("lurk", 0.98, 0.88), way("w", "a", [0.5, 0.4], [0.4, 0.55]), { id: "s", kind: "util", type: "SMOKE", x: 0.38, y: 0.5, by: "a" }] };
+  const view = closeUp([step], 0, "T", fit, box.w, box.h);
+  const g = placeMap(config, fit, box, view);
+  const seen = ([x, y]: XY) => x * g.size + g.ox >= 39 && x * g.size + g.ox <= box.w - 39 && y * g.size + g.oy >= 39 && y * g.size + g.oy <= box.h - 39;
+  check("tactics: a phone opens a step on its action, with room for names", view.zoom > 1.8 && ([[0.5, 0.4], [0.4, 0.55], [0.38, 0.5]] as XY[]).every(seen));
+  const near = closeUp([{ ...step, items: step.items.map((i) => (i.id === "lurk" ? player("lurk", 0.6, 0.7) : i)) }], 0, "T", fit, box.w, box.h);
+  const n = placeMap(config, fit, box, near);
+  check("tactics: a teammate nearby stays in the picture", near.zoom > 1.2 && 0.7 * n.size + n.oy < box.h - 30 && 0.6 * n.size + n.ox < box.w - 30);
+  check("tactics: a step without action shows the whole map", closeUp([{ name: "", items: [player("a", 0.5, 0.4)] }], 0, "T", fit, box.w, box.h) === WHOLE && closeUp([], 0, null, fit, box.w, box.h) === WHOLE);
+  const wide: BoardStep = { name: "", items: [way("w", "a", [0.05, 0.4], [0.95, 0.5])] };
+  check("tactics: an action across the map shows the whole map", closeUp([wide], 0, null, fit, box.w, box.h) === WHOLE);
+  check("tactics: the camera ends where the next step opens", between(view, WHOLE, 0).zoom === view.zoom && Math.abs(between(view, WHOLE, 1).zoom - 1) < 1e-9 && Math.abs(between(WHOLE, view, 1).cx - view.cx) < 1e-9);
 }
 
 function size(check: Check) {

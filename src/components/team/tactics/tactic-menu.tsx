@@ -16,7 +16,7 @@ export const MENU_ITEM =
 export const MENU_CONTENT = "z-50 min-w-52 rounded-lg border border-[var(--border-hover)] bg-[var(--surface-2)] p-1 text-[var(--text-primary)] shadow-[var(--shadow-md)]";
 
 /** "⋯" on a tactic in the list. Everyone may copy; renaming and deleting is for its author, the coach and the owner. */
-export function TacticMenu({ teamId, board, canEdit }: { teamId: string; board: { id: string; name: string }; canEdit: boolean }) {
+export function TacticMenu({ teamId, board, canEdit, canCopy }: { teamId: string; board: { id: string; name: string }; canEdit: boolean; /** False at the plan's limit of tactics. */ canCopy: boolean }) {
   const t = useT();
   const { create } = useCreateBoard(teamId);
   const [open, setOpen] = useState<"rename" | "delete" | null>(null);
@@ -31,7 +31,7 @@ export function TacticMenu({ teamId, board, canEdit }: { teamId: string; board: 
         </Menu.Trigger>
         <Menu.Portal>
           <Menu.Content align="end" sideOffset={4} collisionPadding={12} className={MENU_CONTENT}>
-            <Menu.Item className={MENU_ITEM} onSelect={() => void create({ copyOf: board.id }, false)}>
+            <Menu.Item className={MENU_ITEM} disabled={!canCopy} onSelect={() => void create({ copyOf: board.id }, false)}>
               <Copy aria-hidden />
               {t("teamTactics.duplicate")}
             </Menu.Item>

@@ -26,7 +26,9 @@ export function useCreateBoard(teamId: string) {
         return true;
       }
       setBusy(false);
-      toast({ title: t(res?.status === 409 ? "teamTactics.limit" : res?.status === 422 ? "teamTactics.noPositions" : "common.error"), variant: "error" });
+      const limit = res?.status === 409 ? ((await res.json().catch(() => null)) as { max: number; upgrade: boolean } | null) : null;
+      if (limit) toast({ title: t(limit.upgrade ? "teamTactics.limitFree" : "teamTactics.limit", { n: limit.max }), variant: "warning", duration: 8000 });
+      else toast({ title: t(res?.status === 422 ? "teamTactics.noPositions" : "common.error"), variant: "error" });
       return false;
     },
     [router, t, teamId, toast]

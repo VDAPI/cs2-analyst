@@ -20,6 +20,18 @@ const COLOR: Record<BoardColor, string> = {
   white: CANVAS_COLORS.textPrimary,
 };
 export const boardColor = (c: BoardColor) => COLOR[c];
+
+const fonts = new Map<string, string>();
+/** A next/font family: its real name is only known through the CSS variable ("Geist" itself is not a font of the page). */
+export function pageFont(name: "sans" | "mono" | "display"): string {
+  let family = fonts.get(name);
+  if (!family) {
+    const loaded = getComputedStyle(document.documentElement).getPropertyValue({ sans: "--font-geist-sans", mono: "--font-geist-mono", display: "--font-chakra-petch" }[name]).trim();
+    family = [loaded, name === "mono" ? "monospace" : "sans-serif"].filter(Boolean).join(", ");
+    if (loaded) fonts.set(name, family);
+  }
+  return family;
+}
 const sideColor = (side: BoardSide) => (side === "CT" ? CANVAS_COLORS.ct : CANVAS_COLORS.t);
 
 /** Radius on the map of a smoke / molotov, in world units (CS2). */
@@ -171,13 +183,15 @@ export function planLabels(items: BoardItem[], places: Map<string, string>, o: {
   const taken: Box[] = [];
   const free = (b: Box) => taken.every((t) => b.x >= t.x + t.w || t.x >= b.x + b.w || b.y >= t.y + t.h || t.y >= b.y + b.h);
   const discs = players.map((p) => ({ id: p.id, at: px(p) }));
+  const boxDist = (b: Box, [x, y]: XY) => Math.hypot(x - Math.min(b.x + b.w, Math.max(b.x, x)), y - Math.min(b.y + b.h, Math.max(b.y, y)));
   const offDiscs = (b: Box, id?: string) =>
-    discs.every((d) => d.id === id || Math.hypot(d.at[0] - Math.min(b.x + b.w, Math.max(b.x, d.at[0])), d.at[1] - Math.min(b.y + b.h, Math.max(b.y, d.at[1]))) >= r - 3 * ui);
+    discs.every((d) => d.id === id || boxDist(b, d.at) >= r - 3 * ui);
 
   const names: BoardLabels["names"] = new Map();
   const crowded = visible.w < CROWDED_W * ui;
   named.forEach((p, i) => {
     const [x, y] = px(p);
+    if (x < visible.x || y < visible.y || x > visible.x + visible.w || y > visible.y + visible.h) return;
     const [w, h, side] = [p.label.length * 7 * ui, 13 * ui, sides[i]];
     const dx = side === "top" || side === "bottom" ? Math.max(visible.x + 4 - (x - w / 2), 0) + Math.min(visible.x + visible.w - 4 - (x + w / 2), 0) : 0;
     const box = { x: side === "right" ? x + r : side === "left" ? x - r - w : x - w / 2 + dx, y: side === "top" ? y - r - h : side === "bottom" ? y + r : y - h / 2, w, h };
@@ -185,14 +199,21 @@ export function planLabels(items: BoardItem[], places: Map<string, string>, o: {
     names.set(p.id, { side, dx });
     taken.push(box);
   });
+  // A callout never lies on a grenade or an arrow's tip, or a second time next to itself: three smokes on Stairs say it once.
   const callouts = new Set<string>();
+  const said: Array<{ text: string; at: XY }> = [];
+  const tips = items.flatMap((i): XY[] => { if (i.kind !== "arrow") return []; const [x, y] = i.points[i.points.length - 1]; return [px({ x, y })]; });
+  const offNades = (b: Box, id: string) => nades.every((n) => n.id === id || boxDist(b, px(n)) >= 9 * ui) && tips.every((t) => boxDist(b, t) >= 6 * ui);
   for (const n of nades) {
     const [x, y] = px(n);
-    const w = (places.get(n.id) ?? "18 s").length * 6.6 * ui;
+    const text = places.get(n.id) ?? "";
+    if (said.some((s) => s.text === text && Math.hypot(s.at[0] - x, s.at[1] - y) < 90 * ui)) continue;
+    const w = (text || "18 s").length * 6.6 * ui;
     const box = { x: x - w / 2, y: y + nadeRadius(n.type, ui, unitPx) + 2 * ui, w, h: 13 * ui };
     const inside = box.x >= visible.x && box.x + w <= visible.x + visible.w && box.y + box.h <= visible.y + visible.h;
-    if (!inside || !free(box) || !offDiscs(box)) continue;
+    if (!inside || !free(box) || !offDiscs(box) || !offNades(box, n.id)) continue;
     callouts.add(n.id);
+    if (text) said.push({ text, at: [x, y] });
     taken.push(box);
   }
   return { names, callouts };
@@ -245,7 +266,7 @@ function arrowHead(ctx: CanvasRenderingContext2D, pts: XY[], size: number, len: 
 }
 
 function outlinedText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, fill: string, px: number, align: CanvasTextAlign = "center") {
-  ctx.font = `600 ${px}px "Geist", sans-serif`;
+  ctx.font = `600 ${px}px ${pageFont("sans")}`;
   ctx.textAlign = align;
   ctx.textBaseline = "middle";
   ctx.lineWidth = Math.max(3, px / 3.2);
@@ -372,7 +393,7 @@ function drawPlayer(ctx: CanvasRenderingContext2D, item: BoardPlayer, number: st
     ctx.fillStyle = color;
     ctx.fill();
   }
-  ctx.font = `700 ${12 * ui}px "Geist Mono", monospace`;
+  ctx.font = `700 ${12 * ui}px ${pageFont("mono")}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = rival ? color : CANVAS_COLORS.canvas;

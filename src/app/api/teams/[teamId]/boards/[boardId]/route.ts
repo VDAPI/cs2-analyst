@@ -50,9 +50,8 @@ export async function PATCH(req: Request, { params }: Props) {
     data = parseBoardData(body.data.data, map ?? found.board.map);
     if (!data) return NextResponse.json({ error: "Invalid board" }, { status: 400 });
   }
-  if (rivalId && !(await prisma.teamRival.findFirst({ where: { id: rivalId, teamId }, select: { id: true } }))) {
-    return NextResponse.json({ error: "Rival not found" }, { status: 404 });
-  }
+  // The rival may have been removed while the board was open: that must not stop the save.
+  const rival = rivalId ? await prisma.teamRival.findFirst({ where: { id: rivalId, teamId }, select: { id: true } }) : null;
 
   // One statement checks and writes: two saves at the same moment can't both pass the check.
   const base = baseUpdatedAt ? new Date(baseUpdatedAt) : null;
@@ -64,7 +63,7 @@ export async function PATCH(req: Request, { params }: Props) {
       ...(name !== undefined ? { name } : {}),
       ...(map !== undefined ? { map } : {}),
       ...(side !== undefined ? { side } : {}),
-      ...(rivalId !== undefined ? { rivalId } : {}),
+      ...(rivalId !== undefined ? { rivalId: rival?.id ?? null } : {}),
       ...(data ? { data } : {}),
     },
   });

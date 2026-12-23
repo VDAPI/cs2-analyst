@@ -1,13 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Maximize2, ZoomIn } from "lucide-react";
 import { useRadarImage } from "@/components/maps/use-canvas";
-import { drawBoardItems, hasAction, nadeLeft, planLabels, playClock, playFrame, stepMs, thrownIn, type BoardLabels, type PlayFrame } from "@/lib/canvas/board-draw";
+import { drawBoardItems, hasAction, nadeLeft, pageFont, planLabels, playClock, playFrame, stepMs, thrownIn, type BoardLabels, type PlayFrame } from "@/lib/canvas/board-draw";
 import { CANVAS_COLORS } from "@/lib/canvas/palette";
 import type { RadarConfig } from "@/lib/canvas/radar";
 import { clockText, type BoardItem, type BoardSide, type BoardStep, type XY } from "@/lib/team/board";
 import { placeAt, type BoardPlace } from "@/lib/team/board-place-name";
+import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
+import { SMALL_MAP, WHOLE, between, closeUp, fitSize, placeMap, type View } from "./board-camera";
 
 /** What the pointer does on the map; positions are board coordinates, `tol` is a fingertip in them. */
 export interface StageInput {
@@ -56,26 +59,7 @@ interface BoardStageProps {
 }
 
 const MAX_ZOOM = 6;
-const MARGIN = 0.02;
 const HOLD_MS = 900;
-const FULL = { x: 0, y: 0, w: 1024, h: 1024 };
-
-interface View {
-  zoom: number;
-  cx: number;
-  cy: number;
-}
-
-const contentBox = (config: RadarConfig | null) => {
-  const c = config?.content ?? FULL;
-  return { x0: c.x / 1024 - MARGIN, y0: c.y / 1024 - MARGIN, x1: (c.x + c.w) / 1024 + MARGIN, y1: (c.y + c.h) / 1024 + MARGIN };
-};
-
-/** Side of the whole radar in pixels that makes the drawn map fit the box. */
-export function fitSize(config: RadarConfig | null, w: number, h: number): number {
-  const b = contentBox(config);
-  return Math.min(w / (b.x1 - b.x0), h / (b.y1 - b.y0));
-}
 
 interface PaintOptions {
   config: RadarConfig | null;
@@ -102,7 +86,7 @@ export function paintBoard(ctx: CanvasRenderingContext2D, o: PaintOptions & { la
     ctx.drawImage(o.radar, 0, 0, size, size);
   } else {
     ctx.fillStyle = CANVAS_COLORS.grid;
-    ctx.font = `700 ${size * 0.06}px "Chakra Petch", sans-serif`;
+    ctx.font = `700 ${size * 0.06}px ${pageFont("display")}`;
     ctx.textAlign = "center";
     ctx.fillText(o.mapName.toUpperCase(), size / 2, size / 2);
   }
@@ -146,9 +130,14 @@ export function BoardStage({ config, mapName, steps, step, ours, places, label, 
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [rect, setRect] = useState({ w: 0, h: 0 });
-  const [view, setView] = useState<View>({ zoom: 1, cx: 0.5, cy: 0.5 });
+  /** Where the viewer moved the map to; null = the step's own view. */
+  const [held, setHeld] = useState<View | null>(null);
+  /** On a small map: all of it instead of the close-ups. */
+  const [whole, setWhole] = useState(false);
   const [frame, setFrame] = useState<{ at: number; t: number } | null>(null);
   const radar = useRadarImage(config?.radarImage);
+  const [fonts, setFonts] = useState(0);
+  const t = useT();
 
   useEffect(() => {
     const el = box.current;
@@ -158,23 +147,45 @@ export function BoardStage({ config, mapName, steps, step, ours, places, label, 
     return () => ro.disconnect();
   }, []);
 
+  // A canvas is not redrawn by itself once its font has arrived.
+  useEffect(() => {
+    const onFonts = () => setFonts((n) => n + 1);
+    document.fonts.addEventListener("loadingdone", onFonts);
+    return () => document.fonts.removeEventListener("loadingdone", onFonts);
+  }, []);
+
+  const live = useRef({ steps, step, onStep, onEnd });
+  live.current = { steps, step, onStep, onEnd };
+  const at = frame ? Math.min(frame.at, steps.length - 1) : step;
   const fit = fitSize(config, rect.w, rect.h);
-  const geometry = useMemo(() => {
-    const size = fit * view.zoom;
-    const b = contentBox(config);
-    const inside = (c: number, from: number, to: number, half: number) => (to - from <= 2 * half ? (from + to) / 2 : Math.min(to - half, Math.max(from + half, c)));
-    const cx = inside(view.cx, b.x0, b.x1, rect.w / 2 / size);
-    const cy = inside(view.cy, b.y0, b.y1, rect.h / 2 / size);
-    return { size, cx, cy, ox: rect.w / 2 - cx * size, oy: rect.h / 2 - cy * size };
-  }, [config, fit, rect, view]);
+  const small = fit > 0 && fit < SMALL_MAP;
+  // Worked out when a step opens and then left alone: the map must not move under the finger that edits it.
+  const [here, next] = useMemo(() => {
+    if (!small) return [WHOLE, WHOLE];
+    const all = live.current.steps;
+    return [at, Math.min(at + 1, steps.length - 1)].map((n) => closeUp(all, n, ours, fit, rect.w, rect.h));
+  }, [at, fit, ours, rect, small, steps.length]);
+  useEffect(() => {
+    if (small) setHeld(null);
+  }, [small, step]);
+  const own = whole ? WHOLE : here;
+  const view = held ?? (frame && !whole ? between(here, next, frame.t) : own);
+
+  const place = useCallback((v: View) => placeMap(config, fit, rect, v), [config, fit, rect]);
+  const { zoom, cx, cy } = view;
+  const geometry = useMemo(() => place({ zoom, cx, cy }), [cx, cy, place, zoom]);
   const ui = big ? Math.min(2.2, Math.max(1.1, Math.min(rect.w, rect.h) / 520)) : 1;
 
-  const at = frame ? Math.min(frame.at, steps.length - 1) : step;
   const { size, ox, oy } = geometry;
-  const labels = useMemo(
-    () => (size > 0 ? labelsOf({ config, steps, step: at, places, size, ui, visible: { x: -ox, y: -oy, w: rect.w, h: rect.h } }) : undefined),
-    [config, places, at, ox, oy, rect, size, steps, ui]
-  );
+  const playing = !!frame;
+  // While it plays the camera moves every frame: the names keep the sides they had where the step starts.
+  const still = useMemo(() => (playing && !held ? place(own) : geometry), [geometry, held, own, place, playing]);
+  const labels = useMemo(() => {
+    if (still.size <= 0) return undefined;
+    const plan = labelsOf({ config, steps, step: at, places, size: still.size, ui, visible: { x: -still.ox, y: -still.oy, w: rect.w, h: rect.h } });
+    // Moving names run into each other on a phone; the numbers are enough until the next stop.
+    return playing && small ? { ...plan, names: new Map() } : plan;
+  }, [at, config, places, playing, rect, small, steps, still, ui]);
 
   useEffect(() => {
     const el = canvas.current;
@@ -187,11 +198,9 @@ export function BoardStage({ config, mapName, steps, step, ours, places, label, 
     ctx.clearRect(0, 0, w, h);
     ctx.setTransform(dpr, 0, 0, dpr, ox * dpr, oy * dpr);
     paintBoard(ctx, { config, mapName, radar, steps, step: at, ours, places, size, ui, labels, frame: frame && playFrame(steps, at, frame.t), selectedId: frame ? null : selectedId, draft });
-  }, [at, config, draft, frame, labels, mapName, ours, ox, oy, places, radar, rect, selectedId, size, steps, ui]);
+  }, [at, config, draft, frame, labels, mapName, ours, ox, oy, places, radar, rect, selectedId, size, steps, ui, fonts]);
 
   // ─── Playback ───
-  const live = useRef({ steps, step, onStep, onEnd });
-  live.current = { steps, step, onStep, onEnd };
   useEffect(() => {
     if (!run) return;
     let raf = 0;
@@ -200,13 +209,12 @@ export function BoardStage({ config, mapName, steps, step, ours, places, label, 
     const tick = (now: number) => {
       const { steps: all, onStep: moved, onEnd: ended } = live.current;
       const last = i >= all.length - 1;
-      const t = (now - start) / stepMs(all, i);
-      if (t >= 1 && !last) {
+      if (now - start >= stepMs(all, i) && !last) {
         i++;
         start = now;
         moved?.(i);
       }
-      const over = i >= run.to || (i >= all.length - 1 && (!hasAction(all, i) || (last && t * stepMs(all, i) >= stepMs(all, i) + HOLD_MS)));
+      const over = i >= run.to || (i >= all.length - 1 && (!hasAction(all, i) || (last && now - start >= stepMs(all, i) + HOLD_MS)));
       if (over) {
         setFrame(null);
         ended?.();
@@ -223,8 +231,8 @@ export function BoardStage({ config, mapName, steps, step, ours, places, label, 
   }, [run]);
 
   // ─── Pan, zoom and the tools ───
-  const geo = useRef(geometry);
-  geo.current = geometry;
+  const geo = useRef({ ...geometry, zoom });
+  geo.current = { ...geometry, zoom };
   const toBoard = useCallback((clientX: number, clientY: number): XY => {
     const r = box.current!.getBoundingClientRect();
     return [(clientX - r.left - geo.current.ox) / geo.current.size, (clientY - r.top - geo.current.oy) / geo.current.size];
@@ -232,18 +240,20 @@ export function BoardStage({ config, mapName, steps, step, ours, places, label, 
   /** About 20 px whatever the zoom. */
   const tolerance = () => 20 / geo.current.size;
 
+  /** Moves the map; the next event of the same frame already counts from there. */
+  const hold = useCallback((v: View) => {
+    geo.current = { ...place(v), zoom: v.zoom };
+    setHeld(v);
+  }, [place]);
   /** Zoom by `k` around a point of the stage. */
-  const zoomAt = useCallback((k: number, clientX?: number, clientY?: number) => {
-    setView((v) => {
-      const zoom = Math.min(MAX_ZOOM, Math.max(1, v.zoom * k));
-      const r = box.current?.getBoundingClientRect();
-      const { cx, cy, size: s } = geo.current;
-      if (!r || clientX == null || clientY == null) return { zoom, cx, cy };
-      const [dx, dy] = [clientX - r.left - r.width / 2, clientY - r.top - r.height / 2];
-      const next = (s / v.zoom) * zoom;
-      return { zoom, cx: cx + dx / s - dx / next, cy: cy + dy / s - dy / next };
-    });
-  }, []);
+  const zoomAt = useCallback((k: number, clientX: number, clientY: number) => {
+    const { cx, cy, size: s, zoom: now } = geo.current;
+    const zoom = Math.min(MAX_ZOOM, Math.max(1, now * k));
+    const r = box.current!.getBoundingClientRect();
+    const [dx, dy] = [clientX - r.left - r.width / 2, clientY - r.top - r.height / 2];
+    const next = (s / now) * zoom;
+    hold({ zoom, cx: cx + dx / s - dx / next, cy: cy + dy / s - dy / next });
+  }, [hold]);
 
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const mode = useRef<"idle" | "tool" | "pan" | "pinch">("idle");
@@ -251,7 +261,7 @@ export function BoardStage({ config, mapName, steps, step, ours, places, label, 
 
   const inputRef = useRef(input);
   inputRef.current = busy ? undefined : input;
-  const zoomed = view.zoom > 1.01;
+  const zoomed = zoom > 1.01;
   const zoomedRef = useRef(zoomed);
   zoomedRef.current = zoomed;
 
@@ -299,7 +309,7 @@ export function BoardStage({ config, mapName, steps, step, ours, places, label, 
     if (mode.current === "tool") return inputRef.current?.move(toBoard(e.clientX, e.clientY));
     const before = mode.current === "pinch" && pointers.current.size >= 2 ? spread() : null;
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const pan = (dx: number, dy: number) => setView((v) => ({ ...v, cx: geo.current.cx - dx / geo.current.size, cy: geo.current.cy - dy / geo.current.size }));
+    const pan = (dx: number, dy: number) => hold({ zoom: geo.current.zoom, cx: geo.current.cx - dx / geo.current.size, cy: geo.current.cy - dy / geo.current.size });
     if (before) {
       const now = spread();
       zoomAt(now.d / Math.max(1, before.d), now.x, now.y);
@@ -340,13 +350,17 @@ export function BoardStage({ config, mapName, steps, step, ours, places, label, 
       )}
       {rect.w > 0 && !busy && overlay?.(stage)}
       {children}
-      {zoomed && (
+      {(zoomed || here.zoom > 1) && (
         <button
           type="button"
-          onClick={() => setView({ zoom: 1, cx: 0.5, cy: 0.5 })}
-          className="absolute right-2 top-2 h-8 rounded-md border border-[var(--border-hover)] bg-[var(--surface-1)] px-2.5 font-mono text-xs tabular-nums text-[var(--text-primary)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11"
+          onClick={() => {
+            setHeld(null);
+            setWhole(zoomed);
+          }}
+          className="absolute right-2 top-2 flex h-8 items-center gap-1.5 rounded-md border border-[var(--border-hover)] bg-[var(--surface-1)] px-2.5 text-[13px] font-semibold text-[var(--text-primary)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11"
         >
-          {`${view.zoom.toFixed(1)}× ✕`}
+          {zoomed ? <Maximize2 className="h-4 w-4" aria-hidden /> : <ZoomIn className="h-4 w-4" aria-hidden />}
+          {t(zoomed ? "teamTactics.wholeMap" : "teamTactics.closeUp")}
         </button>
       )}
     </div>
