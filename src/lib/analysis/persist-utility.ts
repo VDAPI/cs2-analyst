@@ -5,15 +5,17 @@
  * findings for matches analysed before S11 or with an older UTILITY_VERSION.
  *
  * Also the map-wide data utility findings and the lineups screen read: callout
- * cells (MapPlaceCell) and the lineup base built from every match's throws.
+ * cells (MapPlaceCell) and the lineup base (stored groups, src/lib/lineups/).
  */
 import { GRENADE_WEAPONS } from "@/lib/parsers/grenade-throws";
 import { ANALYSIS_TX } from "./tx";
 import { siteCentresFromCells, type SiteCentres } from "./sites";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { decodeRoundTicksCached } from "@/lib/replay/decode-cache";
-import { analyzeUtility, UTILITY_VERSION, type GrenadeKind, type UtilityFrame, type UtilityInput, type UtilityThrow } from "./utility";
-import { buildLineups, type Lineup, type LineupThrow } from "./lineups";
+import { analyzeUtility, UTILITY_VERSION, type GrenadeKind, type UtilityFrame, type UtilityInput } from "./utility";
+import { loadLineupBase } from "@/lib/lineups/base";
+import { trySyncMatchLineups } from "@/lib/lineups/persist";
+import type { Lineup } from "./lineups";
 import { placeLookup, type PlaceCell } from "./places";
 import type { Point3 } from "./utility";
 
@@ -106,6 +108,7 @@ export async function computeAndPersistUtility(prisma: PrismaClient, matchId: st
       })),
     });
   }, ANALYSIS_TX);
+  await trySyncMatchLineups(prisma, matchId);
   return results.length;
 }
 
@@ -156,25 +159,15 @@ export async function getMapPlaces(
 
 // ─── Lineup base ─────────────────────────────────────────
 
-/** Matches on a map considered for the lineup base (newest first). */
-const LINEUP_MATCH_LIMIT = 400;
-
-/** Every lineup learned on a map so far, named from the map's callouts. */
+/**
+ * The lineups everybody may know on a map, named from its callouts (or
+ * `placeOf`). For findings: a report can be shared, so a team's own lineups
+ * (with their setpos) stay out of it.
+ */
 export async function getMapLineups(
   prisma: PrismaClient,
   map: string,
   placeOf?: (p: Point3) => string | null
 ): Promise<Lineup[]> {
-  const rows = await prisma.utilityStats.findMany({
-    where: { version: UTILITY_VERSION, match: { map } },
-    select: { matchId: true, steamId: true, throws: true },
-    orderBy: { createdAt: "desc" },
-    take: LINEUP_MATCH_LIMIT * 10,
-  });
-  const throws: LineupThrow[] = rows.flatMap((r) =>
-    Array.isArray(r.throws)
-      ? (r.throws as unknown as UtilityThrow[]).map((t) => ({ ...t, matchId: r.matchId, steamId: r.steamId }))
-      : []
-  );
-  return buildLineups(throws, placeOf ?? (await getPlaceLookup(prisma, map)));
+  return loadLineupBase(prisma, map, placeOf ?? (await getPlaceLookup(prisma, map)));
 }

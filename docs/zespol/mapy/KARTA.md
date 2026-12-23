@@ -1,6 +1,6 @@
 # Dział: Mapy (`mapy`)
 
-Wątek (kierownik): „Dział Mapy: callouty i strefy” · start 2026-12-15 · stan: R01 (faza 0) na stronie ocen, czekamy na oceny właściciela
+Wątek (kierownik): „Dział Mapy: callouty i strefy” · start 2026-12-15 · stan: R02 zbudowana i na main, właściciel testuje
 
 ## Cel
 Jedna spójna rodzina ekranów map (heatmapy, granaty, lineupy, callouty i strefy, radary), z której drużyna
@@ -9,7 +9,7 @@ w minutę odczyta: gdzie stoimy, gdzie giniemy, jakie granaty działają. Mało 
 ## Twarde zasady działu
 - **Strefy i nazwy calloutów narysowane przez właściciela to globalne domyślne. Nie zmieniamy ich.**
   (Drużyna może je nadpisać tylko u siebie: override ownera/coacha drużyny.)
-- Żadnego kodu przed akceptacją właściciela. Pliki wspólne (`map-viewport.tsx`, `src/lib/canvas/`) tylko przez WPISY.md / dyrektor-tech.
+- Właściciel (2026-12-23): budujemy polecane warianty bez czekania na oceny, poprawki po jego testach.
 
 ## Pliki działu (z PODZIAL.md)
 - `src/components/maps/` (callout-map, heatmap-explorer, heatmap-overlay, map-viewport, use-canvas)
@@ -17,7 +17,21 @@ w minutę odczyta: gdzie stoimy, gdzie giniemy, jakie granaty działają. Mało 
 - `src/lib/analysis/{places,sites,lineups}.ts` (95 + 116 + 192 linii)
 - `public/maps/` (28 plików: radary PNG/WebP, miniatury, poziomy Nuke/Vertigo/Train)
 
-## Rzeczy (R01, makiety; kod aplikacji bez zmian)
+## R02: co działa w aplikacji (2026-12-23)
+| Rzecz | Gdzie | Zostało |
+|---|---|---|
+| Jeden radar, poziomy Nuke i Vertigo obok siebie | wszystkie mapy | Train: wspólny obrys pięter |
+| Pędzel, gumka, rogi, 296 propozycji stref | /callouts | liczby ustawień CT i „Do poprawy” z makiety C |
+| Granaty: cele, „Bez efektu”, powtórki | /grenades/[mecz] | link „Ćwicz lineup” |
+| Heatmapy: rejony A/B/mid i strefy, skąd giniemy | /heatmaps/[mecz], /heatmaps/map/[mapa] | sprawdzić podział rejonów na Nuke |
+| Lineupy: z meczu do zestawu drużyny | /lineups | widok „Cel na mapie”, zestaw w planie treningu |
+
+Nazwy stref do sprawdzenia przez właściciela w pierwszej kolejności: Ancient (Ninja, Nest/Red, Lamp Room), Cache (Tree, Boost, T Yard),
+Mirage (E-Box, Firebox/Ninja, Vent), Inferno (Moto, Graveyard), Nuke (CT Red, Heaven/Hell), Dust 2 (Ninja, Elevator, Close), Anubis (Ninja, Ivy).
+Jego strefy są tylko na głównym komputerze: przed zmianami w bazie stref `npm run zones:export` tam i commit.
+Nie sprawdzone na prawdziwych danych: Nuke i Vertigo w granatach i lineupach, drużyna z prawdziwą historią meczów.
+
+## Historia: R01 (makiety)
 | Id | Co proponujemy | Krytyk | Koszt | Stan |
 |---|---|---|---|---|
 | `mapy.radary` | jeden cichy styl radaru, poziomy Nuke/Vertigo/Train obok siebie | 4,2 | L (3 kroki) | na stronie ocen |
@@ -34,7 +48,7 @@ lineupy A 3,8 i B 3,8 (wrócą po kroku 0). Szczegóły: `R01/audyt-*.md`, `R01/
 1. Błędy niżej. 2. Radary, krok „styl” (korzystają z niego wszystkie ekrany). 3. Callouty: mapa, potem edytor
 (przed tym `npm run zones:export` na PC właściciela: jego stref nie ma w repo). 4. Granaty. 5. Heatmapy. 6. Lineupy.
 
-## Błędy znalezione w audycie (działają dziś źle, niezależnie od wyglądu)
+## Błędy z audytu R01 (naprawione w R02 i przez działy Parser, Analiza)
 | Błąd | Gdzie | Dział |
 |---|---|---|
 | „Skąd” granatu = pozycja gracza przy wybuchu, nie rzucie; 44 ze 147 rzutów mają zły callout | `demo-parser.ts:619`, używa tego też replay i anti-strat | Parser + Replay + Drużyna |
