@@ -16,6 +16,7 @@
  */
 import {
   accurateSpeed,
+  firedMoving,
   analyzeMovement,
   measureCounterStrafe,
   normalizeWeapon,
@@ -311,6 +312,9 @@ check("shot at full speed → late, 0 ms", running?.kind === "late" && running.m
   check("demo: standing-quality shot at full speed → no moment", moments({ speed: 200, distance: 3000, shot: bullet(0.007) }).length === 0);
   check("demo: 60 mrad at 500 u mostly stays on the body", moments({ speed: 200, distance: 500, shot: bullet(0.06) }).length === 0);
   check("demo: the same with a Deagle, where every bullet counts → moment", moments({ weapon: "weapon_deagle", speed: 200, distance: 500, shot: bullet(0.06) }).length === 1);
+  check("counter: the game's full accuracy beats a late speed reading", !firedMoving({ gun: "ak47", speed: 100, airborne: false, inaccuracy: 0.0064 }) && firedMoving({ gun: "ak47", speed: 100, airborne: false, inaccuracy: 0.05 }));
+  check("counter: without the game's accuracy the speed decides", firedMoving({ gun: "ak47", speed: 100, airborne: false, inaccuracy: null }) && !firedMoving({ gun: "ak47", speed: 60, airborne: false }));
+  check("counter: recoil alone is not movement", !firedMoving({ gun: "ak47", speed: 10, airborne: false, inaccuracy: 0.05 }));
   check("demo: missing values fall back to speed and distance", moments({ speed: 200, shot: { inaccuracy: null, spread: null, airborne: null } }).length === 1);
 
   // Braking advice only for who was braking.

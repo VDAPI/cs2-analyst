@@ -109,6 +109,7 @@ export const admin = {
     discord: "Bot Discord",
     sentry: "Sentry (błędy)",
     coach: "Trener AI",
+    contact: "Kontakt dla graczy",
   },
   analyses: {
     onlyUser: "Tylko {name}",
