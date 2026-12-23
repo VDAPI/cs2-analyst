@@ -1,25 +1,37 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { clipDuration, type ClipSegment } from "@/lib/clips/clip";
 
 /** Hold on the last frame before the clip starts over. */
 const LOOP_HOLD_MS = 900;
 
+export function useReducedMotion(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+      mq.addEventListener("change", onChange);
+      return () => mq.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    () => false
+  );
+}
+
 /**
  * Plays a film in a loop. Position is film time in a ref, reported to
  * `onFrame` on every animation frame: nothing re-renders while it plays.
  */
-export function useClipPlayback(segments: ClipSegment[], ready: boolean, onFrame: (seconds: number) => void) {
+export function useClipPlayback(segments: ClipSegment[], { ready, autoPlay }: { ready: boolean; autoPlay: boolean }, onFrame: (seconds: number) => void) {
   const duration = clipDuration(segments);
   const time = useRef(0);
   const [playing, setPlaying] = useState(false);
 
-  // A new clip starts from its beginning, by itself unless motion is unwelcome.
+  // A new clip starts from its beginning.
   useEffect(() => {
     time.current = 0;
-    if (ready) setPlaying(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  }, [segments, ready]);
+    if (ready) setPlaying(autoPlay);
+  }, [segments, ready, autoPlay]);
 
   useEffect(() => {
     if (!ready) return;

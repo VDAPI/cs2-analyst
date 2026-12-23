@@ -2,11 +2,20 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRadarImage } from "@/components/maps/use-canvas";
-import { drawClipFrame, drawExportOverlay, followCamera, type ClipCamera, type ClipScene } from "@/lib/canvas/clip-render";
+import {
+  EXPORT_INSET,
+  clipClock,
+  drawClipFrame,
+  drawExportOverlay,
+  followCamera,
+  type ClipCamera,
+  type ClipScene,
+} from "@/lib/canvas/clip-render";
 import { makeWorldToCanvas, type RadarConfig } from "@/lib/canvas/radar";
+import { createScene } from "@/lib/canvas/scene";
 import type { ClipShare } from "@/lib/clips/clip";
 import { fetchRoundData } from "@/lib/replay/fetch-round";
-import { TICK_RATE, type RoundData, type Side } from "@/lib/replay/types";
+import type { RoundData, Side } from "@/lib/replay/types";
 
 /** One clip to play: a highlight on the list or behind a public link. Serialisable. */
 export interface PlayableClip {
@@ -24,13 +33,22 @@ export interface PlayableClip {
   share?: string | null;
 }
 
-/** Draws the frame at a game tick on a `size` × `size` canvas; `bare` leaves the title and the kills out. */
-export type RenderClip = (ctx: CanvasRenderingContext2D, size: number, tick: number, opts?: { dot?: number; bare?: boolean }) => void;
+export interface RenderOptions {
+  /** Width the picture is laid out for, CSS px: smaller makes players and names larger. */
+  layout?: number;
+  /** Leaves the title, the kills and the clock out. */
+  bare?: boolean;
+  /** Off for prefers-reduced-motion. */
+  pulse?: boolean;
+}
 
+/** Draws the frame at a game tick on a `size` × `size` canvas. */
+export type RenderClip = (ctx: CanvasRenderingContext2D, size: number, tick: number, opts?: RenderOptions) => void;
+
+/** The page and the file share one layout, so what plays is what gets sent. */
+const LAYOUT = 360;
 /** Stored replay frames are 4 ticks apart. */
 const INTERVAL = 4;
-/** Player dot in an exported file, as a share of its width. */
-const EXPORT_DOT = 0.024;
 /** Clips kept in memory while going through the list. */
 const CACHE_SIZE = 12;
 
@@ -56,7 +74,10 @@ function fontVar(name: string, fallback: string) {
   return v ? `${v}, ${fallback}` : fallback;
 }
 
-/** Loads the clip's stretch of the round and gives the one function that draws it. */
+/**
+ * Loads the clip's stretch of the round. `makeRender` gives the function that
+ * draws it; one per canvas, because the scene remembers where its labels are.
+ */
 export function useClipScene(c: PlayableClip) {
   const [loaded, setLoaded] = useState<{ clip: PlayableClip; data: RoundData | null } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -82,19 +103,17 @@ export function useClipScene(c: PlayableClip) {
   const data = loaded?.clip === c ? loaded.data : null;
   const status: "loading" | "ready" | "error" = data ? "ready" : loaded?.clip === c ? "error" : "loading";
 
-  const render = useMemo<RenderClip | null>(() => {
+  const makeRender = useMemo<(() => RenderClip) | null>(() => {
     if (!data) return null;
     const { clip } = c;
     const scene: ClipScene = {
       data,
       worldToCanvas,
-      radar,
       steamId: c.steamId,
       targetSteamId: null,
       severity: "low",
       marker: false,
       focus: clip.focus,
-      from: clip.from,
     };
     const heroes = clip.players?.length ? clip.players : [c.steamId];
     // Only what the film shows: the heroes' kills from the played segments.
@@ -117,13 +136,17 @@ export function useClipScene(c: PlayableClip) {
       const mean = (f: "cx" | "cy" | "zoom") => cams.reduce((s, x) => s + x[f], 0) / cams.length;
       return { cx: mean("cx"), cy: mean("cy"), zoom: mean("zoom") };
     };
-    return (ctx, size, tick, { dot = EXPORT_DOT, bare = false } = {}) => {
-      drawClipFrame(ctx, size, scene, tick, camera(tick), size * dot);
-      if (!bare) drawExportOverlay(ctx, size, { ...overlay, rel: (tick - clip.focus) / TICK_RATE }, own, tick);
+    return () => {
+      const painter = createScene({ map: c.mapConfig, radar, mapName: c.mapName });
+      return (ctx, size, tick, { layout = LAYOUT, bare = false, pulse } = {}) => {
+        const px = size / Math.min(LAYOUT, layout);
+        drawClipFrame(ctx, size, painter, scene, { at: tick, camera: camera(tick), px, pulse, inset: bare ? undefined : EXPORT_INSET });
+        if (!bare) drawExportOverlay(ctx, size, { ...overlay, clock: clipClock(data, tick, clip.focus) }, own, tick);
+      };
     };
   }, [data, c, worldToCanvas, radar]);
 
   /** Side of the player the clip follows, for the marks. */
   const side: Side = data?.frames[0]?.players.find((p) => p.steamId === c.steamId)?.team ?? "CT";
-  return { status, render, side, retry };
+  return { status, makeRender, side, retry };
 }

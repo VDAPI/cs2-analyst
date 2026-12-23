@@ -9,7 +9,7 @@ import type { PlayableClip, RenderClip } from "./use-clip-scene";
 const isAbort = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
 
 /** Records the clip to a file, then saves it or hands it to the phone's share sheet. */
-export function useClipFile(c: PlayableClip, render: RenderClip | null) {
+export function useClipFile(c: PlayableClip, makeRender: (() => RenderClip) | null) {
   const t = useT();
   const toast = useToast();
   /** Whole percent while recording. */
@@ -25,7 +25,7 @@ export function useClipFile(c: PlayableClip, render: RenderClip | null) {
 
   const record = useCallback(
     async (format: ClipFormat): Promise<File | null> => {
-      if (!render || abort.current) return null;
+      if (!makeRender || abort.current) return null;
       const ctrl = new AbortController();
       abort.current = ctrl;
       setProgress(0);
@@ -34,7 +34,7 @@ export function useClipFile(c: PlayableClip, render: RenderClip | null) {
         const { blob, ext } = await exportClip({
           format,
           segments: c.clip.segments,
-          render,
+          render: makeRender(),
           signal: ctrl.signal,
           onProgress: (p) => setProgress(Math.floor(p * 100)),
         });
@@ -50,7 +50,7 @@ export function useClipFile(c: PlayableClip, render: RenderClip | null) {
         setProgress(null);
       }
     },
-    [c, render, t, toast]
+    [c, makeRender, t, toast]
   );
 
   const save = useCallback(

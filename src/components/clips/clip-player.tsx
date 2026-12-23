@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { ChevronDown, Download, Link2, Loader2, Pause, Play, RotateCcw, Send, SquarePlay, X } from "lucide-react";
 import { useToast } from "@/components/ui";
@@ -11,7 +11,7 @@ import { tickAtTime } from "@/lib/clips/clip";
 import { cn } from "@/lib/utils/cn";
 import { ClipTrack, clipSeconds, type ClipTrackHandle } from "./clip-track";
 import { useClipFile } from "./use-clip-file";
-import { useClipPlayback } from "./use-clip-playback";
+import { useClipPlayback, useReducedMotion } from "./use-clip-playback";
 import { useClipScene, type PlayableClip } from "./use-clip-scene";
 
 /** Sharpness cap of the canvas: more costs frames and shows nothing. */
@@ -67,8 +67,10 @@ export function ClipPlayer({ clip: c, replayHref, mini = false }: { clip: Playab
   const track = useRef<ClipTrackHandle>(null);
   const [width, setWidth] = useState(0);
   const [linking, setLinking] = useState(false);
-  const { status, render, side, retry } = useClipScene(c);
-  const file = useClipFile(c, render);
+  const { status, makeRender, side, retry } = useClipScene(c);
+  const render = useMemo(() => makeRender?.() ?? null, [makeRender]);
+  const file = useClipFile(c, makeRender);
+  const reducedMotion = useReducedMotion();
   const { segments } = c.clip;
 
   useEffect(() => {
@@ -87,12 +89,11 @@ export function ClipPlayer({ clip: c, replayHref, mini = false }: { clip: Playab
       const ctx = el?.getContext("2d");
       if (!el || !ctx || !render || size === 0) return;
       if (el.width !== size) el.width = el.height = size;
-      // The smaller the picture, the larger the players on it.
-      render(ctx, size, tickAtTime(segments, seconds), { dot: mini ? 0.05 : width < 400 ? 0.03 : undefined, bare: mini });
+      render(ctx, size, tickAtTime(segments, seconds), { layout: width, bare: mini, pulse: !reducedMotion });
     },
-    [render, segments, size, width, mini]
+    [render, segments, size, width, mini, reducedMotion]
   );
-  const { duration, playing, toggle, seek } = useClipPlayback(segments, status === "ready", show);
+  const { duration, playing, toggle, seek } = useClipPlayback(segments, { ready: status === "ready", autoPlay: !reducedMotion }, show);
 
   async function copyLink() {
     setLinking(true);
