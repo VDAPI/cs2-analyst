@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import { getMapConfig } from "@/lib/utils/maps";
+import { radarConfigFor } from "@/lib/utils/maps";
 import { teamASidesFromScores } from "@/lib/utils/sideSplit";
 import { GrenadeViewer } from "./grenade-viewer";
 
@@ -35,21 +35,14 @@ export default async function GrenadeAnalysisPage({ params }: Props) {
 
   if (!match) notFound();
 
-  const mapConfig = getMapConfig(match.map);
+  const mapConfig = radarConfigFor(match.map);
 
   return (
     <GrenadeViewer
       matchId={matchId}
       mapName={mapDisplayName(match.map)}
       mapRaw={match.map}
-      mapConfig={mapConfig ? {
-        posX: mapConfig.posX,
-        posY: mapConfig.posY,
-        scale: mapConfig.scale,
-        width: mapConfig.width,
-        height: mapConfig.height,
-        radarImage: mapConfig.radarImage,
-      } : null}
+      mapConfig={mapConfig}
       players={match.players.map((p) => ({
         steamId: p.steamId,
         name: p.name,

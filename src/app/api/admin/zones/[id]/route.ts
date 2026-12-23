@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { getAdminUser } from "@/lib/admin/session";
 import { zoneFields } from "@/lib/team/zone-schema";
+import { zoneErrorCode } from "@/lib/team/zones";
 
 const patchSchema = z.object(zoneFields).partial().strict();
 
@@ -12,7 +13,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const { id } = await params;
   const parsed = patchSchema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+  if (!parsed.success) return NextResponse.json({ error: "Invalid request", code: zoneErrorCode(parsed.error.issues) }, { status: 400 });
   const done = await prisma.mapZone.updateMany({ where: { id }, data: parsed.data });
   if (done.count === 0) return NextResponse.json({ error: "Not found" }, { status: 404 });
   return NextResponse.json({ ok: true });

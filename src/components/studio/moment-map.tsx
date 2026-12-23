@@ -62,7 +62,7 @@ export function MomentMap({ radarImage, crop = FULL_RADAR, players, marks = [], 
         style={{ aspectRatio: `${crop.w} / ${crop.h}`, maxWidth: `calc((100dvh - var(--chrome)) * ${(crop.w / crop.h).toFixed(4)})` }}
       >
         <svg viewBox={`${crop.x} ${crop.y} ${crop.w} ${crop.h}`} className="absolute inset-0 h-full w-full" aria-hidden>
-          <image href={radarImage} width={1024} height={1024} className="[filter:grayscale(1)_brightness(1.15)_contrast(1.05)]" />
+          <image href={radarImage} width={1024} height={1024} />
           <g fill="none">{marks.map((mark, i) => <MarkShape key={i} mark={mark} />)}</g>
         </svg>
         {callouts.map((c) => (

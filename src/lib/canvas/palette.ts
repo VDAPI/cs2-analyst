@@ -9,6 +9,7 @@ export const CANVAS_COLORS = {
   surface1: "#100E19",
   surface2: "#181528",
   textPrimary: "#F3F0FF",
+  textSecondary: "#B9B2D6",
   textTertiary: "#8A83A8",
   accent: "#9B6BFF",
   accent2: "#C6FF3D",

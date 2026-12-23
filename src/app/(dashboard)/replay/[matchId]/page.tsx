@@ -4,7 +4,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import { getMapConfig } from "@/lib/utils/maps";
+import { radarConfigFor } from "@/lib/utils/maps";
 import { ReplayViewer } from "./replay-viewer";
 import { decodePlaylist, playlistHref } from "@/lib/replay/playlist";
 
@@ -55,7 +55,7 @@ export default async function ReplayPage({ params, searchParams }: Props) {
 
   if (!match) notFound();
 
-  const mapConfig = getMapConfig(match.map);
+  const mapConfig = radarConfigFor(match.map);
   // Open with the linked player selected, else the viewer themselves if they played.
   const inMatch = (id: string | null | undefined) => !!id && match.players.some((p) => p.steamId === id);
   const initialPlayer = inMatch(query.player) ? query.player! : inMatch(session?.user?.steamId) ? session!.user.steamId : null;
@@ -81,14 +81,7 @@ export default async function ReplayPage({ params, searchParams }: Props) {
       playlist={playlist}
       matchId={matchId}
       mapName={mapDisplayName(match.map)}
-      mapConfig={mapConfig ? {
-        posX: mapConfig.posX,
-        posY: mapConfig.posY,
-        scale: mapConfig.scale,
-        width: mapConfig.width,
-        height: mapConfig.height,
-        radarImage: mapConfig.radarImage,
-      } : null}
+      mapConfig={mapConfig}
       rounds={match.rounds.map((r) => ({
         number: r.number,
         winner: r.winner as "CT" | "T",

@@ -2,7 +2,8 @@
  * Tactic board data (S17): a map with numbered steps, each a list of items —
  * player tokens, utility, arrows, freehand lines and text. Coordinates are
  * normalised to the radar (0–1, x right, y down), so a board does not depend
- * on the canvas size it was drawn at.
+ * on the canvas size it was drawn at. Version 1 boards used the game's
+ * uncropped radar; `parseBoardData` moves them onto the cropped picture.
  *
  * The zod schema is the single gate for what the API stores; it also bounds
  * the size (a board must fit the 64 KB JSON body limit, S29).
@@ -11,8 +12,9 @@
  */
 import { z } from "zod";
 import { makeWorldToCanvas, type RadarConfig } from "@/lib/canvas/radar";
+import { fromFullRadar } from "@/lib/utils/maps";
 
-export const BOARD_VERSION = 1;
+export const BOARD_VERSION = 2;
 export const MAX_STEPS = 12;
 export const MAX_ITEMS = 80;
 export const MAX_POINTS = 120;
@@ -60,9 +62,25 @@ export type BoardItem = z.infer<typeof boardItemSchema>;
 export type BoardStep = z.infer<typeof boardStepSchema>;
 export type BoardData = z.infer<typeof boardDataSchema>;
 
-/** Parsed board data, or null when it is not a valid board / too big. */
-export function parseBoardData(raw: unknown): BoardData | null {
-  const parsed = boardDataSchema.safeParse(raw);
+const boardDataV1Schema = boardDataSchema.extend({ v: z.literal(1) });
+
+/** A version 1 board (drawn on the uncropped radar) on today's picture of `map`. */
+function upgradeV1(data: z.infer<typeof boardDataV1Schema>, map: string): BoardData {
+  const at = (x: number, y: number) => {
+    const p = fromFullRadar(map, x, y);
+    return { x: q(p.x), y: q(p.y) };
+  };
+  const move = (i: BoardItem): BoardItem =>
+    "points" in i
+      ? { ...i, points: i.points.map(([x, y]): [number, number] => { const p = at(x, y); return [p.x, p.y]; }) }
+      : { ...i, ...at(i.x, i.y) };
+  return { v: BOARD_VERSION, steps: data.steps.map((s) => ({ ...s, items: s.items.map(move) })) };
+}
+
+/** Parsed board data of a board on `map`, or null when it is not a valid board / too big. */
+export function parseBoardData(raw: unknown, map: string): BoardData | null {
+  const v1 = boardDataV1Schema.safeParse(raw);
+  const parsed = boardDataSchema.safeParse(v1.success ? upgradeV1(v1.data, map) : raw);
   if (!parsed.success) return null;
   if (JSON.stringify(parsed.data).length > MAX_BOARD_BYTES) return null;
   return parsed.data;
@@ -91,8 +109,8 @@ export function nextStep(prev: BoardStep, name: string): BoardStep {
 }
 
 /** World position → normalised radar position (null config = Mirage's numbers). */
-export function worldToBoard(config: RadarConfig | null, x: number, y: number): { x: number; y: number } {
-  const p = makeWorldToCanvas(config, 1)(x, y);
+export function worldToBoard(config: RadarConfig | null, x: number, y: number, z?: number | null): { x: number; y: number } {
+  const p = makeWorldToCanvas(config, 1)(x, y, z);
   return { x: q(p.x), y: q(p.y) };
 }
 

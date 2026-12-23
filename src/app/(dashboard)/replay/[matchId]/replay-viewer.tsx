@@ -259,7 +259,7 @@ export function ReplayViewer({
       const shown = frame && next && alpha > 0 ? interpolateFrame(frame, next, alpha) : frame;
       const tickNow = shown?.tick ?? currentTick;
 
-      drawRadarBackground(ctx, radar, 0.6, mapName);
+      drawRadarBackground(ctx, radar, mapName);
       if (!shown) return;
 
       if (showGrenades) {
