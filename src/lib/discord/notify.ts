@@ -21,7 +21,7 @@ export async function notifyDiscord(
   prisma: PrismaClient,
   userId: string,
   n: { type: NotificationKind; matchId: string | null; data: NotificationData },
-  opts: { force?: boolean } = {}
+  opts: { force?: boolean; coveredWebhooks?: string[] } = {}
 ): Promise<DiscordSendResult> {
   const sent: DiscordSendResult = { dm: false, webhook: false, dmError: null };
   const user = await prisma.user.findUnique({
@@ -50,11 +50,9 @@ export async function notifyDiscord(
 
   // A failed analysis is the player's own business: never post it to a channel.
   const webhook = n.type === "ANALYSIS_FAILED" ? null : normalizeWebhookUrl(user.discordWebhookUrl);
-  // The team's channel already gets the team's own message.
-  const isTeamChannel =
-    webhook !== null &&
-    (await prisma.team.count({ where: { discordWebhookUrl: user.discordWebhookUrl, members: { some: { userId } } } })) > 0;
-  if (webhook && !isTeamChannel) {
+  // The team's channel already got the team's own message about this match.
+  const covered = user.discordWebhookUrl !== null && (opts.coveredWebhooks ?? []).includes(user.discordWebhookUrl);
+  if (webhook && !covered) {
     try {
       await executeWebhook(webhook, message);
       sent.webhook = true;

@@ -64,14 +64,16 @@ export async function notifyUploadFinished(prisma: PrismaClient, uploadId: strin
     await sendPushToUser(prisma, upload.userId, { ...view, tag: `upload-${uploadId}` });
     // Discord (S26): DM from the bot and/or the player's channel webhook.
     // Not awaited: Discord retries (429, timeouts) must not hold up the worker.
-    void notifyDiscord(prisma, upload.userId, { type, matchId: upload.matchId, data }).catch((err) =>
-      console.error(`[notify] discord failed uploadId=${uploadId}`, err)
-    );
-    if (type === "ANALYSIS_DONE" && upload.matchId) {
-      void notifyTeamChannels(prisma, upload.userId, upload.matchId).catch((err) =>
-        console.error(`[notify] team channel failed uploadId=${uploadId}`, err)
-      );
-    }
+    void (async () => {
+      const matchId = type === "ANALYSIS_DONE" ? upload.matchId : null;
+      const coveredWebhooks = matchId
+        ? await notifyTeamChannels(prisma, upload.userId, matchId).catch((err) => {
+            console.error(`[notify] team channel failed uploadId=${uploadId}`, err);
+            return [];
+          })
+        : [];
+      await notifyDiscord(prisma, upload.userId, { type, matchId: upload.matchId, data }, { coveredWebhooks });
+    })().catch((err) => console.error(`[notify] discord failed uploadId=${uploadId}`, err));
   } catch (err) {
     console.error(`[notify] failed uploadId=${uploadId}`, err);
   }

@@ -21,6 +21,8 @@ const KEYS_KEPT = 200;
 /** Earlier matches behind "usual", and the fewest that make a usual. */
 const USUAL_MATCHES = 20;
 const USUAL_MIN = 3;
+/** Newest team matches searched for those earlier ones. */
+const SCANNED_MATCHES = 60;
 const RETRY_MS = 2000;
 /** Mistakes the team makes together; aim and movement are each player's own report. */
 const TEAM_CATEGORIES = new Set(["teamplay", "positioning", "utility", "economy"]);
@@ -76,12 +78,12 @@ export function teamMatchSummary(match: TeamDashboard, earlier: TeamDashboard | 
 async function loadSummary(
   prisma: PrismaClient,
   team: ChannelTeam,
-  match: { id: string; key: string; teamSide: FinalSide }
+  match: { id: string; key: string; date: Date; teamSide: FinalSide }
 ): Promise<TeamMatchSummary | null> {
   const roster = rosterOf(team);
   await getFindings(prisma, match.id); // built on first read
-  const earlier = (await findTeamMatches(prisma, { roster, memberUserIds: team.members.map((m) => m.userId) }, USUAL_MATCHES + 1))
-    .filter((m) => m.id !== match.id && demoKey(m) !== match.key)
+  const earlier = (await findTeamMatches(prisma, { roster, memberUserIds: team.members.map((m) => m.userId) }, SCANNED_MATCHES))
+    .filter((m) => m.date < match.date && demoKey(m) !== match.key)
     .slice(0, USUAL_MATCHES);
   const [own, before] = await Promise.all([
     loadTeamMatchInputs(prisma, [match]),
@@ -94,6 +96,12 @@ async function loadSummary(
 /** "unknown" = no answer in time: Discord may have posted it, so it must not be sent again. */
 export type PostResult = "sent" | "refused" | "gone" | "unknown";
 
+/** The request never left: no DNS answer or no connection. */
+function neverSent(err: unknown): boolean {
+  const code = err instanceof Error ? (err.cause as { code?: string } | undefined)?.code : undefined;
+  return code !== undefined && ["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "UND_ERR_CONNECT_TIMEOUT"].includes(code);
+}
+
 /** Posts, trying once more after a server error; a deleted webhook (404) is forgotten. */
 async function post(prisma: PrismaClient, team: ChannelTeam, message: DiscordMessage, retry = true): Promise<PostResult> {
   const webhook = normalizeWebhookUrl(team.discordWebhookUrl);
@@ -103,7 +111,8 @@ async function post(prisma: PrismaClient, team: ChannelTeam, message: DiscordMes
     return "sent";
   } catch (err) {
     const status = err instanceof DiscordApiError ? err.status : null;
-    if (retry && status !== null && status >= 500) {
+    const refused = status !== null || neverSent(err);
+    if (retry && refused && (status ?? 500) >= 500) {
       await new Promise((r) => setTimeout(r, RETRY_MS));
       return post(prisma, team, message, false);
     }
@@ -111,28 +120,33 @@ async function post(prisma: PrismaClient, team: ChannelTeam, message: DiscordMes
       await prisma.team.updateMany({ where: { id: team.id, discordWebhookUrl: team.discordWebhookUrl }, data: { discordWebhookUrl: null } });
     }
     console.warn(`[discord] team channel failed teamId=${team.id}`, err instanceof Error ? err.message : err);
-    return status === 404 ? "gone" : status === null ? "unknown" : "refused";
+    return status === 404 ? "gone" : refused ? "refused" : "unknown";
   }
 }
 
-/** Announces an analysed match on the channel of every team of the uploader that played it. */
-export async function notifyTeamChannels(prisma: PrismaClient, userId: string, matchId: string): Promise<void> {
+/**
+ * Announces an analysed match on the channel of every team of the uploader
+ * that played it. Returns those teams' webhooks: they need no second message.
+ */
+export async function notifyTeamChannels(prisma: PrismaClient, userId: string, matchId: string): Promise<string[]> {
   const teams = await prisma.team.findMany({
     where: { discordWebhookUrl: { not: null }, members: { some: { userId } } },
     select: TEAM_SELECT,
   });
-  if (teams.length === 0) return;
+  if (teams.length === 0) return [];
   const match = await prisma.match.findUnique({
     where: { id: matchId },
-    select: { id: true, map: true, totalTicks: true, scoreCT: true, scoreT: true, players: { select: { steamId: true, team: true } } },
+    select: { id: true, map: true, date: true, totalTicks: true, scoreCT: true, scoreT: true, players: { select: { steamId: true, team: true } } },
   });
-  if (!match) return;
+  if (!match) return [];
+  const covered: string[] = [];
   const key = demoKey(match);
   const hash = createHash("sha256").update(key).digest("hex").slice(0, 16);
 
   for (const team of teams) {
     const teamSide = teamSideInMatch(match.players, rosterOf(team));
     if (!teamSide) continue;
+    if (team.discordWebhookUrl) covered.push(team.discordWebhookUrl);
     // Claimed under the team lock, so parallel uploads of one demo post once.
     const claimed = await withTeamLock(prisma, team.id, async (tx) => {
       const row = await tx.team.findUnique({ where: { id: team.id }, select: { discordDemoKeys: true } });
@@ -143,7 +157,7 @@ export async function notifyTeamChannels(prisma: PrismaClient, userId: string, m
     if (!claimed) continue;
     let keep = false;
     try {
-      const summary = await loadSummary(prisma, team, { id: match.id, key, teamSide });
+      const summary = await loadSummary(prisma, team, { id: match.id, key, date: match.date, teamSide });
       if (summary) {
         const result = await post(prisma, team, teamMatchMessage(localeOf(team), summary, appBaseUrl()));
         keep = result === "sent" || result === "unknown";
@@ -158,6 +172,7 @@ export async function notifyTeamChannels(prisma: PrismaClient, userId: string, m
       }
     }
   }
+  return covered;
 }
 
 /** "Test" in the team settings: the team's latest match marked as a test, or one line when it has none. */
@@ -165,7 +180,7 @@ export async function sendTeamTest(prisma: PrismaClient, teamId: string): Promis
   const team = await prisma.team.findUnique({ where: { id: teamId }, select: TEAM_SELECT });
   if (!team) return "gone";
   const [last] = await findTeamMatches(prisma, { roster: rosterOf(team), memberUserIds: team.members.map((m) => m.userId) }, 1);
-  const summary = last && (await loadSummary(prisma, team, { id: last.id, key: demoKey(last), teamSide: last.teamSide }));
+  const summary = last && (await loadSummary(prisma, team, { id: last.id, key: demoKey(last), date: last.date, teamSide: last.teamSide }));
   const locale = localeOf(team);
   return post(
     prisma,
