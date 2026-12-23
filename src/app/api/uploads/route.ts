@@ -246,7 +246,7 @@ async function acceptDemo(demo: ReceivedDemo, userId: string): Promise<NextRespo
   );
 }
 
-/** GET /api/uploads — the analysis queue (unfinished + last day's uploads). */
+/** GET /api/uploads — uploads that aren't finished matches yet (the top of /matches). */
 export async function GET() {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {

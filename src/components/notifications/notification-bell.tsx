@@ -219,7 +219,7 @@ export function NotificationBell({ listClassName }: { listClassName?: string }) 
           )}
           <div className="border-t border-[var(--border)] px-4 py-2">
             <Link
-              href="/queue"
+              href="/matches"
               onClick={() => setOpen(false)}
               className="inline-flex min-h-11 items-center text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] md:min-h-0 pointer-coarse:min-h-11"
             >

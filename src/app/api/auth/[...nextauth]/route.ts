@@ -1,6 +1,8 @@
 import NextAuth, { getServerSession } from "next-auth";
+import { decode, type JWTDecodeParams } from "next-auth/jwt";
 import Steam from "next-auth-steam";
 import { authOptions, isSteamLoginEnabled } from "@/lib/auth";
+import { sessionStillValid } from "@/lib/account/recovery";
 import { prisma } from "@/lib/db/prisma";
 import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
@@ -16,6 +18,10 @@ async function handler(
 
   return NextAuth(req, { params }, {
     ...authOptions,
+    // NextAuth reads the session cookie itself when a Steam sign-in returns and
+    // attaches that Steam to the cookie's user. A cookie from before a password
+    // reset (or of a deleted account) must not count there.
+    jwt: { decode: decodeLiveSession },
     debug: process.env.NODE_ENV === "development",
     providers: [
       ...authOptions.providers,
@@ -123,6 +129,13 @@ async function handler(
       },
     },
   });
+}
+
+async function decodeLiveSession(params: JWTDecodeParams) {
+  const token = await decode(params);
+  if (typeof token?.id !== "string") return token;
+  const user = await prisma.user.findUnique({ where: { id: token.id }, select: { sessionsValidFrom: true } });
+  return user && sessionStillValid(token.signedInAt, user.sessionsValidFrom) ? token : null;
 }
 
 /**

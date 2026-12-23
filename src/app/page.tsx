@@ -4,6 +4,9 @@ import { getServerSession } from "next-auth";
 import { ArrowRight, Crosshair, Upload } from "lucide-react";
 import { authOptions } from "@/lib/auth";
 import { formatMoney, MONTHLY_PRICE, TEAM_SEATS } from "@/lib/billing/prices";
+import { PAID_TEAM_LIMITS } from "@/lib/billing/team-access";
+import { countText } from "@/components/billing/plan-copy";
+import type { Locale } from "@/lib/i18n/config";
 import { getT } from "@/lib/i18n/server";
 import type { MessageKey, TFunction } from "@/lib/i18n/translate";
 import { PLAN_LIMITS } from "@/lib/limits";
@@ -24,7 +27,7 @@ const TEXT_LINK =
   "inline-flex min-h-11 items-center rounded-md underline-offset-4 hover:text-[var(--text-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
 
 export default async function HomePage() {
-  const [session, { t }] = await Promise.all([getServerSession(authOptions), getT()]);
+  const [session, { t, locale }] = await Promise.all([getServerSession(authOptions), getT()]);
 
   const upload = "/upload?tab=file";
   const uploadHref = session?.user ? upload : `/register?callbackUrl=${encodeURIComponent(upload)}`;
@@ -91,7 +94,7 @@ export default async function HomePage() {
             <Offer id="team" title={t("landing.teamTitle")} rows={TEAM_ROWS} t={t} className="md:pr-10" />
             <Offer id="player" title={t("landing.playerTitle")} rows={PLAYER_ROWS} t={t} className="max-md:border-t max-md:border-[var(--border)] md:pl-10" />
           </div>
-          <Prices t={t} />
+          <Prices t={t} locale={locale} />
         </div>
 
         <section aria-labelledby="faq-title" className={cn(WIDTH, "py-16 md:py-20")}>
@@ -206,8 +209,8 @@ function Offer({ id, title, rows, t, className }: { id: string; title: string; r
 }
 
 /** One line: what each plan costs and how much it analyses. */
-function Prices({ t }: { t: TFunction }) {
-  const demos = (n: number) => (Number.isFinite(n) ? t("billing.featureMonthly", { n }) : t("billing.featureMonthlyUnlimited"));
+function Prices({ t, locale }: { t: TFunction; locale: Locale }) {
+  const demos = (n: number) => countText(t, locale, "analyses", n);
   const plans = [
     { name: t("billing.planFree"), price: formatMoney(0), monthly: false, note: demos(PLAN_LIMITS.FREE.monthlyDemos) },
     { name: t("billing.planPro"), price: formatMoney(MONTHLY_PRICE.PRO), monthly: true, note: demos(PLAN_LIMITS.PRO.monthlyDemos) },
@@ -215,7 +218,8 @@ function Prices({ t }: { t: TFunction }) {
       name: t("billing.planTeam"),
       price: formatMoney(MONTHLY_PRICE.TEAM),
       monthly: true,
-      note: `${demos(PLAN_LIMITS.TEAM.monthlyDemos)}, ${t("landing.seats", { n: TEAM_SEATS })}`,
+      // Only the payer has no analysis limit, so the line names what the whole team gets.
+      note: `${t("landing.seats", { n: TEAM_SEATS })}, ${countText(t, locale, "rivals", PAID_TEAM_LIMITS.rivals)}`,
     },
   ];
   return (

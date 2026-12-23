@@ -2,7 +2,9 @@
  * The analysis library: what the player keeps after their demos are gone.
  * Shared by the library API routes and the workers.
  */
-import type { PrismaClient } from "@prisma/client";
+import type { PrismaClient, UploadKind, UploadSource } from "@prisma/client";
+import type { MatchResult } from "@/components/match";
+import { ownScore } from "./match-score";
 import { deleteStoredDemo } from "./storage/demo-store";
 import { failureReason, needsNewFile, type FailureReason } from "./uploads/failure";
 
@@ -85,28 +87,48 @@ export async function replayDataComplete(prisma: PrismaClient, matchId: string):
   return rounds > 0 && missing === 0;
 }
 
+/** One upload that is not a finished match yet: waiting, running or failed. */
 export interface QueueItem {
   id: string;
-  /** The file's name, or the service the match comes from. */
-  label: string;
+  fileName: string;
   map: string | null;
-  /** Date of the FACEIT / Premier match, to tell two on one map apart. */
-  matchDate: string | null;
-  /** Where to send another file for the same match. */
-  uploadHref: string;
-  source: "MANUAL" | "FACEIT" | "STEAM";
-  stage: QueueStage;
+  source: UploadSource;
+  /** TEAM demos end up in team analysis, not among the player's matches. */
+  kind: UploadKind;
+  stage: Exclude<QueueStage, "done">;
   progress: number;
   /** Why it failed; null while it hasn't. */
   failure: FailureReason | null;
-  /** Running the same file again would fail the same way. */
-  needsNewFile: boolean;
+  /** "Retry" has something to run and could end differently; otherwise the player sends another file. */
+  retryable: boolean;
+  /** Where to send another file for the same match. */
+  uploadHref: string;
   /** Analyses that go before this one; null when it isn't waiting for its turn. */
   ahead: number | null;
   /** Seconds until it should be ready; null when unknown (no recent analyses, or still downloading). */
   readyInS: number | null;
-  matchId: string | null;
+  /** Date of the FACEIT / Premier match, to tell two on one map apart. */
+  matchDate: string | null;
   createdAt: string;
+}
+
+/** Same paths as retryUpload() (src/lib/retry.ts). */
+export function canRetry(
+  u: { fileUrl: string; demoDeletedAt: Date | null; faceitMatchId: string | null; steamMatch: { demoUrl: string | null } | null },
+  faceitDownloads: boolean
+): boolean {
+  return Boolean((u.fileUrl && !u.demoDeletedAt) || (u.faceitMatchId && faceitDownloads) || u.steamMatch?.demoUrl);
+}
+
+/** What needs a click first (newest first), then what is ready soonest. */
+export function sortQueue<T extends Pick<QueueItem, "stage" | "createdAt" | "readyInS">>(items: T[]): T[] {
+  const wait = (i: T) => (i.stage === "downloading" ? Number.MAX_VALUE : (i.readyInS ?? (i.stage === "parsing" ? 0 : 1e9)));
+  return [...items].sort((a, b) => {
+    if (a.stage === "failed" || b.stage === "failed") {
+      return Number(b.stage === "failed") - Number(a.stage === "failed") || b.createdAt.localeCompare(a.createdAt);
+    }
+    return wait(a) - wait(b) || a.createdAt.localeCompare(b.createdAt);
+  });
 }
 
 /** Analyses measured for the waiting time. */
@@ -166,47 +188,220 @@ async function currentForecast(prisma: PrismaClient): Promise<ReturnType<typeof 
   );
 }
 
-/** Uploads shown on the queue screen: unfinished ones, plus the last day's. */
+/** Uploads above the match list: everything that isn't a finished analysis. */
 export async function getQueueItems(prisma: PrismaClient, userId: string): Promise<QueueItem[]> {
-  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const uploads = await prisma.demoUpload.findMany({
-    where: {
-      userId,
-      deletedAt: null,
-      OR: [{ status: { not: "COMPLETED" } }, { updatedAt: { gte: since } }],
-    },
+    where: { userId, deletedAt: null, status: { not: "COMPLETED" } },
     orderBy: { createdAt: "desc" },
     take: 100,
     select: {
       id: true,
       fileName: true,
+      fileUrl: true,
       source: true,
+      kind: true,
       status: true,
       progress: true,
       error: true,
-      matchId: true,
+      demoDeletedAt: true,
+      faceitMatchId: true,
       createdAt: true,
-      match: { select: { map: true } },
       faceitMatch: { select: { id: true, map: true, date: true } },
-      steamMatch: { select: { id: true, createdAt: true } },
+      steamMatch: { select: { id: true, demoUrl: true, createdAt: true } },
     },
   });
+  // As faceitDownloadsEnabled(); importing it would open the job queues here too.
+  const faceitDownloads = Boolean(process.env.FACEIT_DOWNLOADS_API_KEY);
   const active = uploads.some((u) => u.status === "QUEUED" || u.status === "PARSING");
   const forecast = active ? await currentForecast(prisma) : null;
-  return uploads.map((u) => ({
-    id: u.id,
-    label: u.faceitMatch ? "FACEIT" : u.steamMatch ? "Premier" : u.fileName,
-    matchDate: (u.faceitMatch?.date ?? u.steamMatch?.createdAt)?.toISOString() ?? null,
-    uploadHref: `/upload?tab=file${u.faceitMatch ? `&faceit=${u.faceitMatch.id}` : u.steamMatch ? `&steam=${u.steamMatch.id}` : ""}`,
-    map: u.match?.map ?? u.faceitMatch?.map ?? null,
-    source: u.source,
-    stage: queueStage(u.status),
-    progress: u.progress,
-    failure: u.status === "FAILED" ? failureReason(u.error) : null,
-    needsNewFile: u.status === "FAILED" && needsNewFile(failureReason(u.error)),
-    ahead: forecast?.get(u.id)?.ahead ?? null,
-    readyInS: forecast?.get(u.id)?.readyInS ?? null,
-    matchId: u.matchId,
-    createdAt: u.createdAt.toISOString(),
-  }));
+  return sortQueue(
+    uploads.map((u) => {
+      const failure = u.status === "FAILED" ? failureReason(u.error) : null;
+      return {
+        id: u.id,
+        fileName: u.fileName,
+        map: u.faceitMatch?.map ?? null,
+        source: u.source,
+        kind: u.kind,
+        stage: queueStage(u.status) as QueueItem["stage"],
+        progress: u.progress,
+        failure,
+        retryable: canRetry(u, faceitDownloads) && !(failure && needsNewFile(failure)),
+        uploadHref: `/upload?tab=file${u.faceitMatch ? `&faceit=${u.faceitMatch.id}` : u.steamMatch ? `&steam=${u.steamMatch.id}` : ""}`,
+        ahead: forecast?.get(u.id)?.ahead ?? null,
+        readyInS: forecast?.get(u.id)?.readyInS ?? null,
+        matchDate: (u.faceitMatch?.date ?? u.steamMatch?.createdAt)?.toISOString() ?? null,
+        createdAt: u.createdAt.toISOString(),
+      };
+    })
+  );
+}
+
+/** One finished match on /matches. */
+export interface MatchRow {
+  uploadId: string;
+  matchId: string;
+  map: string;
+  date: string;
+  /** The player's team first; CT : T when they didn't play in it. */
+  score: [number, number];
+  result: MatchResult | null;
+  rating: number | null;
+  adr: number | null;
+  source: UploadSource;
+  fileSize: number;
+  demo: DemoState;
+  replayStored: boolean;
+  players: number;
+  mvp: { name: string; rating: number } | null;
+  ace: { name: string; own: boolean; round: number } | null;
+}
+
+export interface MatchList {
+  /** Matches on every map. */
+  all: number;
+  /** Over the matches the map filter leaves. `played` = the player was found in it. */
+  summary: { total: number; played: number; wins: number; rating: number; adr: number };
+  /** Maps to filter by, most played first. */
+  maps: { map: string; matches: number }[];
+  page: number;
+  pages: number;
+  rows: MatchRow[];
+}
+
+export const MATCHES_PER_PAGE = 15;
+
+/** The player's own ace first, otherwise the earliest one. */
+export function pickAce(
+  aces: { attackerSteamId: string; name: string; round: number }[],
+  steamId: string | null
+): MatchRow["ace"] {
+  const sorted = [...aces].sort((a, b) => a.round - b.round);
+  const ace = sorted.find((a) => a.attackerSteamId === steamId) ?? sorted[0];
+  return ace ? { name: ace.name, own: ace.attackerSteamId === steamId, round: ace.round } : null;
+}
+
+/** One page of the player's analysed matches; paging and totals are done by the database. */
+export async function getMatchList(
+  prisma: PrismaClient,
+  opts: { userId: string; steamId: string | null; map?: string; page?: number }
+): Promise<MatchList> {
+  const { userId, steamId } = opts;
+  const perMap = await prisma.$queryRaw<
+    { map: string; matches: number; played: number; wins: number; rating: number; adr: number }[]
+  >`
+    SELECT m."map", count(*)::int AS matches, count(p."id")::int AS played,
+      (count(*) FILTER (WHERE (p."team" = 'CT' AND m."scoreCT" > m."scoreT")
+                           OR (p."team" = 'T' AND m."scoreT" > m."scoreCT")))::int AS wins,
+      coalesce(sum(p."hltvRating"), 0) AS rating, coalesce(sum(p."adr"), 0) AS adr
+    FROM "DemoUpload" u
+    JOIN "Match" m ON m."id" = u."matchId"
+    LEFT JOIN "MatchPlayer" p ON p."matchId" = m."id" AND p."steamId" = ${steamId ?? ""}
+    WHERE u."userId" = ${userId} AND u."kind" = 'PLAYER' AND u."status" = 'COMPLETED' AND u."deletedAt" IS NULL
+    GROUP BY m."map"
+    ORDER BY matches DESC, m."map"`;
+
+  const shown = opts.map ? perMap.filter((r) => r.map === opts.map) : perMap;
+  const sum = (key: "matches" | "played" | "wins" | "rating" | "adr") => shown.reduce((n, r) => n + r[key], 0);
+  const played = sum("played");
+  const total = sum("matches");
+  const pages = Math.max(1, Math.ceil(total / MATCHES_PER_PAGE));
+  const page = Math.min(Math.max(1, Math.floor(opts.page ?? 1) || 1), pages);
+
+  return {
+    all: perMap.reduce((n, r) => n + r.matches, 0),
+    summary: {
+      total,
+      played,
+      wins: sum("wins"),
+      rating: played ? sum("rating") / played : 0,
+      adr: played ? sum("adr") / played : 0,
+    },
+    maps: perMap.map(({ map, matches }) => ({ map, matches })),
+    page,
+    pages,
+    rows: total > 0 ? await matchRows(prisma, { userId, steamId, map: opts.map, page }) : [],
+  };
+}
+
+async function matchRows(
+  prisma: PrismaClient,
+  { userId, steamId, map, page }: { userId: string; steamId: string | null; map?: string; page: number }
+): Promise<MatchRow[]> {
+  const uploads = await prisma.demoUpload.findMany({
+    where: { userId, kind: "PLAYER", status: "COMPLETED", deletedAt: null, match: map ? { map } : { isNot: null } },
+    orderBy: [{ match: { date: "desc" } }, { id: "desc" }],
+    skip: (page - 1) * MATCHES_PER_PAGE,
+    take: MATCHES_PER_PAGE,
+    select: {
+      id: true,
+      source: true,
+      fileSize: true,
+      keepDemo: true,
+      demoDeletedAt: true,
+      status: true,
+      match: {
+        select: {
+          id: true,
+          map: true,
+          date: true,
+          scoreCT: true,
+          scoreT: true,
+          players: { select: { steamId: true, name: true, team: true, hltvRating: true, adr: true } },
+        },
+      },
+    },
+  });
+  const matches = uploads.flatMap((u) => (u.match ? [u.match] : []));
+  if (matches.length === 0) return [];
+  const matchIds = matches.map((m) => m.id);
+  const steamIds = [...new Set(matches.flatMap((m) => m.players.map((p) => p.steamId)))];
+
+  const [replay, aces] = await Promise.all([
+    prisma.$queryRaw<{ matchId: string; stored: boolean }[]>`
+      SELECT r."matchId", count(t."id") = count(*) AS stored
+      FROM "Round" r LEFT JOIN "RoundTicks" t ON t."roundId" = r."id"
+      WHERE r."matchId" = ANY(${matchIds})
+      GROUP BY r."matchId"`,
+    // Kill has no index on roundId, only on attackerSteamId: naming the
+    // attackers keeps this off a scan of every player's kills.
+    prisma.$queryRaw<{ matchId: string; round: number; attackerSteamId: string; name: string }[]>`
+      SELECT r."matchId", r."number" AS round, k."attackerSteamId", min(k."attackerName") AS name
+      FROM "Kill" k JOIN "Round" r ON r."id" = k."roundId"
+      WHERE k."attackerSteamId" = ANY(${steamIds}) AND r."matchId" = ANY(${matchIds})
+        AND k."attackerSteamId" <> k."victimSteamId"
+      GROUP BY r."id", k."attackerSteamId"
+      HAVING count(*) >= 5`,
+  ]);
+  const stored = new Set(replay.filter((r) => r.stored).map((r) => r.matchId));
+
+  return uploads.flatMap((u) => {
+    const m = u.match;
+    if (!m) return [];
+    const me = steamId ? m.players.find((p) => p.steamId === steamId) : undefined;
+    const top = m.players.reduce<(typeof m.players)[number] | null>(
+      (a, b) => (a && a.hltvRating >= b.hltvRating ? a : b),
+      null
+    );
+    const score = me ? ownScore(me.team, m.scoreCT, m.scoreT) : ([m.scoreCT, m.scoreT] as [number, number]);
+    return [
+      {
+        uploadId: u.id,
+        matchId: m.id,
+        map: m.map,
+        date: m.date.toISOString(),
+        score,
+        result: me ? (score[0] > score[1] ? "W" : score[0] < score[1] ? "L" : "D") : null,
+        rating: me?.hltvRating ?? null,
+        adr: me?.adr ?? null,
+        source: u.source,
+        fileSize: u.fileSize,
+        demo: demoState(u),
+        replayStored: stored.has(m.id),
+        players: m.players.length,
+        mvp: top && { name: top.name, rating: top.hltvRating },
+        ace: pickAce(aces.filter((a) => a.matchId === m.id), steamId),
+      },
+    ];
+  });
 }
