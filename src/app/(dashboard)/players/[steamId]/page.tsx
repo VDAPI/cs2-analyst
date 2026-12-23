@@ -650,7 +650,7 @@ export default async function PlayerDetailPage({ params }: Props) {
   const avgSaveEquip = saveCount > 0 ? saveTotalEquip / saveCount : null;
   const savePaidOffPct = saveCount > 0 ? (savePaidOff / saveCount) * 100 : null;
 
-  // Best/worst by HLTV (only label when we have at least 2 maps with 2+ matches)
+  // Best/worst by rating (only label when we have at least 2 maps with 2+ matches)
   const eligibleMaps = mapStats.filter((m) => m.matches >= 2);
   const bestMap =
     eligibleMaps.length >= 2
@@ -808,7 +808,7 @@ export default async function PlayerDetailPage({ params }: Props) {
             hint={bestStat === "adr" ? bestHint : undefined}
           />
           <StatCard
-            label="Śr. rating HLTV"
+            label="Śr. rating"
             value={avgHltv.toFixed(2)}
             highlight={bestStat === "hltv"}
             hint={bestStat === "hltv" ? bestHint : undefined}

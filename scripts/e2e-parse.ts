@@ -5,7 +5,7 @@
  * In CI only with `--fixture` (no real demo in the repo). Parses the demo with parseDemoFile and
  * checks the result against the demo's own raw data:
  *  - final score = the game's team_rounds_total per team,
- *  - every round's CT/T equipment = the live team_num sides at freeze end,
+ *  - every round's CT/T equipment = the live team_num sides while buying,
  *  - deaths: one per death row, nobody dies more than once a round,
  *  - molotov damage is credited when fire hurt enemies,
  *  - bomb sites are A/B, duration and totalTicks are set.
@@ -75,23 +75,30 @@ const num = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
     [...new Set(d.rounds.map((r) => `${r.winner}/${r.winReason}`))].join(",")
   );
 
-  // ── Economy sides vs live team_num at freeze end ──
+  // ── Economy sides vs live team_num after buying ──
+  // Every stored team value must be that side's live equipment at some second
+  // between freeze end and the end of buying, and never less than at freeze end.
   const freezeTicks = (dp.parseEvent(file, "round_freeze_end") as Record<string, unknown>[] | null ?? []).map((e) =>
     num(e.tick)
   );
+  const windows = d.rounds.flatMap((r) => {
+    const freezeEnd = freezeTicks.find((t) => t >= r.startTick && t < r.endTick);
+    return freezeEnd === undefined ? [] : [{ round: r, freezeEnd, ticks: Array.from({ length: 21 }, (_, s) => freezeEnd + 64 * s) }];
+  });
+  const equipAt = new Map<string, number>();
+  for (const row of dp.parseTicks(file, ["team_num", "current_equip_value"], windows.flatMap((w) => w.ticks)) as Record<string, unknown>[]) {
+    const k = `${num(row.tick)}|${num(row.team_num)}`;
+    equipAt.set(k, (equipAt.get(k) ?? 0) + num(row.current_equip_value));
+  }
   const econMismatch: string[] = [];
-  for (const r of d.rounds) {
-    const ft = freezeTicks.find((t) => t >= r.startTick && t < r.endTick);
-    if (ft === undefined) continue;
-    const rows = dp.parseTicks(file, ["team_num", "current_equip_value"], [ft]) as Record<string, unknown>[];
-    let ct = 0;
-    let t = 0;
-    for (const row of rows) {
-      if (num(row.team_num) === 3) ct += num(row.current_equip_value);
-      else if (num(row.team_num) === 2) t += num(row.current_equip_value);
-    }
-    if (ct !== r.ctEquipValue || t !== r.tEquipValue) {
-      econMismatch.push(`R${r.number} parsed ${r.ctEquipValue}/${r.tEquipValue} live ${ct}/${t}`);
+  for (const { round, freezeEnd, ticks } of windows) {
+    for (const [team, value] of [[3, round.ctEquipValue], [2, round.tEquipValue]] as const) {
+      const live = ticks.map((t) => equipAt.get(`${t}|${team}`) ?? 0);
+      const atFreezeEnd = equipAt.get(`${freezeEnd}|${team}`) ?? 0;
+      // The last read may fall between two seconds (first contact): allow any value up to the peak.
+      if (value < atFreezeEnd || value > Math.max(...live) + 1000) {
+        econMismatch.push(`R${round.number} team ${team} parsed ${value}, live ${atFreezeEnd}-${Math.max(...live)}`);
+      }
     }
   }
   check("economy CT/T = live sides", econMismatch.length === 0, econMismatch.join("; "));

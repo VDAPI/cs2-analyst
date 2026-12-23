@@ -21,20 +21,22 @@ export async function notifyDiscord(
   prisma: PrismaClient,
   userId: string,
   n: { type: NotificationKind; matchId: string | null; data: NotificationData },
-  opts: { force?: boolean } = {}
+  opts: { force?: boolean; coveredWebhooks?: string[] } = {}
 ): Promise<DiscordSendResult> {
   const sent: DiscordSendResult = { dm: false, webhook: false, dmError: null };
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { locale: true, discordId: true, discordNotify: true, discordWebhookUrl: true },
   });
-  if (!user || (!user.discordNotify && !opts.force)) return sent;
+  if (!user) return sent;
+  // The switch is about direct messages; a saved channel address is its own "on".
+  const wantsDm = user.discordNotify || Boolean(opts.force);
   const locale = isLocale(user.locale) ? user.locale : DEFAULT_LOCALE;
   const message = notificationMessage(locale, n, appBaseUrl());
 
   const { botToken } = discordConfig();
-  if (user.discordId && !botToken) sent.dmError = "no_bot";
-  if (user.discordId && botToken) {
+  if (wantsDm && user.discordId && !botToken) sent.dmError = "no_bot";
+  if (wantsDm && user.discordId && botToken) {
     try {
       await sendDirectMessage(botToken, user.discordId, message);
       sent.dm = true;
@@ -46,8 +48,11 @@ export async function notifyDiscord(
     }
   }
 
-  const webhook = normalizeWebhookUrl(user.discordWebhookUrl);
-  if (webhook) {
+  // A failed analysis is the player's own business: never post it to a channel.
+  const webhook = n.type === "ANALYSIS_FAILED" ? null : normalizeWebhookUrl(user.discordWebhookUrl);
+  // The team's channel already got the team's own message about this match.
+  const covered = user.discordWebhookUrl !== null && (opts.coveredWebhooks ?? []).includes(user.discordWebhookUrl);
+  if (webhook && !covered) {
     try {
       await executeWebhook(webhook, message);
       sent.webhook = true;

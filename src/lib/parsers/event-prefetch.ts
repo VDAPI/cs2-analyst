@@ -18,15 +18,13 @@ import type { DemoParser } from "./load-parser";
 interface PrefetchPass {
   events: string[];
   extras: string[];
+  /** Match-wide props, on every row under their own name. */
+  otherExtras: string[];
 }
 
 const POSITION = ["X", "Y", "Z"];
 
-/**
- * What the pipeline asks for (demo-parser.ts, replay-data.ts). `inventory`
- * is costly on every event (~1 s on 10 rounds), so player_death gets it in a
- * pass of its own.
- */
+/** What the pipeline asks for (demo-parser.ts, replay-data.ts). */
 export const PREFETCH_PASSES: PrefetchPass[] = [
   {
     events: [
@@ -64,8 +62,8 @@ export const PREFETCH_PASSES: PrefetchPass[] = [
       "active_weapon_ammo",
       "is_airborne",
     ],
+    otherExtras: ["total_rounds_played"],
   },
-  { events: ["player_death"], extras: ["inventory"] },
 ];
 
 /** Event rows prefix player props with the player's role in the event. */
@@ -73,11 +71,17 @@ const ROLE_PREFIXES = ["user_", "attacker_", "assister_"];
 
 type Row = Record<string, unknown>;
 
-/** Copy of `row` without the props a pass added beyond `wanted`. */
-export function stripExtras(row: Row, passExtras: string[], wanted: Set<string>): Row {
+/** Copy of `row` without the props a pass added beyond `wanted` and `wantedOther`. */
+export function stripExtras(
+  row: Row,
+  pass: Pick<PrefetchPass, "extras" | "otherExtras">,
+  wanted: Set<string>,
+  wantedOther: Set<string>
+): Row {
   const out: Row = {};
   for (const key of Object.keys(row)) {
-    if (isUnwantedExtra(key, passExtras, wanted)) continue;
+    if (isUnwantedExtra(key, pass.extras, wanted)) continue;
+    if (pass.otherExtras.includes(key) && !wantedOther.has(key)) continue;
     out[key] = row[key];
   }
   return out;
@@ -104,7 +108,7 @@ export function prefetchingParser(base: DemoParser, filePath: string): DemoParse
     if (cached) return cached;
     let byEvent: Map<string, Row[]> | "failed";
     try {
-      const rows = (base.parseEvents(filePath, pass.events, pass.extras) ?? []) as Row[];
+      const rows = (base.parseEvents(filePath, pass.events, pass.extras, pass.otherExtras) ?? []) as Row[];
       byEvent = new Map(pass.events.map((e) => [e, [] as Row[]]));
       for (const row of rows) byEvent.get(String(row.event_name))?.push(row);
     } catch (err) {
@@ -118,18 +122,25 @@ export function prefetchingParser(base: DemoParser, filePath: string): DemoParse
   return {
     parseHeader: (p) => base.parseHeader(p),
     parsePlayerInfo: (p) => base.parsePlayerInfo(p),
-    parseEvents: (p, names, extra) => base.parseEvents(p, names, extra),
+    parseEvents: (p, names, extra, other) => base.parseEvents(p, names, extra, other),
     parseTicks: (...args) => base.parseTicks(...args),
-    parseEvent(p, eventName, playerExtra) {
+    parseEvent(p, eventName, playerExtra, otherExtra) {
       const wanted = playerExtra ?? [];
+      const wantedOther = otherExtra ?? [];
       const pass =
         p === filePath
-          ? PREFETCH_PASSES.find((x) => x.events.includes(eventName) && wanted.every((w) => x.extras.includes(w)))
+          ? PREFETCH_PASSES.find(
+              (x) =>
+                x.events.includes(eventName) &&
+                wanted.every((w) => x.extras.includes(w)) &&
+                wantedOther.every((w) => x.otherExtras.includes(w))
+            )
           : undefined;
       const byEvent = pass ? runPass(pass) : "failed";
-      if (!pass || byEvent === "failed") return base.parseEvent(p, eventName, playerExtra);
+      if (!pass || byEvent === "failed") return base.parseEvent(p, eventName, playerExtra, otherExtra);
       const wantedSet = new Set(wanted);
-      return (byEvent.get(eventName) ?? []).map((row) => stripExtras(row, pass.extras, wantedSet));
+      const wantedOtherSet = new Set(wantedOther);
+      return (byEvent.get(eventName) ?? []).map((row) => stripExtras(row, pass, wantedSet, wantedOtherSet));
     },
   };
 }

@@ -57,7 +57,7 @@ export interface DiscordDeps {
   appUrl: string;
   findLinked(discordId: string): Promise<LinkedAccount | null>;
   /** Consumes a valid unexpired code; returns the account's display name, or null. */
-  linkByCode(codeHash: string, discordId: string, username: string, now: Date): Promise<{ name: string } | null>;
+  linkByCode(codeHash: string, discordId: string, username: string, now: Date): Promise<{ name: string } | "limited" | null>;
   unlink(discordId: string): Promise<boolean>;
   loadStats(userId: string, matches: number): Promise<StatsSummary | null>;
   loadLastMatch(userId: string): Promise<LastMatchSummary | null>;
@@ -95,6 +95,7 @@ export async function handleInteraction(i: Interaction, deps: DiscordDeps): Prom
       if (!code) return reply(textMessage(fallbackT("discord.linkInvalid")));
       const label = user.global_name || user.username;
       const linked = await deps.linkByCode(hashLinkCode(code), user.id, label, new Date());
+      if (linked === "limited") return reply(textMessage(fallbackT("discord.linkLimited")));
       if (!linked) return reply(textMessage(fallbackT("discord.linkInvalid")));
       const account = await deps.findLinked(user.id);
       return reply(textMessage(createT(interactionLocale(i, account))("discord.linked", { name: linked.name })));
