@@ -14,6 +14,7 @@ import {
 } from "@/lib/findings/player-history";
 import { numbersVsPro } from "@/lib/findings/numbers";
 import { playerMetrics } from "@/lib/findings/report";
+import { spreadMarks } from "@/lib/findings/deaths";
 import { loadPlaceNames } from "@/lib/findings/place-names";
 import { situationHref } from "@/lib/findings/situations";
 import { fmtRoundTime, replayHref } from "@/lib/findings/view";
@@ -37,6 +38,9 @@ import { loadWindow, refreshOneStale, type Entry, type WindowMatch } from "./loa
 const POSITIONS = 6;
 /** The replay opens this many ticks before a kill or a death (3 s). */
 const REPLAY_LEAD = 3 * 64;
+/** Dots of up to this many events are moved apart to this distance, radar pixels. */
+const SPREAD_MAX = 60;
+const SPOT_GAP = 32;
 
 /** The first tab: causes over the latest matches, sides, rates against pros, maps. `entries` newest first. */
 export async function Overview({
@@ -92,7 +96,7 @@ export async function Overview({
     const config = radarConfigFor(map);
     if (!config) return [];
     const at = makeWorldToCanvas(config, 1024);
-    return matches
+    const spots = matches
       .filter((m) => m.map === map)
       .flatMap((m) => m.match.kills.map((k) => ({ ...k, matchId: m.matchId })))
       .filter((k) => k.attackerSteamId !== k.victimSteamId)
@@ -107,7 +111,10 @@ export async function Overview({
           round: k.roundNumber,
           other: kill ? null : k.attackerName,
           href: `/replay/${k.matchId}?round=${k.roundNumber}&tick=${k.tick - REPLAY_LEAD}&player=${steamId}`,
-        };
+          // Two events on one spot must both be in reach; over many matches the crowd itself is the message.
+    const gap = spots.length <= SPREAD_MAX ? SPOT_GAP : 0;
+    return spreadMarks(spots, gap).map((p, i) => ({ ...spots[i], x: Math.round(p.x), y: Math.round(p.y) }));
+  };
       });
   };
   const bothSides = (["CT", "T"] as const).every((side) => matches.some((m) => m.rounds.some((r) => r.side === side)));

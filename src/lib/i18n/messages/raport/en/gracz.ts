@@ -29,6 +29,7 @@ export const gracz = {
   resultD: "D",
   sum: "Total",
   rating: "Rating",
+  hsKills: "HS kills",
   costly: "Costly",
   costlyFull: "Costly mistakes",
   openReport: "Open the match report",

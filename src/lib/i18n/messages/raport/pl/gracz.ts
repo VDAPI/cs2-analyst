@@ -29,6 +29,7 @@ export const gracz = {
   resultD: "R",
   sum: "Suma",
   rating: "Rating",
+  hsKills: "HS zabójstw",
   costly: "Kosztowne",
   costlyFull: "Kosztowne błędy",
   openReport: "Otwórz raport meczu",

@@ -89,7 +89,7 @@ export default async function PlayerDetailPage({ params, searchParams }: Props) 
           <Stat label={t("raport.gracz.rating")}>{num(sum((e) => e.hltvRating) / recent.length, 2)}</Stat>
           <Stat label="K/D">{num(ratio(kills, deaths) ?? 0, 2)}</Stat>
           <Stat label="ADR">{num(sum((e) => e.adr) / recent.length)}</Stat>
-          <Stat label="HS">{kills ? `${num(sum((e) => e.hsPercent * e.kills) / kills)}%` : "–"}</Stat>
+          <Stat label={t("raport.gracz.hsKills")}>{kills ? `${num(sum((e) => e.hsPercent * e.kills) / kills)}%` : "–"}</Stat>
           {trend != null && (
             <Stat label={t("raport.gracz.form")} info={t("raport.gracz.formInfo")}>
               <span className={trend >= 0 ? "text-[var(--good)]" : "text-[var(--mistake)]"}>
