@@ -31,7 +31,7 @@ import { flatPoint } from "./play-map";
 import type { FinalSide } from "./roster";
 
 /** Bump when the analysis or its output shape changes: cached reports are rebuilt. */
-export const ANTISTRAT_VERSION = 11;
+export const ANTISTRAT_VERSION = 12;
 
 /** Routes of a T round without a site hit are followed this long. */
 export const PATH_NO_HIT_S = 45;
@@ -828,7 +828,7 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
         }
         return out;
       };
-      /** CT setup: whoever died before the probe counts where they last stood, so it is always the full five. */
+      /** Setup or default: whoever died before the probe counts where they last stood, so it is always the full five. */
       const setupAt = (tick: number) => {
         const out = positionsAt(tick);
         for (let i = round.frames.length - 1; i >= 0; i--) {
@@ -922,6 +922,12 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
         }
         const probe = freezeEnd + DEFAULT_PROBE_S * m.tickRate;
         const positions = positionsAt(probe);
+        // The dead still had a place in the default; lurking is only for the living.
+        const stood = setupAt(probe);
+        for (const [id, v] of stood) {
+          const s = players.get(id);
+          if (s) spotCounter(s.tc, m.map).add(v.place);
+        }
         const defaults = new Set<string>();
         for (const v of positions.values()) defaults.add(v.place);
         const lurkers: string[] = [];
@@ -933,15 +939,14 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
             if (Math.min(...near) > LURK_DISTANCE) lurkers.push(id);
           }
         }
-        for (const [id, v] of positions) {
+        for (const id of positions.keys()) {
           const s = players.get(id);
           if (!s) continue;
           s.tRounds++;
-          spotCounter(s.tc, m.map).add(v.place);
           if (lurkers.includes(id)) s.lurk++;
         }
         roundLog.push({
-          ...emptyBreakdown(ex(hitTick ?? probe), side, buy, won, positions, utility, thrown, awp, common),
+          ...emptyBreakdown(ex(hitTick ?? probe), side, buy, won, stood, utility, thrown, awp, common),
           paths,
           site,
           pace: hitS != null ? paceOf(hitS) : null,

@@ -1,6 +1,7 @@
 /** Map analysis views (src/lib/team/map-view.ts); run by `npm run test:team`. */
 import { createT } from "../../src/lib/i18n/translate";
-import type { AntiStratReport, RoundBreakdown, RoundDuel } from "../../src/lib/team/antistrat";
+import { analyzeRival, type AntiStratMatch, type AntiStratReport, type RoundBreakdown, type RoundDuel } from "../../src/lib/team/antistrat";
+import { counted } from "../../src/lib/team/counted";
 import { buildView, duelPlayers, filterRounds, MAX_MOMENTS, mapHref, opponentNames, parseMapQuery, peopleTable, thinRoute, tickAt, weaponName } from "../../src/lib/team/map-view";
 
 const ids = ["1", "2", "3", "4", "5"];
@@ -122,11 +123,18 @@ export function run(check: (label: string, ok: boolean) => void) {
   check("map view: a play shows its lane once, its grenades with a share, and not the late HE", rush.typical?.marks.w?.length === 1 && rush.typical.marks.w[0].n === 5 && rush.typical.marks.g?.map((g) => g.share).join() === "3/3");
 
   const util = items(tr, { view: "utility" }).data.groups[0].items;
-  check("map view: grenades that repeat, with the throw spot", util[0].title === "Smoke Market z B Apps" && util[0].cells.join() === "3/5,1:40" && util[0].sub === "p1" && util.length === 2);
+  check("map view: a grenade is its landing, the throw spot comes after", util[0].title === "Smoke Market" && util[0].cells.join() === "3/5,1:40" && util[0].sub === "z B Apps" && util.length === 2);
+  const smoke = (by: string, from: string, x: number, at = 0) => ({ type: "SMOKE", place: "Shop", s: 10, by, from, x: at, y: 0, fx: x, fy: 0 });
+  const mixed = report([13, 14, 15].map((n) => round("a", n, "T", { thrown: [smoke("1", n === 15 ? "Side Alley" : "B Apartments", n * 10), ...(n === 13 ? [smoke("2", "B Apartments", 5)] : []), smoke("3", "Back Alley", 7, 3000)] })));
+  const [market, twin] = items(mixed, { view: "utility" }).data.groups[0].items;
+  check("map view: a long list of names keeps the first ones and counts the rest", counted([["a", 9], ["b", 3], ["c", 1]], 9, 2) === "a 9, b 3 +1" && counted([["a", 9]], 9) === "a" && counted([["a", 2]], 9) === "a 2");
+  check("map view: one landing from two spots says how many rounds from each", market.title === "Smoke Market" && market.sub === "z B Apps 2, Side Alley 1" && market.typical?.marks.g?.[0].from?.length === 2);
+  check("map view: from where and who, in rounds, and why they add up to more", market.facts?.map((f) => f.rows.map((x) => x.join(" ")).join(", ")).join("|") === "B Apps 2/3, Side Alley 1/3|p1 3/3, p2 1/3, dwa w rundzie 1/3");
+  check("map view: two landings of one name are told apart by the only throw spot", twin.title === "Smoke Market z Back Alley" && twin.sub === "p3");
   check("map view: one grenade type", items(tr, { view: "utility", type: "HE" }).data.groups[0].items.every((i) => i.nade === "HE"));
 
   const twoFlashes = report([13, 14].map((n) => round("a", n, "T", { thrown: ["1", "1", "2"].map((by, i) => ({ type: "FLASH", place: "Middle", s: 10 + i, by, from: "Top of Mid", x: 0, y: 0, fx: 0, fy: 0 })) })));
-  check("map view: who throws a grenade is counted in rounds, like the row", items(twoFlashes, { view: "utility" }).data.groups[0].items[0].facts?.[0].rows.join("|") === "p1,2/2|p2,2/2");
+  check("map view: who throws a grenade is counted in rounds, like the row", items(twoFlashes, { view: "utility" }).data.groups[0].items[0].facts?.[1].rows.join("|") === "p1,2/2|p2,2/2|dwa w rundzie,2/2");
   const spread = report([13, 14].map((n) => round("a", n, "T", { thrown: Array.from({ length: 12 }, (_, i) => ({ type: "SMOKE", place: "Middle", s: i, by: "1", from: null, x: i * 1000, y: 0 })) })));
   const spreadGroup = items(spread, { view: "utility" }).data.groups[0];
   check("map view: the first 8 grenades, the rest on demand; a short list whole", spreadGroup.fold === 8 && spreadGroup.items.length === 12 && items(tr, { view: "utility" }).data.groups[0].fold === undefined);
@@ -160,13 +168,36 @@ export function run(check: (label: string, ok: boolean) => void) {
 
   const many = report(Array.from({ length: 6 }, (_, m) => Array.from({ length: 20 }, (_, n) => round(`m${m}`, n + 1, "CT"))).flat());
   const page = items(many, { view: "rounds", page: "2" });
-  check("map view: rounds come in pages, the playlist goes on from the page", page.total === 120 && page.pages === 3 && page.data.groups.flatMap((g) => g.items).length === 50 && page.watch === 70 && !!page.playlist);
+  check("map view: a page of rounds holds whole matches, the playlist goes on from it", page.total === 120 && page.pages === 2 && page.data.groups.map((g) => g.items.length).join() === "20,20,20" && page.watch === 60 && !!page.playlist);
+  check("map view: only the newest match of a page is open, a short list is", page.data.groups.map((g) => g.fold).join() === ",0,0" && items(tr, { view: "rounds" }).data.groups.every((g) => g.fold === undefined));
   check("map view: no more pictures per entry than MAX_MOMENTS, and the count says so", items(many, { view: "setups" }).data.groups[0].items[0].moments.length === MAX_MOMENTS && items(many, { view: "setups" }).data.groups[0].items[0].total === 120);
   check("map view: rounds by result, plant and play", items(tr, { view: "rounds", result: "won" }).total === 2 && items(tr, { view: "rounds", bomb: "none" }).total === 5 && items(tr, { view: "rounds", play: "rush-B" }).total === 3);
   const lost = items(report([round("a", 3, "CT", { plantS: 40, plantSite: "B", endS: 60, retake: { alive: 3, result: "lost" }, duels: [duel({ s: 45, ours: true, killer: "e1", victim: "2" })] }), round("a", 4, "CT", { duels: [duel()] })]), { view: "rounds" }).data.groups[0].items;
-  check("map view: a lost round says why and opens where it slipped, a won one does not", lost[0].why === "Przegrany retake w 3" && lost[0].moments[0].clock !== "1:35" && lost[0].sub === "Full" && lost[1].why === undefined);
+  check("map view: a lost round says why and opens where it slipped, a won one does not", lost[0].why === "Przegrany retake w 3" && lost[0].moments[0].clock !== "1:35" && lost[0].sub === undefined && lost[1].why === undefined && !lost[0].moments[0].note);
   const alley = report([round("a", 14, "T", { positions: ["Side Alley", "Back Alley"].map((place, i) => ({ steamId: ids[i], place, x: 0, y: 0 })) })]);
   check("map view: the two alleys of Mirage keep their own names", peopleTable(alley, alley.rounds, "T", "inne").cols.join() === "Side Alley,Back Alley");
+  const roams = report([1, 2, 3, 4].map((n) => round("a", n, "T", { positions: [...["Market", "Shop", "Palace", "Middle"].map((place, i) => ({ steamId: ids[i], place, x: 0, y: 0 })), { steamId: "5", place: ["TSpawn", "Side Alley", "Jungle", "Jungle"][n - 1], x: 0, y: 0 }] })));
+  const roamed = peopleTable(roams, roams.rounds, "T", "inne");
+  check("map view: every player's most usual spot has a column", roamed.rows.find((x) => x.name === "p5")!.counts[roamed.cols.indexOf("Jungle")] === 2 && roamed.rows.every((x) => x.counts.reduce((a, b) => a + b, 0) === 4));
+  const split = (nr: number, lanes: string[]) => round("a", nr, "T", { site: "A", hitS: 30, paths: ids.map((steamId, i) => ({ steamId, onSite: true, path: [lanes[i % 2], "Bombsite A"], points: [[0, 0, 0], [900, 0, 9]] })) });
+  const twins = items(report([split(13, ["Palace", "Connector"]), split(14, ["Palace", "Connector"]), split(15, ["Palace", "Ramp"]), split(16, ["Palace", "Ramp"])]), { view: "plays" }).data.groups[0].items;
+  check("map view: plays of one name carry their lanes in it", twins.length === 2 && twins.every((i) => /^Split A · .+ \+ .+/.test(i.title) && !i.sub));
+  // T round: player 2 dies in the first seconds, before the picture at 1:40.
+  const TICK = 64;
+  const all = [...ids, "e1", "e2", "e3", "e4", "e5"];
+  const isT = (id: string) => ids.includes(id);
+  const early: AntiStratMatch = {
+    matchId: "m1", map: "de_mirage", date: "2026-01-01", tickRate: TICK, scoreCT: 1, scoreT: 0, rivalSide: "T", bombs: [], economy: [], kills: [], grenades: [],
+    players: all.map((steamId) => ({ steamId, name: steamId, team: isT(steamId) ? "T" : "CT", kills: 0, deaths: 0, adr: 0, hltvRating: 1, firstKills: 0, firstDeaths: 0 })),
+    rounds: [
+      {
+        number: 1, startTick: 0, endTick: 60 * TICK, winner: "CT", winReason: "ELIMINATION", ctScore: 1, tScore: 0,
+        frames: Array.from({ length: 121 }, (_, i) => ({ tick: (i * TICK) / 2, players: all.map((steamId, k) => ({ steamId, team: isT(steamId) ? ("T" as const) : ("CT" as const), x: k * 100, y: 0, z: 0, velX: 0, velY: 0, isAlive: steamId !== "2" || i <= 40 })) })),
+      },
+    ],
+  };
+  const stood = analyzeRival({ rival: ids, matches: [early], maps: { de_mirage: { sites: {}, place: (p) => `${p.x}` } } });
+  check("map view: a T who died before 1:40 counts where he last stood, as on CT", stood.rounds[0].positions.length === 5 && stood.rounds[0].positions.filter((p) => p.dead).map((p) => p.place).join() === "100" && peopleTable(stood, stood.rounds, "T", "inne").rows.every((x) => x.of === 1));
   check("map view: an empty report has empty views", ["setups", "plays", "utility", "duels", "rounds"].every((view) => items(report([]), { view }).data.groups.length === 0));
 
   const known = [{ name: "Wilki", steamIds: ["7", "8", "9"] }, { name: "Kruki", steamIds: ["1", "2"] }];

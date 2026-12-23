@@ -39,12 +39,13 @@ export default async function RivalMapPage({ params, searchParams }: Props) {
       active="rivals"
       parent={{ href: `${base}${map ? `?map=${map}` : ""}`, label: rival.name }}
       title={t("teamMap.title")}
-      actions={maps.length > 0 && <MapPicker label={t("teamMap.mapsLabel")} items={maps.map((m) => ({ ...m, href: mapHref(path, m.map, raw), active: m.map === map }))} />}
+      actions={maps.length > 0 && <MapPicker className="max-sm:hidden" label={t("teamMap.mapsLabel")} items={maps.map((m) => ({ ...m, href: mapHref(path, m.map, raw), active: m.map === map }))} />}
     >
       {report && map ? (
         <MapAnalysis
           report={report}
           map={map}
+          maps={maps}
           path={path}
           raw={raw}
           whose="rival"

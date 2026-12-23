@@ -31,8 +31,8 @@ export interface PlayMapNade {
   type: string;
   x: number;
   y: number;
-  /** Throw spot; draws the dashed arc. */
-  from?: { x: number; y: number } | null;
+  /** Throw spot, or several of them; each draws a dashed arc. */
+  from?: { x: number; y: number } | Array<{ x: number; y: number }> | null;
   /** "8/11" inside the mark. */
   badge?: string;
   /** Dimmed: not the one being looked at. */
@@ -65,6 +65,8 @@ export interface PlayMapProps {
   /** Where the bomb went down. */
   bomb?: readonly [number, number] | null;
   callouts?: PlayMapCallout[];
+  /** SVG in radar pixels between the map and everything else: context that must not cover a mark. */
+  under?: React.ReactNode;
   /** `marks`: zoom to what is drawn (cells of a sheet); `map`: the whole map (default). */
   focus?: "marks" | "map";
   /** Width / height of the picture; default = the map's own shape. */
@@ -102,6 +104,7 @@ export function PlayMap({
   lines = [],
   bomb,
   callouts = [],
+  under,
   focus = "map",
   aspect,
   size = "md",
@@ -110,7 +113,7 @@ export function PlayMap({
   const at = radarPoint(map);
   const ways = routes.map((r) => ({ ...r, points: r.points.map((p) => at(p[0], p[1])) })).filter((r) => r.points.length > 1);
   const dots = players.map((p) => ({ ...p, at: at(p.x, p.y) }));
-  const thrown = nades.map((n) => ({ ...n, at: at(n.x, n.y), from: n.from ? at(n.from.x, n.from.y) : null }));
+  const thrown = nades.map((n) => ({ ...n, at: at(n.x, n.y), from: [n.from ?? []].flat().map((f) => at(f.x, f.y)) }));
   const duels = lines.map((l) => ({ ...l, from: at(l.from[0], l.from[1]), to: at(l.to[0], l.to[1]) }));
   const plant = bomb ? at(bomb[0], bomb[1]) : null;
   const names = callouts.map((c) => ({ ...c, at: at(c.x, c.y) }));
@@ -142,6 +145,7 @@ export function PlayMap({
       <div className="relative w-full" style={{ aspectRatio: `${crop.w} / ${crop.h}` }}>
         <svg viewBox={`${crop.x} ${crop.y} ${crop.w} ${crop.h}`} className="absolute inset-0 h-full w-full" aria-hidden>
           {config && <image href={config.radarImage} width={1024} height={1024} />}
+          {under}
           <g fill="none">
             {thrown.map((n, i) => (
               <Nade key={`n${i}`} nade={n} />
@@ -227,16 +231,19 @@ function Way({ parts, color, faint, scale }: { parts: XY[][]; color: string; fai
   );
 }
 
-function Nade({ nade }: { nade: { type: string; at: XY; from: XY | null; dim?: boolean } }) {
+function Nade({ nade }: { nade: { type: string; at: XY; from: XY[]; dim?: boolean } }) {
   const color = NADE_VAR[nade.type] ?? "var(--smoke)";
   const [x, y] = nade.at;
-  const f = nade.from;
   // The arc bows to one side, so two grenades from one spot stay apart from the straight routes.
-  const arc = f && `M${f}Q${((f[0] + x) / 2 + (y - f[1]) * 0.12).toFixed(1)} ${((f[1] + y) / 2 - (x - f[0]) * 0.12).toFixed(1)} ${x} ${y}`;
+  const arc = (f: XY) => `M${f}Q${((f[0] + x) / 2 + (y - f[1]) * 0.12).toFixed(1)} ${((f[1] + y) / 2 - (x - f[0]) * 0.12).toFixed(1)} ${x} ${y}`;
   return (
     <g opacity={nade.dim ? 0.3 : 1}>
-      {arc && <path d={arc} stroke={color} strokeWidth={1.5} strokeDasharray="5 4" {...line} />}
-      {f && <circle cx={f[0]} cy={f[1]} r={5} fill={color} />}
+      {nade.from.map((f, i) => (
+        <g key={i}>
+          <path d={arc(f)} stroke={color} strokeWidth={1.5} strokeDasharray="5 4" {...line} />
+          <circle cx={f[0]} cy={f[1]} r={5} fill={color} />
+        </g>
+      ))}
       <circle cx={x} cy={y} r={NADE_R[nade.type] ?? 14} fill={color} fillOpacity={0.35} stroke={color} strokeWidth={1.5} {...line} />
     </g>
   );

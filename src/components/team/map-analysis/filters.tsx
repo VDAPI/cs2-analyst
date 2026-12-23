@@ -14,7 +14,7 @@ export interface FilterOption {
 }
 
 /** A filter with many values: a native select whose options are addresses. */
-export function FilterSelect({ label, options }: { label: string; options: FilterOption[] }) {
+export function FilterSelect({ label, options, quiet, className }: { label: string; options: FilterOption[]; /** Not a filter: no violet when it is off the first option. */ quiet?: boolean; className?: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const current = options.findIndex((o) => o.active);
@@ -28,9 +28,10 @@ export function FilterSelect({ label, options }: { label: string; options: Filte
         start(() => router.push(href, { scroll: false }));
       }}
       className={cn(
-        "h-8 max-w-full rounded-md border bg-[var(--surface-1)] pl-2 pr-1 text-sm focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11",
-        current > 0 ? "border-[var(--accent)] text-[var(--text-primary)]" : "border-[var(--border)] text-[var(--text-secondary)]",
-        pending && "opacity-60"
+        "h-8 min-w-0 max-w-full rounded-md border bg-[var(--surface-1)] pl-2 pr-1 text-sm focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11",
+        current > 0 && !quiet ? "border-[var(--accent)] text-[var(--text-primary)]" : "border-[var(--border)] text-[var(--text-secondary)]",
+        pending && "opacity-60",
+        className
       )}
     >
       {options.map((o, i) => (

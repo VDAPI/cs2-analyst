@@ -35,7 +35,7 @@ export function drawMarks(data: ViewData, item: ViewItem, marks: Marks): Drawn {
       type: g.type,
       x: g.at[0],
       y: g.at[1],
-      from: g.from && { x: g.from[0], y: g.from[1] },
+      from: g.from?.map(([x, y]) => ({ x, y })),
       badge: badges[i],
     })),
     lines: marks.d?.map(([kx, ky, vx, vy, won]) => ({

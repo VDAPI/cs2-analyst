@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import Link from "next/link";
 import { ListVideo } from "lucide-react";
-import { buttonVariants, LinkTabs, Pager } from "@/components/ui";
+import { buttonVariants, InfoPopover, LinkTabs, Pager } from "@/components/ui";
 import { Panel } from "@/components/studio";
 import { getMapPlaces } from "@/lib/analysis/persist-utility";
 import { prisma } from "@/lib/db/prisma";
@@ -9,7 +9,7 @@ import { getT } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { pluralForm } from "@/lib/i18n/translate";
 import type { AntiStratReport } from "@/lib/team/antistrat";
-import { BUY_FILTERS, buildView, duelPlayers, filterRounds, LAST_OPTIONS, MAP_VIEWS, NADE_FILTERS, parseMapQuery, peopleTable, type BuyFilter, type MapQuery, type MapView, type RawQuery } from "@/lib/team/map-view";
+import { BUY_FILTERS, buildView, duelPlayers, filterRounds, LAST_OPTIONS, MAP_VIEWS, mapHref, NADE_FILTERS, parseMapQuery, peopleTable, type BuyFilter, type MapQuery, type MapView, type RawQuery } from "@/lib/team/map-view";
 import { cn } from "@/lib/utils/cn";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { siteCallouts } from "@/lib/team/play-map";
@@ -42,6 +42,7 @@ async function siteLabels(map: string): Promise<PlayMapCallout[]> {
 export async function MapAnalysis({
   report,
   map,
+  maps,
   path,
   raw,
   whose,
@@ -51,6 +52,8 @@ export async function MapAnalysis({
 }: {
   report: AntiStratReport;
   map: string;
+  /** The team's maps: a phone picks one next to the filters instead of in the header. */
+  maps: Array<{ map: string; matches: number }>;
   /** Address of the screen without a query. */
   path: string;
   raw: RawQuery;
@@ -143,12 +146,13 @@ export async function MapAnalysis({
         <LinkTabs label={t("teamMap.views")} className="-mb-px border-b-0 px-1.5 max-sm:gap-0 max-sm:[&>a]:px-2 max-sm:[&>a]:text-[13px] sm:px-3.5" items={MAP_VIEWS.map((v) => ({ href: viewHref(v), label: t(VIEW_KEY[v]), active: v === q.view }))} />
         <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2 py-1.5 pl-3 max-sm:ml-0 max-sm:w-full">
           {filtered && (
-            <Link href={href({ ...Object.fromEntries(OWN_FILTERS.map((k) => [k, null])), buy: null, last: null })} scroll={false} className="rounded px-1 text-sm text-[var(--accent-hover)] hover:underline focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none">
+            <Link href={href({ ...Object.fromEntries(OWN_FILTERS.map((k) => [k, null])), buy: null, last: null })} scroll={false} className="rounded px-1 text-sm max-sm:order-last text-[var(--accent-hover)] hover:underline focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none">
               {t("teamMap.clear")}
             </Link>
           )}
           {q.view !== "setups" && q.view !== "plays" && <FilterTabs label={t("teamMap.side")} options={sides} />}
-          <FilterSelect label={t("teamMap.buy")} options={options("buy", `${t("teamMap.buyAll")} (${all})`, BUY_FILTERS.filter((b) => buys[b] > 0 || q.buy === b).map((b) => ({ value: b, label: `${t(BUY_KEY[b])} (${buys[b]})` })))} />
+          <FilterSelect className="max-sm:grow max-sm:basis-24" label={t("teamMap.buy")} options={options("buy", `${t("teamMap.buyAll")} (${all})`, BUY_FILTERS.filter((b) => buys[b] > 0 || q.buy === b).map((b) => ({ value: b, label: `${t(BUY_KEY[b])} (${buys[b]})` })))} />
+          <FilterSelect className="sm:hidden" quiet label={t("teamMap.mapsLabel")} options={maps.map((m) => ({ label: `${mapDisplayName(m.map)} (${m.matches})`, href: mapHref(path, m.map, raw), active: m.map === map }))} />
           {lasts.length > 0 && <FilterSelect label={t("teamMap.demos")} options={options("last", `${t("teamMap.demosAll")} (${report.matches.length})`, lasts.map((n) => ({ value: n, label: t("teamMap.demosLast", { n }) })))} />}
         </div>
       </div>
@@ -171,7 +175,7 @@ export async function MapAnalysis({
             ? {
                 id: "teammap.people",
                 content: (
-                  <Panel key="people" id="teammap.people" className="order-4" title={t(side === "CT" ? "teamMap.people" : "teamMap.peopleDefault")}>
+                  <Panel key="people" id="teammap.people" className="order-4" title={t(side === "CT" ? "teamMap.people" : "teamMap.peopleDefault")} actions={<InfoPopover label={t("teamMap.infoLabel")} className="ml-auto">{t("teamMap.infoPeople")}</InfoPopover>}>
                     <PeopleTable table={people} side={side} playerLabel={t("teamMap.colPlayer")} />
                   </Panel>
                 ),

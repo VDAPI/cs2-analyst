@@ -13,11 +13,12 @@ import type { MessageKey, TFunction } from "@/lib/i18n/translate";
 import { playlistHref, MAX_PLAYLIST } from "@/lib/replay/playlist";
 import { DEFAULT_PROBE_S, EARLY_UTILITY_S, EXECUTE_UTILITY_S, SETUP_PROBE_S, type AntiStratReport, type BuyKind, type RoundBreakdown, type RoundDuel } from "./antistrat";
 import { namesFromReport, reportLanes, roundClock, utilName, type NameOf } from "./breakdown-text";
+import { counted } from "./counted";
 import { keyMoment, lossReason } from "./loss-reason";
 import { ctSpotOf, mapLanes, shortPlace } from "./map-lanes";
 import { roundName, roundView } from "./match-view";
 import { laneRoutes } from "./play-map";
-import { nadeSpots, playKey, playLanes, playName, playOf, SAME_NADE_U, setupSpots, type NadeSpot, type Play } from "./plays";
+import { nadeSpots, playKey, playLanes, playName, playOf, setupSpots, type NadeSpot, type Play } from "./plays";
 import { momentOf, typicalSetup } from "./prep";
 import { spotVerdict } from "./spot-stats";
 import { isUtilityKill, winShare } from "@/lib/analysis/duel-zones";
@@ -89,11 +90,12 @@ export interface RouteMark {
 export interface NadeMark {
   type: string;
   at: [number, number];
-  /** Throw spot, when the demo has it. */
-  from?: [number, number];
+  /** Where the arcs start: the throw spots, most used first; none when the demo has none. */
+  from?: Array<[number, number]>;
   place: number;
-  fromPlace?: number;
-  by: number;
+  /** Throw spots and throwers with their rounds: [place or name, rounds]. */
+  origins: Array<[place: number, n: number]>;
+  by: Array<[name: number, n: number]>;
   clock: string;
   /** "8/11" for a grenade counted over rounds. */
   share?: string;
@@ -119,7 +121,7 @@ export interface Moment {
   tick: number;
   /** Round clock of the picture. */
   clock: string;
-  /** One line: who went where, who shot whom. */
+  /** Who went where, who shot whom: a line per duel. */
   note?: string;
   /** Duels: how it ended; elsewhere the chip shows the round's result. */
   duel?: 0 | 1;
@@ -144,8 +146,9 @@ export interface ViewItem {
   round?: [nr: number, won: 0 | 1];
   /** Numbers of the row, in the order of `ViewGroup.cols`. */
   cells: string[];
-  /** Filled part of the row's bar, 0–1. */
+  /** Filled part of the row's bar, 0–1, and the average it is judged against. */
   bar?: number;
+  mean?: number;
   /** Where the bubble with the balance sits (duels). */
   at?: [number, number];
   /** Facts under the map: label and number, under a heading that says what they are parts of. */
@@ -178,13 +181,17 @@ export interface ViewData {
 
 export interface PeopleTable {
   cols: string[];
+  /** Index of the "other" column. */
+  rest?: number;
   rows: Array<{ name: string; awp: boolean; counts: number[]; of: number }>;
 }
 
 /** Rounds of an entry that come with their own picture. */
 export const MAX_MOMENTS = 24;
-/** Rounds per page of the rounds view. */
-export const ROUNDS_PAGE = 50;
+/** Rounds per page of the rounds view, in whole matches (one match can be longer than a page). */
+export const ROUNDS_PAGE = 75;
+/** With more rounds than this on a page, only the newest match is open. */
+const FOLD_FROM = 24;
 /** Entries of a list; more than this is noise. */
 const MAX_ITEMS = 30;
 /** Grenades shown before "Więcej". */
@@ -348,10 +355,10 @@ class Builder {
       {
         type: nadeType(g.type),
         at: [g.x, g.y],
-        ...(g.fx != null && g.fy != null ? { from: [g.fx, g.fy] as [number, number] } : {}),
+        ...(g.fx != null && g.fy != null ? { from: [[g.fx, g.fy]] } : {}),
         place: this.place(g.place),
-        ...(g.from ? { fromPlace: this.place(g.from) } : {}),
-        by: this.name(g.by),
+        origins: g.from ? [[this.place(g.from), 1]] : [],
+        by: [[this.name(g.by), 1]],
         clock: roundClock(g.s, r.plantS),
       },
     ];
@@ -359,13 +366,15 @@ class Builder {
   thrown(r: RoundBreakdown, keep: (g: { s: number }) => boolean): NadeMark[] {
     return r.thrown.filter(keep).flatMap((g) => this.nade(r, g));
   }
-  spot(n: NadeSpot): NadeMark {
+  /** `arcs`: throw spots drawn, most used first. */
+  spot(n: NadeSpot, arcs = 1): NadeMark {
     return {
       type: nadeType(n.type),
       at: [n.x, n.y],
-      ...(n.from ? { from: [n.from.x, n.from.y] as [number, number], fromPlace: this.place(n.from.place) } : {}),
+      ...(n.from ? { from: n.origins.slice(0, arcs).map((o): [number, number] => [o.x, o.y]) } : {}),
       place: this.place(n.place),
-      by: this.name(n.by.steamId),
+      origins: n.origins.map((o) => [this.place(o.place), o.n]),
+      by: n.throwers.map((x) => [this.name(x.steamId), x.n]),
       clock: roundClock(n.s),
       share: `${n.n}/${n.of}`,
     };
@@ -484,7 +493,7 @@ function setupsView(ctx: ViewContext, rounds: RoundBreakdown[]): ViewData {
           r: b.round(r),
           tick: tickAt(r, SETUP_FROM_S),
           clock: roundClock(SETUP_PROBE_S),
-          note: [...offSite(map, r).map((s) => (s.ids.length > 1 ? `${s.ids.length} ${s.spot}` : s.spot)), t(BUY_LABEL[r.buy]).toLowerCase()].join(" · "),
+          note: r.buy === "full" ? undefined : t(BUY_LABEL[r.buy]),
           marks: { p: b.players(r), g: b.thrown(r, (g) => g.s <= EARLY_UTILITY_S) },
         })),
       total: rs.length,
@@ -515,7 +524,7 @@ function setupsView(ctx: ViewContext, rounds: RoundBreakdown[]): ViewData {
           r: b.round(r),
           tick: tickAt(r, (ds[0]?.s ?? SETUP_PROBE_S) - 5),
           clock: roundClock(ds[0]?.s ?? SETUP_PROBE_S),
-          note: ds.map((d) => b.duelNote(d)).join("; ") || undefined,
+          note: ds.map((d) => b.duelNote(d)).join("\n") || undefined,
           marks: { d: ds.flatMap((d) => b.duel(d)) },
         };
       }),
@@ -561,15 +570,20 @@ function playsView(ctx: ViewContext, rounds: RoundBreakdown[]): ViewData {
   const plays = new Map(rounds.map((r) => [r, playOf(map, r)]));
   const hits = rounds.filter((r) => plays.get(r)!.kind !== "none" && r.paths.length > 0);
   const groups = groupBy(hits, (r) => playKey(plays.get(r)!));
+  const nameOf = (rs: RoundBreakdown[]) => playName(t, plays.get(rs[0])!);
+  const twins = new Set(groups.map(([, rs]) => nameOf(rs)).filter((x, i, all) => all.indexOf(x) !== i));
   const item = ([key, rs]: [string, RoundBreakdown[]]): ViewItem => {
     // The round where most of them got in shows the whole play.
     const sample = [...rs].sort((x, y) => y.paths.filter((p) => p.onSite).length - x.paths.filter((p) => p.onSite).length)[0];
     const play = plays.get(sample)!;
     const again = rs.length > 1;
+    const lanes = playLanes(play);
+    const inName = !!lanes && twins.has(nameOf(rs));
     return {
       id: key,
-      title: playName(t, play),
-      sub: playLanes(play) || undefined,
+      // Two plays of one name differ by the ways in: the name says which.
+      title: inName ? `${playName(t, play)} · ${lanes}` : playName(t, play),
+      sub: (!inName && lanes) || undefined,
       side: "T",
       cells: [`${rs.length}/${rounds.length}`, roundClock(median(rs.map((r) => r.hitS!))), won(rs)],
       bar: rs.length / rounds.length,
@@ -629,6 +643,9 @@ function topPlaces(b: Builder, rounds: RoundBreakdown[], n: number): string[] {
 
 // ─── 3. Grenades that repeat ─────────────────────────────
 
+/** Arcs drawn to one landing; the list has every throw spot. */
+const MAX_ARCS = 5;
+
 function utilityView(ctx: ViewContext, rounds: RoundBreakdown[], side: Side, type: NadeFilter | null): ViewData {
   const b = new Builder(ctx);
   const { t, map } = b;
@@ -636,22 +653,27 @@ function utilityView(ctx: ViewContext, rounds: RoundBreakdown[], side: Side, typ
   const spots = nadeSpots(map, rounds, keep)
     .filter((n) => n.n > 1)
     .slice(0, MAX_ITEMS);
+  const titleOf = (n: NadeSpot) => `${utilName(t, n.type)} ${b.short(n.place)}`;
+  const twins = new Set(spots.map(titleOf).filter((x, i, all) => all.indexOf(x) !== i));
   const items = spots.map((n, i): ViewItem => {
-    const hitsOf = (r: RoundBreakdown) =>
-      r.thrown.filter((g) => nadeType(g.type) === nadeType(n.type) && g.x != null && g.y != null && Math.hypot(g.x - n.x, g.y - n.y) < SAME_NADE_U);
-    const seenAt = (r: RoundBreakdown) => hitsOf(r)[0]?.s ?? n.s;
-    // Rounds, like every other number of the row: two flashes in one round count once.
-    const who = groupBy(n.rounds.flatMap((r) => [...new Set(hitsOf(r).map((g) => g.by))]), (id) => id);
+    const hitsOf = (r: RoundBreakdown) => n.hits.filter((h) => h.r === r).map((h) => h.g);
+    const seenAt = (r: RoundBreakdown) => hitsOf(r)[0].s;
+    const twice = n.rounds.filter((r) => hitsOf(r).length > 1).length;
+    const share = (x: { n: number }) => `${x.n}/${n.n}`;
+    // The landing is the entry; a throw spot joins its name only to tell two apart, and only when every one came from there.
+    const only = twins.has(titleOf(n)) && n.from?.n === n.n && n.origins.length === 1 ? n.from.place : null;
     return {
       id: `${nadeType(n.type)}:${n.x}:${n.y}:${i}`,
-      // Two flashes on one site are two grenades: the throw spot tells them apart.
-      title: [utilName(t, n.type), b.short(n.place), n.from && t("teamMap.from", { place: b.short(n.from.place) })].filter(Boolean).join(" "),
-      sub: who.slice(0, 2).map(([id]) => b.nameOf(id)).join(", "),
+      title: only ? `${titleOf(n)} ${t("teamMap.from", { place: only })}` : titleOf(n),
+      sub:
+        only || n.origins.length === 0
+          ? counted(n.throwers.map((x) => [b.nameOf(x.steamId), x.n]), n.n)
+          : t("teamMap.from", { place: counted(n.origins.map((o) => [o.place, o.n]), n.n) }),
       side,
       nade: nadeType(n.type),
       cells: [`${n.n}/${n.of}`, roundClock(n.s)],
       bar: n.n / n.of,
-      typical: { clock: roundClock(n.s), marks: { g: [b.spot(n)] } },
+      typical: { clock: roundClock(n.s), marks: { g: [b.spot(n, MAX_ARCS)] } },
       moments: n.rounds.slice(0, MAX_MOMENTS).map((r) => ({
         r: b.round(r),
         tick: tickAt(r, seenAt(r) - 6),
@@ -659,7 +681,14 @@ function utilityView(ctx: ViewContext, rounds: RoundBreakdown[], side: Side, typ
         marks: { g: hitsOf(r).flatMap((g) => b.nade(r, g)) },
       })),
       total: n.n,
-      facts: [{ rows: who.map(([id, xs]) => [b.nameOf(id), `${xs.length}/${n.n}`]) }],
+      facts: [
+        ...(n.origins.length > 0 ? [{ title: t("teamMap.factFrom"), rows: n.origins.map((o): [string, string] => [o.place, share(o)]) }] : []),
+        {
+          title: t("teamMap.factWho"),
+          // Without it the rows add up to more than the rounds for no visible reason.
+          rows: [...n.throwers.map((x): [string, string] => [b.nameOf(x.steamId), share(x)]), ...(twice > 0 ? [[t("teamMap.factTwice"), `${twice}/${n.n}`] as [string, string]] : [])],
+        },
+      ],
       playlist: b.playlist(n.rounds, (r) => seenAt(r) - 6),
     };
   });
@@ -679,6 +708,13 @@ interface OwnDuel {
   place: string;
   enemy: string;
   first: boolean;
+}
+
+/** The point closest to all the others: a mean of two corners of a place can lie inside a wall. */
+function medoid(points: Array<[number, number]>): [number, number] {
+  const far = (p: [number, number]) => points.reduce((s, q) => s + Math.hypot(p[0] - q[0], p[1] - q[1]), 0);
+  const [x, y] = points.map((p) => ({ p, d: far(p) })).reduce((a, b) => (b.d < a.d ? b : a)).p;
+  return [Math.round(x), Math.round(y)];
 }
 
 /** "36:9": duels won and lost. */
@@ -743,7 +779,8 @@ function duelsView(ctx: ViewContext, rounds: RoundBreakdown[], side: Side, q: Pi
       tone: verdict === "good" ? "good" : verdict === "bad" ? "mistake" : xs.length >= 10 ? "even" : "few",
       cells: [balance(xs)],
       bar: kills.length / xs.length,
-      at: [Math.round(mine.reduce((s, p) => s + p[0], 0) / mine.length), Math.round(mine.reduce((s, p) => s + p[1], 0) / mine.length)],
+      mean,
+      at: medoid(mine),
       facts,
       typical: { clock: "", marks: { d: xs.slice(0, MAX_LINES).flatMap((x) => b.duel(x.d)) } },
       moments: byRound.slice(0, MAX_MOMENTS).map((r) => {
@@ -752,7 +789,7 @@ function duelsView(ctx: ViewContext, rounds: RoundBreakdown[], side: Side, q: Pi
           r: b.round(r),
           tick: tickAt(r, ds[0].s - 5),
           clock: roundClock(ds[0].s, r.plantS),
-          note: ds.map((d) => b.duelNote(d)).join("; "),
+          note: ds.map((d) => b.duelNote(d)).join("\n"),
           duel: ds.filter((d) => !d.ours).length * 2 >= ds.length ? 1 : 0,
           marks: { d: ds.flatMap((d) => b.duel(d)) },
         };
@@ -763,7 +800,7 @@ function duelsView(ctx: ViewContext, rounds: RoundBreakdown[], side: Side, q: Pi
   });
   const clear = items.some((i) => i.tone !== "few");
   return b.done(
-    TONE_ORDER.map((tone) => ({ title: t(TONE_KEY[tone]), cols: [t("teamMap.colKd")], items: items.filter((i) => i.tone === tone), ...(tone === "few" && clear ? { fold: 0 } : {}) }))
+    TONE_ORDER.map((tone) => ({ title: t(TONE_KEY[tone], { mean: Math.round(mean * 100) }), cols: [t("teamMap.colKd")], items: items.filter((i) => i.tone === tone), ...(tone === "few" && clear ? { fold: 0 } : {}) }))
   );
 }
 
@@ -780,6 +817,13 @@ export interface RoundsView {
   watch: number;
 }
 
+/** Rounds match by match, in the order they come. */
+function matchesOf(rounds: RoundBreakdown[]): RoundBreakdown[][] {
+  const g = new Map<string, RoundBreakdown[]>();
+  for (const r of rounds) g.set(r.matchId, [...(g.get(r.matchId) ?? []), r]);
+  return [...g.values()];
+}
+
 function roundsView(ctx: ViewContext, pool: RoundBreakdown[], q: Pick<MapQuery, "result" | "bomb" | "play" | "page">): RoundsView {
   const b = new Builder(ctx);
   const { t, map } = b;
@@ -790,46 +834,52 @@ function roundsView(ctx: ViewContext, pool: RoundBreakdown[], q: Pick<MapQuery, 
       (!q.bomb || (q.bomb === "none" ? r.plantS == null : r.plantSite === q.bomb)) &&
       (!q.play || (r.side === "T" && playParam(playOf(map, r)) === q.play))
   );
-  const pages = Math.max(1, Math.ceil(rounds.length / ROUNDS_PAGE));
-  const from = (Math.min(q.page, pages) - 1) * ROUNDS_PAGE;
-  const shown = rounds.slice(from, from + ROUNDS_PAGE);
+  // A page ends where a match does.
+  const cuts: RoundBreakdown[][] = [];
+  for (const rs of matchesOf(rounds)) {
+    const page = cuts.at(-1);
+    if (page && page.length + rs.length <= ROUNDS_PAGE) page.push(...rs);
+    else cuts.push([...rs]);
+  }
+  const pages = Math.max(1, cuts.length);
+  const at = Math.min(q.page, pages) - 1;
+  const shown = cuts[at] ?? [];
+  const from = cuts.slice(0, at).reduce((n, p) => n + p.length, 0);
   const all = new Map(ctx.report.rounds.map((r) => [roundKey(r.matchId, r.round), r]));
   const item = (r: RoundBreakdown): ViewItem => {
     // The match screen tells the same round: one name, one reason, one moment to look at.
     const reason = lossReason(r, (n) => all.get(roundKey(r.matchId, n)));
     const v = roundView(t, ctx.report, r, { tickRate: TICK_RATE, reason });
     const play = r.side === "T" ? playOf(map, r) : null;
-    const at = keyMoment(r, reason).s;
+    const keyS = keyMoment(r, reason).s;
     // Whoever is in the duel is drawn there, not at his setup spot as well.
     const players = v.map.players.filter((p, i, all) => !p.name || all.findIndex((x) => x.name === p.name) === i);
     const marks: Marks = {
       p: players.map((p) => [p.x, p.y, p.name ? b.named(p.name) : -1, p.state ? 1 : 0, ...(p.side === r.side ? [] : [1])] as PlayerMark),
       w: v.map.routes.map((w) => ({ n: w.faint ? 0 : Number(w.badge?.slice(1) ?? 1), pts: thinRoute(w.points) })),
-      g: b.thrown(r, (g) => (play ? inHit(g, r) : g.s >= at - NADES_BEFORE_S && g.s <= at)),
+      g: b.thrown(r, (g) => (play ? inHit(g, r) : g.s >= keyS - NADES_BEFORE_S && g.s <= keyS)),
       d: v.map.lines.map((d) => [...d.from, ...d.to, d.tone === "good" ? 1 : 0]),
-      ...(r.plantAt && (play || (r.plantS != null && at >= r.plantS)) ? { b: r.plantAt } : {}),
+      ...(r.plantAt && (play || (r.plantS != null && keyS >= r.plantS)) ? { b: r.plantAt } : {}),
       k: r.duels.map((d) => [roundClock(d.s, r.plantS), d.killer ? b.name(d.killer) : -1, b.name(d.victim), d.ours ? 1 : 0, weaponName(d.weapon)]),
     };
     const retake = r.retake && t(`teamMap.retake_${r.retake.result}`, { n: r.retake.alive });
-    // The reason already names it: "Przegrany pistolet · Pistolet" says it twice.
     const isWhy = reason === "retake";
-    const buyIsWhy = reason === "pistol" || reason === "eco" || reason === "force";
+    // A full buy is what a round is: only another one is news, and not when the reason has just named it.
+    const buy = r.buy !== "full" && reason !== "pistol" && reason !== "eco" && reason !== "force" && t(BUY_LABEL[r.buy]);
     return {
       id: roundKey(r.matchId, r.round),
       title: roundName(t, map, r) || t("teamDemo.noPositions"),
-      sub: [!buyIsWhy && t(BUY_LABEL[r.buy]), play && playLanes(play), !isWhy && retake].filter(Boolean).join(" · ") || undefined,
+      sub: [buy, play && playLanes(play), !isWhy && retake].filter(Boolean).join(" · ") || undefined,
       why: isWhy && retake ? retake[0].toUpperCase() + retake.slice(1) : v.why || undefined,
       side: r.side,
       round: [r.round, r.won ? 1 : 0],
       cells: r.plantS != null ? [t("teamMap.plant", { site: r.plantSite ?? "", clock: roundClock(r.plantS) })] : [],
-      moments: [{ r: b.round(r), tick: v.key.tick, clock: v.key.clock, note: v.who.join(" · ") || undefined, marks }],
+      moments: [{ r: b.round(r), tick: v.key.tick, clock: v.key.clock, marks }],
       total: 1,
     };
   };
-  const byMatch = new Map<string, RoundBreakdown[]>();
-  for (const r of shown) byMatch.set(r.matchId, [...(byMatch.get(r.matchId) ?? []), r]);
   return {
-    data: b.done([...byMatch].map(([id, rs]) => ({ title: b.matchLabel(id), cols: [], items: rs.map(item) }))),
+    data: b.done(matchesOf(shown).map((rs, i) => ({ title: b.matchLabel(rs[0].matchId), cols: [], items: rs.map(item), ...(i > 0 && shown.length > FOLD_FROM ? { fold: 0 } : {}) }))),
     total: rounds.length,
     pages,
     plays: kinds.map(([value, rs]) => ({ value, label: playName(t, playOf(map, rs[0])), n: rs.length })),
@@ -849,7 +899,7 @@ export function buildView(ctx: ViewContext, rounds: RoundBreakdown[], q: MapQuer
   return roundsView(ctx, rounds, q);
 }
 
-/** Columns of the player × position table; the rest are one "other" column. */
+/** Columns of the player × position table: every player's own most usual spot (all of them on a tie), then the team's, up to this many; the rest are one "other" column. */
 const PEOPLE_COLS = 5;
 
 /** Rounds each player stood at each position: the CT setup at 1:35, the T default at 1:40. */
@@ -860,13 +910,22 @@ export function peopleTable(report: AntiStratReport, rounds: RoundBreakdown[], s
   const seen = rounds.flatMap((r) => r.positions.map((p) => ({ id: p.steamId, spot: spotOf(p.place) })));
   const spots = groupBy(seen, (s) => s.spot).map(([spot]) => spot);
   const order = side === "CT" ? (mapLanes(map)?.ctSpots.map((s) => s.name) ?? []) : [];
-  const top = spots.slice(0, spots.length > PEOPLE_COLS + 1 ? PEOPLE_COLS : spots.length);
+  const own = new Set(
+    groupBy(seen, (s) => s.id).flatMap(([, xs]) => {
+      const his = groupBy(xs, (s) => s.spot);
+      return his.filter(([, ys]) => ys.length === his[0][1].length).map(([spot]) => spot);
+    })
+  );
+  const more = spots.filter((s) => !own.has(s)).slice(0, Math.max(0, PEOPLE_COLS - own.size));
+  // One spot left over needs no "other": the column can carry its name.
+  const top = own.size + more.length + 1 >= spots.length ? spots : spots.filter((s) => own.has(s) || more.includes(s));
   const rank = (s: string) => (order.includes(s) ? order.indexOf(s) : order.length);
   const cols = order.length ? [...top].sort((a, b) => rank(a) - rank(b)) : top;
   const awpers = new Set(report.players.filter((p) => p.roles.includes("awp")).map((p) => p.steamId));
   const rest = spots.length > top.length;
   return {
     cols: rest ? [...cols, other] : cols,
+    ...(rest ? { rest: cols.length } : {}),
     rows: groupBy(seen, (s) => s.id).map(([id, xs]) => {
       const counts = cols.map((c) => xs.filter((x) => x.spot === c).length);
       return { name: nameOf(id), awp: awpers.has(id), counts: rest ? [...counts, xs.length - counts.reduce((a, b) => a + b, 0)] : counts, of: xs.length };

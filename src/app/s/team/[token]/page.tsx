@@ -46,11 +46,11 @@ export default async function SharedTeamPage({ params, searchParams }: Props) {
         <header className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--border)] px-3 py-2 sm:px-5">
           <h1 className="min-w-0 truncate font-display text-xl font-bold leading-tight tracking-[0.02em] sm:text-[26px]">{share.title}</h1>
           <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
-            {maps.length > 0 && <MapPicker label={t("teamMap.mapsLabel")} items={maps.map((m) => ({ map: m.map, matches: m.matches, href: mapHref(path, m.map, raw), active: m.map === map }))} />}
+            {maps.length > 0 && <MapPicker className="max-sm:hidden" label={t("teamMap.mapsLabel")} items={maps.map((m) => ({ map: m.map, matches: m.matches, href: mapHref(path, m.map, raw), active: m.map === map }))} />}
             <PrintButton label={t("teamMap.print")} />
           </div>
         </header>
-        {report && map ? <MapAnalysis report={report} map={map} path={path} raw={raw} whose="rival" shared /> : <NoDemos shared />}
+        {report && map ? <MapAnalysis report={report} map={map} maps={maps} path={path} raw={raw} whose="rival" shared /> : <NoDemos shared />}
       </Studio>
     </main>
   );

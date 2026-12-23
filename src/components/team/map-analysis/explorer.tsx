@@ -9,15 +9,21 @@ import { Panel, ReplayLink, StudioColumns } from "@/components/studio";
 import { SIDE_VAR } from "@/components/studio/tones";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
+import { counted } from "@/lib/team/counted";
 import type { ItemTone, KillLine, Marks, Moment, NadeMark, ViewData, ViewGroup, ViewItem } from "@/lib/team/map-view";
-import { PlayMap, type PlayMapCallout } from "../play-map";
-import { MapOverlay } from "./map-overlay";
-import { NADE_VAR } from "../play-map";
+import { focusCrop } from "@/lib/team/play-map";
+import { NADE_VAR, PlayMap, type PlayMapCallout } from "../play-map";
+import { MapOverlay, UnderMarks, type OverlaySpot } from "./map-overlay";
 import { drawMarks, nadeBadge } from "./marks";
+import { ScrollStrip } from "./scroll-strip";
 import { ToBoard } from "./to-board";
 
-/** The whole map stays in view on a wide, low window. */
-const MAP_FIT = "relative mx-auto lg:max-w-[max(36rem,calc((100dvh-18rem)*1.14))]";
+/** On a wide, low window the map is as tall as what is left between the headers above it and the rounds and buttons below. */
+const MAP_FIT = "relative mx-auto lg:max-w-[max(24rem,var(--fit))]";
+const mapFit = (map: string) => {
+  const { w, h } = focusCrop(map, []);
+  return { "--fit": `calc((100dvh - 23.25rem) * ${(w / h).toFixed(3)})` } as React.CSSProperties;
+};
 
 interface ExplorerProps {
   view: "setups" | "plays" | "utility" | "duels" | "rounds";
@@ -76,6 +82,8 @@ export function Explorer({ view, map, mapName, data, title, info, empty, callout
   const index = found >= 0 ? found : item?.typical ? -1 : 0;
 
   const pick = (id: string, moment: number) => {
+    const folded = data.groups.find((g) => g.fold != null && !open.has(g) && g.items.slice(g.fold).some((i) => i.id === id));
+    if (folded) toggle(folded);
     const m = moment >= 0 ? items.find((i) => i.id === id)?.moments[moment] : undefined;
     const round = m ? roundParam(data, m) : null;
     setPicked({ id, round });
@@ -98,7 +106,7 @@ export function Explorer({ view, map, mapName, data, title, info, empty, callout
       id={listId}
       title={title}
       summary={item && <span className="truncate">{item.title}</span>}
-      className={cn("order-2 last:border-b @[60rem]/studio:last:border-b-0", below && "grow-0")}
+      className={cn("order-3 last:border-b @[60rem]/studio:last:border-b-0", below && "grow-0")}
       actions={
         <div className="ml-auto flex items-center gap-3">
           {action}
@@ -114,7 +122,7 @@ export function Explorer({ view, map, mapName, data, title, info, empty, callout
 
   return (
     <StudioColumns
-      // Stacked, the panels of both columns share one order: map, list, details, table.
+      // Stacked, the panels of both columns share one order: map, its details, list, table.
       className="[&>*]:contents @[60rem]/studio:[&>*]:flex"
       left={{
         panels: below ? [listId, below.id] : [listId],
@@ -151,7 +159,9 @@ export function Explorer({ view, map, mapName, data, title, info, empty, callout
             ) : (
               <Panel id="teammap.preview" title={t("studio.preview")} className="order-1">
                 <div className="bg-[var(--canvas)]">
-                  <PlayMap map={map} label={mapName} callouts={callouts} className={MAP_FIT} />
+                  <div className={MAP_FIT} style={mapFit(map)}>
+                    <PlayMap map={map} label={mapName} callouts={callouts} />
+                  </div>
                 </div>
               </Panel>
             )}
@@ -248,7 +258,7 @@ function Row({ item, active, onPick }: { item: ViewItem; active: boolean; onPick
       {item.nade && <i aria-hidden className="h-3 w-3 shrink-0 rounded-full" style={{ background: NADE_VAR[item.nade] }} />}
       {item.tone && <i aria-hidden className={cn("h-2.5 w-2.5 shrink-0 rounded-full", TONE_BG[item.tone])} />}
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[15px] font-semibold leading-5 text-[var(--text-primary)]">
+        <span className="line-clamp-2 text-[15px] font-semibold leading-5 text-[var(--text-primary)]">
           {item.round && (
             <span className="mr-1.5 font-mono text-xs" style={{ color: SIDE_VAR[item.side] }}>
               {item.side}
@@ -257,15 +267,16 @@ function Row({ item, active, onPick }: { item: ViewItem; active: boolean; onPick
           {item.title}
         </span>
         {(item.why || item.sub) && (
-          <span className="block truncate text-xs leading-4 text-[var(--text-secondary)]">
+          <span className="line-clamp-2 text-xs leading-4 text-[var(--text-secondary)]">
             {item.why && <span className="font-medium text-[var(--text-primary)]">{item.why}</span>}
             {item.why && item.sub && " · "}
             {item.sub}
           </span>
         )}
         {item.bar != null && !item.round && (
-          <span aria-hidden className={cn("mt-1 block h-1 overflow-hidden rounded-full", item.tone ? "bg-[color-mix(in_srgb,var(--mistake)_70%,var(--surface-1))]" : "bg-[var(--surface-3)]", item.tone === "few" && "opacity-50")}>
+          <span aria-hidden className={cn("relative mt-1 block h-1 rounded-full", item.tone ? "bg-[color-mix(in_srgb,var(--mistake)_70%,var(--surface-1))]" : "bg-[var(--surface-3)]", item.tone === "few" && "opacity-50")}>
             <span className="block h-full rounded-full" style={{ width: `${Math.round(item.bar * 100)}%`, background: item.tone ? "var(--good)" : SIDE_VAR[item.side] }} />
+            {item.mean != null && <span className="absolute -inset-y-0.5 w-0.5 bg-[var(--text-primary)] shadow-[0_0_0_1px_var(--surface-1)]" style={{ left: `${(item.mean * 100).toFixed(1)}%` }} />}
           </span>
         )}
       </span>
@@ -318,21 +329,25 @@ function Preview({ mapRef, view, map, mapName, data, items, visible, item, index
   const others = view === "utility" ? visible.filter((i) => i !== item).flatMap((i) => i.typical?.marks.g ?? []) : [];
   const nades = [...others.map((g) => ({ type: g.type, x: g.at[0], y: g.at[1], dim: true })), ...(drawn.nades ?? [])];
   const cloud = view === "setups" && index < 0 ? item.moments.flatMap((m) => m.marks.p ?? []).map((p) => [p[0], p[1]] as const) : [];
-  const spots =
+  const spots: OverlaySpot[] =
     view === "utility"
       ? visible.flatMap((i) => (i.typical?.marks.g ?? []).map((g) => ({ id: i.id, at: g.at, active: i === item, label: i.title })))
       : view === "duels"
-      ? [...new Set([...visible, item])].flatMap((i) => (i.at && i.tone ? [{ id: i.id, at: i.at, tone: i.tone, active: i === item, label: `${i.title} ${i.cells[0]}`, ...(i.tone !== "few" || i === item ? { text: i.cells[0], name: i.title } : {}) }] : []))
-      : [];
-
-  // A bubble named "A" already says where A is.
-  const named = view === "duels" ? callouts.filter((c) => !spots.some((s) => "name" in s && s.name === c.text)) : callouts;
+        ? [...new Set([...visible, item])].flatMap((i) => (i.at && i.tone ? [{ id: i.id, at: i.at, tone: i.tone, active: i === item, label: `${i.title} ${i.cells[0]}`, text: i.cells[0], ...(i === item || i.tone !== "few" ? { name: i.title } : {}) }] : []))
+        : [];
+  // A dot named "A" already says where A is.
+  const named = view === "duels" ? callouts.filter((c) => !spots.some((s) => s.name === c.text)) : callouts;
+  const busy = [...named.map((c) => [c.x, c.y] as const), ...(marks.d ?? []).flatMap(([kx, ky, vx, vy]) => [0, 0.2, 0.4, 0.6, 0.8, 1].map((k) => [kx + (vx - kx) * k, ky + (vy - ky) * k] as const))];
+  const landing = view === "utility" && index < 0 ? marks.g?.[0] : undefined;
+  const counts = landing?.from && landing.origins.length > 1 ? landing.from.map((from, i) => ({ from, to: landing.at, text: String(landing.origins[i][1]) })) : [];
   // The typical picture is drawn from one round (`moments[0]`); its grenades are counted over all of them.
   const source = index < 0 && (view === "setups" || view === "plays") ? t(marks.p ? "teamMap.standOf" : "teamMap.routeOf", { nr }) : "";
 
   const cols = data.groups.find((g) => g.items.includes(item))?.cols ?? [];
+  // The line under it already has the usual time.
+  const time = moment || !item.cells.includes(clock) ? clock : "";
   const facts = index < 0 ? item.facts : undefined;
-  // One grenade over all its rounds is the entry itself; its throwers are the news.
+  // One grenade over all its rounds is the entry itself; from where and who is the news.
   const listed = view === "utility" && index < 0 ? undefined : marks.g;
   const details = (facts?.length ?? 0) + (listed?.length ?? 0) + (marks.k?.length ?? 0) > 0;
 
@@ -355,7 +370,7 @@ function Preview({ mapRef, view, map, mapName, data, items, visible, item, index
               <span className="min-w-9 text-center">{moment ? `R${nr}` : <span className="font-sans font-medium">{typicalName}</span>}</span>
               <Step label={t("teamMap.next")} disabled={at >= last} onClick={() => step(1)} Icon={ChevronRight} />
             </div>
-            {clock && <span className="font-mono text-sm tabular-nums text-[var(--text-secondary)] max-sm:hidden">{clock}</span>}
+            {time && <span className="font-mono text-sm tabular-nums text-[var(--text-secondary)] max-sm:hidden">{clock}</span>}
             {!shared && <ReplayLink target={target} className="ml-auto max-sm:hidden" />}
           </>
         }
@@ -379,17 +394,24 @@ function Preview({ mapRef, view, map, mapName, data, items, visible, item, index
               </div>
             ))}
           </dl>
+          {view === "rounds" && data.matches.length > 1 && <span className="ml-auto max-sm:hidden">{data.matches[match].label}</span>}
           {source ? <span className="sm:ml-auto">{source}</span> : moment && clock && <span className="ml-auto font-mono tabular-nums sm:hidden">{clock}</span>}
         </div>
         <div className="bg-[var(--canvas)]">
-          <div className={MAP_FIT}>
-            <PlayMap map={map} label={`${mapName}: ${item.title}${moment ? `, R${nr}` : ""}`} callouts={named} {...drawn} nades={nades} />
-            {(cloud.length > 0 || spots.length > 0) && <MapOverlay map={map} cloud={cloud} cloudColor={SIDE_VAR[item.side]} spots={spots} onSpot={onItem} />}
+          <div className={MAP_FIT} style={mapFit(map)}>
+            <PlayMap
+              map={map}
+              label={`${mapName}: ${item.title}${moment ? `, R${nr}` : ""}`}
+              callouts={named}
+              under={<UnderMarks map={map} cloud={cloud} cloudColor={SIDE_VAR[item.side]} spots={spots} />}
+              {...drawn}
+              nades={nades}
+            />
+            {spots.length > 0 && <MapOverlay map={map} spots={spots} busy={busy} counts={counts} onSpot={onItem} />}
           </div>
         </div>
-        <div className={cn("flex flex-col gap-3 px-3 py-3 sm:px-5", view === "rounds" && !moment?.note && "sm:hidden")}>
+        <div className={cn("flex flex-col gap-3 px-3 py-3 sm:px-5", view === "rounds" && (shared ? "hidden" : "sm:hidden"))}>
           {!shared && <ReplayLink target={target} size="block" className="sm:hidden" />}
-          {moment?.note && <p className="text-sm text-[var(--text-secondary)]">{moment.note}</p>}
           {view !== "rounds" && <Chips data={data} item={item} index={index} typicalName={item.typical && typicalName} onMoment={onMoment} />}
           {!shared && (item.playlist || (teamId && (view === "setups" || view === "plays"))) && (
             <div className="flex flex-wrap items-center gap-2">
@@ -404,10 +426,12 @@ function Preview({ mapRef, view, map, mapName, data, items, visible, item, index
               )}
             </div>
           )}
+          {/* Last, so the buttons above stay where they are from round to round. */}
+          {moment?.note && <p className="whitespace-pre-line text-sm text-[var(--text-secondary)]">{moment.note}</p>}
         </div>
       </Panel>
       {details && (
-        <Panel id="teammap.details" className="order-3" title={t(DETAILS_KEY[view])}>
+        <Panel id="teammap.details" className="order-2" title={t(DETAILS_KEY[view])}>
           <div className="flex flex-col gap-3 px-3 py-3 sm:px-5">
             {facts && <Facts facts={facts} />}
             {listed && listed.length > 0 && <Nades data={data} marks={marks} nades={listed} />}
@@ -444,7 +468,8 @@ function Chips({ data, item, index, typicalName, onMoment }: { data: ViewData; i
   const chip = "grid h-8 min-w-8 place-items-center rounded px-1.5 font-mono text-sm tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] pointer-coarse:h-11 pointer-coarse:min-w-11";
   const current = "outline outline-2 outline-offset-1 outline-[var(--text-primary)]";
   return (
-    <div className="-m-1 flex gap-x-5 gap-y-2.5 overflow-x-auto p-1 [scrollbar-width:none] sm:flex-wrap" role="group" aria-label={t("teamMap.colRounds")}>
+    // A tall window has room for every round; on a low one they stay on one line, so the buttons under them are in view.
+    <ScrollStrip label={t("teamMap.colRounds")} active={`${item.id}|${index}`} className="-m-1 flex gap-x-5 gap-y-2.5 p-1 [scrollbar-width:none] pointer-fine:[scrollbar-width:thin] [@media(min-width:640px)_and_(min-height:920px)]:flex-wrap">
       {typicalName && (
         <button type="button" onClick={() => onMoment(-1)} aria-pressed={index < 0} className={cn(chip, "shrink-0 self-end border border-[var(--border-hover)] px-2.5 font-sans text-[var(--text-primary)]", index < 0 && current)}>
           {typicalName}
@@ -453,7 +478,7 @@ function Chips({ data, item, index, typicalName, onMoment }: { data: ViewData; i
       {[...matches].sort((a, b) => a[0] - b[0]).map(([match, own]) => (
         <div key={match} className="shrink-0">
           <p className="mb-1 truncate text-xs text-[var(--text-secondary)]">{data.matches[match].label}</p>
-          <div className="flex gap-1.5 sm:flex-wrap">
+          <div className="flex gap-1.5 [@media(min-width:640px)_and_(min-height:920px)]:flex-wrap">
             {[...own]
               .sort((a, b) => data.rounds[item.moments[a].r][1] - data.rounds[item.moments[b].r][1])
               .map((i) => {
@@ -485,30 +510,36 @@ function Chips({ data, item, index, typicalName, onMoment }: { data: ViewData; i
           </div>
         </div>
       ))}
-      {item.total > item.moments.length && <span className="self-end pb-1.5 font-mono text-xs text-[var(--text-tertiary)]">{t("teamMap.moreRounds", { n: item.total - item.moments.length })}</span>}
-    </div>
+      {item.total > item.moments.length && <span className="shrink-0 self-end pb-1.5 font-mono text-xs text-[var(--text-tertiary)]">{t("teamMap.moreRounds", { n: item.total - item.moments.length })}</span>}
+    </ScrollStrip>
   );
 }
 
 function Facts({ facts }: { facts: NonNullable<ViewItem["facts"]> }) {
-  return facts.map(({ title, rows }, i) => (
-    <div key={i}>
-      {title && <h3 className="mb-1.5 text-xs font-medium text-[var(--text-secondary)]">{title}</h3>}
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-1.5 text-sm">
-        {rows.map(([label, value]) => (
-          <div key={label} className="flex items-baseline justify-between gap-2">
-            <dt className="min-w-0 text-[var(--text-primary)]">{label}</dt>
-            <dd className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">{value}</dd>
-          </div>
-        ))}
-      </dl>
+  return (
+    <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+      {facts.map(({ title, rows }, i) => (
+        <div key={i} className={cn(facts.length === 1 && "sm:col-span-2")}>
+          {title && <h3 className="mb-1.5 text-xs font-medium text-[var(--text-secondary)]">{title}</h3>}
+          <dl className={cn("grid grid-cols-2 gap-x-6 gap-y-1.5 text-sm", facts.length > 1 && "sm:grid-cols-1")}>
+            {rows.map(([label, value]) => (
+              <div key={label} className="flex items-baseline justify-between gap-2">
+                <dt className="min-w-0 text-[var(--text-primary)]">{label}</dt>
+                <dd className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ))}
     </div>
-  ));
+  );
 }
 
 function Nades({ data, marks, nades }: { data: ViewData; marks: Marks; nades: NadeMark[] }) {
   const t = useT();
   const name: Record<string, string> = { SMOKE: t("playMap.smoke"), MOLOTOV: t("playMap.molotov"), FLASH: t("playMap.flash"), HE: t("playMap.he") };
+  // The rounds behind a repeated grenade; one round's own throw needs no number.
+  const listed = (xs: Array<[number, number]>, names: string[], share?: string) => counted(xs.map(([i, n]) => [names[i], n]), share ? Number(share.split("/")[0]) : 1, 3);
   return (
     <ul className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
       {nades.map((g, i) => (
@@ -520,9 +551,9 @@ function Nades({ data, marks, nades }: { data: ViewData; marks: Marks; nades: Na
             <span className="block truncate text-[var(--text-primary)]">
               {name[g.type] ?? g.type} {data.places[g.place]}
             </span>
-            <span className="block truncate text-xs text-[var(--text-secondary)]">
-              {g.fromPlace != null && `${t("teamMap.from", { place: data.places[g.fromPlace] })} · `}
-              {data.names[g.by]}
+            <span className="block text-xs text-[var(--text-secondary)]">
+              {g.origins.length > 0 && `${t("teamMap.from", { place: listed(g.origins, data.places, g.share) })} · `}
+              {listed(g.by, data.names, g.share)}
             </span>
           </span>
           <span className="shrink-0 font-mono text-xs tabular-nums text-[var(--text-secondary)]">{g.clock}</span>

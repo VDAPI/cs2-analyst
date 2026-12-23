@@ -36,12 +36,13 @@ export default async function OwnMapPage({ params, searchParams }: Props) {
       active="overview"
       parent={{ href: `/team/${teamId}`, label: t("teamOverview.title") }}
       title={t("teamMap.title")}
-      actions={maps.length > 0 && <MapPicker label={t("teamMap.mapsLabel")} items={maps.map((m) => ({ ...m, href: mapHref(path, m.map, raw), active: m.map === map }))} />}
+      actions={maps.length > 0 && <MapPicker className="max-sm:hidden" label={t("teamMap.mapsLabel")} items={maps.map((m) => ({ ...m, href: mapHref(path, m.map, raw), active: m.map === map }))} />}
     >
       {report && map ? (
         <MapAnalysis
           report={report}
           map={map}
+          maps={maps}
           path={path}
           raw={raw}
           whose="own"
