@@ -49,7 +49,7 @@ export async function loadUtilityInput(prisma: PrismaClient, matchId: string): P
           },
           damages: { select: { tick: true, attackerSteamId: true, victimSteamId: true, weapon: true, dmgHealth: true } },
           kills: { select: { tick: true, attackerSteamId: true, victimSteamId: true, victimInventory: true } },
-          bombs: { where: { type: "PLANTED" }, select: { tick: true } },
+          bombs: { where: { type: "PLANTED" }, select: { tick: true, posX: true, posY: true } },
         },
       },
     },
@@ -80,7 +80,7 @@ export async function loadUtilityInput(prisma: PrismaClient, matchId: string): P
     kills: match.rounds.flatMap((r) =>
       r.kills.map((k) => ({ ...k, roundNumber: r.number, victimInventory: asStrings(k.victimInventory) }))
     ),
-    plants: match.rounds.flatMap((r) => r.bombs.map((b) => ({ roundNumber: r.number, tick: b.tick }))),
+    plants: match.rounds.flatMap((r) => r.bombs.map((b) => ({ roundNumber: r.number, tick: b.tick, x: b.posX, y: b.posY }))),
   };
 }
 
