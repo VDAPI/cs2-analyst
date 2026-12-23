@@ -6,13 +6,15 @@
  * 1. geometry helpers (yaw wrap, angles to a target), weapon display names,
  * 2. crosshair placement at first sight, reaction time, time to damage,
  * 3. flick / tracking classification and overflick,
- * 4. peek type (wide), dry peek,
+ * 4. peek type (wide),
  * 5. a duel opened by an enemy the player could not see,
  * 6. FOV fallback without spotting data (no reaction time there),
- * 7. spray control (bullets 4+), shots in the air,
+ * 7. spray control (bullets 4+),
  * 8. running / jumping within earshot of a known enemy,
- * 9. reloads at a bad moment (early near an enemy, hit while reloading),
- * 10. metric verdicts carry a value, a threshold and a status.
+ * 9. grenade throws stored as reloads are not reloads,
+ * 10. metric verdicts carry a value, a threshold and a status,
+ * 11. the mistake rules of v6, each with a real mistake and its excuses: dry
+ *     peek, crosshair, reload, spray, shot in the air (free fall vs stairs).
  *
  * No demo file or database required — everything here is pure.
  */
@@ -23,6 +25,8 @@ import {
   wrapDeg,
   type AimFrame,
   type AimFramePlayer,
+  type AimInput,
+  type AimMomentType,
 } from "@/lib/analysis/aim";
 import { normalizeWeapon } from "@/lib/analysis/movement";
 
@@ -122,7 +126,7 @@ const results = analyzeAim({
     { number: 2, startTick: 3000, frames: round2 },
   ],
   shots: [
-    shot(1, 380, B, "weapon_deagle", 200), // in the air
+    shot(1, 380, B, "weapon_deagle", 200), // vertical speed, but the frames show him on the ground
     shot(1, 440, A),
     shot(1, 1649, A),
     ...sprayTicks.map((t) => shot(2, t, A)),
@@ -137,8 +141,9 @@ const results = analyzeAim({
   kills: [{ roundNumber: 1, tick: 445, attackerSteamId: A, victimSteamId: B }],
   flashes: [],
   reloads: [
-    { roundNumber: 1, tick: 1500, steamId: A, weapon: "AK-47", clip: 20 }, // early, D known and near
-    { roundNumber: 1, tick: 1600, steamId: D, weapon: "AK-47", clip: 2 }, // hit at 1650
+    { roundNumber: 1, tick: 1500, steamId: A, weapon: "AK-47", clip: 20 }, // near a known enemy, but nothing happened
+    { roundNumber: 1, tick: 1520, steamId: A, weapon: "Smoke Grenade", clip: 0 }, // the parser stores throws too
+    { roundNumber: 1, tick: 1600, steamId: D, weapon: "AK-47", clip: 2 }, // hit at 1650, but 2 bullets left: had to
     { roundNumber: 1, tick: 1800, steamId: B, weapon: "AK-47", clip: 3 }, // dead player, nothing near: fine
   ],
 });
@@ -154,8 +159,8 @@ if (a && b && c && d) {
   check("A: 3 duels, 1 opened by an unseen enemy", a.duels === 3 && a.duelsUnseen === 1);
   check("A: visibility mixed (spotting in r1, FOV in r2)", a.visibility === "mixed");
   check("A: crosshair sampled in both r1 duels", a.crosshairSamples === 2);
-  check("A: 30° off B at first sight → crosshair moment", a.moments.some((m) => m.type === "crosshair" && m.tick === 400 && near(m.value, 30, 1)));
-  check("A: crosshair moment names its enemy (B)", a.moments.find((m) => m.type === "crosshair" && m.tick === 400)?.enemy === B);
+  // The metric still counts it; the moment needs a lost duel (won ones were false alarms in the audit).
+  check("A: 30° off B at first sight but won → counted, no crosshair moment", a.crosshairBad >= 1 && !a.moments.some((m) => m.type === "crosshair"));
   check("A: reaction only where the first sight is known (B duel)", a.reactionSamples === 1);
   // Swing first observed on the 424 frame: 24 ticks after first sight.
   check("A: reaction ≈ 375 ms", near(a.reactionMedianMs, 375, 2));
@@ -163,23 +168,22 @@ if (a && b && c && d) {
   check("A: one flick (B), one tracking (D)", a.flicks === 1 && a.trackings === 1 && a.preaims === 0);
   check("A: overflick through B's head", a.overflicks === 1 && a.moments.some((m) => m.type === "overflick" && m.tick === 428));
   check("A: one wide peek, won", a.peeks === 1 && a.peekTypes.wide.count === 1 && a.peekTypes.wide.won === 1 && a.peeksWon === 1);
-  check("A: dry peek counted but not lost", a.dryPeeks === 1 && a.dryPeeksLost === 0 && !a.moments.some((m) => m.type === "dry_peek"));
+  check("A: last player alive → nobody could flash, not a dry peek", a.dryPeeks === 0 && a.dryPeeksLost === 0 && !a.moments.some((m) => m.type === "dry_peek"));
   check("A: spray 8 bullets → 5 from the 4th, 0 hits", a.sprays === 1 && a.sprayBullets === 5 && a.sprayHits === 0);
   check("A: spray moment", a.moments.some((m) => m.type === "spray" && m.roundNumber === 2 && m.value === 8));
   check("A: running near known D = 1 noise episode, not costly", a.noiseEpisodes === 1 && a.noiseCostly === 0);
   check("A: no noise for the peek run (B not within earshot)", !a.moments.some((m) => m.type === "noise" && m.tick < 500));
   check("A: 1 jump, near a known enemy", a.jumps === 1 && a.jumpsNearEnemy === 1);
-  check("A: early reload near known D is bad", a.reloads === 1 && a.badReloads === 1 && a.reloadData);
-  check("A: reload moment says clip", a.moments.some((m) => m.type === "reload" && m.value === 20 && !m.costly));
+  check("A: reload that cost nothing is fine, grenade throw not counted", a.reloads === 1 && a.badReloads === 0 && a.reloadData);
 
   check("B: crosshair on A at first sight (≈0°)", b.crosshairSamples === 1 && near(b.crosshairMedianDeg, 0, 0.5) && b.crosshairBad === 0);
   check("B: never reacted, no reaction sample", b.reactionSamples === 0);
-  check("B: one shot in the air", b.airShots === 1 && b.moments.some((m) => m.type === "air_shot" && m.weapon === "deagle"));
+  check("B: on the ground in the frames → not a shot in the air", b.airShots === 0 && !b.moments.some((m) => m.type === "air_shot"));
   check("B: reload with nothing around is fine", b.reloads === 1 && b.badReloads === 0);
 
   check("C: FOV visibility, crosshair sampled, no reaction (onset unknown)", c.visibility === "fov" && c.crosshairSamples === 1 && c.reactionSamples === 0);
 
-  check("D: hit while reloading", d.badReloads === 1 && d.moments.some((m) => m.type === "reload" && m.costly));
+  check("D: hit while reloading with 2 bullets left → had to", d.reloads === 1 && d.badReloads === 0);
   check("D: couldn't see A when hit", d.duelsUnseen === 1);
 
   // ─── Metrics ───
@@ -284,6 +288,181 @@ if (a && b && c && d) {
   const mid = run(200);
   const m = mid?.moments.find((x) => x.type === "noise");
   check("noise: enemy spotted mid-run → noise counted from the spotting tick", mid?.noiseEpisodes === 1 && m?.tick === 200 && near(m.value, 3.1, 0.05));
+}
+
+// ─── 11. Mistake rules (v6): a real mistake and its excuses ─────
+
+{
+  const P = "76561190000000011"; // CT, the player judged
+  const M = "76561190000000012"; // CT, teammate
+  const M2 = "76561190000000013"; // CT, only in the trade-attempt case
+  const E = "76561190000000021"; // T, the opponent
+  const E2 = "76561190000000022"; // T
+  const E3 = "76561190000000023"; // T, only in the outnumbered case
+
+  /** P walks (120 u/s) out on E; they see each other from 400, E kills P at 440. */
+  interface Scene {
+    pSpeed?: number;
+    /** Speed of E toward the same corner. */
+    eSpeed?: number;
+    /** P's yaw away from E's head. */
+    offset?: number;
+    fields?: Record<string, (t: number) => Partial<AimFramePlayer>>;
+    spotting?: boolean;
+    /** Both stop here (default: at first sight). */
+    stopAt?: number;
+    withE3?: boolean;
+    withM2?: boolean;
+    noMate?: boolean;
+    input?: Partial<AimInput>;
+    endTick?: number;
+  }
+  const SEEN = 400;
+  const death = { roundNumber: 1, tick: 440, attackerSteamId: E, victimSteamId: P };
+  const scene = (o: Scene) => {
+    const frames: AimFrame[] = [];
+    const at = (t: number, speed: number) => (Math.min(t, o.stopAt ?? SEEN) - SEEN) * (speed / TICK_RATE);
+    for (let t = 0; t <= 900; t += 4) {
+      const p = { x: 0, y: at(t, o.pSpeed ?? 120), z: 0 };
+      const e = { x: 800, y: -at(t, o.eSpeed ?? 0), z: 0 };
+      const row = (id: string, team: "CT" | "T", f: Partial<AimFramePlayer>) =>
+        player(id, team, { ...f, ...(o.fields?.[id]?.(t) ?? {}), ...(o.spotting === false ? { spottedBy: undefined } : {}) });
+      const dead = (id: string) => (o.input?.kills ?? [death]).some((k) => k.victimSteamId === id && k.tick <= t);
+      frames.push({
+        tick: t,
+        players: [
+          row(P, "CT", { ...p, yaw: anglesTo(p, e).yaw + (o.offset ?? 0), isAlive: !dead(P), spottedBy: t >= SEEN ? [E] : [] }),
+          ...(o.noMate ? [] : [row(M, "CT", { x: -2000, y: 3000, spottedBy: [], isAlive: !dead(M) })]),
+          ...(o.withM2 ? [row(M2, "CT", { x: -2000, y: 3200, spottedBy: [], isAlive: !dead(M2) })] : []),
+          row(E, "T", { ...e, yaw: 180, isAlive: !dead(E), spottedBy: t >= SEEN ? [P] : [] }),
+          row(E2, "T", { x: 4000, y: 4000, spottedBy: [], isAlive: !dead(E2) }),
+          ...(o.withE3 ? [row(E3, "T", { x: 4500, y: 4000, spottedBy: [] })] : []),
+        ],
+      });
+    }
+    const res = analyzeAim({
+      tickRate: TICK_RATE,
+      rounds: [{ number: 1, startTick: 0, endTick: o.endTick, frames }],
+      shots: [shot(1, 438, E)],
+      damages: [dmg(1, 440, E, P)],
+      kills: [death],
+      flashes: [],
+      reloads: [],
+      ...o.input,
+    }).find((x) => x.steamId === P)!;
+    return { p: res, of: (type: AimMomentType) => res.moments.filter((m) => m.type === type) };
+  };
+
+  // Dry peek.
+  const dry = scene({});
+  check("dry peek: walks out on a holding enemy, untraded → mistake", dry.of("dry_peek").length === 1 && dry.p.dryPeeks === 1 && dry.p.dryPeeksLost === 1);
+  check("dry peek: value = walking speed before contact", near(dry.of("dry_peek")[0]?.value, 120, 2));
+  check("dry peek: 2v2 → no advantage", dry.of("dry_peek")[0]?.advantage === false);
+  const up = scene({ input: { kills: [{ ...death, tick: 100, attackerSteamId: M, victimSteamId: E2 }, death] } });
+  check("dry peek: 2v1 → team had the advantage", up.of("dry_peek")[0]?.advantage === true);
+  const down = scene({ withE3: true });
+  check("dry peek: 2v3 → still a mistake, without the advantage", down.of("dry_peek").length === 1 && down.of("dry_peek")[0].advantage === false);
+  const none = (s: ReturnType<typeof scene>) => s.of("dry_peek").length === 0 && s.p.dryPeeksLost === 0;
+  const held = scene({ pSpeed: 0, eSpeed: 200 });
+  check("dry peek: P held, the enemy ran in → not even a peek", none(held) && held.p.peeks === 0);
+  const both = scene({ pSpeed: 200, eSpeed: 200 });
+  check("dry peek: both ran into each other → a peek, not a dry one", none(both) && both.p.peeks === 1 && both.p.dryPeeks === 0);
+  check("dry peek: the enemy was flashed → fine", none(scene({ fields: { [E]: (t) => ({ flashDuration: t >= 380 ? 2.5 : 0 }) } })));
+  check("dry peek: the enemy's flash was wearing off → still a mistake",
+    scene({ fields: { [E]: (t) => ({ flashDuration: t >= 240 ? 2.6 : 0 }) } }).of("dry_peek").length === 1);
+  const traded = scene({ input: { kills: [death, { ...death, tick: 520, attackerSteamId: M, victimSteamId: E }] } });
+  check("dry peek: traded within 3 s → counted as a dry peek, not as lost", none(traded) && traded.p.dryPeeks === 1);
+  check("dry peek: a trade attempt on the killer of a teammate → fine",
+    none(scene({ withM2: true, input: { kills: [{ ...death, tick: 340, victimSteamId: M2 }, death] } })));
+  check("dry peek: that kill 3 s before the peek → no longer a trade attempt",
+    scene({ withM2: true, input: { kills: [{ ...death, tick: 200, victimSteamId: M2 }, death] } }).of("dry_peek").length === 1);
+  check("dry peek: last player alive → fine", none(scene({ noMate: true })));
+  check("dry peek: teammate's flash 1 s before → not dry",
+    none(scene({ input: { flashes: [{ tick: 340, roundNumber: 1, throwerSteamId: M }] } })));
+  check("dry peek: without spotting data movement is read up to the first damage",
+    scene({ spotting: false, stopAt: 440 }).of("dry_peek").length === 1 && none(scene({ spotting: false, stopAt: 440, pSpeed: 0, eSpeed: 200 })));
+
+  // Crosshair.
+  const known = { [E]: (t: number) => ({ spottedBy: t >= SEEN ? [P] : t >= 200 && t <= 300 ? [M] : [] }) };
+  const cross = scene({ offset: 40, pSpeed: 0, eSpeed: 200, fields: known });
+  check("crosshair: 40° off a known enemy, lost → mistake", cross.of("crosshair").length === 1 && cross.of("crosshair")[0].costly && near(cross.of("crosshair")[0].value, 40, 1));
+  const crossOk = (s: ReturnType<typeof scene>) => s.of("crosshair").length === 0 && s.p.crosshairBad === 1;
+  check("crosshair: P walked out himself → mistake even with an unknown enemy", scene({ offset: 40 }).of("crosshair").length === 1);
+  check("crosshair: unknown enemy ran in → fine", crossOk(scene({ offset: 40, pSpeed: 0, eSpeed: 200 })));
+  check("crosshair: P was blind → fine",
+    crossOk(scene({ offset: 40, fields: { [P]: (t) => ({ flashDuration: t >= 380 ? 2 : 0 }) } })));
+  check("crosshair: in another fight 1 s before → fine",
+    crossOk(scene({ offset: 40, input: { damages: [dmg(1, 340, E2, P), dmg(1, 440, E, P)] } })));
+  check("crosshair: aiming at another visible enemy → fine",
+    crossOk(scene({ offset: 40, fields: { [E2]: () => ({ x: 800 * Math.cos((40 * Math.PI) / 180), y: 800 * Math.sin((40 * Math.PI) / 180), spottedBy: [P] }) } })));
+
+  // Reload.
+  const reload = (clip: number, over: Partial<AimInput> = {}, endTick?: number) =>
+    scene({ endTick, input: { reloads: [{ roundNumber: 1, tick: 380, steamId: P, weapon: "M4A1-S", clip }], ...over } });
+  const bad = reload(12);
+  check("reload: 12/20 and shot within 2.5 s → mistake with the shooter", bad.p.badReloads === 1 && bad.of("reload")[0]?.enemy === E && bad.of("reload")[0].costly && bad.of("reload")[0].value === 12);
+  check("reload: 5/20 left → had to", reload(5).p.badReloads === 0);
+  check("reload: hit by a grenade, not by a gun → fine", reload(12, { damages: [dmg(1, 440, E, P, "hegrenade")], kills: [] }).p.badReloads === 0);
+  check("reload: nobody used it → fine", reload(12, { damages: [], kills: [], shots: [] }).p.badReloads === 0);
+  check("reload: round already decided → fine", reload(12, {}, 370).p.badReloads === 0);
+
+  // Spray: 10 bullets, the first two hit E.
+  const spray = (kills: AimInput["kills"], extra: ReturnType<typeof dmg>[] = []) =>
+    scene({
+      input: {
+        shots: Array.from({ length: 10 }, (_, i) => shot(1, 500 + i * 6, P)),
+        damages: [dmg(1, 501, P, E), dmg(1, 507, P, E), ...extra],
+        kills,
+      },
+    });
+  const missed = spray([]);
+  check("spray: 7 misses while the victim lives → one moment", missed.of("spray").length === 1 && missed.of("spray")[0].value === 10 && missed.p.sprayBullets === 7);
+  const killedEarly = spray([{ roundNumber: 1, tick: 507, attackerSteamId: P, victimSteamId: E }]);
+  check("spray: the victim died from bullet 2 → no spray to judge", killedEarly.of("spray").length === 0 && killedEarly.p.sprayBullets === 0 && killedEarly.p.sprays === 0);
+  const late = spray([{ roundNumber: 1, tick: 532, attackerSteamId: M, victimSteamId: E }]);
+  check("spray: only bullets before the victim's death count", late.p.sprayBullets === 3 && late.of("spray").length === 0);
+  const transfer = spray([{ roundNumber: 1, tick: 507, attackerSteamId: P, victimSteamId: E }], [dmg(1, 543, P, E2)]);
+  check("spray: transfer to a second living enemy still counts", transfer.p.sprayBullets === 7 && transfer.p.sprayHits === 1);
+
+  // Shots in the air: P jumps at 500 while spraying (300 u/s up, gravity 800).
+  const jumpZ = (t: number) => {
+    const s = Math.max(0, (t - 500) / TICK_RATE);
+    return Math.max(0, Math.round(300 * s - 400 * s * s));
+  };
+  const stairsZ = (t: number) => Math.max(0, Math.round((t - 500) * 1.4));
+  const air = (z: (t: number) => number, over: { hits?: ReturnType<typeof dmg>[]; from?: number; weapon?: string; velX?: number } = {}) =>
+    scene({
+      fields: { [P]: (t) => ({ z: z(t) }) },
+      input: {
+        shots: Array.from({ length: 6 }, (_, i) => ({
+          ...shot(1, (over.from ?? 494) + i * 6, P, over.weapon, z((over.from ?? 494) + i * 6) > 0 ? 200 : 0),
+          velX: over.velX ?? 0,
+        })),
+        damages: over.hits ?? [dmg(1, 480, E, P)],
+        kills: [],
+      },
+    });
+  const jumped = air(jumpZ);
+  check("air shot: jumped mid-burst in a duel and missed → one moment per burst", jumped.p.airShots >= 2 && jumped.of("air_shot").length === 1);
+  check("air shot: running up stairs is not a jump", air(stairsZ).p.airShots === 0);
+  check("air shot: a bullet in the air hit → fine", air(jumpZ, { hits: [dmg(1, 480, E, P), dmg(1, 519, P, E)] }).of("air_shot").length === 0);
+  check("air shot: no fight → fine", air(jumpZ, { hits: [] }).of("air_shot").length === 0);
+  check("air shot: burst opened in the air → left to moving_shot", air(jumpZ, { from: 512 }).of("air_shot").length === 0);
+  check("air shot: burst opened on the run → left to moving_shot", air(jumpZ, { velX: 200 }).of("air_shot").length === 0);
+  check("air shot: jump-scouting is a technique", air(jumpZ, { weapon: "weapon_ssg08" }).of("air_shot").length === 0);
+}
+
+// ─── Jumps: take-off between two frames, stairs ──────────
+
+{
+  const run = (velZ: (t: number) => number) =>
+    analyzeAim({
+      tickRate: TICK_RATE,
+      rounds: [{ number: 1, startTick: 0, frames: Array.from({ length: 50 }, (_, i) => ({ tick: i * 4, players: [player(A, "CT", { velZ: velZ(i * 4) })] })) }],
+      shots: [], damages: [], kills: [], flashes: [], reloads: [],
+    }).find((r) => r.steamId === A)?.jumps ?? 0;
+  check("jump: the frame of the take-off shows only part of the speed", run((t) => (t < 100 ? 0 : t === 100 ? 90 : Math.max(0, 260 - (t - 104) * 12.5))) === 1);
+  check("jump: stairs (150 u/s up) are not a jump", run((t) => (t >= 100 && t < 140 ? 150 : 0)) === 0);
 }
 
 // ─── Report ──────────────────────────────────────────────

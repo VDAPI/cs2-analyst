@@ -20,6 +20,7 @@ export async function loadAimInput(prisma: PrismaClient, matchId: string): Promi
         select: {
           number: true,
           startTick: true,
+          endTick: true,
           ticks: true,
           shots: { select: { tick: true, steamId: true, weapon: true, velX: true, velY: true, velZ: true } },
           damages: { select: { tick: true, attackerSteamId: true, victimSteamId: true, weapon: true } },
@@ -37,6 +38,7 @@ export async function loadAimInput(prisma: PrismaClient, matchId: string): Promi
     rounds: match.rounds.map((r) => ({
       number: r.number,
       startTick: r.startTick,
+      endTick: r.endTick,
       frames: r.ticks ? (decodeRoundTicksCached(r.ticks) as AimFrame[]) : [],
     })),
     shots: match.rounds.flatMap((r) => r.shots.map((s) => ({ ...s, roundNumber: r.number }))),

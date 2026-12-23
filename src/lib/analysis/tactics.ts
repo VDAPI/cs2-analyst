@@ -44,7 +44,7 @@ import { NavGrid } from "./nav";
 import { distToSite, mergeSites, siteCentresFromPlants, siteOfPlace, zoneOf, type SiteCentres } from "./sites";
 
 /** Bump when detection or summary numbers change; stored rows are recomputed. */
-export const TACTICS_VERSION = 7;
+export const TACTICS_VERSION = 8;
 
 /** A kill of the killer within this many seconds trades the death. */
 export const TRADE_WINDOW_S = 3;
