@@ -28,9 +28,14 @@ export function withCallback(path: string, callback: string | null): string {
   return callback ? `${path}?callbackUrl=${encodeURIComponent(callback)}` : path;
 }
 
-/** The invite code when the destination is a team invite (/team/join/<code>). */
+/** The invite code when the destination is a team invite (/team/join/<code>, with or without `?gracz=`). */
 export function inviteCodeIn(callback: string | null): string | null {
-  return callback?.match(/^\/team\/join\/([A-Za-z0-9_-]{12})$/)?.[1] ?? null;
+  return callback?.match(/^\/team\/join\/([A-Za-z0-9_-]{12})(?:\?|$)/)?.[1] ?? null;
+}
+
+/** The player of the roster a personal invite was sent to (`?gracz=<SteamID>`). */
+export function invitedPlayerIn(callback: string | null): string | null {
+  return callback?.match(/^\/team\/join\/[^?]+\?(?:.*&)?gracz=(7656119\d{10})(?:&|$)/)?.[1] ?? null;
 }
 
 /** Pulls the code out of a pasted invite link, or takes the code itself. */

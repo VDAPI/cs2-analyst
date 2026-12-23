@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ChevronLeft, Copy } from "lucide-react";
 import { Button, InitialsAvatar } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
-import { AFTER_LOGIN, inviteCodeFrom, inviteCodeIn, UNSAVED_CODE_COOKIE } from "@/lib/safe-callback";
+import { AFTER_LOGIN, inviteCodeFrom, inviteCodeIn, invitedPlayerIn, UNSAVED_CODE_COOKIE } from "@/lib/safe-callback";
 import { TEAM_NAME_MAX } from "@/lib/team/roster";
 import { AuthTitle, StepBar } from "./auth-shell";
 import { Field, FormError } from "./auth-fields";
@@ -116,7 +116,7 @@ export function FirstSteps(props: FirstStepsProps) {
         router.refresh();
       }
       // Not joined (full, link replaced): the invite page says why.
-      const target = (invite && (await joinTeam(invite))) || next;
+      const target = (invite && (await joinTeam(invite, invitedPlayerIn(start.callback)))) || next;
       setNext(target);
       await advance("nick", solo, target);
     });

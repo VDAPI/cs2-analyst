@@ -22,13 +22,16 @@ import {
   type TacticsBomb,
   type TacticsEcon,
   type TacticsFrame,
+  TRADE_WINDOW_S,
   type TacticsKill,
   type TacticsRound,
 } from "@/lib/analysis/tactics";
+import { keyMoment, lossReason, TRADE_S } from "./loss-reason";
+import { flatPoint } from "./play-map";
 import type { FinalSide } from "./roster";
 
 /** Bump when the analysis or its output shape changes: cached reports are rebuilt. */
-export const ANTISTRAT_VERSION = 8;
+export const ANTISTRAT_VERSION = 12;
 
 /** Routes of a T round without a site hit are followed this long. */
 export const PATH_NO_HIT_S = 45;
@@ -46,8 +49,7 @@ export const SETUP_PROBE_S = ANCHOR_DELAY_S;
 export const SITE_RADIUS = 450;
 /** Setup zone (who defends A / mid / B) on maps without named CT positions. */
 export const SETUP_RADIUS = 800;
-/** A trade: the killer dies this soon after the kill. */
-export const TRADE_S = 5;
+export { TRADE_S };
 /** Route points are kept when the player moved this far since the last one. */
 export const ROUTE_STEP = 200;
 /** T players that must reach a site for it to count as hit without a plant. */
@@ -67,10 +69,12 @@ export const ECO_EQUIP = 1500;
 export const LURK_DISTANCE = 1500;
 /** Kill share with an AWP that makes a player the AWPer. */
 export const AWP_SHARE = 0.35;
+/** Smoke and fire are on the map this long after they land. */
+const BURN_S: Record<string, number> = { SMOKE: 18, MOLOTOV: 7 };
 /** Same CT spot this often = anchor. */
 export const ANCHOR_SHARE = 0.6;
-/** Rounds a statement needs before it becomes an insight. */
-export const MIN_INSIGHT_ROUNDS = 4;
+/** Rounds a player needs before a role is said out loud. */
+export const MIN_ROLE_ROUNDS = 4;
 const MAX_EXAMPLES = 4;
 
 export type Zone = "A" | "B" | "mid";
@@ -273,31 +277,6 @@ export interface RivalPlayer {
   roles: Array<"awp" | "entry" | "lurk" | "anchor">;
 }
 
-export interface Insight {
-  key:
-    | "tSite"
-    | "tFast"
-    | "tLate"
-    | "tExecute"
-    | "ctSetup"
-    | "ctStack"
-    | "ctAggro"
-    | "retakeWeak"
-    | "retakeStrong"
-    | "forceAfterPistol"
-    | "ecoAfterPistol"
-    | "pistolSite"
-    | "anchor"
-    | "awp"
-    | "lurk"
-    | "entry";
-  map: string | null;
-  params: Record<string, string | number>;
-  /** Higher = shown first. */
-  weight: number;
-  example?: Example;
-}
-
 /** A kill of the round, from either side (team kills and suicides have no `killer`). */
 export interface RoundDuel {
   /** Seconds after freeze end. */
@@ -312,11 +291,20 @@ export interface RoundDuel {
   v: [number, number];
   kPlace: string | null;
   vPlace: string;
-  /** The killer died within TRADE_S. */
+  /** The killer died within TRADE_WINDOW_S, as in the player's report. */
   traded: boolean;
 }
 
 export type RetakeResult = "won" | "lost" | "saved";
+
+/** The round at its key moment (`keyMoment`): one instant, both teams. */
+export interface RoundMoment {
+  s: number;
+  /** Everyone alive then and where, flat points; `ours` = the analysed team. */
+  alive: Array<{ steamId: string; x: number; y: number; ours: boolean }>;
+  /** Smokes and fires on the map then, either team's. */
+  nades: Array<{ type: string; x: number; y: number }>;
+}
 
 /** One round of the rival, as played (the single-demo team breakdown). */
 export interface RoundBreakdown {
@@ -365,6 +353,8 @@ export interface RoundBreakdown {
   setup: { A: number; mid: number; B: number } | null;
   aggression: Array<{ place: string; kill: boolean }>;
   retake: { alive: number; result: RetakeResult } | null;
+  /** Absent when the round's positions are not stored. */
+  moment?: RoundMoment;
 }
 
 export interface AntiStratReport {
@@ -378,7 +368,6 @@ export interface AntiStratReport {
   }>;
   maps: MapAntiStrat[];
   players: RivalPlayer[];
-  insights: Insight[];
   rounds: RoundBreakdown[];
   /** Nick of everyone in `rounds`: stand-ins and opponents too. */
   names: Record<string, string>;
@@ -440,6 +429,17 @@ export function zoneOf(p: Point3, ctx: AntiStratMapContext): Zone {
   const spot = place ? ctx.ctSpot?.(place) : null;
   if (spot) return spot === "A" || spot === "B" ? spot : "mid";
   return siteAt(p, ctx) ?? nearSite(p, ctx, SETUP_RADIUS) ?? "mid";
+}
+
+/** Players alive at `tick` where the frames of the last second have them; `dead` settles who fell in that very moment. */
+function aliveIn(frames: TacticsFrame[], tick: number, tickRate: number, dead: Set<string>) {
+  const out = new Map<string, TacticsFrame["players"][number]>();
+  for (const f of frames) {
+    if (f.tick < tick - tickRate) continue;
+    if (f.tick > tick) break;
+    for (const q of f.players) if (q.isAlive && !dead.has(q.steamId)) out.set(q.steamId, q);
+  }
+  return [...out.values()];
 }
 
 /**
@@ -505,6 +505,8 @@ const utilityKind = (type: string) =>
 
 interface Spot {
   p: Point3;
+  /** The same point where the map draws it. */
+  at: [number, number];
   place: string;
   dead?: boolean;
 }
@@ -584,6 +586,7 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
       pistolsCt: { n: 0, of: 0 },
       afterPistolLoss: { eco: 0, force: 0, full: 0 },
     };
+    const flat = flatPoint(m.map);
     const acc = accs.get(m.map) ?? fresh;
     accs.set(m.map, acc);
     acc.matches.add(m.matchId);
@@ -645,6 +648,7 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
     const sideOf = createSideResolver(m.rounds);
     const rounds = [...m.rounds].sort((a, b) => a.number - b.number);
     const prevWon = new Map<number, boolean>();
+    const logged = new Map<number, RoundBreakdown>();
 
     for (const round of rounds) {
       if (round.winner !== "CT" && round.winner !== "T") continue;
@@ -697,16 +701,20 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
       );
       const thrown = [...grenades]
         .sort((a, b) => a.tick - b.tick)
-        .map((g) => ({
-          type: utilityKind(g.type),
-          place: placeOf({ x: g.landX, y: g.landY, z: g.landZ }),
-          s: Math.max(0, Math.round(sec(g.tick))),
-          by: g.throwerSteamId,
-          x: Math.round(g.landX),
-          y: Math.round(g.landY),
-          ...(g.throwX != null && g.throwY != null ? { fx: Math.round(g.throwX), fy: Math.round(g.throwY) } : {}),
-          from: g.throwX != null && g.throwY != null && g.throwZ != null ? placeOf({ x: g.throwX, y: g.throwY, z: g.throwZ }) : null,
-        }));
+        .map((g) => {
+          const landed = flat(g.landX, g.landY, g.landZ);
+          const thrownFrom = g.throwX != null && g.throwY != null ? flat(g.throwX, g.throwY, g.throwZ) : null;
+          return {
+            type: utilityKind(g.type),
+            place: placeOf({ x: g.landX, y: g.landY, z: g.landZ }),
+            s: Math.max(0, Math.round(sec(g.tick))),
+            by: g.throwerSteamId,
+            x: landed[0],
+            y: landed[1],
+            ...(thrownFrom ? { fx: thrownFrom[0], fy: thrownFrom[1] } : {}),
+            from: g.throwX != null && g.throwY != null && g.throwZ != null ? placeOf({ x: g.throwX, y: g.throwY, z: g.throwZ }) : null,
+          };
+        });
 
       const duels = kills.map((k): RoundDuel => {
         const ours = inRival.has(k.victimSteamId);
@@ -721,11 +729,11 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
           victim: k.victimSteamId,
           ours,
           weapon: k.weapon ?? "",
-          k: enemy ? [Math.round(kp.x), Math.round(kp.y)] : null,
-          v: [Math.round(vp.x), Math.round(vp.y)],
+          k: enemy ? flat(kp.x, kp.y, kp.z) : null,
+          v: flat(vp.x, vp.y, vp.z),
           kPlace: enemy ? placeOf(kp) : null,
           vPlace: placeOf(vp),
-          traded: revenge != null && revenge >= k.tick && revenge - k.tick <= TRADE_S * m.tickRate,
+          traded: revenge != null && revenge >= k.tick && revenge - k.tick <= TRADE_WINDOW_S * m.tickRate,
         };
       });
       const plantSite = plant
@@ -735,7 +743,7 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
         : null;
       const common = {
         plantS: plant ? r1(Math.max(0, sec(plant.tick))) : null,
-        plantAt: plant ? ([Math.round(plant.posX), Math.round(plant.posY)] as [number, number]) : null,
+        plantAt: plant ? flat(plant.posX, plant.posY, plant.posZ) : null,
         plantSite,
         endS: r1(Math.max(0, sec(round.endTick))),
         endReason: round.winReason,
@@ -790,11 +798,11 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
           if (!inRival.has(q.steamId) || !q.isAlive || q.team !== side)
             continue;
           const p = { x: q.x, y: q.y, z: q.z };
-          out.set(q.steamId, { p, place: placeOf(p) });
+          out.set(q.steamId, { p, at: flat(p.x, p.y, p.z), place: placeOf(p) });
         }
         return out;
       };
-      /** CT setup: whoever died before the probe counts where they last stood, so it is always the full five. */
+      /** Setup or default: whoever died before the probe counts where they last stood, so it is always the full five. */
       const setupAt = (tick: number) => {
         const out = positionsAt(tick);
         for (let i = round.frames.length - 1; i >= 0; i--) {
@@ -804,7 +812,7 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
           for (const q of f.players) {
             if (!inRival.has(q.steamId) || !q.isAlive || q.team !== side || out.has(q.steamId)) continue;
             const p = { x: q.x, y: q.y, z: q.z };
-            out.set(q.steamId, { p, place: placeOf(p), dead: true });
+            out.set(q.steamId, { p, at: flat(p.x, p.y, p.z), place: placeOf(p), dead: true });
           }
           if (out.size >= inRival.size) break;
         }
@@ -862,8 +870,9 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
             const r = routes.get(q.steamId) ?? { path: [], onSite: false, points: [] };
             routes.set(q.steamId, r);
             const last = r.points[r.points.length - 1];
-            if (!last || Math.hypot(q.x - last[0], q.y - last[1]) >= ROUTE_STEP)
-              r.points.push([Math.round(q.x), Math.round(q.y), Math.round(sec(f.tick))]);
+            const [x, y] = flat(q.x, q.y, q.z);
+            if (!last || Math.hypot(x - last[0], y - last[1]) >= ROUTE_STEP)
+              r.points.push([x, y, Math.round(sec(f.tick))]);
             if (r.onSite) continue;
             const place = placeOf(q);
             if (r.path[r.path.length - 1] !== place) r.path.push(place);
@@ -887,6 +896,12 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
         }
         const probe = freezeEnd + DEFAULT_PROBE_S * m.tickRate;
         const positions = positionsAt(probe);
+        // The dead still had a place in the default; lurking is only for the living.
+        const stood = setupAt(probe);
+        for (const [id, v] of stood) {
+          const s = players.get(id);
+          if (s) spotCounter(s.tc, m.map).add(v.place);
+        }
         const defaults = new Set<string>();
         for (const v of positions.values()) defaults.add(v.place);
         const lurkers: string[] = [];
@@ -898,15 +913,14 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
             if (Math.min(...near) > LURK_DISTANCE) lurkers.push(id);
           }
         }
-        for (const [id, v] of positions) {
+        for (const id of positions.keys()) {
           const s = players.get(id);
           if (!s) continue;
           s.tRounds++;
-          spotCounter(s.tc, m.map).add(v.place);
           if (lurkers.includes(id)) s.lurk++;
         }
         roundLog.push({
-          ...emptyBreakdown(ex(hitTick ?? probe), side, buy, won, positions, utility, thrown, awp, common),
+          ...emptyBreakdown(ex(hitTick ?? probe), side, buy, won, stood, utility, thrown, awp, common),
           paths,
           site,
           pace: hitS != null ? paceOf(hitS) : null,
@@ -945,7 +959,8 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
         for (const [id, v] of positions) {
           const s = players.get(id);
           if (!s) continue;
-          spotCounter(s.ct, m.map).add(v.place);
+          // "Stairs" and "A" are one position to the team: counted apart, nobody would have a usual one.
+          spotCounter(s.ct, m.map).add(ctx.ctSpot?.(v.place) ?? v.place);
         }
         const aggression: CtRoundFact["aggression"] = [];
         for (const k of kills) {
@@ -999,6 +1014,26 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
           if (won) acc.pistolsCt.n++;
         }
       }
+
+      const last = roundLog[roundLog.length - 1];
+      logged.set(last.round, last);
+      const { s } = keyMoment(last, lossReason(last, (n) => logged.get(n)));
+      const alive = aliveIn(round.frames, freezeEnd + s * m.tickRate, m.tickRate, new Set(duels.filter((d) => d.s <= s).map((d) => d.victim)));
+      if (alive.length > 0)
+        last.moment = {
+          s,
+          alive: alive.map((q) => {
+            const [x, y] = flat(q.x, q.y, q.z);
+            return { steamId: q.steamId, x, y, ours: inRival.has(q.steamId) };
+          }),
+          nades: m.grenades.flatMap((g) => {
+            const type = utilityKind(g.type);
+            const age = s - sec(g.tick);
+            if (g.roundNumber !== round.number || age < 0 || age > (BURN_S[type] ?? 0)) return [];
+            const [x, y] = flat(g.landX, g.landY, g.landZ);
+            return [{ type, x, y }];
+          }),
+        };
     }
   }
 
@@ -1014,13 +1049,13 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
       const ctSpot = topSpot(s.ct);
       const roles: RivalPlayer["roles"] = [];
       if (s.kills > 0 && s.awpKills / s.kills >= AWP_SHARE) roles.push("awp");
-      if (s.tRounds >= MIN_INSIGHT_ROUNDS && s.entries / s.tRounds >= 0.3)
+      if (s.tRounds >= MIN_ROLE_ROUNDS && s.entries / s.tRounds >= 0.3)
         roles.push("entry");
-      if (s.tRounds >= MIN_INSIGHT_ROUNDS && s.lurk / s.tRounds >= 0.4)
+      if (s.tRounds >= MIN_ROLE_ROUNDS && s.lurk / s.tRounds >= 0.4)
         roles.push("lurk");
       if (
         ctSpot &&
-        ctSpot.of >= MIN_INSIGHT_ROUNDS &&
+        ctSpot.of >= MIN_ROLE_ROUNDS &&
         ctSpot.rounds / ctSpot.of >= ANCHOR_SHARE
       )
         roles.push("anchor");
@@ -1049,7 +1084,6 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
     matches: reportMatches,
     maps,
     players: playerList,
-    insights: buildInsights(maps, playerList),
     names,
     rounds: roundLog.sort((a, b) => a.matchId.localeCompare(b.matchId) || a.round - b.round),
   };
@@ -1073,7 +1107,7 @@ function emptyBreakdown(
     buy,
     won,
     tick: ex.tick,
-    positions: [...positions].map(([steamId, v]) => ({ steamId, place: v.place, x: Math.round(v.p.x), y: Math.round(v.p.y), ...(v.dead ? { dead: true } : {}) })),
+    positions: [...positions].map(([steamId, v]) => ({ steamId, place: v.place, x: v.at[0], y: v.at[1], ...(v.dead ? { dead: true } : {}) })),
     utility: [...utility].map((k) => {
       const [type, place] = k.split("|");
       return { type, place };
@@ -1118,14 +1152,14 @@ function placeShares(
 
 /** Median position of each player over the given rounds (top 5 by rounds seen). */
 function boardTokens(
-  rounds: Array<{ positions: Map<string, { p: Point3 }> }>,
+  rounds: Array<{ positions: Map<string, Spot> }>,
   nameOf: (id: string) => string,
 ): BoardToken[] {
-  const xs = new Map<string, Point[]>();
+  const xs = new Map<string, Array<[number, number]>>();
   for (const r of rounds) {
     for (const [id, v] of r.positions) {
       const list = xs.get(id) ?? [];
-      list.push(v.p);
+      list.push(v.at);
       xs.set(id, list);
     }
   }
@@ -1135,8 +1169,8 @@ function boardTokens(
     .map(([id, ps]) => ({
       steamId: id,
       name: nameOf(id),
-      x: Math.round(median(ps.map((p) => p.x))),
-      y: Math.round(median(ps.map((p) => p.y))),
+      x: Math.round(median(ps.map((p) => p[0]))),
+      y: Math.round(median(ps.map((p) => p[1]))),
     }));
 }
 
@@ -1299,222 +1333,4 @@ function summarizeMap(
     pistols: { t: acc.pistolsT, ct: acc.pistolsCt },
     afterPistolLoss: acc.afterPistolLoss,
   };
-}
-
-const pctOf = (n: number, of: number) =>
-  Math.round((n / Math.max(1, of)) * 100);
-
-/** Counter-strategy facts, strongest first. Each carries the numbers it rests on. */
-export function buildInsights(
-  maps: MapAntiStrat[],
-  players: RivalPlayer[],
-): Insight[] {
-  const out: Insight[] = [];
-  for (const m of maps) {
-    const t = m.t;
-    const hits = t.sites.A + t.sites.B;
-    if (hits >= MIN_INSIGHT_ROUNDS) {
-      const site = t.sites.A >= t.sites.B ? "A" : "B";
-      const n = t.sites[site];
-      if (n / hits >= 0.65)
-        out.push({
-          key: "tSite",
-          map: m.map,
-          params: { site, pct: pctOf(n, hits), n, of: hits },
-          weight: n / hits + 0.2,
-        });
-    }
-    const timed = t.paces.fast + t.paces.default + t.paces.late;
-    if (timed >= MIN_INSIGHT_ROUNDS) {
-      if (t.paces.fast / timed >= 0.35)
-        out.push({
-          key: "tFast",
-          map: m.map,
-          params: {
-            pct: pctOf(t.paces.fast, timed),
-            n: t.paces.fast,
-            of: timed,
-            s: FAST_HIT_S,
-          },
-          weight: t.paces.fast / timed,
-        });
-      if (t.paces.late / timed >= 0.4)
-        out.push({
-          key: "tLate",
-          map: m.map,
-          params: {
-            pct: pctOf(t.paces.late, timed),
-            n: t.paces.late,
-            of: timed,
-            s: LATE_HIT_S,
-          },
-          weight: t.paces.late / timed - 0.05,
-        });
-    }
-    const ex = t.executes[0];
-    if (ex && ex.rounds >= 3 && ex.utility.length > 0) {
-      const u = ex.utility[0];
-      out.push({
-        key: "tExecute",
-        map: m.map,
-        params: {
-          site: ex.site,
-          s: Math.round(ex.hitS),
-          type: u.type,
-          place: u.place,
-          n: u.rounds,
-          of: ex.rounds,
-        },
-        weight: 0.5 + ex.rounds / Math.max(1, t.rounds),
-        example: ex.examples[0],
-      });
-    }
-    const top = m.ct.setups[0];
-    if (
-      top &&
-      m.ct.rounds >= MIN_INSIGHT_ROUNDS &&
-      top.rounds / m.ct.rounds >= 0.4
-    ) {
-      out.push({
-        key: "ctSetup",
-        map: m.map,
-        params: {
-          setup: `${top.A}-${top.mid}-${top.B}`,
-          pct: pctOf(top.rounds, m.ct.rounds),
-          n: top.rounds,
-          of: m.ct.rounds,
-        },
-        weight: top.rounds / m.ct.rounds,
-        example: top.examples[0],
-      });
-    }
-    for (const site of ["A", "B"] as const) {
-      const n = m.ct.stacks[site];
-      if (m.ct.rounds >= MIN_INSIGHT_ROUNDS && n / m.ct.rounds >= 0.25) {
-        out.push({
-          key: "ctStack",
-          map: m.map,
-          params: {
-            site,
-            pct: pctOf(n, m.ct.rounds),
-            n,
-            of: m.ct.rounds,
-            other: site === "A" ? "B" : "A",
-          },
-          weight: n / m.ct.rounds + 0.1,
-        });
-      }
-    }
-    const ag = m.ct.aggression;
-    if (
-      m.ct.rounds >= MIN_INSIGHT_ROUNDS &&
-      ag.rounds / m.ct.rounds >= 0.3 &&
-      ag.places[0]
-    ) {
-      out.push({
-        key: "ctAggro",
-        map: m.map,
-        params: {
-          place: ag.places[0].place,
-          pct: pctOf(ag.rounds, m.ct.rounds),
-          n: ag.rounds,
-          of: m.ct.rounds,
-          s: AGGRESSION_WINDOW_S,
-        },
-        weight: ag.rounds / m.ct.rounds,
-      });
-    }
-    const rt = m.ct.retakes;
-    if (rt.rounds >= MIN_INSIGHT_ROUNDS) {
-      if (rt.won / rt.rounds <= 0.3)
-        out.push({
-          key: "retakeWeak",
-          map: m.map,
-          params: { n: rt.won, of: rt.rounds, saved: rt.saved },
-          weight: 0.8 - rt.won / rt.rounds,
-        });
-      else if (rt.won / rt.rounds >= 0.55)
-        out.push({
-          key: "retakeStrong",
-          map: m.map,
-          params: { n: rt.won, of: rt.rounds },
-          weight: rt.won / rt.rounds - 0.1,
-        });
-    }
-    const ap = m.afterPistolLoss;
-    const apN = ap.eco + ap.force + ap.full;
-    if (apN >= 2) {
-      if (ap.force / apN >= 0.66)
-        out.push({
-          key: "forceAfterPistol",
-          map: m.map,
-          params: { n: ap.force, of: apN },
-          weight: 0.6,
-        });
-      else if (ap.eco / apN >= 0.66)
-        out.push({
-          key: "ecoAfterPistol",
-          map: m.map,
-          params: { n: ap.eco, of: apN },
-          weight: 0.4,
-        });
-    }
-    const pt = m.pistols.t;
-    const pHits = pt.A + pt.B;
-    if (pHits >= 2) {
-      const site = pt.A >= pt.B ? "A" : "B";
-      if (pt[site] / pHits >= 0.75)
-        out.push({
-          key: "pistolSite",
-          map: m.map,
-          params: { site, n: pt[site], of: pHits },
-          weight: 0.45,
-        });
-    }
-  }
-  for (const p of players) {
-    if (p.roles.includes("awp")) {
-      out.push({
-        key: "awp",
-        map: null,
-        params: {
-          name: p.name,
-          pct: pctOf(p.awpKills, p.kills),
-          spot: p.ctSpot?.place ?? "—",
-        },
-        weight: 0.7,
-      });
-    }
-    if (p.roles.includes("anchor") && p.ctSpot) {
-      out.push({
-        key: "anchor",
-        map: p.ctSpot.map ?? null,
-        params: {
-          name: p.name,
-          place: p.ctSpot.place,
-          pct: pctOf(p.ctSpot.rounds, p.ctSpot.of),
-          n: p.ctSpot.rounds,
-          of: p.ctSpot.of,
-        },
-        weight: 0.55 + p.ctSpot.rounds / Math.max(1, p.ctSpot.of) / 4,
-      });
-    }
-    if (p.roles.includes("lurk") && p.tSpot) {
-      out.push({
-        key: "lurk",
-        map: p.tSpot.map ?? null,
-        params: { name: p.name, place: p.tSpot.place },
-        weight: 0.5,
-      });
-    }
-    if (p.roles.includes("entry")) {
-      out.push({
-        key: "entry",
-        map: null,
-        params: { name: p.name, kills: p.firstKills, deaths: p.firstDeaths },
-        weight: 0.45,
-      });
-    }
-  }
-  return out.sort((a, b) => b.weight - a.weight).slice(0, 12);
 }

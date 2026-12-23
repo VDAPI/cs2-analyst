@@ -18,8 +18,8 @@ export async function makeRecoveryCode(password: string): Promise<{ code: string
 }
 
 /** Joins the team; its address, or null (full, link replaced…: the invite page says which). */
-export async function joinTeam(code: string): Promise<string | null> {
-  const res = await post("/api/teams/join", { code });
+export async function joinTeam(code: string, steamId?: string | null): Promise<string | null> {
+  const res = await post("/api/teams/join", { code, ...(steamId ? { steamId } : {}) });
   if (!res?.ok) return null;
   return `/team/${((await res.json()) as { id: string }).id}`;
 }

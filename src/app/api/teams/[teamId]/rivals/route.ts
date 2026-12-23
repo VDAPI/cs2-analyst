@@ -6,7 +6,9 @@ import { loadTeamAccess } from "@/lib/billing/team-access";
 import { prisma } from "@/lib/db/prisma";
 import { rateLimit } from "@/lib/security/rate-limit-http";
 import { getTeamContext, withTeamLock } from "@/lib/team/load";
+import { DRAFT_NAME, findSameRival, lineupName, rivalNameFromFiles } from "@/lib/team/rival-demos";
 import { MAX_RIVAL_PLAYERS, TEAM_NAME_MAX, canManageRivals, isSteamId64 } from "@/lib/team/roster";
+import { getLocale } from "@/lib/i18n/server";
 
 interface Props {
   params: Promise<{ teamId: string }>;
@@ -23,9 +25,19 @@ const schema = z.union([
     fromMatchId: z.string().min(1),
     side: z.enum(["CT", "T"]),
   }),
+  z.object({
+    name: z.string().trim().max(TEAM_NAME_MAX).optional(),
+    /** Names of the demo files about to be uploaded: the players come out of the demos. */
+    files: z.array(z.string().max(255)).min(1).max(100),
+  }),
 ]);
 
-/** POST /api/teams/[teamId]/rivals — scout a new rival (S17 anti-strat). */
+/**
+ * POST /api/teams/[teamId]/rivals — a new rival: from SteamIDs, from one side
+ * of a match, or empty and waiting for demos. When the team already has a
+ * rival with (nearly) the same players, answers with that one:
+ * `{ id, existed: true }`, even at the rival limit.
+ */
 export async function POST(req: Request, { params }: Props) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -38,9 +50,8 @@ export async function POST(req: Request, { params }: Props) {
 
   const body = schema.safeParse(await req.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-
   let name: string;
-  let steamIds: string[];
+  let steamIds: string[] = [];
   if ("fromMatchId" in body.data) {
     const match = await prisma.match.findFirst({
       where: { id: body.data.fromMatchId, upload: { userId: { in: ctx.memberUserIds }, deletedAt: null } },
@@ -51,25 +62,23 @@ export async function POST(req: Request, { params }: Props) {
     const players = match.players.filter((p) => p.team === side);
     if (players.length === 0) return NextResponse.json({ error: "No players" }, { status: 400 });
     steamIds = players.map((p) => p.steamId).slice(0, MAX_RIVAL_PLAYERS);
-    name = body.data.name || `${players[0].name} +${players.length - 1}`.slice(0, TEAM_NAME_MAX);
+    name = body.data.name || lineupName(players.map((p) => p.name));
+  } else if ("files" in body.data) {
+    name = body.data.name || rivalNameFromFiles(body.data.files, [ctx.team.name, ctx.team.tag]) || DRAFT_NAME[await getLocale()];
   } else {
     name = body.data.name;
     steamIds = [...new Set(body.data.steamIds)];
   }
 
   const { limits, paid } = await loadTeamAccess(prisma, teamId);
+  // Looked up and counted under the team lock: parallel creates could all pass an early check.
   const userId = session.user.id;
-  // Under the team lock: parallel creates could all see the last free slot.
   const result = await withTeamLock(prisma, teamId, async (tx) => {
     const rivals = await tx.teamRival.findMany({ where: { teamId }, select: { id: true, steamIds: true } });
-    // Saving the same players again opens the rival they already have, also at the limit.
-    const same = rivals.find((r) => r.steamIds.length === steamIds.length && steamIds.every((id) => r.steamIds.includes(id)));
+    const same = findSameRival(steamIds, rivals);
     if (same) return { id: same.id, existed: true };
     if (rivals.length >= limits.rivals) return null;
-    return tx.teamRival.create({
-      data: { teamId, name, steamIds, createdById: userId },
-      select: { id: true },
-    });
+    return tx.teamRival.create({ data: { teamId, name, steamIds, createdById: userId }, select: { id: true } });
   });
   if (!result) return NextResponse.json({ error: "Rival limit", max: limits.rivals, upgrade: !paid }, { status: 409 });
   return NextResponse.json(result);

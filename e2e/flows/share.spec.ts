@@ -3,7 +3,8 @@ import { expect, test } from "../fixtures";
 
 test("udostępniony raport działa bez logowania", async ({ page, browser, seed }) => {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.goto(`/report/${seed.matchIds[0]}`);
+  // The second match holds costly situations, so the guest has advice to read.
+  await page.goto(`/report/${seed.matchIds[1]}`);
   const created = page.waitForResponse((r) => r.url().endsWith("/api/shares") && r.request().method() === "POST");
   await page.getByRole("button", { name: "Udostępnij" }).first().click();
   const res = await created;

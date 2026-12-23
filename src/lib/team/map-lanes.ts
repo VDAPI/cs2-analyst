@@ -49,8 +49,9 @@ const MIRAGE: MapLanes = {
     apartments: "B Apps",
     bapartments: "B Apps",
     house: "Apps (T)",
-    sidealley: "Alley",
-    backalley: "Alley",
+    // Two streets far apart: from T Spawn to Top Mid, and in front of B Apps.
+    sidealley: "Side Alley",
+    backalley: "Back Alley",
     underpass: "Underpass",
     shop: "Market",
     market: "Market",
@@ -142,7 +143,8 @@ export function registerMapLanes(map: string, lanes: MapLanes | null) {
 
 /** The players' name for a callout on this map (the callout itself when unknown). */
 export function shortPlace(map: string, place: string): string {
-  return mapLanes(map)?.names[placeKey(place)] ?? place;
+  // "A site" is the report's own name for a spot without a callout: the same place as the callout "A".
+  return mapLanes(map)?.names[placeKey(place)] ?? place.replace(/^([AB]) site$/, "$1");
 }
 
 /** CT position a callout belongs to; null = off the usual positions (aggression, rotation). */

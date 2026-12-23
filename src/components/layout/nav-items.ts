@@ -23,7 +23,6 @@ import {
   Clapperboard,
   UserRound,
   CreditCard,
-  FolderOpen,
   Sparkles,
   Map as MapIcon,
   type LucideIcon,
@@ -72,7 +71,6 @@ export const navGroups: NavGroup[] = [
     icon: MapIcon,
     items: [
       { href: "/scouting", labelKey: "nav.scouting", icon: Binoculars },
-      { href: "/team-analysis", labelKey: "nav.teamAnalysis", icon: FolderOpen },
       { href: "/callouts", labelKey: "nav.callouts", icon: MapPin },
       { href: "/lineups", labelKey: "nav.lineups", icon: Target },
       { href: "/grenades", labelKey: "nav.grenades", icon: Crosshair },

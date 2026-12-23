@@ -1,0 +1,441 @@
+/**
+ * One match of a team, ready for the screen: why rounds were lost, what the
+ * team played, and every round as a small picture plus a short timeline. The
+ * report stays on the server; only this goes to the browser.
+ *
+ * Pure module, covered by `npm run test:team` (scripts/team-tests/match.ts).
+ */
+import type { TFunction } from "@/lib/i18n/translate";
+import type { AxisRound, BuyType, Insight, InsightTone, Side } from "@/lib/studio/rounds";
+import type { AntiStratReport, BuyKind, RoundBreakdown, RoundDuel } from "./antistrat";
+import { DEFAULT_PROBE_S, EARLY_UTILITY_S, EXECUTE_UTILITY_S, SETUP_PROBE_S } from "./antistrat";
+import { namesFromReport, reportLanes, roundClock, utilName } from "./breakdown-text";
+import { aliveAt, bestLead, keyMoment, lossGroups, lossReason, untradedOpening, type LossGroup, type LossReason } from "./loss-reason";
+import { ctSpotOf, shortPlace } from "./map-lanes";
+import { laneRoutes, type LaneRoute } from "./play-map";
+import { nadeSpots, playLanes, playName, playOf, setupSpots } from "./plays";
+
+// ─── One round ───────────────────────────────────────────
+
+export interface RoundStep {
+  /** Round clock, "0:51" or "C4 0:22". */
+  clock: string;
+  /** Tick the replay opens at: a little earlier, so the moment is seen happening. */
+  tick: number;
+  /** What happened, in two or three words; `detail` = where, who else. */
+  text: string;
+  detail: string;
+  /** Several deaths told in one line ("1 za 2", ours first): who died, in the same order, instead of `detail`. */
+  deaths?: Array<{ name: string; side: Side }>;
+  /** Players alive after it, the analysed team first. */
+  us: number;
+  them: number;
+  tone?: InsightTone;
+}
+
+export interface RoundViewData {
+  matchId: string;
+  round: number;
+  side: Side;
+  won: boolean;
+  /** Score after the round, the analysed team first. */
+  score: [number, number];
+  buy: BuyType;
+  /** "Split A" or the CT setup, "A 4 · B 1"; the buy when positions are not stored. */
+  name: string;
+  /** Who went or stood where: "3 Con: ropz, flameZ, mezii". */
+  who: string[];
+  /** Why the round was lost, "Oddana przewaga 5v4"; empty when won. */
+  why: string;
+  key: { clock: string; tick: number; us: number; them: number; player?: string };
+  steps: RoundStep[];
+  /** The key moment and nothing after it, ready for `PlayMap`: who was alive where, who had died, how the Ts got there. */
+  map: {
+    routes: Array<{ points: Array<[number, number]>; side: "T"; badge?: string; faint?: boolean }>;
+    players: Array<{ x: number; y: number; side: Side; name?: string; badge?: "C4"; state?: "dead" }>;
+    nades: Array<{ type: string; x: number; y: number }>;
+    lines: Array<{ from: [number, number]; to: [number, number]; tone: "good" | "mistake"; cross: Side }>;
+    bomb: [number, number] | null;
+  };
+  /** For the tactic board: where the five stood at the default / setup probe and the play's grenades. */
+  spots: Array<{ name: string; x: number; y: number }>;
+  nades: Array<{ type: string; x: number; y: number; from?: { x: number; y: number } | null }>;
+}
+
+/** Lines a round's timeline should have when there was enough of a fight. */
+const MIN_STEPS = 6;
+/** A T this close to a bomb that just went down is the one planting: one mark for both. */
+const PLANTER_U = 60;
+/** The replay starts this long before a moment. */
+export const REPLAY_LEAD_S = 3;
+
+export const BUY_LETTER: Record<BuyKind, BuyType> = { pistol: "P", eco: "E", force: "S", full: "F" };
+
+const BUY_NAME = { P: "studio.buyPistol", E: "studio.buyEco", S: "studio.buyForce", F: "studio.buyFull" } as const;
+
+const enemy = (s: Side): Side => (s === "CT" ? "T" : "CT");
+
+/** Tick of second `s` of a round. The breakdown keeps one tick with a known time: the hit on T, the probe otherwise. */
+export function tickAt(r: Pick<RoundBreakdown, "tick" | "side" | "hitS">, s: number, tickRate: number): number {
+  const known = r.side === "CT" ? SETUP_PROBE_S : (r.hitS ?? DEFAULT_PROBE_S);
+  return Math.max(0, Math.round(r.tick + (s - known) * tickRate));
+}
+
+/** Smokes and molotovs that belong to the play: before and at the hit, or early in the round. */
+function playNades(r: RoundBreakdown) {
+  const inPlay = (s: number) => (r.hitS != null ? s >= r.hitS - EXECUTE_UTILITY_S && s <= r.hitS + 3 : s <= EARLY_UTILITY_S);
+  return r.thrown.filter((g) => (g.type === "SMOKE" || g.type === "MOLOTOV") && inPlay(g.s));
+}
+
+const counted = (keys: string[]): Array<[string, number]> => {
+  const c = new Map<string, number>();
+  for (const k of keys) c.set(k, (c.get(k) ?? 0) + 1);
+  return [...c.entries()].sort((a, b) => b[1] - a[1]);
+};
+
+const versus = (a: { us: number; them: number }) => `${a.us}v${a.them}`;
+
+function setupName(t: TFunction, map: string, r: RoundBreakdown): string {
+  const zones: Array<[string, number]> = r.setup
+    ? [["A", r.setup.A], [t("teamMatch.mid"), r.setup.mid], ["B", r.setup.B]]
+    : setupSpots(map, r).map((s) => [s.spot, s.ids.length]);
+  // Only where somebody stands: "A 4 · B 1".
+  return zones.flatMap(([name, n]) => (n > 0 ? [`${name} ${n}`] : [])).join(" · ");
+}
+
+export function roundName(t: TFunction, map: string, r: RoundBreakdown): string {
+  if (r.side === "CT") return setupName(t, map, r);
+  // Without stored positions there is no route to name the play by.
+  return r.paths.length || r.site ? playName(t, playOf(map, r)) : "";
+}
+
+/** A lost round's reason with its number when there is one: "Oddana przewaga 5v4". */
+function whyText(t: TFunction, r: RoundBreakdown, reason: LossReason | null): string {
+  if (!reason) return "";
+  const lead = reason === "advantage" ? bestLead(r) : null;
+  return `${t(`teamMatch.why.${reason}`)}${lead ? ` ${versus(lead)}` : ""}`;
+}
+
+export function roundView(
+  t: TFunction,
+  report: AntiStratReport,
+  r: RoundBreakdown,
+  opts: { tickRate: number; reason?: LossReason | null }
+): RoundViewData {
+  const map = reportLanes(report);
+  const nameOf = namesFromReport(report);
+  const place = (p: string | null) => (p ? shortPlace(map, p) : "");
+  const reason = opts.reason ?? null;
+  const key = keyMoment(r, reason);
+  const first = r.duels.find((d) => d.killer != null) ?? null;
+  const play = r.side === "T" ? playOf(map, r) : null;
+  const at = (s: number) => ({ clock: roundClock(s, r.plantS), tick: tickAt(r, Math.max(0, s - REPLAY_LEAD_S), opts.tickRate), ...aliveAt(r, s) });
+
+  const duelStep = (d: RoundDuel): RoundStep & { s: number } => {
+    const from = [place(d.kPlace), /awp/i.test(d.weapon) ? "AWP" : ""].filter(Boolean).join(", ");
+    return {
+      s: d.s,
+      ...at(d.s),
+      text: d.ours || !d.killer ? t("teamMatch.dies", { name: nameOf(d.victim) }) : t("teamMatch.kills", { name: nameOf(d.killer), victim: nameOf(d.victim) }),
+      detail: d.ours && d.killer ? `${place(d.vPlace)} · ${nameOf(d.killer)}${from ? ` (${from})` : ""}` : place(d.vPlace),
+      tone: d.ours ? "mistake" : "good",
+    };
+  };
+
+  const steps: Array<RoundStep & { s: number }> = [];
+  if (play?.site && r.hitS != null && !(r.plantS != null && r.plantS - r.hitS < 1)) {
+    const lanes = play.lanes.map((l) => `${l.ids.length} ${l.lane}`).join(" + ");
+    steps.push({ s: r.hitS, ...at(r.hitS), text: t("teamMatch.hit", { site: play.site }), detail: lanes });
+  }
+  if (r.plantS != null && r.plantS <= r.endS) {
+    const alive = aliveAt(r, r.plantS);
+    steps.push({
+      s: r.plantS,
+      ...at(r.plantS),
+      text: t("teamMatch.plant", { site: r.plantSite ?? "" }).trim(),
+      detail: r.retake && r.retake.alive > 0 ? t("teamMatch.retakeOf", { n: versus(alive) }) : "",
+    });
+  }
+  const ends: Record<string, string> = {
+    ELIMINATION: t(r.won ? "teamMatch.endWiped" : "teamMatch.endWipedUs"),
+    BOMB_DEFUSED: t("teamMatch.endDefused"),
+    BOMB_EXPLODED: t("teamMatch.endExploded"),
+  };
+  const end: RoundStep & { s: number } = {
+    s: r.endS,
+    ...at(r.endS),
+    text: r.retake ? t(`teamMatch.retake.${r.retake.result}`) : (ends[r.endReason] ?? t("teamMatch.endTime")),
+    detail: r.retake ? (ends[r.endReason] ?? "") : "",
+    tone: r.won ? "good" : undefined,
+  };
+  steps.push(end);
+  // The first contact and the decisive duel, then what followed it and what led to it until the story has enough lines.
+  const told = new Set([first, key.duel].filter((d) => d != null));
+  const near = [...r.duels.filter((d) => d.s >= key.s), ...r.duels.filter((d) => d.s < key.s).reverse()];
+  for (const d of near) if (told.size + steps.length < MIN_STEPS) told.add(d);
+  for (const d of told) steps.push(duelStep(d));
+  // Deaths nobody tells: one gets its own line, more share one, so the count never jumps by itself.
+  const stops = steps.map((x) => x.s).sort((a, b) => a - b);
+  const between = new Map<number, RoundDuel[]>();
+  for (const d of r.duels) {
+    if (told.has(d) || d.s > r.endS) continue;
+    const gap = stops.findIndex((s) => d.s <= s);
+    between.set(gap, [...(between.get(gap) ?? []), d]);
+  }
+  for (const ds of between.values()) {
+    const last = ds[ds.length - 1];
+    if (ds.length === 1) steps.push(duelStep(last));
+    else {
+      const ours = ds.filter((d) => d.ours);
+      const theirs = ds.filter((d) => !d.ours);
+      steps.push({
+        s: last.s,
+        ...at(last.s),
+        tick: at(ds[0].s).tick,
+        text: t("teamMatch.deaths", { us: ours.length, them: theirs.length }),
+        detail: "",
+        deaths: [...ours, ...theirs].map((d) => ({ name: nameOf(d.victim), side: d.ours ? r.side : enemy(r.side) })),
+      });
+    }
+  }
+  // A kill in the last tenth of a second still comes before the end it caused.
+  const order = (x: RoundStep & { s: number }) => (x === end ? Infinity : x.s);
+  steps.sort((a, b) => order(a) - order(b));
+
+  const moment = r.moment?.s === key.s ? r.moment : null;
+  const dead = r.duels.filter((d) => d.s <= key.s);
+  const now = key.duel?.s === key.s && key.duel.k && key.duel.killer ? { ...key.duel, k: key.duel.k, killer: key.duel.killer } : null;
+  const players: RoundViewData["map"]["players"] = [
+    ...(moment?.alive ?? []).map((p) => ({ x: p.x, y: p.y, side: p.ours ? r.side : enemy(r.side), name: nameOf(p.steamId) })),
+    // Without stored positions the duel is all there is to draw.
+    ...(!moment && now ? [{ x: now.k[0], y: now.k[1], side: now.ours ? enemy(r.side) : r.side, name: nameOf(now.killer) }] : []),
+    ...dead.map((d) => ({ x: d.v[0], y: d.v[1], side: d.ours ? r.side : enemy(r.side), state: "dead" as const, ...(d === key.duel ? { name: nameOf(d.victim) } : {}) })),
+  ];
+  const bomb = r.plantS != null && r.plantS <= key.s ? r.plantAt : null;
+  const planter = bomb && players.find((p) => p.side === "T" && !p.state && Math.hypot(p.x - bomb[0], p.y - bomb[1]) < PLANTER_U);
+  if (planter) planter.badge = "C4";
+  const lines: RoundViewData["map"]["lines"] = now ? [{ from: now.k, to: now.v, tone: now.ours ? "mistake" : "good", cross: now.ours ? r.side : enemy(r.side) }] : [];
+  // Lanes once they went in; before that everyone's own way, up to this second.
+  const went = play && r.hitS != null && key.s >= r.hitS ? laneRoutes(play, r) : r.paths.map((p): LaneRoute => ({ points: p.points, side: "T", faint: true }));
+  const routes: RoundViewData["map"]["routes"] = went.flatMap(({ badge, points, ...w }) => {
+    const walked = points.flatMap(([x, y, s]): Array<[number, number]> => (s <= key.s ? [[x, y]] : []));
+    return walked.length > 1 ? [{ ...w, points: walked, ...(badge && badge !== "×1" ? { badge } : {}) }] : [];
+  });
+
+  return {
+    matchId: r.matchId,
+    round: r.round,
+    side: r.side,
+    won: r.won,
+    score: r.score,
+    buy: BUY_LETTER[r.buy],
+    name: roundName(t, map, r) || t(BUY_NAME[BUY_LETTER[r.buy]]),
+    who: play
+      ? [
+          ...play.lanes.map((l) => `${l.ids.length} ${l.lane}: ${l.ids.map(nameOf).join(", ")}`),
+          ...play.rest.map((g) => `${g.lurk ? "lurk " : ""}${g.place}: ${g.ids.map(nameOf).join(", ")}`),
+        ]
+      : setupSpots(map, r).map((s) => `${s.spot}: ${s.ids.map(nameOf).join(", ")}`),
+    why: whyText(t, r, reason),
+    key: { ...at(key.s), ...(key.duel?.ours ? { player: key.duel.victim } : {}) },
+    steps: steps.map(({ clock, tick, text, detail, deaths, us, them, tone }) => ({ clock, tick, text, detail, us, them, ...(deaths ? { deaths } : {}), ...(tone ? { tone } : {}) })),
+    map: {
+      routes,
+      players,
+      nades: moment?.nades ?? [],
+      lines,
+      bomb: planter ? null : bomb,
+    },
+    spots: r.positions.flatMap((p) => (p.x != null && p.y != null ? [{ name: nameOf(p.steamId), x: p.x, y: p.y }] : [])),
+    nades: playNades(r).flatMap((g) => (g.x != null && g.y != null ? [{ type: g.type, x: g.x, y: g.y, from: g.fx != null && g.fy != null ? { x: g.fx, y: g.fy } : null }] : [])),
+  };
+}
+
+// ─── Who plays where ─────────────────────────────────────
+
+/** A player's most repeated position on one side, counted by the names the team uses, as the map analysis does. */
+export function usualSpot(report: AntiStratReport, steamId: string, side: Side): { place: string; n: number; of: number } | null {
+  const map = reportLanes(report);
+  const seen = report.rounds.flatMap((r) => (r.side === side ? r.positions.filter((p) => p.steamId === steamId) : []));
+  const [top] = counted(seen.map((p) => (side === "CT" ? ctSpotOf(map, p.place) : null) ?? shortPlace(map, p.place)));
+  return top ? { place: top[0], n: top[1], of: seen.length } : null;
+}
+
+// ─── Why the lost rounds were lost ───────────────────────
+
+/** Reasons a team can work on, the most costly first when they tie. */
+const PLAYED: LossReason[] = ["advantage", "postPlant", "retake", "opening", "time", "pistol"];
+/** Rows of "why" at most, the last one shared by the rest when they don't all fit. */
+const MAX_WHY = 4;
+
+/** Rows of "why": a pistol and the rounds it decides are one story, money rounds and one-offs share the last row. */
+export function whyGroups(rounds: RoundBreakdown[]): { top: LossGroup[]; rest: LossGroup[] } {
+  const groups = lossGroups(rounds);
+  const of = (reason: LossReason) => groups.find((g) => g.reason === reason)?.rounds ?? [];
+  const played = PLAYED.flatMap((reason): LossGroup[] => {
+    const rs = reason === "pistol" ? [...of("pistol"), ...of("afterPistol")] : of(reason);
+    return rs.length ? [{ reason, rounds: rs.sort((a, b) => a.round - b.round) }] : [];
+  }).sort((a, b) => b.rounds.length - a.rounds.length);
+  const minor = groups.filter((g) => g.reason === "eco" || g.reason === "force" || g.reason === "other");
+  const own = played.length > MAX_WHY || minor.length ? MAX_WHY - 1 : MAX_WHY;
+  return { top: played.slice(0, own), rest: [...played.slice(own), ...minor].sort((a, b) => b.rounds.length - a.rounds.length) };
+}
+
+const sideOf = (rounds: RoundBreakdown[]): Pick<Insight, "side"> =>
+  rounds.every((r) => r.side === rounds[0].side) ? { side: rounds[0].side } : {};
+
+/** `whose`: the team is ours (what to do about it), a rival's (how to use it), or a stranger's (no advice). */
+export function whyInsights(t: TFunction, report: AntiStratReport, whose: "ours" | "rival" | "other"): Insight[] {
+  const nameOf = namesFromReport(report);
+  const place = (p: string) => shortPlace(reportLanes(report), p);
+  const lost = report.rounds.filter((r) => !r.won).length;
+  const { top, rest } = whyGroups(report.rounds);
+  const who = ({ reason, rounds }: LossGroup): string => {
+    if (reason === "advantage") return countStates(rounds.flatMap((r) => bestLead(r) ?? []));
+    if (reason === "postPlant" || reason === "retake") return countStates(rounds.map((r) => aliveAt(r, r.plantS!)));
+    if (reason === "opening") {
+      const deaths = rounds.flatMap((r) => untradedOpening(r) ?? []);
+      const often = [...counted(deaths.map((d) => place(d.vPlace))).slice(0, 1), ...counted(deaths.map((d) => nameOf(d.victim))).slice(0, 1)];
+      return often.map(([k, n]) => (n > 1 ? `${k} ${n}` : k)).join(" · ");
+    }
+    if (reason === "pistol") return rounds.map((r) => t(BUY_NAME[BUY_LETTER[r.buy]])).join(" · ");
+    return "";
+  };
+  const title = ({ reason, rounds }: LossGroup) => t(`teamMatch.why.${reason === "pistol" && rounds.length > 1 ? "pistolAfter" : reason}`);
+  const rows = top.map(
+    (g, i): Insight => ({
+      nr: i + 1,
+      tone: g.reason === "pistol" ? "warning" : "mistake",
+      title: title(g),
+      value: String(g.rounds.length),
+      compare: t("teamMatch.ofLost", { n: lost }),
+      ...sideOf(g.rounds),
+      who: who(g),
+      rounds: g.rounds.map((r) => r.round),
+      // One round is no habit to play against.
+      ...(whose === "other" || (whose === "rival" && g.rounds.length < 2) ? {} : { advice: t(`teamMatch.${whose === "ours" ? "advice" : "exploit"}.${g.reason as "advantage"}`) }),
+    })
+  );
+  const restRounds = rest.flatMap((g) => g.rounds).sort((a, b) => a.round - b.round);
+  if (restRounds.length)
+    rows.push({
+      nr: rows.length + 1,
+      tone: "warning",
+      title: rest.length === 1 ? title(rest[0]) : t("teamMatch.why.rest"),
+      value: String(restRounds.length),
+      compare: t("teamMatch.ofLost", { n: lost }),
+      ...sideOf(restRounds),
+      who: rest.length === 1 ? "" : rest.map((g) => `${t(`teamMatch.short.${g.reason}`)} ${g.rounds.length}`).join(" · "),
+      rounds: restRounds.map((r) => r.round),
+    });
+  return rows;
+}
+
+const countStates = (states: Array<{ us: number; them: number }>) =>
+  counted(states.map(versus))
+    .map(([k, n]) => (n > 1 ? `${k} ×${n}` : k))
+    .join(" · ");
+
+// ─── What the team played ────────────────────────────────
+
+/** T plays, then CT setups, most played first: rounds won of played, through which lanes or spots. What was played once shares a row. */
+export function playInsights(t: TFunction, report: AntiStratReport): Insight[] {
+  const map = reportLanes(report);
+  const rows: Array<Omit<Insight, "nr">> = [];
+  for (const side of ["T", "CT"] as const) {
+    const groups = new Map<string, RoundBreakdown[]>();
+    for (const r of report.rounds) {
+      const name = r.side === side ? roundName(t, map, r) : "";
+      if (name) groups.set(name, [...(groups.get(name) ?? []), r]);
+    }
+    const row = (title: string, rounds: RoundBreakdown[], who: string) => {
+      const won = rounds.filter((r) => r.won).length;
+      rows.push({
+        tone: won === 0 ? "mistake" : won * 2 >= rounds.length ? "good" : "warning",
+        title,
+        value: `${won}/${rounds.length}`,
+        compare: t("teamMatch.wins"),
+        side,
+        who,
+        rounds: rounds.map((r) => r.round),
+      });
+    };
+    const byCount = [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
+    const once = byCount.filter(([, rs]) => rs.length === 1);
+    for (const [name, rounds] of byCount) if (rounds.length > 1 || once.length === 1) row(name, rounds, habit(t, map, side, rounds));
+    if (once.length > 1) row(t("teamMatch.once"), once.map(([, [r]]) => r).sort((a, b) => a.round - b.round), once.map(([name]) => name).join(", "));
+  }
+  return rows.map((r, i) => ({ nr: i + 1, ...r }));
+}
+
+/** What the rounds of one play share: the usual lanes, the buys when nobody went in, or who stands off the sites on CT. */
+function habit(t: TFunction, map: string, side: Side, rounds: RoundBreakdown[]): string {
+  const plain = (keys: string[], max: number) =>
+    counted(keys)
+      .slice(0, max)
+      .map(([k, n]) => (n > 1 ? `${k} ${n}` : k))
+      .join(" · ");
+  if (side === "CT") return plain(rounds.flatMap((r) => setupSpots(map, r).filter((s) => s.spot !== "A" && s.spot !== "B").flatMap((s) => s.ids.map(() => s.spot))), 3);
+  const lanes = rounds.map((r) => playLanes(playOf(map, r))).filter(Boolean);
+  return lanes.length ? plain(lanes, 2) : plain(rounds.map((r) => t(BUY_NAME[BUY_LETTER[r.buy]])), 3);
+}
+
+// ─── Grenades that repeat ────────────────────────────────
+
+export interface SideNades {
+  side: Side;
+  /** Rounds played on this side; every row counts out of them. */
+  of: number;
+  top: Array<{ type: string; name: string; place: string; by: string; clock: string; n: number; first: { matchId: string; round: number; tick: number; player: string } }>;
+}
+
+/** Shown before the throw: a smoke takes about this long to land. */
+const NADE_LEAD_S = 6;
+
+/** Grenades thrown to the same spot in more than one round, grouped and counted as in the map analysis: rounds, not throws. */
+export function matchNades(t: TFunction, report: AntiStratReport, opts: { tickRate: number; rows: number }): SideNades[] {
+  const nameOf = namesFromReport(report);
+  return (["T", "CT"] as const).flatMap((side) => {
+    const rounds = report.rounds.filter((r) => r.side === side);
+    const top = nadeSpots(reportLanes(report), rounds)
+      .filter((n) => n.n > 1)
+      .slice(0, opts.rows)
+      .map((n) => {
+        const r = n.rounds[0];
+        const thrown = r.thrown.filter((g) => g.type === n.type && g.x != null && g.y != null).sort((a, b) => Math.hypot(a.x! - n.x, a.y! - n.y) - Math.hypot(b.x! - n.x, b.y! - n.y))[0];
+        return {
+          type: n.type,
+          name: utilName(t, n.type),
+          place: n.place,
+          by: nameOf(n.by.steamId),
+          clock: roundClock(n.s),
+          n: n.n,
+          first: { matchId: r.matchId, round: r.round, tick: tickAt(r, Math.max(0, thrown.s - NADE_LEAD_S), opts.tickRate), player: thrown.by },
+        };
+      });
+    return top.length ? [{ side, of: rounds.length, top }] : [];
+  });
+}
+
+// ─── The whole screen ────────────────────────────────────
+
+export interface MatchViewData {
+  axis: AxisRound[];
+  why: Insight[];
+  plays: Insight[];
+  rounds: RoundViewData[];
+  /** Lost rounds in order, each at the moment it slipped. */
+  lost: Array<{ matchId: string; round: number; tick: number }>;
+}
+
+export function matchView(t: TFunction, report: AntiStratReport, opts: { tickRate: number; whose: "ours" | "rival" | "other" }): MatchViewData {
+  const byRound = new Map(report.rounds.map((r) => [r.round, r]));
+  const rounds = report.rounds.map((r) => roundView(t, report, r, { tickRate: opts.tickRate, reason: lossReason(r, (n) => byRound.get(n)) }));
+  return {
+    axis: rounds.map((r) => ({ nr: r.round, side: r.side, won: r.won, buy: r.buy })),
+    why: whyInsights(t, report, opts.whose),
+    plays: playInsights(t, report),
+    rounds,
+    lost: rounds.filter((r) => !r.won).map((r) => ({ matchId: r.matchId, round: r.round, tick: r.key.tick })),
+  };
+}

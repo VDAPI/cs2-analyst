@@ -87,16 +87,21 @@ export async function TeamAnalysisView({ folderId, page = 1, map: mapParam }: { 
   return (
     <div className="min-w-0 space-y-6">
       <PageHeader
-        eyebrow="Analizy drużyn"
-        title={folder?.name ?? "Analizy drużyn"}
-        description={
-          folder
-            ? "Analiza drużyny z tego folderu, mapa po mapie, ze wszystkich dem w nim i w podfolderach."
-            : "Cudze dema do analizy drużynowej. Drużyny są wykrywane same (stand-in nie rozbija składu); dema możesz układać w folderach."
-        }
+        eyebrow={folder ? t("teamOverview.oldTitle") : undefined}
+        title={folder?.name ?? t("teamOverview.oldTitle")}
         actions={
           <div className="flex flex-wrap gap-2">
-            <Link href={`/upload?kind=team${folderId ? `&folder=${folderId}` : ""}`} className={buttonVariants({ variant: "cta", size: "sm" })}>
+            {myTeams.length === 0 ? (
+              <Link href="/team" className={buttonVariants({ variant: "cta", size: "sm" })}>
+                <Users className="h-4 w-4" aria-hidden />
+                {t("team.createTitle")}
+              </Link>
+            ) : (
+              <Link href="/team-analysis" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                {t("teamRivals.title")}
+              </Link>
+            )}
+            <Link href={`/upload?kind=team${folderId ? `&folder=${folderId}` : ""}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
               <Upload className="h-4 w-4" aria-hidden />
               Wgraj demo
             </Link>
@@ -109,7 +114,7 @@ export async function TeamAnalysisView({ folderId, page = 1, map: mapParam }: { 
       />
 
       <nav aria-label="Ścieżka" className="flex flex-wrap items-center gap-1 text-sm text-[var(--text-tertiary)]">
-        <Link href="/team-analysis" className="hover:text-[var(--text-secondary)]">
+        <Link href="/team-analysis?all=1" className="hover:text-[var(--text-secondary)]">
           Wszystkie
         </Link>
         {chain.map((c) => (
@@ -224,11 +229,11 @@ export async function TeamAnalysisView({ folderId, page = 1, map: mapParam }: { 
         {demos.length === 0 ? (
           <p className="text-sm text-[var(--text-tertiary)]">Brak dem. Wgraj demo jako „Analiza drużynowa”.</p>
         ) : (
-          <ul className="grid gap-2">
+          <ul className="grid grid-cols-[minmax(0,1fr)] gap-2">
             {demoPage.items.map((d) => (
               <li key={d.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-3 text-sm">
                 {d.match && <MapThumb map={d.match.map} size="sm" />}
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-40">
                   <p className="truncate font-medium text-[var(--text-primary)]">
                     {d.match ? `${mapDisplayName(d.match.map)} ${d.match.scoreCT}:${d.match.scoreT}` : d.fileName}
                   </p>
@@ -251,7 +256,7 @@ export async function TeamAnalysisView({ folderId, page = 1, map: mapParam }: { 
             ))}
           </ul>
         )}
-        <Pager page={demoPage.page} pages={demoPage.pages} href={(n) => `${base}?page=${n}`} />
+        <Pager page={demoPage.page} pages={demoPage.pages} href={(n) => `${base}?${new URLSearchParams({ ...(folderId ? {} : { all: "1" }), ...(map ? { map } : {}), page: String(n) })}`} />
       </section>
     </div>
   );

@@ -6,12 +6,14 @@ import { authOptions, isSteamLoginEnabled } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import { withCallback } from "@/lib/safe-callback";
-import { MAX_MEMBERS, isInviteCode } from "@/lib/team/roster";
+import { MAX_MEMBERS, isInviteCode, isSteamId64 } from "@/lib/team/roster";
 import { buttonVariants } from "@/components/ui";
 import { AuthLink, AuthShell, AuthTitle } from "@/components/auth/auth-shell";
 import { Consent } from "@/components/auth/consent";
 import { SteamLoginButton } from "@/components/auth/steam-login";
+import { JoinForm } from "@/components/team/squad/join-form";
 import { JoinTeamForm } from "@/components/team/team-forms";
+import { joinChoices } from "@/lib/team/squad-load";
 import { cn } from "@/lib/utils/cn";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -21,6 +23,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 interface Props {
   params: Promise<{ code: string }>;
+  /** `?gracz=<SteamID>`: the invite was sent to this player of the roster. */
+  searchParams: Promise<{ gracz?: string | string[] }>;
 }
 
 /**
@@ -28,8 +32,9 @@ interface Props {
  * through), so a new player sees which team before making an account; whoever
  * holds the code reads the team's name and nothing else.
  */
-export default async function JoinTeamPage({ params }: Props) {
-  const { code } = await params;
+export default async function JoinTeamPage({ params, searchParams }: Props) {
+  const [{ code }, { gracz }] = await Promise.all([params, searchParams]);
+  const invited = typeof gracz === "string" && isSteamId64(gracz) ? gracz : null;
   const { t } = await getT();
   const session = await getServerSession(authOptions);
   const userId = session?.user?.id;
@@ -59,7 +64,8 @@ export default async function JoinTeamPage({ params }: Props) {
   }
   if (userId && team.members.some((m) => m.userId === userId)) redirect(`/team/${team.id}`);
 
-  const here = `/team/join/${code}`;
+  const here = `/team/join/${code}${invited ? `?gracz=${invited}` : ""}`;
+  const pick = userId ? await joinChoices(prisma, team.id, userId, invited) : null;
   const badge = team.tag || team.name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
   return (
     <AuthShell>
@@ -86,9 +92,15 @@ export default async function JoinTeamPage({ params }: Props) {
             <p className="truncate text-[13px] text-[var(--text-secondary)]">
               {t("auth.inviteAccount", { name: session.user.name || session.user.email || "" })}
             </p>
-            <div className="[&_button]:h-12 [&_button]:w-full">
-              <JoinTeamForm initialCode={code} compact />
-            </div>
+            {pick ? (
+              <div className="-mx-4 -mb-4 md:-mx-6 md:-mb-6">
+                <JoinForm code={code} players={pick.players} preset={pick.preset} />
+              </div>
+            ) : (
+              <div className="[&_button]:h-12 [&_button]:w-full">
+                <JoinTeamForm initialCode={code} compact />
+              </div>
+            )}
           </>
         ) : (
           <>

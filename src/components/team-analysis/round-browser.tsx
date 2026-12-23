@@ -111,7 +111,7 @@ export function RoundBrowser({ rounds, shared }: { rounds: BrowserRound[]; share
               <span className="font-semibold text-[var(--text-primary)]">R{r.round}</span>
               <span className={cn("font-mono text-xs font-semibold", r.side === "CT" ? "text-[var(--ct-blue)]" : "text-[var(--t-gold)]")}>{r.side}</span>
               <span className="rounded-full bg-[var(--surface-3)] px-2 py-0.5 text-xs text-[var(--text-secondary)]">{r.buyLabel}</span>
-              <span className={r.won ? "text-[var(--good)]" : "text-[var(--mistake)]"}>{r.won ? "wygrana" : "przegrana"}</span>
+              <span className={r.won ? "text-[var(--accent-2)]" : "text-[var(--text-secondary)]"}>{r.won ? "wygrana" : "przegrana"}</span>
               {!shared && (
                 <Link
                   href={playlistHref(playlist, Math.min(i, playlist.length - 1), true)}

@@ -31,7 +31,7 @@ import { contentSecurityPolicy, securityHeaders } from "@/lib/security/headers";
 import { isDeleteConfirmation } from "@/lib/account/delete";
 import { legalDoc } from "@/lib/legal/content";
 import { fixtureDemoText } from "@/lib/parsers/fixture-demo";
-import { inviteCodeIn, safeCallbackPath, withCallback } from "@/lib/safe-callback";
+import { inviteCodeIn, invitedPlayerIn, safeCallbackPath, withCallback } from "@/lib/safe-callback";
 import {
   findUserByEmail,
   hashRecoveryCode,
@@ -240,6 +240,8 @@ async function main() {
     to(new URL(withCallback("/register", invite), site).searchParams.get("callbackUrl")) === invite && withCallback("/login", null) === "/login"
   );
   check("invite code read from the callback", inviteCodeIn(invite) === "Xk4pQ7mZr2Ta" && inviteCodeIn("/team/abc") === null && inviteCodeIn(null) === null);
+  const personal = `${invite}?gracz=76561198000000011`;
+  check("a personal invite keeps the code and the player", inviteCodeIn(personal) === "Xk4pQ7mZr2Ta" && invitedPlayerIn(personal) === "76561198000000011" && invitedPlayerIn(invite) === null && invitedPlayerIn(`${invite}?gracz=1`) === null);
 
   // ─── 5d. Backup code ─────────────────────────────────────
   const code = newRecoveryCode();
@@ -351,6 +353,10 @@ async function main() {
     "api/teams/[teamId]/members/[memberId]/route.ts": "write",
     "api/teams/[teamId]/rivals/route.ts": "write",
     "api/teams/[teamId]/rivals/[rivalId]/route.ts": "write",
+    "api/teams/[teamId]/rivals/[rivalId]/demos/route.ts": "write",
+    "api/teams/[teamId]/folders/route.ts": "write",
+    "api/teams/[teamId]/folders/[folderId]/route.ts": "write",
+    "api/teams/[teamId]/folders/import/route.ts": "write",
     "api/teams/[teamId]/boards/route.ts": "write",
     "api/teams/[teamId]/boards/[boardId]/route.ts": "write",
     "api/friends/route.ts": "friendAdd",

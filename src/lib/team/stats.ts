@@ -71,7 +71,11 @@ export interface TeamFindingRow {
   type: string;
   category: string;
   severity: string;
+  roundNumber?: number;
 }
+
+/** One decision of the whole team, found once per player: counts once a round. */
+const TEAM_DECISIONS = new Set(["bad_force"]);
 
 export interface TeamMatchInput {
   matchId: string;
@@ -323,6 +327,7 @@ export function buildTeamDashboard(
       }
     }
 
+    const decided = new Set<string>();
     for (const f of m.findings) {
       if (!rosterSet.has(f.steamId) || !ours.has(f.steamId)) continue;
       const row = findings.get(f.type) ?? {
@@ -335,9 +340,14 @@ export function buildTeamDashboard(
         by: new Map<string, number>(),
       };
       findings.set(f.type, row);
+      row.by.set(f.steamId, (row.by.get(f.steamId) ?? 0) + 1);
+      if (TEAM_DECISIONS.has(f.type) && f.roundNumber != null) {
+        const key = `${f.type}|${f.roundNumber}`;
+        if (decided.has(key)) continue;
+        decided.add(key);
+      }
       row.count++;
       if (f.severity === "high") row.high++;
-      row.by.set(f.steamId, (row.by.get(f.steamId) ?? 0) + 1);
     }
   }
 

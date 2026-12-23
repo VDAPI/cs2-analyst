@@ -5,7 +5,7 @@ import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
-import { AFTER_LOGIN, inviteCodeIn, withCallback } from "@/lib/safe-callback";
+import { AFTER_LOGIN, inviteCodeIn, invitedPlayerIn, withCallback } from "@/lib/safe-callback";
 import { AuthLink, AuthTitle } from "./auth-shell";
 import { Field, FormError } from "./auth-fields";
 import { CodeHeading, MakeRecoveryCode, RecoveryCode } from "./recovery-code";
@@ -76,7 +76,7 @@ export function CredentialsForm({ mode, callback }: { mode: "login" | "register"
       router.push(callback ?? AFTER_LOGIN);
     } else if (inviteCode && callback) {
       // Not joined (full, link replaced): the invite page says why.
-      const next = (await joinTeam(inviteCode)) ?? callback;
+      const next = (await joinTeam(inviteCode, invitedPlayerIn(callback))) ?? callback;
       const made = await makeRecoveryCode(password);
       setJoined({ code: "code" in made ? made.code : null, next });
     } else {
