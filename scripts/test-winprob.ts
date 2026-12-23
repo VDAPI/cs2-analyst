@@ -299,6 +299,25 @@ check(
 );
 const trade = findingImpact({ type: "missed_trade", steamId: T1, roundNumber: 1, tick: S(20), targetSteamId: C1 }, ctx, PRIOR_MODEL);
 check("missed trade: actual worse than traded", trade?.kind === "trade" && trade.after < trade.before);
+{
+  // T1 already dead, no bomb down: T2's death at 20 s ends the round.
+  const lastCtx = buildRoundContext(
+    {
+      ...round1,
+      bombs: [],
+      winReason: "ELIMINATION",
+      frames: round1.frames.map((f) => ({
+        ...f,
+        players: f.players.map((p) => (p.steamId === T1 && f.tick >= S(10) ? { ...p, isAlive: false, health: 0 } : p)),
+      })),
+      kills: [{ tick: S(10), attackerSteamId: C2, victimSteamId: T1 }, { tick: S(20), attackerSteamId: C1, victimSteamId: T2 }],
+    },
+    TR,
+    SITES
+  );
+  const last = findingImpact({ type: "untraded_death", steamId: T2, roundNumber: 1, tick: S(20), targetSteamId: C1 }, lastCtx, PRIOR_MODEL);
+  check("death of the last T before the plant: the round is lost, not estimated", last?.after === 0 && last.before > 0);
+}
 const drop = findingImpact({ type: "no_drop", steamId: T1, roundNumber: 1, tick: FREEZE_END, targetSteamId: null }, ctx, PRIOR_MODEL);
 check(
   "impact: carries both compared states",
@@ -372,6 +391,12 @@ check(
   "search: the same demo added again changes nothing",
   similarSituations(q, [...similar, ...similar.map((c) => ({ ...c, id: `again-${c.id}`, matchId: `again-${c.matchId}` }))])?.rounds === 6
 );
+{
+  // Every pro round has two close moments: the copy's second one must not count as a new round.
+  const twice = similar.slice(0, 4).flatMap((c) => [c, { ...c, id: `${c.id}-b`, tick: c.tick + 128, x: c.x + 5 }]);
+  const copies = twice.map((c) => ({ ...c, id: `again-${c.id}`, matchId: `again-${c.matchId}` }));
+  check("search: a copied demo adds no round through its other moments", similarSituations(q, [...twice, ...copies]) == null);
+}
 check("search: under 5 rounds → no answer", similarSituations(q, similar.slice(0, 4)) == null);
 check("search: under 3 matches → no answer", similarSituations(q, similar.map((c, i) => ({ ...c, matchId: `m${i % 2}` }))) == null);
 check("search: at most 10 rounds", similarSituations(q, Array.from({ length: 30 }, (_, i) => cand(i, { x: i * 5 })))?.rounds === 10);

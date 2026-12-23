@@ -110,7 +110,7 @@ export async function computeAndPersistFindings(prisma: PrismaClient, matchId: s
         ...d,
         matchId,
         values: d.values as unknown as Prisma.InputJsonValue,
-        ...wpColumns(wp[i]),
+        ...wpColumns(wp?.[i] ?? NO_WP),
       })),
     });
     // No stats yet (no replay data): leave the stamp unset so a later backfill
@@ -120,7 +120,8 @@ export async function computeAndPersistFindings(prisma: PrismaClient, matchId: s
       data: {
         findingsVersion:
           mechanics.length + aim.length + tactics.length + utility.length > 0 ? findingsStamp() : null,
-        findingsWpModel: wpState.stamp,
+        // Unset after a failure: the next view computes the costs again.
+        findingsWpModel: wp ? wpState.stamp : null,
       },
     });
   }, ANALYSIS_TX);
@@ -172,7 +173,7 @@ export async function getFindings(prisma: PrismaClient, matchId: string, steamId
     findingsCache.delete(oldest);
   }
   const out = steamId ? rows.filter((f) => f.steamId === steamId) : [...rows];
-  return stale ? out.map((f) => ({ ...f, ...wpColumns({ impact: null, proReady: false }) })) : out;
+  return stale ? out.map((f) => ({ ...f, ...wpColumns(NO_WP) })) : out;
 }
 
 type FindingRow = Awaited<ReturnType<PrismaClient["finding"]["findMany"]>>[number];
@@ -180,6 +181,8 @@ type FindingRow = Awaited<ReturnType<PrismaClient["finding"]["findMany"]>>[numbe
 /** Least recently used first (Map keeps insertion order). */
 const findingsCache = new Map<string, FindingRow[]>();
 const FINDINGS_CACHE_SIZE = 50;
+
+const NO_WP: FindingWp = { impact: null, proReady: false };
 
 const wpColumns = ({ impact, proReady }: FindingWp) => ({
   wpBefore: impact?.before ?? null,
@@ -205,10 +208,15 @@ async function rescoreFindings(prisma: PrismaClient, matchId: string, state: WpS
     select: { id: true, type: true, steamId: true, roundNumber: true, tick: true, targetSteamId: true },
   });
   const wp = await findingWp(prisma, matchId, rows, state);
+  if (!wp) return; // stays stale, so the next view tries again
   const withData = rows.map((r, i) => ({ id: r.id, wp: wp[i] })).filter((r) => r.wp.impact || r.wp.proReady);
   await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`findings:${matchId}`}))`;
-    await tx.finding.updateMany({ where: { matchId }, data: wpColumns({ impact: null, proReady: false }) });
+    // Rebuilt meanwhile (a role correction): those rows carry their own costs.
+    const current = await tx.finding.findMany({ where: { matchId }, select: { id: true } });
+    const known = new Set(rows.map((r) => r.id));
+    if (current.length !== rows.length || current.some((r) => !known.has(r.id))) return;
+    await tx.finding.updateMany({ where: { matchId }, data: wpColumns(NO_WP) });
     for (const r of withData) await tx.finding.updateMany({ where: { id: r.id }, data: wpColumns(r.wp) });
     await tx.match.update({ where: { id: matchId }, data: { findingsWpModel: state.stamp } });
   }, ANALYSIS_TX);

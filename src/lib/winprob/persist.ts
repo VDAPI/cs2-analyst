@@ -440,14 +440,14 @@ export interface FindingWp {
 
 /**
  * Cost and pro answer of each target (findings of one match), same order.
- * Never throws: a failure only loses the extras.
+ * Never throws: null when they could not be computed, so the caller can try again.
  */
 export async function findingWp(
   prisma: PrismaClient,
   matchId: string,
   targets: ImpactTarget[],
   state: WpState
-): Promise<FindingWp[]> {
+): Promise<FindingWp[] | null> {
   const none = targets.map(() => ({ impact: null, proReady: false }));
   if (targets.length === 0 || (!state.open && !state.proOpen)) return none;
   try {
@@ -466,7 +466,7 @@ export async function findingWp(
     return out;
   } catch (error) {
     console.error(`[winprob] finding costs failed match=${matchId}:`, error);
-    return none;
+    return null;
   }
 }
 

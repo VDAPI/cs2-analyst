@@ -93,6 +93,16 @@ export interface Impact {
 /** after − before in percentage points, one decimal. */
 export const impactPp = (i: Pick<Impact, "before" | "after">) => Math.round((i.after - i.before) * 1000) / 10;
 
+/**
+ * A team with nobody alive has lost, except T with the bomb down. The model
+ * never saw such states (snapshots end when the round is decided), so it isn't asked.
+ */
+function sideChance(model: WinProbModelSpec, f: WpFeatures, side: Side): number {
+  if (f.ct_alive === 0) return side === "T" ? 1 : 0;
+  if (f.t_alive === 0 && !f.planted) return side === "CT" ? 1 : 0;
+  return predictSide(model, f, side);
+}
+
 export function findingImpact(
   f: ImpactTarget,
   ctx: RoundContext | undefined,
@@ -106,7 +116,7 @@ export function findingImpact(
   /** The impact of what happened at `tick` against the same tick with `cf`; a loss never reads as a gain. */
   const against = (k: ImpactKind, tick: number, cf: Counterfactual): Impact => {
     const states: Impact["states"] = [stateAt(ctx, tick, cf), stateAt(ctx, tick)];
-    const [before, after] = states.map((f) => predictSide(model, f, side));
+    const [before, after] = states.map((f) => sideChance(model, f, side));
     return { kind: k, before, after: Math.min(before, after), tick, states };
   };
   const clip = FINDING_TYPES[f.type as FindingType]?.clip ?? { before: 3, after: 1.5 };

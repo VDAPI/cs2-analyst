@@ -232,8 +232,11 @@ export function similarSituations(query: Situation, candidates: Candidate[]): Pr
   for (const { c } of ranked) {
     const round = `${c.matchId}:${c.roundNumber}`;
     const moment = `${c.steamId}@${c.tick}`;
-    if (seen.has(round) || seen.has(moment)) continue;
-    seen.add(round).add(moment);
+    if (seen.has(round)) continue;
+    // Also when skipped: the copy's other moments of this round must not count either.
+    seen.add(round);
+    if (seen.has(moment)) continue;
+    seen.add(moment);
     picked.push(c);
     if (picked.length === MAX_PRO_ROUNDS) break;
   }
