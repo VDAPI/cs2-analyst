@@ -1,4 +1,4 @@
-import { pageFont } from "@/lib/canvas/board-draw";
+import { pageFont } from "@/lib/canvas/page-font";
 import { CANVAS_COLORS } from "@/lib/canvas/palette";
 import type { RadarConfig } from "@/lib/canvas/radar";
 import { clockText, type BoardSide, type BoardStep } from "@/lib/team/board";
