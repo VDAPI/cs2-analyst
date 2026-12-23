@@ -3,6 +3,7 @@
  * required setting, failed and stuck analyses, payments that did not go through. Pure, so
  * `npm run test:admin` covers it without a database.
  */
+import type { QueueStats } from "./queue-stats";
 import type { PaidPlan } from "@/lib/billing/prices";
 import type { WorkerName } from "@/lib/monitoring/heartbeat";
 import { failureReason, needsNewFile } from "@/lib/uploads/failure";
@@ -34,6 +35,8 @@ export interface AnalysisIssue {
   /** Last change: when it failed, or since when it has been standing. */
   at: Date;
   retryable: boolean;
+  /** Retrying downloads the demo from FACEIT first, which is another worker's job. */
+  fromFaceit: boolean;
   error: string | null;
 }
 
@@ -116,4 +119,12 @@ export function dayOf(at: Date, now: Date): "today" | "yesterday" | "earlier" {
 export function isPlayerFileError(error: string | null): boolean {
   const reason = failureReason(error);
   return needsNewFile(reason) && reason !== "missing";
+}
+
+/** What a retried analysis would wait for: without it "Retry" hides the problem for half an hour. */
+export type RetryBlock = "redis" | "worker" | null;
+export function retryBlock(queue: Pick<QueueStats, "ok" | "workers">, row: { fromFaceit: boolean }): RetryBlock {
+  if (!queue.ok) return "redis";
+  const needs: WorkerName[] = row.fromFaceit ? ["demo-parse", "faceit-demo-download"] : ["demo-parse"];
+  return needs.some((w) => queue.workers[w] === "down") ? "worker" : null;
 }

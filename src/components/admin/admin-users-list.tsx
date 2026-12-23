@@ -77,7 +77,13 @@ function UserEditor({
   }
 
   return (
-    <div className="mt-3 grid gap-3 border-t border-[var(--divider)] pt-3 sm:grid-cols-[14rem_12rem_auto] sm:items-end">
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+      className="mt-3 grid gap-3 border-t border-[var(--divider)] pt-3 sm:grid-cols-[14rem_12rem_auto] sm:items-end"
+    >
       <label className="flex flex-col gap-1 text-xs text-[var(--text-tertiary)]">
         {t(user.planFromStripe ? "admin.users.planStripe" : "admin.users.plan")}
         <select
@@ -101,7 +107,11 @@ function UserEditor({
           min={0}
           value={limit}
           onChange={(e) => setLimit(e.target.value)}
-          placeholder={t("admin.users.fromPlan", { limit: planLimits[(plan === "FREE" && user.seatPlan) || plan] })}
+          placeholder={
+            plan === "FREE" && user.seatPlan
+              ? t("admin.users.fromTeam", { limit: planLimits[user.seatPlan] })
+              : t("admin.users.fromPlan", { limit: planLimits[plan] })
+          }
           className="font-mono max-md:h-11"
         />
       </label>
@@ -117,15 +127,15 @@ function UserEditor({
         className="sm:h-9"
       />
       <div className="flex gap-2 sm:col-span-3">
-        <Button variant={confirming ? "danger" : "primary"} onClick={save} disabled={saving || Object.keys(changes).length === 0}>
+        <Button type="submit" variant={confirming ? "danger" : "primary"} disabled={saving || Object.keys(changes).length === 0}>
           {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
           {t(confirming ? "admin.users.confirmAdmin" : "admin.users.save")}
         </Button>
-        <Button variant="ghost" onClick={onDone} disabled={saving}>
+        <Button type="button" variant="ghost" onClick={onDone} disabled={saving}>
           {t("admin.users.cancel")}
         </Button>
       </div>
-    </div>
+    </form>
   );
 }
 

@@ -7,7 +7,8 @@ import { formatDateTime } from "@/lib/utils/formatters";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { MonoDigits } from "./mono-digits";
 import { failureLine } from "./failure-line";
-import type { RetryBlock } from "@/lib/admin/queue-stats";
+import { retryBlock } from "@/lib/admin/issues";
+import type { QueueStats } from "@/lib/admin/queue-stats";
 import { ageLabel, formatDuration } from "@/lib/admin/metrics";
 import { cn } from "@/lib/utils/cn";
 import { getT } from "@/lib/i18n/server";
@@ -35,12 +36,12 @@ const NUM = "font-mono tabular-nums";
 export async function AdminAnalysesList({
   rows,
   emptyTitle,
-  retryBlock,
+  queue,
 }: {
   rows: AdminUploadRow[];
   emptyTitle: string;
   /** A retry only queues a job, so it has to wait for what is down. */
-  retryBlock: RetryBlock;
+  queue: QueueStats;
 }) {
   const { t } = await getT();
   const now = new Date();
@@ -151,7 +152,7 @@ export async function AdminAnalysesList({
                   id={r.id}
                   icon
                   variant="secondary"
-                  disabled={retryBlock != null}
+                  disabled={retryBlock(queue, r) != null}
                   className="shrink-0 text-[var(--text-primary)] max-md:px-3"
                 />
               ) : (

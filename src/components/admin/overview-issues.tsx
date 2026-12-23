@@ -4,9 +4,9 @@ import { Panel } from "@/components/studio";
 import { buttonVariants, InfoPopover } from "@/components/ui";
 import { MonoDigits } from "@/components/admin/mono-digits";
 import { CheckAgainButton, RetryButton } from "@/components/admin/retry-button";
-import { dayOf, type AdminIssue, type IssueList } from "@/lib/admin/issues";
+import { dayOf, retryBlock, type AdminIssue, type IssueList } from "@/lib/admin/issues";
 import { ageLabel } from "@/lib/admin/metrics";
-import type { RetryBlock } from "@/lib/admin/queue-stats";
+import type { QueueStats } from "@/lib/admin/queue-stats";
 import { formatMoney } from "@/lib/billing/prices";
 import { getT } from "@/lib/i18n/server";
 import type { TFunction } from "@/lib/i18n/translate";
@@ -71,7 +71,7 @@ interface Row {
   action: React.ReactNode;
 }
 
-function rowFor(issue: AdminIssue, t: TFunction, now: Date, retryBlock: RetryBlock): Row {
+function rowFor(issue: AdminIssue, t: TFunction, now: Date, queue: QueueStats): Row {
   switch (issue.kind) {
     case "redis":
       return {
@@ -130,8 +130,8 @@ function rowFor(issue: AdminIssue, t: TFunction, now: Date, retryBlock: RetryBlo
           <RetryButton
             id={issue.id}
             variant="secondary"
-            disabled={retryBlock != null}
-            className={cn(ACTION, !retryBlock ? "text-[var(--text-primary)]" : "border-dashed bg-transparent")}
+            disabled={retryBlock(queue, issue) != null}
+            className={cn(ACTION, "text-[var(--text-primary)]")}
           />
         ) : (
           <ActionLink
@@ -157,13 +157,13 @@ function rowFor(issue: AdminIssue, t: TFunction, now: Date, retryBlock: RetryBlo
 export async function OverviewIssues({
   list,
   analyses,
-  retryBlock,
+  queue,
   now,
 }: {
   list: IssueList;
   /** Failed and stuck analyses in all; the list shows the newest. */
   analyses: number;
-  retryBlock: RetryBlock;
+  queue: QueueStats;
   now: Date;
 }) {
   const { t } = await getT();
@@ -194,7 +194,7 @@ export async function OverviewIssues({
       <ul className="divide-y divide-[var(--divider)]">
         {list.issues.map((issue) => {
           const { icon: Icon, tone } = LOOK[issue.kind];
-          const row = rowFor(issue, t, now, retryBlock);
+          const row = rowFor(issue, t, now, queue);
           return (
             <li key={issueKey(issue)} className="flex items-center gap-3 px-3 py-2 sm:px-5">
               <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-lg", tone)}>

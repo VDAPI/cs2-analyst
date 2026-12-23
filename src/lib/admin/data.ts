@@ -117,6 +117,8 @@ export interface AdminUploadRow {
    * again, and the file itself is not what failed.
    */
   retryable: boolean;
+  /** Retrying downloads the demo from FACEIT first, which is another worker's job. */
+  fromFaceit: boolean;
   createdAt: string;
   updatedAt: string;
   user: { id: string; label: string };
@@ -161,6 +163,7 @@ async function loadUploads(where: Prisma.DemoUploadWhereInput, take: number, now
       (Boolean(u.fileUrl && !u.demoDeletedAt) ||
         Boolean(u.faceitMatchId && faceitDownloads) ||
         Boolean(u.steamMatch?.demoUrl && u.steamMatch.userId === u.userId)),
+    fromFaceit: !(u.fileUrl && !u.demoDeletedAt) && Boolean(u.faceitMatchId && faceitDownloads),
     createdAt: u.createdAt.toISOString(),
     updatedAt: u.updatedAt.toISOString(),
     user: {
@@ -226,6 +229,7 @@ export async function getAdminIssues(
     user: r.user.label,
     at: new Date(r.updatedAt),
     retryable: r.retryable,
+    fromFaceit: r.fromFaceit,
     error: r.error,
   });
   return buildIssues({

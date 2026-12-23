@@ -17,11 +17,6 @@ export interface QueueCounts {
 
 const WORKERS: WorkerName[] = ["demo-parse", "faceit-demo-download"];
 
-/** What a retried analysis would wait for: without it "Retry" hides the problem for half an hour. */
-export type RetryBlock = "redis" | "worker" | null;
-export const retryBlock = (queue: QueueStats): RetryBlock =>
-  !queue.ok ? "redis" : queue.workers["demo-parse"] === "down" ? "worker" : null;
-
 export type QueueStats = { workers: Record<WorkerName, WorkerState> } & (
   | { ok: true; queues: QueueCounts[] }
   | { ok: false; error: string }

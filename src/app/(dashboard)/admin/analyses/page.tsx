@@ -9,7 +9,8 @@ import { AdminNav } from "@/components/admin/admin-nav";
 import { AdminAnalysesList } from "@/components/admin/admin-analyses-list";
 import { AnalysesStats } from "@/components/admin/analyses-stats";
 import { ADMIN_UPLOAD_ROWS, countAdminUploads, getAdminOverview, getAdminUploads, type AdminUploadFilter } from "@/lib/admin/data";
-import { getQueueStats, retryBlock } from "@/lib/admin/queue-stats";
+import { retryBlock } from "@/lib/admin/issues";
+import { getQueueStats } from "@/lib/admin/queue-stats";
 import { cn } from "@/lib/utils/cn";
 import { requireAdminPage } from "@/lib/admin/session";
 import { getT } from "@/lib/i18n/server";
@@ -38,7 +39,8 @@ export default async function AdminAnalysesPage({
     getQueueStats(),
     userId ? prisma.user.findUnique({ where: { id: userId }, select: { email: true, name: true } }) : null,
   ]);
-  const blocked = retryBlock(queue);
+  const blocked =
+    retryBlock(queue, { fromFaceit: false }) ?? retryBlock(queue, { fromFaceit: rows.some((r) => r.retryable && r.fromFaceit && (r.status === "FAILED" || r.stuck)) });
   const badge: Partial<Record<AdminUploadFilter, number>> = { failed: counts.failedAll };
 
   return (
@@ -97,7 +99,7 @@ export default async function AdminAnalysesPage({
         )}
       </div>
 
-      <AdminAnalysesList rows={rows} emptyTitle={t(filter.empty)} retryBlock={blocked} />
+      <AdminAnalysesList rows={rows} emptyTitle={t(filter.empty)} queue={queue} />
       {rows.length >= ADMIN_UPLOAD_ROWS && (
         <p className="border-t border-[var(--divider)] px-3 py-3 text-xs text-[var(--text-tertiary)] sm:px-5">
           {t("admin.analyses.shown")}

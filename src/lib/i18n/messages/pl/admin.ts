@@ -172,6 +172,7 @@ export const admin = {
     planOption: "{plan} ({limit}/mies.)",
     limit: "Własny limit dem / mies.",
     fromPlan: "z planu: {limit}",
+    fromTeam: "z drużyny: {limit}",
     role: "Administrator",
     save: "Zapisz",
     cancel: "Anuluj",

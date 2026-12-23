@@ -173,6 +173,7 @@ export const admin: Messages["admin"] = {
     planOption: "{plan} ({limit}/month)",
     limit: "Own demo limit / month",
     fromPlan: "from the plan: {limit}",
+    fromTeam: "from the team: {limit}",
     role: "Administrator",
     save: "Save",
     cancel: "Cancel",
