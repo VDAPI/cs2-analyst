@@ -8,6 +8,7 @@ import { getT } from "@/lib/i18n/server";
 import type { MessageKey, TFunction } from "@/lib/i18n/translate";
 import { Card, EmptyState, PageHeader, SectionTitle, buttonVariants } from "@/components/ui";
 import { LineupCard } from "@/components/lineups/lineup-card";
+import { makeWorldToCanvas, type RadarConfig } from "@/lib/canvas/radar";
 import { MAP_CONFIGS } from "@/lib/utils/maps";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { cn } from "@/lib/utils/cn";
@@ -233,21 +234,19 @@ export default async function LineupsPage({ searchParams }: Props) {
   );
 }
 
-type RadarCfg = { posX: number; posY: number; scale: number; width: number; height: number; radarImage: string };
-
 function LineupRadar({
   config,
   lineups,
   label,
   mark,
 }: {
-  config: RadarCfg;
+  config: RadarConfig;
   lineups: Lineup[];
   label: string;
   /** Where the player's own grenade landed (practice view). */
   mark?: Point3 | null;
 }) {
-  const m = mark ? toRadar(config, mark.x, mark.y) : null;
+  const m = mark ? toRadar(config, mark) : null;
   return (
     <svg
       viewBox={`0 0 ${config.width} ${config.height}`}
@@ -255,10 +254,10 @@ function LineupRadar({
       role="img"
       aria-label={label}
     >
-      <image href={config.radarImage} width={config.width} height={config.height} opacity={0.75} />
+      <image href={config.radarImage} width={config.width} height={config.height} />
       {lineups.map((l, i) => {
-        const a = toRadar(config, l.x, l.y);
-        const b = toRadar(config, l.land.x, l.land.y);
+        const a = toRadar(config, l);
+        const b = toRadar(config, l.land);
         const color = grenadeStyle(l.type).line;
         return (
           <g key={l.key}>
@@ -290,7 +289,7 @@ function PracticeSection({
   t,
 }: {
   practice: NonNullable<Awaited<ReturnType<typeof findingPractice>>>;
-  config: RadarCfg | undefined;
+  config: RadarConfig | undefined;
   map: string;
   mastered: Set<string>;
   copy: { label: string; drill: string };
@@ -358,8 +357,8 @@ function PracticeSection({
   );
 }
 
-function toRadar(c: { posX: number; posY: number; scale: number }, x: number, y: number) {
-  return { x: (x - c.posX) / c.scale, y: (c.posY - y) / c.scale };
+function toRadar(c: RadarConfig, { x, y, z }: Point3) {
+  return makeWorldToCanvas(c, c.width)(x, y, z);
 }
 
 function Pill({ href, active, children }: { href: string; active: boolean; children: React.ReactNode }) {

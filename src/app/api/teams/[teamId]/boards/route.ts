@@ -46,7 +46,7 @@ export async function POST(req: Request, { params }: Props) {
   let side = body.data.side ?? null;
   let rivalId: string | null = null;
   if (body.data.data !== undefined) {
-    const parsed = parseBoardData(body.data.data);
+    const parsed = parseBoardData(body.data.data, map);
     if (!parsed) return NextResponse.json({ error: "Invalid board" }, { status: 400 });
     data = parsed;
   } else if (fromRival) {

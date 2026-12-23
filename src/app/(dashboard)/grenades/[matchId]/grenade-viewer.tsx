@@ -154,7 +154,7 @@ export function GrenadeViewer({
     const ctx = canvasRef.current?.getContext("2d");
     if (!ctx) return;
 
-    drawRadarBackground(ctx, radar, 0.5, mapName);
+    drawRadarBackground(ctx, radar, mapName);
     if (filtered.length === 0) {
       drawEmptyHint(ctx, isLoading ? "Ładowanie…" : "Brak granatów dla tych filtrów");
       return;

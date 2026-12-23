@@ -7,6 +7,7 @@ import { rateLimit } from "@/lib/security/rate-limit-http";
 import { getTeamContext } from "@/lib/team/load";
 import { canManageContent } from "@/lib/team/roster";
 import { zoneFields } from "@/lib/team/zone-schema";
+import { zoneErrorCode } from "@/lib/team/zones";
 
 interface Props {
   params: Promise<{ teamId: string; zoneId: string }>;
@@ -31,7 +32,7 @@ export async function PATCH(req: Request, { params }: Props) {
   const denied = await editor(teamId);
   if (denied) return denied;
   const parsed = patchSchema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+  if (!parsed.success) return NextResponse.json({ error: "Invalid request", code: zoneErrorCode(parsed.error.issues) }, { status: 400 });
   const done = await prisma.teamMapZone.updateMany({ where: { id: zoneId, teamId }, data: parsed.data });
   if (done.count === 0) return NextResponse.json({ error: "Not found" }, { status: 404 });
   return NextResponse.json({ ok: true });
