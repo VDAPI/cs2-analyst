@@ -16,15 +16,12 @@ import { TRADE_S, buyKind, type BuyKind } from "./antistrat";
 import { canManageRivals, rivalSideInMatch, type FinalSide, type TeamRoleName } from "./roster";
 import type { RivalRow } from "./rival-list";
 import { afterPlant, isPistolRound, type Record2, type TeamFindingRow, type TeamFindingSummary, type TeamMatchInput } from "./stats";
-import { PERCENT_FROM } from "./prep";
 import { wilsonLow } from "./wilson";
 
 /** Newest matches the overview and the roster read: about a month of a team's play. */
 export const OVERVIEW_MATCHES = 15;
 /** Tries both teams need before a difference is worth a training. */
 export const MIN_TRIES = 20;
-/** Behind the opponents by this share a small sample is worth a look, though it proves nothing. */
-const CHECK_GAP = 0.15;
 /** One-sided 90%: one training on a false alarm is cheap, never training the real one is not. */
 const Z = 1.28;
 /** Seconds of play before the moment the replay opens at. */
@@ -86,18 +83,19 @@ export function bigLeadTick(r: PlayedRound): number | null {
 }
 
 /**
- * Deaths to the enemy, and whether a teammate killed the killer in time. The
- * rule of `TacticsStats` (a player's report), so a team and its players read
- * the same number: exit frags after the round don't count.
+ * Deaths to the enemy, and whether a teammate killed the killer in time; exit
+ * frags after the round don't count. Five seconds, as KAST, the loss reasons
+ * and HLTV count a trade: pros come out near 20%, the number a coach knows.
+ * A player's report counts the stricter `TRADE_WINDOW_S`.
  */
-export function deathsOf(r: PlayedRound): Array<{ steamId: string; tick: number; traded: boolean }> {
+export function deathsOf(r: PlayedRound, windowS = TRADE_S): Array<{ steamId: string; tick: number; traded: boolean }> {
   const kills = r.kills.filter((k) => k.tick <= r.endTick);
   return kills
     .filter((k) => r.us.has(k.victimSteamId) && r.them.has(k.attackerSteamId))
     .map((d) => ({
       steamId: d.victimSteamId,
       tick: d.tick,
-      traded: kills.some((k) => k.victimSteamId === d.attackerSteamId && r.us.has(k.attackerSteamId) && k.tick > d.tick && k.tick - d.tick <= TRADE_WINDOW_S * r.tickRate),
+      traded: kills.some((k) => k.victimSteamId === d.attackerSteamId && r.us.has(k.attackerSteamId) && k.tick > d.tick && k.tick - d.tick <= windowS * r.tickRate),
     }));
 }
 
@@ -130,12 +128,10 @@ export function triesOf(r: PlayedRound): Try[] {
   if (lead != null) out.push({ key: "lead", won: r.won, tick: lead });
 
   if (r.plantTick != null) {
-    if (r.side === "T") out.push({ key: "postPlant", won: r.won, tick: r.plantTick });
-    else {
-      // The rule of `buildTeamDashboard`: a save or a round already lost 0v5 is no retake.
-      const { aliveAtPlant, saved } = afterPlant(r.plantTick, r.kills, r.us);
-      if (aliveAtPlant > 0 && (r.won || !saved)) out.push({ key: "retake", won: r.won, tick: r.plantTick });
-    }
+    // Two or more behind at the plant: the round was decided before it (the rule of `lossReason`). A save is no retake.
+    const { aliveAtPlant, saved } = afterPlant(r.plantTick, r.kills, r.us);
+    const inIt = aliveAtPlant > 0 && aliveAtPlant >= afterPlant(r.plantTick, r.kills, r.them).aliveAtPlant - 1;
+    if (inIt && (r.side === "T" || r.won || !saved)) out.push({ key: r.side === "T" ? "postPlant" : "retake", won: r.won, tick: r.plantTick });
   }
   return out;
 }
@@ -207,14 +203,15 @@ export const testable = (t: Topic) => t.us.played >= MIN_TRIES && t.them.played 
 /** Whether "no gap found" is an answer: at least half of the topics had enough tries on both sides. */
 export const enoughRounds = (topics: Topic[]) => topics.filter(testable).length * 2 >= TOPICS.length;
 
+const low = (r: Record2) => wilsonLow(r.won, r.played, Z);
+const high = (r: Record2) => 1 - wilsonLow(r.played - r.won, r.played, Z);
+/** Newcombe: is `a` still above `b` after both margins? */
+const beats = (a: Record2, b: Record2) => share(a) - share(b) > Math.hypot(share(a) - low(a), high(b) - share(b));
+
 /** -1: we do it worse than our opponents by more than chance explains, 1: better, 0: can't tell. */
 export function verdict(t: Topic): -1 | 0 | 1 {
   if (!testable(t)) return 0;
-  const low = (r: Record2) => wilsonLow(r.won, r.played, Z);
-  const high = (r: Record2) => 1 - wilsonLow(r.played - r.won, r.played, Z);
   if (ZERO_SUM.has(t.key)) return high(t.us) < 0.5 ? -1 : low(t.us) > 0.5 ? 1 : 0;
-  // Newcombe: is the difference still there after both sides' margins?
-  const beats = (a: Record2, b: Record2) => share(a) - share(b) > Math.hypot(share(a) - low(a), high(b) - share(b));
   return beats(t.them, t.us) ? -1 : beats(t.us, t.them) ? 1 : 0;
 }
 
@@ -225,23 +222,103 @@ export const isStrength = (t: Topic) => verdict(t) === 1 && share(t.us) >= 0.5;
 const gap = (t: Topic) => (share(t.them) - share(t.us)) / (ZERO_SUM.has(t.key) ? 2 : 1);
 
 /**
- * Up to three things to train, the biggest gap first. When nothing is certain,
- * `check` is the biggest gap that has too few tries to tell. The rest stay as
- * plain numbers: what can be compared first, then by how far behind we are.
- * Our post-plant is our opponents' retake seen from the other side, so the
- * same rounds never make two trainings.
+ * Up to three things to train, the biggest gap first; only what is certain.
+ * The rest stay as plain numbers: what can be compared first, then by how far
+ * behind we are. Our post-plant is our opponents' retake seen from the other
+ * side, so the same rounds never make two trainings.
  */
-export function splitTopics(topics: Topic[], max = 3): { train: Topic[]; check: Topic | null; rest: Topic[] } {
+export function splitTopics(topics: Topic[], max = 3): { train: Topic[]; rest: Topic[] } {
   const worse = topics.filter((t) => verdict(t) === -1).sort((a, b) => gap(b) - gap(a));
   const train = worse.filter((t) => t.key !== "postPlant" || !worse.some((x) => x.key === "retake")).slice(0, max);
-  const few = topics.filter((t) => !testable(t) && Math.min(t.us.played, t.them.played) >= PERCENT_FROM && gap(t) >= CHECK_GAP);
-  const check = train.length > 0 ? null : (few.sort((a, b) => gap(b) - gap(a))[0] ?? null);
-  const rest = topics.filter((t) => !train.includes(t) && t !== check && t.us.played > 0);
-  return { train, check, rest: rest.sort((a, b) => Number(testable(b)) - Number(testable(a)) || gap(b) - gap(a)) };
+  const rest = topics.filter((t) => !train.includes(t) && t.us.played > 0);
+  return { train, rest: rest.sort((a, b) => Number(testable(b)) - Number(testable(a)) || gap(b) - gap(a)) };
 }
 
+export type StepKey = "firstKill" | "plant" | "postPlant" | "noPlant" | "retake";
+
+/** The side of the map that costs us the match. */
+export interface SideLeak {
+  side: Side;
+  /** Rounds won on it, ours and our opponents' when they played it against us. */
+  us: Record2;
+  them: Record2;
+  /** Our other side. */
+  other: Record2;
+  /** Rounds we lost on it, of all we lost. */
+  lost: { here: number; all: number };
+  /** The round step by step: where it breaks. */
+  steps: Array<{ key: StepKey; us: Record2; them: Record2 }>;
+  maps: Array<Record2 & { map: string }>;
+  /** Lost rounds we had money for, newest match first. */
+  missed: Moment[];
+}
+
+const count = (rounds: PlayedRound[], won: (r: PlayedRound) => boolean): Record2 => ({ played: rounds.length, won: rounds.filter(won).length });
+const triesIn = (rounds: PlayedRound[], key: TopicKey): Record2 => {
+  const tries = rounds.flatMap(triesOf).filter((x) => x.key === key);
+  return { played: tries.length, won: tries.filter((x) => x.won).length };
+};
+
+/** Where a lost round slipped: the last time the count of living players tipped to them. */
+export function slipTick(r: PlayedRound): number {
+  let lead = 0;
+  let tick: number | null = null;
+  for (const k of r.kills) {
+    if (k.tick > r.endTick) break;
+    if (r.us.has(k.victimSteamId)) lead--;
+    else if (r.them.has(k.victimSteamId)) lead++;
+    if (lead >= 0) tick = null;
+    else tick ??= k.tick;
+  }
+  return tick ?? r.plantTick ?? r.startTick + FREEZE_S * r.tickRate;
+}
+
+/**
+ * The side we lose most rounds on, when that is certain: surely under half of
+ * its rounds, and surely worse than on our other side. Null when both sides
+ * are alike or there are too few rounds to tell.
+ */
+export function sideLeak(matches: PlayedMatch[]): SideLeak | null {
+  const rounds = matches.flatMap((m) => m.rounds);
+  const won = (r: PlayedRound) => r.won;
+  const on = (side: Side) => rounds.filter((r) => r.side === side);
+  const side: Side = share(count(on("T"), won)) <= share(count(on("CT"), won)) ? "T" : "CT";
+  const ours = on(side);
+  const theirs = on(otherSide(side)).map(flip);
+  const us = count(ours, won);
+  const other = count(on(otherSide(side)), won);
+  if (us.played < MIN_TRIES || other.played < MIN_TRIES || high(us) >= 0.5 || !beats(other, us)) return null;
+
+  const step = (key: StepKey, of: (rounds: PlayedRound[]) => Record2) => ({ key, us: of(ours), them: of(theirs) });
+  const planted = (r: PlayedRound) => r.plantTick != null;
+  const maps = new Map(matches.map((m) => [m.map, matches.filter((x) => x.map === m.map).flatMap((x) => x.rounds.filter((r) => r.side === side))]));
+  return {
+    side,
+    us,
+    them: count(theirs, won),
+    other,
+    lost: { here: us.played - us.won, all: rounds.filter((r) => !r.won).length },
+    steps: [
+      step("firstKill", (rs) => triesIn(rs, "firstKill")),
+      side === "T" ? step("plant", (rs) => count(rs, planted)) : step("noPlant", (rs) => count(rs, (r) => !planted(r))),
+      side === "T" ? step("postPlant", (rs) => triesIn(rs, "postPlant")) : step("retake", (rs) => triesIn(rs, "retake")),
+    ],
+    maps: [...maps].map(([map, rs]) => ({ map, ...count(rs, won) })).sort((a, b) => share(a) - share(b) || b.played - a.played),
+    missed: ours
+      .filter((r) => !r.won && r.buy !== "eco")
+      .map((r) => ({ matchId: r.matchId, round: r.number, tick: Math.max(r.startTick, slipTick(r) - LEAD_S * r.tickRate) })),
+  };
+}
+
+/** Rounds a topic costs us next to our opponents; about four deaths make a round. */
+const topicCost = (t: Topic) => gap(t) * t.us.played * (t.key === "trade" ? 0.25 : 1);
+
+/** What costs us the most: a weak side when it takes more rounds than the first training does. */
+export const leakLeads = (leak: SideLeak | null, train: Topic[]): boolean =>
+  leak != null && (train.length === 0 || (0.5 - share(leak.us)) * leak.us.played >= Math.max(...train.map(topicCost)));
+
 /** Rounds to watch now: the misses of the newest matches that have any, up to `max`. */
-export const newestMissed = (t: Topic, max = 8) => t.missed.slice(0, max);
+export const newestMissed = (t: Pick<Topic, "missed">, max = 8) => t.missed.slice(0, max);
 
 export type MatchScores = Record<Side | "pistols", [won: number, lost: number]>;
 
@@ -267,7 +344,7 @@ export const clearlyBelow = (r: Record2, average: Record2) =>
  * The rival to get ready for: the newest demos of a team we haven't met since.
  * With nobody new, the last rival we have demos of.
  */
-export function rivalToPrepare(rows: RivalRow[]): { rival: RivalRow; next: boolean } | null {
+export function rivalToPrepare<T extends RivalRow>(rows: T[]): { rival: T; next: boolean } | null {
   const withDemos = rows.filter((r) => r.demos > 0 || r.busy > 0).sort((a, b) => (b.lastDemo ?? "").localeCompare(a.lastDemo ?? ""));
   const next = withDemos.find((r) => r.busy > 0 || !r.lastMeeting || (r.lastDemo ?? "") > r.lastMeeting.date);
   const rival = next ?? withDemos[0];
@@ -388,7 +465,8 @@ export async function loadOverviewMatches(prisma: PrismaClient, heads: Array<{ i
         kills: r.kills,
       });
     }
-    const deaths = rounds.flatMap(deathsOf);
+    // The roster screen names the same window as the players' reports.
+    const deaths = rounds.flatMap((r) => deathsOf(r, TRADE_WINDOW_S));
     return {
       others: others.map(({ steamId, name }) => ({ steamId, name })),
       played: { matchId: m.id, map: m.map, rounds },

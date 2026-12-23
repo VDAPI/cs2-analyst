@@ -58,3 +58,16 @@ export function MapPool({ t, teamId, d }: { t: TFunction; teamId: string; d: Tea
     </ul>
   );
 }
+
+/** A single map has nothing to be compared with: only the way into its analysis. */
+export function OnlyMap({ t, teamId, map }: { t: TFunction; teamId: string; map: string }) {
+  return (
+    <Link
+      href={`/team/${teamId}/map?map=${map}`}
+      className="flex min-h-12 items-center justify-between gap-3 border-t border-[var(--border)] px-3 text-sm font-semibold text-[var(--accent-hover)] transition-colors hover:bg-[var(--surface-2)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none sm:px-5"
+    >
+      {t("teamOverview.analysisOf", { map: mapDisplayName(map) })}
+      <ChevronRight className="h-4 w-4" aria-hidden />
+    </Link>
+  );
+}

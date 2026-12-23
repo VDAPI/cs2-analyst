@@ -1,5 +1,5 @@
 /** Team overview: both teams' tries in a round, what goes to training, the rival to prepare, where the old screen leads. */
-import { analyzeTactics, type TacticsInput } from "@/lib/analysis/tactics";
+import { TRADE_WINDOW_S, analyzeTactics, type TacticsInput } from "@/lib/analysis/tactics";
 import {
   MIN_TRIES,
   bigLeadTick,
@@ -9,13 +9,16 @@ import {
   enoughRounds,
   flip,
   isStrength,
+  leakLeads,
   newestMissed,
   openingsBySide,
   oldScreenTarget,
   opponentOf,
   rankMistakes,
   rivalToPrepare,
+  sideLeak,
   sideScores,
+  slipTick,
   splitTopics,
   triesOf,
   verdict,
@@ -81,7 +84,7 @@ export function run(check: (label: string, ok: boolean) => void) {
     [101, "u4", "t3"],
     [103, "t4", "u4"],
   ]);
-  check("three seconds to trade, exit frags after the round are nobody's trade", deathsOf(late).map((d) => d.traded).join() === "false,true,false");
+  check("five seconds to trade, exit frags after the round are nobody's trade", deathsOf(late).map((d) => d.traded).join() === "true,true,false");
   const report = analyzeTactics({
     tickRate: TICK,
     players: [...US.map((steamId) => ({ steamId, name: steamId, team: "CT" as const })), ...THEM.map((steamId) => ({ steamId, name: steamId, team: "T" as const }))],
@@ -95,8 +98,8 @@ export function run(check: (label: string, ok: boolean) => void) {
     economy: [],
   } as TacticsInput).filter((s) => US.includes(s.steamId));
   check(
-    "the team's trades are the ones in its players' reports",
-    report.reduce((n, s) => n + s.deaths, 0) === deathsOf(late).length && report.reduce((n, s) => n + s.tradedDeaths, 0) === deathsOf(late).filter((d) => d.traded).length
+    "with the reports' window, the team's trades are the ones in its players' reports",
+    report.reduce((n, s) => n + s.deaths, 0) === deathsOf(late).length && report.reduce((n, s) => n + s.tradedDeaths, 0) === deathsOf(late, TRADE_WINDOW_S).filter((d) => d.traded).length
   );
   const accidents = round({}, [
     [5, "u1", "u2"],
@@ -126,6 +129,8 @@ export function run(check: (label: string, ok: boolean) => void) {
   const plant = { plantTick: at(50) };
   check("their plant is our retake, ours is theirs", tryOf(round(plant, [[60, "t1", "u1"]]), "retake").length === 1 && tryOf(flip(round(plant, [[60, "t1", "u1"]])), "postPlant").length === 1);
   check("a save is no retake", tryOf(round(plant, [[10, "t1", "u1"]]), "retake").length === 0);
+  const behind = round(plant, [[10, "t1", "u1"], [20, "t1", "u2"], [60, "u3", "t1"]]);
+  check("two men down at the plant: the round was lost before it, for both teams", tryOf(behind, "retake").length === 0 && tryOf(flip(round(plant, [[10, "u1", "t1"], [20, "u1", "t2"]])), "postPlant").length === 0 && tryOf(flip(behind), "postPlant").length === 1);
   check("nobody left at the plant is no retake", tryOf(round(plant, US.map((id, i) => [10 + i, "t1", id])), "retake").length === 0);
   check("pistols and forces by each team's own buy", tryOf(round({ number: 13, buy: "pistol" }), "pistol").length === 1 && tryOf(round({ theirBuy: "force" }), "force").length === 0 && tryOf(flip(round({ theirBuy: "force" })), "force").length === 1);
 
@@ -156,7 +161,7 @@ export function run(check: (label: string, ok: boolean) => void) {
     topic("pistol", [0, 0], [0, 0]),
   ]);
   check("three biggest gaps, a retake and a post-plant never both", split.train.map((x) => x.key).join() === "lead,force,retake");
-  check("the rest keep their numbers, without what never happened", split.rest.map((x) => x.key).join() === "postPlant,trade" && split.check === null);
+  check("the rest keep their numbers, without what never happened", split.rest.map((x) => x.key).join() === "postPlant,trade");
   const unsure = splitTopics([
     topic("retake", [9, 12], [6, 12]),
     topic("firstKill", [44, 90], [46, 90]),
@@ -165,23 +170,38 @@ export function run(check: (label: string, ok: boolean) => void) {
     topic("force", [9, 21], [10, 15]),
     topic("postPlant", [0, 3], [3, 3]),
   ]);
-  check("nothing certain: the biggest gap over too few tries is worth a look", unsure.train.length === 0 && unsure.check?.key === "force");
-  check("then what can be compared, the furthest behind first", unsure.rest.map((x) => x.key).join() === "firstKill,lead,postPlant,pistol,retake");
-  check("a gap over a few tries or in a compared topic is not", splitTopics([topic("postPlant", [0, 3], [3, 3]), topic("retake", [10, 25], [15, 27]), topic("pistol", [3, 8], [5, 8])]).check === null);
+  check("nothing certain is trained: only numbers, what can be compared first, the furthest behind on top", unsure.train.length === 0 && unsure.rest.map((x) => x.key).join() === "firstKill,lead,postPlant,force,pistol,retake");
   check("a map's side is red only when it is clearly below our average", clearlyBelow({ won: 3, played: 24 }, { won: 60, played: 120 }) && !clearlyBelow({ won: 2, played: 5 }, { won: 60, played: 120 }) && !clearlyBelow({ won: 5, played: 20 }, { won: 5, played: 20 }));
+
+  // ─── The weak side ───
+  const slips = round({}, [[10, "u1", "t1"], [20, "t2", "u1"], [30, "t2", "u2"], [40, "t3", "u3"]]);
+  check("a lost round slips at the last kill that put them ahead", slipTick(slips) === at(30) && slipTick(round()) === at(0));
+  /** `won` of `n` rounds on a side; the lost ones open with our death, the won ones with a plant and theirs. */
+  const half = (matchId: string, side: "CT" | "T", won: number, n: number) =>
+    Array.from({ length: n }, (_, i) =>
+      round({ matchId, number: i + 1 + (side === "CT" ? 100 : 0), side, won: i < won, plantTick: (side === "T") === i < won ? at(50) : null, buy: i === n - 1 ? "eco" : "full" }, [i < won ? [10, "u1", "t1"] : [10, "t1", "u1"]])
+    );
+  const played2 = (ct: [number, number], tSide: [number, number]) => [{ matchId: "m1", map: "de_nuke", rounds: [...half("m1", "CT", ...ct), ...half("m1", "T", ...tSide)] }];
+  const leak = sideLeak(played2([24, 30], [8, 30]));
+  check("a side surely under half and under the other one is what costs us", leak?.side === "T" && leak.us.won === 8 && leak.other.won === 24 && leak.lost.here === 22 && leak.lost.all === 28);
+  check("their number on it is what they won on it against us", leak?.them.won === 6 && leak.them.played === 30);
+  check("step by step: first kill, plant, after it", leak?.steps.map((s) => `${s.key}${s.us.won}/${s.us.played}`).join() === "firstKill8/30,plant8/30,postPlant8/8");
+  check("rounds to watch are the lost ones we had money for", leak?.missed.length === 21);
+  check("alike sides, a decent weaker side or a few rounds are no leak", !sideLeak(played2([12, 30], [8, 30])) && !sideLeak(played2([27, 30], [15, 30])) && !sideLeak(played2([10, 12], [2, 12])));
+  check("it leads unless a training costs more rounds", leakLeads(leak, []) && leakLeads(leak, [topic("retake", [10, 20], [14, 20])]) && !leakLeads(leak, [topic("force", [5, 60], [30, 60])]) && !leakLeads(null, []));
 
   // ─── Matches, players ───
   // Two rounds as T, one as CT, finished on CT: 1:1 and 1:0.
-  const half = [
+  const three = [
     { number: 11, winner: "CT", ctScore: 0, tScore: 1 },
     { number: 12, winner: "T", ctScore: 1, tScore: 1 },
     { number: 13, winner: "CT", ctScore: 2, tScore: 1 },
   ];
-  const own = sideScores({ teamSide: "CT", scoreCT: 2, scoreT: 1, rounds: half });
-  const theirs = sideScores({ teamSide: "T", scoreCT: 2, scoreT: 1, rounds: half });
+  const own = sideScores({ teamSide: "CT", scoreCT: 2, scoreT: 1, rounds: three });
+  const theirs = sideScores({ teamSide: "T", scoreCT: 2, scoreT: 1, rounds: three });
   check("rounds per side, from both teams", own?.T.join(":") === "1:1" && own.CT.join(":") === "1:0" && theirs?.CT.join(":") === "1:1" && theirs.T.join(":") === "0:1");
   check("pistols of the match", own?.pistols.join(":") === "1:0" && theirs?.pistols.join(":") === "0:1");
-  check("rounds that don't add up to the score say nothing", sideScores({ teamSide: "CT", scoreCT: 13, scoreT: 1, rounds: half }) === null);
+  check("rounds that don't add up to the score say nothing", sideScores({ teamSide: "CT", scoreCT: 13, scoreT: 1, rounds: three }) === null);
 
   // ─── Rival ───
   const rival = (name: string, lastDemo: string | null, met: string | null, busy = 0): RivalRow => ({
