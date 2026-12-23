@@ -1427,7 +1427,7 @@ export function aimMetrics(s: Omit<PlayerAim, "steamId" | "moments" | "peekTypes
   const preaimPct = share(s.preaims, s.flicks + s.trackings + s.preaims);
   return [
     {
-      key: "crosshair", label: "Crosshair placement", value: s.crosshairMedianDeg, unit: "°",
+      key: "crosshair", label: "Celownik od głowy", value: s.crosshairMedianDeg, unit: "°",
       threshold: "≤ 6° dobrze, > 12° źle", status: lower(s.crosshairMedianDeg, 6, 12),
       samples: s.crosshairSamples, moments: "crosshair",
       hint: "Kąt między celownikiem a głową wroga w chwili, gdy wróg stał się widoczny (mediana).",

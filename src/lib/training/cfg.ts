@@ -126,6 +126,24 @@ function lineupBlock(lineups: CfgLineup[], c: (typeof COPY)[Locale]): { aliases:
   return { aliases, help };
 }
 
+/** "Lineupy: cs2a_1 - cs2a_3"; nothing when the file holds no lineup. */
+const lineupRange = (n: number, c: (typeof COPY)[Locale]) => (n > 0 ? [`${c.lineups}: cs2a_1${n > 1 ? ` - cs2a_${n}` : ""}`] : []);
+
+const hasSpeed = (routine: Pick<Routine, "items">) => routine.items.some((i) => i.drill === "aim_botz_strafe");
+
+/** Shortcuts the day's .cfg adds, as the screen lists them; lineup ones only when the day has lineups. */
+export function routineShortcuts(routine: Pick<Routine, "items">, lineups: number): string[] {
+  const n = Math.min(lineups, MAX_CFG_LINEUPS);
+  return [
+    "cs2a_practice",
+    ...(hasSpeed(routine) ? ["cs2a_speed"] : []),
+    ...(n > 0 ? [n > 1 ? `cs2a_1–${n}` : "cs2a_1"] : []),
+    "cs2a_rethrow",
+    "cs2a_fly",
+    "cs2a_help",
+  ];
+}
+
 /** Printed on exec, one `echo` per line (an alias holding them all would hit the console's line limit). */
 const echoLines = (lines: string[]) => lines.map((l) => `echo "${cfgText(l)}"`);
 
@@ -150,7 +168,7 @@ export function lineupPracticeCfg(o: { map: string; mapName: string; lineups: Cf
     ...aliases,
     `alias cs2a_rethrow "sv_rethrow_last_grenade"`,
     `alias cs2a_fly "noclip"`,
-    helpAlias([`${c.lineups}: cs2a_1 - cs2a_${Math.max(1, aliases.length)}`, ...shortcuts]),
+    helpAlias([...lineupRange(aliases.length, c), ...shortcuts]),
     "",
     ...echoLines(printed),
     "",
@@ -173,11 +191,11 @@ export function routineCfg(o: {
     const where = item.workshop ? ` (${c.workshop}: ${item.workshop})` : "";
     return `${i + 1}. ${item.name}${where} - ${item.minutes} ${c.min} - ${c.target}: ${item.target}`;
   });
-  const shooting = o.routine.items.some((i) => i.drill === "aim_botz_strafe");
+  const shooting = hasSpeed(o.routine);
   const shortcuts = [
     c.aliasPractice,
     ...(shooting ? [c.aliasShowpos] : []),
-    ...(aliases.length > 0 ? [`${c.lineups}: cs2a_1 - cs2a_${aliases.length}`] : []),
+    ...lineupRange(aliases.length, c),
     c.aliasRethrow,
     c.aliasNoclip,
     c.aliasHelp,

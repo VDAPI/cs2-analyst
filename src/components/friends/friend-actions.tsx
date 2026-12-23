@@ -2,40 +2,43 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy, Link2, RefreshCw, UserPlus, X } from "lucide-react";
-import { Button, Input, useToast } from "@/components/ui";
+import { Copy, Plus, RefreshCw, UserPlus, X } from "lucide-react";
+import { Button, InfoPopover, useToast } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { shareOrCopy } from "@/components/share/share-button";
+import { cn } from "@/lib/utils/cn";
 
 async function call(url: string, init: RequestInit): Promise<Response> {
   return fetch(url, { ...init, headers: { "Content-Type": "application/json", ...(init.headers ?? {}) } });
 }
 
-/** Invite link: created on the first tap, copied (or handed to the share sheet), resettable. */
-export function FriendInviteCard({ initialPath }: { initialPath: string | null }) {
+/** Copies the invite link, or hands it to the share sheet on phones. */
+function useInvite(path: string) {
   const t = useT();
   const toast = useToast();
-  const [path, setPath] = useState(initialPath);
-  const [busy, setBusy] = useState(false);
-  // The origin is only known in the browser; set after mount so the server render matches.
-  const [origin, setOrigin] = useState("");
-  useEffect(() => setOrigin(window.location.origin), []);
-  const url = path ? `${origin}${path}` : null;
+  return async () => {
+    const url = new URL(path, window.location.origin).toString();
+    const ok = await shareOrCopy(url, t("friends.inviteSheet"));
+    toast(ok ? { title: t("friends.inviteCopied"), variant: "success" } : { title: url, variant: "info", duration: 15000 });
+  };
+}
 
-  async function make(reset: boolean) {
+/** Replaces the invite link, so the old one stops working. */
+function ResetInviteButton() {
+  const t = useT();
+  const toast = useToast();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+
+  async function reset() {
+    if (!window.confirm(t("friends.inviteResetConfirm"))) return;
     setBusy(true);
     try {
-      const res = await call("/api/friends/code", { method: "POST", body: JSON.stringify({ reset }) });
+      const res = await call("/api/friends/code", { method: "POST", body: JSON.stringify({ reset: true }) });
       if (!res.ok) throw new Error(String(res.status));
-      const { path: p } = (await res.json()) as { path: string };
-      setPath(p);
-      const full = new URL(p, window.location.origin).toString();
-      if (!reset) {
-        const ok = await shareOrCopy(full, t("friends.inviteSheet"));
-        toast(ok ? { title: t("friends.inviteCopied"), variant: "success" } : { title: full, variant: "info", duration: 15000 });
-      } else {
-        toast({ title: t("friends.inviteReset"), variant: "success" });
-      }
+      toast({ title: t("friends.inviteReset"), variant: "success" });
+      // Every copy button on the page takes the link from the server.
+      router.refresh();
     } catch {
       toast({ title: t("common.error"), variant: "error" });
     } finally {
@@ -43,43 +46,64 @@ export function FriendInviteCard({ initialPath }: { initialPath: string | null }
     }
   }
 
-  async function copy() {
-    if (!url) return;
-    const ok = await shareOrCopy(url, t("friends.inviteSheet"));
-    toast(ok ? { title: t("friends.inviteCopied"), variant: "success" } : { title: url, variant: "info", duration: 15000 });
-  }
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="-ml-3 mt-1.5"
+      onClick={reset}
+      disabled={busy}
+    >
+      <RefreshCw className={cn("h-3.5 w-3.5", busy && "animate-spin")} aria-hidden />
+      {t("friends.inviteNew")}
+    </Button>
+  );
+}
+
+/** What friends see of the player; next to every invite. */
+export function PrivacyInfo({ className }: { className?: string }) {
+  const t = useT();
+  return (
+    <InfoPopover label={t("friends.privacyLabel")} className={className}>
+      {t("friends.privacy")}
+    </InfoPopover>
+  );
+}
+
+/** The only place with the invite link: the address, what friends will see, the screen's one lime button and, apart from it, a way to replace the link. */
+export function InviteLink({ path }: { path: string }) {
+  const t = useT();
+  const copy = useInvite(path);
+  // The host is only known in the browser; set after mount so the server render matches.
+  const [host, setHost] = useState("");
+  useEffect(() => setHost(window.location.host), []);
 
   return (
-    <div className="space-y-3">
-      {path ? (
-        <>
-          <label className="block space-y-1">
-            <span className="text-sm text-[var(--text-secondary)]">{t("friends.inviteLink")}</span>
-            <Input readOnly value={url ?? ""} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" />
-          </label>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="primary" size="sm" onClick={copy}>
-              <Copy className="h-3.5 w-3.5" aria-hidden />
-              {t("friends.inviteCopy")}
-            </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={() => make(true)} disabled={busy}>
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden />
-              {t("friends.inviteNew")}
-            </Button>
-          </div>
-        </>
-      ) : (
-        <Button type="button" variant="primary" onClick={() => make(false)} disabled={busy}>
-          <Link2 className="h-4 w-4" aria-hidden />
-          {t("friends.inviteCreate")}
+    <div className="w-full">
+      <div className="flex gap-2">
+        <div className="flex h-11 min-w-0 flex-1 items-center rounded-lg border border-[var(--border)] bg-[var(--surface-2)] pr-2.5 has-[input:focus-visible]:shadow-[0_0_0_2px_var(--accent-glow)] md:h-10">
+          <input
+            readOnly
+            data-invite-link
+            aria-label={t("friends.inviteLink")}
+            value={`${host}${path}`}
+            onFocus={(e) => e.currentTarget.select()}
+            className="h-full min-w-0 flex-1 text-ellipsis rounded-lg bg-transparent pl-3 pr-2 font-mono text-xs text-[var(--text-secondary)] focus-visible:outline-none"
+          />
+          <PrivacyInfo />
+        </div>
+        <Button type="button" variant="cta" onClick={copy} className="shrink-0 px-4">
+          <Copy className="h-4 w-4" aria-hidden />
+          {t("friends.inviteCopy")}
         </Button>
-      )}
-      <p className="text-xs text-[var(--text-tertiary)]">{t("friends.inviteHint")}</p>
+      </div>
+      <ResetInviteButton />
     </div>
   );
 }
 
-/** One action button on a person row (accept, decline, remove, add). */
+/** One action button on a person row; accept and add carry their name, the rest is an X. */
 export function FriendAction({
   kind,
   id,
@@ -130,18 +154,20 @@ export function FriendAction({
     remove: t("friends.remove"),
     request: t("friends.add"),
   }[kind];
-  const Icon = kind === "accept" ? Check : kind === "request" ? UserPlus : X;
+  const Icon = kind === "request" ? Plus : X;
+  const iconOnly = kind !== "accept" && kind !== "request";
   return (
     <Button
       type="button"
-      size="sm"
-      variant={kind === "accept" || kind === "request" ? "primary" : "ghost"}
+      size={iconOnly ? "icon" : "sm"}
+      variant={kind === "accept" ? "primary" : kind === "request" ? "secondary" : "ghost"}
       onClick={run}
       disabled={busy}
       aria-label={`${label}: ${name}`}
+      title={iconOnly ? label : undefined}
     >
-      <Icon className="h-3.5 w-3.5" aria-hidden />
-      {label}
+      {kind !== "accept" && <Icon className="h-4 w-4" aria-hidden />}
+      {!iconOnly && label}
     </Button>
   );
 }
@@ -157,6 +183,11 @@ export function AcceptInviteButton({ code, name }: { code: string; name: string 
     setBusy(true);
     try {
       const res = await call("/api/friends/add", { method: "POST", body: JSON.stringify({ code }) });
+      // The link was replaced while this page was open: the page says so itself.
+      if (res.status === 404) {
+        router.refresh();
+        return;
+      }
       if (res.status === 409) {
         toast({ title: t("friends.limit"), variant: "error" });
         return;
@@ -173,7 +204,7 @@ export function AcceptInviteButton({ code, name }: { code: string; name: string 
   }
 
   return (
-    <Button type="button" variant="cta" onClick={run} disabled={busy}>
+    <Button type="button" variant="cta" size="lg" onClick={run} disabled={busy} className="w-full sm:w-auto">
       <UserPlus className="h-4 w-4" aria-hidden />
       {t("friends.addFromInvite")}
     </Button>

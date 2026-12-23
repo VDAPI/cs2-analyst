@@ -210,7 +210,7 @@ async function main() {
   const stats = await handleInteraction(command(COMMAND.stats, { options: [{ name: "mecze", type: 4, value: 3 }] }), deps);
   const embed = msg(stats).embeds?.[0];
   check("/stats asks for the requested number of matches", deps.calls.includes("stats:u1:3"));
-  check("/stats embed: title, record, link to progress", !!embed?.title?.includes("Gracz") && embed.url === `${APP}/progress` && JSON.stringify(embed.fields).includes("2-1-0"));
+  check("/stats embed: title, record, link to progress", !!embed?.title?.includes("Gracz") && embed.url === `${APP}/training?tab=postep` && JSON.stringify(embed.fields).includes("2-1-0"));
   await handleInteraction(command(COMMAND.stats, { options: [{ name: "mecze", type: 4, value: 500 }] }), deps);
   check("/stats caps the match count", deps.calls.includes("stats:u1:50"));
 

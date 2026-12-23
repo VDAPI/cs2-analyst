@@ -31,6 +31,7 @@ export async function buildAccountExport(prisma: PrismaClient, userId: string) {
       steamLastShareCode: true,
       lastSteamSync: true,
       publicProfile: true,
+      publicProfileShow: true,
       publicSlug: true,
       friendCode: true,
       roleDefaults: true,

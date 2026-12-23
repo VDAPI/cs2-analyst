@@ -29,9 +29,10 @@ const SCREENS: Screen[] = [
   { name: "mecz", path: (s) => `/matches/${s.matchIds[0]}` },
   { name: "raporty", path: () => "/report" },
   { name: "raport", path: (s) => `/report/${s.matchIds[0]}` },
-  { name: "postep", path: () => "/progress" },
-  // The weekly plan is built for the current week: checked, not screenshotted.
+  { name: "postep", path: () => "/training?tab=postep" },
+  // The weekly plan is built for the current week: checked, not screenshotted. The old address leads to its tab.
   { name: "trener", path: () => "/coach", noScreenshot: true },
+  { name: "porady", path: () => "/training?tab=porady", noScreenshot: true },
   // Today's day of that plan: same reason.
   { name: "trening", path: () => "/training", noScreenshot: true },
   { name: "upload", path: () => "/upload?tab=file", volatile: (page) => [page.getByText(/Zostało \d+/)] },
@@ -53,14 +54,15 @@ const SCREENS: Screen[] = [
   { name: "ekonomia-meczu", path: (s) => `/economy/${s.matchIds[0]}` },
   { name: "mechanika", path: (s) => `/mechanics/${s.matchIds[0]}` },
   { name: "scouting", path: () => "/scouting" },
-  { name: "pro", path: () => "/pro", volatile: lastRefresh },
-  { name: "graj-jak-pro", path: () => "/play-like-pro?map=de_mirage&side=T" },
+  // One screen (R01): the old /pro address opens its folded norms.
+  { name: "pro", path: () => "/pro?map=de_mirage&side=T", heading: /Ty vs pro/ },
+  { name: "graj-jak-pro", path: () => "/play-like-pro?map=de_mirage&side=T", heading: /Ty vs pro/ },
   { name: "ustawienia", path: () => "/settings" },
   { name: "faceit-pokoj", path: () => "/faceit/room/1-00000000-0000-4000-8000-000000000000" },
-  // Clips and friends (S25). The weekly challenges change every Monday: masked.
+  // Clips and friends (S25). The weekly challenges change every Monday: masked, like the random invite link.
   { name: "klipy", path: () => "/clips", volatile: clipTrack },
   { name: "klipy-meczu", path: (s) => `/clips?match=${s.matchIds[0]}`, volatile: clipTrack },
-  { name: "znajomi", path: () => "/friends", volatile: (page) => [page.locator('section[aria-labelledby="challenges"]')] },
+  { name: "znajomi", path: () => "/friends", volatile: (page) => [page.getByRole("region", { name: "Wyzwania tygodnia" }), page.locator("[data-invite-link]")] },
   { name: "platnosci", path: () => "/billing", volatile: monthlyLimit },
   // Team (S17). /team opens the only team's dashboard.
   { name: "druzyna", path: () => "/team", heading: /E2E Drużyna/ },

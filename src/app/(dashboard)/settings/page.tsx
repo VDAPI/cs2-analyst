@@ -12,6 +12,7 @@ import { discordConfig } from "@/lib/discord/rest";
 import { faceitOAuthBaseUrl, isFaceitLinkConfigured } from "@/lib/faceit/oauth";
 import { getT } from "@/lib/i18n/server";
 import { checkMonthlyDemoLimit } from "@/lib/limits";
+import { parsePublicProfileShow, slugShowsNick } from "@/lib/progress/public-profile";
 import { suggestSlug } from "@/lib/sharing/share";
 import { slugSuffix } from "@/lib/sharing/token";
 import { steamHistoryAvailable } from "@/lib/steam/match-history";
@@ -52,6 +53,7 @@ export default async function SettingsPage({
         steamAuthCode: true,
         publicProfile: true,
         publicSlug: true,
+        publicProfileShow: true,
         password: true,
         recoveryCodeHash: true,
         discordUsername: true,
@@ -158,7 +160,11 @@ export default async function SettingsPage({
                 <OthersPanel
                   profile={{
                     enabled: user.publicProfile,
-                    slug: user.publicSlug ?? suggestSlug(user.name ?? user.faceitNickname, slugSuffix()),
+                    // Never from the FACEIT nickname: it needs the player's consent, and the address is public.
+                    slug: user.publicSlug ?? suggestSlug(user.name, slugSuffix()),
+                    nickInAddress: slugShowsNick(user.publicSlug, user.name, user.faceitNickname),
+                    show: parsePublicProfileShow(user.publicProfileShow),
+                    linked: Boolean(user.steamId || user.faceitNickname),
                   }}
                   shareCount={shareCount}
                   shares={shares.map((s) => ({

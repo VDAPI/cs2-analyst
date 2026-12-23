@@ -8,7 +8,10 @@
  *
  * That last step is a guess, good enough for the user's own screens. Anything
  * other people see (public profile, friends) passes `confirmedOnly`, so it never
- * shows a teammate's stats under the account's name.
+ * shows a teammate's stats under the account's name. There the linked Steam
+ * account is the only answer when there is one, and an in-game name alone proves
+ * nothing (anyone can use it): the FACEIT nickname also needs FACEIT's own
+ * line-ups to confirm the SteamID, or the player to be in most of the demos.
  */
 
 export interface Appearance {
@@ -61,6 +64,15 @@ interface ResolveOptions {
   totalMatches: number;
   /** Only a linked account counts: no explicit pick, no guess by frequency. */
   confirmedOnly?: boolean;
+  /** SteamIDs present in every FACEIT match of the linked account (one of them is the user); null = not known. */
+  faceitSteamIds?: string[] | null;
+}
+
+/** The players who were in every one of these line-ups; null without any. */
+export function inEveryLineup(lineups: string[][]): string[] | null {
+  const known = lineups.filter((l) => l.length > 0);
+  if (known.length === 0) return null;
+  return known.reduce((common, l) => common.filter((id) => l.includes(id)));
 }
 
 /**
@@ -81,8 +93,13 @@ export function resolvePlayer(opts: ResolveOptions): Resolved {
   if (!opts.confirmedOnly && has(opts.requested)) return { steamId: opts.requested!, how: "requested", candidates };
   if (has(opts.sessionSteamId)) return { steamId: opts.sessionSteamId!, how: "steam", candidates };
   const nick = opts.faceitNickname?.trim().toLowerCase();
-  if (nick) {
-    const hit = all.find((c) => opts.appearances.some((a) => a.steamId === c.steamId && a.name.trim().toLowerCase() === nick));
+  if (nick && !(opts.confirmedOnly && opts.sessionSteamId)) {
+    const confirmed = (c: Candidate) =>
+      !opts.confirmedOnly ||
+      (opts.faceitSteamIds ? opts.faceitSteamIds.includes(c.steamId) : c.matches >= FREQUENT_SHARE * opts.totalMatches);
+    const hit = all.find(
+      (c) => confirmed(c) && opts.appearances.some((a) => a.steamId === c.steamId && a.name.trim().toLowerCase() === nick)
+    );
     if (hit) return { steamId: hit.steamId, how: "faceit", candidates };
   }
   if (opts.confirmedOnly) return { steamId: null, how: "none", candidates };

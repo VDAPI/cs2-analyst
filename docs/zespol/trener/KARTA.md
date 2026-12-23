@@ -1,6 +1,6 @@
 # Dział: Trener i rozwój (`trener`)
 
-Wątek (kierownik): „Dział Trener: porady i trening” · start 2026-12-15 · stan: audyt R00 gotowy, czeka na oceny
+Wątek (kierownik): „Dział Trener: porady i trening” · start 2026-12-15 · stan: zbudowane (runda R01), czeka na oceny właściciela
 
 ## Cel
 Gracz i trener drużyny w 5 sekund widzą: co poprawić w tym tygodniu, co zrobić dziś i czy to działa.

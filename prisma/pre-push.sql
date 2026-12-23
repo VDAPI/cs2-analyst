@@ -45,3 +45,12 @@ BEGIN
     CREATE UNIQUE INDEX IF NOT EXISTS "Team_inviteCode_key" ON "Team" ("inviteCode");
   END IF;
 END $$;
+
+-- Training plans are per week and player (was: per week).
+DO $$
+BEGIN
+  IF to_regclass('"TrainingPlan"') IS NOT NULL THEN
+    CREATE UNIQUE INDEX IF NOT EXISTS "TrainingPlan_userId_weekStart_steamId_key"
+      ON "TrainingPlan" ("userId", "weekStart", "steamId");
+  END IF;
+END $$;

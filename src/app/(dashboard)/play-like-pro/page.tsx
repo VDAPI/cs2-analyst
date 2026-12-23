@@ -1,408 +1,334 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
-import { Lightbulb, Swords, Trophy } from "lucide-react";
+import { Swords } from "lucide-react";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
-import { Badge, Card, EmptyState, PageHeader, SectionTitle, StatCard, buttonVariants } from "@/components/ui";
-import { PlayFilters } from "@/components/roles/play-filters";
-import { RoleBadge } from "@/components/roles/role-card";
-import { SpotsMap } from "@/components/roles/spots-map";
-import { metricLabel } from "@/components/roles/labels";
+import { Badge, buttonVariants, EmptyState, InfoPopover, LinkTabs } from "@/components/ui";
+import { Studio, StudioHeader } from "@/components/studio";
+import { PlayFilters, type VsMode } from "@/components/roles/play-filters";
+import { VsProCompare } from "@/components/roles/vs-pro-compare";
+import { compareIn, playerTooFew, type VsContext } from "@/components/roles/vs-pro-context";
+import { shortRank } from "@/components/roles/vs-pro-labels";
+import { MonoNumbers } from "@/components/roles/vs-pro-mono";
+import { VsProNormsTab } from "@/components/roles/vs-pro-norms-tab";
+import { VsProRoles } from "@/components/roles/vs-pro-roles";
 import { getT } from "@/lib/i18n/server";
-import type { MessageKey, TFunction } from "@/lib/i18n/translate";
+import { pluralForm, type MessageKey } from "@/lib/i18n/translate";
+import { medianByMetric, rankBucket, rolePool, type NormSide } from "@/lib/norms/norms";
+import { getNormTable } from "@/lib/norms/persist";
+import { normIndex, playerMaps, playerSamples, poolProfiles, proPool, proSamples, type RoleSample } from "@/lib/roles/persist";
+import { ROLE_METRICS, roleCounts, roleKey } from "@/lib/roles/view";
+import { listedMetrics, levelScore, mainPool, MIN_JUDGED_MATCHES, MIN_VS_MATCHES, poolOnMap, poolSample, vsNorm, withoutVerdicts } from "@/lib/roles/vs-pro";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { radarConfigFor } from "@/lib/utils/maps";
-import { cn } from "@/lib/utils/cn";
-import { getNormTable } from "@/lib/norms/persist";
-import { canJudge, medianByMetric, METRIC_DIRECTION, proNorm, roleNorm, rolePool, sampleKey, verdictVs } from "@/lib/norms/norms";
-import { formatNormValue, METRIC_GROUPS, METRIC_UNIT } from "@/lib/norms/view";
-import { listProPlayers, mapPlaceLookup, playerSamples, proSamples, roleProfiles } from "@/lib/roles/persist";
-import type { Role, SideProfile } from "@/lib/roles/roles";
-import {
-  formatProfileValue,
-  medianProfile,
-  PROFILE_FIELDS,
-  ROLE_METRICS,
-  roleCounts,
-  roleDescKey,
-  roleKey,
-  roleTipKeys,
-  spotPlaces,
-  type RoleMetric,
-} from "@/lib/roles/view";
 
 export const dynamic = "force-dynamic";
 
-/** How many of the player's latest matches "Ty" is the median of. */
-const YOUR_MATCHES = 10;
-/** Dots per side on the positions map. */
-const MAX_SPOTS = 120;
-
-interface Props {
-  searchParams: Promise<{ pro?: string; map?: string; side?: string }>;
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: t("vsPro.title") };
 }
 
-const VERDICT_TONE: Record<string, string> = {
-  better: "text-[var(--good)]",
-  within: "text-[var(--text-primary)]",
-  worse: "text-[var(--mistake)]",
-};
+/** How many of the player's latest matches "Ty" is the median of. */
+const YOUR_MATCHES = 10;
 
-export default async function PlayLikeProPage({ searchParams }: Props) {
+/** "" is the comparison itself. */
+const TABS = ["", "normy", "role"] as const;
+type Tab = (typeof TABS)[number];
+
+interface Props {
+  searchParams: Promise<{ map?: string; side?: string; vs?: string; pro?: string; rank?: string; tab?: string }>;
+}
+
+interface Notice {
+  text: string;
+  href?: string;
+  action?: string;
+}
+
+/** Metric rows of one side filter, plus the side rows that carry the profiles ("all" rows have none); the roles tab needs only the first. */
+async function loadSides(side: NormSide, withProfiles: boolean, load: (side: NormSide) => Promise<RoleSample[]>) {
+  const [rows, ...sided] = await Promise.all(side === "all" && withProfiles ? [load("all"), load("T"), load("CT")] : [load(side)]);
+  return { rows, sides: side === "all" ? sided.flat() : rows };
+}
+
+export default async function VsProPage({ searchParams }: Props) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) redirect("/login");
   const userId = session.user.id;
   const steamId = session.user.steamId ?? null;
-  const { t } = await getT();
-  const sp = await searchParams;
+  const [{ t, locale }, sp] = await Promise.all([getT(), searchParams]);
+  const tab: Tab = TABS.find((k) => k === sp.tab) ?? "";
+  const hrefWith = (patch: Partial<Record<"map" | "side" | "tab" | "vs", string>>) => {
+    const next = new URLSearchParams(Object.entries({ ...sp, ...patch }).filter((e): e is [string, string] => typeof e[1] === "string" && e[1] !== ""));
+    return `/play-like-pro${next.size > 0 ? `?${next}` : ""}`;
+  };
+  const count = (key: "matches" | "demos" | "results", n: number) => t(`vsPro.${key}.${pluralForm(locale, n)}`, { n });
 
-  const [pros, user] = await Promise.all([
-    listProPlayers(prisma),
+  const [{ players, demos }, index, user, myMaps, myRank] = await Promise.all([
+    proPool(prisma),
+    normIndex(prisma),
     prisma.user.findUnique({ where: { id: userId }, select: { favoriteProSteamId: true } }),
+    steamId ? playerMaps(prisma, userId, steamId) : [],
+    steamId
+      ? prisma.matchPlayer.findFirst({
+          where: { steamId, rankType: { not: null }, match: { upload: { kind: "PLAYER", userId } } },
+          orderBy: { match: { date: "desc" } },
+          select: { rankType: true, rankValue: true },
+        })
+      : null,
   ]);
 
-  const header = (
-    <PageHeader eyebrow={t("roles.eyebrow")} title={t("roles.title")} description={t("roles.description")} />
-  );
+  // ─── Filters ───────────────────────────────────────────
+  const side: NormSide = sp.side === "CT" || sp.side === "T" ? sp.side : "all";
+  const maps = new Set([...myMaps, ...index.maps, ...players.flatMap((p) => p.maps)]);
+  // A known map stays selected even without data: the screen says so instead of switching maps.
+  const map = sp.map && (maps.has(sp.map) || radarConfigFor(sp.map)) ? sp.map : "all";
+  if (map !== "all") maps.add(map);
 
-  if (pros.length === 0) {
-    return (
-      <div className="min-w-0 space-y-6">
-        {header}
+  const ownRank = myRank ? rankBucket(myRank.rankType, myRank.rankValue) : null;
+  const ranks = [...new Set([...index.ranks, ...(ownRank ? [ownRank] : [])])].sort(compareRanks);
+  const rank = sp.rank && (sp.rank === "all" || ranks.includes(sp.rank)) ? sp.rank : (ownRank ?? "all");
+
+  const favorite = players.find((p) => p.steamId === user?.favoriteProSteamId) ?? null;
+  const picked = players.find((p) => p.steamId === sp.pro) ?? favorite;
+  const hasPros = players.length > 0;
+  // The roles tab always compares with pros; the choice of the other tabs waits in the address.
+  let vs: VsMode = hasPros ? "pro" : "rank";
+  if (tab === "role") vs = "pro";
+  else if (sp.vs === "rank") vs = "rank";
+  else if (picked && (sp.vs === "player" || (!sp.vs && sp.pro === picked.steamId))) vs = "player";
+  const chosen = vs === "player" ? picked : null;
+
+  // ─── Samples ───────────────────────────────────────────
+  const withProfiles = tab !== "role";
+  const [mine, theirs] = await Promise.all([
+    steamId
+      ? loadSides(side, withProfiles, (s) => playerSamples(prisma, { userId, steamId, side: s, map, take: YOUR_MATCHES }))
+      : { rows: [], sides: [] },
+    chosen ? loadSides(side, withProfiles, (s) => proSamples(prisma, { steamId: chosen.steamId, side: s, map })) : null,
+  ]);
+  const myRoles = roleCounts(mine.rows.map((r) => r.role));
+  const role = myRoles[0]?.role ?? null;
+
+  // ─── Pools ─────────────────────────────────────────────
+  const where = { map, side };
+  const proPools = [...(role ? [rolePool(role)] : []), "pro"];
+  const tablePools = new Set([...proPools, ...(tab === "role" ? myRoles.map((r) => rolePool(r.role)) : []), "all", rank]);
+  const table = await getNormTable(prisma, { pools: [...tablePools], map });
+  // Every role on the roles tab has a pool of its own, so its header names all pros.
+  const proMain = tab === "role" ? "pro" : mainPool(table, proPools, where);
+  /** Pools behind the comparison (the header names the first), and behind the other norm column. */
+  const proOrder = proMain === "pro" ? ["pro"] : proPools;
+  const [pools, otherPools] = vs === "rank" ? [[rank], proOrder] : [proOrder, [rank]];
+  const refPool = mainPool(table, pools, where) ?? pools[0];
+  const onMap = poolOnMap(table, refPool, where);
+  // The timing norms can rest on a few more results than any metric (somebody may never fire): the header names the biggest sample on the screen.
+  const timing = await poolProfiles(prisma, { pool: refPool, ...where });
+  const timed = timing?.map === (onMap ? map : "all") ? new Set(timing.profiles.map((p) => p.match)).size : 0;
+  const poolResults = Math.max(poolSample(table, refPool, where), timed);
+
+  // ─── Names ─────────────────────────────────────────────
+  const rankName = shortRank(t, rank);
+  const proName = proMain && proMain !== "pro" && role ? t("vsPro.proRole", { role: t(roleKey(role)) }) : t("vsPro.pro");
+  const themName = chosen?.name ?? (vs === "rank" ? rankName : proName);
+  const mapName = map === "all" ? t("vsPro.allMaps") : mapDisplayName(map);
+
+  const theirMatches = theirs?.rows.length ?? 0;
+  const base: Omit<VsContext, "thin"> = {
+    t, map, side, vs, refPool, onMap, rankName, themName,
+    otherPool: otherPools[0],
+    norm: (metric, situation) => vsNorm(table, pools, metric, { ...where, situation }),
+    otherNorm: (metric, situation) => vsNorm(table, otherPools, metric, { ...where, situation }),
+    themShort: vs === "pro" ? t("vsPro.pro") : themName,
+    you: medianByMetric(mine.rows.map((r) => r.metrics)),
+    yourMatches: mine.rows.length,
+    yourSides: mine.sides,
+    player: chosen && theirs ? { name: chosen.name, matches: theirMatches, medians: medianByMetric(theirs.rows.map((r) => r.metrics)), sides: theirs.sides } : null,
+  };
+
+  // ─── The headline ──────────────────────────────────────
+  const compared = [
+    ...listedMetrics().map((metric) => compareIn(base, metric)),
+    ...(role ? ROLE_METRICS[role].filter((m) => m.situation !== "all").map((m) => compareIn(base, m.metric, m.situation)) : []),
+  ];
+  const anyNorm = compared.some((r) => r?.norm != null);
+  const score = levelScore(compared.filter((r) => r?.situation === "all"));
+  const poolLabel = count("results", poolResults);
+  const c: VsContext = { ...base, thin: score == null };
+  /** The short side of a small sample: the player, the picked pro, else the pool. */
+  const short = [mine.rows.length, ...(chosen ? [theirMatches] : [])].find((n) => n < MIN_JUDGED_MATCHES);
+  const sampleLabel = short != null ? count("matches", short) : poolLabel;
+  /** One mark for a comparison nobody can judge yet, whichever side is short. */
+  const small = !score && mine.rows.length > 0 && (anyNorm || playerTooFew(c));
+
+  // ─── One notice at most ────────────────────────────────
+  let notice: Notice | null = null;
+  if (!hasPros) {
+    notice = { text: t(!anyNorm ? "vsPro.notice.noData" : rank === "all" ? "vsPro.notice.noProsAll" : "vsPro.notice.noPros") };
+  } else if (chosen && theirMatches === 0) {
+    notice =
+      map !== "all" && !chosen.maps.includes(map)
+        ? {
+            text: t("vsPro.notice.playerNoMap", { name: chosen.name, map: mapName }),
+            href: hrefWith({ map: "all" }),
+            action: t("vsPro.showAllMaps"),
+          }
+        : { text: t("vsPro.notice.playerNoSide", { name: chosen.name }) };
+  } else if (tab === "normy" && mine.rows.length > 0 && mine.rows.length < MIN_VS_MATCHES) {
+    notice = { text: t("vsPro.few", { n: mine.rows.length, min: MIN_VS_MATCHES }), href: "/upload", action: t("vsPro.upload") };
+  } else if (tab === "normy" && chosen && playerTooFew(c)) {
+    notice = { text: t("vsPro.fewPlayer", { n: theirMatches, min: MIN_VS_MATCHES, name: chosen.name }) };
+  } else if (anyNorm && !onMap) {
+    notice = { text: t("vsPro.notice.noMap", { who: vs === "rank" ? rankName : proName, map: mapName }) };
+  }
+
+  /** Nothing of the player's own here: one sentence and the way out instead of the comparison. */
+  let nothing: Required<Notice> | null = null;
+  if (!steamId) nothing = { text: t("vsPro.notice.noSteam"), href: "/settings", action: t("vsPro.connect") };
+  else if (mine.rows.length === 0) {
+    const filtered = (map !== "all" || side !== "all") && myMaps.length > 0;
+    // Analysed matches without samples: a new version of the analysis is still being counted by the worker.
+    const counting = !filtered && (await prisma.matchPlayer.count({ where: { steamId, match: { upload: { kind: "PLAYER", userId, deletedAt: null } } } })) > 0;
+    if (counting) nothing = { text: t("vsPro.diffs.counting"), href: "/training", action: t("vsPro.toTraining") };
+    else nothing = filtered
+      ? { text: t("vsPro.diffs.noYou"), href: hrefWith({ map: "all", side: "all" }), action: t("vsPro.showAllMine") }
+      : { text: t("vsPro.diffs.noMatches"), href: "/upload", action: t("vsPro.upload") };
+  }
+
+  const badge = small && <Badge variant="warning" className="whitespace-nowrap">{t("vsPro.smallSample")}</Badge>;
+
+  return (
+    <Studio>
+      <StudioHeader
+        title={t("vsPro.title")}
+        center={
+          tab !== "role" && score && (
+            // On a phone as wide as the header's content (the frame minus its padding), so the number starts at the left edge.
+            <div className="flex w-[calc(100cqw-1.5rem)] items-center sm:w-[calc(100cqw-2.5rem)] gap-2.5 @[45rem]/studio:w-auto @[45rem]/studio:gap-3" data-testid="vs-pro-score">
+              <span className="font-mono text-[40px] font-semibold leading-none tracking-[-0.04em] tabular-nums sm:text-[46px]">
+                {score.ok}
+                <span className="text-3xl font-normal text-[var(--text-tertiary)]">/{score.of}</span>
+              </span>
+              <span className="min-w-0 max-w-[9rem] text-[13px] leading-tight text-[var(--text-secondary)] sm:text-sm sm:leading-tight @[64rem]/studio:max-w-none @[64rem]/studio:whitespace-nowrap">
+                {vs === "rank" && rank === "all" ? t("vsPro.score.labelAll") : t("vsPro.score.label", { who: vs === "pro" ? proName.toLowerCase() : themName })}
+              </span>
+              <InfoPopover label={t("vsPro.score.how")}>
+                <p>{t("vsPro.score.info", { min: MIN_JUDGED_MATCHES })}</p>
+              </InfoPopover>
+            </div>
+          )
+        }
+        meta={
+          mine.rows.length > 0 && (
+            <span className="flex flex-col items-end gap-x-1.5 whitespace-nowrap text-right sm:flex-row sm:items-center">
+              <span>
+                {t("vsPro.you")}: <MonoNumbers text={count("matches", mine.rows.length)} />
+              </span>
+              {(chosen || (anyNorm && poolResults > 0)) && (
+                <>
+                  <span className="max-sm:hidden" aria-hidden>·</span>
+                  <span>
+                    {themName}: <MonoNumbers text={chosen ? count("matches", theirMatches) : poolLabel} />
+                  </span>
+                </>
+              )}
+              {badge && <span className="max-sm:mt-1 sm:ml-1">{badge}</span>}
+            </span>
+          )
+        }
+      />
+
+      <div className="flex flex-col border-b border-[var(--border)] @[56rem]/studio:flex-row @[56rem]/studio:items-center @[56rem]/studio:justify-between">
+        <LinkTabs
+          label={t("vsPro.title")}
+          className="px-1 sm:px-3 @[56rem]/studio:border-b-0"
+          items={TABS.map((k) => ({ href: hrefWith({ tab: k }), label: t(`vsPro.tab.${k || "diffs"}` as MessageKey), active: k === tab }))}
+        />
+        <Suspense>
+          <PlayFilters
+            map={map}
+            maps={[{ value: "all", label: t("vsPro.allMaps") }, ...[...maps].sort().map((m) => ({ value: m, label: mapDisplayName(m) }))]}
+            side={side}
+            vs={vs}
+            versus={tab !== "role"}
+            proLabel={proName}
+            rank={rank}
+            ranks={["all", ...ranks].map((r) => ({ value: r, label: shortRank(t, r) }))}
+            players={[...players]
+              .sort((a, b) => Number(a.matches < MIN_VS_MATCHES) - Number(b.matches < MIN_VS_MATCHES) || Number(b === favorite) - Number(a === favorite))
+              .map((p) => ({
+                steamId: p.steamId,
+                name: p.name,
+                detail: [count("matches", p.matches), ...(p.roles[0] ? [t(roleKey(p.roles[0]))] : [])].join(" · "),
+                few: p.matches < MIN_VS_MATCHES,
+              }))}
+            player={picked?.steamId ?? null}
+            favorite={favorite?.steamId ?? null}
+          />
+        </Suspense>
+      </div>
+
+      {tab !== "" && nothing ? (
+        <NoticeLine notice={nothing} button />
+      ) : (
+        notice && tab !== "role" && !(tab === "" && nothing) && <NoticeLine notice={notice} />
+      )}
+
+      {tab === "" && nothing && (
         <EmptyState
-          icon={Trophy}
-          title={t("roles.noPros")}
-          description={t("roles.noProsHint")}
+          icon={Swords}
+          title={nothing.text}
+          className="rounded-none border-0 bg-transparent shadow-none"
           action={
-            <Link href="/pro" className={buttonVariants({ variant: "secondary" })}>
-              {t("nav.pro")}
+            <Link href={nothing.href} className={buttonVariants({ variant: "cta" })}>
+              {nothing.action}
             </Link>
           }
         />
-        <RoleGuide t={t} />
-      </div>
-    );
-  }
+      )}
 
-  const favorite = user?.favoriteProSteamId ?? null;
-  const pro = pros.find((p) => p.steamId === sp.pro) ?? pros.find((p) => p.steamId === favorite) ?? pros[0];
-  const side: "CT" | "T" = sp.side === "CT" ? "CT" : "T";
-  const map = sp.map === "all" || (sp.map && pro.maps.includes(sp.map)) ? sp.map : (pro.maps[0] ?? "all");
-
-  const [proRows, mine] = await Promise.all([
-    proSamples(prisma, { steamId: pro.steamId, side, map }),
-    steamId ? playerSamples(prisma, { userId, steamId, side, map, take: YOUR_MATCHES }) : Promise.resolve([]),
-  ]);
-  const proRole: Role | null = roleCounts(proRows.map((r) => r.role))[0]?.role ?? pro.roles[0] ?? null;
-  const myRoles = roleCounts(mine.map((r) => r.role));
-
-  const [table, roleProfs, placeOf] = await Promise.all([
-    getNormTable(prisma, { pools: ["pro", "all", ...(proRole ? [rolePool(proRole)] : [])], map }),
-    proRole ? roleProfiles(prisma, { role: proRole, side, map }) : Promise.resolve([] as SideProfile[]),
-    mapPlaceLookup(prisma, map),
-  ]);
-
-  const you = medianByMetric(mine.map((r) => r.metrics));
-  const them = medianByMetric(proRows.map((r) => r.metrics));
-  const profiles = (rows: typeof mine) => rows.map((r) => r.profile).filter((p): p is SideProfile => p != null);
-  const myProfile = medianProfile(profiles(mine));
-  const proProfile = medianProfile(profiles(proRows));
-  const roleProfile = medianProfile(roleProfs);
-
-  const spotsOf = (rows: typeof mine) => profiles(rows).flatMap((p) => p.spots).slice(0, MAX_SPOTS);
-  const mySpots = spotsOf(mine);
-  const proSpots = spotsOf(proRows);
-  const mapConfig = map !== "all" ? radarConfigFor(map) : null;
-
-  const keyMetrics: RoleMetric[] = proRole ? ROLE_METRICS[proRole] : [];
-  const keySet = new Set(keyMetrics.map((m) => sampleKey(m.metric, m.situation)));
-  const otherMetrics: RoleMetric[] = METRIC_GROUPS.flatMap((g) => g.metrics)
-    .map((metric) => ({ metric, situation: "all" as const }))
-    .filter((m) => !keySet.has(sampleKey(m.metric, m.situation)));
-
-  const ctx = { map, side };
-  const roleName = proRole ? t(roleKey(proRole)) : "–";
-
-  return (
-    <div className="min-w-0 space-y-6">
-      {header}
-
-      <Suspense>
-        <PlayFilters
-          pro={pro.steamId}
-          map={map}
-          side={side}
-          favorite={favorite === pro.steamId}
-          pros={pros.map((p) => ({
-            value: p.steamId,
-            label: `${p.name} · ${t("roles.proMatches", { n: p.matches })}${p.roles[0] ? ` · ${t(roleKey(p.roles[0]))}` : ""}`,
-          }))}
-          maps={[{ value: "all", label: t("roles.allMaps") }, ...pro.maps.map((m) => ({ value: m, label: mapDisplayName(m) }))]}
+      {tab === "" && !nothing && (
+        <VsProCompare
+          c={c}
+          compared={withoutVerdicts(compared, c.thin)}
+          score={score}
+          sampleLabel={sampleLabel}
+          matchesLabel={(n) => count("matches", n)}
+          resultsLabel={(n) => count("results", n)}
+          allProsHref={hrefWith({ vs: "pro" })}
         />
-      </Suspense>
-      <p className="-mt-3 text-xs text-[var(--text-tertiary)]">{t("roles.pickProHint")}</p>
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label={t("roles.proRole")} value={roleName} highlight={proRole != null} hint={pro.name} />
-        <StatCard
-          label={t("roles.yourRole")}
-          value={myRoles[0] ? t(roleKey(myRoles[0].role)) : "–"}
-          hint={mine.length > 0 ? t("norms.youHint", { n: mine.length }) : undefined}
-        />
-        <StatCard label={t("roles.map")} value={map === "all" ? t("roles.allMaps") : mapDisplayName(map)} />
-        <StatCard label={t("roles.side")} value={side} />
-      </div>
-
-      {proRole && (
-        <Card className="flex items-start gap-3 text-sm text-[var(--text-secondary)]">
-          <Swords className="mt-0.5 h-5 w-5 shrink-0" style={{ color: "var(--accent-2)" }} aria-hidden />
-          <div className="min-w-0 space-y-2">
-            <p>
-              <span className="font-semibold text-[var(--text-primary)]">{pro.name}</span> · {t(roleDescKey(proRole))}
-            </p>
-            {myRoles.length > 0 && (
-              <p className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-tertiary)]">
-                {t("roles.rolesSeen")}:
-                {myRoles.map((r) => (
-                  <span key={r.role} className="inline-flex items-center gap-1">
-                    <RoleBadge role={r.role} t={t} />
-                    <span className="font-mono">×{r.n}</span>
-                  </span>
-                ))}
-              </p>
-            )}
-          </div>
-        </Card>
       )}
 
-      {proRows.length === 0 && <Card className="text-sm text-[var(--text-secondary)]">{t("roles.noProSide")}</Card>}
-      {mine.length === 0 && <Card className="text-sm text-[var(--text-secondary)]">{t("roles.noYou")}</Card>}
-
-      {/* Metrics */}
-      <section className="space-y-2" aria-labelledby="like-pro-metrics">
-        <SectionTitle>
-          <span id="like-pro-metrics">{t("roles.metricsTitle")}</span>
-        </SectionTitle>
-        <p className="text-sm text-[var(--text-tertiary)]">{t("roles.metricsHint", { n: mine.length })}</p>
-        <MetricsTable rows={keyMetrics} you={you} them={them} proName={pro.name} role={proRole} table={table} ctx={ctx} t={t} />
-        <details className="group">
-          <summary className="flex min-h-10 cursor-pointer items-center text-sm font-medium text-[var(--accent-hover)]">
-            {t("roles.allMetrics")}
-          </summary>
-          <div className="mt-2">
-            <MetricsTable rows={otherMetrics} you={you} them={them} proName={pro.name} role={proRole} table={table} ctx={ctx} t={t} />
-          </div>
-        </details>
-      </section>
-
-      {/* Timing and spacing */}
-      <section className="space-y-2" aria-labelledby="like-pro-timing">
-        <SectionTitle>
-          <span id="like-pro-timing">{t("roles.timingTitle")}</span>
-        </SectionTitle>
-        <p className="text-sm text-[var(--text-tertiary)]">{t("roles.timingHint")}</p>
-        <div className="table-scroll rounded-xl border border-[var(--border)]">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>{t("roles.colMetric")}</th>
-                <th className="text-right">{t("roles.colYou")}</th>
-                <th className="max-w-[120px] truncate text-right">{pro.name}</th>
-                <th className="text-right">{proRole ? t("roles.colRolePros", { role: roleName }) : t("norms.colPro")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {PROFILE_FIELDS.filter((f) => f.sides.includes(side)).map((f) => (
-                <tr key={f.key}>
-                  <td className="min-w-[120px] max-w-[150px] whitespace-normal sm:max-w-[260px]">
-                    {t(`roles.profile.${f.key}` as MessageKey)}
-                  </td>
-                  <td className="text-right font-mono text-[var(--text-primary)]">{formatProfileValue(myProfile[f.key], f.unit)}</td>
-                  <td className="text-right font-mono text-[var(--accent-2)]">{formatProfileValue(proProfile[f.key], f.unit)}</td>
-                  <td className="text-right font-mono text-[var(--text-secondary)]">{formatProfileValue(roleProfile[f.key], f.unit)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {/* Positions */}
-      {map !== "all" && (
-        <section className="space-y-2" aria-labelledby="like-pro-spots">
-          <SectionTitle>
-            <span id="like-pro-spots">{t("roles.positionsTitle")}</span>
-          </SectionTitle>
-          <p className="text-sm text-[var(--text-tertiary)]">{t("roles.positionsHint")}</p>
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,640px)_minmax(240px,1fr)] lg:items-start">
-            <div className="min-w-0">
-              <SpotsMap
-                mapRaw={map}
-                mapName={mapDisplayName(map)}
-                mapConfig={mapConfig}
-                mine={mySpots}
-                pro={proSpots}
-                proName={pro.name}
-              />
-            </div>
-            {placeOf && (
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-                <SpotList title={t("roles.legendYou")} tone="var(--accent)" spots={spotPlaces(mySpots, placeOf)} t={t} />
-                <SpotList title={pro.name} tone="var(--accent-2)" spots={spotPlaces(proSpots, placeOf)} t={t} />
-              </div>
-            )}
-          </div>
-        </section>
+      {tab === "normy" && (
+        <VsProNormsTab c={c} poolLabel={`${count("demos", demos)}, ${count("results", players.reduce((n, p) => n + p.matches, 0))}`} />
       )}
 
-      {proRole && <RoleTips role={proRole} t={t} />}
-    </div>
+      {tab === "role" && <VsProRoles rows={mine.rows} table={table} where={where} thin={c.thin} t={t} />}
+    </Studio>
   );
 }
 
-function MetricsTable({
-  rows,
-  you,
-  them,
-  proName,
-  role,
-  table,
-  ctx,
-  t,
-}: {
-  rows: RoleMetric[];
-  you: Record<string, { value: number; matches: number }>;
-  them: Record<string, { value: number; matches: number }>;
-  proName: string;
-  role: Role | null;
-  table: Awaited<ReturnType<typeof getNormTable>>;
-  ctx: { map: string; side: "CT" | "T" };
-  t: TFunction;
-}) {
+/** One sentence above a tab; `button` when the way out is the point of it. */
+function NoticeLine({ notice, button }: { notice: Notice; button?: boolean }) {
   return (
-    <div className="table-scroll rounded-xl border border-[var(--border)]">
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th>{t("roles.colMetric")}</th>
-            <th className="text-right">{t("roles.colYou")}</th>
-            <th className="max-w-[120px] truncate text-right">{proName}</th>
-            <th className="text-right">{role ? t("roles.colRolePros", { role: t(roleKey(role)) }) : t("norms.colPro")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => {
-            const key = sampleKey(r.metric, r.situation);
-            const unit = METRIC_UNIT[r.metric] ?? "";
-            const mine = you[key]?.value ?? null;
-            const theirs = them[key]?.value ?? null;
-            const ctxS = { ...ctx, situation: r.situation };
-            const norm = (role ? roleNorm(table, role, r.metric, ctxS) : null) ?? proNorm(table, r.metric, ctxS);
-            const direction = METRIC_DIRECTION[r.metric];
-            // Judged against the chosen pro when they have a value, else against the role's norm.
-            const verdict =
-              mine == null || !direction
-                ? null
-                : theirs != null
-                  ? mine === theirs
-                    ? "within"
-                    : (mine > theirs) === (direction === "higher")
-                      ? "better"
-                      : "worse"
-                  : norm && canJudge(table, r.metric, ctxS)
-                    ? verdictVs(mine, norm, direction)
-                    : null;
-            return (
-              <tr key={key}>
-                <td className="min-w-[120px] max-w-[150px] whitespace-normal sm:max-w-[260px]">{metricLabel(t, r.metric, r.situation)}</td>
-                <td className={cn("text-right font-mono", verdict ? VERDICT_TONE[verdict] : "text-[var(--text-primary)]")}>
-                  {formatNormValue(mine, unit)}
-                </td>
-                <td className="text-right font-mono font-semibold text-[var(--accent-2)]">{formatNormValue(theirs, unit)}</td>
-                <td className="whitespace-nowrap text-right font-mono text-[var(--text-secondary)]">
-                  {norm ? `${norm.source === "reference" ? "≈" : ""}${formatNormValue(norm.p50, unit)}` : "–"}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function SpotList({
-  title,
-  tone,
-  spots,
-  t,
-}: {
-  title: string;
-  tone: string;
-  spots: Array<{ place: string; share: number }>;
-  t: TFunction;
-}) {
-  return (
-    <Card className="space-y-2">
-      <p className="flex min-w-0 items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
-        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: tone }} aria-hidden />
-        <span className="truncate">{title}</span>
-      </p>
-      <p className="label-overline text-[var(--text-tertiary)]">{t("roles.topSpots")}</p>
-      {spots.length === 0 ? (
-        <p className="text-sm text-[var(--text-tertiary)]">{t("roles.noSpots")}</p>
-      ) : (
-        <ul className="space-y-1">
-          {spots.map((s) => (
-            <li key={s.place} className="flex items-center justify-between gap-2 text-sm">
-              <span className="truncate text-[var(--text-secondary)]">{s.place}</span>
-              <span className="font-mono text-[var(--text-primary)]">{s.share}%</span>
-            </li>
-          ))}
-        </ul>
+    <p role="note" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--border)] px-3 py-2.5 text-[13px] text-[var(--text-secondary)] sm:px-5">
+      {notice.text}
+      {notice.href && (
+        <Link href={notice.href} className={button ? buttonVariants({ variant: "cta", size: "sm" }) : "font-semibold text-[var(--accent-hover)] hover:underline"}>
+          {notice.action}
+        </Link>
       )}
-    </Card>
+    </p>
   );
 }
 
-function RoleTips({ role, t }: { role: Role; t: TFunction }) {
-  return (
-    <section className="space-y-2" aria-labelledby="like-pro-tips">
-      <SectionTitle>
-        <span id="like-pro-tips">{t("roles.tipsTitle", { role: t(roleKey(role)) })}</span>
-      </SectionTitle>
-      <Card>
-        <ul className="space-y-2">
-          {roleTipKeys(role).map((k) => (
-            <li key={k} className="flex items-start gap-2 text-sm text-[var(--text-primary)]">
-              <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-2)]" aria-hidden />
-              <span>{t(k)}</span>
-            </li>
-          ))}
-        </ul>
-      </Card>
-    </section>
-  );
-}
-
-/** Without pro demos: what each role means and how to play it. */
-function RoleGuide({ t }: { t: TFunction }) {
-  const roles: Role[] = ["entry", "awp", "support", "lurk", "anchor"];
-  return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      {roles.map((role) => (
-        <Card key={role} className="space-y-2">
-          <div className="flex items-center gap-2">
-            <RoleBadge role={role} t={t} />
-            {role === "anchor" && <Badge variant="ct">CT</Badge>}
-            {(role === "entry" || role === "lurk") && <Badge variant="t">T</Badge>}
-          </div>
-          <p className="text-sm text-[var(--text-secondary)]">{t(roleDescKey(role))}</p>
-          <p className="text-xs text-[var(--text-tertiary)]">{t(roleTipKeys(role)[0])}</p>
-        </Card>
-      ))}
-    </div>
-  );
+/** "faceit:2" before "faceit:10", FACEIT before Premier before MM. */
+function compareRanks(a: string, b: string): number {
+  const order = (p: string) => (p.startsWith("faceit") ? 0 : p.startsWith("premier") ? 1 : 2);
+  const value = (p: string) => Number(p.split(":")[1]) || 0;
+  return order(a) - order(b) || value(a) - value(b);
 }

@@ -216,7 +216,7 @@ export default async function ReportPage({ params, searchParams }: Props) {
             ctx={ctx}
             nameOf={nameOf}
             norms={norms}
-            normsHref={`/pro?map=${match.map}`}
+            normsHref={`/play-like-pro?tab=normy&map=${match.map}`}
           />
         </>
       )}

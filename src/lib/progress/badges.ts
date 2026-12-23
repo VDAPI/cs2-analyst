@@ -5,6 +5,7 @@
  * `badges.<key>`.
  */
 import { matchResult, type MatchInput } from "./metrics";
+import { SPREAD, noise } from "./noise";
 
 export type BadgeKey =
   | "first_analysis"
@@ -147,21 +148,23 @@ export function computeBadges(matches: MatchInput[], goalsAchieved: string[] = [
     out.push(earnedBy("win_streak", at, best / R.winStreak));
   }
   {
-    // Serious mistakes per 10 rounds: a window of N matches vs the N before it.
+    // Serious mistakes per 10 rounds: a window of N matches vs the N before it. The drop has to clear
+    // the player's usual ups and downs too, by the strict rule of the metric list: many windows are tried.
     const N = R.improverWindow;
     const rate = (list: MatchInput[]) => {
       const rounds = list.reduce((s, m) => s + m.rounds, 0);
       return rounds > 0 ? (list.reduce((s, m) => s + m.findings!.high, 0) / rounds) * 10 : null;
     };
+    const perMatch = (list: MatchInput[]) => list.map((m) => (m.findings!.high / m.rounds) * 10);
     const withFindings = sorted.filter((m) => m.findings && m.rounds > 0);
     let at: MatchInput | null = null;
     let best = 0;
     for (let i = 2 * N; i <= withFindings.length; i++) {
-      const before = rate(withFindings.slice(i - 2 * N, i - N));
-      const after = rate(withFindings.slice(i - N, i));
+      const [old, now] = [withFindings.slice(i - 2 * N, i - N), withFindings.slice(i - N, i)];
+      const [before, after] = [rate(old), rate(now)];
       if (before == null || after == null || before === 0) continue;
       const drop = (before - after) / before;
-      if (drop >= R.improverDrop) {
+      if (drop >= R.improverDrop && before - after >= SPREAD.list * noise(perMatch(old), perMatch(now))) {
         at = withFindings[i - 1];
         break;
       }

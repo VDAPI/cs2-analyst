@@ -5,13 +5,16 @@
  * latest matches. Stored stats are read as they are (no recompute), so the
  * page stays fast; the report rebuilds stale rows when a match is opened.
  */
-import type { AimStats, MechanicsStats, PrismaClient, TacticsStats, UtilityStats } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
+import { HIDDEN_FINDING_TYPES } from "@/lib/findings/hidden";
 import type { AimSummary, MechanicsSummary, TacticsSummary, UtilitySummary } from "@/lib/findings/report";
-import { isOwnPlayer, resolvePlayer, type Candidate, type ResolvedHow } from "./identity";
+import { inEveryLineup, isOwnPlayer, resolvePlayer, type Candidate, type ResolvedHow } from "./identity";
 import type { MatchInput } from "./metrics";
 
 /** Matches scanned to work out who the user is. */
 const IDENTITY_SCAN = 200;
+/** FACEIT line-ups compared to find the one player in all of them. */
+const FACEIT_LINEUPS = 20;
 export const MAX_PROGRESS_MATCHES = 200;
 
 export interface ProgressData {
@@ -28,7 +31,34 @@ export interface ProgressData {
   matches: MatchInput[];
 }
 
-export function toMechanicsSummary(m: MechanicsStats): MechanicsSummary {
+// Only these columns are read: the rows also hold big JSON lists (moments, throws) no metric needs.
+const MECHANICS_COLUMNS = {
+  firstShots: true, firstShotsMoving: true, firstShotHits: true, hits: true, headHits: true, counterStrafes: true,
+  counterStrafeAvgMs: true,
+} as const satisfies Prisma.MechanicsStatsSelect;
+
+const AIM_COLUMNS = {
+  duels: true, duelsUnseen: true, crosshairSamples: true, crosshairAvgDeg: true, crosshairMedianDeg: true,
+  crosshairBad: true, reactionSamples: true, reactionMedianMs: true, ttdSamples: true, ttdMedianMs: true,
+  sprays: true, sprayBullets: true, sprayHits: true, flicks: true, trackings: true, preaims: true, overflicks: true,
+  peeks: true, peeksWon: true, dryPeeks: true, dryPeeksLost: true, noiseEpisodes: true, noiseCostly: true,
+  jumps: true, jumpsNearEnemy: true, airShots: true, reloads: true, badReloads: true, reloadData: true,
+} as const satisfies Prisma.AimStatsSelect;
+
+const TACTICS_COLUMNS = {
+  rounds: true, deaths: true, tradedDeaths: true, isolatedDeaths: true, tradeChances: true, tradesMade: true,
+  openingDuels: true, openingWins: true, anchorRounds: true, sameSpotRounds: true, forceRounds: true,
+  badForces: true,
+} as const satisfies Prisma.TacticsStatsSelect;
+
+const UTILITY_COLUMNS = {
+  smokes: true, smokesVoid: true, smokesEarly: true, flashes: true, flashesBlinding: true, flashesFollowed: true,
+  flashEnemySec: true, flashTeamSec: true, teamFlashes: true, hes: true, heDamage: true, molotovs: true,
+  molotovDamage: true, nadeTeamDamage: true, nadesNoEffect: true, deaths: true, deathsWithUtility: true,
+  unusedUtilityValue: true, inventoryData: true,
+} as const satisfies Prisma.UtilityStatsSelect;
+
+export function toMechanicsSummary(m: Prisma.MechanicsStatsGetPayload<{ select: typeof MECHANICS_COLUMNS }>): MechanicsSummary {
   return {
     firstShots: m.firstShots,
     firstShotsMoving: m.firstShotsMoving,
@@ -41,7 +71,7 @@ export function toMechanicsSummary(m: MechanicsStats): MechanicsSummary {
 }
 
 /** Only the numeric columns the metrics read; ids, JSON and dates stay out. */
-export function toAimSummary(a: AimStats): AimSummary {
+export function toAimSummary(a: Prisma.AimStatsGetPayload<{ select: typeof AIM_COLUMNS }>): AimSummary {
   return {
     duels: a.duels, duelsUnseen: a.duelsUnseen,
     crosshairSamples: a.crosshairSamples, crosshairAvgDeg: a.crosshairAvgDeg, crosshairMedianDeg: a.crosshairMedianDeg, crosshairBad: a.crosshairBad,
@@ -56,7 +86,7 @@ export function toAimSummary(a: AimStats): AimSummary {
   };
 }
 
-export function toTacticsSummary(t: TacticsStats): TacticsSummary {
+export function toTacticsSummary(t: Prisma.TacticsStatsGetPayload<{ select: typeof TACTICS_COLUMNS }>): TacticsSummary {
   return {
     rounds: t.rounds, deaths: t.deaths, tradedDeaths: t.tradedDeaths, isolatedDeaths: t.isolatedDeaths,
     tradeChances: t.tradeChances, tradesMade: t.tradesMade, openingDuels: t.openingDuels, openingWins: t.openingWins,
@@ -64,7 +94,7 @@ export function toTacticsSummary(t: TacticsStats): TacticsSummary {
   };
 }
 
-export function toUtilitySummary(u: UtilityStats): UtilitySummary {
+export function toUtilitySummary(u: Prisma.UtilityStatsGetPayload<{ select: typeof UTILITY_COLUMNS }>): UtilitySummary {
   return {
     smokes: u.smokes, smokesVoid: u.smokesVoid, smokesEarly: u.smokesEarly,
     flashes: u.flashes, flashesBlinding: u.flashesBlinding, flashesFollowed: u.flashesFollowed,
@@ -89,14 +119,24 @@ export async function loadProgress(
   }
 ): Promise<ProgressData> {
   const owned = { upload: { kind: "PLAYER" as const, userId: opts.userId, deletedAt: null } };
-  const [totalMatches, scan] = await Promise.all([
+  // Other people's screens with a linked Steam account: that account or nobody, so only its rows matter.
+  const only = opts.confirmedOnly && opts.sessionSteamId ? { steamId: opts.sessionSteamId } : undefined;
+  const [totalMatches, scan, lineups] = await Promise.all([
     prisma.match.count({ where: owned }),
     prisma.match.findMany({
-      where: owned,
+      where: only ? { ...owned, players: { some: only } } : owned,
       orderBy: { date: "desc" },
-      take: IDENTITY_SCAN,
-      select: { date: true, players: { select: { steamId: true, name: true } } },
+      take: only ? 1 : IDENTITY_SCAN,
+      select: { date: true, players: { where: only, select: { steamId: true, name: true } } },
     }),
+    opts.confirmedOnly && !only && opts.faceitNickname
+      ? prisma.faceitMatch.findMany({
+          where: { userId: opts.userId },
+          orderBy: { date: "desc" },
+          take: FACEIT_LINEUPS,
+          select: { teamSteamIds: true },
+        })
+      : [],
   ]);
   const appearances = scan.flatMap((m) => m.players.map((p) => ({ steamId: p.steamId, name: p.name, date: m.date.toISOString() })));
   const identity = {
@@ -106,6 +146,7 @@ export async function loadProgress(
     appearances,
     totalMatches: scan.length,
     confirmedOnly: opts.confirmedOnly,
+    faceitSteamIds: inEveryLineup(lineups.map((l) => l.teamSteamIds)),
   };
   const resolved = resolvePlayer(identity);
   const empty: ProgressData = { ...resolved, own: isOwnPlayer(identity), totalMatches, playerMatches: 0, matches: [] };
@@ -128,17 +169,17 @@ export async function loadProgress(
         findingsVersion: true,
         _count: { select: { rounds: true } },
         players: { where: { steamId } },
-        mechanics: { where: { steamId } },
-        aim: { where: { steamId } },
-        tactics: { where: { steamId } },
-        utility: { where: { steamId } },
+        mechanics: { where: { steamId }, select: MECHANICS_COLUMNS },
+        aim: { where: { steamId }, select: AIM_COLUMNS },
+        tactics: { where: { steamId }, select: TACTICS_COLUMNS },
+        utility: { where: { steamId }, select: UTILITY_COLUMNS },
       },
     }),
   ]);
   const ids = rows.map((r) => r.id);
   const counts = await prisma.finding.groupBy({
     by: ["matchId", "severity"],
-    where: { matchId: { in: ids }, steamId },
+    where: { matchId: { in: ids }, steamId, type: { notIn: [...HIDDEN_FINDING_TYPES] } },
     _count: { _all: true },
   });
 
