@@ -29,7 +29,6 @@ interface ExplorerProps {
   empty: React.ReactNode;
   callouts: PlayMapCallout[];
   /** Under the map: which level the radar shows on a two-storey map. */
-  mapNote?: string;
   /** Texts with a plural, already counted on the server: "Obejrzyj 11 rund" per entry. */
   watch: Record<number, string>;
   /** Public page: no replay, no boards. */
@@ -58,7 +57,7 @@ const roundParam = (data: ViewData, m: Moment) => {
  * typical picture, a round chip that round. The selection is in the address,
  * so coming back from the replay lands on the same picture.
  */
-export function Explorer({ view, map, mapName, data, title, info, empty, callouts, mapNote, watch, shared, teamId, filters, below, footer, action }: ExplorerProps) {
+export function Explorer({ view, map, mapName, data, title, info, empty, callouts, watch, shared, teamId, filters, below, footer, action }: ExplorerProps) {
   const t = useT();
   const query = useSearchParams();
   const items = useMemo(() => data.groups.flatMap((g) => g.items), [data]);
@@ -136,7 +135,6 @@ export function Explorer({ view, map, mapName, data, title, info, empty, callout
                 item={item}
                 index={index}
                 callouts={callouts}
-                mapNote={mapNote}
                 watch={watch[item.total]}
                 shared={shared}
                 teamId={teamId}
@@ -239,7 +237,6 @@ interface PreviewProps {
   item: ViewItem;
   index: number;
   callouts: PlayMapCallout[];
-  mapNote?: string;
   watch?: string;
   shared?: boolean;
   teamId?: string;
@@ -247,7 +244,7 @@ interface PreviewProps {
   onItem: (id: string) => void;
 }
 
-function Preview({ mapRef, view, map, mapName, data, items, item, index, callouts, mapNote, watch, shared, teamId, onMoment, onItem }: PreviewProps) {
+function Preview({ mapRef, view, map, mapName, data, items, item, index, callouts, watch, shared, teamId, onMoment, onItem }: PreviewProps) {
   const t = useT();
   const moment = index >= 0 ? item.moments[index] : undefined;
   const marks: Marks = moment?.marks ?? item.typical?.marks ?? {};
@@ -306,7 +303,6 @@ function Preview({ mapRef, view, map, mapName, data, items, item, index, callout
           <div className={MAP_FIT}>
             <PlayMap map={map} label={`${mapName}: ${item.title}${moment ? `, R${nr}` : ""}`} callouts={view === "duels" ? [] : callouts} {...drawn} nades={nades} />
             {(cloud.length > 0 || spots.length > 0) && <MapOverlay map={map} cloud={cloud} cloudColor={SIDE_VAR[item.side]} spots={spots} onSpot={onItem} />}
-            {mapNote && <span className="absolute bottom-2 left-3 text-xs text-[var(--text-tertiary)]">{mapNote}</span>}
           </div>
         </div>
         <div className={cn("flex flex-col gap-3 px-3 py-3 sm:px-5", view === "rounds" && !moment?.note && "sm:hidden")}>

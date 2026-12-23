@@ -1,602 +1,536 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { drawRadarBackground, makeCanvasToWorld, makeWorldToCanvas, TOOL_CANVAS_SIZE, type RadarConfig } from "@/lib/canvas/radar";
-import { insidePolygon, type Zone } from "@/lib/team/zones";
-import { useRadarImage } from "./use-canvas";
+import { Brush } from "lucide-react";
+import { isSimple, maskToPolygon, MAX_CORNERS, type Pt } from "@/lib/canvas/zone-mask";
+import { regionMask } from "@/lib/canvas/zone-regions";
+import type { RadarConfig } from "@/lib/canvas/radar";
+import { makePlane, worldToZoneCanvas, zoneCanvasToWorld, type FloorMode } from "@/lib/canvas/zone-radar";
+import { placeKey } from "@/lib/team/map-lanes";
+import type { ProposalSplit, ZoneProposal } from "@/lib/team/zone-proposals";
+import { insidePolygon, sameFloor, zoneArea, type Zone, type ZoneError } from "@/lib/team/zones";
+import { useT } from "@/lib/i18n/client";
+import { Button, InfoPopover, PageHeader, useToast } from "@/components/ui";
+import { Segmented, ToolSelect } from "@/components/tools/segmented";
 import { cn } from "@/lib/utils/cn";
+import { useRadarImage } from "./use-canvas";
+import { CalloutCanvas, type CalloutCanvasHandle, type CalloutNotice, type CalloutTool } from "./callout-canvas";
+import { fieldsChanged, isDirty, newDraft, redo, shapeChanged, undo, withShape, type DraftTarget, type ZoneDraft } from "./callout-draft";
+import { CalloutEditor, CalloutToolbar, type CalloutOptions } from "./callout-editor";
+import { HiddenZones, PickCard, PlaceList, ProposalsCard } from "./callout-panel";
+import { makeFloors, makeGameLayer, makeScene, SIZE, type GameLayer, type Scene } from "./callout-scene";
+import type { CalloutCell, CalloutPick, CalloutPlace, CalloutSide } from "./callout-types";
+import { useLeaveGuard } from "./callout-leave-guard";
 
-export interface CalloutCell {
-  /** Cell centre, world units. */
-  x: number;
-  y: number;
-  place: string;
-}
-
-export interface CalloutPlace {
-  raw: string;
-  human: string;
-  short: string;
-  ctSpot: string;
-  /** T lane into A / B ("" = none). */
-  laneA: string;
-  laneB: string;
-  /** An admin corrected this callout. */
-  edited: boolean;
-  /** Sample-weighted centre, world units (label position). */
-  x: number;
-  y: number;
-  samples: number;
-}
-
-type Options = { ctSpots: string[]; laneA: string[]; laneB: string[] };
-type Selection = { kind: "place"; raw: string } | { kind: "zone"; id: string } | null;
-
-/** A distinct colour per place (golden-angle hues). */
-const colourOf = (i: number, alpha: number) => `hsla(${Math.round((i * 137.508) % 360)}, 75%, 58%, ${alpha})`;
-const ZONE = "rgba(196, 255, 77, 0.95)";
-
-const centroid = (pts: Array<[number, number]>) => ({
-  x: pts.reduce((s, p) => s + p[0], 0) / pts.length,
-  y: pts.reduce((s, p) => s + p[1], 0) / pts.length,
-});
-
-/**
- * Radar with each demo callout's cells coloured and labelled, plus the zones
- * an admin drew (/callouts). Admins correct callouts and draw, edit or delete
- * zones here.
- */
-export function CalloutMap({
-  config,
-  cellSize,
-  cells,
-  places,
-  map,
-  zones,
-  editable,
-  teamId,
-  hiddenZones = [],
-  level,
-  options,
-}: {
+interface Props {
+  map: string;
+  maps: Array<{ name: string; label: string }>;
   config: RadarConfig;
+  floorMode: FloorMode;
+  /** The floor shown when the map switches between two, else "". */
+  level: string;
+  lowerBelow?: number;
   cellSize: number;
   cells: CalloutCell[];
   places: CalloutPlace[];
-  map: string;
   zones: Zone[];
-  /** Admins can correct names, CT positions and T lanes, and draw zones. */
+  /** Admins change the shared positions, a team's owner and coach the team's. */
   editable: boolean;
-  /** Editing a team's version: changes stay in the team, and demo callouts stay as they are. */
+  /** The user's teams; `teamId` = whose version is shown (none = the shared one). */
+  teams: Array<{ id: string; name: string }>;
   teamId?: string;
   /** Shared zones the team removed, to bring back. */
-  hiddenZones?: Zone[];
-  /** The floor shown ("" = the map has one): a new zone goes on it. */
-  level: string;
-  /** Existing CT positions and lanes, suggested in the edit forms. */
-  options: Options;
-}) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const radar = useRadarImage(config.radarImage);
-  const [selected, setSelected] = useState<Selection>(null);
-  const [hover, setHover] = useState<Selection>(null);
-  /** Points of the zone being drawn (world units); null = not drawing. */
-  const [draft, setDraft] = useState<Array<[number, number]> | null>(null);
-  const [draftDone, setDraftDone] = useState(false);
-  const index = useMemo(() => new Map(places.map((p, i) => [p.raw, i])), [places]);
-  const toCanvas = useMemo(() => makeWorldToCanvas(config), [config]);
-  const toWorld = useMemo(() => makeCanvasToWorld(config), [config]);
-  const cellPx = (cellSize / config.scale) * (TOOL_CANVAS_SIZE / config.width);
-  const focus = selected ?? hover;
-  const focusPlace = focus?.kind === "place" ? focus.raw : null;
-  const focusZone = focus?.kind === "zone" ? focus.id : null;
+  hiddenZones: Zone[];
+  proposals: ProposalSplit;
+  /** Known CT positions and lanes, offered in the form. */
+  options: CalloutOptions;
+}
 
+/**
+ * /callouts: the map of position names and the zone editor. Admins paint zones
+ * for everyone; with a team chosen its owner or coach paints the team's own
+ * version. Everything is a draft until "Zapisz".
+ */
+export function CalloutMap(props: Props) {
+  const { map, maps, config, floorMode, level, lowerBelow, cellSize, cells, places, zones, editable, teams, teamId, hiddenZones, proposals, options } = props;
+  const t = useT();
+  const toast = useToast();
+  const router = useRouter();
+  const [refreshing, startRefresh] = useTransition();
+  const canvas = useRef<CalloutCanvasHandle>(null);
+  const workspace = useRef<HTMLDivElement>(null);
+
+  const [side, setSide] = useState<CalloutSide>("CT");
+  const [selected, setSelected] = useState<CalloutPick>(null);
+  // A map without any name yet starts with the suggestions instead of an empty picture.
+  const [showProposals, setShowProposals] = useState(zones.length + places.length === 0);
+  const [draft, setDraft] = useState<ZoneDraft | null>(null);
+  const [tool, setTool] = useState<CalloutTool>("brush");
+  const [brush, setBrush] = useState(16);
+  const [walls, setWalls] = useState(true);
+  const [corner, setCorner] = useState<number | null>(null);
+  const [notice, setNotice] = useState<CalloutNotice>(null);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const busy = saving || refreshing;
+  const dirty = isDirty(draft);
+  const confirmLeave = useLeaveGuard(dirty, t("calloutMap.unsaved"));
+
+  // ─── What the map shows ─────────────────────────────────
+  const radar = useRadarImage(config.radarImage);
+  /** Don't wait forever for the picture: without it the map still works, just without walls. */
+  const [waited, setWaited] = useState(false);
   useEffect(() => {
-    const ctx = canvasRef.current?.getContext("2d");
-    if (!ctx) return;
-    drawRadarBackground(ctx, radar, 0.9, "");
-    const anyFocus = focusPlace || focusZone;
-    for (const c of cells) {
-      const i = index.get(c.place) ?? 0;
-      const p = toCanvas(c.x - cellSize / 2, c.y + cellSize / 2);
-      const dim = anyFocus && focusPlace !== c.place;
-      ctx.fillStyle = colourOf(i, dim ? 0.05 : focusPlace ? 0.6 : 0.3);
-      ctx.fillRect(p.x, p.y, cellPx, cellPx);
-    }
-    ctx.font = `600 13px "Chakra Petch", sans-serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    const label = (text: string, x: number, y: number, colour = "#fff") => {
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = "rgba(0,0,0,0.85)";
-      ctx.strokeText(text, x, y);
-      ctx.fillStyle = colour;
-      ctx.fillText(text, x, y);
-    };
-    for (const p of places) {
-      if (anyFocus && focusPlace !== p.raw) continue;
-      const c = toCanvas(p.x, p.y);
-      label(p.short === p.human ? p.human : `${p.short} (${p.human})`, c.x, c.y);
-    }
-    const path = (pts: Array<[number, number]>, close: boolean) => {
-      ctx.beginPath();
-      pts.forEach(([x, y], i) => {
-        const c = toCanvas(x, y);
-        if (i === 0) ctx.moveTo(c.x, c.y);
-        else ctx.lineTo(c.x, c.y);
-      });
-      if (close) ctx.closePath();
-    };
-    // Drawn zones on top: outline, light fill, name.
-    for (const z of zones) {
-      if (anyFocus && focusZone !== z.id) continue;
-      path(z.points, true);
-      ctx.fillStyle = focusZone === z.id ? "rgba(196,255,77,0.35)" : "rgba(196,255,77,0.15)";
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = ZONE;
-      ctx.stroke();
-      const c = centroid(z.points);
-      const cc = toCanvas(c.x, c.y);
-      label(z.name, cc.x, cc.y, ZONE);
-    }
-    if (draft && draft.length > 0) {
-      path(draft, draftDone);
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = "#fff";
-      ctx.setLineDash([6, 4]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      for (const [x, y] of draft) {
-        const c = toCanvas(x, y);
-        ctx.fillStyle = "#fff";
-        ctx.fillRect(c.x - 3, c.y - 3, 6, 6);
+    const id = setTimeout(() => setWaited(true), 2500);
+    return () => clearTimeout(id);
+  }, []);
+  const plane = useMemo(() => makePlane(worldToZoneCanvas(config), zoneCanvasToWorld(config), floorMode, level, lowerBelow), [config, floorMode, level, lowerBelow]);
+  const ready = radar !== null || waited;
+  const floors = useMemo(() => makeFloors(radar, plane), [radar, plane]);
+  const [layer, setLayer] = useState<GameLayer | null>(null);
+  useEffect(() => {
+    if (ready) setLayer(makeGameLayer(cells, places, cellSize, plane, floors));
+  }, [ready, cells, places, cellSize, plane, floors]);
+
+  const editedZone = draft?.target.kind === "zone" ? draft.target.zone.id : null;
+  const draftFields = draft?.fields;
+  const draftPoints = draft?.points;
+  const draftLevel = draft?.level;
+  const [scene, setScene] = useState<Scene | null>(null);
+  useEffect(() => {
+    if (!layer) return;
+    const shape = draftFields && draftPoints ? { ...draftFields, points: draftPoints, level: draftLevel } : null;
+    setScene(makeScene(layer, places, zones.filter((z) => z.id !== editedZone), plane, side, shape));
+    // The name typed so far is drawn by the canvas; only the grouping changes the areas.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layer, places, zones, plane, side, editedZone, draftPoints, draftLevel, draftFields?.ctSpot, draftFields?.laneA, draftFields?.laneB]);
+
+  const layerProposals = useMemo(
+    () =>
+      showProposals && !draft
+        ? [...proposals.skipped.map((s) => ({ proposal: s.proposal, ready: false })), ...proposals.ready.map((proposal) => ({ proposal, ready: true }))].filter((p) =>
+            floorMode === "switch" ? sameFloor(p.proposal.level, level) : true
+          )
+        : [],
+    [showProposals, draft, proposals, floorMode, level]
+  );
+
+  // ─── Editing ────────────────────────────────────────────
+  const start = (target: DraftTarget) => {
+    if (dirty && !confirmLeave()) return;
+    let points: Pt[] = [];
+    let floor = level;
+    if (target.kind === "zone") {
+      points = target.zone.points;
+      floor = target.zone.level ?? "";
+    } else if (target.kind === "proposal") {
+      points = target.proposal.points;
+      floor = target.proposal.level;
+    } else if (target.kind === "place" && layer) {
+      // The game's callout is a grid of samples: its outline becomes the first shape.
+      const shape = maskToPolygon(regionMask(layer.regions, places.indexOf(target.place), SIZE), [], 25);
+      if (shape) {
+        floor = plane.toWorld(shape.corners[0].p).level;
+        points = shape.corners.map((c): Pt => {
+          const { point } = plane.toWorld(c.p);
+          return [Math.round(point[0]), Math.round(point[1])];
+        });
       }
     }
-  }, [radar, cells, places, zones, index, toCanvas, cellPx, cellSize, focusPlace, focusZone, draft, draftDone]);
-
-  // Drawing from the keyboard: Enter finishes, Backspace drops the last corner, Escape cancels.
+    const next = newDraft(target, floor, points);
+    // A suggestion named like an existing zone is its second piece: same CT position and lanes.
+    const twin = target.kind === "proposal" ? zones.find((z) => placeKey(z.name) === placeKey(target.proposal.name)) : undefined;
+    setDraft(twin ? { ...next, fields: { ...next.fields, ctSpot: twin.ctSpot, laneA: twin.laneA, laneB: twin.laneB } } : next);
+    setTool("brush");
+    setCorner(null);
+    setNotice(null);
+    setError("");
+    setSelected(null);
+  };
+  const targetKey = draft && JSON.stringify([draft.target.kind, draft.target.kind === "zone" ? draft.target.zone.id : draft.target.kind === "place" ? draft.target.place.raw : draft.target.kind === "proposal" ? draft.target.proposal.id : ""]);
+  // Entering the editor: map on top of the screen, the zone large enough to work on.
+  const startPoints = draft?.startPoints;
   useEffect(() => {
-    if (!draft || draftDone) return;
+    if (!targetKey) {
+      canvas.current?.fit();
+      return;
+    }
+    const id = requestAnimationFrame(() => {
+      if (window.innerWidth < 1024) workspace.current?.scrollIntoView({ block: "start" });
+      requestAnimationFrame(() => (startPoints && startPoints.length >= 3 ? canvas.current?.focus(startPoints, draftLevel ?? "") : canvas.current?.fit()));
+    });
+    return () => cancelAnimationFrame(id);
+    // Only when another zone is opened, not on every stroke.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetKey]);
+
+  const close = () => {
+    setDraft(null);
+    setNotice(null);
+    setError("");
+    setCorner(null);
+  };
+  const step = useCallback((move: (d: ZoneDraft) => ZoneDraft) => {
+    setDraft((d) => d && move(d));
+    setCorner(null);
+    setNotice(null);
+  }, []);
+  const deleteCorner = useCallback(() => {
+    if (!draft || corner === null || draft.points.length <= 3) return;
+    const points = draft.points.filter((_, i) => i !== corner);
+    if (!isSimple(points)) return setNotice("crossed");
+    setDraft(withShape(draft, points));
+    setCorner(null);
+  }, [draft, corner]);
+
+  const editing = draft !== null;
+  useEffect(() => {
+    if (!editing) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement) return;
-      if (e.key === "Enter" && draft.length >= 3) setDraftDone(true);
-      else if (e.key === "Backspace") setDraft(draft.slice(0, -1));
-      else if (e.key === "Escape") setDraft(null);
+      const el = e.target as HTMLElement;
+      const typing = el instanceof HTMLInputElement && el.type !== "range";
+      if (typing || el instanceof HTMLSelectElement) return;
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && (key === "z" || key === "y")) step(key === "y" || e.shiftKey ? redo : undo);
+      else if (e.key === "Delete" || e.key === "Backspace") deleteCorner();
       else return;
       e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [draft, draftDone]);
+  }, [editing, step, deleteCorner]);
 
-  const worldAt = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    return toWorld(((e.clientX - rect.left) / rect.width) * TOOL_CANVAS_SIZE, ((e.clientY - rect.top) / rect.height) * TOOL_CANVAS_SIZE);
+  // ─── Saving ─────────────────────────────────────────────
+  const base = teamId ? `/api/teams/${teamId}/zones` : "/api/admin/zones";
+  /** One request; null = done, else what went wrong. */
+  const send = async (url: string, method: string, body?: unknown): Promise<{ error: string | null; data: { created?: number } }> => {
+    try {
+      const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, ...(body !== undefined && { body: JSON.stringify(body) }) });
+      const data = (await res.json().catch(() => ({}))) as { code?: ZoneError; max?: number; created?: number };
+      if (res.ok) return { error: null, data };
+      if (data.code === "corners") return { error: t("calloutMap.errorCorners", { max: MAX_CORNERS }), data };
+      if (data.code === "name") return { error: t("calloutMap.errorName"), data };
+      if (data.code === "limit") return { error: t("calloutMap.errorLimit", { max: data.max ?? 100 }), data };
+      if (res.status === 401 || res.status === 403) return { error: t("calloutMap.errorForbidden"), data };
+      if (res.status === 404) return { error: t("calloutMap.errorGone"), data };
+      if (res.status === 429) return { error: t("calloutMap.errorTooMany"), data };
+      return { error: t("calloutMap.errorSave"), data };
+    } catch {
+      return { error: t("calloutMap.errorSave"), data: {} };
+    }
   };
-  const hitAt = (w: { x: number; y: number }): Selection => {
-    const zone = zones.find((z) => insidePolygon(w.x, w.y, z.points));
-    if (zone) return { kind: "zone", id: zone.id };
-    const cx = Math.floor(w.x / cellSize);
-    const cy = Math.floor(w.y / cellSize);
-    const cell = cells.find((c) => Math.floor(c.x / cellSize) === cx && Math.floor(c.y / cellSize) === cy);
-    return cell ? { kind: "place", raw: cell.place } : null;
-  };
-  const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (draft) return;
-    setHover(hitAt(worldAt(e)));
-  };
-  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const w = worldAt(e);
-    if (draft) {
-      if (!draftDone) setDraft([...draft, [Math.round(w.x), Math.round(w.y)]]);
+  /** Run a change, then show the page with it (the draft stays until the new data is here). */
+  const apply = async (run: () => Promise<{ error: string | null; data: { created?: number } }>, done: (data: { created?: number }) => string) => {
+    setSaving(true);
+    setError("");
+    const { error: failed, data } = await run();
+    setSaving(false);
+    if (failed) {
+      if (draft) setError(failed);
+      else toast({ title: failed, variant: "error" });
       return;
     }
-    setSelected(hitAt(w));
+    toast({ title: done(data), variant: "success" });
+    startRefresh(() => {
+      router.refresh();
+      close();
+      setSelected(null);
+    });
   };
 
-  const hoverText = (() => {
-    if (focusZone) {
-      const z = zones.find((x) => x.id === focusZone);
-      return z ? `Strefa ${z.name}${z.ctSpot ? ` · CT: ${z.ctSpot}` : ""}${laneText(z) ? ` · T: ${laneText(z)}` : ""}` : "";
-    }
-    const p = places.find((x) => x.raw === focusPlace);
-    return p ? `${p.human} → ${p.short}${p.ctSpot ? ` · CT: ${p.ctSpot}` : ""}${laneText(p) ? ` · T: ${laneText(p)}` : ""}` : "";
-  })();
-  const selectedPlace = selected?.kind === "place" ? places.find((p) => p.raw === selected.raw) : undefined;
-  const selectedZone = selected?.kind === "zone" ? zones.find((z) => z.id === selected.id) : undefined;
-  const allOptions: Options = {
-    ctSpots: [...new Set([...options.ctSpots, ...zones.map((z) => z.ctSpot).filter(Boolean)])],
-    laneA: [...new Set([...options.laneA, ...zones.map((z) => z.laneA).filter(Boolean)])],
-    laneB: [...new Set([...options.laneB, ...zones.map((z) => z.laneB).filter(Boolean)])],
+  const save = () => {
+    if (!draft) return;
+    const { target, fields, points } = draft;
+    const body = { name: fields.name.trim(), ctSpot: fields.ctSpot.trim(), laneA: fields.laneA.trim(), laneB: fields.laneB.trim() };
+    if (!body.name) return setError(t("calloutMap.errorName"));
+    const renameOnly = target.kind === "place" && !teamId && !shapeChanged(draft);
+    if (!renameOnly && points.length < 3) return setError(t("calloutMap.errorShape"));
+    if (target.kind === "zone" && !dirty) return close();
+    const saved = () => t("calloutMap.saved", { name: body.name });
+    if (renameOnly) return apply(() => send("/api/admin/callouts", "PUT", { map, place: target.place.raw, ...body }), saved);
+    if (target.kind === "zone" && (!teamId || target.zone.team))
+      // Only what changed is sent: renaming a zone never touches its shape.
+      return apply(() => send(`${base}/${target.zone.id}`, "PATCH", { ...(fieldsChanged(draft) && body), ...(shapeChanged(draft) && { points }) }), saved);
+    return apply(() => send(base, "POST", { map, level: draft.level, points, ...body, ...(target.kind === "zone" && { replacesZoneId: target.zone.id }) }), saved);
   };
-  const button = "rounded-lg px-3 py-1.5 text-sm disabled:opacity-40";
-  const primary = cn(button, "bg-[var(--accent)] font-semibold text-[var(--on-accent)]");
-  const secondary = cn(button, "border border-[var(--border)] text-[var(--text-secondary)]");
+
+  const removal = (() => {
+    if (!draft) return null;
+    const { target } = draft;
+    if (target.kind === "place" && !teamId && target.place.edited)
+      return {
+        label: t("calloutMap.reset"),
+        run: () => apply(() => send("/api/admin/callouts", "PUT", { map, place: target.place.raw, name: null, ctSpot: null, laneA: null, laneB: null }), () => t("calloutMap.saved", { name: target.place.human })),
+      };
+    if (target.kind !== "zone") return null;
+    const { zone } = target;
+    // Deleting a team's version of a shared zone brings the shared one back.
+    const restores = !!zone.replacesZoneId;
+    /** A shared zone seen by a team: hidden there, never deleted. */
+    const hides = !!teamId && !zone.team;
+    return {
+      label: t(restores ? "calloutMap.toShared" : hides ? "calloutMap.hide" : "calloutMap.remove"),
+      run: () => {
+        if (!window.confirm(t(restores ? "calloutMap.toSharedConfirm" : hides ? "calloutMap.hideConfirm" : "calloutMap.removeConfirm", { name: zone.name }))) return;
+        apply(
+          () =>
+            hides
+              ? send(base, "POST", { map, name: zone.name, ctSpot: zone.ctSpot, laneA: zone.laneA, laneB: zone.laneB, points: zone.points, level: zone.level ?? "", replacesZoneId: zone.id, hidden: true })
+              : send(`${base}/${zone.id}`, "DELETE"),
+          () => t(restores ? "calloutMap.restored" : hides ? "calloutMap.hiddenDone" : "calloutMap.removed", { name: zone.name })
+        );
+      },
+    };
+  })();
+
+  /** Picked from a list: on a phone the map is above it. */
+  const show = (pick: CalloutPick) => {
+    setSelected(pick);
+    if (pick && window.innerWidth < 1024) workspace.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
+
+  const accept = (proposal?: ZoneProposal) => {
+    if (!proposal && !window.confirm(t("calloutMap.acceptAllConfirm", { count: proposals.ready.length, skipped: proposals.skipped.length }))) return;
+    if (!proposal) setShowProposals(false);
+    apply(() => send(`${base}/proposals`, "POST", { map, ...(proposal && { id: proposal.id }) }), (data) => t("calloutMap.accepted", { count: data.created ?? 0 }));
+  };
+
+  // ─── Hints ──────────────────────────────────────────────
+  /** How to use the tool, or what just went wrong: over the map. */
+  const mapHint = !draft
+    ? undefined
+    : notice === "piece"
+      ? t("calloutMap.noticePiece")
+      : notice === "corners"
+        ? t("calloutMap.noticeCorners", { max: MAX_CORNERS })
+        : notice === "crossed"
+          ? t("calloutMap.noticeCrossed")
+          : notice === "floor"
+            ? t("calloutMap.noticeFloor")
+            : draft.points.length < 3
+              ? t("calloutMap.hintPaint")
+              : tool === "corners" && draft.past.length < 3
+                ? t("calloutMap.hintCorners")
+                : undefined;
+  /** What saving this shape means: next to the form. */
+  const hints = useMemo(() => {
+    if (!draft || draft.points.length < 3) return [];
+    const { target, points } = draft;
+    const out: string[] = [];
+    const area = zoneArea(points);
+    if (target.kind === "place") {
+      if (area < zoneArea(draft.startPoints) * 0.93) out.push(t("calloutMap.hintGameErase", { name: target.place.short }));
+      else if (teamId) out.push(t("calloutMap.hintConvertTeam"));
+      else if (shapeChanged(draft)) out.push(t("calloutMap.hintConvert"));
+    }
+    const twin = target.kind !== "zone" && zones.find((z) => placeKey(z.name) === placeKey(draft.fields.name) && draft.fields.name.trim() !== "");
+    if (twin) out.push(t("calloutMap.hintSameName", { name: twin.name }));
+    // Same rule as the analysis: a smaller zone inside keeps its spot.
+    const inside = zones.filter((z) => z.id !== editedZone && sameFloor(z.level, draft.level) && zoneArea(z.points) < area && covers(points, z.points));
+    if (inside.length > 0) out.push(t("calloutMap.hintSmaller", { names: inside.slice(0, 4).map((z) => z.name).join(", ") + (inside.length > 4 ? "…" : "") }));
+    return out.slice(0, 2);
+  }, [draft, zones, teamId, editedZone, t]);
+
+  // ─── Layout ─────────────────────────────────────────────
+  const href = (next: { map?: string; team?: string; level?: string }) => {
+    const q = new URLSearchParams({ map: next.map ?? map });
+    const team = next.team ?? teamId ?? "";
+    if (team) q.set("team", team);
+    if ((next.level ?? level) === "lower" && !next.map) q.set("level", "lower");
+    return `/callouts?${q}`;
+  };
+  const go = (next: Parameters<typeof href>[0]) => {
+    if (dirty && !confirmLeave()) return;
+    close();
+    router.push(href(next));
+  };
+  const allOptions: CalloutOptions = {
+    ctSpots: merge(options.ctSpots, zones.map((z) => z.ctSpot)),
+    laneA: merge(options.laneA, zones.map((z) => z.laneA)),
+    laneB: merge(options.laneB, zones.map((z) => z.laneB)),
+  };
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-      <div className="space-y-2">
-        {editable && (
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            {!draft ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setSelected(null);
-                  setDraft([]);
-                  setDraftDone(false);
-                }}
-                className={primary}
-              >
-                Narysuj strefę
-              </button>
-            ) : (
-              <>
-                <span className="text-[var(--text-secondary)]">
-                  {draftDone
-                    ? "Nazwij strefę w panelu obok."
-                    : `Klikaj rogi strefy (${draft.length} pkt). Enter kończy, Backspace cofa, Esc anuluje.`}
-                </span>
-                {!draftDone && (
-                  <>
-                    <button type="button" disabled={draft.length < 3} onClick={() => setDraftDone(true)} className={primary}>
-                      Gotowe
-                    </button>
-                    <button type="button" disabled={draft.length === 0} onClick={() => setDraft(draft.slice(0, -1))} className={secondary}>
-                      Cofnij punkt
-                    </button>
-                  </>
-                )}
-                <button type="button" onClick={() => setDraft(null)} className={secondary}>
-                  Anuluj
-                </button>
-              </>
-            )}
-          </div>
+    <div className="min-w-0 space-y-4">
+      <PageHeader
+        title={
+          <span className="flex items-center gap-2">
+            {t("calloutMap.title")}
+            <InfoPopover label={t("calloutMap.infoButton")}>
+              <span className="block space-y-2">
+                <span className="block">{t("calloutMap.info")}</span>
+                {teams.length > 0 && <span className="block">{t("calloutMap.infoTeam", { team: teams[0].name })}</span>}
+                {editable && <span className="block">{t(teamId ? "calloutMap.infoTeamEdit" : "calloutMap.infoShared")}</span>}
+              </span>
+            </InfoPopover>
+          </span>
+        }
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <ToolSelect aria-label={t("calloutMap.mapLabel")} className="!w-auto min-w-[120px] flex-1 sm:flex-none" value={map} onChange={(e) => go({ map: e.target.value })}>
+          {maps.map((m) => (
+            <option key={m.name} value={m.name}>
+              {m.label}
+            </option>
+          ))}
+        </ToolSelect>
+        {teams.length > 0 && (
+          <ToolSelect aria-label={t("calloutMap.whose")} className="!w-auto min-w-[120px] max-w-full max-sm:flex-1" value={teamId ?? ""} onChange={(e) => go({ team: e.target.value })}>
+            <option value="">{t("calloutMap.shared")}</option>
+            {teams.map((team) => (
+              <option key={team.id} value={team.id}>
+                {team.name}
+              </option>
+            ))}
+          </ToolSelect>
         )}
-        <canvas
-          ref={canvasRef}
-          width={TOOL_CANVAS_SIZE}
-          height={TOOL_CANVAS_SIZE}
-          onPointerMove={onMove}
-          onPointerLeave={() => setHover(null)}
-          onPointerDown={onPointerDown}
-          className={cn("aspect-square w-full touch-none rounded-xl border border-[var(--border)]", draft && !draftDone && "cursor-crosshair")}
+        <Segmented
+          label={t("calloutMap.side")}
+          value={side}
+          onChange={setSide}
+          options={[
+            { value: "CT", label: "CT", tone: "ct" },
+            { value: "T", label: "T", tone: "t" },
+          ]}
+          className="[&>button]:min-w-11"
         />
-        <p className="min-h-6 text-sm text-[var(--text-secondary)]">{hoverText || "Najedź na pole, żeby zobaczyć nazwę."}</p>
-      </div>
-      {/* Right column stays next to the map: the form first, then the lists, scrolling inside. */}
-      <div className="space-y-3 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start lg:overflow-y-auto">
-        {editable && draft && draftDone && (
-          <ZoneEditor
-            map={map}
-            options={allOptions}
-            teamId={teamId}
-            create={{ points: draft, level }}
-            onDone={() => {
-              setDraft(null);
-              setDraftDone(false);
-            }}
+        {floorMode === "switch" && (
+          <Segmented
+            label={t("calloutMap.floor")}
+            value={level === "lower" ? "lower" : "upper"}
+            onChange={(l) => go({ level: l })}
+            options={[
+              { value: "upper", label: t("calloutMap.upper") },
+              { value: "lower", label: t("calloutMap.lower") },
+            ]}
           />
         )}
-        {editable && !draft && selectedZone && (
-          <ZoneEditor key={selectedZone.id} map={map} teamId={teamId} options={allOptions} zone={selectedZone} onDone={() => setSelected(null)} />
+        {editable && !draft && (
+          <Button type="button" variant="cta" className="max-sm:w-full sm:ml-auto" disabled={!layer || busy} onClick={() => start({ kind: "new" })}>
+            <Brush className="h-4 w-4" aria-hidden />
+            {t("calloutMap.paint")}
+          </Button>
         )}
-        {editable && !teamId && !draft && selectedPlace && <CalloutEditor key={selectedPlace.raw} map={map} place={selectedPlace} options={allOptions} />}
-        {editable && !draft && !selected && (
-          <p className="text-xs text-[var(--text-tertiary)]">
-            {teamId
-              ? "Zmiany obowiązują tylko w tej drużynie. „Narysuj strefę” dodaje jej własną pozycję, a kliknięcie strefy pozwala ją zmienić albo usunąć."
-              : "Jako admin: „Narysuj strefę” dodaje własną pozycję (np. Ninja, Kitchen). Strefy mają pierwszeństwo przed nazwami z dema. Kliknij strefę albo nazwę, żeby ją poprawić."}
-          </p>
-        )}
+      </div>
 
-        {zones.length > 0 && (
-          <div className="overflow-hidden rounded-xl border border-[var(--border)]">
-            <table className="data-table text-xs">
-              <thead>
-                <tr>
-                  <th>Strefa</th>
-                  <th>CT</th>
-                  <th>Wejście T</th>
-                </tr>
-              </thead>
-              <tbody>
-                {zones.map((z) => (
-                  <tr
-                    key={z.id}
-                    onClick={() => setSelected(selected?.kind === "zone" && selected.id === z.id ? null : { kind: "zone", id: z.id })}
-                    className={cn("cursor-pointer", focusZone === z.id && "bg-[var(--accent-muted)]")}
-                  >
-                    <td className="whitespace-nowrap font-medium text-[var(--accent-2)]">
-                      {z.name}
-                      {z.team && (
-                        <span className="ml-1" title="Zmienione przez drużynę">
-                          ✎
-                        </span>
-                      )}
-                    </td>
-                    <td>{z.ctSpot || "—"}</td>
-                    <td>{laneText(z) || "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {editable && teamId && hiddenZones.length > 0 && (
-          <div className="space-y-1 rounded-xl border border-[var(--border)] p-3 text-xs text-[var(--text-secondary)]">
-            <p>Usunięte w tej drużynie:</p>
-            {hiddenZones.map((z) => (
-              <RestoreZone key={z.id} teamId={teamId} zone={z} />
-            ))}
-          </div>
-        )}
-        {places.length === 0 && (
-          <p className="text-xs text-[var(--text-tertiary)]">Na tej mapie nie ma jeszcze dem, więc nie ma nazw z gry. Strefy można rysować już teraz.</p>
-        )}
-        <div className={cn("overflow-hidden rounded-xl border border-[var(--border)]", places.length === 0 && "hidden")}>
-          <table className="data-table text-xs">
-            <thead>
-              <tr>
-                <th>Z dema</th>
-                <th>W analizie</th>
-                <th>CT</th>
-                <th>Wejście T</th>
-              </tr>
-            </thead>
-            <tbody>
-              {places.map((p) => (
-                <tr
-                  key={p.raw}
-                  onClick={() => setSelected(selected?.kind === "place" && selected.raw === p.raw ? null : { kind: "place", raw: p.raw })}
-                  className={cn("cursor-pointer", focusPlace === p.raw && "bg-[var(--accent-muted)]")}
-                >
-                  <td className="whitespace-nowrap">
-                    <span
-                      className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm align-middle"
-                      style={{ background: colourOf(index.get(p.raw) ?? 0, 0.9) }}
-                    />
-                    {p.human}
-                  </td>
-                  <td>
-                    {p.short}
-                    {p.edited && (
-                      <span className="ml-1 text-[var(--accent-2)]" title="Poprawione przez admina">
-                        ✎
-                      </span>
-                    )}
-                  </td>
-                  <td>{p.ctSpot || "—"}</td>
-                  <td>{laneText(p) || "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <div ref={workspace} className="grid scroll-mt-2 gap-3 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-4">
+        <div className="min-w-0 space-y-2">
+          <CalloutCanvas
+            ref={canvas}
+            label={t("calloutMap.canvas", { map: maps.find((m) => m.name === map)?.label ?? map })}
+            map={map}
+            radar={radar}
+            plane={plane}
+            floors={floors}
+            scene={scene}
+            side={side}
+            zones={zones}
+            selected={selected}
+            onPick={setSelected}
+            proposals={layerProposals}
+            draft={draft}
+            tool={tool}
+            brush={brush}
+            walls={walls}
+            corner={corner}
+            onCorner={setCorner}
+            onShape={(points, floor) => setDraft((d) => d && withShape(d, points, floor))}
+            onNotice={setNotice}
+            hint={mapHint}
+            className={cn("lg:aspect-auto", editing ? "max-lg:h-[52dvh] max-lg:min-h-[300px] lg:h-[calc(100dvh-292px)] lg:min-h-[400px]" : "max-lg:aspect-[var(--map-aspect)] lg:h-[calc(100dvh-222px)] lg:min-h-[460px]")}
+          />
+          {draft && (
+            <CalloutToolbar
+              tool={tool}
+              onTool={(next) => {
+                setTool(next);
+                // Corners need room between them to be grabbed.
+                if (next === "corners") canvas.current?.focus(draft.points, draft.level);
+                setCorner(null);
+                setNotice(null);
+              }}
+              brush={brush}
+              onBrush={setBrush}
+              walls={walls}
+              onWalls={setWalls}
+              draft={draft}
+              corner={corner}
+              onUndo={() => step(undo)}
+              onRedo={() => step(redo)}
+              onDeleteCorner={deleteCorner}
+            />
+          )}
+        </div>
+        <div
+          className={cn(
+            "min-w-0 lg:max-h-[calc(100dvh-222px)] lg:self-start lg:overflow-y-auto",
+            draft ? "space-y-3" : "rounded-lg border border-[var(--border)] bg-[var(--surface-1)] empty:hidden"
+          )}
+        >
+          {draft ? (
+            <CalloutEditor
+              key={targetKey}
+              draft={draft}
+              zones={zones}
+              places={places}
+              options={allOptions}
+              busy={busy}
+              error={error}
+              hints={hints}
+              onFields={(fields) => {
+                setError("");
+                setDraft((d) => d && { ...d, fields: { ...d.fields, ...fields } });
+              }}
+              onTarget={(value) => {
+                const zone = zones.find((z) => value === `zone:${z.id}`);
+                const place = places.find((p) => value === `place:${p.raw}`);
+                start(zone ? { kind: "zone", zone } : place ? { kind: "place", place } : { kind: "new" });
+              }}
+              onSave={save}
+              onCancel={() => (!dirty || confirmLeave()) && close()}
+              onRemove={removal}
+            />
+          ) : (
+            <>
+              <PickCard pick={selected} zones={zones} places={places} proposals={proposals} editable={editable && !!layer} busy={busy} onEdit={start} onAccept={accept} />
+              {editable && (
+                <ProposalsCard split={proposals} shown={showProposals} busy={busy} onShown={(on) => (setShowProposals(on), setSelected(null))} onPick={(id) => {
+                    setShowProposals(true);
+                    show({ kind: "proposal", id });
+                  }} onAcceptAll={() => accept()} />
+              )}
+              {editable && teamId && hiddenZones.length > 0 && (
+                <HiddenZones zones={hiddenZones} busy={busy} onRestore={(z) => apply(() => send(`${base}/${z.id}`, "DELETE"), () => t("calloutMap.restored", { name: z.name }))} />
+              )}
+              <PlaceList zones={zones} places={places} selected={selected} onPick={(pick) => {
+                  setShowProposals(false);
+                  show(pick);
+                }} />
+            </>
+          )}
         </div>
       </div>
     </div>
   );
 }
 
-const laneText = (p: { laneA: string; laneB: string }) =>
-  [p.laneA && `A: ${p.laneA}`, p.laneB && `B: ${p.laneB}`].filter(Boolean).join(", ");
+const merge = (a: string[], b: string[]) => [...new Set([...a, ...b])].filter(Boolean);
 
-const inputClass = "w-full rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1.5 text-sm text-[var(--text-primary)]";
-
-interface FieldState {
-  name: string;
-  setName: (v: string) => void;
-  ctSpot: string;
-  setCtSpot: (v: string) => void;
-  laneA: string;
-  setLaneA: (v: string) => void;
-  laneB: string;
-  setLaneB: (v: string) => void;
-}
-
-function useFields(init: { name: string; ctSpot: string; laneA: string; laneB: string }): FieldState {
-  const [name, setName] = useState(init.name);
-  const [ctSpot, setCtSpot] = useState(init.ctSpot);
-  const [laneA, setLaneA] = useState(init.laneA);
-  const [laneB, setLaneB] = useState(init.laneB);
-  return { name, setName, ctSpot, setCtSpot, laneA, setLaneA, laneB, setLaneB };
-}
-
-/** Name, CT position and T lanes: the fields shared by a callout and a zone. */
-function GroupingFields({ f, options, nameLabel }: { f: FieldState; options: Options; nameLabel: string }) {
-  const field = (label: string, value: string, set: (v: string) => void, list?: string) => (
-    <label className="space-y-1 text-xs text-[var(--text-secondary)]">
-      {label}
-      <input className={inputClass} list={list} value={value} onChange={(e) => set(e.target.value)} maxLength={40} />
-    </label>
-  );
-  return (
-    <div className="grid gap-2 sm:grid-cols-2">
-      {field(nameLabel, f.name, f.setName)}
-      {field("Pozycja CT (puste = żadna)", f.ctSpot, f.setCtSpot, "ct-spots")}
-      {field("Wejście T na A (puste = żadne)", f.laneA, f.setLaneA, "lanes-a")}
-      {field("Wejście T na B (puste = żadne)", f.laneB, f.setLaneB, "lanes-b")}
-      {(
-        [
-          ["ct-spots", options.ctSpots],
-          ["lanes-a", options.laneA],
-          ["lanes-b", options.laneB],
-        ] as const
-      ).map(([id, values]) => (
-        <datalist key={id} id={id}>
-          {values.map((v) => (
-            <option key={v} value={v} />
-          ))}
-        </datalist>
-      ))}
-    </div>
-  );
-}
-
-const fieldsBody = (f: FieldState) => ({ name: f.name.trim(), ctSpot: f.ctSpot.trim(), laneA: f.laneA.trim(), laneB: f.laneB.trim() });
-
-/** Admin form for one demo callout: name, CT position, T lane into A and B. */
-function CalloutEditor({ map, place, options }: { map: string; place: CalloutPlace; options: Options }) {
-  const router = useRouter();
-  const f = useFields({ name: place.short, ctSpot: place.ctSpot, laneA: place.laneA, laneB: place.laneB });
-  const [status, setStatus] = useState("");
-
-  const send = async (body: Record<string, string | null>) => {
-    setStatus("Zapisuję…");
-    const res = await fetch("/api/admin/callouts", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ map, place: place.raw, ...body }),
-    });
-    setStatus(res.ok ? "Zapisane" : "Nie udało się zapisać");
-    if (res.ok) router.refresh();
-  };
-
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        send(fieldsBody(f));
-      }}
-      className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-3"
-    >
-      <p className="text-sm font-semibold text-[var(--text-primary)]">Popraw: {place.human}</p>
-      <GroupingFields f={f} options={options} nameLabel="Nazwa w analizie" />
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="submit" className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm font-semibold text-[var(--on-accent)]">
-          Zapisz
-        </button>
-        {place.edited && (
-          <button
-            type="button"
-            onClick={() => send({ name: null, ctSpot: null, laneA: null, laneB: null })}
-            className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--text-secondary)]"
-          >
-            Przywróć domyślne
-          </button>
-        )}
-        <span className="text-xs text-[var(--text-tertiary)]">{status}</span>
-      </div>
-    </form>
-  );
-}
-
-/** One shared zone a team removed, with the way back. */
-function RestoreZone({ teamId, zone }: { teamId: string; zone: Zone }) {
-  const router = useRouter();
-  const [failed, setFailed] = useState(false);
-  const restore = async () => {
-    const res = await fetch(`/api/teams/${teamId}/zones/${zone.id}`, { method: "DELETE" });
-    setFailed(!res.ok);
-    if (res.ok) router.refresh();
-  };
-  return (
-    <p className="flex items-center justify-between gap-2">
-      {zone.name}
-      <button type="button" onClick={restore} className="min-h-8 rounded-lg border border-[var(--border)] px-2">
-        {failed ? "Nie udało się, ponów" : "Przywróć"}
-      </button>
-    </p>
-  );
-}
-
-/**
- * Form for a drawn zone: a new one (with its points) or an existing one
- * (rename, regroup, delete). In a team a shared zone is never touched: saving
- * adds the team's version of it, deleting hides it for the team.
- */
-function ZoneEditor({
-  map,
-  teamId,
-  options,
-  zone,
-  create,
-  onDone,
-}: {
-  map: string;
-  teamId?: string;
-  options: Options;
-  zone?: Zone;
-  create?: { points: Array<[number, number]>; level: string };
-  onDone: () => void;
-}) {
-  const router = useRouter();
-  const f = useFields({ name: zone?.name ?? "", ctSpot: zone?.ctSpot ?? "", laneA: zone?.laneA ?? "", laneB: zone?.laneB ?? "" });
-  const [status, setStatus] = useState("");
-  const base = teamId ? `/api/teams/${teamId}/zones` : "/api/admin/zones";
-  /** Deleting a team's version of a shared zone brings the shared one back. */
-  const restores = !!zone?.replacesZoneId;
-
-  const save = async () => {
-    if (!f.name.trim()) {
-      setStatus("Podaj nazwę strefy");
-      return;
+/** Is a clear part of the smaller zone inside the polygon (more than a shared border)? */
+function covers(outer: Pt[], inner: Pt[]): boolean {
+  const xs = inner.map((p) => p[0]);
+  const ys = inner.map((p) => p[1]);
+  const [x0, y0] = [Math.min(...xs), Math.min(...ys)];
+  const [w, h] = [Math.max(...xs) - x0, Math.max(...ys) - y0];
+  let own = 0;
+  let shared = 0;
+  for (let i = 0; i < 12; i++)
+    for (let j = 0; j < 12; j++) {
+      const [x, y] = [x0 + ((i + 0.5) / 12) * w, y0 + ((j + 0.5) / 12) * h];
+      if (!insidePolygon(x, y, inner)) continue;
+      own++;
+      if (insidePolygon(x, y, outer)) shared++;
     }
-    setStatus("Zapisuję…");
-    const headers = { "Content-Type": "application/json" };
-    const res =
-      zone && (!teamId || zone.team)
-        ? await fetch(`${base}/${zone.id}`, { method: "PATCH", headers, body: JSON.stringify(fieldsBody(f)) })
-        : await fetch(base, {
-            method: "POST",
-            headers,
-            body: JSON.stringify({
-              map,
-              points: zone?.points ?? create!.points,
-              level: zone?.level ?? create!.level,
-              ...fieldsBody(f),
-              ...(zone && { replacesZoneId: zone.id }),
-            }),
-          });
-    if (!res.ok) {
-      setStatus("Nie udało się zapisać");
-      return;
-    }
-    router.refresh();
-    onDone();
-  };
-  const remove = async () => {
-    if (!zone || !window.confirm(restores ? `Wrócić do wspólnej wersji strefy ${zone.name}?` : `Usunąć strefę ${zone.name}?`)) return;
-    const res =
-      teamId && !zone.team
-        ? await fetch(base, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ map, ...fieldsBody(f), name: zone.name, points: zone.points, level: zone.level, replacesZoneId: zone.id, hidden: true }),
-          })
-        : await fetch(`${base}/${zone.id}`, { method: "DELETE" });
-    if (!res.ok) {
-      setStatus("Nie udało się usunąć");
-      return;
-    }
-    router.refresh();
-    onDone();
-  };
-
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        save();
-      }}
-      className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-3"
-    >
-      <p className="text-sm font-semibold text-[var(--text-primary)]">{zone ? `Strefa: ${zone.name}` : "Nowa strefa"}</p>
-      <GroupingFields f={f} options={options} nameLabel="Nazwa strefy (np. Ninja)" />
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="submit" className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm font-semibold text-[var(--on-accent)]">
-          Zapisz
-        </button>
-        {zone && (
-          <button type="button" onClick={remove} className="rounded-lg border border-[var(--mistake)] px-3 py-1.5 text-sm text-[var(--mistake)]">
-            {restores ? "Przywróć wspólną" : "Usuń strefę"}
-          </button>
-        )}
-        <span className="text-xs text-[var(--text-tertiary)]">{status}</span>
-      </div>
-    </form>
-  );
+  return own > 0 && shared / own > 0.1;
 }

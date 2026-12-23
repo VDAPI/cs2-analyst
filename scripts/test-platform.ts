@@ -169,10 +169,10 @@ async function main() {
   const failed = notificationView(createT("en"), {
     type: "ANALYSIS_FAILED",
     matchId: null,
-    data: { fileName: "pug.dem", error: "Corrupt demo" },
+    data: { fileName: "pug.dem", failure: "damaged" },
   });
   check("failed → queue link", failed.url === "/queue");
-  check("failed EN body", failed.title === "Analysis failed" && failed.body === "pug.dem: Corrupt demo");
+  check("failed EN body", failed.title === "Analysis failed" && failed.body === "pug.dem: The file is damaged or incomplete. Download the demo again.");
   const unknown = notificationView(createT("en"), { type: "ANALYSIS_DONE", matchId: null, data: {} });
   check("no map or file → generic label, library link", unknown.body.startsWith("Your match") && unknown.url === "/library");
 
@@ -191,12 +191,14 @@ async function main() {
   check("garbage rejected", !isAllowedPushEndpoint("not a url"));
   // ─── Add matches ───────────────────────────────────────
   {
-    const up = (status: string, matchId: string | null = null, deletedAt: Date | null = null) => ({ status, matchId, deletedAt });
+    const up = (status: string, matchId: string | null = null, deletedAt: Date | null = null, error: string | null = null) => ({ status, matchId, deletedAt, error });
     const mate = { matchId: "m2", by: "Ola" };
     check("no upload → can be sent", importState(null).kind === "new");
     check("finished → own report", JSON.stringify(importState(up("COMPLETED", "m1"), mate)) === '{"kind":"done","href":"/report/m1"}');
     check("in flight → running, also when a teammate has it", importState(up("PARSING"), mate).kind === "running");
     check("failed → can be sent again", isOpen(importState(up("FAILED"))) && importState(up("FAILED")).kind === "failed");
+    const gone = importState(up("FAILED", null, null, "The replay is no longer available on Valve's servers"));
+    check("failed → says why", gone.kind === "failed" && gone.reason === "gone");
     check("deleted analysis → new", importState(up("COMPLETED", "m1", new Date())).kind === "new");
     const shared = importState(null, mate);
     check("teammate's analysis → team breakdown", shared.kind === "teammate" && shared.href === "/matches/m2/team");

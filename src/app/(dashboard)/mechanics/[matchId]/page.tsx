@@ -11,6 +11,7 @@ import { pct, type MovementMoment, type WeaponMechanics } from "@/lib/analysis/m
 import { getAimStats } from "@/lib/analysis/persist-aim";
 import type { AimMomentType } from "@/lib/analysis/aim";
 import { AimSection, type AimRow } from "./aim-section";
+import { isHiddenType } from "@/lib/findings/hidden";
 import { cn } from "@/lib/utils/cn";
 import { weaponLabel } from "@/lib/utils/weapons";
 
@@ -20,9 +21,9 @@ interface Props {
 }
 
 
-const AIM_FILTERS = new Set<AimMomentType>([
-  "crosshair", "reaction", "spray", "overflick", "dry_peek", "noise", "jump", "air_shot", "reload",
-]);
+const AIM_FILTERS = new Set<AimMomentType>(
+  (["crosshair", "reaction", "spray", "overflick", "dry_peek", "noise", "jump", "air_shot", "reload"] as const).filter((t) => !isHiddenType(t))
+);
 
 const fmtPct = (v: number | null) => (v == null ? "–" : `${v.toFixed(0)}%`);
 
@@ -342,11 +343,11 @@ function PlayerDetail({
 
       <div>
         <h3 className="mb-2 text-sm font-semibold text-[var(--text-primary)]">
-          Pojedynki zaczęte w ruchu <span className="font-mono text-[var(--text-tertiary)]">({p.momentRows.length})</span>
+          Pudła przez ruch <span className="font-mono text-[var(--text-tertiary)]">({p.momentRows.length})</span>
         </h3>
         {p.momentRows.length === 0 ? (
           <Card className="p-4 text-sm text-[var(--text-secondary)]">
-            Każdy pojedynek zaczęty w miejscu. Tak trzymaj.
+            Brak pudeł przez ruch.
           </Card>
         ) : (
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -371,10 +372,6 @@ function PlayerDetail({
                     {m.strafeMs != null && m.strafeMs > 0 && (
                       <span className="font-mono"> · {m.strafeMs} ms hamowania</span>
                     )}
-                    {" · "}
-                    <span className={m.hit ? "text-[var(--good)]" : "text-[var(--text-tertiary)]"}>
-                      {m.hit ? "trafienie" : "pudło"}
-                    </span>
                   </p>
                 </div>
                 <Play className="h-4 w-4 flex-shrink-0 text-[var(--text-tertiary)] group-hover:text-[var(--text-primary)]" />

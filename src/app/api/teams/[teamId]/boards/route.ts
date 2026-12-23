@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { z } from "zod";
 import { authOptions } from "@/lib/auth";
+import { loadTeamAccess } from "@/lib/billing/team-access";
 import { prisma } from "@/lib/db/prisma";
 import { rateLimit } from "@/lib/security/rate-limit-http";
 import { getTeamContext, withTeamLock } from "@/lib/team/load";
 import { getRivalMapReport } from "@/lib/team/map-report";
 import { BOARD_NAME_MAX, boardFromTokens, emptyBoard, parseBoardData, type BoardData } from "@/lib/team/board";
-import { MAX_BOARDS } from "@/lib/team/roster";
 import { getMapConfig } from "@/lib/utils/maps";
 
 interface Props {
@@ -36,8 +36,11 @@ export async function POST(req: Request, { params }: Props) {
   const body = schema.safeParse(await req.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   const { name, map, fromRival } = body.data;
-  const count = await prisma.tacticBoard.count({ where: { teamId } });
-  if (count >= MAX_BOARDS) return NextResponse.json({ error: "Board limit", max: MAX_BOARDS }, { status: 409 });
+  // Checked again under the team lock below; this one spares the work before it.
+  const { limits, paid } = await loadTeamAccess(prisma, teamId);
+  const limitReached = () =>
+    NextResponse.json({ error: "Board limit", max: limits.boards, upgrade: !paid }, { status: 409 });
+  if ((await prisma.tacticBoard.count({ where: { teamId } })) >= limits.boards) return limitReached();
 
   let data: BoardData = emptyBoard();
   let side = body.data.side ?? null;
@@ -46,7 +49,7 @@ export async function POST(req: Request, { params }: Props) {
     : null;
   if (fromRival && !rival) return NextResponse.json({ error: "Rival not found" }, { status: 404 });
   if (body.data.data !== undefined) {
-    const parsed = parseBoardData(body.data.data);
+    const parsed = parseBoardData(body.data.data, map);
     if (!parsed) return NextResponse.json({ error: "Invalid board" }, { status: 400 });
     data = parsed;
   } else if (fromRival && rival) {
@@ -62,12 +65,12 @@ export async function POST(req: Request, { params }: Props) {
   // Re-count under the team lock: parallel creates could all pass the early check.
   const userId = session.user.id;
   const board = await withTeamLock(prisma, teamId, async (tx) => {
-    if ((await tx.tacticBoard.count({ where: { teamId } })) >= MAX_BOARDS) return null;
+    if ((await tx.tacticBoard.count({ where: { teamId } })) >= limits.boards) return null;
     return tx.tacticBoard.create({
       data: { teamId, name, map, side, data, rivalId: rival?.id ?? null, createdById: userId },
       select: { id: true },
     });
   });
-  if (!board) return NextResponse.json({ error: "Board limit", max: MAX_BOARDS }, { status: 409 });
+  if (!board) return limitReached();
   return NextResponse.json({ id: board.id });
 }

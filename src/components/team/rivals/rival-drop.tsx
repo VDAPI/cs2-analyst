@@ -4,9 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Loader2, Upload } from "lucide-react";
+import { UpgradeHint } from "@/components/billing/upgrade-hint";
 import { Button, useToast } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import type { RivalDemosState } from "@/lib/team/rival-demos";
+import { DEMO_ACCEPT, demoPacking, unpackedName } from "@/lib/uploads/packing";
 import { cn } from "@/lib/utils/cn";
 import { RivalQueue } from "./rival-queue";
 import { sendDemos, useRivalUploads } from "./rival-uploads";
@@ -15,7 +17,7 @@ import { sendDemos, useRivalUploads } from "./rival-uploads";
 const MAX_FILE_BYTES = 700 * 1024 * 1024;
 
 /**
- * "Drop the rival's demos": several .dem files at once, anywhere on the page.
+ * "Drop the rival's demos": several demos at once (packed ones too), anywhere on the page.
  * Without `rivalId` every drop starts a new rival, whose players come out of
  * the demos; with it (a rival's own page) the files join that rival.
  */
@@ -25,6 +27,7 @@ export function RivalDrop({
   queue = [],
   left = null,
   big = false,
+  full = null,
   otherWays,
 }: {
   teamId: string;
@@ -35,6 +38,8 @@ export function RivalDrop({
   left?: number | null;
   /** Nothing else on the screen yet: a tall drop zone. */
   big?: boolean;
+  /** The free team has all its rivals: one line about the plan instead of the drop zone. */
+  full?: string | null;
   /** Adding a rival without files, folded under one button. */
   otherWays?: React.ReactNode;
 }) {
@@ -65,7 +70,7 @@ export function RivalDrop({
 
   const start = useCallback(
     async (all: File[]) => {
-      const files = all.filter((f) => f.name.toLowerCase().endsWith(".dem") && f.size <= MAX_FILE_BYTES);
+      const files = all.filter((f) => demoPacking(f.name) != null && f.size <= MAX_FILE_BYTES);
       setNotice(files.length < all.length ? { text: t("teamRivals.onlyDem") } : null);
       if (files.length === 0) return;
       setBusy(true);
@@ -74,13 +79,13 @@ export function RivalDrop({
       try {
         let id = rivalId;
         if (!id) {
-          const res = await post("", { files: files.map((f) => f.name.slice(0, 255)) });
+          const res = await post("", { files: files.map((f) => unpackedName(f.name).slice(0, 255)) });
           if (res.status === 409) return setNotice({ text: t("rivals.limit") });
           if (!res.ok) throw new Error(String(res.status));
           id = ((await res.json()) as { id: string }).id;
         }
         // Demos the user already has are linked, not sent again.
-        const res = await post(`/${id}/demos`, { files: files.map((f) => ({ name: f.name.slice(0, 255), size: f.size })) });
+        const res = await post(`/${id}/demos`, { files: files.map((f) => ({ name: unpackedName(f.name).slice(0, 255), size: f.size })) });
         if (!res.ok) throw new Error(String(res.status));
         const { linked, room } = (await res.json()) as { linked: number[]; room: number };
         const fresh = files.filter((_, i) => !linked.includes(i));
@@ -108,6 +113,7 @@ export function RivalDrop({
 
   // The whole page takes the files: a drop that misses the zone would open the demo in the browser.
   useEffect(() => {
+    if (full) return;
     const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") ?? false;
     const enter = (e: DragEvent) => {
       if (!hasFiles(e)) return;
@@ -131,7 +137,7 @@ export function RivalDrop({
       window.removeEventListener("dragleave", leave);
       window.removeEventListener("drop", drop);
     };
-  }, [start]);
+  }, [start, full]);
 
   const onMoved = useCallback(
     (from: string, state: RivalDemosState) => {
@@ -151,7 +157,9 @@ export function RivalDrop({
   return (
     <>
       <section aria-label={t("teamRivals.drop")} className="border-b border-[var(--border)] p-3 sm:px-5 sm:py-4">
+        {full && <UpgradeHint text={full} action={t("teamRivals.plan")} />}
         <div
+          hidden={full != null}
           className={cn(
             "flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-dashed px-4 py-3 transition-colors",
             over ? "border-[var(--accent)] bg-[var(--accent-muted)]" : "border-[var(--border-hover)]",
@@ -190,7 +198,7 @@ export function RivalDrop({
           <input
             ref={input}
             type="file"
-            accept=".dem"
+            accept={DEMO_ACCEPT}
             multiple
             hidden
             aria-label={t("teamRivals.pick")}

@@ -85,6 +85,12 @@ model User {
   // first checkout. The plan itself stays in `plan`, set from the
   // subscriptions by src/lib/billing/persist.ts.
   stripeCustomerId   String?   @unique
+  // One-time backup code for a forgotten password (the app sends no e-mail):
+  // sha256 of the code, shown to the player once. Null = none yet, or used.
+  recoveryCodeHash   String?
+  recoveryCodeAt     DateTime?
+  // Sessions signed in before this moment are refused (set by a password reset).
+  sessionsValidFrom  DateTime?
   // Discord (S26): the linked Discord account (set by the bot's /polacz with
   // a one-time code from Settings), a pending code (sha256, short-lived),
   // and an optional channel webhook for "analysis ready" messages.
@@ -938,6 +944,8 @@ model Finding {
   wpBefore      Float?
   wpAfter       Float?
   wpKind        String?
+  // "Co zrobiłby pro" has an answer: enough similar rounds in pro demos.
+  proReady      Boolean @default(false)
   // Role the severity and advice were adjusted for (S31, ROLE_RULES in
   // src/lib/findings/detect.ts); null when the role changed nothing.
   role          String?
@@ -1103,6 +1111,9 @@ model TeamMember {
   role     TeamRole @default(PLAYER)
   /// The member's SteamID64 in demos; null = the account's linked Steam ID.
   steamId  String?
+  /// Seat in the team's paid plan: true = given by the owner, false = taken
+  /// away, null = automatic (a free seat, earliest members first).
+  seat     Boolean?
   joinedAt DateTime @default(now())
 
   team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
@@ -1389,6 +1400,10 @@ model WinProbData {
   id        String   @id @default(cuid())
   matchId   String   @unique
   version   Int // WP_FEATURES_VERSION
+  // Written while analysing the demo, after the parser counted restarted rounds
+  // once and read equipment after the buys. Older matches keep wrong values in
+  // the DB: they neither train a model nor check one.
+  clean     Boolean  @default(false)
   map       String
   pro       Boolean
   rounds    Int
@@ -1441,9 +1456,10 @@ model ProSituation {
   action      String // ProAction
   kill        Boolean
   died        Boolean
-  wpBefore    Float
-  wpAfter     Float
-  modelId     String  @default("") // WinProbModel.id (or "prior") that scored wpBefore/wpAfter
+  // Not written or read any more. Kept because db push won't drop columns that hold data.
+  wpBefore    Float   @default(0)
+  wpAfter     Float   @default(0)
+  modelId     String  @default("")
 
   match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
 

@@ -5,6 +5,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { rateLimit } from "@/lib/security/rate-limit-http";
 import { guessMemberSteamId, withTeamLock } from "@/lib/team/load";
+import { dropExtraPlayer } from "@/lib/team/membership";
 import { MAX_MEMBERS, MAX_TEAMS_PER_USER, isInviteCode, isSteamId64 } from "@/lib/team/roster";
 
 const schema = z.object({
@@ -53,9 +54,7 @@ export async function POST(req: Request) {
     await tx.teamMember.create({ data: { teamId: team.id, userId, role: "PLAYER", steamId } });
     // They have an account now: left on the list, they would stay "ours" after leaving the team.
     const inDemos = steamId ?? account?.steamId;
-    if (inDemos && extraSteamIds.includes(inDemos)) {
-      await tx.team.update({ where: { id: team.id }, data: { extraSteamIds: extraSteamIds.filter((id) => id !== inDemos) } });
-    }
+    await dropExtraPlayer(tx, team.id, inDemos);
     return { known: inDemos != null };
   });
   if (!joined) return NextResponse.json({ error: "Team full", max: MAX_MEMBERS }, { status: 409 });

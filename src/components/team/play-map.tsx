@@ -1,11 +1,11 @@
 import { cn } from "@/lib/utils/cn";
 import { getMapConfig } from "@/lib/utils/maps";
-import { focusCrop, placeLabels, radarPoint, routeMark, type LabelSide, type XY } from "@/lib/team/play-map";
+import { focusCrop, placeLabels, radarPoint, routeMark, splitByFloor, type LabelSide, type XY } from "@/lib/team/play-map";
 import type { RadarCrop } from "@/lib/studio/radar-crop";
 import { SIDE_VAR } from "@/components/studio/tones";
 import type { Side } from "@/lib/studio/rounds";
 
-/** Every position is in world units; the map does the conversion. */
+/** Every position is a flat world point (`flatPoint`); the map does the conversion. */
 export interface PlayMapPlayer {
   x: number;
   y: number;
@@ -141,13 +141,13 @@ export function PlayMap({
     <div role="img" aria-label={label} className={cn("grid min-w-0 place-items-center overflow-hidden bg-[var(--canvas)]", className)}>
       <div className="relative w-full" style={{ aspectRatio: `${crop.w} / ${crop.h}` }}>
         <svg viewBox={`${crop.x} ${crop.y} ${crop.w} ${crop.h}`} className="absolute inset-0 h-full w-full" aria-hidden>
-          {config && <image href={config.radarImage} width={1024} height={1024} className="[filter:grayscale(1)_brightness(1.15)_contrast(1.05)]" />}
+          {config && <image href={config.radarImage} width={1024} height={1024} />}
           <g fill="none">
             {thrown.map((n, i) => (
               <Nade key={`n${i}`} nade={n} />
             ))}
             {ways.map((w, i) => (
-              <Way key={`w${i}`} points={w.points} color={SIDE_VAR[w.side]} faint={w.faint} scale={px} />
+              <Way key={`w${i}`} parts={splitByFloor(map, w.points)} color={SIDE_VAR[w.side]} faint={w.faint} scale={px} />
             ))}
             {duels.map((d, i) => (
               <Duel key={`d${i}`} line={d} scale={px} />
@@ -179,7 +179,7 @@ export function PlayMap({
             <At
               key={`wb${i}`}
               crop={crop}
-              at={routeMark(w.points)}
+              at={routeMark(splitByFloor(map, w.points).at(-1)!)}
               style={{ background: SIDE_VAR[w.side] }}
               className="grid h-6 min-w-6 place-items-center rounded-full px-1 font-mono text-xs font-bold leading-none text-[var(--on-accent)] shadow-[0_0_0_2px_var(--canvas)]"
             >
@@ -210,14 +210,16 @@ function At({ crop, at, className, style, children }: { crop: RadarCrop; at: XY;
 const line = { vectorEffect: "non-scaling-stroke" as const };
 
 /** Polyline with its own arrow head: SVG markers can't take the line's colour in every browser. */
-function Way({ points, color, faint, scale }: { points: XY[]; color: string; faint?: boolean; scale: number }) {
-  const [x2, y2] = points[points.length - 1];
-  const [x1, y1] = points[points.length - 2];
+function Way({ parts, color, faint, scale }: { parts: XY[][]; color: string; faint?: boolean; scale: number }) {
+  const last = parts[parts.length - 1];
+  const [x2, y2] = last[last.length - 1];
+  const [x1, y1] = last[last.length - 2] ?? [x2, y2];
   const angle = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
+  const d = parts.map((p) => `M${p.join("L")}`).join("");
   return (
     <g opacity={faint ? 0.35 : 1}>
-      {!faint && <path d={`M${points.join("L")}`} stroke="var(--canvas)" strokeWidth={5} strokeLinejoin="round" {...line} />}
-      <path d={`M${points.join("L")}`} stroke={color} strokeWidth={faint ? 1.5 : 2.5} strokeLinejoin="round" {...line} />
+      {!faint && <path d={d} stroke="var(--canvas)" strokeWidth={5} strokeLinejoin="round" {...line} />}
+      <path d={d} stroke={color} strokeWidth={faint ? 1.5 : 2.5} strokeLinejoin="round" {...line} />
       {!faint && (
         <path d="M6 0L-8 -7L-8 7Z" fill={color} transform={`translate(${x2} ${y2}) rotate(${angle.toFixed(1)}) scale(${scale.toFixed(2)})`} />
       )}

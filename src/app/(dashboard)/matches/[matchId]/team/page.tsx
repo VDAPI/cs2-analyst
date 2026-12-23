@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db/prisma";
+import { siteCallouts } from "@/lib/team/play-map";
 import { getMapPlaces } from "@/lib/analysis/persist-utility";
 import { getT } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/translate";
@@ -88,7 +89,7 @@ export default async function MatchTeamPage({ params, searchParams }: Props) {
       players={report.players.some((p) => p.tSpot || p.ctSpot) ? players : []}
       utility={utility}
       round={report.rounds.some((r) => r.round === asked) ? asked : null}
-      callouts={(["A", "B"] as const).flatMap((s) => (sites[s] ? [{ text: s, x: sites[s].x, y: sites[s].y }] : []))}
+      callouts={siteCallouts(match.map, sites)}
       boardTeams={data.teams}
       filing={data.filing}
     />

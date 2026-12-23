@@ -85,5 +85,7 @@ export const teamOverviewEn: Messages["teamOverview"] = {
   teams: "Teams",
   noTeam: "Start a team or paste your captain's invite.",
   members: { one: "{n} person", few: "{n} people", many: "{n} people" },
+  freeMatches: "A free team sees its last {n} matches of {all}.",
+  plan: "Team plan",
   oldTitle: "Old folders",
 };

@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import { pluralForm } from "@/lib/i18n/translate";
+import { loadTeamAccess } from "@/lib/billing/team-access";
 import { checkMonthlyDemoLimit } from "@/lib/limits";
 import { findTeamMatches, getTeamContext, type TeamContext } from "@/lib/team/load";
 import { findSameRival, loadRivalDemos, type RivalDemosState } from "@/lib/team/rival-demos";
@@ -74,9 +75,10 @@ export default async function RivalsPage({ params }: Props) {
     // Reading a queue can settle who the rival is: the list then has a new row.
     if (queue.some((q) => q.players.length > 0 && !list.rows.some((r) => r.id === q.rivalId))) list = await loadRivalList(prisma, ctx);
   }
-  const [limit, oldDemos, candidates] = canManage
-    ? await Promise.all([checkMonthlyDemoLimit(userId), countOldDemos(prisma, userId), rivalCandidates(ctx, userId)])
-    : [null, 0, null];
+  const [limit, oldDemos, candidates, access] = canManage
+    ? await Promise.all([checkMonthlyDemoLimit(userId), countOldDemos(prisma, userId), rivalCandidates(ctx, userId), loadTeamAccess(prisma, teamId)])
+    : [null, 0, null, null];
+  const full = access != null && !access.paid && (await prisma.teamRival.count({ where: { teamId } })) >= access.limits.rivals;
   const oldKey = { one: "teamRivals.oldOne", few: "teamRivals.oldFew", many: "teamRivals.oldMany" } as const;
 
   return (
@@ -86,6 +88,7 @@ export default async function RivalsPage({ params }: Props) {
           teamId={teamId}
           queue={queue}
           left={limit && Number.isFinite(limit.remaining) ? limit.remaining : null}
+          full={full ? t("teamRivals.freeFull") : null}
           big={list.rows.length === 0 && queue.length === 0}
           otherWays={<RivalAdd teamId={teamId} {...candidates} />}
         />

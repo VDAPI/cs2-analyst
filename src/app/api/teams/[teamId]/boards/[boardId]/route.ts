@@ -24,7 +24,7 @@ const schema = z.object({
 async function load(teamId: string, boardId: string, userId: string) {
   const ctx = await getTeamContext(prisma, userId, teamId);
   if (!ctx) return null;
-  const board = await prisma.tacticBoard.findFirst({ where: { id: boardId, teamId }, select: { id: true, createdById: true, updatedAt: true } });
+  const board = await prisma.tacticBoard.findFirst({ where: { id: boardId, teamId }, select: { id: true, map: true, createdById: true, updatedAt: true } });
   return board ? { ctx, board } : null;
 }
 
@@ -46,7 +46,7 @@ export async function PATCH(req: Request, { params }: Props) {
   const { name, map, side, baseUpdatedAt } = body.data;
   let data;
   if (body.data.data !== undefined) {
-    data = parseBoardData(body.data.data);
+    data = parseBoardData(body.data.data, map ?? found.board.map);
     if (!data) return NextResponse.json({ error: "Invalid board" }, { status: 400 });
   }
   if (baseUpdatedAt && new Date(baseUpdatedAt).getTime() < found.board.updatedAt.getTime()) {

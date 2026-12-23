@@ -91,6 +91,8 @@ export const teamOverviewPl = {
   teams: "Drużyny",
   noTeam: "Załóż drużynę albo wklej zaproszenie od kapitana.",
   members: { one: "{n} osoba", few: "{n} osoby", many: "{n} osób" },
+  freeMatches: "Darmowa drużyna widzi {n} ostatnie mecze z {all}.",
+  plan: "Plan Drużyna",
   // Old /team-analysis screen
   oldTitle: "Stare foldery",
 };

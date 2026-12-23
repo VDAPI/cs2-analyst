@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { Upload } from "lucide-react";
 import { authOptions } from "@/lib/auth";
+import { loadTeamAccess } from "@/lib/billing/team-access";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import { findTeamMatches, getTeamContext } from "@/lib/team/load";
@@ -12,6 +13,7 @@ import { cn } from "@/lib/utils/cn";
 import { Pager, buttonVariants, pageSlice } from "@/components/ui";
 import { MapPicker } from "@/components/team/map-picker";
 import { MatchList } from "@/components/team/overview/match-list";
+import { UpgradeHint } from "@/components/billing/upgrade-hint";
 import { TeamFrame } from "@/components/team/team-frame";
 
 interface Props {
@@ -29,7 +31,8 @@ export default async function TeamMatchesPage({ params, searchParams }: Props) {
   const ctx = await getTeamContext(prisma, session.user.id, teamId);
   if (!ctx) notFound();
 
-  const heads = await findTeamMatches(prisma, ctx, Infinity);
+  const [all, access] = await Promise.all([findTeamMatches(prisma, ctx, Infinity), loadTeamAccess(prisma, teamId)]);
+  const heads = access.paid ? all : all.slice(0, access.limits.matches);
   const maps = mapCounts(heads);
   const map = maps.find((m) => m.map === query.map)?.map;
   const { items, page, pages } = pageSlice(map ? heads.filter((h) => h.map === map) : heads, Number(query.page), PER_PAGE);
@@ -108,6 +111,11 @@ export default async function TeamMatchesPage({ params, searchParams }: Props) {
               };
             })}
           />
+          {all.length > heads.length && (
+            <div className="border-t border-[var(--border)] p-3 sm:px-5">
+              <UpgradeHint text={t("teamOverview.freeMatches", { n: heads.length, all: all.length })} action={t("teamOverview.plan")} />
+            </div>
+          )}
           {pages > 1 && (
             <div className="border-t border-[var(--border)] py-3">
               <Pager page={page} pages={pages} href={(n) => href({ map, page: n })} />

@@ -96,7 +96,6 @@ export const teamMapPl = {
   mapOf: "{map}: {title}",
   kill: "zabójstwo",
   death: "śmierć",
-  upperRadar: "Górny poziom mapy",
   infoLabel: "Jak to liczymy",
   infoSetups: "Pozycje o 1:35 na zegarze. Kto zginął wcześniej, liczy się tam, gdzie stał ostatnio.",
   infoPlays: "Rush: wejście do 20 s. Split: dwie drogi. Exec: 3 granaty przed wejściem. Wejście: dwóch na bombie albo plant.",

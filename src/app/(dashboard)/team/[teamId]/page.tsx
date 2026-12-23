@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { Upload } from "lucide-react";
 import { authOptions } from "@/lib/auth";
+import { loadTeamAccess } from "@/lib/billing/team-access";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import { TRADE_S } from "@/lib/team/antistrat";
@@ -26,6 +27,7 @@ import { MarkLegend, shareText } from "@/components/team/overview/share";
 import { TeamSwitch } from "@/components/team/overview/team-switch";
 import { Training } from "@/components/team/overview/training";
 import { RareSection } from "@/components/team/rival/rare-section";
+import { UpgradeHint } from "@/components/billing/upgrade-hint";
 import { TeamFrame } from "@/components/team/team-frame";
 
 interface Props {
@@ -54,12 +56,14 @@ export default async function TeamOverviewPage({ params }: Props) {
   const ctx = await getTeamContext(prisma, session.user.id, teamId);
   if (!ctx) notFound();
 
-  const [heads, rivalList, rivals, teams] = await Promise.all([
+  const [all, rivalList, rivals, teams, access] = await Promise.all([
     findTeamMatches(prisma, ctx, Infinity),
     loadRivalList(prisma, ctx),
     prisma.teamRival.findMany({ where: { teamId }, select: { name: true, steamIds: true } }),
     listUserTeams(prisma, session.user.id),
+    loadTeamAccess(prisma, teamId),
   ]);
+  const heads = access.paid ? all : all.slice(0, access.limits.matches);
   const frame = (children: React.ReactNode) => (
     <TeamFrame
       team={ctx.team}
@@ -191,6 +195,11 @@ export default async function TeamOverviewPage({ params }: Props) {
         }}
       />
       {recentAt === "below" && recent}
+      {all.length > heads.length && (
+        <div className="border-t border-[var(--border)] p-3 sm:px-5">
+          <UpgradeHint text={t("teamOverview.freeMatches", { n: heads.length, all: all.length })} action={t("teamOverview.plan")} />
+        </div>
+      )}
       <RareSection title={t("teamOverview.players")} summary={best ? `${best.name} ${best.rating.toFixed(2)}` : null}>
         <PlayersTable t={t} players={d.players} />
       </RareSection>

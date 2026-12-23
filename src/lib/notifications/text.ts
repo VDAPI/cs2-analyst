@@ -3,6 +3,7 @@
  * (nothing language-specific is stored). Shared by the bell (client) and the
  * push sender (worker).
  */
+import { failureReason, isFailureReason, type FailureReason } from "@/lib/uploads/failure";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import type { TFunction } from "@/lib/i18n/translate";
 
@@ -12,7 +13,8 @@ export interface NotificationData {
   map?: string | null;
   score?: string | null;
   fileName?: string | null;
-  error?: string | null;
+  /** Why the analysis failed. */
+  failure?: FailureReason | null;
   /** Friend notifications (S25): the other player's name. */
   name?: string | null;
 }
@@ -50,8 +52,8 @@ export function notificationView(
   }
   return {
     title: t("notifications.failedTitle"),
-    body: n.data.error
-      ? t("notifications.failedBody", { match, error: n.data.error.slice(0, 140) })
+    body: n.data.failure
+      ? t("notifications.failedBody", { match, error: t(`queue.failure.${n.data.failure}`) })
       : t("notifications.failedBodyNoError", { match }),
     url: "/queue",
   };
@@ -62,5 +64,7 @@ export function toNotificationData(json: unknown): NotificationData {
   if (typeof json !== "object" || json === null) return {};
   const o = json as Record<string, unknown>;
   const str = (v: unknown) => (typeof v === "string" ? v : null);
-  return { map: str(o.map), score: str(o.score), fileName: str(o.fileName), error: str(o.error), name: str(o.name) };
+  // Notifications from before the reasons hold the server's error text.
+  const failure = isFailureReason(o.failure) ? o.failure : str(o.error) ? failureReason(str(o.error)) : null;
+  return { map: str(o.map), score: str(o.score), fileName: str(o.fileName), failure, name: str(o.name) };
 }

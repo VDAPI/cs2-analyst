@@ -1,11 +1,11 @@
 import { notFound, redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { loadTeamAccess } from "@/lib/billing/team-access";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import { ensureInviteCode, getTeamContext } from "@/lib/team/load";
 import { canManageContent, canManageTeam, minTogether } from "@/lib/team/roster";
-import type { SquadSeats } from "@/lib/team/squad";
 import { loadSquad } from "@/lib/team/squad-load";
 import { SquadActions } from "@/components/team/squad/squad-actions";
 import { SquadScreen } from "@/components/team/squad/squad-screen";
@@ -27,15 +27,14 @@ export default async function SquadPage({ params }: Props) {
 
   const manages = canManageContent(ctx.role);
   const isOwner = canManageTeam(ctx.role);
-  const [squad, inviteCode, channel, account] = await Promise.all([
+  const [squad, inviteCode, channel, access] = await Promise.all([
     loadSquad(prisma, ctx, session.user.id),
     manages ? ensureInviteCode(prisma, teamId, ctx.team.inviteCode) : null,
     // The webhook carries a token: only "set or not" leaves the server.
     manages ? prisma.team.findUnique({ where: { id: teamId }, select: { discordWebhookUrl: true } }) : null,
-    prisma.user.findUnique({ where: { id: session.user.id }, select: { plan: true } }),
+    loadTeamAccess(prisma, teamId),
   ]);
-  // Seats arrive with TeamMember.seat (PR 76): `await loadTeamAccess(prisma, teamId)`, null while it is not `paid`.
-  const seats = null as SquadSeats | null;
+  const seats = access.paid ? access : null;
   const others = squad.players
     .flatMap((p) => (p.member && !p.member.isMe ? [{ id: p.member.id, role: p.member.role, name: p.name ?? p.inGameName ?? t("common.noName") }] : []))
     .sort((a, b) => Number(b.role === "COACH") - Number(a.role === "COACH"));
@@ -54,7 +53,7 @@ export default async function SquadPage({ params }: Props) {
           team={{ id: teamId, name: ctx.team.name, tag: ctx.team.tag }}
           meId={ctx.memberId}
           isOwner={isOwner}
-          pays={isOwner && account?.plan === "TEAM"}
+          pays={access.payerId === session.user.id}
           others={others.map(({ id, name }) => ({ id, name }))}
           inviteCode={inviteCode}
           seats={seats}

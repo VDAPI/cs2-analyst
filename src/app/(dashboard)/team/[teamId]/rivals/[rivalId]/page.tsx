@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { Play } from "lucide-react";
 import { authOptions } from "@/lib/auth";
+import { siteCallouts } from "@/lib/team/play-map";
 import { getMapPlaces } from "@/lib/analysis/persist-utility";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
@@ -124,7 +125,7 @@ export default async function RivalPage({ params, searchParams }: Props) {
     map,
     lanes,
     names: report.names,
-    callouts: (["A", "B"] as const).flatMap((s) => (sites[s] ? [{ text: s, x: sites[s].x, y: sites[s].y }] : [])),
+    callouts: siteCallouts(map, sites),
     teamId,
     rival: { id: rival.id, name: rival.name },
   };

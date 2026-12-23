@@ -1,5 +1,5 @@
 # The win-probability trainer service (S14). Built from the repo root so the
-# shipped prior (src/lib/winprob/prior-model.json) is the same file the app uses:
+# shipped models (src/lib/winprob/{prior,check}-model.json) are the same files the app uses:
 #   docker compose up -d ml
 FROM python:3.12-slim
 
@@ -10,7 +10,7 @@ WORKDIR /app/ml
 COPY ml/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY ml/cs2ml ./cs2ml
-COPY src/lib/winprob/prior-model.json /app/src/lib/winprob/prior-model.json
+COPY src/lib/winprob/prior-model.json src/lib/winprob/check-model.json /app/src/lib/winprob/
 
 ENV PORT=8765
 EXPOSE 8765

@@ -19,7 +19,9 @@ import { run as runRival } from "./team-tests/rival";
 import { run as runRivals } from "./team-tests/rivals";
 import { run as runMatch } from "./team-tests/match";
 import { run as runMap } from "./team-tests/map";
-import { MIN_FOCUS, focusCrop, laneRoutes, placeLabels, radarPoint, routeMark } from "../src/lib/team/play-map";
+import { run as runOverview } from "./team-tests/overview";
+import { run as runSquad } from "./team-tests/squad";
+import { MIN_FOCUS, flatPoint, focusCrop, laneRoutes, placeLabels, radarPoint, routeMark, splitByFloor } from "../src/lib/team/play-map";
 import { readFileSync } from "node:fs";
 import {
   ANTISTRAT_MIN_TOGETHER,
@@ -69,7 +71,7 @@ import {
 } from "@/lib/team/board";
 import { interpolateItems, moveBoardItem, hitBoardItem } from "@/lib/canvas/board-draw";
 import { makeWorldToCanvas } from "@/lib/canvas/radar";
-import { ACTIVE_DUTY_MAPS, getMapConfig } from "@/lib/utils/maps";
+import { ACTIVE_DUTY_MAPS, getMapConfig, radarConfigFor } from "@/lib/utils/maps";
 import { lanesKey } from "@/lib/team/map-lanes";
 import { mergeTeamZones, withZones } from "@/lib/team/zones";
 import { pl } from "@/lib/i18n/messages/pl";
@@ -460,28 +462,36 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
 {
   const board = emptyBoard();
   check("empty board: 5 CT + 5 T tokens", board.steps[0].items.filter((i) => i.kind === "player").length === 10);
-  check("empty board is valid", parseBoardData(board) != null);
-  check("coordinates outside the map are refused", parseBoardData({ v: 1, steps: [{ name: "1", items: [{ id: "a", kind: "util", type: "SMOKE", x: 1.2, y: 0.5 }] }] }) === null);
-  check("unknown item kinds are refused", parseBoardData({ v: 1, steps: [{ name: "1", items: [{ id: "a", kind: "script", x: 0.1, y: 0.1 }] }] }) === null);
-  check("too many steps are refused", parseBoardData({ v: 1, steps: Array.from({ length: MAX_STEPS + 1 }, () => ({ name: "x", items: [] })) }) === null);
-  check("no steps is refused", parseBoardData({ v: 1, steps: [] }) === null);
+  check("empty board is valid", parseBoardData(board, "de_mirage") != null);
+  check("coordinates outside the map are refused", parseBoardData({ v: 2, steps: [{ name: "1", items: [{ id: "a", kind: "util", type: "SMOKE", x: 1.2, y: 0.5 }] }] }, "de_mirage") === null);
+  check("unknown item kinds are refused", parseBoardData({ v: 2, steps: [{ name: "1", items: [{ id: "a", kind: "script", x: 0.1, y: 0.1 }] }] }, "de_mirage") === null);
+  check("too many steps are refused", parseBoardData({ v: 2, steps: Array.from({ length: MAX_STEPS + 1 }, () => ({ name: "x", items: [] })) }, "de_mirage") === null);
+  check("no steps is refused", parseBoardData({ v: 2, steps: [] }, "de_mirage") === null);
   const big = {
-    v: 1,
+    v: 2,
     steps: Array.from({ length: MAX_STEPS }, (_, s) => ({
       name: String(s),
       items: Array.from({ length: 6 }, (_, i) => ({ id: `l${s}_${i}`, kind: "line", color: "lime", points: Array.from({ length: MAX_POINTS }, (_, k) => [k / MAX_POINTS, 0.123456]) })),
     })),
   };
-  check("boards over the size limit are refused", JSON.stringify(big).length > MAX_BOARD_BYTES && parseBoardData(big) === null);
+  check("boards over the size limit are refused", JSON.stringify(big).length > MAX_BOARD_BYTES && parseBoardData(big, "de_mirage") === null);
 
   const mirage = getMapConfig("de_mirage")!;
+  {
+    // A version 1 board kept fractions of the game's uncropped 1024 px radar (Mirage: -3230, 1713, 5 u/px).
+    const [x, y] = [(-300 + 3230) / 5 / 1024, (1713 + 1000) / 5 / 1024];
+    const old = { v: 1, steps: [{ name: "1", items: [{ id: "a", kind: "player", side: "CT", label: "1", x, y }, { id: "b", kind: "line", color: "lime", points: [[x, y], [0, 0]] }] }] };
+    const [dot, line] = parseBoardData(old, "de_mirage")!.steps[0].items;
+    const want = worldToBoard(mirage, -300, -1000);
+    check("a version 1 board keeps its places on the cropped radar", "x" in dot && near(dot.x, want.x, 2e-4) && near(dot.y, want.y, 2e-4) && "points" in line && near(line.points[0][0], want.x, 2e-4) && line.points[1][0] === 0);
+  }
   const p = worldToBoard(mirage, -300, -1000);
   const c = makeWorldToCanvas(mirage, 1024)(-300, -1000);
   check("world → board matches the radar transform", near(p.x, Math.round((c.x / 1024) * 10000) / 10000) && near(p.y, Math.round((c.y / 1024) * 10000) / 10000));
   const fromRival = boardFromTokens(mirage, "CT", [{ name: "rival_awp", x: -300, y: -1000 }, { name: "x", x: 99999, y: 99999 }]);
   const rivalTokens = fromRival.steps[0].items.filter((i) => i.kind === "player" && i.side === "CT");
   check("board from a rival: their tokens on their side, ours on the other", rivalTokens.length === 2 && fromRival.steps[0].items.filter((i) => i.kind === "player" && i.side === "T").length === 5);
-  check("off-map rival positions are clamped onto the map", parseBoardData(fromRival) != null);
+  check("off-map rival positions are clamped onto the map", parseBoardData(fromRival, "de_mirage") != null);
 
   const stroke = Array.from({ length: 1000 }, (_, i) => [i / 1000, Math.sin(i / 50) / 4 + 0.5] as [number, number]);
   const simple = simplifyStroke(stroke);
@@ -543,12 +553,24 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
 // ─── 4d. Play map geometry ─────────────────────────────
 {
   const at = radarPoint("de_mirage");
-  check("play map: world to radar pixels", at(-3230, 1713).join() === "0,0" && at(-3230 + 5120, 1713 - 5120).join() === "1024,1024");
+  const mirage = radarConfigFor("de_mirage")!;
+  check("play map: world to radar pixels", at(mirage.posX, mirage.posY).join() === "0,0" && at(mirage.posX + 512 * mirage.scale, mirage.posY).join() === "512,0");
+  {
+    // Nuke's lower floor is drawn next to the upper one: the same spot, one floor down, is somewhere else on the picture.
+    const nuke = radarConfigFor("de_nuke")!;
+    const flat = flatPoint("de_nuke");
+    const [x, y, up, down] = [600, -700, nuke.lower!.below + 200, nuke.lower!.below - 50];
+    const px = (z: number) => radarPoint("de_nuke")(...flat(x, y, z));
+    const want = makeWorldToCanvas(nuke, 1024)(x, y, down);
+    check("play map: a lower-floor point lands on the lower floor's drawing", flat(x, y, up).join() === `${x},${y}` && near(px(down)[0], want.x, 0.3) && near(px(down)[1], want.y, 0.3) && Math.hypot(px(up)[0] - px(down)[0], px(up)[1] - px(down)[1]) > 100);
+    const parts = splitByFloor("de_nuke", [px(up), px(up), px(down), px(down)]);
+    check("play map: a route is cut where it changes floors", parts.length === 2 && parts[1].length === 2 && splitByFloor("de_mirage", [[0, 0], [900, 900]]).length === 1);
+  }
   const full = focusCrop("de_mirage", []);
-  const near = focusCrop("de_mirage", [[300, 400], [340, 420]], 1);
+  const zoom = focusCrop("de_mirage", [[300, 400], [340, 420]], 1);
   const wide = focusCrop("de_mirage", [[100, 160], [940, 890]], 16 / 9);
-  check("play map: no marks = whole map, few marks = a zoom no tighter than MIN_FOCUS", full.w === 865 && near.w === MIN_FOCUS && near.h === MIN_FOCUS);
-  check("play map: the zoom stays inside the map and keeps its shape", near.x >= full.x && near.x + near.w <= full.x + full.w && Math.abs(wide.w / wide.h - 16 / 9) < 0.01);
+  check("play map: no marks = whole map, few marks = a zoom no tighter than MIN_FOCUS", full.w === getMapConfig("de_mirage")!.content!.w && zoom.w === MIN_FOCUS && zoom.h === MIN_FOCUS);
+  check("play map: the zoom stays inside the map and keeps its shape", zoom.x >= full.x && zoom.x + zoom.w <= full.x + full.w && Math.abs(wide.w / wide.h - 16 / 9) < 0.01);
   check("play map: every mark is inside the zoom", wide.x <= 100 && wide.x + wide.w >= 940 && wide.y <= 160 && wide.y + wide.h >= 890);
   const box = (x: number, y: number) => ({ at: [x, y] as [number, number], w: 60, h: 14, r: 8 });
   const sides = placeLabels([box(300, 400), box(340, 400), box(945, 500)], full);
@@ -575,7 +597,7 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
 }
 
 // ─── 6. One file per screen ──────────────────────────────
-for (const run of [runRival, runRivals, runMatch, runMap]) run(check);
+for (const run of [runRival, runRivals, runMatch, runMap, runOverview, runSquad]) run(check);
 
 let failed = 0;
 for (const [label, ok] of checks) {

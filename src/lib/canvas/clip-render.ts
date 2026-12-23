@@ -166,11 +166,7 @@ export function drawClipFrame(
   const ui = Math.min(3, Math.max(0.35, dotPx / (12 * k)));
 
   if (radar) {
-    ctx.save();
-    ctx.globalAlpha = 0.35;
-    ctx.filter = "grayscale(100%)";
     ctx.drawImage(radar, 0, 0, TOOL_CANVAS_SIZE, TOOL_CANVAS_SIZE);
-    ctx.restore();
   }
 
   drawActiveSmokes(ctx, data.grenadeEvents, at, worldToCanvas);

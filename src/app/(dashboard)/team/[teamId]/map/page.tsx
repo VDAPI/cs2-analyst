@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { loadTeamAccess } from "@/lib/billing/team-access";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import { getTeamContext } from "@/lib/team/load";
@@ -26,8 +27,8 @@ export default async function OwnMapPage({ params, searchParams }: Props) {
   const ctx = await getTeamContext(prisma, session.user.id, teamId);
   if (!ctx) notFound();
 
-  const { t } = await getT();
-  const { maps, map, report } = await getOwnMapReport(prisma, ctx, typeof raw.map === "string" ? raw.map : undefined);
+  const [{ t }, access] = await Promise.all([getT(), loadTeamAccess(prisma, teamId)]);
+  const { maps, map, report } = await getOwnMapReport(prisma, ctx, typeof raw.map === "string" ? raw.map : undefined, access.paid ? undefined : access.limits.matches);
   const path = `/team/${teamId}/map`;
   return (
     <TeamFrame

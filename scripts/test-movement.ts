@@ -8,7 +8,9 @@
  *    (spam and team damage don't count), hit and headshot matching,
  * 3. sides per round (a round-1 teammate is an enemy after the half switch),
  * 4. counter-strafe time interpolated between 4-tick frames,
- * 5. stored moments.
+ * 5. stored moments: every rule with a mistake and an excused case (crosshair on
+ *    a visible enemy, spread vs. distance, the enemy's answer, own jump), with
+ *    and without the demo's own inaccuracy.
  *
  * No demo file or database required — everything here is pure.
  */
@@ -20,6 +22,7 @@ import {
   type DamageInput,
   type FrameInput,
   type ShotInput,
+  type SmokeInput,
 } from "@/lib/analysis/movement";
 
 const checks: [string, boolean][] = [];
@@ -51,7 +54,18 @@ function speedA(t: number): number {
   return 200;
 }
 
-function frames(start: number, end: number, teams: Record<string, "CT" | "T">, speedOfA: (t: number) => number) {
+type Pos = { x: number; y: number; z: number };
+/** B and C stand DISTANCE from A unless a test places them. */
+const DISTANCE = 1000;
+const defaultPos = (steamId: string): Pos => ({ x: steamId === A ? 0 : DISTANCE, y: 0, z: 0 });
+
+function frames(
+  start: number,
+  end: number,
+  teams: Record<string, "CT" | "T">,
+  speedOfA: (t: number) => number,
+  pos: (steamId: string, t: number) => Pos = defaultPos
+) {
   const out: FrameInput[] = [];
   for (let t = start; t <= end; t += 4) {
     out.push({
@@ -62,6 +76,7 @@ function frames(start: number, end: number, teams: Record<string, "CT" | "T">, s
         velX: steamId === A ? speedOfA(t) : 0,
         velY: 0,
         isAlive: true,
+        ...pos(steamId, t),
       })),
     });
   }
@@ -75,23 +90,23 @@ const rounds = [
 ];
 
 const shot = (roundNumber: number, tick: number, steamId: string, weapon: string, velX = 0, velZ = 0): ShotInput => ({
-  roundNumber, tick, steamId, weapon, velX, velY: 0, velZ,
+  roundNumber, tick, steamId, weapon, velX, velY: 0, velZ, x: 0, y: 0, z: 0, pitch: 0, yaw: 0,
 });
-const dmg = (roundNumber: number, tick: number, attacker: string, victim: string, weapon: string, hitgroup = "chest"): DamageInput => ({
-  roundNumber, tick, attackerSteamId: attacker, victimSteamId: victim, weapon, hitgroup,
+const dmg = (roundNumber: number, tick: number, attacker: string, victim: string, weapon: string, hitgroup = "chest", dmgHealth = 30, healthAfter = 70): DamageInput => ({
+  roundNumber, tick, attackerSteamId: attacker, victimSteamId: victim, weapon, hitgroup, dmgHealth, healthAfter,
 });
 
 const shots: ShotInput[] = [
   shot(1, 1020, A, "weapon_ak47"), // stopped after a counter-strafe, headshot
   shot(1, 1026, A, "weapon_ak47"), // spray, hits
   shot(1, 1032, A, "weapon_ak47", 150), // spray, moving
-  shot(1, 1500, A, "weapon_ak47", 200), // first shot while running (B hit A at 1450)
+  shot(1, 1500, A, "weapon_ak47", 200), // first shot while running (B hit A at 1450, and again at 1515)
   shot(1, 1700, A, "weapon_ak47"), // spam: no engagement
   shot(1, 1800, A, "weapon_ak47"), // hits teammate C only: no engagement
   shot(1, 1850, A, "weapon_knife"), // ignored
   shot(1, 1860, A, "weapon_hegrenade"), // ignored
   shot(2, 3100, A, "weapon_ak47"), // hits C, an enemy after the switch
-  shot(1, 1100, B, "weapon_deagle", 0, 200), // airborne, hits A
+  shot(1, 1100, B, "weapon_deagle", 200), // running, but hits A
   shot(1, 1300, B, "weapon_awp", 60), // under the AWP threshold
   shot(1, 1340, B, "weapon_awp", 80), // over it
 ];
@@ -102,6 +117,7 @@ const damages: DamageInput[] = [
   dmg(1, 1100, B, A, "deagle"),
   dmg(1, 1290, A, B, "ak47"), // no matching shot; makes B's AWP shots engagements
   dmg(1, 1450, B, A, "deagle"),
+  dmg(1, 1515, B, A, "deagle"),
   dmg(1, 1800, A, C, "ak47"), // team damage
   dmg(2, 3100, A, C, "ak47"),
 ];
@@ -130,10 +146,11 @@ if (a && b) {
   check("A: per-weapon ak47 row", ak?.shots === 7 && ak.firstShots === 3 && ak.headHits === 1);
 
   check("B: 3 shots, all engagement first shots", b.shots === 3 && b.firstShots === 3);
-  check("B: airborne deagle + fast AWP are moving, slow AWP isn't", b.firstShotsMoving === 2);
+  check("B: running deagle + fast AWP are moving, slow AWP isn't", b.firstShotsMoving === 2);
   check("A: moment's enemy is who hit A (B)", a.moments[0]?.enemy === B);
-  check("B: airborne moment's enemy is the player B hit (A)", b.moments.find((m) => m.weapon === "deagle")?.enemy === A);
-  check("B: airborne moment flagged", b.moments.some((m) => m.weapon === "deagle" && m.airborne && m.hit));
+  check("A: moment carries the distance to that enemy", a.moments[0]?.distance === DISTANCE);
+  // These two used to be moments: the deagle hit anyway, and 80 u/s with an AWP is barely over the line.
+  check("B: no moment for a first bullet that hit or was only just too fast", b.moments.length === 0);
   check("B: AWP and deagle split per weapon", b.weapons.length === 2);
 }
 
@@ -150,6 +167,160 @@ const late = measureCounterStrafe({ tick: 130, steamId: A, velX: 100, velY: 0, g
 check("shot mid-stop → late, ~90 ms", late?.kind === "late" && near(late.ms, 90, 3));
 const running = measureCounterStrafe({ tick: 50, steamId: A, velX: 250, velY: 0, gun: "ak47" }, slowStop, TICK_RATE);
 check("shot at full speed → late, 0 ms", running?.kind === "late" && running.ms === 0);
+
+// ─── 4. Silenced guns: player_hurt names the base item ───
+
+{
+  const teams = { [A]: "CT", [B]: "T" } as const;
+  const shot = (tick: number, weapon: string): ShotInput => ({ tick, roundNumber: 1, steamId: A, weapon, velX: 0, velY: 0, velZ: 0 });
+  const hit = (tick: number, weapon: string): DamageInput => ({
+    tick, roundNumber: 1, attackerSteamId: A, victimSteamId: B, weapon, hitgroup: "chest",
+  });
+  const silenced = analyzeMovement({
+    tickRate: TICK_RATE,
+    rounds: [{ number: 1, startTick: 0, frames: frames(0, 600, teams, () => 0) }],
+    shots: [shot(100, "weapon_m4a1_silencer"), shot(300, "weapon_usp_silencer"), shot(500, "weapon_ak47")],
+    damages: [hit(101, "m4a1"), hit(301, "hkp2000"), hit(501, "m4a1")],
+  }).find((p) => p.steamId === A);
+  const hitsOf = (gun: string) => silenced?.weapons.find((w) => w.weapon === gun)?.hits;
+  check("M4A1-S hit reported as m4a1 counts for the M4A1-S", hitsOf("m4a1_silencer") === 1);
+  check("USP-S hit reported as hkp2000 counts for the USP-S", hitsOf("usp_silencer") === 1);
+  check("a hit with another gun is not joined", hitsOf("ak47") === 0);
+}
+
+// ─── 5. Moments: the movement has to be what missed ──────
+
+{
+  const teams = { [A]: "CT", [B]: "T" } as const;
+  interface Case {
+    weapon?: string;
+    speed?: number;
+    speedOf?: (t: number) => number;
+    distance?: number;
+    /** A's height over time (stairs, a jump). */
+    z?: (t: number) => number;
+    shot?: Partial<ShotInput>;
+    damages?: DamageInput[];
+    smokes?: SmokeInput[];
+    /** B's sideways position, A's stored flash length and whether A has B spotted, over time. */
+    bY?: (t: number) => number;
+    flash?: (t: number) => number;
+    spotted?: (t: number) => boolean;
+    /** A's speed at a bullet of the burst (ticks after the first one). */
+    speedAt?: (d: number) => number;
+    /** Ticks after the first bullet of the rest of the burst. */
+    rest?: number[];
+    bDeadFrom?: number;
+  }
+  const T0 = 400;
+  /** B's bullet that hits A `after` ticks later. */
+  const answer = (after: number, hp = 30, left = 70) => dmg(1, T0 + after, B, A, "ak47", "chest", hp, left);
+  /** A's stats for one burst starting at T0, aimed at B and answered by B's hit 0.2 s later. */
+  const run = (c: Case) => {
+    const speed = c.speed ?? 0;
+    const weapon = c.weapon ?? "weapon_ak47";
+    const fs = frames(0, 800, teams, c.speedOf ?? (() => speed), (id, t) =>
+      id === A ? { x: 0, y: 0, z: c.z?.(t) ?? 0 } : { x: c.distance ?? DISTANCE, y: c.bY?.(t) ?? 0, z: 0 }
+    );
+    for (const f of fs) {
+      for (const p of f.players) {
+        if (p.steamId === B && f.tick >= (c.bDeadFrom ?? Infinity)) p.isAlive = false;
+        if (p.steamId === B && c.spotted) p.spottedBy = c.spotted(f.tick) ? [A] : [];
+        if (p.steamId === A && c.flash) p.flashDuration = c.flash(f.tick);
+      }
+    }
+    return analyzeMovement({
+      tickRate: TICK_RATE,
+      rounds: [{ number: 1, startTick: 0, frames: fs }],
+      shots: [0, ...(c.rest ?? [])].map((d) => ({ ...shot(1, T0 + d, A, weapon, c.speedAt?.(d) ?? speed), ...c.shot })),
+      damages: c.damages ?? [answer(13)],
+      smokes: c.smokes,
+    }).find((p) => p.steamId === A)!;
+  };
+  const moments = (c: Case) => run(c).moments;
+
+  // Old matches: only speed, distance and the frames.
+  check("AK running at 1000 u, missed, enemy answered → moment", moments({ speed: 200 }).length === 1);
+  check("one moment per burst, on its first bullet", moments({ speed: 200, rest: [6, 12, 18, 24] }).map((m) => m.tick).join() === `${T0}`);
+  check("moment names the enemy under the crosshair and the distance", moments({ speed: 200 })[0]?.enemy === B && moments({ speed: 200 })[0]?.distance === DISTANCE);
+  check("AK running at 200 u: too close to matter", moments({ speed: 200, distance: 200 }).length === 0);
+  check("AK at 100 u/s: over the line, not a gamble", moments({ speed: 100 }).length === 0);
+  check("the first bullet hit → no moment", moments({ speed: 200, damages: [dmg(1, T0, A, B, "ak47"), answer(12)] }).length === 0);
+  check("Glock running at 700 u is fine", moments({ weapon: "weapon_glock", speed: 220, distance: 700 }).length === 0);
+  check("Glock running at 1000 u → moment", moments({ weapon: "weapon_glock", speed: 220 }).length === 1);
+  check("shotgun on the run is how it is played", moments({ weapon: "weapon_xm1014", speed: 200 }).length === 0);
+
+  // 1. The crosshair was on him: only then the movement is what missed.
+  check("aim: crosshair 6° beside him → not the movement's fault", moments({ speed: 200, shot: { yaw: 6 } }).length === 0);
+  check("aim: crosshair on his body edge → moment", moments({ speed: 200, shot: { yaw: 1 } }).length === 1);
+  check("aim: over his head → no moment", moments({ speed: 200, shot: { pitch: -3 } }).length === 0);
+  check("aim: where he was 100 ms ago is where the screen showed him", moments({ speed: 200, bY: (t) => (t < T0 ? 0 : 40) }).length === 1);
+  check("aim unknown → no moment, still counted", moments({ speed: 200, shot: { yaw: undefined } }).length === 0 && run({ speed: 200, shot: { yaw: undefined }, damages: [answer(-10), answer(13)] }).firstShotsMoving === 1);
+
+  // 2. He could be seen.
+  const smoke = (o: Partial<SmokeInput> = {}): SmokeInput => ({ roundNumber: 1, tick: T0 - 100, x: 500, y: 0, z: 0, duration: 22, ...o });
+  check("smoke on the line → no moment", moments({ speed: 200, smokes: [smoke()] }).length === 0);
+  check("enemy inside a smoke → no moment", moments({ speed: 200, smokes: [smoke({ x: DISTANCE })] }).length === 0);
+  check("smoke beside the line, already gone or in another round → moment",
+    moments({ speed: 200, smokes: [smoke({ y: 300 }), smoke({ duration: 1 }), smoke({ roundNumber: 2 })] }).length === 1);
+  check("blinded at the shot → no moment", moments({ speed: 200, flash: (t) => (t < T0 - 32 ? 0 : 2) }).length === 0);
+  check("a flash that wore off (the value stays) → moment", moments({ speed: 200, flash: (t) => (t < T0 - 200 ? 0 : 2) }).length === 1);
+  check("never spotted around the shot → no moment", moments({ speed: 200, spotted: () => false }).length === 0);
+  check("spotted 0.2 s late (the game refreshes slowly) → moment", moments({ speed: 200, spotted: (t) => t >= T0 + 12 }).length === 1);
+
+  // 4. It cost something.
+  check("no answer from him → no moment", moments({ speed: 200, damages: [dmg(1, T0 - 10, B, A, "ak47")] }).length === 0);
+  check("only a grenade hurt him → no moment", moments({ speed: 200, damages: [dmg(1, T0 + 12, B, A, "hegrenade")] }).length === 0);
+  check("someone else hit him → no moment", moments({ speed: 200, damages: [dmg(1, T0 + 12, C, A, "ak47")] }).length === 0);
+  check("a scratch (8 HP) → no moment", moments({ speed: 200, damages: [answer(12, 8)] }).length === 0);
+  check("dead 80 ms after the shot: stopping would not have helped", moments({ speed: 200, damages: [answer(5, 100, 0)] }).length === 0);
+  check("dead 200 ms after the shot → moment", moments({ speed: 200, damages: [answer(13, 100, 0)] }).length === 1);
+  check("the second bullet landed first → no moment", moments({ speed: 200, rest: [6], damages: [dmg(1, T0 + 6, A, B, "ak47"), answer(12)] }).length === 0);
+  check("he hit first, then the player hit → moment", moments({ speed: 200, rest: [20], damages: [answer(12), dmg(1, T0 + 20, A, B, "ak47")] }).length === 1);
+  const kill = dmg(1, T0 + 20, A, B, "ak47", "head", 100, 0);
+  check("won for 30 HP → no moment", moments({ speed: 200, rest: [20], damages: [answer(12), kill] }).length === 0);
+  check("won for 60 HP → moment", moments({ speed: 200, rest: [20], damages: [answer(12), answer(18), kill] }).length === 1);
+  check("answer 0.8 s later: one bullet didn't cost it", moments({ speed: 200, damages: [answer(51)] }).length === 0);
+  check("three wide bullets on the run: 0.8 s later still counts, also after a late hit",
+    moments({ speed: 200, rest: [6, 12, 18], damages: [dmg(1, T0 + 18, A, B, "ak47"), answer(51)] }).length === 1);
+  check("the same with the third bullet from a standstill → no moment",
+    moments({ speed: 200, rest: [6, 12, 18], speedAt: (d) => (d >= 12 ? 0 : 200), damages: [dmg(1, T0 + 18, A, B, "ak47"), answer(51)] }).length === 0);
+  check("the enemy was already dead → no moment", moments({ speed: 200, bDeadFrom: T0 - 4 }).length === 0);
+
+  // In the air: free fall, not every change of height.
+  const jump = (t: number) => {
+    const s = (t - (T0 - 16)) / TICK_RATE;
+    return s < 0 ? 0 : Math.max(0, Math.round(300 * s - 400 * s * s));
+  };
+  const jumped = run({ z: jump, shot: { velZ: 100 } });
+  check("AK in his own jump → airborne moment, no braking advice", jumped.moments.length === 1 && jumped.moments[0].airborne && jumped.moments[0].strafeMs === null);
+  const drop = (t: number) => {
+    const s = (t - (T0 - 16)) / TICK_RATE;
+    return s < 0 ? 0 : Math.round(-400 * s * s);
+  };
+  const dropped = run({ z: drop, shot: { velZ: -200 }, damages: [answer(-10), answer(13)] });
+  check("dropping off a ledge is not a jump: counted, no moment", dropped.firstShotsMoving === 1 && dropped.moments.length === 0);
+  const stairs = run({ z: (t) => t * 2, shot: { velZ: 128 } });
+  check("stairs are not a jump", stairs.movingShots === 0 && stairs.moments.length === 0);
+  check("SSG 08 in a jump is a technique", moments({ weapon: "weapon_ssg08", z: jump, shot: { velZ: 100 } }).length === 0);
+  check("the demo's own ground flag wins over the frames", moments({ z: jump, shot: { velZ: 100, airborne: false } }).length === 0);
+
+  // 3. New matches: the game's own inaccuracy decides.
+  const bullet = (inaccuracy: number) => ({ inaccuracy, spread: 0.001, airborne: false });
+  check("demo: 60 mrad at 1000 u → moment, even at 100 u/s", moments({ speed: 100, shot: bullet(0.06) }).length === 1);
+  check("demo: standing-quality shot at full speed → no moment", moments({ speed: 200, distance: 3000, shot: bullet(0.007) }).length === 0);
+  check("demo: 60 mrad at 500 u mostly stays on the body", moments({ speed: 200, distance: 500, shot: bullet(0.06) }).length === 0);
+  check("demo: the same with a Deagle, where every bullet counts → moment", moments({ weapon: "weapon_deagle", speed: 200, distance: 500, shot: bullet(0.06) }).length === 1);
+  check("demo: missing values fall back to speed and distance", moments({ speed: 200, shot: { inaccuracy: null, spread: null, airborne: null } }).length === 1);
+
+  // Braking advice only for who was braking.
+  const strafeMs = (speedOf: (t: number) => number, speed: number) => moments({ speedOf, speed })[0]?.strafeMs;
+  const braking = strafeMs((t) => (t < T0 - 4 ? 215 : 160), 115);
+  // Full speed until T0 - 8, so 8 ticks of slowing down.
+  check("fired while still slowing down → braking time from full speed", braking === 125);
+  check("steady walk after a run is not braking", strafeMs((t) => (t < T0 - 40 ? 215 : 115), 115) === null);
+  check("speeding up is not braking", strafeMs((t) => (t < T0 - 12 ? 215 : t < T0 - 4 ? 40 : 90), 115) === null);
+}
 
 // ─── Report ──────────────────────────────────────────────
 

@@ -64,6 +64,8 @@ export const teamRivalsPl = {
   // Other ways to add
   otherWays: "Dodaj inaczej",
   existed: "Masz już tego rywala.",
+  freeFull: "Darmowa drużyna ma 1 rywala. Kolejnych dodasz w planie Drużyna.",
+  plan: "Plan Drużyna",
   // Old private folders
   oldOne: "Masz {n} demo w starych folderach",
   oldFew: "Masz {n} dema w starych folderach",

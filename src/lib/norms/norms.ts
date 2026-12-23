@@ -27,6 +27,14 @@ export const SITUATIONS: Situation[] = ["all", "rifle", "awp", "smg", "pistol"];
 
 /** Fewer player-matches than this in a map/side cell → use the all-maps cell (or the reference). */
 export const MIN_NORM_N = 8;
+/**
+ * Pro and ordinary player-matches needed before a player is called better or
+ * worse than pros: 8 matches of each, 10 players a match. With fewer, a few
+ * pros on one map decide the verdict, so only the median is shown.
+ */
+export const MIN_VERDICT_N = 80;
+/** The same for the pool of one role, which gets one or two players a match. */
+export const MIN_ROLE_VERDICT_N = 16;
 /** Cells with fewer player-matches than this are not stored at all. */
 export const MIN_STORED_N = 3;
 
@@ -352,6 +360,11 @@ export function proNorm(table: NormTable | null, metric: string, ctx: NormContex
   const ref = REFERENCE_NORMS[metric];
   if (!ref) return null;
   return { metric, p10: null, p90: null, p25: ref.p25, p50: ref.p50, p75: ref.p75, n: 0, source: "reference", map: "all" };
+}
+
+/** Enough pro and ordinary matches behind a metric to say "better" or "worse", not just show the median. */
+export function canJudge(table: NormTable | null, metric: string, ctx: NormContext = {}): boolean {
+  return !!table?.get("pro", metric, ctx, MIN_VERDICT_N) && !!table.get("all", metric, ctx, MIN_VERDICT_N);
 }
 
 /** Pro norm measured on players of one role only (S24); null until that pool has enough samples. */
