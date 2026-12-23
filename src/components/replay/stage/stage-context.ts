@@ -60,6 +60,8 @@ export interface Stage {
   setView: (view: StageView, opts?: { follow?: boolean }) => void;
   /** Called when the user (not `setView`) moves the camera. */
   onViewChange: (cb: (view: StageView) => void) => () => void;
+  /** Keeps this many CSS pixels at the bottom of the stage free of the map, for a tool's strip. */
+  reserveBottom: (px: number) => void;
   /** Redraw once while paused. */
   invalidate: () => void;
 }

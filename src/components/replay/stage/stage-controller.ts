@@ -78,6 +78,11 @@ export class StageController implements Stage {
     return () => void this.viewListeners.delete(cb);
   };
 
+  reserveBottom = (px: number) => {
+    // The resize observer refits and repaints.
+    if (this.canvas) this.canvas.style.height = px > 0 ? `calc(100% - ${px}px)` : "";
+  };
+
   invalidate = () => {
     if (!this.raf && this.canvas) this.raf = requestAnimationFrame(this.frame);
   };
