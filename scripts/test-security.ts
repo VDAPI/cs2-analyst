@@ -194,6 +194,7 @@ async function main() {
     "api/discord/link/route.ts": "write",
     "api/discord/settings/route.ts": "write",
     "api/discord/test/route.ts": "discordTest",
+    "api/teams/[teamId]/discord-test/route.ts": "discordTest",
     "api/matches/[matchId]/role/route.ts": "write",
   };
   const missing = Object.entries(LIMITED)

@@ -1,5 +1,5 @@
 /**
- * Regression test for the two parser invariants that are easy to "fix" wrongly.
+ * Regression test for parser invariants that are easy to "fix" wrongly.
  * Run: npm run test:clutches
  *
  * 1. computeClutchWins() — half-swap logic.
@@ -12,9 +12,18 @@
  *    A flash-assisted kill must increment flashAssists ONLY. This is a
  *    deliberate divergence from HLTV, which folds flash assists into assists.
  *
- * No demo file required — both functions are pure.
+ * 3. computeKast() / matchRating(), blindsFromTicks().
+ *
+ * No demo file required — everything here is pure.
  */
-import { computeClutchWins, computeClutchStats, computeAssistCounts, markFirstKills } from "@/lib/parsers/demo-parser";
+import {
+  blindsFromTicks,
+  computeClutchWins,
+  computeClutchStats,
+  computeAssistCounts,
+  markFirstKills,
+} from "@/lib/parsers/demo-parser";
+import { computeKast, matchRating } from "@/lib/parsers/rating";
 
 const checks: [string, boolean][] = [];
 const check = (label: string, ok: boolean) => checks.push([label, ok]);
@@ -142,6 +151,55 @@ check(
   );
   check("team kill is never the opening kill", !fk[0].isFirstKill);
   check("round 2 has its own opening kill", fk[4].isFirstKill);
+}
+
+// ─── 4. KAST and rating ──────────────────────────────────
+{
+  const teams = new Map<string, "CT" | "T">([["p1", "CT"], ["p2", "CT"], ["p3", "T"], ["p4", "T"]]);
+  const kill = (roundNumber: number, tick: number, attackerSteamId: string, victimSteamId: string, assisterSteamId: string | null = null) => ({
+    roundNumber, tick, attackerSteamId, victimSteamId, assisterSteamId,
+  });
+  const kast = computeKast(
+    [1, 2, 3, 4],
+    [
+      // R1: p1 dies, p2 trades within 5 s. p3 had the kill, p4 survives.
+      kill(1, 1000, "p3", "p1"), kill(1, 1000 + 5 * 64, "p2", "p3"),
+      // R2: the same, one tick too late for a trade.
+      kill(2, 1000, "p3", "p1"), kill(2, 1001 + 5 * 64, "p2", "p3"),
+      // R3: p1 dies after an assist; p4 falls to his death.
+      kill(3, 900, "p2", "p3", "p1"), kill(3, 1000, "p4", "p1"), kill(3, 1100, "p4", "p4"),
+      // R4: a team kill counts for nobody: p1 kills p2, then dies to p3 whom nobody trades.
+      kill(4, 900, "p1", "p2"), kill(4, 1000, "p3", "p1"),
+    ],
+    teams,
+    64
+  );
+  check("KAST: traded, not traded, assisted, team kill (p1 = 2 of 4)", kast.get("p1") === 50);
+  check("KAST: a teammate's victim is not traded by anyone (p2 = 3 of 4)", kast.get("p2") === 75);
+  check("KAST: killer who died still counts (p3 = 3 of 4)", kast.get("p3") === 75);
+  check("KAST: suicide after a kill counts by the kill (p4 = 4 of 4)", kast.get("p4") === 100);
+
+  const line = { kills: 20, deaths: 16, assists: 5, adr: 80, rounds: 24 };
+  check("rating grows with KAST", matchRating({ ...line, kast: 80 }) - matchRating({ ...line, kast: 60 }) > 0.1);
+  check("rating is never negative, 0 without rounds", matchRating({ kills: 0, deaths: 13, assists: 0, adr: 0, kast: 0, rounds: 13 }) === 0 && matchRating({ ...line, kast: 70, rounds: 0 }) === 0);
+}
+
+// ─── 5. Blinds from the ticks (demos without player_blind) ─
+{
+  const rows = [
+    { tick: 99, steamid: "p1", flash_duration: 0, is_alive: true },
+    { tick: 101, steamid: "p1", flash_duration: 2.5, is_alive: true },
+    // Still blind from an earlier flash: not this one's.
+    { tick: 99, steamid: "p2", flash_duration: 3, is_alive: true },
+    { tick: 101, steamid: "p2", flash_duration: 3, is_alive: true },
+    { tick: 99, steamid: "p3", flash_duration: 0, is_alive: false },
+    { tick: 101, steamid: "p3", flash_duration: 2, is_alive: false },
+  ];
+  const blinds = blindsFromTicks([{ tick: 100, entityid: 7, user_steamid: "p4" }], rows);
+  check(
+    "only the alive player whose blindness changed",
+    blinds.length === 1 && blinds[0].user_steamid === "p1" && blinds[0].attacker_steamid === "p4" && blinds[0].entityid === 7 && blinds[0].blind_duration === 2.5
+  );
 }
 
 // ─── Report ──────────────────────────────────────────────

@@ -7,6 +7,7 @@ import { Badge, Button, Card, Input, useToast } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { MAX_EXTRA_PLAYERS, TEAM_NAME_MAX, TEAM_TAG_MAX, isSteamId64, parseSteamIdList, type TeamRoleName } from "@/lib/team/roster";
 import { ROLE_KEY } from "./labels";
+import { TeamDiscord } from "./team-discord";
 
 interface MemberView {
   id: string;
@@ -29,6 +30,7 @@ export function TeamSettings({
   meId,
   canManage,
   canManageRoster,
+  discord,
   members,
   candidates,
   inGameName,
@@ -40,6 +42,8 @@ export function TeamSettings({
   meId: string;
   canManage: boolean;
   canManageRoster: boolean;
+  /** Null when the viewer may not manage the channel. */
+  discord: { connected: boolean; minPlayers: number | null } | null;
   members: MemberView[];
   candidates: Array<{ steamId: string; name: string; matches: number }>;
   inGameName: Record<string, string>;
@@ -297,6 +301,8 @@ export function TeamSettings({
           </Button>
         )}
       </Card>
+
+      {discord && <TeamDiscord teamId={teamId} {...discord} />}
 
       {canManage && (
         <Card className="space-y-3">

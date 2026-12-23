@@ -18,10 +18,14 @@ import type {
 } from "@/types";
 import { detectClutchesBySide, type ClutchInputKill } from "@/lib/utils/clutches";
 import { otherSide, ruleSideAtRound, sideInRound, type Side } from "@/lib/utils/sideSplit";
-import { parseRoundWinner, parseWinReason } from "@/lib/parsers/round-end";
-import { loadDemoParser, parseTickRows } from "./load-parser";
+import { loadDemoParser, parseTickRows, type DemoParser } from "./load-parser";
 import { matchEndTickFor } from "./replay-data";
 import { linkThrows, type ThrownKind } from "./grenade-throws";
+import { ranksFromTicks } from "./ranks";
+import { computeKast, matchRating } from "./rating";
+import { resolveRoster, type RosterInfo } from "./roster";
+import { resolveRounds, roundForTick } from "./round-bounds";
+import { readMatchSamples, type SampledRound } from "./round-samples";
 
 /**
  * Weapons whose player_hurt damage counts as utility damage.
@@ -58,6 +62,34 @@ function bool(val: unknown): boolean {
   return false;
 }
 
+/** round_end rows with the game's own round counter (restored rounds), without it if it can't be read. */
+function roundEndRows(parser: DemoParser, filePath: string): Record<string, unknown>[] {
+  try {
+    return (parser.parseEvent(filePath, "round_end", [], ["total_rounds_played"]) ?? []) as Record<string, unknown>[];
+  } catch {
+    return (parser.parseEvent(filePath, "round_end") ?? []) as Record<string, unknown>[];
+  }
+}
+
+/**
+ * player_blind rows. Tournament servers don't record that event: there the
+ * blinds are read from the players' flash duration just before and after
+ * every flashbang (95% of the events' enemies on demos that have both).
+ */
+function blindRows(parser: DemoParser, filePath: string): Record<string, unknown>[] {
+  const events = (parser.parseEvent(filePath, "player_blind") as Record<string, unknown>[] | null) ?? [];
+  if (events.length > 0) return events;
+  const flashes = (parser.parseEvent(filePath, "flashbang_detonate", ["X", "Y", "Z"]) as Record<string, unknown>[] | null) ?? [];
+  if (flashes.length === 0) return [];
+  try {
+    const ticks = [...new Set(flashes.flatMap((f) => [num(f.tick) - 1, num(f.tick) + 1]))].sort((a, b) => a - b);
+    return blindsFromTicks(flashes, parseTickRows(parser, filePath, ["flash_duration", "is_alive"], ticks));
+  } catch (err) {
+    console.warn("[demo-parser] blinds unavailable:", err);
+    return [];
+  }
+}
+
 // ─── Main parser ─────────────────────────────────────────
 
 export async function parseDemoFile(rawPath: string): Promise<ParsedDemo> {
@@ -82,30 +114,7 @@ export async function parseDemoFile(rawPath: string): Promise<ParsedDemo> {
     scoreT: 0,
   };
 
-  // 2. Player roster from parsePlayerInfo (authoritative source)
-  const playerInfoRaw = parser.parsePlayerInfo(filePath) as {
-    name: string;
-    steamid: string;
-    team_number: number;
-  }[];
-
-  // team_number: 2 = T, 3 = CT — the side the player FINISHED the match on.
-  // It identifies the team (teammates share it); never compare it to a
-  // round-level side without resolving the side for that round.
-  const playerRoster = new Map<string, { name: string; team: "CT" | "T" }>();
-  for (const p of playerInfoRaw ?? []) {
-    if (!p.steamid) continue;
-    playerRoster.set(p.steamid, {
-      name: p.name,
-      team: p.team_number === 2 ? "T" : "CT",
-    });
-  }
-  const sameTeam = (a: string, b: string) => {
-    const ta = playerRoster.get(a)?.team;
-    return ta !== undefined && ta === playerRoster.get(b)?.team;
-  };
-
-  // 3. Detect real match start (skip knife round in FACEIT demos)
+  // 2. Detect real match start (skip knife round in FACEIT demos)
   // begin_new_match fires twice in FACEIT: once at start, once after knife round.
   // The LAST occurrence marks the real match start.
   const beginMatchEvents = parser.parseEvent(filePath, "begin_new_match") as Record<string, unknown>[] | null;
@@ -115,63 +124,34 @@ export async function parseDemoFile(rawPath: string): Promise<ParsedDemo> {
     matchStartTick = num(sorted[sorted.length - 1].tick);
   }
 
-  // 4. Round results from round_end events
-  const roundEndEvents = parser.parseEvent(filePath, "round_end") as Record<string, unknown>[];
-  const roundStartEvents = parser.parseEvent(filePath, "round_start") as Record<string, unknown>[];
-
-  const sortedStarts = (roundStartEvents ?? []).sort((a, b) => num(a.tick) - num(b.tick));
-
-  // Skip rounds without a winner (draws, restarts) AND rounds before the real
-  // match start (knife round). demoparser2 0.41 returns winner/reason as
-  // numbers (2 = T, 3 = CT; CS2 RoundEndReason) — see round-end.ts.
-  const realRoundEnds = (roundEndEvents ?? [])
-    .filter((e) => num(e.tick) > matchStartTick && parseRoundWinner(e.winner, e.message) !== null)
-    .sort((a, b) => num(a.tick) - num(b.tick));
-
-  interface RoundBoundary {
-    number: number;
-    startTick: number;
-    endTick: number;
-  }
-  const boundaries: RoundBoundary[] = [];
-  const rounds: ParsedRound[] = [];
-
-  for (let i = 0; i < realRoundEnds.length; i++) {
-    const end = realRoundEnds[i];
-    const roundNum = i + 1;
-    const endTick = num(end.tick);
-
-    // Find the start tick: last round_start before this round_end (and after match start)
-    let startTick = matchStartTick;
-    for (const s of sortedStarts) {
-      const sTick = num(s.tick);
-      if (sTick >= matchStartTick && sTick < endTick) startTick = sTick;
-      else if (sTick >= endTick) break;
-    }
-
-    boundaries.push({ number: roundNum, startTick, endTick });
-
-    rounds.push({
-      number: roundNum,
-      winner: parseRoundWinner(end.winner, end.message) ?? "CT",
-      winReason: parseWinReason(end.reason, end.message),
-      startTick,
-      endTick,
-      ctScore: 0,
-      tScore: 0,
-      ctEquipValue: 0,
-      tEquipValue: 0,
-      ctMoney: 0,
-      tMoney: 0,
-      buyTypeCT: "UNKNOWN",
-      buyTypeT: "UNKNOWN",
-    });
-  }
+  // 3. Rounds. demoparser2 0.41 returns winner/reason as numbers (2 = T,
+  // 3 = CT; CS2 RoundEndReason) — see round-end.ts.
+  const bounds = resolveRounds({
+    roundEnds: roundEndRows(parser, filePath),
+    roundStarts: (parser.parseEvent(filePath, "round_start") ?? []) as Record<string, unknown>[],
+    freezeEnds: (parser.parseEvent(filePath, "round_freeze_end") ?? []) as Record<string, unknown>[],
+    matchStartTick,
+  });
+  const rounds: ParsedRound[] = bounds.map((b) => ({
+    number: b.number,
+    winner: b.winner,
+    winReason: b.winReason,
+    startTick: b.startTick,
+    endTick: b.endTick,
+    ctScore: 0,
+    tScore: 0,
+    ctEquipValue: 0,
+    tEquipValue: 0,
+    ctMoney: 0,
+    tMoney: 0,
+    buyTypeCT: "UNKNOWN",
+    buyTypeT: "UNKNOWN",
+  }));
 
   // Events after the match is over (cs_win_panel_match — e.g. the "world"
   // suicides when players leave the server) must not count. Without a win
   // panel, allow a short grace after the last round_end for exit frags.
-  const lastRoundEndTick = boundaries.length ? boundaries[boundaries.length - 1].endTick : Infinity;
+  const lastRoundEndTick = bounds.length ? bounds[bounds.length - 1].endTick : Infinity;
   let winPanelTicks: number[] = [];
   try {
     const winPanel = (parser.parseEvent(filePath, "cs_win_panel_match") as Record<string, unknown>[] | null) ?? [];
@@ -181,9 +161,10 @@ export async function parseDemoFile(rawPath: string): Promise<ParsedDemo> {
   }
   // Shared with the replay data (shots/damage/reloads), see matchEndTickFor.
   const matchEndTick = matchEndTickFor(lastRoundEndTick, header.tickRate, winPanelTicks);
-  const inMatch = (tick: number) => tick > matchStartTick && tick <= matchEndTick;
+  /** Round of an event; null for warmup, knife and void rounds and after the match. */
+  const roundAt = (tick: number) => roundForTick(tick, bounds, matchEndTick);
 
-  // Per-player per-round economy snapshots (populated during freeze-end loop below)
+  // Per-player per-round economy snapshots
   // Key: `${roundNumber}|${steamId}` -> snapshot
   const roundPlayerEcon = new Map<
     string,
@@ -193,116 +174,71 @@ export async function parseDemoFile(rawPath: string): Promise<ParsedDemo> {
   // Key: `${roundNumber}|${steamId}` -> damage
   const damageByRoundPlayer = new Map<string, number>();
 
-  // ── Live sides + economy from parseTicks ──
-  // One sample tick per round: its round_freeze_end (economy is read there),
-  // or the tick before round_end for a round without one (e.g. a surrender
-  // called in freezetime). `team_num` on a tick is the player's LIVE side
-  // (2 = T, 3 = CT) — unlike parsePlayerInfo.team_number it needs no per-half
-  // flipping.
-  const freezeEndEvents = parser.parseEvent(filePath, "round_freeze_end") as Record<string, unknown>[] | null;
-  const freezeTickSet = new Set<number>();
-  const sampleTickToRound = new Map<number, ParsedRound>();
-  {
-    const freezeTicks = (freezeEndEvents ?? [])
-      .map((e) => num(e.tick))
-      .filter((t) => t > matchStartTick)
-      .sort((a, b) => a - b);
-    for (const b of boundaries) {
-      const round = rounds[b.number - 1];
-      const ft = freezeTicks.find((t) => t >= b.startTick && t < b.endTick);
-      if (ft !== undefined) {
-        freezeTickSet.add(ft);
-        sampleTickToRound.set(ft, round);
-      } else {
-        sampleTickToRound.set(Math.max(b.startTick, b.endTick - 1), round);
-      }
-    }
-  }
+  // 4. Deaths. Nobody can die before the freeze time ends: those rows are the
+  // server resetting players when it restores a round, or someone leaving.
+  const freezeEndByRound = new Map(bounds.map((b) => [b.number, b.freezeEndTick]));
+  const deaths = ((parser.parseEvent(filePath, "player_death", ["X", "Y", "Z"]) ?? []) as Record<string, unknown>[])
+    .map((row) => ({ row, tick: num(row.tick), victimId: str(row.user_steamid), round: roundAt(num(row.tick)) }))
+    .filter(
+      (d): d is typeof d & { round: number } =>
+        d.round !== null && d.victimId !== "" && d.tick >= (freezeEndByRound.get(d.round) ?? 0)
+    );
+  const damageEvents = (parser.parseEvent(filePath, "player_hurt") ?? []) as Record<string, unknown>[];
 
-  // Live samples per round: steamId → team_num.
-  const liveTeamsByRound = new Map<number, Map<string, number>>();
-  // Rounds whose economy was read at freeze end (buy types set below).
+  // ── Live sides, economy, callouts, ranks and inventories from the ticks ──
+  // `team_num` on a tick is the player's LIVE side (2 = T, 3 = CT) — unlike
+  // parsePlayerInfo.team_number it needs no per-half flipping.
+  const firstContact = new Map<number, number>();
+  for (const e of [...deaths.map((d) => d.row), ...damageEvents]) {
+    const attackerId = str(e.attacker_steamid);
+    if (!attackerId || attackerId === str(e.user_steamid)) continue;
+    const tick = num(e.tick);
+    const round = roundAt(tick);
+    if (round !== null && tick < (firstContact.get(round) ?? Infinity)) firstContact.set(round, tick);
+  }
+  const samples = readMatchSamples(
+    parser,
+    filePath,
+    bounds.map((b): SampledRound => ({ ...b, firstContactTick: firstContact.get(b.number) ?? null })),
+    deaths.map((d) => ({ tick: d.tick, steamId: d.victimId })),
+    header.tickRate
+  );
+  const liveTeamsByRound = new Map([...samples.rounds].map(([n, s]) => [n, s.teams]));
+  // Rounds whose economy is known (buy types set below).
   const economyRounds = new Set<number>();
-  if (sampleTickToRound.size > 0) {
-    try {
-      const tickData = parseTickRows(
-        parser,
-        filePath,
-        ["team_num", "current_equip_value", "balance"],
-        Array.from(sampleTickToRound.keys())
-      );
-
-      // Group tick data by tick
-      const byTick = new Map<number, Array<Record<string, unknown>>>();
-      for (const td of tickData) {
-        const tick = num(td.tick);
-        const arr = byTick.get(tick);
-        if (arr) arr.push(td);
-        else byTick.set(tick, [td]);
-      }
-
-      for (const [tick, players] of byTick) {
-        const round = sampleTickToRound.get(tick);
-        if (!round) continue;
-        const isFreezeEnd = freezeTickSet.has(tick);
-
-        const live = new Map<string, number>();
-        let ctEquipTotal = 0;
-        let tEquipTotal = 0;
-        let ctMoneyTotal = 0;
-        let tMoneyTotal = 0;
-        let ctCount = 0;
-        let tCount = 0;
-
-        for (const p of players) {
-          const teamNum = num(p.team_num);
-          if (teamNum !== 2 && teamNum !== 3) continue;
-
-          const steamId = str(p.steamid);
-          if (steamId) live.set(steamId, teamNum);
-          if (!isFreezeEnd) continue;
-
-          const equip = num(p.current_equip_value);
-          const money = num(p.balance);
-
-          // Live side on this tick — no half logic.
-          if (teamNum === 3) {
-            ctEquipTotal += equip;
-            ctMoneyTotal += money;
-            ctCount++;
-          } else {
-            tEquipTotal += equip;
-            tMoneyTotal += money;
-            tCount++;
-          }
-
-          // Per-player snapshot for RoundPlayer
-          if (steamId) {
-            roundPlayerEcon.set(`${round.number}|${steamId}`, {
-              roundNumber: round.number,
-              steamId,
-              equipValue: equip,
-              money,
-              buyType: classifyBuyType(equip, 1),
-            });
-          }
-        }
-        liveTeamsByRound.set(round.number, live);
-
-        if (!isFreezeEnd) continue;
-        round.ctEquipValue = ctEquipTotal;
-        round.tEquipValue = tEquipTotal;
-        round.ctMoney = ctMoneyTotal;
-        round.tMoney = tMoneyTotal;
-        round.buyTypeCT = classifyBuyType(ctEquipTotal, ctCount);
-        round.buyTypeT = classifyBuyType(tEquipTotal, tCount);
-        economyRounds.add(round.number);
-      }
-    } catch {
-      // parseTicks may fail on some demos — economy is optional and sides
-      // fall back to the MR12/MR3 rule.
+  for (const round of rounds) {
+    const economy = samples.rounds.get(round.number)?.economy;
+    if (!economy) continue;
+    economyRounds.add(round.number);
+    round.ctEquipValue = economy.CT.equipValue;
+    round.tEquipValue = economy.T.equipValue;
+    round.ctMoney = economy.CT.money;
+    round.tMoney = economy.T.money;
+    round.buyTypeCT = classifyBuyType(economy.CT.equipValue, economy.CT.players);
+    round.buyTypeT = classifyBuyType(economy.T.equipValue, economy.T.players);
+    for (const [steamId, { equipValue, money }] of economy.players) {
+      roundPlayerEcon.set(`${round.number}|${steamId}`, {
+        roundNumber: round.number,
+        steamId,
+        equipValue,
+        money,
+        buyType: classifyBuyType(equipValue, 1),
+      });
     }
   }
+
+  // 5. Roster. A player's team is the side they FINISHED the match on: never
+  // compare it to a round-level side without resolving the side for that round.
+  const playerRoster = resolveRoster(
+    (parser.parsePlayerInfo(filePath) ?? []) as RosterInfo[],
+    samples.active,
+    liveTeamsByRound
+  );
+  const sameTeam = (a: string, b: string) => {
+    const ta = playerRoster.get(a)?.team;
+    return ta !== undefined && ta === playerRoster.get(b)?.team;
+  };
+  for (const [key, econ] of roundPlayerEcon) if (!playerRoster.has(econ.steamId)) roundPlayerEcon.delete(key);
 
   // teamA = players who finished on CT, teamB = players who finished on T.
   // header.scoreCT / Round.ctScore hold teamA's score, scoreT / tScore teamB's.
@@ -328,67 +264,30 @@ export async function parseDemoFile(rawPath: string): Promise<ParsedDemo> {
   header.scoreT = score.teamB;
 
   // CS2 demo headers carry no playback time/ticks — derive them from the rounds.
-  if (boundaries.length > 0) {
+  if (bounds.length > 0) {
     if (!header.totalTicks) header.totalTicks = lastRoundEndTick;
     if (!header.duration) {
       header.duration = Math.max(
         0,
-        Math.round((lastRoundEndTick - boundaries[0].startTick) / header.tickRate)
+        Math.round((lastRoundEndTick - bounds[0].startTick) / header.tickRate)
       );
     }
   }
 
   const totalRounds = rounds.length || 1;
 
-  // Helper: find round number for a given tick
-  function findRoundNumber(tick: number): number {
-    for (let i = boundaries.length - 1; i >= 0; i--) {
-      if (tick >= boundaries[i].startTick) return boundaries[i].number;
-    }
-    return 1;
-  }
-
-  // 4. Kill events
-  const killEvents = parser.parseEvent(filePath, "player_death", [
-    "X", "Y", "Z",
-  ]) as Record<string, unknown>[];
-
+  // 6. Kill events
   const kills: ParsedKill[] = [];
-
-  // Victim's inventory at death ("died with unused utility", S11). Separate
-  // pass so a parser that can't read the prop still gets every kill.
-  const inventoryAtDeath = new Map<string, string[]>();
-  try {
-    const withInventory = parser.parseEvent(filePath, "player_death", ["inventory"]) as
-      | Record<string, unknown>[]
-      | null;
-    for (const k of withInventory ?? []) {
-      const inv = k.user_inventory;
-      if (Array.isArray(inv)) {
-        inventoryAtDeath.set(`${num(k.tick)}|${str(k.user_steamid)}`, inv.map((x) => String(x)));
-      }
-    }
-  } catch (err) {
-    console.warn("[demo-parser] inventory at death unavailable:", err);
-  }
 
   /** A kill that credits nobody: suicide / world death or a team kill. */
   const isNonEnemyKill = (k: Pick<ParsedKill, "attackerSteamId" | "victimSteamId">) =>
     k.attackerSteamId === k.victimSteamId || sameTeam(k.attackerSteamId, k.victimSteamId);
 
-  for (const k of killEvents ?? []) {
-    const tick = num(k.tick);
-    // Skip warmup/knife kills and post-match deaths
-    if (!inMatch(tick)) continue;
-
-    const victimId = str(k.user_steamid);
-    if (!victimId) continue;
+  for (const { row: k, tick, victimId, round: roundNum } of deaths) {
     // A death without an attacker (fall, bomb, world) is recorded like a
     // suicide: the victim's death counts, nobody gets the kill.
     const rawAttackerId = str(k.attacker_steamid);
     const attackerId = rawAttackerId || victimId;
-
-    const roundNum = findRoundNumber(tick);
 
     const kill: ParsedKill = {
       tick,
@@ -415,7 +314,7 @@ export async function parseDemoFile(rawPath: string): Promise<ParsedDemo> {
         z: num(k.user_Z),
       },
       isFirstKill: false,
-      victimInventory: inventoryAtDeath.get(`${tick}|${victimId}`) ?? null,
+      victimInventory: samples.inventoryAtDeath.get(`${tick}|${victimId}`) ?? null,
     };
 
     kills.push(kill);
@@ -424,19 +323,17 @@ export async function parseDemoFile(rawPath: string): Promise<ParsedDemo> {
   // Mark first kills (opening duels only count enemy kills)
   markFirstKills(kills, isNonEnemyKill);
 
-  // 5. Damage events (for ADR)
+  // 7. Damage events (for ADR)
   // Track HP per player per round to correctly cap overkill damage. Every hurt
   // event updates the tracker (self, team and world damage too); only damage
   // to enemies is credited.
-  const damageEvents = parser.parseEvent(filePath, "player_hurt") as Record<string, unknown>[];
   const damageByPlayer = new Map<string, number>();
   const utilityDamageByPlayer = new Map<string, number>();
   /** Credited (capped, enemy-only) grenade damage, for per-grenade totals. */
   const grenadeHits: GrenadeHit[] = [];
 
   // Sort damage events by tick to correctly track HP drain within a round
-  const sortedDamage = (damageEvents ?? [])
-    .filter((d) => inMatch(num(d.tick)))
+  const sortedDamage = damageEvents
     .sort((a, b) => num(a.tick) - num(b.tick));
 
   // HP tracker: reset to 100 for each player at round start
@@ -448,7 +345,8 @@ export async function parseDemoFile(rawPath: string): Promise<ParsedDemo> {
     if (!victimId) continue;
 
     const tick = num(d.tick);
-    const roundNum = findRoundNumber(tick);
+    const roundNum = roundAt(tick);
+    if (roundNum === null) continue;
 
     // Reset HP tracker at new round
     if (roundNum !== currentRoundForHp) {
@@ -490,7 +388,7 @@ export async function parseDemoFile(rawPath: string): Promise<ParsedDemo> {
     damageByRoundPlayer.set(rpKey, (damageByRoundPlayer.get(rpKey) ?? 0) + actualDmg);
   }
 
-  // 6. Bomb events
+  // 8. Bomb events
   // `site` is the bombsite trigger's entity index (e.g. 184), not a letter.
   // The planter's/defuser's place name ("BombsiteA") gives the letter per index.
   const bombFields = ["X", "Y", "Z", "last_place_name"];
@@ -509,8 +407,8 @@ export async function parseDemoFile(rawPath: string): Promise<ParsedDemo> {
   function parseBombEvents(events: Record<string, unknown>[] | null, type: string) {
     for (const b of events ?? []) {
       const tick = num(b.tick);
-      if (!inMatch(tick)) continue;
-      const roundNumber = findRoundNumber(tick);
+      const roundNumber = roundAt(tick);
+      if (roundNumber === null) continue;
       const site =
         bombSiteLetter(b.site, type === "EXPLODED" ? undefined : b.user_last_place_name) ??
         (b.site != null ? siteByEntity.get(str(b.site)) : undefined) ??
@@ -530,7 +428,7 @@ export async function parseDemoFile(rawPath: string): Promise<ParsedDemo> {
   parseBombEvents(bombDefused, "DEFUSED");
   parseBombEvents(bombExploded, "EXPLODED");
 
-  // 7. Grenade events
+  // 9. Grenade events
   const grenades: ParsedGrenade[] = [];
 
   const grenadeEventMap: Array<{ event: string; type: GrenadeType }> = [
@@ -541,22 +439,18 @@ export async function parseDemoFile(rawPath: string): Promise<ParsedDemo> {
     { event: "decoy_detonate", type: "DECOY" },
   ];
 
-  // Pre-parse flash blind events for flash effectiveness. Grenade entity
-  // indices are recycled during a match, so a blind belongs to the flash with
-  // the same entityid that detonated on (about) the same tick.
-  const blindEvents = parser.parseEvent(filePath, "player_blind") as Record<string, unknown>[] | null;
-  const blindByEntity = new Map<number, Array<{ tick: number; victimId: string; duration: number }>>();
-  for (const b of blindEvents ?? []) {
-    const tick = num(b.tick);
-    if (!inMatch(tick)) continue;
-    const eid = num(b.entityid);
+  // Enemies blinded, for flash effectiveness. Grenade entity indices are
+  // recycled during a match, so a blind belongs to the flash with the same
+  // entityid that detonated on (about) the same tick.
+  const blindByEntity = new Map<number, Array<{ tick: number; duration: number }>>();
+  for (const b of blindRows(parser, filePath)) {
     const victimId = str(b.user_steamid);
     const attackerId = str(b.attacker_steamid);
-    if (!victimId || !attackerId) continue;
-    // Skip team flashes: only count enemies
-    if (sameTeam(attackerId, victimId)) continue;
+    const duration = num(b.blind_duration);
+    if (duration <= MIN_BLIND_S || !playerRoster.has(victimId) || !attackerId || sameTeam(attackerId, victimId)) continue;
+    const entry = { tick: num(b.tick), duration };
+    const eid = num(b.entityid);
     const arr = blindByEntity.get(eid);
-    const entry = { tick, victimId, duration: num(b.blind_duration) };
     if (arr) arr.push(entry);
     else blindByEntity.set(eid, [entry]);
   }
@@ -591,7 +485,8 @@ export async function parseDemoFile(rawPath: string): Promise<ParsedDemo> {
     const events = parser.parseEvent(filePath, event, ["X", "Y", "Z"]) as Record<string, unknown>[] | null;
     for (const e of events ?? []) {
       const tick = num(e.tick);
-      if (!inMatch(tick)) continue;
+      const roundNumber = roundAt(tick);
+      if (roundNumber === null) continue;
 
       const throwerSteamId = str(e.user_steamid);
       if (!throwerSteamId) continue;
@@ -623,7 +518,7 @@ export async function parseDemoFile(rawPath: string): Promise<ParsedDemo> {
 
       grenades.push({
         tick,
-        roundNumber: findRoundNumber(tick),
+        roundNumber,
         throwerSteamId,
         throwerName: str(e.user_name),
         type,
@@ -648,7 +543,7 @@ export async function parseDemoFile(rawPath: string): Promise<ParsedDemo> {
 
   // When and where each grenade left the hand: the weapon_fire behind it.
   const throwEvents = ((parser.parseEvent(filePath, "weapon_fire", ["X", "Y", "Z"]) ?? []) as Record<string, unknown>[])
-    .filter((e) => inMatch(num(e.tick)))
+    .filter((e) => roundAt(num(e.tick)) !== null)
     .map((e) => ({
       tick: num(e.tick),
       steamId: str(e.user_steamid),
@@ -673,8 +568,8 @@ export async function parseDemoFile(rawPath: string): Promise<ParsedDemo> {
   // Sort grenades by tick
   grenades.sort((a, b) => a.tick - b.tick);
 
-  // 8. Aggregate player stats
-  // Start from the authoritative roster (parsePlayerInfo), then enrich with kill data
+  // 10. Aggregate player stats
+  // Start from the roster, then enrich with kill data
   const playerStats = new Map<string, {
     steamId: string;
     name: string;
@@ -688,7 +583,7 @@ export async function parseDemoFile(rawPath: string): Promise<ParsedDemo> {
     firstDeaths: number;
   }>();
 
-  // Initialize all 10 players from roster
+  // Initialize every player from the roster
   for (const [steamId, info] of playerRoster) {
     playerStats.set(steamId, {
       steamId,
@@ -731,7 +626,7 @@ export async function parseDemoFile(rawPath: string): Promise<ParsedDemo> {
     p.flashAssists = counts.flashAssists;
   }
 
-  // 9. Clutch detection (1vX)
+  // 11. Clutch detection (1vX)
   const clutchStatsByPlayer = computeClutchStats({
     rounds,
     kills,
@@ -739,24 +634,20 @@ export async function parseDemoFile(rawPath: string): Promise<ParsedDemo> {
     teamASideByRound,
   });
 
+  const kast = computeKast(
+    rounds.map((r) => r.number),
+    kills,
+    new Map([...playerRoster].map(([steamId, p]) => [steamId, p.team])),
+    header.tickRate
+  );
+
   // Build final player list
   const players: ParsedPlayer[] = Array.from(playerStats.values()).map((p) => {
     const totalDamage = damageByPlayer.get(p.steamId) ?? 0;
     const adr = totalDamage / totalRounds;
     const hsPercent = p.kills > 0 ? (p.hsKills / p.kills) * 100 : 0;
 
-    // Simplified HLTV 2.1 rating
-    const kpr = p.kills / totalRounds;
-    const dpr = p.deaths / totalRounds;
-    const impact = 2.13 * kpr + 0.42 * (p.assists / totalRounds) - 0.41;
-    const kast = 70; // approximate for MVP
-    const hltvRating =
-      0.0073 * kast +
-      0.3591 * kpr -
-      0.5329 * dpr +
-      0.2372 * Math.max(impact, 0) +
-      0.0032 * adr +
-      0.1587;
+    const playerKast = kast.get(p.steamId) ?? 0;
 
     return {
       steamId: p.steamId,
@@ -766,7 +657,15 @@ export async function parseDemoFile(rawPath: string): Promise<ParsedDemo> {
       deaths: p.deaths,
       assists: p.assists,
       adr: Math.round(adr * 10) / 10,
-      hltvRating: Math.round(Math.max(hltvRating, 0) * 100) / 100,
+      kast: Math.round(playerKast * 10) / 10,
+      hltvRating: matchRating({
+        kills: p.kills,
+        deaths: p.deaths,
+        assists: p.assists + p.flashAssists,
+        adr,
+        kast: playerKast,
+        rounds: rounds.length,
+      }),
       hsPercent: Math.round(hsPercent * 10) / 10,
       utilityDamage: Math.round(utilityDamageByPlayer.get(p.steamId) ?? 0),
       flashAssists: p.flashAssists,
@@ -806,12 +705,16 @@ export async function parseDemoFile(rawPath: string): Promise<ParsedDemo> {
     grenades,
     bombEvents,
     roundPlayers,
+    placeSamples: samples.places,
+    demoRanks: ranksFromTicks(samples.rankRows),
     ticks: [],
   };
 }
 
 // ─── Pure helpers (exported for the no-demo regression tests) ─────────
 
+/** The game counts an enemy as flashed from this long (its own enemies_flashed_total). */
+const MIN_BLIND_S = 1;
 /** Blinds are matched to a flash detonating within this many ticks. */
 const FLASH_BLIND_TICK_SLACK = 2;
 /** HE damage lands on (or right after) the detonate tick. */
@@ -820,6 +723,32 @@ const HE_DAMAGE_WINDOW_TICKS = 8;
 const MOLOTOV_FALLBACK_BURN_S = 7.5;
 /** Smokes last ~22 s; a later expiry belongs to another smoke with the reused entity index. */
 const SMOKE_MAX_LIFE_S = 25;
+
+/** player_blind rows rebuilt from tick rows one tick before and after each flashbang. */
+export function blindsFromTicks(
+  flashes: Record<string, unknown>[],
+  rows: Record<string, unknown>[]
+): Record<string, unknown>[] {
+  const byTick = new Map<number, Map<string, Record<string, unknown>>>();
+  for (const r of rows) {
+    const tick = num(r.tick);
+    let players = byTick.get(tick);
+    if (!players) byTick.set(tick, (players = new Map()));
+    players.set(str(r.steamid), r);
+  }
+  return flashes.flatMap((f) => {
+    const before = byTick.get(num(f.tick) - 1);
+    return [...(byTick.get(num(f.tick) + 1) ?? [])]
+      .filter(([id, r]) => bool(r.is_alive) && num(r.flash_duration) > 0 && num(r.flash_duration) !== num(before?.get(id)?.flash_duration))
+      .map(([id, r]) => ({
+        tick: f.tick,
+        entityid: f.entityid,
+        attacker_steamid: f.user_steamid,
+        user_steamid: id,
+        blind_duration: r.flash_duration,
+      }));
+  });
+}
 
 export interface GrenadeHit {
   attackerSteamId: string;

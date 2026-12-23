@@ -45,9 +45,12 @@ import {
   notificationMessage,
   summarizeStats,
   type DiscordMessage,
+  teamMatchMessage,
   type LastMatchSummary,
   type StatsMatch,
 } from "@/lib/discord/format";
+import { teamMatchSummary } from "@/lib/discord/team";
+import { buildTeamDashboard, type TeamMatchInput } from "@/lib/team/stats";
 import { executeWebhook, registerCommands, sendDirectMessage, appBaseUrl } from "@/lib/discord/rest";
 import { backoffMs, FATAL_CLOSE_CODES } from "@/lib/discord/gateway";
 import { getMatchHistory } from "@/lib/faceit/api";
@@ -266,6 +269,36 @@ async function main() {
   await registerCommands("bot-token", "app1", COMMANDS, fakeFetch);
   check("commands registered with one bulk PUT", requests.length === 1 && requests[0].method === "PUT" && requests[0].url.endsWith("/applications/app1/commands"));
   check("gateway: backoff grows and caps, bad token is fatal", backoffMs(0) === 1000 && backoffMs(3) === 8000 && backoffMs(20) === 60_000 && FATAL_CLOSE_CODES.has(4004));
+
+  // ─── Team channel ────────────────────────────────────────
+  const teamInput = (id: string, own: number, opp: number, tradedDeaths: number): TeamMatchInput => ({
+    matchId: id,
+    map: "de_mirage",
+    date: "2026-12-20T18:00:00.000Z",
+    teamSide: "T",
+    scoreCT: opp,
+    scoreT: own,
+    rounds: [],
+    players: [{ steamId: "1", name: "a", team: "T", kills: 1, deaths: 10, assists: 0, adr: 1, hltvRating: 1, firstKills: 0, firstDeaths: 0, clutchWins: 0, clutchAttempts: 0, utilityDamage: 0, flashAssists: 0 }],
+    trades: [{ steamId: "1", deaths: 10, tradedDeaths, tradeChances: 0, tradesMade: 0 }],
+    findings: [
+      ...Array.from({ length: 3 }, () => ({ steamId: "1", type: "untraded_death", category: "teamplay", severity: "high" })),
+      ...Array.from({ length: 9 }, () => ({ steamId: "1", type: "moving_shot", category: "shooting", severity: "high" })),
+      { steamId: "1", type: "bad_force", category: "economy", severity: "low" },
+    ],
+  });
+  const dash = (...m: TeamMatchInput[]) => buildTeamDashboard(m, ["1"]);
+  const lost = teamMatchSummary(dash(teamInput("m1", 9, 13, 4)), dash(...["a", "b", "c"].map((id) => teamInput(id, 13, 5, 6))), "T");
+  check("team channel: the team's score first, loss", lost.own === 9 && lost.opp === 13 && lost.result === "L");
+  check("team channel: trade share and the usual one", lost.trade === 40 && lost.usualTrade === 60);
+  check("team channel: only team mistakes seen at least twice", JSON.stringify(lost.mistakes) === '[{"type":"untraded_death","count":3}]');
+  check("team channel: no usual from fewer than 3 matches", teamMatchSummary(dash(teamInput("m1", 9, 13, 4)), dash(teamInput("a", 13, 5, 6)), "T").usualTrade === null);
+  const teamEmbed = teamMatchMessage("pl", lost, APP).embeds![0];
+  check("team channel: title, colour, links teammates can open",
+    teamEmbed.title === "Mirage · 9:13 · Przegrana" && teamEmbed.color === 0xff4d6a &&
+    teamEmbed.fields!.at(-1)!.value.includes(`${APP}/matches/m1/team?side=T`) && teamEmbed.fields!.at(-1)!.value.includes(`${APP}/replay/m1`) && !JSON.stringify(teamEmbed).includes("/report/"));
+  check("team channel: the match date in the footer", /\d{4}/.test(teamEmbed.footer?.text ?? ""));
+  check("team channel: a test says so", teamMatchMessage("pl", lost, APP, { test: true }).embeds![0].title!.startsWith("Test · "));
 
   // ─── 6. FACEIT ───────────────────────────────────────────
   const details = {

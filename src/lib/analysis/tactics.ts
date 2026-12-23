@@ -221,7 +221,7 @@ export interface TacticsBomb {
   site: string | null;
 }
 
-/** Money and equipment at freeze end (RoundPlayer). */
+/** Money and equipment after buying (RoundPlayer). */
 export interface TacticsEcon {
   roundNumber: number;
   steamId: string;

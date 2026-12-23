@@ -314,7 +314,7 @@ const features: { icon: LucideIcon; title: string; description: string; soon?: b
   {
     icon: BarChart3,
     title: "Statystyki graczy",
-    description: "K/D, ADR, rating HLTV 2.1, HS%, obrażenia z utility, opening duels. Wszystko z dema, automatycznie.",
+    description: "K/D, ADR, rating, HS%, obrażenia z utility, opening duels. Wszystko z dema, automatycznie.",
   },
   {
     icon: Gauge,

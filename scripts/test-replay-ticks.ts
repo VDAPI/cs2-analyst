@@ -29,9 +29,11 @@ import {
   damagesFromEvents,
   matchEndTickFor,
   reloadsFromEvents,
-  roundForTick,
+  reloadsFromTicks,
   shotsFromEvents,
 } from "@/lib/parsers/replay-data";
+import { roundForTick } from "@/lib/parsers/round-bounds";
+import { economyTicks, readEconomy } from "@/lib/parsers/round-samples";
 
 const checks: [string, boolean][] = [];
 const check = (label: string, ok: boolean) => checks.push([label, ok]);
@@ -272,6 +274,42 @@ console.log(
   `synthetic match: ${(rawBytes / 1024 / 1024).toFixed(1)} MiB raw → ${(matchBytes / 1024 / 1024).toFixed(2)} MiB stored`
 );
 check("synthetic full match stores under 4 MiB", matchBytes < 4 * 1024 * 1024);
+
+// ─── Reloads from the game's own flag ────────────────────
+{
+  const flag = (tick: number, is_in_reload: boolean | null, clip: number, is_alive = true) => ({
+    tick, steamid: "a", is_in_reload, is_alive, active_weapon_name: "AK-47", active_weapon_ammo: clip, X: 1, Y: 2, Z: 3,
+  });
+  // Unsorted on purpose: one long reload, a break, a second one cut by death.
+  const reloads = reloadsFromTicks(
+    [flag(108, true, 12), flag(100, false, 12), flag(104, true, 12), flag(112, false, 30), flag(116, null, 0), flag(120, true, 5), flag(124, true, 5, false)],
+    3
+  );
+  check("one row per reload, at its first sample", reloads.length === 2 && reloads[0].tick === 104 && reloads[1].tick === 120);
+  check("reload keeps the clip, weapon and round", reloads[0].clip === 12 && reloads[0].weapon === "AK-47" && reloads[0].roundNumber === 3);
+}
+
+// ─── Economy after buying ────────────────────────────────
+{
+  const round = { number: 1, startTick: 0, freezeEndTick: 1000, endTick: 9000, winner: "CT" as const, winReason: "ELIMINATION" as const };
+  const quiet = economyTicks({ ...round, firstContactTick: null }, 64);
+  check("read from freeze end until buying ends", quiet[0] === 1000 && quiet[quiet.length - 1] === 1000 + 20 * 64);
+  const contact = economyTicks({ ...round, firstContactTick: 1100 }, 64);
+  check("never after the first contact", contact.join() === "1000,1064,1099");
+  check("contact on the freeze-end tick still leaves one read", economyTicks({ ...round, firstContactTick: 1000 }, 64).join() === "1000");
+  check("no freeze end, no economy", economyTicks({ ...round, freezeEndTick: null, firstContactTick: null }, 64).length === 0);
+
+  const p = (steamid: string, team_num: number, current_equip_value: number, balance: number) => ({ steamid, team_num, current_equip_value, balance });
+  const eco = readEconomy([
+    [p("ct", 3, 200, 3600), p("t", 2, 3700, 100)],
+    [p("ct", 3, 3750, 50), p("t", 2, 3700, 100)],
+    // The CT has thrown a grenade, the T a flash: worth less, but nothing was sold.
+    [p("ct", 3, 3450, 50), p("t", 2, 3500, 100)],
+    undefined,
+  ]);
+  check("a late buy counts", eco.CT.equipValue === 3750 && eco.CT.money === 50 && eco.players.get("ct")?.equipValue === 3750);
+  check("thrown grenades don't lower the buy", eco.T.equipValue === 3700 && eco.T.players === 1);
+}
 
 // ─── Report ──────────────────────────────────────────────
 
