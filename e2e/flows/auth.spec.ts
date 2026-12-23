@@ -56,7 +56,7 @@ test("eksport danych i usunięcie konta", async ({ page }, testInfo) => {
 
   await page.goto("/settings");
   const download = page.waitForEvent("download");
-  await page.getByRole("link", { name: "Pobierz dane (JSON)" }).click();
+  await page.getByRole("link", { name: "Pobierz moje dane" }).click();
   const file = await (await download).path();
   const data = JSON.parse(await readFile(file, "utf8")) as { format: string; profile: { email: string; password?: unknown } };
   expect(data.format).toBe("cs2-analyst-export");
