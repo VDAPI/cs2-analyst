@@ -40,10 +40,12 @@ function PointTooltip({
   active,
   payload,
   series,
+  verdicts,
 }: {
   active?: boolean;
   payload?: Array<{ payload: SeriesPoint }>;
   series: MetricSeries;
+  verdicts: boolean;
 }) {
   const t = useT();
   if (!active || !payload?.length) return null;
@@ -55,13 +57,13 @@ function PointTooltip({
       </p>
       <p className="font-mono text-sm font-semibold tabular-nums text-[var(--text-primary)]">
         {formatProgressValue(series, p.value)}{" "}
-        <span className={cn("font-sans text-xs font-normal", STATUS_TEXT[p.status])}>{t(STATUS_KEY[p.status])}</span>
+        {verdicts && <span className={cn("font-sans text-xs font-normal", STATUS_TEXT[p.status])}>{t(STATUS_KEY[p.status])}</span>}
       </p>
     </div>
   );
 }
 
-function StatusDot(props: { cx?: number; cy?: number; payload?: SeriesPoint; r?: number }) {
+function StatusDot(props: { cx?: number; cy?: number; payload?: SeriesPoint; r?: number; verdicts?: boolean }) {
   const { cx, cy, payload } = props;
   if (cx == null || cy == null || !payload || payload.value == null) return null;
   return (
@@ -69,7 +71,7 @@ function StatusDot(props: { cx?: number; cy?: number; payload?: SeriesPoint; r?:
       cx={cx}
       cy={cy}
       r={props.r ?? 4.5}
-      fill={STATUS_FILL[payload.status]}
+      fill={props.verdicts === false ? CANVAS_COLORS.accent : STATUS_FILL[payload.status]}
       stroke={CANVAS_COLORS.surface1}
       strokeWidth={2}
     />
@@ -105,11 +107,14 @@ export function MetricTrendCard({
   goal = null,
   className,
   height = 110,
+  verdicts = true,
 }: {
   series: MetricSeries;
   goal?: number | null;
   className?: string;
   height?: number;
+  /** false on public pages: values and the line only, no good / bad ratings. */
+  verdicts?: boolean;
 }) {
   const t = useT();
   const label = metricLabel(t, series.key);
@@ -122,15 +127,20 @@ export function MetricTrendCard({
     <div className={cn("min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-3", className)}>
       <div className="flex items-start justify-between gap-2">
         <p className="min-w-0 truncate text-sm text-[var(--text-secondary)]">{label}</p>
-        <TrendPill series={series} />
+        {verdicts && <TrendPill series={series} />}
       </div>
       <div className="mt-1 flex items-baseline gap-2">
-        <span className={cn("font-mono text-2xl font-semibold tabular-nums", STATUS_TEXT[series.window.status] ?? "text-[var(--text-primary)]")}>
+        <span
+          className={cn(
+            "font-mono text-2xl font-semibold tabular-nums",
+            (verdicts && STATUS_TEXT[series.window.status]) || "text-[var(--text-primary)]"
+          )}
+        >
           {formatProgressValue(series, series.window.value)}
         </span>
-        <span className={cn("text-xs", STATUS_TEXT[series.window.status])}>{t(STATUS_KEY[series.window.status])}</span>
+        {verdicts && <span className={cn("text-xs", STATUS_TEXT[series.window.status])}>{t(STATUS_KEY[series.window.status])}</span>}
       </div>
-      {series.trend && (
+      {verdicts && series.trend && (
         <p className="text-xs text-[var(--text-tertiary)]">
           <span className="font-mono">{t("progress.trendDelta", { delta: formatDelta(series, series.trend.delta) })}</span>
         </p>
@@ -154,11 +164,11 @@ export function MetricTrendCard({
                 strokeWidth={2}
                 connectNulls
                 isAnimationActive={false}
-                dot={<StatusDot />}
-                activeDot={<StatusDot r={6.5} />}
+                dot={<StatusDot verdicts={verdicts} />}
+                activeDot={<StatusDot r={6.5} verdicts={verdicts} />}
               />
               <Tooltip
-                content={<PointTooltip series={series} />}
+                content={<PointTooltip series={series} verdicts={verdicts} />}
                 cursor={{ stroke: CANVAS_COLORS.axis, strokeWidth: 1 }}
               />
             </LineChart>
