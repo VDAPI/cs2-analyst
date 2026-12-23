@@ -16,6 +16,7 @@ const schema = z.object({
   name: z.string().trim().min(1).max(BOARD_NAME_MAX).optional(),
   map: z.string().regex(/^[a-z0-9_]{2,32}$/).optional(),
   side: z.enum(["CT", "T"]).nullable().optional(),
+  rivalId: z.string().min(1).nullable().optional(),
   data: z.unknown().optional(),
   /** updatedAt the editor loaded; a newer save by someone else is a conflict. */
   baseUpdatedAt: z.string().datetime().optional(),
@@ -24,7 +25,7 @@ const schema = z.object({
 async function load(teamId: string, boardId: string, userId: string) {
   const ctx = await getTeamContext(prisma, userId, teamId);
   if (!ctx) return null;
-  const board = await prisma.tacticBoard.findFirst({ where: { id: boardId, teamId }, select: { id: true, map: true, createdById: true, updatedAt: true } });
+  const board = await prisma.tacticBoard.findFirst({ where: { id: boardId, teamId }, select: { id: true, map: true, createdById: true } });
   return board ? { ctx, board } : null;
 }
 
@@ -43,26 +44,42 @@ export async function PATCH(req: Request, { params }: Props) {
 
   const body = schema.safeParse(await req.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-  const { name, map, side, baseUpdatedAt } = body.data;
+  const { name, map, side, rivalId, baseUpdatedAt } = body.data;
   let data;
   if (body.data.data !== undefined) {
     data = parseBoardData(body.data.data, map ?? found.board.map);
     if (!data) return NextResponse.json({ error: "Invalid board" }, { status: 400 });
   }
-  if (baseUpdatedAt && new Date(baseUpdatedAt).getTime() < found.board.updatedAt.getTime()) {
-    return NextResponse.json({ error: "Conflict", updatedAt: found.board.updatedAt.toISOString() }, { status: 409 });
+  if (rivalId && !(await prisma.teamRival.findFirst({ where: { id: rivalId, teamId }, select: { id: true } }))) {
+    return NextResponse.json({ error: "Rival not found" }, { status: 404 });
   }
-  const saved = await prisma.tacticBoard.update({
-    where: { id: boardId },
+
+  // One statement checks and writes: two saves at the same moment can't both pass the check.
+  const base = baseUpdatedAt ? new Date(baseUpdatedAt) : null;
+  const updatedAt = new Date(Math.max(Date.now(), (base?.getTime() ?? 0) + 1));
+  const { count } = await prisma.tacticBoard.updateMany({
+    where: { id: boardId, ...(base ? { updatedAt: { lte: base } } : {}) },
     data: {
+      updatedAt,
       ...(name !== undefined ? { name } : {}),
       ...(map !== undefined ? { map } : {}),
       ...(side !== undefined ? { side } : {}),
+      ...(rivalId !== undefined ? { rivalId } : {}),
       ...(data ? { data } : {}),
     },
-    select: { updatedAt: true },
   });
-  return NextResponse.json({ updatedAt: saved.updatedAt.toISOString() });
+  if (count === 0) return conflict(boardId);
+  return NextResponse.json({ updatedAt: updatedAt.toISOString() });
+}
+
+/** 409 with the newer version, so the editor can show it without a reload; 404 when the board is gone. */
+async function conflict(boardId: string) {
+  const now = await prisma.tacticBoard.findUnique({ where: { id: boardId }, select: { name: true, map: true, side: true, data: true, updatedAt: true } });
+  if (!now) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  return NextResponse.json(
+    { error: "Conflict", updatedAt: now.updatedAt.toISOString(), board: { name: now.name, map: now.map, side: now.side, data: parseBoardData(now.data, now.map) } },
+    { status: 409 }
+  );
 }
 
 /** DELETE /api/teams/[teamId]/boards/[boardId] */

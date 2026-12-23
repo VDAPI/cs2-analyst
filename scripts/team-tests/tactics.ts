@@ -1,0 +1,199 @@
+/** Tactics: board edits across steps, playback, label room, autosave without races; run by `npm run test:team`. */
+import { BoardSaver, type SaveState, type SendResult } from "../../src/components/team/tactics/board-saver";
+import { nadeLeft, planLabels, playClock, playFrame, stepMs, throwSpot } from "../../src/lib/canvas/board-draw";
+import {
+  MAX_BOARD_BYTES, MAX_ITEMS, MAX_POINTS, MAX_STEPS,
+  addPlayer, boardBytes, boardFromPlay, boardFromTokens, clockText, deleteStep, emptyBoard, endOf, fitBoard, insertStep, movePlayer, nextStep, parseBoardData, parseClock,
+  playerIn, removeItem, renamePlayer, setWay, simplifyStroke, spawnOf, stepName, wayOf, worldToBoard,
+  type BoardArrow, type BoardData, type BoardItem, type BoardStep, type XY,
+} from "../../src/lib/team/board";
+import { placeAt } from "../../src/lib/team/board-place-name";
+import { zoneProposals } from "../../src/lib/team/zone-proposals";
+import { getMapConfig } from "../../src/lib/utils/maps";
+
+type Check = (label: string, ok: boolean) => void;
+const MAPS = ["de_ancient", "de_anubis", "de_cache", "de_dust2", "de_inferno", "de_mirage", "de_nuke"];
+const player = (id: string, x: number, y: number, label = id): BoardItem => ({ id, kind: "player", side: "T", label, x, y });
+const way = (id: string, by: string, ...points: XY[]): BoardArrow & { by: string } => ({ id, kind: "arrow", color: "t", by, points });
+const at = (steps: BoardStep[], step: number, id: string) => {
+  const p = playerIn(steps[step], id);
+  return p ? `${p.x},${p.y}` : null;
+};
+
+export function run(check: Check) {
+  data(check);
+  editing(check);
+  playback(check);
+  size(check);
+  saver(check);
+}
+
+function data(check: Check) {
+  const mirage = getMapConfig("de_mirage")!;
+  check(
+    "tactics: spawns sit in the spawn zones",
+    MAPS.every((map) => {
+      const config = getMapConfig(map)!;
+      return (["CT", "T"] as const).every((side) => {
+        const zone = zoneProposals(map).find((z) => z.name === `${side} Spawn`)!;
+        const pts = zone.points.map((p) => worldToBoard(config, p[0], p[1]));
+        const [x, y] = spawnOf(map, side)!;
+        const mid = (v: number[]) => (Math.min(...v) + Math.max(...v)) / 2;
+        return Math.abs(mid(pts.map((p) => p.x)) - x) < 0.002 && Math.abs(mid(pts.map((p) => p.y)) - y) < 0.002;
+      });
+    })
+  );
+  const ours = emptyBoard("", { map: "de_mirage", side: "T", names: ["Kuba", "", "Olo"] }).steps[0].items;
+  check("tactics: a board with a side starts with our five, by name", ours.length === 5 && ours.every((i) => i.kind === "player" && i.side === "T") && ours.map((i) => (i.kind === "player" ? i.label : "")).join() === "Kuba,2,Olo,4,5");
+  check("tactics: every start fits the map", MAPS.every((map) => parseBoardData(emptyBoard("", { map }), map) != null) && parseBoardData(emptyBoard("", { map: "de_unknown", side: "CT" }), "de_unknown") != null);
+
+  const old = { v: 2, steps: [{ name: "1", items: [player("a", 0.2, 0.3), { id: "s", kind: "util", type: "SMOKE", x: 0.5, y: 0.5 }, { id: "l", kind: "arrow", color: "lime", points: [[0.1, 0.1], [0.2, 0.2]] }] }, { name: "Wejście", items: [] }] };
+  check("tactics: boards from before clocks and throwers open as they are", JSON.stringify(parseBoardData(old, "de_mirage")) === JSON.stringify(old));
+  check("tactics: version 1 boards open too", parseBoardData({ ...old, v: 1 }, "de_mirage")?.v === 2);
+  check("tactics: numbers are not step names", stepName({ name: "2", items: [] }) === "" && stepName({ name: "Split B", items: [] }) === "Split B");
+
+  const vs = boardFromTokens(mirage, "CT", [{ name: "ropz", x: -500, y: -2000 }], ["Kuba"]);
+  check("tactics: against a rival's setup we stand on the other side", vs.steps[0].items.filter((i) => i.kind === "player" && i.side === "CT").length === 1 && vs.steps[0].items.filter((i) => i.kind === "player" && i.side === "T").length === 5);
+
+  const played = boardFromPlay(
+    mirage,
+    {
+      matchId: "m1", round: 14, side: "T", tick: 9000.4, hitS: 40, plantS: 48, duels: [],
+      positions: [{ steamId: "1", place: "Ramp", x: 0, y: -1500 }],
+      paths: [{ steamId: "1", path: [], onSite: true, points: [[1200, -500, 0], [600, -1500, 12], [0, -1700, 30], [-400, -2000, 42]] }],
+      thrown: [
+        { type: "SMOKE", place: "CT", s: 28, by: "1", from: null, x: -1500, y: -2000, fx: 200, fy: -1600 },
+        { type: "INCENDIARY", place: "Default", s: 41, by: "9", from: null, x: -600, y: -2100 },
+      ],
+    },
+    () => "Kuba",
+    { start: "Default", setup: "Setup", gather: "Zbiórka", hit: "Wejście", plant: "Plant" }
+  )!;
+  check("tactics: a played round becomes default, gathering, hit and plant with the round clock", played.steps.map((s) => `${s.name} ${clockText(s.clock!)}`).join() === "Default 1:40,Zbiórka 1:25,Wejście 1:15,Plant 1:07");
+  check("tactics: a played round is a valid board and knows its replay moment", parseBoardData(played, "de_mirage") != null && played.source?.round === 14 && played.source.tick === 9000);
+  const smoke = played.steps.findIndex((s) => s.items.some((i) => i.kind === "util" && i.type === "SMOKE" && i.by === "p1"));
+  check("tactics: a played round's grenade has its thrower and spot, then stays without them", smoke >= 0 && played.steps[smoke + 1].items.some((i) => i.kind === "util" && i.type === "SMOKE" && !i.by && !i.from));
+  check("tactics: a thrower who is not on the board is left out", played.steps.some((s) => s.items.some((i) => i.kind === "util" && i.type === "MOLOTOV" && !i.by)));
+  const moves = played.steps.flatMap((s) => { const w = wayOf(s, "p1"); return w ? [w] : []; });
+  check("tactics: a played round's ways start at the player", moves.length > 0 && played.steps.every((s) => { const w = wayOf(s, "p1"), p = playerIn(s, "p1"); return !w || (p != null && w.points[0].join() === [p.x, p.y].join()); }));
+
+  check("tactics: clock text", parseClock("0:45") === 45 && parseClock("145") === 105 && parseClock("1:55") === 115 && parseClock("2:10") === null && parseClock("0:75") === null && parseClock("x") === null);
+  const square = (name: string, a: number, b: number) => ({ name, points: [[a, a], [b, a], [b, b], [a, b]] as XY[] });
+  const places = [square("Tetris", 0.4, 0.45), square("A", 0.3, 0.6)];
+  check("tactics: the smallest callout wins, just outside still counts, far away does not", placeAt(places, [0.42, 0.42]) === "Tetris" && placeAt(places, [0.5, 0.5]) === "A" && placeAt(places, [0.61, 0.61]) === "A" && placeAt(places, [0.9, 0.9]) === null);
+}
+
+function editing(check: Check) {
+  const first: BoardStep = { name: "", items: [player("a", 0.1, 0.1), player("b", 0.5, 0.5), way("aw", "a", [0.1, 0.1], [0.3, 0.3]), { id: "s", kind: "util", type: "SMOKE", x: 0.6, y: 0.6, by: "a" }, { id: "f", kind: "util", type: "FLASH", x: 0.7, y: 0.7 }, { id: "l", kind: "line", color: "lime", points: [[0, 0], [1, 1]] }] };
+  const second = nextStep(first, "");
+  check("tactics: a new step starts at the arrow's tip, keeps the smoke, drops flash and drawing", second.items.map((i) => i.id).join() === "a,b,s" && playerIn(second, "a")!.x === 0.3 && !("by" in second.items[2]));
+  const steps = insertStep(insertStep([first], 0), 1);
+  check("tactics: steps are inserted after the open one", steps.length === 3 && deleteStep(steps, 1).length === 2 && deleteStep([first], 0).length === 1);
+  check("tactics: no more than the limit of steps", insertStep(Array.from({ length: MAX_STEPS }, () => first), 0).length === MAX_STEPS);
+
+  const longer = setWay(steps, 0, way("aw2", "a", [0.1, 0.1], [0.4, 0.2]));
+  check("tactics: a redrawn way moves where the player starts next", at(longer, 1, "a") === "0.4,0.2" && at(longer, 2, "a") === "0.4,0.2" && longer[0].items.filter((i) => i.kind === "arrow").length === 1);
+  const placed = movePlayer(steps, 1, "a", 0.9, 0.9);
+  const again = setWay(placed, 0, way("aw3", "a", [0.1, 0.1], [0.2, 0.8]));
+  check("tactics: a player put elsewhere on purpose stays there", at(placed, 0, "a") === "0.1,0.1" && at(placed, 2, "a") === "0.9,0.9" && at(again, 1, "a") === "0.9,0.9");
+  const dragged = movePlayer(steps, 0, "a", 0.15, 0.2);
+  check("tactics: dragging a player pulls the start of his way along", wayOf(dragged[0], "a")!.points.map((p) => p.join("/")).join() === "0.15/0.2,0.3/0.3" && at(dragged, 1, "a") === "0.3,0.3");
+
+  const noWay = removeItem(steps, 0, "aw");
+  check("tactics: without his way the player waits where he stood", at(noWay, 1, "a") === "0.1,0.1" && endOf(noWay[0], "a")!.join() === "0.1,0.1");
+  const gone = removeItem(steps, 0, "a");
+  check("tactics: a removed player leaves later steps too, his smoke stays", gone.every((s) => !playerIn(s, "a")) && !gone[0].items.some((i) => i.id === "aw") && gone[0].items.some((i) => i.id === "s" && i.kind === "util" && !i.by));
+  check("tactics: removing from a later step keeps the earlier ones", !!playerIn(removeItem(steps, 1, "b")[0], "b") && !playerIn(removeItem(steps, 1, "b")[2], "b"));
+  check("tactics: a new player joins from the open step on", addPlayer(steps, 1, { id: "r1", kind: "player", side: "CT", label: "1", x: 0.8, y: 0.8 }).map((s) => !!playerIn(s, "r1")).join() === "false,true,true");
+  check("tactics: one name on all steps", renamePlayer(steps, "b", "Olo").every((s) => playerIn(s, "b")!.label === "Olo"));
+}
+
+function playback(check: Check) {
+  const from: BoardStep = { name: "", clock: 60, items: [player("a", 0, 0), way("w", "a", [0, 0], [0.5, 0], [0.5, 0.5]), { id: "s", kind: "util", type: "SMOKE", x: 0.8, y: 0.8, by: "a" }] };
+  const steps = [from, { ...nextStep(from, ""), clock: 50 }, { ...nextStep(from, ""), clock: 30 }];
+  const pos = (t: number) => { const p = playFrame(steps, 0, t).items[0]; return p.kind === "player" ? [p.x, p.y].map((v) => v.toFixed(3)).join() : ""; };
+  check("tactics: players follow their arrow, corner included", pos(0) === "0.000,0.000" && pos(0.5) === "0.500,0.000" && pos(1) === "0.500,0.500");
+  check("tactics: a grenade flies from its thrower and lands before the step ends", playFrame(steps, 0, 0.1).flying.has("s") && !playFrame(steps, 0, 0.5).flying.has("s") && !playFrame(steps, 1, 0.1).flying.has("s"));
+  check("tactics: a thrown spot beats the thrower", throwSpot(from.items, { id: "x", kind: "util", type: "HE", x: 0, y: 0, by: "a", from: [0.9, 0.9] })?.join() === "0.9,0.9");
+  const smoke = steps[1].items.find((i) => i.kind === "util")!;
+  check("tactics: a smoke has 18 s from the clocks, then it is gone", smoke.kind === "util" && nadeLeft(steps, 0, smoke) === null && nadeLeft(steps, 1, smoke) === 8 && nadeLeft(steps, 2, smoke) === 0);
+  check("tactics: long steps play longer, within bounds", stepMs(steps, 1) > stepMs(steps, 0) && stepMs([{ ...from, clock: 110 }, { ...from, clock: 5 }], 0) === 3600 && playClock(steps, 0, 0.5) === 55);
+
+  const crowd = Array.from({ length: 5 }, (_, i) => player(`p${i}`, 0.5 + i * 0.01, 0.5, "Aposthrophe"));
+  const plan = (w: number) => planLabels(crowd, new Map(), { size: w, ui: 1, unitPx: w / 5120, visible: { x: 0, y: 0, w, h: w } }).names.size;
+  check("tactics: a crowd on a phone drops names without room, a large map keeps them", plan(340) < 5 && plan(340) > 0 && plan(900) === 5);
+  const edge = planLabels([player("a", 0.99, 0.5, "Zoob1119"), player("b", 0.9, 0.5, "daMAGE")], new Map(), { size: 340, ui: 1, unitPx: 0.07, visible: { x: 0, y: 0, w: 340, h: 340 } }).names.get("a");
+  check("tactics: a name at the edge moves back onto the screen", !edge || edge.side === "left" || edge.dx < 0);
+}
+
+function size(check: Check) {
+  const wave = Array.from({ length: 600 }, (_, i): XY => [i / 600, 0.5 + 0.2 * Math.sin(i / 40)]);
+  const thin = simplifyStroke(wave);
+  const off = Math.max(...wave.map(([x, y]) => Math.min(...thin.slice(1).map((b, i) => { const a = thin[i]; const k = Math.min(1, Math.max(0, ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1))); return Math.hypot(x - a[0] - k * (b[0] - a[0]), y - a[1] - k * (b[1] - a[1])); }))));
+  check("tactics: a stroke keeps its shape with a fraction of the points", thin.length < 60 && off < 0.003 && thin[0][0] === 0);
+  const scribble = Array.from({ length: 4000 }, (_, i): XY => [(i * 7919) % 1000 / 1000, (i * 104729) % 1000 / 1000]);
+  check("tactics: even a scribble stays under the point limit", simplifyStroke(scribble).length <= MAX_POINTS);
+
+  const line = (id: string, n: number): BoardItem => ({ id, kind: "line", color: "lime", points: Array.from({ length: MAX_POINTS }, (_, i) => [Math.round(i * 80) / 10_000, Math.round(5000 + 60 * Math.sin(i / 3 + n)) / 10_000]) });
+  const heavy = (steps: number, lines: number): BoardData => ({ v: 2, steps: Array.from({ length: steps }, (_, s) => ({ name: "", items: Array.from({ length: lines }, (_, i) => line(`l${s}_${i}`, i)) })) });
+  const big = heavy(6, 8);
+  const fitted = fitBoard(big);
+  check("tactics: a board over the limit gets coarser lines instead of being refused", boardBytes(big) > MAX_BOARD_BYTES && !!fitted && boardBytes(fitted) <= MAX_BOARD_BYTES && fitted.steps.every((s) => s.items.length === 8) && parseBoardData(fitted, "de_mirage") != null);
+  const small = heavy(1, 1);
+  check("tactics: a board that fits is not touched", fitBoard(small) === small);
+  const hopeless: BoardData = { v: 2, steps: Array.from({ length: MAX_STEPS }, () => ({ name: "", note: "ż".repeat(400), items: Array.from({ length: MAX_ITEMS }, (_, i) => player(`p${i}`, 0.1234, 0.5678, "Aposthrophe")) })) };
+  check("tactics: too much for any line trimming is said before it is lost", fitBoard(hopeless) === null);
+}
+
+/** The saver with sends answered by hand. The waits are 0 or endless, so only the order of calls matters. */
+function setup(wait: number) {
+  const sent: Array<{ doc: string; base: string; answer: (r: SendResult<string>) => Promise<void> }> = [];
+  const states: SaveState[] = [];
+  const saver = new BoardSaver<string>({
+    base: "v0", idle: wait, gap: wait, retry: 1e6,
+    send: (doc, base) => new Promise((done) => sent.push({ doc, base, answer: async (r) => { done(r); for (let i = 0; i < 5; i++) await Promise.resolve(); } })),
+    onState: (s) => states.push(s),
+  });
+  return { saver, sent, states };
+}
+
+/** Awaited by the runner through `tacticsSaver`; `run` only checks what is known at once. */
+function saver(check: Check) {
+  const a = setup(0);
+  a.saver.change("1");
+  a.saver.change("2");
+  check("tactics: a change during a save waits for it", a.sent.length === 1 && a.sent[0].base === "v0" && a.saver.state === "saving");
+  const b = setup(1e6);
+  b.saver.change("1");
+  check("tactics: typing is not sent at every key", b.sent.length === 0 && b.saver.state === "saving");
+  b.saver.flush();
+  check("tactics: leaving sends at once", b.sent.length === 1);
+  b.saver.accept("v9");
+}
+
+export async function runSaver(check: Check) {
+  const a = setup(0);
+  a.saver.change("1");
+  a.saver.change("2");
+  a.saver.change("3");
+  await a.sent[0].answer({ kind: "ok", updatedAt: "v1" });
+  check("tactics: the next save carries the last change on top of the stored version", a.sent.length === 2 && a.sent[1].doc === "3" && a.sent[1].base === "v1" && a.saver.state === "saving" && !a.states.includes("saved"));
+  await a.sent[1].answer({ kind: "ok", updatedAt: "v2" });
+  check("tactics: saved only when nothing is left", a.saver.state === "saved" && a.sent.length === 2);
+
+  a.saver.change("4");
+  await a.sent[2].answer({ kind: "conflict", theirs: "X", updatedAt: "v7" });
+  a.saver.change("5");
+  a.saver.flush();
+  check("tactics: nothing is sent during a conflict", a.saver.state === "conflict" && a.sent.length === 3 && a.saver.theirs?.doc === "X");
+  a.saver.accept("v7");
+  a.saver.change("6");
+  check("tactics: after taking the newer version saves build on it", a.sent[3]?.base === "v7" && a.sent[3].doc === "6");
+  await a.sent[3].answer({ kind: "error" });
+  check("tactics: a failed save is kept", a.saver.state === "error");
+  a.saver.flush();
+  check("tactics: and sent again on demand", a.sent[4]?.doc === "6" && a.sent[4].base === "v7");
+  await a.sent[4].answer({ kind: "gone" });
+  a.saver.change("7");
+  check("tactics: a removed board stops saving", a.saver.state === "gone" && a.sent.length === 5);
+}
