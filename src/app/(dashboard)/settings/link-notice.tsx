@@ -43,7 +43,7 @@ export function LinkNotice({ linked, error }: { linked?: string; error?: string 
     <p
       role={bad ? "alert" : "status"}
       className={cn(
-        "flex items-start gap-2 rounded-lg px-3 py-2 text-sm",
+        "flex items-start gap-2 border-b border-[var(--border)] px-3 py-2.5 text-sm sm:px-5",
         bad ? "bg-[var(--mistake-muted)] text-[var(--mistake)]" : "bg-[var(--good-muted)] text-[var(--good)]"
       )}
     >

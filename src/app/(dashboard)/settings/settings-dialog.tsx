@@ -20,7 +20,7 @@ export function SettingsDialog({
     <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[60] bg-[var(--overlay)] animate-fade-in" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-[61] max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-5 shadow-[var(--shadow-lg)] focus:outline-none sm:p-6">
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-[61] max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-[var(--border-hover)] bg-[var(--surface-2)] p-5 focus:outline-none sm:p-6">
           <Dialog.Title className="font-display text-lg font-semibold text-[var(--text-primary)]">{title}</Dialog.Title>
           <Dialog.Description className="mt-2 text-sm text-[var(--text-secondary)]">{body}</Dialog.Description>
           {children}

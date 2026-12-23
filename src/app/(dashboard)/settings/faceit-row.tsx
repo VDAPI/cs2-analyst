@@ -91,7 +91,7 @@ export function FaceitRow({ account, available, origin }: FaceitRowProps) {
         title="FACEIT"
         info={!account && available ? t("settings.faceitHint") : undefined}
         status={
-          <StatusDot on={account !== null}>
+          <StatusDot tone={account ? "on" : "off"}>
             {account ?? t(available ? "common.notConnected" : "settings.unavailable")}
           </StatusDot>
         }

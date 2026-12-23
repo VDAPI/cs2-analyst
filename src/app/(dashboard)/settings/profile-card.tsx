@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { Camera, Pencil } from "lucide-react";
-import { Button, Card, Input, UserAvatar, useToast } from "@/components/ui";
+import { Button, Input, UserAvatar, useToast } from "@/components/ui";
 import { LanguageSwitcher } from "@/components/i18n/language-switcher";
 import { useT } from "@/lib/i18n/client";
 
@@ -76,7 +76,7 @@ export function ProfileCard({ name, email, image }: { name: string | null; email
   }
 
   return (
-    <Card className="md:p-4">
+    <div className="px-3 py-4 sm:px-5">
       <div className="flex min-w-0 items-center gap-3">
         <button
           type="button"
@@ -113,7 +113,7 @@ export function ProfileCard({ name, email, image }: { name: string | null; email
       </div>
 
       {draft !== null && (
-        <form onSubmit={onName} className="mt-4 flex flex-wrap gap-2 border-t border-[var(--border)] pt-4">
+        <form onSubmit={onName} className="mt-4 flex flex-wrap gap-2">
           <Input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -137,6 +137,6 @@ export function ProfileCard({ name, email, image }: { name: string | null; email
           )}
         </form>
       )}
-    </Card>
+    </div>
   );
 }
