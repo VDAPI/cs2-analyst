@@ -144,7 +144,11 @@ export function run(check: (label: string, ok: boolean) => void) {
   );
   const dr = report(fights);
   const duels = items(dr, { view: "duels" }).data.groups;
-  check("map view: duels per position, no grenades or falls, colour only from 10", duels[0].items[0].title === "Con" && duels[0].items[0].cells[0] === "12:2" && duels[0].items[0].tone === "good" && duels[1].items[0].title === "A" && duels[1].items[0].tone === "few");
+  check("map view: duels per position, no grenades or falls, colour only from 10", duels[0].items[0].title === "Con" && duels[0].items[0].cells[0] === "12:2" && duels[1].items[0].title === "A" && duels[1].items[0].tone === "few");
+  check("map view: a position is judged against the team's average, not against 50%", duels[0].items[0].tone === "even");
+  const lostB = fights.map((r) => ({ ...r, duels: [...r.duels, duel({ ours: true, killer: "e1", victim: "3", vPlace: "Bombsite B" })] }));
+  const tones = items(report(lostB), { view: "duels" }).data.groups.flatMap((g) => g.items.map((i) => `${i.title} ${i.tone}`));
+  check("map view: a clear gap to the average gets a colour", tones.includes("Con good") && tones.includes("B mistake"));
   const rows = (title: number) => duels[0].items[0].facts?.[title].rows.map((x) => x.join(" ")).join("|");
   check("map view: deaths say what they are part of, and the enemy's spots add up", rows(0) === "Top Mid 12:2" && rows(1) === "pierwsza w rundzie 0/2|od AWP 2/2|bez wymiany 2/2");
   const eight = report([round("a", 1, "CT", { duels: Array.from({ length: 8 }, (_, i) => duel({ vPlace: `Spot ${i}` })) })]);

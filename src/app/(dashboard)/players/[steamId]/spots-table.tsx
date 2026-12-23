@@ -2,10 +2,11 @@ import Link from "next/link";
 import { Card } from "@/components/ui";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { cn } from "@/lib/utils/cn";
-import { spotVerdict, type SpotStat } from "@/lib/team/spot-stats";
+import { spotMeans, spotVerdict, type SpotStat } from "@/lib/team/spot-stats";
 
-/** Per map: positions with kills / deaths, the bad ones (more deaths than kills) and the good ones marked. */
+/** Per map: positions with kills / deaths, the bad ones and the good ones marked against the player's average on that map and side. */
 export function SpotsTable({ rows }: { rows: SpotStat[] }) {
+  const meanOf = spotMeans(rows);
   const maps = [...new Set(rows.map((r) => r.map))];
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -31,7 +32,7 @@ export function SpotsTable({ rows }: { rows: SpotStat[] }) {
                 </thead>
                 <tbody>
                   {list.map((r) => {
-                    const verdict = spotVerdict(r);
+                    const verdict = spotVerdict(r, meanOf(r));
                     return (
                       <tr key={`${r.side}|${r.place}`}>
                         <td
@@ -40,7 +41,7 @@ export function SpotsTable({ rows }: { rows: SpotStat[] }) {
                             verdict === "bad" && "text-[var(--mistake)]",
                             verdict === "good" && "text-[var(--good)]"
                           )}
-                          title={verdict === "bad" ? "Tu częściej giniesz, niż zabijasz" : verdict === "good" ? "Ta pozycja działa" : undefined}
+                          title={verdict === "bad" ? "Wyraźnie gorzej niż średnia gracza po tej stronie" : verdict === "good" ? "Wyraźnie lepiej niż średnia gracza po tej stronie" : undefined}
                         >
                           {r.place}
                         </td>

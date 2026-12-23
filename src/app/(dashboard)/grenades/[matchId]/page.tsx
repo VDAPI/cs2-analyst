@@ -1,10 +1,12 @@
-import { prisma } from "@/lib/db/prisma";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { notFound } from "next/navigation";
+import { authOptions } from "@/lib/auth";
+import { prisma } from "@/lib/db/prisma";
+import { getT } from "@/lib/i18n/server";
+import { ownMatchWhere } from "@/lib/sharing/access";
+import { defaultLineup, lineupName, loadViewerSide } from "@/lib/team/viewer-side";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { radarConfigFor } from "@/lib/utils/maps";
-import { teamASidesFromScores } from "@/lib/utils/sideSplit";
 import { GrenadeViewer } from "./grenade-viewer";
 
 interface Props {
@@ -13,45 +15,41 @@ interface Props {
 
 export default async function GrenadeAnalysisPage({ params }: Props) {
   const { matchId } = await params;
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.id) notFound();
+  const [session, { t }] = await Promise.all([getServerSession(authOptions), getT()]);
+  // Teammates read a team match too, like the 2D replay.
+  const where = await ownMatchWhere(matchId, { allowTeam: true });
+  if (!where || !session?.user?.id) notFound();
 
-  const match = await prisma.match.findFirst({
-    where: { id: matchId, upload: { userId: session.user.id } },
-    select: {
-      id: true,
-      map: true,
-      scoreCT: true,
-      scoreT: true,
-      players: {
-        select: { steamId: true, name: true, team: true },
+  const [match, sideOf] = await Promise.all([
+    prisma.match.findFirst({
+      where,
+      select: {
+        map: true,
+        scoreCT: true,
+        scoreT: true,
+        players: { select: { steamId: true, name: true, team: true, kills: true }, orderBy: { name: "asc" } },
+        _count: { select: { rounds: true } },
       },
-      rounds: {
-        select: { number: true, winner: true, ctScore: true, tScore: true },
-        orderBy: { number: "asc" },
-      },
-    },
-  });
-
+    }),
+    loadViewerSide(prisma, session.user.id),
+  ]);
   if (!match) notFound();
 
-  const mapConfig = radarConfigFor(match.map);
-
+  const players = match.players.map((p) => ({ ...p, team: p.team === "T" ? ("T" as const) : ("CT" as const) }));
+  const ours = sideOf(players);
+  const name = (side: "CT" | "T") =>
+    ours ? t(side === ours ? "grenadesView.ours" : "grenadesView.rivals") : lineupName(players.filter((p) => p.team === side));
   return (
     <GrenadeViewer
       matchId={matchId}
       mapName={mapDisplayName(match.map)}
-      mapRaw={match.map}
-      mapConfig={mapConfig}
-      players={match.players.map((p) => ({
-        steamId: p.steamId,
-        name: p.name,
-        team: p.team as "CT" | "T",
-      }))}
-      totalRounds={match.rounds.length}
-      scoreCT={match.scoreCT}
-      scoreT={match.scoreT}
-      teamASideByRound={Object.fromEntries(teamASidesFromScores(match.rounds))}
+      mapConfig={radarConfigFor(match.map)}
+      players={players}
+      rounds={match._count.rounds}
+      score={{ CT: match.scoreCT, T: match.scoreT }}
+      home={ours ?? defaultLineup(match)}
+      teamNames={{ CT: name("CT"), T: name("T") }}
+      won={ours ? match[ours === "CT" ? "scoreCT" : "scoreT"] > match[ours === "CT" ? "scoreT" : "scoreCT"] : false}
     />
   );
 }

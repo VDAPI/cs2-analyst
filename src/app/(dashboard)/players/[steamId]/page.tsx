@@ -1027,7 +1027,7 @@ export default async function PlayerDetailPage({ params }: Props) {
         <Section
           id="pozycje"
           title="Pozycje: zabójstwa i śmierci"
-          description="Skąd gracz zabija i gdzie ginie, na mapę i stronę. Czerwone pozycje częściej kończą się śmiercią niż fragiem, zielone działają. Nazwy pozycji poprawisz na mapie pozycji."
+          description="Skąd gracz zabija i gdzie ginie, na mapę i stronę. Czerwone: wyraźnie gorzej niż średnia gracza, zielone: wyraźnie lepiej (od 10 pojedynków). Nazwy pozycji poprawisz na mapie pozycji."
         >
           <SpotsTable rows={spots} />
         </Section>

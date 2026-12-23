@@ -548,7 +548,7 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
   const rounds = [1, 2, 3].map((n) => ({ round: n, thrown: [g("SMOKE", n * 60, 30 + n), g("SMOKE", 2000, 50), g("FLASH", n * 60, 31)].slice(0, n === 3 ? 1 : 3) })) as unknown as RoundBreakdown[];
   const spots = nadeSpots("de_mirage", rounds);
   check("same grenade: by type and landing point, counted once a round", spots[0].type === "SMOKE" && spots[0].n === 3 && spots[0].of === 3 && spots.length === 3 && spots[0].s === 32 && spots[0].from?.x === 10);
-  check("spot verdict needs ten duels and a clear gap", spotVerdict({ kills: 4, deaths: 0 }) === null && spotVerdict({ kills: 9, deaths: 2 }) === "good" && spotVerdict({ kills: 2, deaths: 9 }) === "bad" && spotVerdict({ kills: 6, deaths: 5 }) === null);
+  check("spot verdict needs ten duels and a clear gap to the average", spotVerdict({ kills: 4, deaths: 0 }, 0.5) === null && spotVerdict({ kills: 9, deaths: 2 }, 0.5) === "good" && spotVerdict({ kills: 2, deaths: 9 }, 0.5) === "bad" && spotVerdict({ kills: 6, deaths: 5 }, 0.5) === null && spotVerdict({ kills: 9, deaths: 2 }, 0.75) === null);
 }
 
 // ─── 4d. Play map geometry ─────────────────────────────

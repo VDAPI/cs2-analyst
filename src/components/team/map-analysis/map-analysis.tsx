@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { ListVideo } from "lucide-react";
 import { buttonVariants, LinkTabs, Pager } from "@/components/ui";
@@ -101,9 +102,9 @@ export async function MapAnalysis({
   const players = q.view === "duels" ? duelPlayers(report, rounds, q) : [];
   const own =
     q.view === "utility" ? (
-      <FilterTabs label={t("teamMap.type")} options={options("type", t("teamMap.typeAll"), NADE_FILTERS.map((v) => ({ value: v, label: t(NADE_KEY[v]) })))} />
+      <FilterTabs key="type" label={t("teamMap.type")} options={options("type", t("teamMap.typeAll"), NADE_FILTERS.map((v) => ({ value: v, label: t(NADE_KEY[v]) })))} />
     ) : q.view === "duels" ? (
-      <>
+      <Fragment key="duels">
         <FilterSelect label={t("teamMap.player")} options={options("player", t("teamMap.team"), players.map((p) => ({ value: p.steamId, label: `${p.name} ${p.kills}:${p.deaths}` })))} />
         <FilterTabs
           label={t("teamMap.viewDuels")}
@@ -113,9 +114,9 @@ export async function MapAnalysis({
             { label: t("teamMap.awpOnly"), href: href({ first: null, awp: 1 }), active: q.awp },
           ]}
         />
-      </>
+      </Fragment>
     ) : q.view === "rounds" ? (
-      <>
+      <Fragment key="rounds">
         <FilterSelect label={t("teamMap.result")} options={options("result", t("teamMap.resultAll"), [{ value: "won", label: t("teamMap.resultWon") }, { value: "lost", label: t("teamMap.resultLost") }])} />
         <FilterSelect
           label={t("teamMap.bomb")}
@@ -126,7 +127,7 @@ export async function MapAnalysis({
           ])}
         />
         {q.side !== "CT" && <FilterSelect label={t("teamMap.play")} options={options("play", t("teamMap.playAll"), view.plays.map((p) => ({ value: p.value, label: `${p.label} (${p.n})` })))} />}
-      </>
+      </Fragment>
     ) : null;
 
   const items = view.data.groups.flatMap((g) => g.items);
@@ -170,7 +171,7 @@ export async function MapAnalysis({
             ? {
                 id: "teammap.people",
                 content: (
-                  <Panel id="teammap.people" className="order-4" title={t(side === "CT" ? "teamMap.people" : "teamMap.peopleDefault")}>
+                  <Panel key="people" id="teammap.people" className="order-4" title={t(side === "CT" ? "teamMap.people" : "teamMap.peopleDefault")}>
                     <PeopleTable table={people} side={side} playerLabel={t("teamMap.colPlayer")} />
                   </Panel>
                 ),
@@ -179,7 +180,7 @@ export async function MapAnalysis({
         }
         action={
           view.playlist && !shared && (filtered || q.side) ? (
-            <Link href={view.playlist} className={cn(buttonVariants({ variant: "cta", size: "sm" }), "pointer-coarse:h-11")}>
+            <Link key="watch" href={view.playlist} className={cn(buttonVariants({ variant: "cta", size: "sm" }), "pointer-coarse:h-11")}>
               <ListVideo aria-hidden className="h-4 w-4" />
               {t(`teamMap.watch_${pluralForm(locale, view.watch)}`, { n: view.watch })}
             </Link>
@@ -187,7 +188,7 @@ export async function MapAnalysis({
         }
         footer={
           view.pages > 1 ? (
-            <div className="p-3">
+            <div key="pages" className="p-3">
               <Pager page={Math.min(q.page, view.pages)} pages={view.pages} href={(n) => href({ page: n })} />
             </div>
           ) : undefined

@@ -1,102 +1,89 @@
-import { prisma } from "@/lib/db/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import Link from "next/link";
-import { Flame } from "lucide-react";
-import { Card, PageHeader } from "@/components/ui";
+import { getServerSession } from "next-auth";
+import { ChevronRight, Flame } from "lucide-react";
+import { MapThumb } from "@/components/match";
+import { Panel, PanelGroup, Studio, StudioHeader } from "@/components/studio";
+import { ToolEmptyState } from "@/components/tools/tool-match-grid";
+import { allHeatMatches, type HeatMatch } from "@/lib/analysis/duel-zones-load";
+import { authOptions } from "@/lib/auth";
+import { prisma } from "@/lib/db/prisma";
+import { getT } from "@/lib/i18n/server";
+import { formatDate } from "@/lib/utils/formatters";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import {
-  ToolEmptyState,
-  ToolMatchGrid,
-  formatMatchDate,
-  radarUrl,
-} from "@/components/tools/tool-match-grid";
 
-function matchesLabel(n: number) {
-  if (n === 1) return "mecz";
-  const lastTwo = n % 100;
-  const last = n % 10;
-  return last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14) ? "mecze" : "meczów";
-}
+const MAPS_PANEL = "heatmapy.mapy";
+const MATCHES_PANEL = "heatmapy.lista";
 
+/** Every map with matches, then every match: both open the same screen. */
 export default async function HeatmapsListPage() {
-  const session = await getServerSession(authOptions);
+  const [session, { t }] = await Promise.all([getServerSession(authOptions), getT()]);
   const userId = session?.user?.id;
+  const matches = userId ? await allHeatMatches(prisma, userId) : [];
 
-  const matches = userId
-    ? await prisma.match.findMany({
-        where: { upload: { kind: "PLAYER", userId } },
-        select: { id: true, map: true, date: true, scoreCT: true, scoreT: true },
-        orderBy: { date: "desc" },
-      })
-    : [];
-
-  // Group by map for the cross-match heatmaps
-  const mapGroups = new Map<string, { count: number; latestDate: Date }>();
-  for (const m of matches) {
-    const g = mapGroups.get(m.map);
-    if (g) {
-      g.count++;
-      if (m.date > g.latestDate) g.latestDate = m.date;
-    } else {
-      mapGroups.set(m.map, { count: 1, latestDate: m.date });
-    }
+  if (matches.length === 0) {
+    return (
+      <div className="space-y-6">
+        <h1 className="font-display text-2xl font-bold">{t("heatmaps.title")}</h1>
+        <ToolEmptyState icon={Flame} title={t("heatmaps.emptyTitle")} text={t("heatmaps.emptyText")} />
+      </div>
+    );
   }
-  const sortedMaps = [...mapGroups.entries()].sort((a, b) => b[1].count - a[1].count);
+
+  // Newest match first, so the first one of a map is its latest.
+  const maps = new Map<string, HeatMatch[]>();
+  for (const m of matches) maps.set(m.map, [...(maps.get(m.map) ?? []), m]);
+  const byCount = [...maps].sort((a, b) => b[1].length - a[1].length);
+  const row = "flex min-h-14 items-center gap-3 px-3 hover:bg-[var(--surface-2)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none sm:px-5";
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Narzędzia"
-        title="Heatmapy"
-        description="Gdzie zabijasz i gdzie giniesz: zbiorczo dla każdej mapy albo dla jednego meczu."
-      />
-
-      {sortedMaps.length === 0 ? (
-        <ToolEmptyState icon={Flame} title="Brak meczów do analizy" text="Wgraj demo, aby zobaczyć heatmapy zabójstw i śmierci." />
-      ) : (
-        <>
-          <section className="space-y-3">
-            <h2 className="label-overline text-[var(--text-tertiary)]">Zbiorczo per mapa</h2>
-            <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr))]">
-              {sortedMaps.map(([mapRaw, info]) => (
-                <Link
-                  key={mapRaw}
-                  href={`/heatmaps/map/${mapRaw}`}
-                  className="group rounded-xl focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_var(--accent-glow)]"
-                >
-                  <Card className="relative overflow-hidden p-0 md:p-0 group-hover:border-[var(--border-active)]">
-                    <div className="relative h-36 overflow-hidden">
-                      <div
-                        className="absolute inset-0 bg-cover bg-center opacity-40 grayscale transition-transform duration-200 group-hover:scale-105"
-                        style={{ backgroundImage: `url(${radarUrl(mapRaw)})` }}
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-[var(--surface-1)] to-transparent" />
-                      <span className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--glass-bg)] text-[var(--text-secondary)] backdrop-blur-md transition-colors duration-150 group-hover:bg-[var(--accent)] group-hover:text-[var(--on-accent)]">
-                        <Flame className="h-4 w-4" />
-                      </span>
-                    </div>
-                    <div className="px-4 pb-4">
-                      <p className="font-display text-base font-semibold text-[var(--text-primary)]">
-                        {mapDisplayName(mapRaw)}
-                      </p>
-                      <p className="text-[13px] text-[var(--text-tertiary)]">
-                        <span className="font-mono tabular-nums">{info.count}</span> {matchesLabel(info.count)} · ostatni{" "}
-                        {formatMatchDate(info.latestDate)}
-                      </p>
-                    </div>
-                  </Card>
+    <Studio>
+      <StudioHeader title={t("heatmaps.title")} />
+      <PanelGroup panels={[MAPS_PANEL, MATCHES_PANEL]}>
+        <Panel id={MAPS_PANEL} title={t("heatmaps.maps")} summary={byCount.length}>
+          <ul className="grid divide-y divide-[var(--border)] @[45rem]/studio:grid-cols-2 @[45rem]/studio:divide-y-0 @[72rem]/studio:grid-cols-3">
+            {byCount.map(([map, list]) => (
+              <li key={map}>
+                <Link href={`/heatmaps/map/${map}`} aria-label={t("heatmaps.openMap", { map: mapDisplayName(map) })} className={row}>
+                  <MapThumb map={map} size="md" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-display text-base font-semibold">{mapDisplayName(map)}</span>
+                    <span className="block truncate text-[13px] text-[var(--text-tertiary)]">{t("heatmaps.lastMatch", { date: formatDate(list[0].date) })}</span>
+                  </span>
+                  <span className="shrink-0 text-[13px] text-[var(--text-tertiary)]">
+                    {t("heatmaps.matches")} <span className="ml-1 font-mono text-[15px] font-semibold tabular-nums text-[var(--text-primary)]">{list.length}</span>
+                  </span>
+                  <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-[var(--text-tertiary)]" />
                 </Link>
-              ))}
-            </div>
-          </section>
-
-          <section className="space-y-3">
-            <h2 className="label-overline text-[var(--text-tertiary)]">Pojedyncze mecze</h2>
-            <ToolMatchGrid matches={matches} hrefBase="/heatmaps" icon={Flame} actionLabel="Otwórz heatmapę" />
-          </section>
-        </>
-      )}
-    </div>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+        <Panel id={MATCHES_PANEL} title={t("heatmaps.matches")} summary={matches.length}>
+          <ul className="divide-y divide-[var(--border)]">
+            {matches.map((m) => (
+              <li key={m.id}>
+                <Link
+                  href={`/heatmaps/${m.id}`}
+                  aria-label={t("heatmaps.open", { map: mapDisplayName(m.map), score: m.score.join(":"), rival: m.rival })}
+                  className={row}
+                >
+                  <MapThumb map={m.map} size="sm" />
+                  <span className="w-20 shrink-0 truncate font-display text-sm font-semibold">{mapDisplayName(m.map)}</span>
+                  <span className="w-14 shrink-0 font-mono text-[15px] font-semibold tabular-nums">
+                    <span className={m.side && m.score[0] > m.score[1] ? "text-[var(--accent-2)]" : undefined}>{m.score[0]}</span>:{m.score[1]}
+                  </span>
+                  <span className="min-w-0 flex-1 text-sm text-[var(--text-secondary)]">
+                    <span className="block truncate">{m.rival}</span>
+                    <span className="block text-xs text-[var(--text-tertiary)] sm:hidden">{formatDate(m.date)}</span>
+                  </span>
+                  <span className="hidden shrink-0 font-mono text-[13px] tabular-nums text-[var(--text-tertiary)] sm:block">{formatDate(m.date)}</span>
+                  <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-[var(--text-tertiary)]" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      </PanelGroup>
+    </Studio>
   );
 }

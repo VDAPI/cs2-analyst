@@ -362,6 +362,11 @@ model Match {
   shares        Share[]
   coachTexts    CoachText[]
   mapNotes      MapNote[]
+  lineupThrows  LineupGroupThrow[]
+
+  // LINEUPS_STAMP the match's throws were last put into lineup groups with
+  // (null = not yet; the parse worker catches up, src/lib/lineups/backfill.ts).
+  lineupsVersion String?
 
   // FINDINGS_STAMP the stored findings were built with (null = never); a
   // different stamp makes the report rebuild them (src/lib/findings/persist.ts).
@@ -769,11 +774,91 @@ model LineupMastery {
   userId    String
   map       String
   key       String
+  /// The stored throw group (LineupGroup) the mark belongs to. Marks made
+  /// before groups were stored get it from their old key; null = no group yet.
+  groupId   String?
   createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  group LineupGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
 
   @@unique([userId, map, key])
+  @@index([groupId])
+}
+
+/// One way of throwing a grenade: same map, type and technique, started and
+/// landed at the same spots (src/lib/lineups/). The id never changes, so
+/// "mastered" marks and team sets survive new matches; the centre follows the
+/// throws. How often it was thrown is counted from `throws`, never stored, so
+/// deleting a match takes its throws away.
+model LineupGroup {
+  id        String   @id @default(cuid())
+  map       String
+  type      String // GrenadeKind
+  technique String // ThrowTechnique
+  x         Float
+  y         Float
+  z         Float
+  pitch     Float
+  yaw       Float
+  landX     Float
+  landY     Float
+  landZ     Float
+  /// The real throw nearest to the centre: what setpos/setang use (a mean of
+  /// several positions and angles is a throw nobody made).
+  best      Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  throws   LineupGroupThrow[]
+  mastery  LineupMastery[]
+  teamSets TeamLineup[]
+
+  @@index([map])
+}
+
+/// One throw of a match in its group; written with the match's UtilityStats.
+model LineupGroupThrow {
+  id          String  @id @default(cuid())
+  groupId     String
+  matchId     String
+  steamId     String
+  side        String // CT / T
+  roundNumber Int
+  throwTick   Int
+  detTick     Int
+  clock       Int? // seconds left on the round clock at the throw
+  x           Float
+  y           Float
+  z           Float
+  pitch       Float
+  yaw         Float
+  speed       Float? // horizontal speed at the release (u/s)
+  landX       Float
+  landY       Float
+  landZ       Float
+  verdict     String? // throwVerdict() of src/lib/analysis/utility-verdict.ts
+
+  group LineupGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  match Match       @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, steamId, throwTick, detTick])
+  @@index([groupId])
+}
+
+/// A lineup in a team's set: added and removed by the owner or coach, seen by
+/// every member.
+model TeamLineup {
+  id        String   @id @default(cuid())
+  teamId    String
+  groupId   String
+  createdAt DateTime @default(now())
+
+  team  Team        @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  group LineupGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, groupId])
+  @@index([groupId])
 }
 
 model UtilityStats {
@@ -1103,6 +1188,7 @@ model Team {
   boards  TacticBoard[]
   zones   TeamMapZone[]
   folders TeamFolder[]
+  lineups TeamLineup[]
   notes   MapNote[]
 }
 

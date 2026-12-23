@@ -19,7 +19,8 @@ import { roundName, roundView } from "./match-view";
 import { laneRoutes } from "./play-map";
 import { nadeSpots, playKey, playLanes, playName, playOf, SAME_NADE_U, setupSpots, type NadeSpot, type Play } from "./plays";
 import { momentOf, typicalSetup } from "./prep";
-import { isUtilityKill, spotVerdict } from "./spot-stats";
+import { spotVerdict } from "./spot-stats";
+import { isUtilityKill, winShare } from "@/lib/analysis/duel-zones";
 
 export const MAP_VIEWS = ["setups", "plays", "utility", "duels", "rounds"] as const;
 export type MapView = (typeof MAP_VIEWS)[number];
@@ -699,11 +700,15 @@ export function ownDuels(rounds: RoundBreakdown[], q: Pick<MapQuery, "player" | 
 function duelsView(ctx: ViewContext, rounds: RoundBreakdown[], side: Side, q: Pick<MapQuery, "player" | "first" | "awp">): ViewData {
   const b = new Builder(ctx);
   const { t } = b;
-  const spots = groupBy(ownDuels(rounds, q), (x) => b.short(x.place)).slice(0, MAX_ITEMS);
+  const all = ownDuels(rounds, q);
+  // A position is judged against the average of the duels on the list, as on the heatmaps.
+  const lost = all.filter((x) => x.d.ours).length;
+  const mean = winShare(all.length - lost, lost);
+  const spots = groupBy(all, (x) => b.short(x.place)).slice(0, MAX_ITEMS);
   const items = spots.map(([place, xs]): ViewItem & { tone: ItemTone } => {
     const kills = xs.filter((x) => !x.d.ours);
     const deaths = xs.filter((x) => x.d.ours);
-    const verdict = spotVerdict({ kills: kills.length, deaths: deaths.length });
+    const verdict = spotVerdict({ kills: kills.length, deaths: deaths.length }, mean);
     const mine = xs.map((x) => (x.d.ours ? x.d.v : x.d.k!));
     const byRound = [...new Set(xs.map((x) => x.r))];
     const of = (r: RoundBreakdown) => xs.filter((x) => x.r === r).map((x) => x.d);

@@ -2,20 +2,25 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
-import { getMapLineups } from "@/lib/analysis/persist-utility";
+import { canTrain } from "@/lib/analysis/lineups";
 import type { GrenadeKind } from "@/lib/analysis/utility";
 import { planContent } from "@/lib/coach/persist";
 import { weekStartOf } from "@/lib/coach/plan";
 import { getT } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { cfgFileName, lineupPracticeCfg, MAX_CFG_LINEUPS, routineCfg } from "@/lib/training/cfg";
-import { loadMastered, loadRoutineLineups } from "@/lib/training/persist";
+import { loadLineupBase, loadWays } from "@/lib/lineups/base";
+import { lineupPlaces } from "@/lib/lineups/names";
+import { loadMastered } from "@/lib/lineups/persist";
+import type { Way } from "@/lib/lineups/view";
+import { rateLimit } from "@/lib/security/rate-limit-http";
+import { loadRoutineLineups } from "@/lib/training/persist";
 import { buildRoutine, planDayOf } from "@/lib/training/routine";
 import { formatDate } from "@/lib/utils/formatters";
 import { MAP_CONFIGS } from "@/lib/utils/maps";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 
-const TYPES: GrenadeKind[] = ["SMOKE", "FLASH", "MOLOTOV", "HE"];
+const TYPES: GrenadeKind[] = ["SMOKE", "FLASH", "HE", "MOLOTOV"];
 
 function file(name: string, body: string) {
   return new NextResponse(body, {
@@ -29,14 +34,18 @@ function file(name: string, body: string) {
 
 /**
  * GET /api/training/cfg — downloadable CS2 configs (S22).
- * - `?kind=lineups&map=de_mirage[&type=SMOKE][&keys=k1,k2][&all=1]`: grenade
- *   practice config with one alias per lineup (default: the ones not mastered yet).
+ * - `?kind=lineups&map=de_mirage[&type=SMOKE][&keys=id1,id2][&all=1]`: grenade
+ *   practice config with one alias per lineup: the given ones, in that order,
+ *   else the map's library (without the mastered ones). Only lineups one spot
+ *   is enough for and the player may see, under the names the screen shows.
  * - `?kind=routine[&day=0-6]`: this week's plan day (default: today) as a config.
  */
 export async function GET(req: Request) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const userId = session.user.id;
+  const limited = await rateLimit("write", userId);
+  if (limited) return limited;
   const url = new URL(req.url);
   const { t, locale } = await getT();
   const today = formatDate(new Date().toISOString());
@@ -63,13 +72,16 @@ export async function GET(req: Request) {
   if (!MAP_CONFIGS[map]) return NextResponse.json({ error: "Unknown map" }, { status: 400 });
   const type = url.searchParams.get("type") as GrenadeKind | null;
   const keys = url.searchParams.get("keys")?.split(",").filter(Boolean) ?? null;
-  const [all, mastered] = await Promise.all([getMapLineups(prisma, map), loadMastered(prisma, userId, map)]);
-  let lineups = all.filter((l) => l.type !== "DECOY" && (!type || !TYPES.includes(type) || l.type === type));
+  const placeOf = await lineupPlaces(prisma, userId, map);
+  let lineups: Way[];
   if (keys) {
-    const order = new Map(keys.map((k, i) => [k, i]));
-    lineups = lineups.filter((l) => order.has(l.key)).sort((a, b) => order.get(a.key)! - order.get(b.key)!);
-  } else if (url.searchParams.get("all") !== "1") {
-    lineups = lineups.filter((l) => !mastered.has(l.key));
+    const picked = keys.slice(0, MAX_CFG_LINEUPS);
+    const ways = await loadWays(prisma, userId, map, picked, placeOf);
+    lineups = picked.flatMap((k) => ways.get(k) ?? []).filter(canTrain);
+  } else {
+    const base = await loadLineupBase(prisma, map, placeOf, userId);
+    const mastered = url.searchParams.get("all") === "1" ? null : await loadMastered(prisma, userId, map);
+    lineups = base.filter((l) => l.type !== "DECOY" && canTrain(l) && (!type || !TYPES.includes(type) || l.type === type) && !mastered?.has(l.key));
   }
   return file(
     cfgFileName("lineups", map),

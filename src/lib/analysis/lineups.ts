@@ -1,150 +1,184 @@
 /**
- * Lineup base (S11): grenade throws that players repeat from the same spot,
- * with the same angles, landing in the same place — learned from every
- * analysed match on a map (UtilityStats.throws), later also from pro demos.
+ * Lineups (S11): grenades thrown the same way. One "way" is the same grenade
+ * and technique, started and landed at the same spots:
  *
- * - `buildLineups` clusters throws by type, technique, origin (±24 u), view
- *   angles (±1.5°) and landing (±90 u); a cluster seen often enough, in more
- *   than one match, is a lineup.
- * - `matchLineup` recognises a throw as one of them.
- * - `suggestLineup` finds the lineup a player was probably going for when his
- *   own smoke/molotov landed off the usual spot.
- * - Names come from the game's callouts (`last_place_name`, see places.ts):
- *   "Smoke Window · z T Spawn".
+ * - start within 50 u of the group's middle (a player stands a step off, the
+ *   grenade still lands there), landing within a smoke's radius (144 u), and
+ *   the view within 10 degrees, so a lob and a flat throw stay apart.
+ * - Groups live in the DB with an id that never changes (src/lib/lineups/):
+ *   `placeThrow` puts each new throw into the nearest group that fits.
+ * - A group thrown often enough, in more than one match, is a lineup of the
+ *   base. `matchLineup` recognises a throw as one; `suggestLineup` finds the
+ *   one a player was probably going for when his smoke/molotov landed off it.
+ * - `canTrain`: only a throw known to be from standing (or a jump on the spot)
+ *   can be repeated from one setpos; what is stored is where the grenade LEFT the hand.
+ * - Names come from callouts: "Smoke Window · z T Spawn".
  *
- * Pure module, covered by `npm run test:utility`.
+ * Pure module, covered by `npm run test:lineups` and `npm run test:utility`.
  */
 import type { GrenadeKind, Point3, ThrowTechnique, UtilityThrow } from "./utility";
 
-/** Throws must start this close to the cluster's origin (units)… */
-const ORIGIN_TOL = 24;
+/** Throws start this close to the middle of their group (units)… */
+export const START_TOL = 50;
+/** …on the same level… */
+const START_Z_TOL = 64;
 /** …with the view this close (degrees)… */
-const ANGLE_TOL = 1.5;
-/** …and land this close (2D units). */
-const LAND_TOL = 90;
-/** A lineup needs this many throws… */
+const ANGLE_TOL = 10;
+/** …and land this close to its landing spot: a smoke's radius (2D units). */
+export const LAND_TOL = 144;
+const LAND_Z_TOL = 150;
+/** A jump released faster than this (u/s) was a run-up: standing on the spot doesn't repeat it. */
+const JUMP_ON_SPOT = 60;
+/** A lineup of the base needs this many throws… */
 export const LINEUP_MIN_SAMPLES = 3;
 /** …from at least this many matches. */
 export const LINEUP_MIN_MATCHES = 2;
 /** A known lineup lands within this distance of a throw → it was the target. */
 const TARGET_RANGE = 350;
-/** Landing this far from the lineup's spot is worth a hint. */
-export const LINEUP_MISS_MIN = 110;
+/** Landing this far from the lineup's spot is worth a hint; inside LAND_TOL it is the same spot. */
+export const LINEUP_MISS_MIN = 150;
 
 export interface LineupThrow extends UtilityThrow {
   matchId: string;
   steamId: string;
+  /** Horizontal speed at the release (u/s), when known. */
+  speed?: number | null;
 }
 
 export interface Lineup {
-  /** Stable id: type, technique and rounded origin/landing. */
+  /** Id of the stored group (LineupGroup.id). */
   key: string;
   type: GrenadeKind;
   technique: ThrowTechnique;
   side: "CT" | "T" | "both";
-  /** Mean throw origin and view angles (setpos / setang). */
+  /** Where to stand and look (setpos / setang): the real throw nearest to the group's middle. */
   x: number;
   y: number;
   z: number;
   pitch: number;
   yaw: number;
+  /** Horizontal speed of that throw at the release; null/absent = not known. */
+  speed?: number | null;
   land: Point3;
   samples: number;
   matches: number;
   players: number;
+  /** Of `samples`, thrown in pro demos. */
+  pros?: number;
+  /** Seen only by the viewer and their team: counted on their matches, not in the common base. */
+  own?: boolean;
   /** Callout of the landing / of the throw spot, when known. */
   landPlace: string | null;
   throwPlace: string | null;
-  /** SteamIDs that throw it most, most frequent first (at most 3). */
-  throwers?: string[];
-  /** Display names of `throwers`, filled by the page that shows them. */
-  throwerNames?: string[];
 }
 
 const wrap = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
 const d2 = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
-interface Cluster {
-  type: GrenadeKind;
-  technique: ThrowTechnique;
-  members: LineupThrow[];
-  x: number;
-  y: number;
-  z: number;
-  pitch: number;
-  yaw: number;
-  land: Point3;
+/** Can the throw be repeated from one spot: thrown standing, or jumping on the spot. An unknown speed may have been a run-up: no. */
+export function canTrain(l: { technique: ThrowTechnique | string; speed?: number | null }): boolean {
+  return l.speed != null && (l.technique === "stand" || (l.technique === "jump" && l.speed <= JUMP_ON_SPOT));
 }
 
-function fits(c: { x: number; y: number; z: number; pitch: number; yaw: number; land: Point3 }, t: UtilityThrow): boolean {
+type GroupThrow = Pick<UtilityThrow, "type" | "technique" | "x" | "y" | "z" | "pitch" | "yaw" | "land"> & { speed?: number | null };
+
+/** The middle of a group and how many throws it is the mean of. */
+export interface ThrowGroup extends GroupThrow {
+  n: number;
+}
+
+/** Is `t` one more throw of group `g`? Distances to the start are to the middle with `t` in it. */
+export function fitsGroup(g: ThrowGroup, t: GroupThrow): boolean {
+  if (g.type !== t.type || g.technique !== t.technique || canTrain(g) !== canTrain(t)) return false;
+  const share = g.n / (g.n + 1);
   return (
-    Math.hypot(c.x - t.x, c.y - t.y, c.z - t.z) <= ORIGIN_TOL &&
-    Math.abs(wrap(c.yaw - t.yaw)) <= ANGLE_TOL &&
-    Math.abs(c.pitch - t.pitch) <= ANGLE_TOL &&
-    d2(c.land, t.land) <= LAND_TOL
+    d2(g, t) * share <= START_TOL &&
+    Math.abs(g.z - t.z) <= START_Z_TOL &&
+    Math.abs(wrap(g.yaw - t.yaw)) <= ANGLE_TOL &&
+    Math.abs(g.pitch - t.pitch) <= ANGLE_TOL &&
+    d2(g.land, t.land) <= LAND_TOL &&
+    Math.abs(g.land.z - t.land.z) <= LAND_Z_TOL
   );
 }
 
-function recentre(c: Cluster) {
-  const n = c.members.length;
-  const mean = (f: (t: LineupThrow) => number) => c.members.reduce((s, t) => s + f(t), 0) / n;
-  c.x = mean((t) => t.x);
-  c.y = mean((t) => t.y);
-  c.z = mean((t) => t.z);
-  c.pitch = mean((t) => t.pitch);
+/** The group a throw belongs to: the nearest one it fits, or null (it starts a new one). */
+export function placeThrow<G extends ThrowGroup>(t: GroupThrow, groups: readonly G[]): G | null {
+  let best: G | null = null;
+  let bestOff = Infinity;
+  for (const g of groups) {
+    if (!fitsGroup(g, t)) continue;
+    const off = d2(g, t) / START_TOL + d2(g.land, t.land) / LAND_TOL;
+    if (off < bestOff) {
+      best = g;
+      bestOff = off;
+    }
+  }
+  return best;
+}
+
+/** Middle of a group's throws. */
+export function groupCentre(members: ReadonlyArray<Omit<GroupThrow, "type" | "technique">>): { x: number; y: number; z: number; pitch: number; yaw: number; land: Point3 } {
+  const mean = (f: (t: (typeof members)[number]) => number) => members.reduce((s, t) => s + f(t), 0) / members.length;
   // Yaw around the first member, so -179/179 average to 180, not 0.
-  const y0 = c.members[0].yaw;
-  c.yaw = wrap(y0 + mean((t) => wrap(t.yaw - y0)));
-  c.land = { x: mean((t) => t.land.x), y: mean((t) => t.land.y), z: mean((t) => t.land.z) };
+  const y0 = members[0].yaw;
+  return {
+    x: mean((t) => t.x),
+    y: mean((t) => t.y),
+    z: mean((t) => t.z),
+    pitch: mean((t) => t.pitch),
+    yaw: wrap(y0 + mean((t) => wrap(t.yaw - y0))),
+    land: { x: mean((t) => t.land.x), y: mean((t) => t.land.y), z: mean((t) => t.land.z) },
+  };
+}
+
+/** The real throw nearest to the middle of its group, start and landing together. */
+export function typicalThrow<T extends { x: number; y: number; land: Point3 }>(members: readonly T[], centre: { x: number; y: number; land: Point3 }): T {
+  const off = (t: T) => d2(t, centre) / START_TOL + d2(t.land, centre.land) / LAND_TOL;
+  return members.reduce((a, b) => (off(b) < off(a) ? b : a));
 }
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
-function topThrowers(members: Array<{ steamId: string }>): string[] {
-  const n = new Map<string, number>();
-  for (const m of members) n.set(m.steamId, (n.get(m.steamId) ?? 0) + 1);
-  return [...n.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => id);
-}
-
+/** Groups throws in memory, in the order they are stored, and keeps what repeats across matches. */
 export function buildLineups(
   throws: LineupThrow[],
   placeOf: (p: Point3) => string | null = () => null
 ): Lineup[] {
-  const clusters: Cluster[] = [];
-  // Only grenades thrown on purpose to a spot: smokes, flashes, molotovs, HEs.
+  const groups: Array<ThrowGroup & { members: LineupThrow[] }> = [];
   const sorted = [...throws].sort((a, b) => a.matchId.localeCompare(b.matchId) || a.throwTick - b.throwTick);
   for (const t of sorted) {
-    const c = clusters.find((k) => k.type === t.type && k.technique === t.technique && fits(k, t));
-    if (c) {
-      c.members.push(t);
-      recentre(c);
+    const g = placeThrow(t, groups);
+    if (g) {
+      g.members.push(t);
+      Object.assign(g, groupCentre(g.members), { n: g.members.length });
     } else {
-      clusters.push({ type: t.type, technique: t.technique, members: [t], x: t.x, y: t.y, z: t.z, pitch: t.pitch, yaw: t.yaw, land: t.land });
+      groups.push({ ...t, n: 1, members: [t] });
     }
   }
   const out: Lineup[] = [];
-  for (const c of clusters) {
-    const matches = new Set(c.members.map((m) => m.matchId)).size;
-    if (c.members.length < LINEUP_MIN_SAMPLES || matches < LINEUP_MIN_MATCHES) continue;
-    const sides = new Set(c.members.map((m) => m.side));
-    const land = { x: Math.round(c.land.x), y: Math.round(c.land.y), z: Math.round(c.land.z) };
+  for (const g of groups) {
+    const matches = new Set(g.members.map((m) => m.matchId)).size;
+    if (g.members.length < LINEUP_MIN_SAMPLES || matches < LINEUP_MIN_MATCHES) continue;
+    const sides = new Set(g.members.map((m) => m.side));
+    const land = { x: Math.round(g.land.x), y: Math.round(g.land.y), z: Math.round(g.land.z) };
+    const best = typicalThrow(g.members, g);
     out.push({
-      key: `${c.type}:${c.technique}:${Math.round(c.x / 16)}:${Math.round(c.y / 16)}:${Math.round(land.x / 64)}:${Math.round(land.y / 64)}`,
-      type: c.type,
-      technique: c.technique,
+      key: `${g.type}:${g.technique}:${Math.round(g.x / 16)}:${Math.round(g.y / 16)}:${Math.round(land.x / 64)}:${Math.round(land.y / 64)}`,
+      type: g.type,
+      technique: g.technique,
       side: sides.size === 1 ? [...sides][0] : "both",
-      x: r2(c.x),
-      y: r2(c.y),
-      z: r2(c.z),
-      pitch: r2(c.pitch),
-      yaw: r2(c.yaw),
+      x: r2(best.x),
+      y: r2(best.y),
+      z: r2(best.z),
+      pitch: r2(best.pitch),
+      yaw: r2(best.yaw),
+      speed: best.speed,
       land,
-      samples: c.members.length,
+      samples: g.members.length,
       matches,
-      players: new Set(c.members.map((m) => m.steamId)).size,
+      players: new Set(g.members.map((m) => m.steamId)).size,
       landPlace: placeOf(land),
-      throwPlace: placeOf({ x: c.x, y: c.y, z: c.z }),
-      throwers: topThrowers(c.members),
+      throwPlace: placeOf({ x: best.x, y: best.y, z: best.z }),
     });
   }
   return out.sort((a, b) => b.samples - a.samples || a.key.localeCompare(b.key));
@@ -152,18 +186,19 @@ export function buildLineups(
 
 /** The lineup this throw is, if any. */
 export function matchLineup(t: UtilityThrow, lineups: Lineup[]): Lineup | null {
-  return lineups.find((l) => l.type === t.type && l.technique === t.technique && fits(l, t)) ?? null;
+  return lineups.find((l) => fitsGroup({ ...l, n: l.samples }, { ...t, speed: l.speed })) ?? null;
 }
 
 /**
  * The lineup the player was probably going for: same grenade, landing near
  * his, but his landed at least LINEUP_MISS_MIN away from the lineup's spot.
+ * Only one that can be repeated from its setpos: the hint quotes it.
  */
 export function suggestLineup(t: UtilityThrow, lineups: Lineup[]): { lineup: Lineup; offBy: number } | null {
   if (matchLineup(t, lineups)) return null;
   let best: { lineup: Lineup; offBy: number } | null = null;
   for (const l of lineups) {
-    if (l.type !== t.type || (l.side !== "both" && l.side !== t.side)) continue;
+    if (l.type !== t.type || !canTrain(l) || (l.side !== "both" && l.side !== t.side)) continue;
     if (Math.abs(l.land.z - t.land.z) > 200) continue;
     const off = d2(l.land, t.land);
     if (off > TARGET_RANGE) continue;
