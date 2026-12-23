@@ -13,9 +13,10 @@ import { getMapLineups, getPlaceLookup, getUtilityStats } from "@/lib/analysis/p
 import { UTILITY_VERSION, type UtilityMoment, type UtilityThrow } from "@/lib/analysis/utility";
 import { getTacticsStats } from "@/lib/analysis/persist-tactics";
 import { TACTICS_VERSION, type TacticsMoment } from "@/lib/analysis/tactics";
-import { detectFindings, FINDINGS_VERSION } from "./detect";
-import { findingImpacts, getActiveModel } from "@/lib/winprob/persist";
-import { WP_FEATURES_VERSION } from "@/lib/winprob/features";
+import { detectFindings, FINDINGS_VERSION, type FindingDraft } from "./detect";
+import { findingImpacts, getActiveModel, loadWinProbMatch } from "@/lib/winprob/persist";
+import { freezeEndOf, WP_FEATURES_VERSION } from "@/lib/winprob/features";
+import { withDecodeCache } from "@/lib/replay/decode-cache";
 import { IMPACT_VERSION } from "@/lib/winprob/impact";
 import { ROLES_VERSION } from "@/lib/roles/roles";
 import { loadMatchRoleOf } from "@/lib/roles/corrections";
@@ -35,7 +36,12 @@ export const FINDINGS_STAMP = `f${FINDINGS_VERSION}.m${MECHANICS_VERSION}.a${AIM
 export const findingsStamp = () => `${FINDINGS_STAMP}.w${WP_FEATURES_VERSION}.i${IMPACT_VERSION}`;
 
 /** Rebuild the match's findings. Returns how many were stored. */
-export async function computeAndPersistFindings(prisma: PrismaClient, matchId: string): Promise<number> {
+export function computeAndPersistFindings(prisma: PrismaClient, matchId: string): Promise<number> {
+  // The analyses, the live-round clock and the impacts all read the same frames.
+  return withDecodeCache(() => rebuildFindings(prisma, matchId));
+}
+
+async function rebuildFindings(prisma: PrismaClient, matchId: string): Promise<number> {
   const [mechanics, aim, tactics, utility, match] = await Promise.all([
     getMechanicsStats(prisma, matchId),
     getAimStats(prisma, matchId),
@@ -62,7 +68,7 @@ export async function computeAndPersistFindings(prisma: PrismaClient, matchId: s
       console.error(`[findings] roles unavailable match=${matchId}:`, error);
     }
   }
-  const drafts = detectFindings({
+  const detected = detectFindings({
     mechanics: mechanics.map((m) => ({ steamId: m.steamId, moments: m.moments as unknown as MovementMoment[] })),
     aim: aim.map((a) => ({ steamId: a.steamId, moments: a.moments as unknown as AimMoment[] })),
     tactics: tactics.map((t) => ({ steamId: t.steamId, moments: t.moments as unknown as TacticsMoment[] })),
@@ -74,6 +80,8 @@ export async function computeAndPersistFindings(prisma: PrismaClient, matchId: s
     utilityContext,
     roleOf,
   });
+
+  const drafts = await onLiveClock(prisma, matchId, detected);
 
   // What each mistake cost the team (S14). A failure only loses the numbers.
   const model = await getActiveModel(prisma);
@@ -107,6 +115,32 @@ export async function computeAndPersistFindings(prisma: PrismaClient, matchId: s
     });
   });
   return drafts.length;
+}
+
+/**
+ * Tick at which each round went live. Freeze time has a different length per
+ * platform (and is longer with a timeout), so it is read from the frames.
+ */
+export async function loadLiveStarts(
+  prisma: PrismaClient,
+  matchId: string,
+  rounds: number[]
+): Promise<{ tickRate: number; startOf: Map<number, number> }> {
+  const match = await loadWinProbMatch(prisma, matchId, { rounds: [...new Set(rounds)] });
+  return {
+    tickRate: match?.tickRate ?? 64,
+    startOf: new Map(match?.rounds.map((r) => [r.number, freezeEndOf(r, match.tickRate)])),
+  };
+}
+
+/** Detectors time a moment from the round's first tick; the report shows the clock of the game. */
+async function onLiveClock(prisma: PrismaClient, matchId: string, drafts: FindingDraft[]): Promise<FindingDraft[]> {
+  if (drafts.length === 0) return drafts;
+  const { tickRate, startOf } = await loadLiveStarts(prisma, matchId, drafts.map((d) => d.roundNumber));
+  return drafts.map((d) => {
+    const start = startOf.get(d.roundNumber);
+    return start == null ? d : { ...d, roundTime: Math.max(0, Math.round(((d.tick - start) / tickRate) * 10) / 10) };
+  });
 }
 
 /** The match's findings (optionally one player's), rebuilt first when stale. */

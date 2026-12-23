@@ -1,0 +1,22 @@
+/** Causes of costly situations (src/lib/findings/causes.ts): name and one short advice. */
+export const przyczyny = {
+  alone: { name: "Giniesz sam", advice: "Walcz, gdy kolega jest obok." },
+  reload: { name: "Reload przy wrogu", advice: "Przeładuj za ścianą." },
+  movingShot: { name: "Strzał w ruchu", advice: "Zatrzymaj się, potem strzelaj." },
+  dryPeek: { name: "Peek bez flasha", advice: "Poproś o flash, potem wychodź." },
+  crosshair: { name: "Celownik nie na głowie", advice: "Trzymaj celownik na wysokości głowy." },
+  spray: { name: "Spray w próżnię", advice: "Z daleka strzelaj krótkimi seriami." },
+  postplant: { name: "Walka po plancie", advice: "Po plancie czekaj, aż wyjdą do bomby." },
+  clutch: { name: "Decyzja w clutchu", advice: "Najpierw sprawdź czas i bombę." },
+  missedTrade: { name: "Brak trade'u", advice: "Od razu wyjdź na zabójcę kolegi." },
+  unusedUtility: { name: "Granaty w ręce", advice: "Rzuć je przed walką." },
+  teamNade: { name: "Granat w swoich", advice: "Rzucaj, gdy kolega nie stoi na linii." },
+  noise: { name: "Bieg przy wrogu", advice: "Przy znanym wrogu idź na Shift." },
+  jump: { name: "Skok przy wrogu", advice: "Nie skacz tuż przed walką." },
+  flash: { name: "Flash bez efektu", advice: "Rzuć flash i od razu wchodź." },
+  smoke: { name: "Zmarnowany smoke", advice: "Rzuć smoke na linię, którą przechodzicie." },
+  nade: { name: "Granat bez efektu", advice: "Rzucaj tam, gdzie widziano wroga." },
+  rotation: { name: "Za wczesna rotacja", advice: "Rotuj, gdy znasz bombsite." },
+  position: { name: "Ciągle to samo miejsce", advice: "Zmieniaj kąt co 2 rundy." },
+  economy: { name: "Zły zakup", advice: "Kupuj razem z drużyną." },
+} as const;

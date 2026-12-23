@@ -21,7 +21,7 @@ import type { RoleOf } from "@/lib/roles/effective";
 import { FINDING_TYPES, type FindingCategory, type FindingSeverity, type FindingType } from "./catalog";
 
 /** Bump when detectors or severities change, so stored findings are rebuilt. */
-export const FINDINGS_VERSION = 5;
+export const FINDINGS_VERSION = 6;
 
 /** One number on a finding card ("Prędkość 180 u/s, próg 73"). */
 export interface FindingValue {
@@ -39,7 +39,7 @@ export interface FindingDraft {
   severity: FindingSeverity;
   roundNumber: number;
   tick: number;
-  /** Seconds since round start (freeze time included). */
+  /** Seconds since round start, freeze time included; stored as seconds since the round went live (persist.ts). */
   roundTime: number;
   /** Did it cost something (lost duel, damage taken, death, missed shot)? */
   costly: boolean;

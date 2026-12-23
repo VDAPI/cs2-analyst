@@ -1,7 +1,9 @@
 import type { Messages } from "../translate";
+import { raport } from "./raport/en";
 
 /** English UI copy. Must have exactly the keys of pl.ts. */
 export const en: Messages = {
+  raport,
   common: {
     save: "Save",
     saving: "Saving…",

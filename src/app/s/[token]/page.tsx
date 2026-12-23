@@ -6,7 +6,7 @@ import { getT } from "@/lib/i18n/server";
 import { EmptyState, PageHeader } from "@/components/ui";
 import { PublicShell } from "@/components/share/public-shell";
 import { LazyFindingClip } from "@/components/replay/finding-clip-lazy";
-import { getFindings } from "@/lib/findings/persist";
+import { getFindings, loadLiveStarts } from "@/lib/findings/persist";
 import { loadPlayerReport, reportClipContext } from "@/lib/findings/player-report";
 import { fmtRoundTime, toFindingView } from "@/lib/findings/view";
 import { MOMENT_CLIP, isShareToken } from "@/lib/sharing/share";
@@ -24,8 +24,6 @@ import type { TFunction } from "@/lib/i18n/translate";
 interface Props {
   params: Promise<{ token: string }>;
 }
-
-const TICK_RATE = 64;
 
 /** Title of a shared clip: the highlight ("Clutch 1v3") or the mistake's name. */
 function clipTitle(t: TFunction, locale: Locale, clip: ClipShare): string {
@@ -49,7 +47,6 @@ async function loadShare(token: string) {
           scoreCT: true,
           scoreT: true,
           players: { select: { steamId: true, name: true, team: true } },
-          rounds: { select: { number: true, startTick: true } },
           upload: { select: { deletedAt: true } },
         },
       },
@@ -98,8 +95,9 @@ export default async function SharedPage({ params }: Props) {
     if (!clip || share.roundNumber == null) notFound();
     const round = share.roundNumber;
     const title = clipTitle(t, locale, clip);
-    const startTick = match.rounds.find((r) => r.number === round)?.startTick ?? 0;
-    const at = Math.max(0, (clip.focus - startTick) / TICK_RATE);
+    const { tickRate, startOf } = await loadLiveStarts(prisma, match.id, [round]);
+    const startTick = startOf.get(round) ?? 0;
+    const at = Math.max(0, (clip.focus - startTick) / tickRate);
     const where = t("shared.momentTitle", { map: ctx.mapName, round });
     return (
       <PublicShell>
@@ -151,8 +149,9 @@ export default async function SharedPage({ params }: Props) {
       orderBy: { tick: "asc" },
       select: { id: true, tick: true, x: true, y: true, text: true },
     });
-    const startTick = match.rounds.find((r) => r.number === round)?.startTick ?? 0;
-    const at = Math.max(0, (share.tick - startTick) / TICK_RATE);
+    const { tickRate, startOf } = await loadLiveStarts(prisma, match.id, [round]);
+    const startTick = startOf.get(round) ?? 0;
+    const at = Math.max(0, (share.tick - startTick) / tickRate);
     return (
       <PublicShell>
         <PageHeader
@@ -197,7 +196,7 @@ export default async function SharedPage({ params }: Props) {
                     </span>
                     <span className="min-w-0 flex-1 break-words text-[var(--text-secondary)]">{n.text}</span>
                     <span className="shrink-0 font-mono text-xs text-[var(--text-tertiary)]">
-                      {fmtRoundTime(Math.max(0, (n.tick - startTick) / TICK_RATE))}
+                      {fmtRoundTime(Math.max(0, (n.tick - startTick) / tickRate))}
                     </span>
                   </li>
                 ))}

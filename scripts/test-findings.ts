@@ -9,7 +9,8 @@
  *    jump-scouting with the SSG 08 not reported,
  * 4. every finding has a round, a tick and one piece of advice,
  * 5. metrics: too few samples are not judged,
- * 6. the report: ranking, top 3, metric-only issues, strengths, categories, totals.
+ * 6. the report: ranking, top 3, metric-only issues, strengths, categories, totals,
+ * 7. costly situations: grouping, the death that ends one, main cause, insights, game clock.
  *
  * No demo file or database required — everything here is pure.
  */
@@ -21,6 +22,10 @@ import {
 } from "@/lib/findings/catalog";
 import { detectFindings, fromAim, fromMechanics } from "@/lib/findings/detect";
 import { buildReport, formatMetric, playerMetrics, type AimSummary, type MechanicsSummary } from "@/lib/findings/report";
+import { fmtRoundTime } from "@/lib/findings/clock";
+import { CAUSES, causeAdvice, causeName, causeOf } from "@/lib/findings/causes";
+import { buildSituations, costlyCounts, type SituationKill } from "@/lib/findings/situations";
+import { createT } from "@/lib/i18n/translate";
 import type { MovementMoment } from "@/lib/analysis/movement";
 import type { AimMoment } from "@/lib/analysis/aim";
 
@@ -192,6 +197,41 @@ check("totals", report.totals.findings === findings.length && report.totals.roun
 
 const empty = buildReport([], playerMetrics(null, null));
 check("no data → empty report", empty.top.length === 0 && empty.issues.length === 0 && empty.strengths.length === 0);
+
+// ─── 7. Costly situations ────────────────────────────────
+
+const at = (type: string, roundNumber: number, second: number, costly = false, steamId = P) => ({
+  id: `${type}-${roundNumber}-${second}`, type, steamId, roundNumber, tick: 10_000 * roundNumber + second * 64, roundTime: second, costly,
+});
+const dies = (roundNumber: number, second: number): SituationKill => ({
+  roundNumber, tick: 10_000 * roundNumber + second * 64, victimSteamId: P, attackerSteamId: E, attackerName: "E", weapon: "ak47", headshot: true,
+});
+const sitMatch = { tickRate: 64, kills: [dies(1, 30), dies(2, 21), dies(4, 90)], plants: new Map([[2, 20_000 + 10 * 64]]) };
+const sitFindings = [
+  at("noise", 1, 26, true), at("moving_shot", 1, 29, true), at("untraded_death", 1, 30, true),
+  at("noise", 1, 50),
+  at("reload", 2, 20, true), at("untraded_death", 2, 21, true),
+  at("moving_shot", 3, 40, true), at("late_strafe", 3, 44.5, true), at("missed_trade", 3, 55, true),
+  at("bad_force", 4, 0, true),
+  at("moving_shot", 1, 28, true, E),
+];
+const sit = buildSituations(sitFindings, sitMatch, P);
+check("mistakes ≤ 5 s apart are one situation, later ones another", sit.all.map((s) => `${s.round}:${s.findings.length}`).join() === "1:3,1:1,2:2,3:2,3:1");
+check("only situations that cost something are costly", sit.costly.length === 4 && !sit.costly.some((s) => s.findings[0].roundTime === 50));
+check("a death ends its situation and carries the weapon", sit.costly[0].death?.weapon === "ak47" && sit.costly[0].roundTime === 30 && sit.costly[2].death === null);
+check("two types of one habit count as one cause", sit.costly[2].causes.join() === "movingShot");
+check("dying in a reload is filed under the reload", sit.costly[1].main === "reload");
+check("whole-round buys are not situations", !sit.all.some((s) => s.round === 4));
+check("insights: at most 3, the rest is what they leave out", sit.insights.length === 3 &&
+  sit.rest.every((s) => !sit.insights.some((i) => i.situations.includes(s))));
+check("a cause counts each situation once", sit.insights.find((i) => i.cause === "movingShot")!.situations.length === 2);
+check("counts per player", costlyCounts(sitFindings, sitMatch, [P, E]).get(E) === 1);
+check("game clock counts down and switches to the bomb", fmtRoundTime(26) === "1:29" && fmtRoundTime(sit.costly[1].roundTime, sit.costly[1].plantTime) === "C4 0:29" && fmtRoundTime(200) === "0:00");
+check("every finding type has a cause", FINDING_TYPE_KEYS.every((k) => causeOf(k) != null) && causeOf("nope") === null);
+check("every cause has a name and advice of at most 10 words, PL and EN", (["pl", "en"] as const).every((l) => {
+  const t = createT(l);
+  return CAUSES.every((c) => t(causeName(c)) !== causeName(c) && t(causeAdvice(c)).split(" ").length <= 10);
+}));
 
 // ─── Report ──────────────────────────────────────────────
 

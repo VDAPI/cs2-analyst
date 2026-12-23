@@ -2,7 +2,10 @@
  * Polish UI copy — the source dictionary. Every key here must also exist in
  * en.ts (enforced by the `Messages` type). `{name}` is a placeholder.
  */
+import { raport } from "./raport/pl";
+
 export const pl = {
+  raport,
   common: {
     save: "Zapisz",
     saving: "Zapisywanie…",

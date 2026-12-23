@@ -9,6 +9,7 @@ import { mapDisplayName } from "@/lib/utils/mapNames";
 import type { RadarConfig } from "@/lib/canvas/radar";
 import { buildReport, playerMetrics, type AimSummary, type PlayerReport, type ReportMetric } from "./report";
 import type { FindingView } from "./view";
+import type { SituationMatch } from "./situations";
 
 export async function loadPlayerReport(
   prisma: PrismaClient,
@@ -38,6 +39,31 @@ export async function loadPlayerReport(
     hasData: mech != null || aim != null || tactics != null || util != null,
     metrics,
     rounds: tactics?.rounds ?? 0,
+  };
+}
+
+/** Kills and plants of the match, for `buildSituations`. */
+export async function loadSituationMatch(prisma: PrismaClient, matchId: string): Promise<SituationMatch> {
+  const match = await prisma.match.findUnique({
+    where: { id: matchId },
+    select: {
+      tickRate: true,
+      rounds: {
+        select: {
+          number: true,
+          kills: {
+            select: { tick: true, victimSteamId: true, attackerSteamId: true, attackerName: true, weapon: true, headshot: true },
+          },
+          bombs: { where: { type: "PLANTED" }, select: { tick: true } },
+        },
+      },
+    },
+  });
+  const rounds = match?.rounds ?? [];
+  return {
+    tickRate: match?.tickRate ?? 64,
+    kills: rounds.flatMap((r) => r.kills.map((k) => ({ ...k, roundNumber: r.number }))),
+    plants: new Map(rounds.flatMap((r) => r.bombs.map((b) => [r.number, b.tick] as const))),
   };
 }
 
