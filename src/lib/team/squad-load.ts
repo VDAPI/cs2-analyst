@@ -1,9 +1,10 @@
 /** Roster screen from the DB: one scan of the members' libraries gives the team matches and who plays with us. */
 import type { PrismaClient } from "@prisma/client";
 import { anchorSite, isRole, type SideProfile } from "@/lib/roles/roles";
-import { loadTeamMatchInputs, memberCandidates, uniqueDemos, type TeamContext } from "./load";
+import { memberCandidates, uniqueDemos, type TeamContext } from "./load";
+import { loadOverviewMatches } from "./overview";
 import { minTogether, teamSideInMatch, type FinalSide } from "./roster";
-import { SQUAD_MATCHES, countRoles, identityChoices, squadPeers, type Squad, type SquadPlayer, type Suggestion } from "./squad";
+import { countRoles, identityChoices, squadPeers, type Squad, type SquadPlayer, type Suggestion } from "./squad";
 import { buildTeamDashboard } from "./stats";
 
 const SCAN_LIMIT = 200;
@@ -21,7 +22,8 @@ export async function inGameNames(prisma: PrismaClient, steamIds: string[]): Pro
   return new Map(rows.map((r) => [r.steamId, r.name]));
 }
 
-export async function loadSquad(prisma: PrismaClient, ctx: TeamContext, viewerId: string): Promise<Squad> {
+/** `limit`: newest team matches the numbers come from. */
+export async function loadSquad(prisma: PrismaClient, ctx: TeamContext, viewerId: string, limit: number): Promise<Squad> {
   const { roster } = ctx;
   const scan =
     roster.length === 0
@@ -52,11 +54,12 @@ export async function loadSquad(prisma: PrismaClient, ctx: TeamContext, viewerId
       const teamSide = teamSideInMatch(m.players, roster);
       return teamSide ? [{ ...m, teamSide }] : [];
     })
-    .slice(0, SQUAD_MATCHES)
+    .slice(0, limit)
     .reverse();
 
-  const [inputs, samples, names, mine] = await Promise.all([
-    loadTeamMatchInputs(prisma, heads),
+  // The overview's loader: both screens count from the same rounds.
+  const [matches, samples, names, mine] = await Promise.all([
+    loadOverviewMatches(prisma, heads),
     prisma.normSample.findMany({
       where: { matchId: { in: heads.map((m) => m.id) }, steamId: { in: roster }, side: { in: ["CT", "T"] }, role: { not: null } },
       select: { steamId: true, side: true, role: true, profile: true },
@@ -64,6 +67,7 @@ export async function loadSquad(prisma: PrismaClient, ctx: TeamContext, viewerId
     inGameNames(prisma, roster),
     memberCandidates(prisma, viewerId),
   ]);
+  const inputs = matches.map((m) => m.input);
   const summary = new Map(buildTeamDashboard(inputs, roster).players.map((p) => [p.steamId, p]));
   const linesOf = new Map(inputs.map((m) => [m.matchId, m.players.filter((p) => p.team === m.teamSide)]));
 

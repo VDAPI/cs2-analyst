@@ -13,10 +13,12 @@ export interface MatchLine {
   own: number;
   opp: number;
   opponent: { name: string; rival: boolean };
+  /** Rounds won and lost per side; null when unknown. */
+  sides?: Record<"CT" | "T", [number, number]> | null;
   uploader?: string;
 }
 
-const COLUMNS = "@[52rem]/studio:grid-cols-[32px_minmax(0,1.4fr)_88px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_16px]";
+const COLUMNS = "@[52rem]/studio:grid-cols-[32px_minmax(0,1.6fr)_80px_64px_72px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_16px]";
 
 /** Team matches, one line each; a line opens the match round by round. `wide`: the whole screen, so every fact gets a column. */
 export function MatchList({ t, matches, wide }: { t: TFunction; matches: MatchLine[]; wide?: boolean }) {
@@ -28,6 +30,8 @@ export function MatchList({ t, matches, wide }: { t: TFunction; matches: MatchLi
           <span />
           <span>{t("teamOverview.colOpponent")}</span>
           <span>{t("teamOverview.colScore")}</span>
+          <span className="text-[var(--ct-blue)]">CT</span>
+          <span className="text-[var(--t-gold)]">T</span>
           <span>{t("teamOverview.mapFilter")}</span>
           <span>{t("teamOverview.colDate")}</span>
           <span>{t("teamOverview.colUploader")}</span>
@@ -50,7 +54,6 @@ export function MatchList({ t, matches, wide }: { t: TFunction; matches: MatchLi
                 <span className={cn("block truncate text-sm", m.opponent.rival ? "font-display text-base font-semibold leading-tight" : "text-[var(--text-secondary)]")}>{m.opponent.name}</span>
                 <span className={cn("block truncate text-xs text-[var(--text-tertiary)]", wide && "@[52rem]/studio:hidden")}>
                   {mapDisplayName(m.map)} · <span className="font-mono tabular-nums">{formatDate(m.date)}</span>
-                  {m.uploader && ` · ${m.uploader}`}
                 </span>
               </span>
               <span className={cn("font-mono text-lg font-semibold tabular-nums", m.own > m.opp ? "text-[var(--accent-2)]" : "text-[var(--text-primary)]")}>
@@ -59,6 +62,11 @@ export function MatchList({ t, matches, wide }: { t: TFunction; matches: MatchLi
               </span>
               {wide && (
                 <>
+                  {(["CT", "T"] as const).map((side) => (
+                    <span key={side} className={cn(fact, "font-mono text-[15px] tabular-nums text-[var(--text-primary)]")}>
+                      {m.sides ? m.sides[side].join(":") : "–"}
+                    </span>
+                  ))}
                   <span className={fact}>{mapDisplayName(m.map)}</span>
                   <span className={cn(fact, "font-mono tabular-nums")}>{formatDate(m.date)}</span>
                   <span className={fact}>{m.uploader}</span>

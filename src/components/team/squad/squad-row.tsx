@@ -16,7 +16,7 @@ const ROLE: Record<TeamRoleName, MessageKey> = { OWNER: "teamSquad.owner", COACH
 
 /** One table on a wide screen; below that a row is the nick, the rating and what the player does. */
 export const SQUAD_COLUMNS =
-  "@[56rem]/studio:grid @[56rem]/studio:grid-cols-[minmax(0,1fr)_128px_52px_56px_52px_72px_72px_64px_64px_108px_20px] @[56rem]/studio:gap-x-3";
+  "@[56rem]/studio:grid @[56rem]/studio:grid-cols-[minmax(0,1fr)_120px_48px_52px_52px_68px_68px_64px_96px_104px_20px] @[56rem]/studio:gap-x-3";
 
 type StatKey = "rating" | "adr" | "kd" | "openings" | "clutches" | "trades";
 interface Stat {
@@ -189,7 +189,7 @@ export function SquadRow({ player: p, matches, best, open, onToggle, choices, is
         <div className="grid gap-x-8 gap-y-5 px-3 pb-4 pt-1 sm:px-5 @[56rem]/studio:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1fr)] @[56rem]/studio:pb-5 @[56rem]/studio:pt-2">
           {p.stats && (
             <>
-              <dl className="grid grid-cols-5 gap-1 text-center @[56rem]/studio:hidden">
+              <dl className="grid grid-cols-[repeat(4,minmax(0,1fr))_auto] gap-1 text-center @[56rem]/studio:hidden">
                 {SQUAD_STATS.slice(1).map((s) => (
                   <div key={s.key} className="min-w-0">
                     <dt className="truncate text-xs text-[var(--text-tertiary)]">{statLabel(s, t)}</dt>

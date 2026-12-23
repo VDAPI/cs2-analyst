@@ -1,17 +1,21 @@
 /** Team overview: both teams' tries in a round, what goes to training, the rival to prepare, where the old screen leads. */
+import { analyzeTactics, type TacticsInput } from "@/lib/analysis/tactics";
 import {
   MIN_TRIES,
+  bestPlayer,
   bigLeadTick,
   buildTopics,
   clearlyBelow,
   deathsOf,
   enoughRounds,
   flip,
+  isStrength,
   newestMissed,
   oldScreenTarget,
   opponentOf,
   rankMistakes,
   rivalToPrepare,
+  sideScores,
   splitTopics,
   triesOf,
   verdict,
@@ -68,6 +72,32 @@ export function run(check: (label: string, ok: boolean) => void) {
   check("a trade: the killer dies to a teammate in time", deathsOf(traded).map((d) => d.traded).join() === "true,false");
   check("the same kills from the other side", deathsOf(flip(traded)).map((d) => d.steamId).join() === "t1,t2" && flip(flip(traded)).side === "CT");
   check("the first kill is one team's win and the other's loss", !tryOf(traded, "firstKill")[0].won && tryOf(flip(traded), "firstKill")[0].won);
+  const late = round({}, [
+    [10, "t1", "u1"],
+    [14, "u2", "t1"],
+    [20, "t2", "u2"],
+    [23, "u3", "t2"],
+    [99, "t3", "u3"],
+    [101, "u4", "t3"],
+    [103, "t4", "u4"],
+  ]);
+  check("three seconds to trade, exit frags after the round are nobody's trade", deathsOf(late).map((d) => d.traded).join() === "false,true,false");
+  const report = analyzeTactics({
+    tickRate: TICK,
+    players: [...US.map((steamId) => ({ steamId, name: steamId, team: "CT" as const })), ...THEM.map((steamId) => ({ steamId, name: steamId, team: "T" as const }))],
+    rounds: [{ number: 5, startTick: START, endTick: late.endTick, winner: "T", winReason: "", ctScore: 0, tScore: 1, frames: [] }],
+    kills: late.kills.map((k) => ({ ...k, roundNumber: 5, weapon: "ak47", attackerPosX: 0, attackerPosY: 0, attackerPosZ: 0, victimPosX: 0, victimPosY: 0, victimPosZ: 0 })),
+    damages: [],
+    shots: [],
+    reloads: [],
+    smokes: [],
+    bombs: [],
+    economy: [],
+  } as TacticsInput).filter((s) => US.includes(s.steamId));
+  check(
+    "the team's trades are the ones in its players' reports",
+    report.reduce((n, s) => n + s.deaths, 0) === deathsOf(late).length && report.reduce((n, s) => n + s.tradedDeaths, 0) === deathsOf(late).filter((d) => d.traded).length
+  );
   const accidents = round({}, [
     [5, "u1", "u2"],
     [9, "world", "u3"],
@@ -108,7 +138,8 @@ export function run(check: (label: string, ok: boolean) => void) {
   // ─── What goes to training ───
   check("a clear gap is worse, the same gap over few tries can't be told", verdict(topic("retake", [10, 45], [30, 57])) === -1 && verdict(topic("retake", [2, 9], [5, 10])) === 0);
   check("a small gap over few tries is chance", verdict(topic("retake", [10, 25], [13, 27])) === 0);
-  check("better than them is said too", verdict(topic("lead", [90, 100], [60, 100])) === 1);
+  check("better than them is said too", isStrength(topic("lead", [90, 100], [60, 100])));
+  check("a rare thing done a bit less rarely than them is no strength", verdict(topic("trade", [40, 333], [20, 333])) === 1 && !isStrength(topic("trade", [40, 333], [20, 333])));
   check("a pistol gap is judged against an even split", verdict(topic("pistol", [6, 24], [18, 24])) === -1 && verdict(topic("pistol", [10, 22], [12, 22])) === 0);
   check("not a try under the limit", MIN_TRIES === 20 && verdict(topic("force", [0, 19], [40, 40])) === 0);
   const many = (key: Topic["key"]) => topic(key, [15, 30], [15, 30]);
@@ -124,6 +155,18 @@ export function run(check: (label: string, ok: boolean) => void) {
   check("three biggest gaps, a retake and a post-plant never both", split.train.map((x) => x.key).join() === "lead,force,retake");
   check("the rest keep their numbers, without what never happened", split.rest.map((x) => x.key).join() === "postPlant,trade");
   check("a map's side is red only when it is clearly below our average", clearlyBelow({ won: 3, played: 24 }, { won: 60, played: 120 }) && !clearlyBelow({ won: 2, played: 5 }, { won: 60, played: 120 }) && !clearlyBelow({ won: 5, played: 20 }, { won: 5, played: 20 }));
+
+  // ─── Matches, players ───
+  // Two rounds as T, one as CT, finished on CT: 1:1 and 1:0.
+  const half = [
+    { number: 11, winner: "CT", ctScore: 0, tScore: 1 },
+    { number: 12, winner: "T", ctScore: 1, tScore: 1 },
+    { number: 13, winner: "CT", ctScore: 2, tScore: 1 },
+  ];
+  const own = sideScores({ teamSide: "CT", scoreCT: 2, scoreT: 1, rounds: half });
+  const theirs = sideScores({ teamSide: "T", scoreCT: 2, scoreT: 1, rounds: half });
+  check("rounds per side, from both teams", own?.T.join(":") === "1:1" && own.CT.join(":") === "1:0" && theirs?.CT.join(":") === "1:1" && theirs.T.join(":") === "0:1");
+  check("rounds that don't add up to the score say nothing", sideScores({ teamSide: "CT", scoreCT: 13, scoreT: 1, rounds: half }) === null);
 
   // ─── Rival ───
   const rival = (name: string, lastDemo: string | null, met: string | null, busy = 0): RivalRow => ({
@@ -166,6 +209,12 @@ export function run(check: (label: string, ok: boolean) => void) {
       ...[1, 2, 3, 4].map((roundNumber) => ({ steamId: "u1", type: "noise", category: "sound", severity: "low", roundNumber })),
     ],
   };
+  const summary = buildTeamDashboard([input], US).players[0];
+  const line = (steamId: string, matches: number, rating: number) => ({ ...summary, steamId, matches, rating });
+  check(
+    "the best player is a regular, not a stand-in with one good match",
+    bestPlayer([line("guest", 1, 2.4), ...US.map((id, i) => line(id, 10, 1 + i / 10))])?.steamId === "u5" && bestPlayer([]) === null
+  );
   const mistakes = buildTeamDashboard([input], US).findings;
   const force = mistakes.find((f) => f.type === "bad_force")!;
   check("one bad force of the team is one mistake, not five", force.count === 1 && force.high === 1 && force.players.length === 5);

@@ -3,7 +3,7 @@ import { Play } from "lucide-react";
 import type { Locale } from "@/lib/i18n/config";
 import { pluralForm, type TFunction } from "@/lib/i18n/translate";
 import { playlistHref } from "@/lib/replay/playlist";
-import { enoughRounds, newestMissed, verdict, type Topic } from "@/lib/team/overview";
+import { enoughRounds, isStrength, newestMissed, testable, type Topic } from "@/lib/team/overview";
 import { PERCENT_FROM } from "@/lib/team/prep";
 import { cn } from "@/lib/utils/cn";
 import { mapDisplayName } from "@/lib/utils/mapNames";
@@ -27,13 +27,13 @@ export function Training({ t, locale, train, rest }: Props) {
           ))}
         </ol>
       ) : (
-        <p className="border-b border-[var(--border)] px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{t(enoughRounds(rest) ? "teamOverview.nothing" : "teamOverview.tooFew")}</p>
+        enoughRounds(rest) && <p className="border-b border-[var(--border)] px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{t("teamOverview.nothing")}</p>
       )}
       <ul className="divide-y divide-[var(--border)]">
         {rest.map((topic) => (
-          <li key={topic.key} className="grid min-h-10 grid-cols-[minmax(0,1fr)_56px_52px_104px] items-center gap-x-2 px-3 text-sm sm:px-5">
-            <span className="truncate text-[var(--text-secondary)]">{t(`teamOverview.topic.${topic.key}`)}</span>
-            <span className={cn("text-right font-mono text-base font-semibold tabular-nums", verdict(topic) === 1 && "text-[var(--good)]")}>{shareText(topic.us)}</span>
+          <li key={topic.key} className="grid min-h-10 grid-cols-[minmax(0,1fr)_48px_54px_70px] sm:grid-cols-[minmax(0,1fr)_56px_60px_104px] items-center gap-x-2 px-3 text-sm sm:px-5">
+            <span className={cn("truncate", testable(topic) ? "text-[var(--text-primary)]" : "text-[var(--text-secondary)]")}>{t(`teamOverview.topic.${topic.key}`)}</span>
+            <span className={cn("text-right font-mono text-base tabular-nums", testable(topic) ? "font-semibold" : "text-[var(--text-tertiary)]", isStrength(topic) && "text-[var(--good)]")}>{shareText(topic.us)}</span>
             <span className="font-mono text-xs tabular-nums text-[var(--text-tertiary)]">{topic.us.played >= PERCENT_FROM && `${topic.us.won}/${topic.us.played}`}</span>
             <span className="whitespace-nowrap text-right text-xs text-[var(--text-secondary)]">
               {t("teamOverview.rivals")} <span className="font-mono tabular-nums">{shareText(topic.them)}</span>
