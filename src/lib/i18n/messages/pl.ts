@@ -463,7 +463,6 @@ export const pl = {
     report: "Raport",
     analysis: "Analiza",
     by: "od: {name}",
-    failed: "Błąd",
     retry: "Ponów",
     demo: "Demo",
     openRoom: "Pokój meczu na FACEIT: {map}",

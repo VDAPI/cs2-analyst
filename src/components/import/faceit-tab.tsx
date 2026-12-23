@@ -13,7 +13,7 @@ import { isOpen } from "@/lib/import/status";
 import { cn } from "@/lib/utils/cn";
 import { formatDateTime } from "@/lib/utils/formatters";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import { LimitLeft, MatchInfo, StateLink, useRefreshWhile } from "./import-row";
+import { FailureNote, LimitLeft, MatchInfo, StateLink, useRefreshWhile } from "./import-row";
 
 /** Rows shown before "show more". */
 const PAGE = 20;
@@ -253,7 +253,7 @@ export function FaceitTab({ rows, nickname, linked, lastSync, downloads, remaini
                   key={row.id}
                   id={`faceit-match-${row.id}`}
                   className={cn(
-                    "flex min-h-16 scroll-mt-24 items-center gap-3 px-3 py-2 sm:px-5",
+                    "flex min-h-16 scroll-mt-24 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 sm:px-5",
                     checked && "bg-[var(--accent-muted)]",
                     row.id === selected && open && "shadow-[inset_3px_0_0_var(--accent)]"
                   )}
@@ -297,6 +297,7 @@ export function FaceitTab({ rows, nickname, linked, lastSync, downloads, remaini
                       </Link>
                     )}
                   </span>
+                  <FailureNote state={row.state} className={downloads ? "pl-8" : undefined} />
                 </li>
               );
             })}

@@ -86,7 +86,7 @@ async function teammateAnalyses(teams: Teams, faceitMatchIds: string[]) {
   return found;
 }
 
-const UPLOAD = { select: { status: true, deletedAt: true, matchId: true } } as const;
+const UPLOAD = { select: { status: true, deletedAt: true, matchId: true, error: true } } as const;
 
 export async function loadFaceitRows(userId: string, selected?: string): Promise<FaceitImportRow[]> {
   const [newest, teams] = await Promise.all([
