@@ -380,7 +380,6 @@ export const en: Messages = {
     report: "Report",
     analysis: "Analysis",
     by: "by {name}",
-    failed: "Failed",
     retry: "Retry",
     demo: "Demo",
     openRoom: "Match room on FACEIT: {map}",
