@@ -10,7 +10,8 @@
  * 4. every finding has a round, a tick and one piece of advice,
  * 5. metrics: too few samples are not judged,
  * 6. the report: ranking, top 3, metric-only issues, strengths, categories, totals,
- * 7. costly situations: grouping, the death that ends one, main cause, insights, game clock.
+ * 7. costly situations: grouping, the death that ends one, main cause, insights, game clock,
+ * 8. the mechanics screen: furthest metric, small samples, scale, moments.
  *
  * No demo file or database required — everything here is pure.
  */
@@ -19,6 +20,7 @@ import {
   FINDING_TYPES,
   FINDING_TYPE_KEYS,
   findingDef,
+  type FindingType,
 } from "@/lib/findings/catalog";
 import { detectFindings, fromAim, fromMechanics } from "@/lib/findings/detect";
 import { buildReport, formatMetric, allPlayerMetrics,
@@ -26,7 +28,8 @@ import { buildReport, formatMetric, allPlayerMetrics,
 import { isHiddenMetric } from "@/lib/findings/hidden";
 import { fmtRoundTime } from "@/lib/findings/clock";
 import { CAUSES, causeAdvice, causeName, causeOf } from "@/lib/findings/causes";
-import { buildSituations, costlyCounts, type SituationKill } from "@/lib/findings/situations";
+import { buildSituations, costlyCounts, type Situation, type SituationKill } from "@/lib/findings/situations";
+import { buildMechanicsView, mechanicsMoments, PRO_BAND, scalePos } from "@/lib/findings/mechanics-view";
 import { createT } from "@/lib/i18n/translate";
 import type { MovementMoment } from "@/lib/analysis/movement";
 import type { AimMoment } from "@/lib/analysis/aim";
@@ -242,6 +245,27 @@ check("every cause has a name and advice of at most 10 words, PL and EN", (["pl"
   const t = createT(l);
   return CAUSES.every((c) => t(causeName(c)) !== causeName(c) && t(causeAdvice(c)).split(" ").length <= 10);
 }));
+
+// ─── 8. Mechanics screen ─────────────────────────────────
+
+const pro = (p25: number, p50: number, p75: number, source: "pro" | "reference" = "reference") => ({ p25, p50, p75, p10: null, p90: null, n: 0, source, metric: "", map: "all" });
+const mechOf = (over: Partial<MechanicsSummary>): MechanicsSummary => ({ firstShots: 14, firstShotsMoving: 5, firstShotHits: 7, hits: 25, headHits: 3, counterStrafes: 10, counterStrafeAvgMs: 43, ...over });
+const norms: Record<string, ReturnType<typeof pro>> = { moving_first: pro(8, 12, 17), first_bullet: pro(42, 48, 55), hs: pro(20, 24, 28), strafe: pro(45, 55, 68) };
+const mechView = (mine: Partial<MechanicsSummary>, normOf: (k: string) => ReturnType<typeof pro> | null = (k) => norms[k] ?? null, aim: AimSummary | null = null) =>
+  buildMechanicsView([{ steamId: E, mech: mechOf({ firstShots: 9, firstShotsMoving: 2 }), aim: null }, { steamId: P, mech: mechOf(mine), aim }], P, { rounds: 10, normOf, costly: sit.costly as unknown as Situation[] });
+const v1 = mechView({});
+check("mechanics: furthest from pro is first, with its costly situations", v1.farthest === "moving_first" && v1.main[0].metric.key === "moving_first" && v1.main[0].situations.length === 2 && !v1.allSmall);
+check("mechanics: tries behind each rate, small samples flagged", v1.main[0].me.part === 5 && v1.main[0].me.samples === 14 && !v1.main[0].me.small && v1.main[0].mates[0].small);
+check("mechanics: estimated norms give a place but no verdict", v1.main.every((r) => r.verdict === null && r.me.pos !== null));
+check("mechanics: measured norms give a verdict", mechView({}, () => pro(8, 12, 17, "pro")).main.find((r) => r.metric.key === "moving_first")!.verdict === "worse");
+check("mechanics: a metric that isn't reported has no row", !v1.main.some((r) => r.metric.key === "spray" || r.metric.key === "crosshair") && v1.other.length === 0);
+const tiny = mechView({ firstShots: 4, firstShotsMoving: 4, firstShotHits: 0, hits: 3, headHits: 0, counterStrafes: 1 });
+check("mechanics: a tiny sample is never singled out", tiny.farthest === null && tiny.allSmall);
+check("mechanics: no norms → rows without a scale", mechView({}, () => null).main.every((r) => r.pro === null && r.me.pos === null) && mechView({}, () => null).farthest === null);
+check("mechanics: scale keeps the pro range in place and the worse side left", scalePos(17, norms.moving_first, "lower") === PRO_BAND.from && Math.round(scalePos(8, norms.moving_first, "lower")) === PRO_BAND.to &&
+  scalePos(36, norms.moving_first, "lower") < PRO_BAND.from && scalePos(0, norms.moving_first, "lower") > PRO_BAND.to && scalePos(12, norms.hs, "higher") < PRO_BAND.from && scalePos(0, pro(0, 0, 0), "lower") === 50 && scalePos(3, pro(0, 0, 0), "lower") < PRO_BAND.from);
+const moments8 = mechanicsMoments(sit.all.map((s) => ({ ...s, findings: s.findings.map((f) => ({ ...f, category: FINDING_TYPES[f.type as FindingType].category })) })) as unknown as Situation[]);
+check("mechanics: moments keep only mechanical causes", moments8.length === 4 && moments8.every((m) => !m.causes.includes("alone") && !m.causes.includes("missedTrade")));
 
 // ─── Report ──────────────────────────────────────────────
 
