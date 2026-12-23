@@ -13,7 +13,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { getPlaceLookup } from "@/lib/analysis/persist-utility";
 import { ANTISTRAT_VERSION, analyzeRival, type AntiStratMapContext, type AntiStratMatch, type AntiStratReport } from "./antistrat";
 import { bombsiteCentres, findRivalMatches, findTeamMatches, loadAntiStratMatch, teamDemoHeads, type MatchHead, type TeamContext } from "./load";
-import { ctSpotOf, lanesKey } from "./map-lanes";
+import { ctSpotOf, lanesKey, sideOfPlace } from "./map-lanes";
 import { loadMapLanes } from "./map-lanes-load";
 import { rivalSideInMatch, type FinalSide } from "./roster";
 import { withZones } from "./zones";
@@ -39,6 +39,7 @@ export async function mapContext(prisma: PrismaClient, map: string, teamId?: str
     sites,
     place: withZones(zones, base, map),
     demoPlace: base,
+    side: (place: string) => sideOfPlace(scope, place),
     ...(lanes?.ctSpots.length ? { ctSpot: (place: string) => ctSpotOf(scope, place) } : {}),
   };
 }
