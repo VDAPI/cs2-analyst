@@ -9,15 +9,18 @@ import { useStageLayer, type StageLayer } from "../stage/stage-context";
 import type { LiveController, LiveView } from "./controller";
 import { LiveDot } from "./live-dot";
 import { useLive } from "./live-provider";
+import { NotesBridge } from "./notes-bridge";
 
 /** Strip over the map: who leads, "oglądam sam" / "wróć do prowadzącego". */
 export function LiveBanner() {
   const live = useLive();
-  if (!live || live.view.role === "none") return null;
+  if (!live) return null;
+  const joined = live.view.role !== "none";
   return (
     <>
-      <LeaderDrawing controller={live.controller} />
-      <Strip view={live.view} controller={live.controller} />
+      <NotesBridge controller={live.controller} />
+      {joined && <LeaderDrawing controller={live.controller} />}
+      {joined && <Strip view={live.view} controller={live.controller} />}
     </>
   );
 }
@@ -36,6 +39,7 @@ function Strip({ view, controller }: { view: LiveView; controller: LiveControlle
   return (
     <div
       role="status"
+      data-live-strip
       className={cn(
         "absolute bottom-2 left-1/2 z-10 flex min-h-12 w-max max-w-[calc(100%-16px)] -translate-x-1/2 items-center gap-3 rounded-xl border bg-[var(--surface-2)] p-1 pl-4 text-sm shadow-[var(--shadow-md)]",
         role === "solo" ? "border-[var(--border-hover)]" : "border-[var(--border-active)]"
