@@ -3,11 +3,11 @@
  * watching, our answers, and the match plan two people edit at once.
  */
 import { createT } from "@/lib/i18n/translate";
-import type { RoundBreakdown } from "@/lib/team/antistrat";
+import type { RoundBreakdown, RoundDuel } from "@/lib/team/antistrat";
 import { cellView } from "@/components/team/rival/cell-view";
 import { PLAN_LINES_MAX, PLAN_TEXT_MAX, applyPlanOp, parsePlan, planHas, planOpSchema, type PlanLine, type PlanOp } from "@/lib/team/plan";
 import type { Play } from "@/lib/team/plays";
-import { cellHead, typicalRounds, watchAnswer, type PrepCell, type Watch } from "@/lib/team/prep";
+import { buildWatch, cellHead, typicalRounds, watchAnswer, type PrepCell, type Watch } from "@/lib/team/prep";
 
 const MAP = "de_mirage";
 
@@ -49,24 +49,46 @@ export function run(check: (label: string, ok: boolean) => void): void {
   // ── What a cell says.
   const head = (over: Partial<PrepCell>) => cellHead(cell(over));
   check("cell: no round", head({}).kind === "empty");
-  check("cell: one round is an example", head({ of: 1, hits: 1, site: { site: "A", n: 1 } }).kind === "example");
-  const play = { play: split, n: 3, hitS: 45 };
-  const often = head({ of: 9, hits: 9, site: { site: "A", n: 6 }, play });
+  check("cell: one round is an example", head({ of: 1, hits: 1, site: { site: "A", n: 1, won: 0 } }).kind === "example");
+  const play = { play: split, n: 3, won: 1, hitS: 45 };
+  const often = head({ of: 9, hits: 9, site: { site: "A", n: 6, won: 4 }, play });
   check("cell: a play they repeat, out of every round", often.kind === "play" && often.n === 3 && often.of === 9);
-  const rare = head({ of: 30, hits: 15, site: { site: "B", n: 9 }, play });
+  const rare = head({ of: 30, hits: 15, site: { site: "B", n: 9, won: 5 }, play });
   check("cell: a rare play gives way to the site, out of the hits", rare.kind === "site" && rare.n === 9 && rare.of === 15);
   check("cell: never reached a site", head({ of: 3 }).kind === "noHit");
   check("cell: nothing repeats", head({ of: 3, hits: 2 }).kind === "mixed" && head({ side: "CT", of: 3 }).kind === "mixed");
-  const setup = head({ side: "CT", of: 4, setup: { A: 2, mid: 1, B: 2, n: 3 } });
+  const setup = head({ side: "CT", of: 4, setup: { A: 2, mid: 1, B: 2, n: 3, won: 2 } });
   check("cell: a CT setup", setup.kind === "setup" && setup.n === 3 && setup.of === 4);
 
   const t = createT("pl");
-  const small = cellView(t, MAP, cell({ of: 4, wins: 1, hits: 4, site: { site: "A", n: 4 }, play }));
-  check("cell text: play, lanes, clock, wins", small.title === "Split A: Con + Palace" && small.value === "3/4" && small.facts.includes("wejście 1:10") && small.facts.includes("wygrane 1/4"));
+  const small = cellView(t, MAP, cell({ of: 4, wins: 2, hits: 4, site: { site: "A", n: 4, won: 1 }, play }));
+  check("cell text: play, lanes, clock, wins of that play", small.title === "Split A: Con + Palace" && small.value === "3/4" && small.facts.includes("wejście 1:10") && small.facts[0] === "wygrane 1/3");
   check("cell text: percent only from 8 rounds", cellView(t, MAP, cell({ of: 9, hits: 9, play })).value === "33%");
-  check("cell text: what they buy after a pistol", cellView(t, MAP, cell({ moment: "afterLoss", of: 3, buys: [{ buy: "eco", n: 3 }] })).facts[0] === "eco 3/3");
+  check("cell text: what they buy after a pistol", cellView(t, MAP, cell({ moment: "afterLoss", of: 3, buys: [{ buy: "eco", n: 3 }] })).facts.includes("eco 3/3"));
 
-  check("cell text: one round has no shares", JSON.stringify(cellView(t, MAP, cell({ moment: "afterWin", of: 1, wins: 1, buys: [{ buy: "full", n: 1 }] })).facts) === '["full","wygrana"]');
+  check("cell text: one round has no shares", JSON.stringify(cellView(t, MAP, cell({ moment: "afterWin", of: 1, wins: 1, buys: [{ buy: "full", n: 1 }] })).facts) === '["wygrana","full"]');
+
+  const wins = (over: Partial<PrepCell>) => cellView(t, MAP, cell({ of: 30, wins: 20, ...over })).facts[0];
+  check("cell text: wins of the site they go to", wins({ hits: 15, site: { site: "B", n: 9, won: 5 }, play }) === "wygrane 5/9");
+  check("cell text: wins of a setup, of every round without one", wins({ side: "CT", setup: { A: 2, mid: 1, B: 2, n: 12, won: 9 } }) === "wygrane 9/12" && wins({ side: "CT" }) === "wygrane 20/30");
+
+  // ── "At most one on B": entries count, planted or not; fulls right after a pistol are another cell.
+  const duel = (vPlace: string): RoundDuel => ({ s: 40, killer: "r1", victim: "x", ours: false, weapon: "ak47", k: [0, 0], v: [0, 0], kPlace: "Bombsite B", vPlace, traded: false });
+  const ct = (nr: number, over: Partial<RoundBreakdown>): RoundBreakdown => ({ ...round(nr, "CT"), won: true, setup: { A: 2, mid: 2, B: 1 }, ...over });
+  const stats = [
+    ct(1, { buy: "pistol" }),
+    ct(2, {}),
+    ct(3, { won: false, plantS: 40, plantSite: "B" }),
+    ct(4, { duels: [duel("Bombsite B")] }),
+    ct(5, { duels: [duel("Apartments")] }),
+    ct(6, { duels: [duel("Bombsite B")], plantS: 50, plantSite: "A" }),
+    ct(7, { setup: { A: 3, mid: 2, B: 0 } }),
+    ct(8, {}),
+    ct(9, {}),
+  ];
+  const alone1 = buildWatch({ version: 1, matches: [], maps: [], players: [], insights: [], rounds: stats, names: {} }, MAP).find((w) => w.kind === "alone");
+  check("watch: full rounds are the sheet's full rounds", alone1?.of === 7 && alone1.n === 7);
+  check("watch: an entry beaten before the plant counts, a fight outside or a plant elsewhere doesn't", alone1?.effect?.n === 1 && alone1.effect.of === 2);
 
   // ── Rounds to watch: typical ones once each, no eco without a hit.
   const a = round(1, "T");
@@ -74,7 +96,7 @@ export function run(check: (label: string, ok: boolean) => void): void {
   const eco = round(3, "T");
   const watchOf = (w: Partial<Watch>): Watch => ({ kind: "retake", side: "CT", params: {}, n: 3, of: 6, effect: null, rounds: [], ...w });
   const rounds = typicalRounds(
-    [cell({ of: 2, hits: 2, site: { site: "A", n: 2 }, sample: a }), cell({ side: "CT", of: 1, sample: b }), cell({ moment: "afterLoss", of: 2, sample: eco })],
+    [cell({ of: 2, hits: 2, site: { site: "A", n: 2, won: 0 }, sample: a }), cell({ side: "CT", of: 1, sample: b }), cell({ moment: "afterLoss", of: 2, sample: eco })],
     [watchOf({ rounds: [b, a] })]
   );
   check("rounds to watch: in order, once each, no empty eco", rounds.length === 2 && rounds[0] === a && rounds[1] === b);

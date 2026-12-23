@@ -2,7 +2,8 @@ import type { Messages } from "../../translate";
 
 /** rival prep sheet: English copy, exactly the keys of rival.pl.ts. */
 export const teamRivalEn: Messages["teamRival"] = {
-  title: "Before the match",
+  pistols: "Pistols",
+  rest: "Full buys and after the pistol",
   maps: "Rival's maps",
   demos: { one: "{n} demo", few: "{n} demos", many: "{n} demos" },
   rounds: { one: "{n} round", few: "{n} rounds", many: "{n} rounds" },
@@ -19,13 +20,13 @@ export const teamRivalEn: Messages["teamRival"] = {
   unitRounds: "rounds",
   unitHits: "hits",
   unitCt: "CT rounds",
-  unitCtFull: "CT full buys",
+  unitCtFull: "CT full",
   unitRetakes: "retakes",
   unitPlants: "plants",
   onSite: "They go {site}",
   noHit: "No hit",
   mixed: "Different every round",
-  empty: "no round",
+  empty: "no rounds",
   forExample: "e.g. {name}",
   hitAt: "hit at {clock}",
   won: "won {n}/{of}",
@@ -37,19 +38,20 @@ export const teamRivalEn: Messages["teamRival"] = {
   buy: { pistol: "pistol", eco: "eco", force: "force", full: "full buy" },
   buys: "{buy} {n}/{of}",
   setup: "{a} A · {mid} mid · {b} B",
+  showMap: "Map: {title}",
   toBoard: "To the board",
   mapAlt: "{moment}, {side}: {title}",
   watchTitle: "Watch out for",
   watch: {
     awp: "{name} with the AWP: {place}",
-    alone: "One man on {site}",
+    alone: "At most one on {site}",
     push: "They push {place}",
     retake: "They lose retakes",
     postPlant: "They lose after the plant",
   },
   effect: {
     awp: "AWP opening kill in {n}/{of} rounds",
-    alone: "{site} hit: lost {n}/{of}",
+    alone: "{site} entered: lost {n}/{of}",
     push: "duels won {n}/{of}",
   },
   answer: {

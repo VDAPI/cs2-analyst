@@ -21,7 +21,7 @@ import { buildPrep, buildWatch, typicalRounds } from "@/lib/team/prep";
 import { canManageRivals } from "@/lib/team/roster";
 import { cn } from "@/lib/utils/cn";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import { Panel, PanelGroup } from "@/components/studio";
+import { Panel, PanelGroup, StudioColumns } from "@/components/studio";
 import { SIDE_VAR } from "@/components/studio/tones";
 import { MapPicker } from "@/components/team/map-picker";
 import { RivalDrop } from "@/components/team/rivals/rival-drop";
@@ -139,7 +139,34 @@ export default async function RivalPage({ params, searchParams }: Props) {
   ];
   const demos = t(`teamRival.demos.${pluralForm(locale, report.matches.length)}`, { n: report.matches.length });
   const rounds = t(`teamRival.rounds.${pluralForm(locale, counts.rounds)}`, { n: counts.rounds });
-  const pistols = cells.filter((c) => c.moment === "pistol").map((c) => ({ side: c.side, view: cellView(t, lanes, c) }));
+  const pistols = cells.filter((c) => c.moment === "pistol");
+  // Most of a match is full buys: they go before the few rounds after a pistol.
+  const rest = [...cells.filter((c) => c.moment === "full"), ...cells.filter((c) => c.moment === "afterLoss" || c.moment === "afterWin")];
+  const inShort = (list: typeof cells) =>
+    list.map((c) => (
+      <span key={c.side} className="truncate" style={{ color: SIDE_VAR[c.side] }}>
+        {c.side} {cellView(t, lanes, c).value ?? "—"}
+      </span>
+    ));
+  const pistolPanel = (
+    <Panel
+      id="rival.prep"
+      title={t("teamRival.pistols")}
+      actions={
+        <span className="ml-auto font-mono text-[13px] tabular-nums text-[var(--text-secondary)]">
+          {demos} · {rounds}
+        </span>
+      }
+      summary={inShort(pistols)}
+      stripSummary={pistols.map((c) => (
+        <span key={c.side} style={{ color: SIDE_VAR[c.side] }}>
+          {cellView(t, lanes, c).value ?? "—"}
+        </span>
+      ))}
+    >
+      <PrepGrid ctx={sheet} cells={pistols} />
+    </Panel>
+  );
 
   return (
     <PlanProvider url={api} initial={parsePlan(rival.plan)}>
@@ -159,28 +186,35 @@ export default async function RivalPage({ params, searchParams }: Props) {
         }
       >
         {running && drop}
-        <PanelGroup panels={["rival.prep", "rival.watch", "rival.plan", "rival.map"]}>
-          <Panel
-            id="rival.prep"
-            title={t("teamRival.title")}
-            actions={
-              <span className="ml-auto font-mono text-[13px] tabular-nums text-[var(--text-secondary)]">
-                {demos} · {rounds}
-              </span>
-            }
-            summary={pistols.map(({ side, view }) => (
-              <span key={side} className="truncate" style={{ color: SIDE_VAR[side] }}>
-                {side} {view.value ?? "—"}
-              </span>
-            ))}
-          >
-            <PrepGrid ctx={sheet} cells={cells} />
+        {watch.length === 0 ? (
+          <PanelGroup panels={["rival.prep"]}>{pistolPanel}</PanelGroup>
+        ) : (
+          <StudioColumns
+            // Two pistols and the list of things to watch: three equal columns, unless one side is shut.
+            className="border-b border-[var(--border)] @[60rem]/studio:[&:not(:has(>[data-strip=true]))]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"
+            left={{ panels: ["rival.prep"], content: pistolPanel }}
+            right={{
+              panels: ["rival.watch"],
+              content: (
+                <Panel
+                  id="rival.watch"
+                  title={t("teamRival.watchTitle")}
+                  summary={watch.map((w) => (
+                    <span key={w.kind} style={{ color: SIDE_VAR[w.side] }}>
+                      {w.n}/{w.of}
+                    </span>
+                  ))}
+                >
+                  <WatchList ctx={sheet} watch={watch} />
+                </Panel>
+              ),
+            }}
+          />
+        )}
+        <PanelGroup panels={["rival.rest", "rival.plan", "rival.map"]}>
+          <Panel id="rival.rest" title={t("teamRival.rest")} summary={inShort(rest.slice(0, 2))}>
+            <PrepGrid ctx={sheet} cells={rest} />
           </Panel>
-          {watch.length > 0 && (
-            <Panel id="rival.watch" title={t("teamRival.watchTitle")} summary={watch.map((w) => `${w.n}/${w.of}`).join(" · ")}>
-              <WatchList ctx={sheet} watch={watch} />
-            </Panel>
-          )}
           <Panel id="rival.plan" title={t("teamRival.planTitle")} summary={<PlanCount map={map} />}>
             <PlanBoard map={map} />
           </Panel>

@@ -58,6 +58,10 @@ export function RivalDrop({
     rivalId ? [{ id: rivalId, initial: queue[0] }] : queue.map((q) => ({ id: q.rivalId, initial: q }))
   );
   const sending = useRivalUploads();
+  /** Files went in here, even if the server's queue doesn't say so yet. */
+  const [started, setStarted] = useState(false);
+  const filled = started || (rivalId ? sending.some((it) => it.rivalId === rivalId) || queue.some((q) => q.demos.length > 0) : watched.length > 0);
+  const tall = big && !filled;
 
   const closed = useRef(new Set<string>());
   // Picked up later: files still being sent when the user comes back to this
@@ -97,6 +101,7 @@ export function RivalDrop({
           }
         }
         sendDemos(teamId, id, fresh.slice(0, room));
+        if (linked.length + room > 0) setStarted(true);
         const watch = id;
         closed.current.delete(watch);
         // A new key reads the queue again when the rival was already watched.
@@ -154,6 +159,9 @@ export function RivalDrop({
     setWatched((w) => w.filter((x) => x.id !== id));
   }, []);
 
+  // Said before the drop; choosing files still works, demos already uploaded only get linked.
+  const warning = notice ?? (left === 0 && !full ? { text: t("teamRivals.leftNone"), plans: true } : null);
+
   return (
     <>
       <section aria-label={t("teamRivals.drop")} className="border-b border-[var(--border)] p-3 sm:px-5 sm:py-4">
@@ -163,28 +171,28 @@ export function RivalDrop({
           className={cn(
             "flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-dashed px-4 py-3 transition-colors",
             over ? "border-[var(--accent)] bg-[var(--accent-muted)]" : "border-[var(--border-hover)]",
-            big && "flex-col justify-center py-12 text-center sm:py-16"
+            tall && "flex-col justify-center py-12 text-center sm:py-16"
           )}
         >
-          <Upload className={cn("h-5 w-5 shrink-0 text-[var(--accent)] max-sm:hidden", big && "h-8 w-8 max-sm:block")} aria-hidden />
-          <div className={cn("min-w-0 flex-1 basis-40", big && "flex-none basis-auto")}>
-            <h2 className={cn("font-display text-base font-semibold", big && "text-xl")}>
-              {over ? t("teamRivals.dropHere") : t(rivalId ? "teamRivals.dropMore" : "teamRivals.drop")}
+          <Upload className={cn("h-5 w-5 shrink-0 text-[var(--accent)] max-sm:hidden", tall && "h-8 w-8 max-sm:block")} aria-hidden />
+          <div className={cn("min-w-0 flex-1 basis-40", tall && "flex-none basis-auto")}>
+            <h2 className={cn("font-display text-base font-semibold", tall && "text-xl")}>
+              {over ? t("teamRivals.dropHere") : t(rivalId && !tall ? "teamRivals.dropMore" : "teamRivals.drop")}
             </h2>
             <p className="text-[13px] text-[var(--text-secondary)]">
-              <span className={cn(left !== null && "max-sm:hidden")}>{t("teamRivals.dropHint")}</span>
-              {left !== null && (
+              <span className={cn(left !== null && !tall && "max-sm:hidden")}>{t(tall ? "teamRivals.dropBest" : "teamRivals.dropHint")}</span>
+              {left !== null && left > 0 && (
                 <>
-                  <span aria-hidden className="max-sm:hidden">
+                  <span aria-hidden className={cn(tall ? "hidden" : "max-sm:hidden")}>
                     {" · "}
                   </span>
-                  <span className="tabular-nums">{t("teamRivals.left", { n: left })}</span>
+                  <span className={cn("tabular-nums", tall && "block")}>{t("teamRivals.left", { n: left })}</span>
                 </>
               )}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
-            <Button variant={watched.length > 0 || rivalId ? "secondary" : "cta"} disabled={busy} onClick={() => input.current?.click()} className="max-sm:flex-1">
+            <Button variant={tall || (!rivalId && watched.length === 0) ? "cta" : "secondary"} disabled={busy} onClick={() => input.current?.click()} className="max-sm:flex-1">
               {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
               {t("teamRivals.pick")}
             </Button>
@@ -208,10 +216,10 @@ export function RivalDrop({
             }}
           />
         </div>
-        {notice && (
+        {warning && (
           <p role="status" className="mt-2 text-[13px] text-[var(--warning)]">
-            {notice.text}{" "}
-            {notice.plans && (
+            {warning.text}{" "}
+            {warning.plans && (
               <Link href="/pricing" className="text-[var(--accent-hover)] underline underline-offset-2">
                 {t("teamRivals.plans")}
               </Link>

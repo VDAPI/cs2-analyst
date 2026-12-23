@@ -34,12 +34,12 @@ export interface PrepCell {
   wins: number;
   /** T: rounds in which they reached a site at all; the rest were defaults that died before a hit. */
   hits: number;
-  /** T: of the hits, the site they go to most. */
-  site: { site: "A" | "B"; n: number } | null;
-  /** T: the play itself (kind + lanes) and its rounds. */
-  play: { play: Play; n: number; hitS: number | null } | null;
-  /** CT: players on A / between / on B, and the rounds with it. */
-  setup: { A: number; mid: number; B: number; n: number } | null;
+  /** T: of the hits, the site they go to most; `won` of those `n` rounds. */
+  site: { site: "A" | "B"; n: number; won: number } | null;
+  /** T: the play itself (kind + lanes), its rounds and how many of them they won. */
+  play: { play: Play; n: number; won: number; hitS: number | null } | null;
+  /** CT: players on A / between / on B, the rounds with it and how many of them they won. */
+  setup: { A: number; mid: number; B: number; n: number; won: number } | null;
   /** What they buy (after a pistol). */
   buys: Array<{ buy: BuyKind; n: number }>;
   /** The most typical round: its routes / positions are what the small map draws. */
@@ -55,6 +55,14 @@ export function momentOf(r: RoundBreakdown, prev: RoundBreakdown | undefined): P
   if (prev?.buy === "pistol") return prev.won ? "afterWin" : "afterLoss";
   return r.buy === "full" ? "full" : null;
 }
+
+/** The moment of every round; rounds of two demos never follow each other. */
+function moments(rounds: RoundBreakdown[]): Map<RoundBreakdown, PrepMoment | null> {
+  const byRound = new Map(rounds.map((r) => [`${r.matchId}|${r.round}`, r]));
+  return new Map(rounds.map((r) => [r, momentOf(r, byRound.get(`${r.matchId}|${r.round - 1}`))]));
+}
+
+const wonOf = (rounds: RoundBreakdown[]) => rounds.filter((r) => r.won).length;
 
 function biggest<K, V>(m: Map<K, V[]>): [K, V[]] | null {
   let best: [K, V[]] | null = null;
@@ -125,9 +133,9 @@ function tCell(map: string, moment: PrepMoment, rounds: RoundBreakdown[]): Pick<
   const nades = nadeSpots(map, shown, (g, r) => r.hitS == null || (g.s >= r.hitS - EXECUTE_UTILITY_S && g.s <= r.hitS + 3));
   return {
     hits: hits.length,
-    site: site && site[1].length >= MIN_PREP_ROUNDS ? { site: site[0], n: site[1].length } : null,
+    site: site && site[1].length >= MIN_PREP_ROUNDS ? { site: site[0], n: site[1].length, won: wonOf(site[1]) } : null,
     play: same
-      ? { play: plays.get(same[0])!, n: same.length, hitS: median(same.flatMap((r) => (r.hitS == null ? [] : [r.hitS]))) ?? null }
+      ? { play: plays.get(same[0])!, n: same.length, won: wonOf(same), hitS: median(same.flatMap((r) => (r.hitS == null ? [] : [r.hitS]))) ?? null }
       : null,
     sample,
     nades: repeated(nades, shown.length),
@@ -142,7 +150,7 @@ function ctCell(map: string, rounds: RoundBreakdown[]): Pick<PrepCell, "setup" |
   const sample = typicalSetup(shown);
   const nades = nadeSpots(map, shown, (g) => g.s <= SETUP_PROBE_S + 5);
   return {
-    setup: same ? { ...same[0].setup!, n: same.length } : null,
+    setup: same ? { ...same[0].setup!, n: same.length, won: wonOf(same) } : null,
     sample,
     nades: repeated(nades, shown.length),
     rounds: first(sample, shown),
@@ -159,11 +167,10 @@ function repeated(nades: NadeSpot[], of: number): NadeSpot[] {
 }
 
 export function buildPrep(report: AntiStratReport, map: string): PrepCell[] {
-  const byRound = new Map(report.rounds.map((r) => [`${r.matchId}|${r.round}`, r]));
   const date = new Map(report.matches.map((m, i) => [m.matchId, i]));
   // Newest demo first: ties go to what they did last.
   const rounds = [...report.rounds].sort((a, b) => (date.get(a.matchId) ?? 0) - (date.get(b.matchId) ?? 0) || a.round - b.round);
-  const moment = new Map(rounds.map((r) => [r, momentOf(r, byRound.get(`${r.matchId}|${r.round - 1}`))]));
+  const moment = moments(rounds);
   const cells: PrepCell[] = [];
   for (const m of PREP_MOMENTS) {
     for (const side of ["T", "CT"] as const) {
@@ -173,7 +180,7 @@ export function buildPrep(report: AntiStratReport, map: string): PrepCell[] {
         moment: m,
         side,
         of: mine.length,
-        wins: mine.filter((r) => r.won).length,
+        wins: wonOf(mine),
         hits: 0,
         site: null,
         play: null,
@@ -199,17 +206,21 @@ export interface CellHead {
   kind: "play" | "site" | "setup" | "noHit" | "mixed" | "example" | "empty";
   n: number;
   of: number;
+  /** Rounds won: of the `n` the line is about, of all `of` when nothing came back. */
+  won: number;
 }
 
 export function cellHead(c: PrepCell): CellHead {
-  if (c.of === 0) return { kind: "empty", n: 0, of: 0 };
-  if (c.of < MIN_PREP_ROUNDS) return { kind: "example", n: c.of, of: c.of };
-  if (c.side === "CT") return c.setup ? { kind: "setup", n: c.setup.n, of: c.of } : { kind: "mixed", n: 0, of: c.of };
-  if (c.hits === 0) return { kind: "noHit", n: c.of, of: c.of };
+  if (c.of === 0) return { kind: "empty", n: 0, of: 0, won: 0 };
+  if (c.of < MIN_PREP_ROUNDS) return { kind: "example", n: c.of, of: c.of, won: c.wins };
+  const mixed: CellHead = { kind: "mixed", n: 0, of: c.of, won: c.wins };
+  if (c.side === "CT") return c.setup ? { kind: "setup", n: c.setup.n, of: c.of, won: c.setup.won } : mixed;
+  if (c.hits === 0) return { kind: "noHit", n: c.of, of: c.of, won: c.wins };
+  const play: CellHead | null = c.play && { kind: "play", n: c.play.n, of: c.of, won: c.play.won };
   // A play they ran in few of the hits is a detail of the site they go to, not the headline.
-  if (c.play && c.play.n * 3 >= c.hits) return { kind: "play", n: c.play.n, of: c.of };
-  if (c.site && c.site.n * 2 > c.hits) return { kind: "site", n: c.site.n, of: c.hits };
-  return c.play ? { kind: "play", n: c.play.n, of: c.of } : { kind: "mixed", n: 0, of: c.of };
+  if (play && play.n * 3 >= c.hits) return play;
+  if (c.site && c.site.n * 2 > c.hits) return { kind: "site", n: c.site.n, of: c.hits, won: c.site.won };
+  return play ?? mixed;
 }
 
 /** Rounds worth ten minutes before the match: the typical one of every cell, then one per thing to watch. */
@@ -222,7 +233,7 @@ export function typicalRounds(cells: PrepCell[], watch: Watch[]): RoundBreakdown
 
 export interface Watch {
   /**
-   * awp: `name` holds `place` with the AWP; alone: one man on `site`;
+   * awp: `name` holds `place` with the AWP; alone: at most one man on `site`;
    * push: they fight at `place` early; retake: they lose retakes;
    * postPlant: they lose rounds with the bomb down.
    */
@@ -243,6 +254,15 @@ export const MIN_WATCH_N = 3;
 /** Seconds after freeze end that count as an early duel. */
 export const EARLY_S = 30;
 
+/** CT round: the other team got onto `site`, planted there or not (killed or died on it). */
+function cameOnto(map: string, r: RoundBreakdown, site: "A" | "B"): boolean {
+  if (r.plantSite) return r.plantSite === site;
+  return r.duels.some((d) => {
+    const place = (d.ours ? d.kPlace : d.vPlace) ?? "";
+    return siteOfPlace(place) === site || shortPlace(map, place) === site;
+  });
+}
+
 const isAwp = (weapon: string) => /awp/i.test(weapon);
 
 /** Up to three things to watch, at most one of a kind and one about a player; fewer when the numbers don't hold. */
@@ -256,8 +276,9 @@ export function buildWatch(report: AntiStratReport, map: string): Watch[] {
     if (over > 0) out.push({ ...w, score: over + (w.effect && w.effect.of >= MIN_WATCH_N ? w.effect.n / w.effect.of / 4 : 0) });
   };
 
-  // The AWPer's spot on full buys.
-  const full = ct.filter((r) => r.buy === "full");
+  // The AWPer's spot on full buys: the same rounds as the sheet's "full" cells.
+  const moment = moments(report.rounds);
+  const full = ct.filter((r) => moment.get(r) === "full");
   const awpKills = new Map<string, number>();
   for (const r of ct) for (const d of r.duels) if (!d.ours && d.killer && isAwp(d.weapon)) awpKills.set(d.killer, (awpKills.get(d.killer) ?? 0) + 1);
   const awper = [...awpKills.entries()].sort((a, b) => b[1] - a[1])[0];
@@ -286,10 +307,10 @@ export function buildWatch(report: AntiStratReport, map: string): Watch[] {
     }
   }
 
-  // One man on a site, and what happens when it is hit.
+  // At most one man on a site, and what happens when it is hit.
   for (const site of ["A", "B"] as const) {
     const alone = full.filter((r) => r.setup && r.setup[site] <= 1);
-    const hit = alone.filter((r) => r.plantSite === site);
+    const hit = alone.filter((r) => cameOnto(map, r, site));
     push(
       {
         kind: "alone",
