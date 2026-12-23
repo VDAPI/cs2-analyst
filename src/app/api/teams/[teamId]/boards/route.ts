@@ -46,7 +46,7 @@ export async function POST(req: Request, { params }: Props) {
     : null;
   if (fromRival && !rival) return NextResponse.json({ error: "Rival not found" }, { status: 404 });
   if (body.data.data !== undefined) {
-    const parsed = parseBoardData(body.data.data);
+    const parsed = parseBoardData(body.data.data, map);
     if (!parsed) return NextResponse.json({ error: "Invalid board" }, { status: 400 });
     data = parsed;
   } else if (fromRival && rival) {

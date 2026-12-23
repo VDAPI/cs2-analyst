@@ -13,7 +13,7 @@ import { metricLabel } from "@/components/roles/labels";
 import { getT } from "@/lib/i18n/server";
 import type { MessageKey, TFunction } from "@/lib/i18n/translate";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import { getMapConfig } from "@/lib/utils/maps";
+import { radarConfigFor } from "@/lib/utils/maps";
 import { cn } from "@/lib/utils/cn";
 import { getNormTable } from "@/lib/norms/persist";
 import { medianByMetric, METRIC_DIRECTION, proNorm, roleNorm, rolePool, sampleKey, verdictVs } from "@/lib/norms/norms";
@@ -114,7 +114,7 @@ export default async function PlayLikeProPage({ searchParams }: Props) {
   const spotsOf = (rows: typeof mine) => profiles(rows).flatMap((p) => p.spots).slice(0, MAX_SPOTS);
   const mySpots = spotsOf(mine);
   const proSpots = spotsOf(proRows);
-  const mapConfig = map !== "all" ? getMapConfig(map) : null;
+  const mapConfig = map !== "all" ? radarConfigFor(map) : null;
 
   const keyMetrics: RoleMetric[] = proRole ? ROLE_METRICS[proRole] : [];
   const keySet = new Set(keyMetrics.map((m) => sampleKey(m.metric, m.situation)));
@@ -241,18 +241,7 @@ export default async function PlayLikeProPage({ searchParams }: Props) {
               <SpotsMap
                 mapRaw={map}
                 mapName={mapDisplayName(map)}
-                mapConfig={
-                  mapConfig
-                    ? {
-                        posX: mapConfig.posX,
-                        posY: mapConfig.posY,
-                        scale: mapConfig.scale,
-                        width: mapConfig.width,
-                        height: mapConfig.height,
-                        radarImage: mapConfig.radarImage,
-                      }
-                    : null
-                }
+                mapConfig={mapConfig}
                 mine={mySpots}
                 pro={proSpots}
                 proName={pro.name}

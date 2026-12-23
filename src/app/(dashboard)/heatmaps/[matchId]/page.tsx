@@ -2,7 +2,7 @@ import { prisma } from "@/lib/db/prisma";
 import { ownMatchWhere } from "@/lib/sharing/access";
 import { notFound } from "next/navigation";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import { getMapConfig } from "@/lib/utils/maps";
+import { radarConfigFor } from "@/lib/utils/maps";
 import { HeatmapViewer } from "./heatmap-viewer";
 
 interface Props {
@@ -31,21 +31,14 @@ export default async function HeatmapPage({ params }: Props) {
 
   if (!match) notFound();
 
-  const mapConfig = getMapConfig(match.map);
+  const mapConfig = radarConfigFor(match.map);
 
   return (
     <HeatmapViewer
       matchId={matchId}
       mapName={mapDisplayName(match.map)}
       mapRaw={match.map}
-      mapConfig={mapConfig ? {
-        posX: mapConfig.posX,
-        posY: mapConfig.posY,
-        scale: mapConfig.scale,
-        width: mapConfig.width,
-        height: mapConfig.height,
-        radarImage: mapConfig.radarImage,
-      } : null}
+      mapConfig={mapConfig}
       players={match.players.map((p) => ({
         steamId: p.steamId,
         name: p.name,

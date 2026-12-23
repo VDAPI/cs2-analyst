@@ -444,7 +444,7 @@ export function TacticBoard({ teamId, board, canEdit, maps }: Props) {
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
     const size = canvas.width;
-    drawRadarBackground(ctx, radar, 0.85, mapOption?.displayName ?? map);
+    drawRadarBackground(ctx, radar, mapOption?.displayName ?? map);
     const opts = { size, ui, unitPx: unitNorm * size, selectedId: anim ? null : selectedId };
     if (ghost && !anim && step > 0) {
       const prevItems = data.steps[step - 1].items.filter((i) => i.kind === "player" || i.kind === "util");
