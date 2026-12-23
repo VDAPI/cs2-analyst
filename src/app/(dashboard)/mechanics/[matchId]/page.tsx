@@ -182,7 +182,7 @@ export default async function MechanicsPage({ params, searchParams }: Props) {
           {moments.length > 0 && <MomentsPanel moments={moments} allCostly={situations.costly.length} matchId={matchId} steamId={selected.steamId} t={t} />}
           <WeaponsPanel weapons={mine.weapons as unknown as WeaponMechanics[]} t={t} />
           {view.other.length > 0 && (
-            <Fold label={t("raport.mechanika.other")} summary={view.other.map((r) => copyName(r.metric)).join(", ")} className="border-b border-[var(--border)]">
+            <Fold label={t("raport.mechanika.other")} count={view.other.length} className="border-b border-[var(--border)]">
               <div className="border-t border-[var(--border)]">
                 <MetricTable rows={view.other} {...table} />
               </div>

@@ -249,23 +249,23 @@ function SituationsLabel() {
 function SingleHead({ steamId, matches }: BoardData) {
   const m = matches[0];
   return (
-    <>
+    <div className="flex items-center gap-2">
       <Link
         href={`/report/${m.id}?player=${steamId}`}
-        className="flex h-16 items-center gap-3 rounded-lg px-3 hover:bg-[var(--surface-1)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)]"
+        className="flex h-14 min-w-0 items-center gap-3 rounded-lg px-3 hover:bg-[var(--surface-1)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)]"
       >
         <span className="font-display text-lg font-semibold">{m.name}</span>
         <span className="font-mono text-base font-semibold tabular-nums" style={{ color: resultColor(m.result) }}>
           {m.score}
         </span>
         <span className="font-mono text-[13px] tabular-nums text-[var(--text-tertiary)]">{m.date}</span>
-        <ChevronRight className="ml-auto h-4 w-4 text-[var(--text-tertiary)]" aria-hidden />
+        <ChevronRight className="h-4 w-4 text-[var(--text-tertiary)]" aria-hidden />
       </Link>
-      <div className="flex h-10 items-center justify-between border-y border-[var(--border)] pr-3">
+      <span className="ml-auto flex items-center pr-3">
         <SituationsLabel />
-        <span className="font-mono text-[15px] font-semibold tabular-nums">{m.costly ?? "–"}</span>
-      </div>
-    </>
+        <span className="ml-3 font-mono text-[15px] font-semibold tabular-nums">{m.costly ?? "–"}</span>
+      </span>
+    </div>
   );
 }
 

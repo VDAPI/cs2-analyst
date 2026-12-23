@@ -8,6 +8,10 @@ import { shortMoney } from "./money";
 
 /** Height of the longest bar; both teams share one scale. */
 const BAR_PX = 46;
+/** One team's half of the axis: a phone shows bars only (the amounts are in the round below), so 12 rounds fit without scrolling. */
+const TEAM_H = "h-[54px] md:h-[86px]";
+const LABEL =
+  "sticky left-0 z-10 flex w-[80px] shrink-0 flex-col bg-[var(--surface-1)] pl-3 pr-1 text-xs font-semibold text-[var(--text-primary)] md:w-[104px] md:pl-5 md:text-sm";
 const SIDE = {
   CT: { bar: "bg-[var(--ct-blue)]", chip: "text-[var(--ct-blue)]" },
   T: { bar: "bg-[var(--t-gold)]", chip: "text-[var(--t-gold)]" },
@@ -52,6 +56,14 @@ export function EconomyChart({
   const max = Math.max(1, ...rounds.flatMap((r) => [r.us?.gear ?? 0, r.them?.gear ?? 0]));
   const halves = [...new Set(rounds.map((r) => r.half))].map((half) => rounds.filter((r) => r.half === half));
 
+  // On a phone every half has its own row (both overtime halves share one); from md up it is one line.
+  const rows = halves.reduce<EconomyRound[][][]>((out, half) => {
+    const n = half[0].half;
+    if (n >= 2 && n % 2 === 1 && out.length > 0) out[out.length - 1].push(half);
+    else out.push([half]);
+    return out;
+  }, []);
+
   useEffect(() => {
     const scroller = box.current;
     const col = target && scroller?.querySelector<HTMLElement>(`[data-round="${target.round}"]`);
@@ -65,88 +77,96 @@ export function EconomyChart({
 
   const describe = (team: EconomyTeam | null) =>
     team ? `${shortMoney(team.gear, locale)}, ${t(`raport.ekonomia.buy.${team.buy}`)}` : t("raport.ekonomia.none");
-  const small = rounds.length > 13 ? "text-[13px] md:text-xs" : "text-[13px]";
+  const small = rounds.length > 13 ? "text-xs" : "text-[13px]";
 
   return (
-    <div ref={box} role="group" aria-label={t("raport.ekonomia.chart")} className={cn("relative flex overflow-x-auto overscroll-x-contain p-3 pl-0", more && "[mask-image:linear-gradient(to_right,black_calc(100%-40px),transparent)]")}>
-      <div data-label className="sticky left-0 z-10 flex w-[88px] shrink-0 flex-col bg-[var(--surface-1)] pl-3 pr-1 text-[13px] font-semibold text-[var(--text-primary)] md:w-[104px] md:pl-5 md:text-sm">
-        <span className="flex h-[46px] items-end gap-1.5 text-xs font-normal leading-[22px] text-[var(--text-tertiary)]">
-          <span className="mb-1.5 h-2.5 w-2.5 shrink-0 rounded-sm bg-[var(--good-muted)] shadow-[inset_0_0_0_1px_var(--good)]" />
-          {t("raport.ekonomia.won")}
-        </span>
-        <span className="h-1" />
-        {names.map((name, i) => (
-          <span key={i} className={cn("flex h-[86px] flex-col py-1.5", i === 0 && "justify-end")}>
-            <span className="truncate" title={name}>{name}</span>
-          </span>
-        ))}
-      </div>
-      {halves.map((half) => {
-        const won = half.filter((r) => r.won).length;
-        return (
-          <div
-            key={half[0].half}
-            style={{ flexGrow: half.length }}
-            className="border-l border-dashed border-[var(--border-hover)] first-of-type:border-l-0 [&:nth-child(2)]:border-l-0"
-          >
-            <p className="h-5 whitespace-nowrap pl-1.5 text-[13px] leading-5 text-[var(--text-secondary)]">
-              {half[0].half >= 2 && half[0].half % 2 === 0 && <span className="mr-1.5">{t("raport.ekonomia.overtime")}</span>}
-              <span className={cn("font-mono font-bold", SIDE[half[0].side].chip)}>{half[0].side}</span>{" "}
-              <span className="font-mono tabular-nums">
-                {won}:{half.length - won}
+    <div ref={box} role="group" aria-label={t("raport.ekonomia.chart")} className={cn("relative overflow-x-auto overscroll-x-contain p-3 pl-0 md:flex", more && "[mask-image:linear-gradient(to_right,black_calc(100%-40px),transparent)]")}>
+      {rows.map((row, i) => (
+        <div key={i} className="flex max-md:w-full max-md:pt-1 md:contents">
+          <div data-label className={cn(LABEL, i > 0 && "md:hidden")}>
+            <span className="flex h-[42px] items-end gap-1.5 text-xs font-normal leading-[22px] text-[var(--text-tertiary)] md:h-[46px]">
+              {i === 0 && (
+                <>
+                  <span className="mb-1.5 h-2.5 w-2.5 shrink-0 rounded-sm bg-[var(--good-muted)] shadow-[inset_0_0_0_1px_var(--good)]" />
+                  {t("raport.ekonomia.won")}
+                </>
+              )}
+            </span>
+            <span className="h-1" />
+            {names.map((name, j) => (
+              <span key={j} className={cn("flex flex-col py-1.5", TEAM_H, j === 0 && "justify-end")}>
+                <span className="truncate" title={name}>{name}</span>
               </span>
-            </p>
-            <div className="flex">
-              {half.map((r) => {
-                const { us, them } = r;
-                return (
-                  <button
-                    key={r.number}
-                    type="button"
-                    data-round={r.number}
-                    aria-pressed={r.number === selected}
-                    aria-label={t("raport.ekonomia.roundLabel", {
-                      n: r.number,
-                      side: r.side,
-                      result: t(r.won ? "raport.ekonomia.won" : "raport.ekonomia.lost"),
-                      we: names[0],
-                      ours: describe(us),
-                      they: names[1],
-                      theirs: describe(them),
-                    })}
-                    onClick={() => onSelect(r.number)}
-                    className={cn(
-                      "group relative flex min-w-[52px] flex-1 flex-col items-center rounded-lg pt-1 text-[var(--text-secondary)] transition-[opacity,background-color] duration-150 hover:bg-[var(--surface-2)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)] aria-pressed:bg-[var(--accent-muted)] aria-pressed:text-[var(--text-primary)] aria-pressed:shadow-[inset_0_0_0_1px_var(--border-active)]",
-                      rounds.length > 13 ? "md:min-w-[34px]" : "md:min-w-[44px]",
-                      group && r.group !== group && "opacity-25"
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "relative grid h-[22px] min-w-[26px] place-items-center rounded font-mono text-[13px] font-semibold leading-none tabular-nums",
-                        r.won ? "bg-[var(--good-muted)] text-[var(--good)]" : "bg-[var(--surface-3)] text-[var(--text-secondary)] group-aria-pressed:bg-[var(--surface-4)] group-aria-pressed:text-[var(--text-primary)]"
-                      )}
-                    >
-                      {r.number}
-                      {r.advice && <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-[var(--warning)]" />}
-                    </span>
-                    {us && them ? (
-                      <>
-                        <Bar team={us} max={max} small={small} label={t(`raport.ekonomia.buy.${us.buy}`)} value={shortMoney(us.gear, locale)} up />
-                        <Bar team={them} max={max} small={small} label={t(`raport.ekonomia.buy.${them.buy}`)} value={shortMoney(them.gear, locale)} />
-                      </>
-                    ) : (
-                      <span className="my-2 flex h-[156px] items-center justify-center rounded-lg border border-dashed border-[var(--border-hover)] px-0.5 text-[13px] text-[var(--text-tertiary)] [writing-mode:vertical-rl]">
-                        <span className="rotate-180">{t("raport.ekonomia.none")}</span>
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+            ))}
           </div>
-        );
-      })}
+          {row.map((half) => {
+            const won = half.filter((r) => r.won).length;
+            return (
+              <div
+                key={half[0].half}
+                style={{ flexGrow: half.length }}
+                className={cn("max-md:min-w-0 max-md:basis-0", half !== halves[0] && "border-dashed border-[var(--border-hover)] md:border-l", half !== row[0] && "max-md:border-l")}
+              >
+                <p className="h-5 whitespace-nowrap pl-1.5 text-[13px] leading-5 text-[var(--text-secondary)]">
+                  {half[0].half >= 2 && half[0].half % 2 === 0 && <span className="mr-1.5">{t("raport.ekonomia.overtime")}</span>}
+                  <span className={cn("font-mono font-bold", SIDE[half[0].side].chip)}>{half[0].side}</span>{" "}
+                  <span className="font-mono tabular-nums">
+                    {won}:{half.length - won}
+                  </span>
+                </p>
+                <div className="flex">
+                  {half.map((r) => {
+                    const { us, them } = r;
+                    return (
+                      <button
+                        key={r.number}
+                        type="button"
+                        data-round={r.number}
+                        aria-pressed={r.number === selected}
+                        aria-label={t("raport.ekonomia.roundLabel", {
+                          n: r.number,
+                          side: r.side,
+                          result: t(r.won ? "raport.ekonomia.won" : "raport.ekonomia.lost"),
+                          we: names[0],
+                          ours: describe(us),
+                          they: names[1],
+                          theirs: describe(them),
+                        })}
+                        onClick={() => onSelect(r.number)}
+                        className={cn(
+                          "group relative flex min-w-0 flex-1 flex-col items-center rounded-lg pt-1 text-[var(--text-secondary)] transition-[opacity,background-color] duration-150 hover:bg-[var(--surface-2)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)] aria-pressed:bg-[var(--accent-muted)] aria-pressed:text-[var(--text-primary)] aria-pressed:shadow-[inset_0_0_0_1px_var(--border-active)]",
+                          rounds.length > 13 ? "md:min-w-[34px]" : "md:min-w-[44px]",
+                          group && r.group !== group && "opacity-25"
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "relative grid h-[22px] w-[calc(100%-2px)] max-w-[26px] place-items-center rounded font-mono text-xs font-semibold leading-none tabular-nums md:min-w-[26px] md:text-[13px]",
+                            r.won ? "bg-[var(--good-muted)] text-[var(--good)]" : "bg-[var(--surface-3)] text-[var(--text-secondary)] group-aria-pressed:bg-[var(--surface-4)] group-aria-pressed:text-[var(--text-primary)]"
+                          )}
+                        >
+                          {r.number}
+                          {r.advice && <span className="absolute -right-0.5 -top-1 h-2 w-2 rounded-full bg-[var(--warning)] md:-right-1" />}
+                        </span>
+                        {us && them ? (
+                          <>
+                            <Bar team={us} max={max} small={small} label={t(`raport.ekonomia.buy.${us.buy}`)} value={shortMoney(us.gear, locale)} up />
+                            <Bar team={them} max={max} small={small} label={t(`raport.ekonomia.buy.${them.buy}`)} value={shortMoney(them.gear, locale)} />
+                          </>
+                        ) : (
+                          <span className="my-1 flex h-[100px] w-full max-w-8 items-center justify-center rounded-lg border border-dashed border-[var(--border-hover)] px-0.5 text-xs text-[var(--text-tertiary)] [writing-mode:vertical-rl] md:my-2 md:h-[156px] md:text-[13px]">
+                            <span className="rotate-180">{t("raport.ekonomia.none")}</span>
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ))}
     </div>
   );
 }
@@ -155,11 +175,12 @@ function Bar({ team, max, value, label, small, up = false }: { team: EconomyTeam
   return (
     <span
       className={cn(
-        "flex h-[86px] w-full items-center",
+        "flex w-full items-center",
+        TEAM_H,
         up ? "flex-col justify-end border-b border-[var(--text-tertiary)]" : "flex-col-reverse justify-end"
       )}
     >
-      <span className={cn("flex items-center leading-4", up ? "flex-col" : "flex-col-reverse", small)}>
+      <span className={cn("flex items-center leading-4 max-md:hidden", up ? "flex-col" : "flex-col-reverse", small)}>
         <span className="text-[var(--text-tertiary)]">{label}</span>
         <span className="font-mono font-medium tabular-nums tracking-tight">{value}</span>
       </span>

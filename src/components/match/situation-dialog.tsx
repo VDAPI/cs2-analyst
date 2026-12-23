@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, MonitorPlay, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Play, X } from "lucide-react";
 import { buttonVariants } from "@/components/ui";
 import { LazyFindingClip } from "@/components/replay/finding-clip-lazy";
 import { ShareButton } from "@/components/share/share-button";
@@ -198,8 +198,8 @@ export function SituationDialog({
 
               {!source.readOnly && (
                 <div className="mt-auto flex flex-wrap gap-2 pt-1 [&>button]:h-11 lg:[&>button]:h-10">
-                  <Link href={s.replayHref} className={cn(buttonVariants({ variant: "primary" }), "h-11 lg:h-10")}>
-                    <MonitorPlay className="h-4 w-4" aria-hidden />
+                  <Link href={s.replayHref} className={cn(buttonVariants({ variant: "primary" }), "h-10 max-lg:hidden")}>
+                    <Play className="h-4 w-4 fill-current" aria-hidden />
                     {t("raport.gora.clip.inReplay")}
                   </Link>
                   {s.share && (
@@ -217,18 +217,29 @@ export function SituationDialog({
           <Dialog.Close aria-label={t("raport.gora.clip.close")} className={cn(STEP, "absolute right-1.5 top-1.5 hidden lg:flex")}>
             <X className="h-5 w-5" aria-hidden />
           </Dialog.Close>
-          <div className="flex shrink-0 items-center justify-center gap-1 border-t border-[var(--border)] px-2 py-1 pb-[calc(4px+env(safe-area-inset-bottom))]">
+          <div className="flex shrink-0 items-center justify-between border-t border-[var(--border)] px-2 py-1 pb-[calc(4px+env(safe-area-inset-bottom))] lg:justify-center">
+            {/* On a phone the way into the replay stays in reach, whatever the scroll. */}
+            <span className="min-w-[84px] lg:hidden">
+              {!source.readOnly && (
+                <Link href={s.replayHref} className={cn(buttonVariants({ variant: "primary" }), "h-11 gap-1.5 px-3 text-sm")}>
+                  <Play className="h-3.5 w-3.5 fill-current" aria-hidden />
+                  {t("raport.gora.clip.inReplay")}
+                </Link>
+              )}
+            </span>
+            <span className="flex items-center lg:gap-1">
             <button type="button" className={STEP} disabled={total < 2} onClick={() => onStep(-1)} aria-label={t("raport.gora.clip.prev")}>
               <ChevronLeft className="h-5 w-5" aria-hidden />
             </button>
-            <span className="min-w-20 text-center text-sm text-[var(--text-secondary)]" aria-live="polite">
+            <span className="min-w-14 text-center text-sm lg:min-w-20 text-[var(--text-secondary)]" aria-live="polite">
               <b className="font-mono font-semibold text-[var(--text-primary)]">{index + 1}</b>{" "}
               <span className="font-mono">{t("raport.gora.outOf", { n: total })}</span>
             </span>
             <button type="button" className={STEP} disabled={total < 2} onClick={() => onStep(1)} aria-label={t("raport.gora.clip.next")}>
               <ChevronRight className="h-5 w-5" aria-hidden />
             </button>
-            <Dialog.Close className="absolute right-3 h-11 rounded-lg px-3 text-sm font-semibold lg:hidden">{t("raport.gora.clip.close")}</Dialog.Close>
+            </span>
+            <Dialog.Close className="h-11 min-w-[84px] rounded-lg px-2 text-right text-sm font-semibold lg:hidden">{t("raport.gora.clip.close")}</Dialog.Close>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

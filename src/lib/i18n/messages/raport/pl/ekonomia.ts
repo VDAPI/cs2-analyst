@@ -37,7 +37,7 @@ export const ekonomia = {
   left: "Zostało",
   off: "Odstaje od drużyny o {diff}",
   noPlayers: "Brak zakupów poszczególnych graczy.",
-  buyInfo: "Pełny zakup to karabin z kamizelką: {ct} $ po CT i {t} $ po T. Hełm dopłacasz osobno.",
+  buyInfo: "Pełny zakup to karabin z kamizelką: {ct} $ po CT i {t} $ po T. Hełm dopłacasz osobno. Liczba w ramce, np. +1,5k: o tyle zakup odstaje od reszty drużyny.",
   chip: { save: "zostaw {amount}", drop: "zrób drop", buy: "kup z drużyną" },
   advice: {
     save: "{name}: na eco zostaw {amount}",
@@ -50,7 +50,7 @@ export const ekonomia = {
     buy: "Miał {amount}, a drużyna kupowała.",
   },
   buy: { FULL_BUY: "Full", FORCE_BUY: "Force", HALF_BUY: "Half", ECO: "Eco", PISTOL: "Pistol", UNKNOWN: "?" },
-  grid: "Zakupy graczy w każdej rundzie",
+  grid: "Zakupy graczy",
   sync: "Zgodność zakupów",
   syncInfo: "Ilu graczy z drużyny miało ten sam rodzaj zakupu. Czerwony numer rundy: poniżej {min}%.",
   numbers: "Wszystkie liczby",
@@ -60,5 +60,5 @@ export const ekonomia = {
   upsetsInfo: "Rundy wygrane z eco, half albo force, gdy druga drużyna miała full. {we} : {they}.",
   type: "Zakup",
   total: "Razem",
-  syncShort: "Zgodność",
+  syncShort: "Zgodne zakupy",
 } as const;

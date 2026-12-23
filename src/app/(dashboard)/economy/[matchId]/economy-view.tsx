@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { BuyCoordinationGrid } from "@/components/charts/buy-coordination-grid";
 import { Panel } from "@/components/studio";
 import { InfoPopover, LazyDetails } from "@/components/ui";
@@ -13,8 +14,6 @@ import { RoundPurchases } from "./round-purchases";
 
 const GROUPS: GearGroup[] = ["cheaper", "similar", "pricier"];
 const DETAILS = "group border-b border-[var(--border)] px-3 last:border-b-0 sm:px-5";
-const SUMMARY =
-  "flex min-h-11 cursor-pointer list-none items-center gap-2 font-display text-base font-semibold text-[var(--text-primary)] before:text-[var(--text-tertiary)] before:content-['▸'] group-open:before:content-['▾'] focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] [&::-webkit-details-marker]:hidden";
 
 /** The match economy: did gear decide, the round axis, and who bought what in the chosen round. */
 export function EconomyView({
@@ -118,16 +117,30 @@ export function EconomyView({
         onNext={index < rounds.length - 1 ? () => pick(rounds[index + 1].number) : undefined}
       />
 
-      <LazyDetails className={DETAILS} summary={<summary className={SUMMARY}>{t("raport.ekonomia.grid")}
-          <span className="ml-auto text-[13px] font-normal text-[var(--text-secondary)] group-open:hidden">
-            {t("raport.ekonomia.syncShort")} <span className="font-mono">{totals.syncUs == null ? "–" : `${Math.round(totals.syncUs)}%`}</span>
-          </span>
-        </summary>}>
+      <Section title={t("raport.ekonomia.grid")} result={<>{t("raport.ekonomia.syncShort")} {totals.syncUs == null ? "–" : `${Math.round(totals.syncUs)}%`}</>}>
         <BuyCoordinationGrid rounds={rounds} names={names} me={me} sync={[totals.syncUs, totals.syncThem]} onSelect={pick} />
-      </LazyDetails>
-      <LazyDetails className={DETAILS} summary={<summary className={SUMMARY}>{t("raport.ekonomia.numbers")}</summary>}>
+      </Section>
+      <Section title={t("raport.ekonomia.numbers")} result={<>{t("raport.ekonomia.upsets")} {totals.upsetsUs}:{totals.upsetsThem}</>}>
         <EconomyNumbers rounds={rounds} names={names} totals={totals} />
-      </LazyDetails>
+      </Section>
     </>
+  );
+}
+
+/** A detail table, shut until asked for (and rendered only then); it looks like the panels above and shows its result while shut. */
+function Section({ title, result, children }: { title: string; result: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <LazyDetails
+      className={DETAILS}
+      summary={
+        <summary className="flex min-h-12 cursor-pointer list-none flex-wrap items-center gap-x-2 font-display text-sm font-semibold uppercase tracking-[0.08em] text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none lg:min-h-11 [&::-webkit-details-marker]:hidden">
+          <ChevronDown className="h-4 w-4 shrink-0 -rotate-90 text-[var(--text-secondary)] transition-transform group-open:rotate-0" aria-hidden />
+          {title}
+          <span className="ml-auto text-[13px] font-normal normal-case tracking-normal text-[var(--text-secondary)] group-open:hidden">{result}</span>
+        </summary>
+      }
+    >
+      {children}
+    </LazyDetails>
   );
 }

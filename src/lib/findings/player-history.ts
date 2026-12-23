@@ -279,7 +279,6 @@ export interface RateRow {
 
 /** Fewer attempts than this and a percentage is luck. */
 export const MIN_RATE_SAMPLES = 8;
-export const RATES_SHOWN = 3;
 
 export function rateRows(input: RateInput, normOf: (key: RateKey) => ProNorm | null): RateRow[] {
   return (Object.keys(RATE_PARTS) as RateKey[]).flatMap((key): RateRow[] => {
@@ -293,15 +292,6 @@ export function rateRows(input: RateInput, normOf: (key: RateKey) => ProNorm | n
     const better = (pct - norm.p50) * (METRIC_DIRECTION[key] === "lower" ? -1 : 1);
     return [{ key, hits, of, pct, pro: norm.p50, measured: norm.source === "pro", score: better / Math.max(1, norm.p75 - norm.p25) }];
   });
-}
-
-/** The best and the worst of the rates, never the same one twice. */
-export function strengthsAndWeaknesses(rows: RateRow[], n = RATES_SHOWN): { strong: RateRow[]; weak: RateRow[] } {
-  const sorted = [...rows].sort((a, b) => b.score - a.score);
-  return {
-    strong: sorted.filter((r) => r.score >= 0).slice(0, n),
-    weak: sorted.filter((r) => r.score < 0).reverse().slice(0, n),
-  };
 }
 
 /** Average of the latest matches minus the ones before; null when there are too few to say. `values` oldest first. */

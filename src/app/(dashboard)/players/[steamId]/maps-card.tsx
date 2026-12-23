@@ -79,7 +79,7 @@ export function MapsPanel({ maps }: { maps: MapEntry[] }) {
         </div>
       )}
       {map.radar && map.spots.length > 0 && (
-        <svg viewBox={`${map.crop.x} ${map.crop.y} ${map.crop.w} ${map.crop.h}`} role="img" aria-label={t("raport.gracz.spots", { map: map.name })} className="max-h-[340px] w-full rounded-md bg-[var(--canvas)]">
+        <svg viewBox={`${map.crop.x} ${map.crop.y} ${map.crop.w} ${map.crop.h}`} role="img" aria-label={t("raport.gracz.spots", { map: map.name })} className="max-h-[340px] lg:max-h-[280px] w-full rounded-md bg-[var(--canvas)]">
           <image href={map.radar} width={1024} height={1024} opacity={0.8} className="[filter:grayscale(1)]" />
           {map.spots.map((p, i) => (
             <circle key={i} cx={p.x} cy={p.y} r={11} fill={p.kill ? "var(--good)" : "var(--text-secondary)"} stroke="var(--canvas)" strokeWidth={4} />
@@ -91,16 +91,16 @@ export function MapsPanel({ maps }: { maps: MapEntry[] }) {
           <h3 className="min-w-0 flex-1 truncate font-semibold text-[var(--text-primary)]">{map.name}</h3>
           <span>K/D</span>
         </div>
-        <ul>
+        <ul className="gap-x-8 sm:columns-2">
           {map.positions.map((p) => (
-            <li key={`${p.side}${p.place}`} className="flex h-9 items-center gap-2 border-t border-[var(--border)] text-sm first:border-0">
+            <li key={`${p.side}${p.place}`} className="flex h-9 items-center gap-2 break-inside-avoid border-b border-[var(--border)] text-sm">
               <Badge variant={p.side === "CT" ? "ct" : "t"} className="w-7 justify-center px-0">{p.side}</Badge>
               <span className="min-w-0 flex-1 truncate">{p.place}</span>
               <span className="font-mono text-sm font-semibold tabular-nums">{p.kills}/{p.deaths}</span>
             </li>
           ))}
           {map.positions.length > 0 && map.others.kills + map.others.deaths > 0 && (
-            <li className="flex h-9 items-center gap-2 border-t border-[var(--border)] text-sm text-[var(--text-secondary)]">
+            <li className="flex h-9 items-center gap-2 break-inside-avoid border-b border-[var(--border)] text-sm text-[var(--text-secondary)]">
               <span className="min-w-0 flex-1 truncate">{t("raport.gracz.otherPlaces")}</span>
               <span className="font-mono text-sm tabular-nums">{map.others.kills}/{map.others.deaths}</span>
             </li>

@@ -94,7 +94,7 @@ export function ScoreboardTable({
       title: t("raport.mecz.col.diffTitle"),
       cell: (p) => {
         const diff = p.kills - p.deaths;
-        return <span className={cn(diff > 0 && "text-[var(--good)]", diff < 0 && "text-[var(--mistake)]")}>{diff > 0 ? `+${diff}` : diff}</span>;
+        return <span className={cn(diff < 0 && "text-[var(--text-tertiary)]")}>{diff > 0 ? `+${diff}` : diff}</span>;
       },
     },
     { key: "adr", label: t("raport.mecz.col.adr"), title: t("raport.mecz.col.adrTitle"), cell: (p) => dec(p.adr, 1) },
@@ -115,11 +115,7 @@ export function ScoreboardTable({
               "font-semibold",
               !team && dec(p.rating, 2) === bestRating
                 ? "text-[var(--accent-2)]"
-                : p.rating >= 1.2
-                  ? "text-[var(--good)]"
-                  : p.rating >= 0.8
-                    ? "text-[var(--text-primary)]"
-                    : "text-[var(--mistake)]"
+                : "text-[var(--text-primary)]"
             )}
           >
             {dec(p.rating, 2)}

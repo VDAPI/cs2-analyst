@@ -37,7 +37,7 @@ export const ekonomia = {
   left: "Left",
   off: "Off the team by {diff}",
   noPlayers: "No purchases recorded per player.",
-  buyInfo: "A full buy is a rifle and a vest: ${ct} on CT and ${t} on T. The helmet is extra.",
+  buyInfo: "A full buy is a rifle and a vest: ${ct} on CT and ${t} on T. The helmet is extra. A number in a box, such as +1.5k: how far the buy is from the rest of the team.",
   chip: { save: "keep {amount}", drop: "drop a gun", buy: "buy with the team" },
   advice: {
     save: "{name}: keep {amount} on an eco",
@@ -50,7 +50,7 @@ export const ekonomia = {
     buy: "Had {amount} while the team was buying.",
   },
   buy: { FULL_BUY: "Full", FORCE_BUY: "Force", HALF_BUY: "Half", ECO: "Eco", PISTOL: "Pistol", UNKNOWN: "?" },
-  grid: "Player buys in every round",
+  grid: "Player buys",
   sync: "Buy sync",
   syncInfo: "How many players of a team made the same kind of buy. Red round number: below {min}%.",
   numbers: "All numbers",
@@ -60,5 +60,5 @@ export const ekonomia = {
   upsetsInfo: "Rounds won on an eco, half or force buy against a full buy. {we} : {they}.",
   type: "Buy",
   total: "Total",
-  syncShort: "Sync",
+  syncShort: "Matching buys",
 } as const;

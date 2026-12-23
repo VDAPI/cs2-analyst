@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 import { MatchCoach } from "@/components/coach/match-coach";
+import { metricText, normText, numbersSummary, ProNumbers } from "@/components/match/pro-numbers";
 import { SituationBoard } from "@/components/match/situation-board";
 import type { InsightView } from "@/components/match/situation-card";
 import { insightNumber, localNumbers } from "@/components/match/situation-metric";
@@ -13,17 +14,16 @@ import { loadFeedbackWeights, loadRatings, matchCoachText } from "@/lib/coach/pe
 import { prisma } from "@/lib/db/prisma";
 import { causeAdvice, causeName, causeOf } from "@/lib/findings/causes";
 import { mainKiller } from "@/lib/findings/deaths";
-import { numbersVsPro, type NumberRow } from "@/lib/findings/numbers";
-import { formatMetric, type ReportIssue, type ReportMetric } from "@/lib/findings/report";
+import { numbersVsPro } from "@/lib/findings/numbers";
+import { type ReportIssue, type ReportMetric } from "@/lib/findings/report";
 import { shownSituations } from "@/lib/findings/situations";
 import type { FindingView } from "@/lib/findings/view";
 import type { getT } from "@/lib/i18n/server";
-import type { MessageKey } from "@/lib/i18n/format";
 import { pluralForm } from "@/lib/i18n/translate";
 import { proNorm } from "@/lib/norms/norms";
 import { getNormTable } from "@/lib/norms/persist";
 import { loadReportNorms, type ReportNorms } from "@/lib/norms/report-norms";
-import { formatNormValue, proText } from "@/lib/norms/view";
+import { proText } from "@/lib/norms/view";
 import { loadReportRole } from "@/lib/roles/report-role";
 import { radarCrop } from "@/lib/studio/radar-crop";
 import { cn } from "@/lib/utils/cn";
@@ -35,10 +35,6 @@ export interface TabProps {
   ctx: ClipContext;
   i18n: Awaited<ReturnType<typeof getT>>;
 }
-
-/** Numbers as the reader writes them. */
-const metricText = (m: ReportMetric, { locale }: TabProps["i18n"]) => localNumbers(formatMetric(m), locale);
-const normText = (v: number, unit: string, { locale }: TabProps["i18n"]) => localNumbers(formatNormValue(v, unit), locale);
 
 const loadNorms = ({ report: r, i18n }: TabProps) =>
   loadReportNorms(prisma, { matchId: r.match.id, steamId: r.player.steamId, map: r.match.map, metrics: r.metrics, rounds: r.rounds, t: i18n.t });
@@ -86,61 +82,12 @@ export async function FixTab({ report: r, ctx, i18n, situation }: TabProps & { s
       deathList={{ items: dead.list, traded: r.deaths.filter((d) => d.tradedAfter != null).length, mainKiller: mainKiller(r.deaths) }}
       crop={radarCrop(match.map)}
       numbers={{
-        content: <Numbers near={near} far={far} i18n={i18n} />,
-        summary: far[0] && `${nameOfMetric(far[0].metric, i18n)} ${metricText(far[0].metric, i18n)}`,
+        content: <ProNumbers near={near} far={far} i18n={i18n} />,
+        summary: numbersSummary(far, i18n),
       }}
       source={{ matchId: ctx.matchId, steamId: player.steamId, mapName: ctx.mapName, mapConfig: ctx.mapConfig, share: ctx.share, readOnly: ctx.readOnly }}
       initialKey={situation}
     />
-  );
-}
-
-/** The department's short name of a metric; the catalog's where there is none. */
-const nameOfMetric = (m: ReportMetric, { t }: TabProps["i18n"]) => {
-  const key = `raport.gora.metric.${m.key}`;
-  const name = t(key as MessageKey);
-  return name === key ? m.label : name;
-};
-
-/** "5/8" for a rate over a handful of tries, "z 40" otherwise. */
-const sampleText = (m: ReportMetric, { t }: TabProps["i18n"]) =>
-  m.unit === "%" && m.samples <= 30 ? `${Math.round(((m.value ?? 0) * m.samples) / 100)}/${m.samples}` : t("raport.gora.numbers.sample", { n: m.samples });
-
-/** The rates farthest from the pro median and the ones at its level, with the tries behind each. */
-function Numbers({ near, far, i18n }: { near: NumberRow[]; far: NumberRow[]; i18n: TabProps["i18n"] }) {
-  const { t } = i18n;
-  if (near.length + far.length === 0) {
-    return <p className="px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{t("raport.gora.numbers.few")}</p>;
-  }
-  const column = (title: string, rows: NumberRow[], info?: string) => (
-    <div className="min-w-0 px-3 pb-2 pt-3 sm:px-5">
-      <h3 className="flex items-center gap-2 pb-1 text-[13px] font-semibold text-[var(--text-secondary)]">
-        {title}
-        {info && <InfoPopover label={title}>{info}</InfoPopover>}
-      </h3>
-      <dl className="divide-y divide-[var(--border)]">
-        {rows.map(({ metric: m, pro }) => (
-          <div key={m.key} className="flex min-h-11 items-center gap-3 py-1.5">
-            <dt className="min-w-0 flex-1 text-sm leading-snug">{nameOfMetric(m, i18n)}</dt>
-            <dd className="shrink-0 text-right font-mono tabular-nums">
-              <span className="block text-base font-semibold leading-tight">
-                {metricText(m, i18n)} <span className="text-xs font-normal text-[var(--text-tertiary)]">{sampleText(m, i18n)}</span>
-              </span>
-              <span className="block text-xs text-[var(--text-tertiary)]">
-                pro {pro.source === "reference" && "≈"}
-                {normText(pro.p50, m.unit, i18n)}
-              </span>
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  );
-  return (
-    <div className="grid grid-cols-1 divide-y divide-[var(--border)] sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-      {far.length > 0 && column(t("raport.gora.numbers.far"), far, t("raport.gora.numbers.info"))}
-      {near.length > 0 && column(t("raport.gora.numbers.near"), near, far.length === 0 ? t("raport.gora.numbers.info") : undefined)}
-    </div>
   );
 }
 

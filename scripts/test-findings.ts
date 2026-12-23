@@ -35,7 +35,7 @@ import { CAUSES, causeAdvice, causeName, causeOf } from "@/lib/findings/causes";
 import { buildMechanicsView, mechanicsMoments, PRO_BAND, scalePos } from "@/lib/findings/mechanics-view";
 import { compareStats, COMPARE_STATS, summarizeShared, Z_CERTAIN, type CompareMatch, type SharedMatch } from "@/lib/match/compare";
 import {
-  buildPlayerHistory, form, mapShares, MIN_RATE_SAMPLES, positionRows, RATE_PARTS, rateRows, strengthsAndWeaknesses,
+  buildPlayerHistory, form, mapShares, MIN_RATE_SAMPLES, positionRows, RATE_PARTS, rateRows,
   type HistoryMatchInput, type RateInput,
 } from "@/lib/findings/player-history";
 import { mainKiller, playerDeaths, spreadMarks } from "@/lib/findings/deaths";
@@ -399,10 +399,9 @@ check("aim rates too", playerMetrics(null, aimSummary).filter((m) => m.key in RA
   return parts[1] === m.samples && (m.samples === 0 || m.value === Math.round((parts[0] / parts[1]) * 100));
 }));
 const rateList = rateRows(rateInput, (k) => proNorm(null, k));
-const { strong, weak } = strengthsAndWeaknesses(rateList);
 check("too few attempts are not compared", !rateList.some((r) => r.key === "opening" || r.of < MIN_RATE_SAMPLES));
-check("weak: shooting on the move and untraded deaths; strong: trades", weak[0].key === "moving_first" && weak.some((r) => r.key === "traded_deaths") && strong.some((r) => r.key === "trades"));
-check("a rate is on one list only, estimates are marked", !strong.some((s) => weak.includes(s)) && rateList.every((r) => !r.measured));
+check("score: below 0 on the worse side of the pro median", ["moving_first", "traded_deaths"].every((k) => rateList.find((r) => r.key === k)!.score < 0) && rateList.find((r) => r.key === "trades")!.score > 0);
+check("estimates are marked", rateList.every((r) => !r.measured));
 check("form: last three against the ones before", form([1, 1, 1, 1.3, 1.3, 1.3])!.toFixed(2) === "0.30" && form([1, 1, 1, 1.5, 1.5]) === null);
 // ─── 11. Cards and clip window of the report ──────────────
 

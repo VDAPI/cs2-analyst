@@ -1,6 +1,7 @@
 import { Panel, Studio, StudioColumns } from "@/components/studio";
-import { Badge, InfoPopover } from "@/components/ui";
+import { Badge } from "@/components/ui";
 import { prisma } from "@/lib/db/prisma";
+import { numbersSummary, ProNumbers } from "@/components/match/pro-numbers";
 import { causeAdvice, causeName } from "@/lib/findings/causes";
 import {
   buildPlayerHistory,
@@ -8,10 +9,11 @@ import {
   mapShares,
   positionRows,
   rateRows,
-  strengthsAndWeaknesses,
   type PlayerHistory,
   type RateRow,
 } from "@/lib/findings/player-history";
+import { numbersVsPro } from "@/lib/findings/numbers";
+import { playerMetrics } from "@/lib/findings/report";
 import { situationHref } from "@/lib/findings/situations";
 import { fmtRoundTime, replayHref } from "@/lib/findings/view";
 import type { Locale } from "@/lib/i18n/config";
@@ -58,15 +60,16 @@ export async function Overview({
   refreshOneStale(matches);
 
   const history = buildPlayerHistory(matches, steamId);
-  const rates = rateRows(
-    {
-      mech: aggregateMechanics(matches.flatMap((m) => m.mech ?? [])),
-      aim: aggregateAim(matches.flatMap((m) => m.aim ?? [])),
-      tactics: aggregateTactics(matches.flatMap((m) => m.tactics ?? [])),
-      utility: aggregateUtility(matches.flatMap((m) => m.utility ?? [])),
-    },
-    (key) => proNorm(norms, key, { map: maps.length === 1 ? maps[0] : undefined })
-  );
+  const window = {
+    mech: aggregateMechanics(matches.flatMap((m) => m.mech ?? [])),
+    aim: aggregateAim(matches.flatMap((m) => m.aim ?? [])),
+    tactics: aggregateTactics(matches.flatMap((m) => m.tactics ?? [])),
+    utility: aggregateUtility(matches.flatMap((m) => m.utility ?? [])),
+  };
+  const normOf = (key: string) => proNorm(norms, key, { map: maps.length === 1 ? maps[0] : undefined });
+  const rates = rateRows(window, normOf);
+  // The report's own list, over the summed counts of these matches.
+  const { near, far } = numbersVsPro(playerMetrics(window.mech, window.aim, window.tactics, window.utility), normOf);
   const positions = positionRows(
     matches.map((m) => ({ map: m.map, sideOf: m.sideOf, kills: m.match.kills })),
     steamId,
@@ -163,7 +166,9 @@ export async function Overview({
           left={{
             panels: ["gracz.pro", "gracz.strony"],
             content: [
-              <RatesPanel key="pro" rates={rates} t={t} num={num} />,
+              <Panel key="pro" id="gracz.pro" title={t("raport.gracz.vsPro")} summary={numbersSummary(far, { t, locale })} className="grow-0">
+                <ProNumbers near={near} far={far} i18n={{ t, locale }} />
+              </Panel>,
               <SidesPanel key="sides" matches={matches} history={history} t={t} num={num} />,
             ],
           }}
@@ -285,49 +290,6 @@ function SidesPanel({ matches, history, t, num }: { matches: WindowMatch[]; hist
           </div>
         ))}
       </dl>
-    </Panel>
-  );
-}
-
-/** "Good" and "bad" only against measured pros; next to estimates it is just nearer and farther. */
-function RatesPanel({ rates, t, num }: { rates: RateRow[]; t: TFunction; num: Num }) {
-  const { strong, weak } = strengthsAndWeaknesses(rates);
-  const measured = [...strong, ...weak].every((r) => r.measured);
-  const column = (title: string, rows: RateRow[], color: string) => (
-    <div className="min-w-0">
-      <h3 className="mb-1 font-display text-sm font-semibold" style={{ color: measured ? color : undefined }}>{title}</h3>
-      {rows.length === 0 && <p className="border-t border-[var(--border)] py-3 text-[13px] text-[var(--text-tertiary)]">–</p>}
-      <dl>
-        {rows.map((r) => (
-          <div key={r.key} className="border-t border-[var(--border)] py-2.5">
-            <dt className="truncate text-[13px] text-[var(--text-secondary)]">{rateLabel(t, r)}</dt>
-            <dd className="mt-0.5 flex items-baseline justify-between gap-1 whitespace-nowrap font-mono text-xs tabular-nums text-[var(--text-tertiary)]">
-              <span>
-                <span className="text-[15px] font-semibold text-[var(--text-primary)]">{num(r.pct)}%</span> {r.hits}/{r.of}
-              </span>
-              <span>{proLabel(r, num)}</span>
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  );
-  return (
-    <Panel
-      id="gracz.pro"
-      title={t("raport.gracz.vsPro")}
-      summary={weak[0] && `${rateLabel(t, weak[0])} ${num(weak[0].pct)}%`}
-      bodyClassName="px-3 pb-2 pt-3 sm:px-5"
-      actions={<InfoPopover label={t("raport.gracz.vsPro")}>{t(measured ? "raport.gracz.vsProMeasured" : "raport.gracz.vsProInfo")}</InfoPopover>}
-    >
-      {rates.length === 0 ? (
-        <p className="py-3 text-sm text-[var(--text-tertiary)]">{t("raport.gracz.noRates")}</p>
-      ) : (
-        <div className="grid grid-cols-2 gap-4">
-          {column(t(measured ? "raport.gracz.weak" : "raport.gracz.far"), weak, "var(--mistake)")}
-          {column(t(measured ? "raport.gracz.strong" : "raport.gracz.near"), strong, "var(--good)")}
-        </div>
-      )}
     </Panel>
   );
 }

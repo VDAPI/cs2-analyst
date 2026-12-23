@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, ChevronDown, MonitorPlay, UserRound } from "lucide-react";
+import { ArrowLeft, ChevronDown, Play, UserRound } from "lucide-react";
 import { MapThumb, ResultBadge, resultFor } from "@/components/match";
 import { ReportTour } from "@/components/onboarding/report-tour";
 import { ShareButton } from "@/components/share/share-button";
@@ -121,9 +121,9 @@ export function ReportHeader({ match, player, counts, account, hrefOf, own, tour
             <Link
               href={`/replay/${match.id}?player=${player.steamId}`}
               aria-label={t("raport.gora.replay")}
-              className={cn(buttonVariants({ variant: "secondary" }), "h-11 w-11 border-transparent bg-transparent p-0 sm:mr-1 sm:h-10 sm:w-auto sm:border-[var(--border-hover)] sm:px-3.5 sm:text-[var(--text-primary)]")}
+              className={cn(buttonVariants({ variant: "primary" }), "mr-1 h-11 w-11 p-0 sm:h-10 sm:w-auto sm:px-3.5")}
             >
-              <MonitorPlay className="h-[18px] w-[18px]" aria-hidden />
+              <Play className="h-4 w-4 fill-current" aria-hidden />
               <span className="hidden sm:inline">{t("raport.gora.replay")}</span>
             </Link>
             {/* The shared button, as an icon: its name stays for screen readers. */}
