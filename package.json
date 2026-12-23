@@ -96,7 +96,7 @@
     "lucide-react": "^0.460.0",
     "mediabunny": "1.61.4",
     "next": "15.5.31",
-    "next-auth": "^4.24.0",
+    "next-auth": "^4.24.15",
     "next-auth-steam": "^0.4.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
