@@ -77,7 +77,7 @@ function Strip({ view, controller }: { view: LiveView; controller: LiveControlle
 /** What the leader draws right now, on everybody's map. */
 function LeaderDrawing({ controller }: { controller: LiveController }) {
   const layer = useMemo<StageLayer>(
-    () => ({ draw: ({ ctx, project, ui }) => drawNoteShapes(ctx, controller.leaderShapes(), project, ui) }),
+    () => ({ under: true, draw: ({ ctx, project, ui }) => drawNoteShapes(ctx, controller.leaderShapes(), project, ui) }),
     [controller]
   );
   useStageLayer("live", layer);

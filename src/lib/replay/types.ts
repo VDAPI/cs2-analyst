@@ -1,4 +1,5 @@
 /** Replay 2D: shapes shared by the player, the canvas scene, clips and live sessions. */
+import type { SiteCentres } from "@/lib/analysis/sites";
 
 /** CS2 server tick rate. */
 export const TICK_RATE = 64;
@@ -79,6 +80,8 @@ export interface RoundData {
   endTick: number;
   /** End of freeze time, from the whole round even when `frames` hold a short window. */
   freezeEnd?: number;
+  /** Centres of the bombsites. */
+  sites?: SiteCentres;
 }
 
 /** One round of the match as the replay page passes it to the client. */

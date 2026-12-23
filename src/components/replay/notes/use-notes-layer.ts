@@ -46,6 +46,7 @@ export function useNotesLayer() {
     };
 
     return {
+      under: true,
       draw: ({ ctx, tick, project, ui }) => {
         perStage = worldPerStage(project);
         const player = useReplayPlayer.getState();

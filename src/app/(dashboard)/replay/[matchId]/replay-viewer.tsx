@@ -121,12 +121,12 @@ function Screen() {
 
 function MapArea({ wide }: { wide: boolean | null }) {
   const t = useT();
-  const { mapName, mapConfig, sites, playlist } = useReplayScreen();
+  const { mapName, mapConfig, playlist } = useReplayScreen();
   const live = useLiveRow();
   const round = useReplayPlayer((s) => s.roundNumber);
   return (
     <main className="relative min-h-0 min-w-0 [grid-area:map]">
-      <ReplayStage mapName={mapName} mapConfig={mapConfig} sites={sites} label={t("replay2d.player.mapLabel", { map: mapName, round })}>
+      <ReplayStage mapName={mapName} mapConfig={mapConfig} label={t("replay2d.player.mapLabel", { map: mapName, round })}>
         <div className="pointer-events-none absolute left-2 top-2 flex max-w-[calc(100%-64px)] flex-wrap items-start gap-2 *:pointer-events-auto">
           {playlist && <PlaylistBar playlist={playlist} />}
           {wide === false && live === "start" && <LiveControl />}

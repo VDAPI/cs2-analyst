@@ -86,5 +86,6 @@ export async function fetchRoundData(
     startTick: ticksData.startTick,
     endTick: ticksData.endTick,
     freezeEnd: ticksData.freezeEnd ?? undefined,
+    sites: ticksData.sites ?? undefined,
   };
 }

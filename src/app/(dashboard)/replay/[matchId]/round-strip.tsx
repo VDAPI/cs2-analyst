@@ -49,11 +49,11 @@ export function RoundStrip() {
               className={cn(
                 "relative flex h-11 min-w-6 w-9 shrink flex-col items-center justify-center gap-[3px] overflow-hidden rounded-md pb-[3px] font-mono text-[13px] leading-none transition-colors",
                 focusRing,
-                on ? "bg-[var(--accent)] font-bold text-[var(--on-accent)]" : "bg-[var(--surface-2)] text-[var(--text-secondary)] hover:bg-[var(--surface-3)]"
+                on ? "bg-[var(--surface-4)] font-bold text-[var(--text-primary)] shadow-[inset_0_0_0_2px_var(--text-primary)]" : "bg-[var(--surface-2)] text-[var(--text-secondary)] hover:bg-[var(--surface-3)]"
               )}
             >
               {r.number}
-              <Icon className={cn("h-[13px] w-[13px]", !on && sideText[r.winner])} aria-hidden />
+              <Icon className={cn("h-[13px] w-[13px]", sideText[r.winner])} aria-hidden />
               <span aria-hidden className={cn("absolute inset-x-0 bottom-0 h-[3px]", sideFill[r.winner])} />
             </button>
           </Fragment>
@@ -89,11 +89,11 @@ export function RoundGrid({ onPick }: { onPick: () => void }) {
                 className={cn(
                   "relative flex h-12 items-center justify-center gap-1 overflow-hidden rounded-lg pb-[3px] font-mono text-[15px]",
                   focusRing,
-                  on ? "bg-[var(--accent)] font-bold text-[var(--on-accent)]" : "bg-[var(--surface-3)]"
+                  on ? "bg-[var(--surface-4)] font-bold text-[var(--text-primary)] shadow-[inset_0_0_0_2px_var(--text-primary)]" : "bg-[var(--surface-3)]"
                 )}
               >
                 {r.number}
-                <Icon className={cn("h-3.5 w-3.5", !on && sideText[r.winner])} aria-hidden />
+                <Icon className={cn("h-3.5 w-3.5", sideText[r.winner])} aria-hidden />
                 <span aria-hidden className={cn("absolute inset-x-0 bottom-0 h-[3px]", sideFill[r.winner])} />
               </button>
             </Fragment>

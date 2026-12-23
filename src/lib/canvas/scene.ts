@@ -7,7 +7,6 @@ import type { FindingSeverity } from "@/lib/findings/catalog";
 import { TICK_RATE, type PlayerSnapshot, type RoundData } from "@/lib/replay/types";
 import { playersAt } from "@/lib/replay/frames";
 import { roundPlayers } from "@/lib/replay/round-state";
-import type { SiteCentres } from "@/lib/analysis/sites";
 import { makeWorldToCanvas, type RadarConfig } from "./radar";
 import { CANVAS_COLORS as C, alpha, sideColor } from "./palette";
 import { LabelLayout, type LabelItem } from "./labels";
@@ -42,6 +41,8 @@ export interface SceneFrame {
   pulse?: boolean;
   /** Buttons lying over the map: labels keep off them. CSS pixels from the view's corner. */
   covers?: Circle[];
+  /** Drawings on the map, in stage units: over the floor, under players and labels. */
+  under?: (ctx: CanvasRenderingContext2D) => void;
 }
 
 export interface Scene {
@@ -56,8 +57,6 @@ export interface SceneOptions {
   /** Null until loaded: draws a grid and the map's name. */
   radar: HTMLImageElement | null;
   mapName: string;
-  /** Centres of the bombsites, for their letters. */
-  sites?: SiteCentres;
 }
 
 /** A longer step than this (or any step back) is a jump: labels are laid out afresh. */
@@ -166,12 +165,12 @@ export function createScene(options: SceneOptions): Scene {
       ctx.fillText(`▼ ${lower}`, (below.x + below.w * 0.62) * k, (below.y + 4) * k);
     }
 
-    for (const [letter, c] of Object.entries(options.sites ?? {})) {
+    for (const [letter, c] of Object.entries(frame.data.sites ?? {})) {
       const p = at(c.x, c.y, c.z);
       ctx.font = `700 ${small ? 26 : 36}px ${display}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillStyle = alpha(C.textPrimary, 0.22);
+      ctx.fillStyle = alpha(C.textPrimary, 0.32);
       ctx.fillText(letter, p.x, p.y);
     }
 
@@ -187,6 +186,12 @@ export function createScene(options: SceneOptions): Scene {
     if (layers.grenades) {
       drawFlights(paint, frame.data.grenadeEvents, round, blocks);
       drawBlasts(paint, frame.data.grenadeEvents);
+    }
+    if (frame.under) {
+      ctx.save();
+      ctx.scale(1 / ui, 1 / ui);
+      frame.under(ctx);
+      ctx.restore();
     }
     const culprit = mistake ? byId.get(mistake.steamId) : undefined;
     const target = mistake?.targetSteamId ? byId.get(mistake.targetSteamId) : undefined;

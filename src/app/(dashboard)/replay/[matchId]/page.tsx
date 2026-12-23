@@ -6,8 +6,6 @@ import { notFound } from "next/navigation";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { radarConfigFor } from "@/lib/utils/maps";
 import { ReplayViewer } from "./replay-viewer";
-import { mergeSites, siteCentresFromPlants } from "@/lib/analysis/sites";
-import { getMapPlaces } from "@/lib/analysis/persist-utility";
 import { getReplayViewer } from "@/lib/replay/viewer-context";
 import type { Side } from "@/lib/replay/types";
 import { decodePlaylist, playlistHref } from "@/lib/replay/playlist";
@@ -44,7 +42,6 @@ export default async function ReplayPage({ params, searchParams }: Props) {
           winReason: true,
           ctScore: true,
           tScore: true,
-          bombs: { select: { type: true, site: true, posX: true, posY: true, posZ: true } },
         },
       },
       players: {
@@ -59,7 +56,7 @@ export default async function ReplayPage({ params, searchParams }: Props) {
 
   if (!match) notFound();
 
-  const [viewer, places] = await Promise.all([getReplayViewer(prisma, userId, matchId), getMapPlaces(prisma, match.map)]);
+  const viewer = await getReplayViewer(prisma, userId, matchId);
   if (!viewer) notFound();
 
   // Open with the linked player selected; a team's member starts with the whole
@@ -79,8 +76,7 @@ export default async function ReplayPage({ params, searchParams }: Props) {
         matchId,
         mapName: mapDisplayName(match.map),
         mapConfig: radarConfigFor(match.map),
-        sites: mergeSites(places.sites, siteCentresFromPlants(match.rounds.flatMap((r) => r.bombs))),
-        rounds: match.rounds.map(({ number, winner, winReason, ctScore, tScore }) => ({ number, winner: winner as Side, winReason, ctScore, tScore })),
+        rounds: match.rounds.map((r) => ({ ...r, winner: r.winner as Side })),
         players: match.players.map((p) => ({ ...p, team: p.team as Side })),
         scoreCT: match.scoreCT,
         scoreT: match.scoreT,

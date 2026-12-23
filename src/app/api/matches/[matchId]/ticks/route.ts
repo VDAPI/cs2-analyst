@@ -12,6 +12,7 @@ import {
   subsampleFrames,
   type ReplayFrame,
 } from "@/lib/replay/round-ticks";
+import { loadSites } from "@/lib/replay/sites";
 import { freezeEndTick } from "@/lib/replay/clock";
 import { loadDemoParser, parseTickRows } from "@/lib/parsers/load-parser";
 
@@ -141,6 +142,7 @@ export async function GET(req: Request, { params }: Props) {
     startTick: round.startTick,
     endTick: round.endTick,
     freezeEnd,
+    sites: await loadSites(prisma, matchId, match.map),
     interval: step * storedInterval,
     source,
     ticks,

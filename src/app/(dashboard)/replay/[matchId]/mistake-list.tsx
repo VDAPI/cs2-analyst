@@ -68,7 +68,7 @@ export function ReportLink() {
 export function MistakeList({ withReport }: { withReport?: boolean }) {
   const t = useT();
   const { roster, goToFinding } = useReplayScreen();
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useState(true);
   const { rows, total } = useMistakeRows(all);
   const selected = useReplayPlayer((s) => s.selected);
   const activeId = useReplayPlayer((s) => s.activeFindingId);
@@ -115,7 +115,7 @@ export function MistakeList({ withReport }: { withReport?: boolean }) {
           </button>
         ) : (
           <div role="radiogroup" aria-label={t("replay2d.player.mistakes")} className="flex rounded-lg bg-[var(--surface-2)] p-0.5">
-            {[false, true].map((v) => (
+            {[true, false].map((v) => (
               <button
                 key={String(v)}
                 type="button"

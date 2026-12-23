@@ -40,7 +40,7 @@ function NotesTab() {
 
 function MistakesTab() {
   const t = useT();
-  const { rows } = useMistakeRows(false);
+  const { rows } = useMistakeRows(true);
   return (
     <Tab value="mistakes" count={rows.length}>
       {t("replay2d.player.mistakes")}

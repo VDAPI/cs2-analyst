@@ -134,7 +134,7 @@ export function createClipFilm(
           px: size / Math.min(LAYOUT, layout),
           pulse,
           inset: bare ? undefined : inset,
-          over: (on, ui) => {
+          under: (on, ui) => {
             for (const d of clip.drawings ?? []) drawNoteShapes(on, d.shapes, worldToCanvas, ui, noteAlpha(d.tick, tick));
           },
         });

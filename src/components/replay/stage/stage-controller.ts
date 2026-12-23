@@ -7,7 +7,6 @@
 import { CANVAS_COLORS } from "@/lib/canvas/palette";
 import { makeCanvasToWorld, makeWorldToCanvas, type CanvasToWorld, type RadarConfig } from "@/lib/canvas/radar";
 import { STAGE_SIZE, createScene, type Scene } from "@/lib/canvas/scene";
-import type { SiteCentres } from "@/lib/analysis/sites";
 import type { FindingView } from "@/lib/findings/view";
 import type { Circle } from "@/lib/canvas/spread";
 import type { RoundData } from "@/lib/replay/types";
@@ -112,9 +111,9 @@ export class StageController implements Stage {
 
   // ── Mounting ─────────────────────────────────────────────────────────────
 
-  setMap(map: RadarConfig | null, radar: HTMLImageElement | null, mapName: string, sites?: SiteCentres) {
+  setMap(map: RadarConfig | null, radar: HTMLImageElement | null, mapName: string) {
     const wasWhole = !this.isZoomed();
-    this.scene = createScene({ map, radar, mapName, sites });
+    this.scene = createScene({ map, radar, mapName });
     this.project = makeWorldToCanvas(map, STAGE_SIZE);
     this.toWorld = makeCanvasToWorld(map, STAGE_SIZE);
     this.lowerBelow = map?.lower?.posX != null ? map.lower.below : null;
@@ -250,11 +249,17 @@ export class StageController implements Stage {
       mistake,
       pulse: !this.reducedMotion,
       covers: coversOf(size),
+      under: () => s.round && this.drawLayers(tick, ui, true),
     });
     ctx.restore();
-    if (!s.round) return;
+    if (s.round) this.drawLayers(tick, ui, false);
+  }
+
+  private drawLayers(tick: number, ui: number, under: boolean) {
+    const { ctx } = this;
+    if (!ctx) return;
     for (const layer of this.layers.values()) {
-      if (!layer.draw) continue;
+      if (!layer.draw || (layer.under ?? false) !== under) continue;
       ctx.save();
       layer.draw({ ctx, tick, project: this.project, ui });
       ctx.restore();

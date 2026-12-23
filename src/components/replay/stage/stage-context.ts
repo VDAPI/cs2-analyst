@@ -43,6 +43,8 @@ export interface StageLayer {
   /** While registered, the mistake's marks stay off the map (the film being cut doesn't have them). */
   hidesMistake?: boolean;
   draw?: (frame: LayerFrame) => void;
+  /** Under the players and their labels, over the floor and the smokes. */
+  under?: boolean;
   /**
    * While set, one-finger / left-button drags go to the tool instead of
    * panning (two fingers still pan and zoom). `null` from `down` lets the
