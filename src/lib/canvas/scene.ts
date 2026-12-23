@@ -277,9 +277,9 @@ function createBackground({ radar, mapName }: SceneOptions): (ctx: CanvasRenderi
   let copyKey = "";
   let lastKey = "";
 
-  const paintMap = (ctx: CanvasRenderingContext2D) => {
+  const paintMap = (ctx: CanvasRenderingContext2D, quality: ImageSmoothingQuality) => {
     if (prepared) {
-      ctx.imageSmoothingQuality = "high";
+      ctx.imageSmoothingQuality = quality;
       ctx.drawImage(prepared.image, 0, 0, STAGE_SIZE, STAGE_SIZE);
     } else drawGrid(ctx, mapName);
   };
@@ -302,7 +302,7 @@ function createBackground({ radar, mapName }: SceneOptions): (ctx: CanvasRenderi
         copy.canvas.height = height;
         clear(copy);
         copy.setTransform(m);
-        paintMap(copy);
+        paintMap(copy, "high");
         copyKey = key;
       }
     }
@@ -314,7 +314,7 @@ function createBackground({ radar, mapName }: SceneOptions): (ctx: CanvasRenderi
       ctx.restore();
     } else {
       clear(ctx);
-      paintMap(ctx);
+      paintMap(ctx, "low");
     }
     return prepared;
   };
