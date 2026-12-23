@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/db/prisma";
@@ -6,17 +5,17 @@ import { getT } from "@/lib/i18n/server";
 import { isShareToken } from "@/lib/sharing/share";
 import { teamMaps } from "@/lib/team/load";
 import { getTeamMapReport } from "@/lib/team/map-report";
-import { loadMapLanes, positionsTeamId } from "@/lib/team/map-lanes-load";
-import { mapDisplayName } from "@/lib/utils/mapNames";
-import { cn } from "@/lib/utils/cn";
-import { PageHeader } from "@/components/ui";
-import { MapThumb } from "@/components/match";
+import { positionsTeamId } from "@/lib/team/map-lanes-load";
+import { mapHref, type RawQuery } from "@/lib/team/map-view";
+import { Studio } from "@/components/studio";
+import { MapPicker } from "@/components/team/map-picker";
 import { PrintButton } from "@/components/team/print-button";
-import { TeamMapAnalysis } from "@/components/team-analysis/team-map-analysis";
+import { MapAnalysis } from "@/components/team/map-analysis/map-analysis";
+import { NoDemos } from "@/components/team/map-analysis/no-demos";
 
 interface Props {
   params: Promise<{ token: string }>;
-  searchParams: Promise<{ map?: string }>;
+  searchParams: Promise<RawQuery>;
 }
 
 export const metadata: Metadata = { title: "Analiza drużyny — CS2 Analyst", robots: { index: false } };
@@ -28,46 +27,31 @@ export const metadata: Metadata = { title: "Analiza drużyny — CS2 Analyst", r
  */
 export default async function SharedTeamPage({ params, searchParams }: Props) {
   const { token } = await params;
-  const query = await searchParams;
+  const raw = await searchParams;
   if (!isShareToken(token)) notFound();
   const share = await prisma.teamShare.findUnique({ where: { token } });
   if (!share || share.revokedAt) notFound();
   const { t } = await getT();
 
   const maps = await teamMaps(prisma, share.userId, share.steamIds);
-  const map = maps.find((m) => m.map === query.map)?.map ?? maps[0]?.map;
+  const map = maps.find((m) => m.map === raw.map)?.map ?? maps[0]?.map;
   const teamId = await positionsTeamId(prisma, share.userId);
   const report = map ? await getTeamMapReport(prisma, share.userId, share.steamIds, map, undefined, teamId) : null;
-  if (map) await loadMapLanes(prisma, map, teamId);
+  const path = `/s/team/${token}`;
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-8">
-      <PageHeader eyebrow="Analiza drużyny · CS2 Analyst" title={share.title} actions={<PrintButton label="Drukuj / zapisz PDF" />} />
-      {maps.length > 0 && (
-        <nav aria-label="Mapy" className="flex flex-wrap gap-2 print:hidden">
-          {maps.map((m) => (
-            <Link
-              key={m.map}
-              href={`/s/team/${token}?map=${m.map}`}
-              aria-current={m.map === map ? "true" : undefined}
-              className={cn(
-                "flex min-h-10 items-center gap-2 rounded-lg border px-3 text-sm transition-colors",
-                m.map === map
-                  ? "border-[var(--border-active)] bg-[var(--accent-muted)] text-[var(--text-primary)]"
-                  : "border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--border-hover)]"
-              )}
-            >
-              <MapThumb map={m.map} size="sm" />
-              {mapDisplayName(m.map)} <span className="font-mono text-xs text-[var(--text-tertiary)]">{m.matches}</span>
-            </Link>
-          ))}
-        </nav>
-      )}
-      {report ? (
-        <TeamMapAnalysis report={report} t={t} shared />
-      ) : (
-        <p className="text-sm text-[var(--text-tertiary)]">Brak dem tej drużyny.</p>
-      )}
+    <main className="mx-auto max-w-[1440px] px-3 py-4 sm:px-6 sm:py-8">
+      {/* clip, not hidden: the map stays in view while the list scrolls. */}
+      <Studio inset className="overflow-clip">
+        <header className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--border)] px-3 py-2 sm:px-5">
+          <h1 className="min-w-0 truncate font-display text-xl font-bold leading-tight tracking-[0.02em] sm:text-[26px]">{share.title}</h1>
+          <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
+            {maps.length > 0 && <MapPicker label={t("teamMap.mapsLabel")} items={maps.map((m) => ({ map: m.map, matches: m.matches, href: mapHref(path, m.map, raw), active: m.map === map }))} />}
+            <PrintButton label={t("teamMap.print")} />
+          </div>
+        </header>
+        {report && map ? <MapAnalysis report={report} map={map} path={path} raw={raw} whose="rival" shared /> : <NoDemos shared />}
+      </Studio>
     </main>
   );
 }
