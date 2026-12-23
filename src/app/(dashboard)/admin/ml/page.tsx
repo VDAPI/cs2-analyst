@@ -5,13 +5,23 @@ import { countAdminUploads } from "@/lib/admin/data";
 import { requireAdminPage } from "@/lib/admin/session";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
-import type { MessageKey } from "@/lib/i18n/translate";
+import type { MessageKey, TFunction } from "@/lib/i18n/translate";
 import { formatDateTime } from "@/lib/utils/formatters";
 import { cn } from "@/lib/utils/cn";
 import { calibrationReport, snapshotPoints, type StoredSnapshots } from "@/lib/winprob/calibration";
 import { WP_FEATURES_VERSION } from "@/lib/winprob/features";
-import { getActiveModel } from "@/lib/winprob/persist";
+import { getActiveModel, getReliability } from "@/lib/winprob/persist";
 import { PRIOR_SOURCES } from "@/lib/winprob/prior";
+import {
+  MAX_ECE,
+  MAX_SLICE_ERROR,
+  MIN_SLICE_ROUNDS,
+  MIN_TEST_MATCHES,
+  openSlices,
+  POOLS,
+  SLICES,
+  type SliceCheck,
+} from "@/lib/winprob/reliability";
 import { ML_MIN_MATCHES, mlServiceUrl } from "@/lib/winprob/train-trigger";
 
 interface CandidateMetrics {
@@ -61,11 +71,24 @@ function readEvaluation(v: unknown): Evaluation | null {
   return e.candidates && typeof e.candidates === "object" ? e : null;
 }
 
+/** "2,1 pp · zdany", or that there are too few rounds. */
+function CheckResult({ check, t }: { check: SliceCheck; t: TFunction }) {
+  if (check.verdict === "few" || check.error == null) {
+    return <span className="text-[var(--text-tertiary)]">{t("winprob.admin.check.few")}</span>;
+  }
+  const ok = check.verdict === "ok";
+  return (
+    <span className={ok ? "text-[var(--good)]" : "text-[var(--mistake)]"}>
+      <span className="font-mono">{(check.error * 100).toFixed(1)} pp</span> · {t(`winprob.admin.check.${check.verdict}`)}
+    </span>
+  );
+}
+
 /** Round win-probability model (S14): data, the active model, how the candidates compared, retraining. */
 export default async function AdminMlPage() {
   await requireAdminPage();
   const { t } = await getT();
-  const [counts, dataAgg, proData, situations, models, lastRun, activeModel, calData] = await Promise.all([
+  const [counts, dataAgg, proData, situations, models, lastRun, activeModel, reliability, calData] = await Promise.all([
     countAdminUploads(),
     prisma.winProbData.aggregate({ where: { version: WP_FEATURES_VERSION }, _count: true, _sum: { rounds: true } }),
     prisma.winProbData.count({ where: { version: WP_FEATURES_VERSION, pro: true } }),
@@ -77,6 +100,7 @@ export default async function AdminMlPage() {
     }),
     prisma.appSetting.findUnique({ where: { key: "winprob:lastRun" } }),
     getActiveModel(prisma),
+    getReliability(prisma),
     prisma.winProbData.findMany({
       where: { version: WP_FEATURES_VERSION },
       orderBy: { createdAt: "desc" },
@@ -92,6 +116,7 @@ export default async function AdminMlPage() {
   // The comparison of the newest training: the active model's, or the last run that kept the prior.
   const evaluation = readEvaluation(active?.metrics) ?? readEvaluation(run?.evaluation);
   const service = mlServiceUrl();
+  const checked = reliability?.modelId === activeModel.id ? reliability : null;
   const label = (kind: string) =>
     CANDIDATES.includes(kind) ? t(`winprob.admin.candidate.${kind}` as MessageKey) : kind;
 
@@ -119,6 +144,87 @@ export default async function AdminMlPage() {
           }
         />
       </div>
+
+      <section className="space-y-3" aria-labelledby="ml-check">
+        <h2 id="ml-check" className="font-display text-lg font-semibold text-[var(--text-primary)]">
+          {t("winprob.admin.check.title")}
+        </h2>
+        {checked && (
+          <p className="text-sm">
+            {POOLS.map((pool, i) => {
+              const open = openSlices(checked, pool, activeModel.id) != null;
+              return (
+                <span key={pool}>
+                  {i > 0 && " · "}
+                  {t(`winprob.admin.check.${pool}`)}:{" "}
+                  <span className={cn("font-semibold", open && "text-[var(--good)]")}>
+                    {t(open ? "winprob.admin.check.open" : "winprob.admin.check.closed").toLowerCase()}
+                  </span>
+                </span>
+              );
+            })}
+          </p>
+        )}
+        {!checked ? (
+          <p className="rounded-xl border border-dashed border-[var(--border)] px-3 py-2.5 text-sm text-[var(--text-tertiary)]">
+            {t("winprob.admin.check.none")}
+          </p>
+        ) : (
+          <div className="table-scroll rounded-xl border border-[var(--border)]">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>{t("winprob.admin.check.colWhat")}</th>
+                  {POOLS.map((pool) => (
+                    <th key={pool} className="text-right">
+                      {t(`winprob.admin.check.${pool}`)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className="whitespace-normal">
+                    {t("winprob.admin.check.overall")}
+                  </td>
+                  {POOLS.map((pool) => {
+                    const { matches, overall } = checked.pools[pool];
+                    return (
+                      <td key={pool} className="text-right">
+                        {matches < MIN_TEST_MATCHES ? (
+                          <span className="text-[var(--text-tertiary)]">
+                            {t("winprob.admin.check.matches", { n: matches, min: MIN_TEST_MATCHES })}
+                          </span>
+                        ) : (
+                          <CheckResult check={overall} t={t} />
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+                {SLICES.map((slice) => (
+                  <tr key={slice}>
+                    <td className="whitespace-normal">{t(`winprob.admin.check.slice.${slice}`)}</td>
+                    {POOLS.map((pool) => (
+                      <td key={pool} className="text-right">
+                        <CheckResult check={checked.pools[pool].slices[slice]} t={t} />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="text-xs text-[var(--text-tertiary)]">
+          {t("winprob.admin.check.hint", {
+            min: MIN_TEST_MATCHES,
+            max: MAX_ECE * 100,
+            sliceMax: MAX_SLICE_ERROR * 100,
+            sliceMin: MIN_SLICE_ROUNDS,
+          })}
+        </p>
+      </section>
 
       <Card className="space-y-3">
         <CardHeader title={t("winprob.admin.service")} />

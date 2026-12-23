@@ -16,7 +16,7 @@ import { mapDisplayName } from "@/lib/utils/mapNames";
 import { radarConfigFor } from "@/lib/utils/maps";
 import { cn } from "@/lib/utils/cn";
 import { getNormTable } from "@/lib/norms/persist";
-import { medianByMetric, METRIC_DIRECTION, proNorm, roleNorm, rolePool, sampleKey, verdictVs } from "@/lib/norms/norms";
+import { canJudge, medianByMetric, METRIC_DIRECTION, proNorm, roleNorm, rolePool, sampleKey, verdictVs } from "@/lib/norms/norms";
 import { formatNormValue, METRIC_GROUPS, METRIC_UNIT } from "@/lib/norms/view";
 import { listProPlayers, mapPlaceLookup, playerSamples, proSamples, roleProfiles } from "@/lib/roles/persist";
 import type { Role, SideProfile } from "@/lib/roles/roles";
@@ -99,7 +99,7 @@ export default async function PlayLikeProPage({ searchParams }: Props) {
   const myRoles = roleCounts(mine.map((r) => r.role));
 
   const [table, roleProfs, placeOf] = await Promise.all([
-    getNormTable(prisma, { pools: ["pro", ...(proRole ? [rolePool(proRole)] : [])], map }),
+    getNormTable(prisma, { pools: ["pro", "all", ...(proRole ? [rolePool(proRole)] : [])], map }),
     proRole ? roleProfiles(prisma, { role: proRole, side, map }) : Promise.resolve([] as SideProfile[]),
     mapPlaceLookup(prisma, map),
   ]);
@@ -311,7 +311,7 @@ function MetricsTable({
                     : (mine > theirs) === (direction === "higher")
                       ? "better"
                       : "worse"
-                  : norm
+                  : norm && canJudge(table, r.metric, ctxS)
                     ? verdictVs(mine, norm, direction)
                     : null;
             return (

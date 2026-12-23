@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { Bell, CheckCircle, AlertCircle } from "lucide-react";
+import { Bell, CheckCircle, AlertCircle, UserRound, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { useT } from "@/lib/i18n/client";
 import type { TFunction } from "@/lib/i18n/translate";
@@ -24,6 +24,14 @@ interface Item {
 }
 
 const POLL_MS = 60_000;
+
+/** Red only for a failed analysis; news about friends is neither good nor bad. */
+const LOOK: Record<string, { icon: LucideIcon; color: string }> = {
+  ANALYSIS_DONE: { icon: CheckCircle, color: "text-[var(--good)]" },
+  ANALYSIS_FAILED: { icon: AlertCircle, color: "text-[var(--mistake)]" },
+  FRIEND_REQUEST: { icon: UserRound, color: "text-[var(--accent-hover)]" },
+  FRIEND_ACCEPTED: { icon: UserRound, color: "text-[var(--accent-hover)]" },
+};
 
 function timeAgo(t: TFunction, iso: string): string {
   const min = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000);
@@ -123,11 +131,11 @@ export function NotificationBell({ listClassName }: { listClassName?: string }) 
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={unread > 0 ? t("notifications.unread", { count: unread }) : t("notifications.open")}
-        className="relative flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-tertiary)] transition-colors hover:bg-[rgba(190,160,255,0.06)] hover:text-[var(--text-secondary)] md:h-9 md:w-9 pointer-coarse:h-11 pointer-coarse:w-11"
+        className="relative flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-tertiary)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--text-secondary)] md:h-9 md:w-9 pointer-coarse:h-11 pointer-coarse:w-11"
       >
         <Bell className="h-4 w-4" />
         {unread > 0 && (
-          <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent-2)] px-1 font-mono text-xs font-bold leading-none text-[var(--on-accent)] md:right-0.5 md:top-0.5">
+          <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent)] px-1 font-mono text-xs font-bold leading-none text-[var(--on-accent)] md:right-0.5 md:top-0.5">
             {unread > 9 ? "9+" : unread}
           </span>
         )}
@@ -169,8 +177,7 @@ export function NotificationBell({ listClassName }: { listClassName?: string }) 
                   matchId: n.matchId,
                   data: toNotificationData(n.data),
                 });
-                const ok = n.type === "ANALYSIS_DONE";
-                const Icon = ok ? CheckCircle : AlertCircle;
+                const { icon: Icon, color } = LOOK[n.type] ?? LOOK.FRIEND_REQUEST;
                 return (
                   <li key={n.id}>
                     <Link
@@ -181,15 +188,12 @@ export function NotificationBell({ listClassName }: { listClassName?: string }) 
                       }}
                       className={cn(
                         "flex gap-3 px-4 py-3 transition-colors hover:bg-[var(--surface-3)]",
-                        !n.readAt && "bg-[rgba(155,107,255,0.06)]"
+                        !n.readAt && "bg-[var(--accent-muted)]"
                       )}
                     >
                       <Icon
                         aria-hidden
-                        className={cn(
-                          "mt-0.5 h-4 w-4 shrink-0",
-                          ok ? "text-[var(--good)]" : "text-[var(--mistake)]"
-                        )}
+                        className={cn("mt-0.5 h-4 w-4 shrink-0", color)}
                       />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline justify-between gap-2">
@@ -205,7 +209,7 @@ export function NotificationBell({ listClassName }: { listClassName?: string }) 
                         </span>
                       </span>
                       {!n.readAt && (
-                        <span aria-hidden className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[var(--accent-2)]" />
+                        <span aria-hidden className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[var(--accent)]" />
                       )}
                     </Link>
                   </li>

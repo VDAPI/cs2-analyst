@@ -1,13 +1,11 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
-import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { Logo } from "./logo";
 import { NavGroups } from "./nav-groups";
-import { NavLink, navRow } from "./nav-link";
-import { accountItems, isActivePath } from "./nav-items";
+import { navRow } from "./nav-link";
 import { useT } from "@/lib/i18n/client";
 
 interface MobileDrawerProps {
@@ -15,12 +13,10 @@ interface MobileDrawerProps {
   onOpenChange: (open: boolean) => void;
   /** Puts the focus back on the button that opened the drawer. */
   returnFocus: () => void;
-  isAdmin: boolean;
 }
 
 /** Full navigation for screens below 1024px (opened from the top bar or the "Więcej" tab). */
-export function MobileDrawer({ open, onOpenChange, returnFocus, isAdmin }: MobileDrawerProps) {
-  const pathname = usePathname();
+export function MobileDrawer({ open, onOpenChange, returnFocus }: MobileDrawerProps) {
   const t = useT();
   const close = () => onOpenChange(false);
 
@@ -43,15 +39,8 @@ export function MobileDrawer({ open, onOpenChange, returnFocus, isAdmin }: Mobil
               <X aria-hidden className="h-5 w-5" />
             </Dialog.Close>
           </div>
-          <nav aria-label={t("nav.mainNav")} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <nav aria-label={t("nav.mainNav")} className="min-h-0 flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]">
             <NavGroups onNavigate={close} />
-            <ul aria-label={t("nav.groupAccount")} className="mt-auto p-2 pb-[calc(8px+env(safe-area-inset-bottom))]">
-              {accountItems(isAdmin).map((item) => (
-                <li key={item.href}>
-                  <NavLink item={item} active={isActivePath(pathname, item.href)} onClick={close} />
-                </li>
-              ))}
-            </ul>
           </nav>
         </Dialog.Content>
       </Dialog.Portal>

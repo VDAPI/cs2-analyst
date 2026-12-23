@@ -41,7 +41,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     const id = nextId.current++;
     setToasts((prev) => [
       ...prev.slice(-2),
-      { id, variant: "info", duration: 5000, ...options },
+      { id, variant: "info", duration: options.variant === "error" ? 10_000 : 5000, ...options },
     ]);
   }, []);
 

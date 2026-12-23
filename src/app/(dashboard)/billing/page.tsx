@@ -10,6 +10,7 @@ import { formatLimit, getPlanUsage } from "@/lib/limits";
 import { planOffers } from "@/lib/billing/plans";
 import { formatMoney } from "@/lib/billing/prices";
 import { grantsPlan, primarySubscription, teamSeatPlan } from "@/lib/billing/state";
+import { SEAT_MEMBER_SELECT, toSeatMember } from "@/lib/billing/team-access";
 import { syncCheckoutSession } from "@/lib/billing/persist";
 import { stripeConfig } from "@/lib/billing/stripe";
 import { formatDate } from "@/lib/utils/formatters";
@@ -73,8 +74,8 @@ export default async function BillingPage({ searchParams }: Props) {
     }),
     getPlanUsage(userId),
     prisma.team.findMany({
-      where: { members: { some: { userId } }, AND: { members: { some: { role: "OWNER", user: { plan: "TEAM" } } } } },
-      select: { name: true, members: { select: { userId: true, joinedAt: true, role: true, user: { select: { plan: true } } } } },
+      where: { members: { some: { userId } }, AND: { members: { some: { user: { plan: "TEAM" } } } } },
+      select: { name: true, members: { select: SEAT_MEMBER_SELECT } },
       take: 10,
     }),
   ]);
@@ -82,10 +83,7 @@ export default async function BillingPage({ searchParams }: Props) {
 
   const sub = primarySubscription(user.subscriptions);
   const subscribed = user.subscriptions.some((s) => grantsPlan(s.status));
-  const seatTeam = seatTeams.find((team) => {
-    const owner = team.members.find((m) => m.role === "OWNER");
-    return owner && teamSeatPlan(userId, [{ ownerId: owner.userId, ownerPlan: owner.user.plan, members: team.members }]);
-  });
+  const seatTeam = seatTeams.find((team) => teamSeatPlan(userId, [team.members.map(toSeatMember)]));
 
   const notice =
     params.checkout === "success"

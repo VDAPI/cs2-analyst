@@ -42,7 +42,7 @@ export function AppShell({ children, isAdmin = false }: { children: React.ReactN
         </main>
       </div>
       <BottomNav onMore={openDrawer} />
-      <MobileDrawer open={drawerOpen} onOpenChange={setDrawerOpen} returnFocus={() => opener.current?.focus()} isAdmin={isAdmin} />
+      <MobileDrawer open={drawerOpen} onOpenChange={setDrawerOpen} returnFocus={() => opener.current?.focus()} />
     </div>
   );
 }

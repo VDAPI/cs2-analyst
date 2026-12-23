@@ -86,7 +86,7 @@ export function MomentMap({ radarImage, crop = FULL_RADAR, players, marks = [], 
             mark.kind === "distance"
               ? [(mark.from[0] + mark.to[0]) / 2, (mark.from[1] + mark.to[1]) / 2]
               : mark.kind === "zone"
-                ? [mark.at[0] - mark.radius * 0.97, mark.at[1] + mark.radius * 0.69]
+                ? [mark.at[0] - mark.radius * 0.71, mark.at[1] + mark.radius * 0.71]
                 : (mark as Extract<MomentMark, { kind: "label" }>).at;
           return (
             <span

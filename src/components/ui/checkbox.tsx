@@ -8,7 +8,7 @@ export interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement
   label?: React.ReactNode;
 }
 
-/** 20px checkbox with a lime fill when checked (match selection, S7). */
+/** 20px checkbox with a violet fill when checked (match selection, S7). */
 export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
   ({ className, label, id, disabled, ...props }, ref) => {
     return (
@@ -26,7 +26,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
             id={id}
             type="checkbox"
             disabled={disabled}
-            className="peer h-5 w-5 cursor-pointer appearance-none rounded-sm border border-[var(--text-tertiary)] bg-[var(--surface-2)] transition-colors duration-150 checked:border-[var(--accent-2)] checked:bg-[var(--accent-2)] hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:border-[var(--border-hover)] disabled:bg-[var(--surface-3)] disabled:checked:border-[var(--text-tertiary)] disabled:checked:bg-[var(--text-tertiary)]"
+            className="peer h-5 w-5 cursor-pointer appearance-none rounded-sm border border-[var(--text-tertiary)] bg-[var(--surface-2)] transition-colors duration-150 checked:border-[var(--accent)] checked:bg-[var(--accent)] hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:border-[var(--border-hover)] disabled:bg-[var(--surface-3)] disabled:checked:border-[var(--text-tertiary)] disabled:checked:bg-[var(--text-tertiary)]"
             {...props}
           />
           <Check

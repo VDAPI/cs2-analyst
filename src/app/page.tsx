@@ -42,7 +42,7 @@ export default async function HomePage() {
           {/* Keeps the copy readable over the runners and lets them fade out behind the product frame. */}
           <div
             aria-hidden
-            className="absolute inset-0 -z-10 bg-[linear-gradient(0deg,var(--canvas)_50%,transparent_82%)] md:bg-[linear-gradient(0deg,var(--canvas)_4%,transparent_34%),linear-gradient(90deg,var(--canvas)_12%,color-mix(in_srgb,var(--canvas)_78%,transparent)_40%,transparent_66%)]"
+            className="absolute inset-0 -z-10 bg-[linear-gradient(0deg,var(--canvas)_50%,transparent_82%)] md:bg-[linear-gradient(0deg,var(--canvas)_4%,transparent_34%),linear-gradient(90deg,var(--canvas)_28%,color-mix(in_srgb,var(--canvas)_78%,transparent)_42%,transparent_66%)]"
           />
           <div className={WIDTH}>
             <h1
@@ -137,8 +137,7 @@ function LandingHeader({ signedIn, t }: { signedIn: boolean; t: TFunction }) {
           </span>
           <span className="truncate font-display text-base font-bold tracking-wide">CS2 Analyst</span>
         </Link>
-        <nav aria-label={t("landing.links")} className="ml-6 hidden items-center gap-6 text-sm text-[var(--text-secondary)] md:flex">
-          <Link href="/demo" className={TEXT_LINK}>{t("landing.example")}</Link>
+        <nav aria-label={t("landing.links")} className="ml-6 hidden items-center text-sm text-[var(--text-secondary)] md:flex">
           <Link href="/pricing" className={TEXT_LINK}>{t("landing.pricing")}</Link>
         </nav>
         <div className="ml-auto flex shrink-0 items-center gap-2">
@@ -216,7 +215,7 @@ function Prices({ t }: { t: TFunction }) {
       name: t("billing.planTeam"),
       price: formatMoney(MONTHLY_PRICE.TEAM),
       monthly: true,
-      note: `${demos(PLAN_LIMITS.TEAM.monthlyDemos)}, ${t("landing.seats", { n: TEAM_SEATS - 1 })}`,
+      note: `${demos(PLAN_LIMITS.TEAM.monthlyDemos)}, ${t("landing.seats", { n: TEAM_SEATS })}`,
     },
   ];
   return (

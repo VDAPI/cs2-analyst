@@ -46,7 +46,7 @@ export interface NavGroup {
   icon: LucideIcon;
   /**
    * Where the group shows. `daily`: always on top, without a heading.
-   * `account`: the account menu and the bottom of the drawer.
+   * `account`: the account menu.
    * Left out: a category that opens and shuts.
    */
   place?: "daily" | "account";
@@ -100,7 +100,7 @@ export const navGroups: NavGroup[] = [
     labelKey: "nav.groupPlayers",
     icon: Users,
     items: [
-      { href: "/players", labelKey: "nav.players", icon: Users },
+      { href: "/players", labelKey: "nav.players", icon: ListOrdered },
       { href: "/compare", labelKey: "nav.compare", icon: GitCompare },
       { href: "/friends", labelKey: "nav.friends", icon: UserRound },
     ],
