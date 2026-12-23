@@ -668,11 +668,10 @@ export const pl = {
   },
   profile: {
     eyebrow: "Profil gracza",
-    analysed: "{n} przeanalizowanych meczów",
+    analysed: "Analizy: {n}",
     form: "Forma z {n} ostatnich meczów",
     badges: "Odznaki",
     recent: "Ostatnie mecze",
-    report: "Raport",
     empty: "Ten gracz nie ma jeszcze przeanalizowanych meczów.",
     faceit: "FACEIT: {nick}",
   },
