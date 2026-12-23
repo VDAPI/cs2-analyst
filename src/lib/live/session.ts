@@ -12,6 +12,7 @@ import {
   liveKeys,
   mergeMembers,
   sessionTtl,
+  teamLiveKey,
   trustedAt,
   type LiveKeys,
   type PresenceEntry,
@@ -61,6 +62,15 @@ export async function readSnapshot(keys: LiveKeys): Promise<LiveSnapshot> {
 export const sessionExists = (keys: LiveKeys): Promise<boolean> =>
   withRedis(async (r) => (await r.exists(keys.session)) === 1);
 
+/** Sessions of a team going on right now. */
+export async function teamSessions(teamId: string): Promise<LiveSession[]> {
+  return withRedis(async (r) => {
+    const matchIds = await r.smembers(teamLiveKey(teamId));
+    const infos = await Promise.all(matchIds.map((id) => r.hget(liveKeys(id, teamId).session, "info")));
+    return infos.flatMap((raw) => (raw ? [JSON.parse(raw) as LiveSession] : []));
+  });
+}
+
 const publish = (keys: LiveKeys, event: BusEvent) =>
   withRedis((r) => r.publish(keys.channel, JSON.stringify(event)));
 
@@ -73,6 +83,8 @@ redis.call('HSET', KEYS[1], 'leader', ARGV[1], 'key', ARGV[2])
 redis.call('HSETNX', KEYS[1], 'info', ARGV[3])
 redis.call('HSETNX', KEYS[1], 'startedAt', ARGV[4])
 redis.call('PEXPIRE', KEYS[1], ARGV[5])
+redis.call('SADD', KEYS[4], ARGV[8])
+redis.call('PEXPIRE', KEYS[4], ARGV[9])
 redis.call('PUBLISH', ARGV[6], ARGV[7])
 return 1`;
 
@@ -83,17 +95,20 @@ export async function startSession(session: LiveSession): Promise<string | null>
   const ok = await withRedis((r) =>
     r.eval(
       START,
-      3,
+      4,
       keys.session,
       keys.members,
       keys.seen,
+      teamLiveKey(session.teamId),
       session.leader.userId,
       key,
       JSON.stringify(session),
       session.startedAt,
       sessionTtl(session.startedAt, session.startedAt),
       keys.channel,
-      JSON.stringify({ type: "sync" } satisfies BusEvent)
+      JSON.stringify({ type: "sync" } satisfies BusEvent),
+      session.matchId,
+      SESSION_MAX_MS
     )
   );
   return ok === 1 ? key : null;

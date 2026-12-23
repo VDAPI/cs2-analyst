@@ -5,6 +5,7 @@ import { Button } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 import { drawNoteShapes } from "../notes/draw-shapes";
+import { useNotes } from "../notes/notes-store";
 import { useStageLayer, type StageLayer } from "../stage/stage-context";
 import type { LiveController, LiveView } from "./controller";
 import { LiveDot } from "./live-dot";
@@ -27,6 +28,7 @@ export function LiveBanner() {
 
 function Strip({ view, controller }: { view: LiveView; controller: LiveController }) {
   const t = useT();
+  const drawing = useNotes((s) => s.drawing);
   const { role, session } = view;
   const name = session?.leader.name ?? "";
   const trouble =
@@ -41,7 +43,9 @@ function Strip({ view, controller }: { view: LiveView; controller: LiveControlle
       role="status"
       data-live-strip
       className={cn(
-        "absolute bottom-2 left-1/2 z-10 flex min-h-12 w-max max-w-[calc(100%-16px)] -translate-x-1/2 items-center gap-3 rounded-xl border bg-[var(--surface-2)] p-1 pl-4 text-sm shadow-[var(--shadow-md)]",
+        "absolute left-1/2 z-10 flex min-h-12 w-max max-w-[calc(100%-16px)] -translate-x-1/2 items-center gap-3 rounded-xl border bg-[var(--surface-2)] p-1 pl-4 text-sm shadow-[var(--shadow-md)]",
+        // The drawing tools lie at the bottom.
+        drawing ? "top-2" : "bottom-2",
         role === "solo" ? "border-[var(--border-hover)]" : "border-[var(--border-active)]"
       )}
     >

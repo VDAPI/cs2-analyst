@@ -30,6 +30,8 @@ export const liveKeys = (matchId: string, teamId: string) => {
   const base = `live:${matchId}:${teamId}`;
   return { session: base, members: `${base}:members`, seen: `${base}:seen`, channel: `${base}:events` };
 };
+/** Matches of a team that had a session lately; each one is checked before it is shown. */
+export const teamLiveKey = (teamId: string) => `live:team:${teamId}`;
 export type LiveKeys = ReturnType<typeof liveKeys>;
 
 /** How long to keep the session after hearing from the leader. 0 = over. */

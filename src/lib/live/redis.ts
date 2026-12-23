@@ -22,18 +22,22 @@ export function createSubscriber(): Redis {
 }
 
 // Kept on globalThis: the dev server reloads modules without closing sockets.
-const store = globalThis as typeof globalThis & { __liveRedis?: Redis };
+const store = globalThis as typeof globalThis & { __liveRedis?: Redis; __liveRedisDown?: boolean };
 
 function client(): Redis {
   if (!store.__liveRedis) {
     store.__liveRedis = new Redis(URL(), { enableOfflineQueue: false, maxRetriesPerRequest: 1 });
     store.__liveRedis.on("error", () => {});
+    store.__liveRedis.on("close", () => (store.__liveRedisDown = true));
+    store.__liveRedis.on("ready", () => (store.__liveRedisDown = false));
   }
   return store.__liveRedis;
 }
 
 function whenReady(redis: Redis): Promise<void> {
   if (redis.status === "ready") return Promise.resolve();
+  // Known to be down: pages and requests don't wait for it.
+  if (store.__liveRedisDown) return Promise.reject(new LiveUnavailableError());
   return new Promise((resolve, reject) => {
     const done = (ok: boolean) => {
       clearTimeout(timer);
