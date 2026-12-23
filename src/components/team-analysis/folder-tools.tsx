@@ -191,60 +191,6 @@ export function RosterPicker({
   );
 }
 
-/** On a match's team breakdown: file the demo in team analysis (or back to "my matches"). */
-export function TeamAnalysisFiling({
-  uploadId,
-  kind,
-  folderId,
-  options,
-}: {
-  uploadId: string;
-  kind: "PLAYER" | "TEAM";
-  folderId: string | null;
-  options: FolderOption[];
-}) {
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  const move = async (body: Record<string, unknown>) => {
-    setBusy(true);
-    const res = await send(`/api/uploads/${uploadId}`, "PATCH", body);
-    setBusy(false);
-    if (res) router.refresh();
-  };
-  if (kind === "PLAYER") {
-    return (
-      <div className="flex flex-wrap items-center gap-2 text-sm text-[var(--text-secondary)]">
-        To demo jest w Twoich meczach.
-        <button type="button" disabled={busy} onClick={() => move({ kind: "TEAM" })} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-          Przenieś do analiz drużyn
-        </button>
-      </div>
-    );
-  }
-  return (
-    <div className="flex flex-wrap items-center gap-2 text-sm text-[var(--text-secondary)]">
-      Folder:
-      <select
-        aria-label="Folder analizy drużynowej"
-        className={inputClass}
-        value={folderId ?? ""}
-        disabled={busy}
-        onChange={(e) => move({ folderId: e.target.value || null })}
-      >
-        <option value="">Bez folderu</option>
-        {options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.path}
-          </option>
-        ))}
-      </select>
-      <button type="button" disabled={busy} onClick={() => move({ kind: "PLAYER" })} className={buttonVariants({ variant: "ghost", size: "sm" })}>
-        Przenieś do moich meczów
-      </button>
-    </div>
-  );
-}
-
 /** Save a detected team as a folder (its roster); its demos stay where they are. */
 export function SaveTeamFolder({ steamIds, defaultName }: { steamIds: string[]; defaultName: string }) {
   const router = useRouter();
