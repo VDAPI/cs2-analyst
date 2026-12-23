@@ -8,16 +8,18 @@
  * scripts/team-tests/overview.ts.
  */
 import type { PrismaClient } from "@prisma/client";
+import { TRADE_WINDOW_S } from "@/lib/analysis/tactics";
 import { findingDef } from "@/lib/findings/catalog";
 import { findingsStamp, getFindings } from "@/lib/findings/persist";
-import { createSideResolver, otherSide, type Side } from "@/lib/utils/sideSplit";
+import { createSideResolver, otherSide, type ScoredRound, type Side } from "@/lib/utils/sideSplit";
 import { TRADE_S, buyKind, type BuyKind } from "./antistrat";
 import { canManageRivals, rivalSideInMatch, type FinalSide, type TeamRoleName } from "./roster";
 import type { RivalRow } from "./rival-list";
-import { afterPlant, isPistolRound, type Record2, type TeamFindingRow, type TeamFindingSummary, type TeamMatchInput } from "./stats";
+import { afterPlant, isPistolRound, type Record2, type TeamFindingRow, type TeamFindingSummary, type TeamMatchInput, type TeamPlayerSummary } from "./stats";
+import { LINEUP_SIZE } from "./squad";
 import { wilsonLow } from "./wilson";
 
-/** Newest matches the overview reads: about a month of a team's play. */
+/** Newest matches the overview and the roster read: about a month of a team's play. */
 export const OVERVIEW_MATCHES = 15;
 /** Tries both teams need before a difference is worth a training. */
 export const MIN_TRIES = 20;
@@ -81,14 +83,19 @@ export function bigLeadTick(r: PlayedRound): number | null {
   return since != null && r.endTick - since >= TRADE_S * r.tickRate ? since : null;
 }
 
-/** Deaths to the enemy, and whether a teammate killed the killer within `TRADE_S`. */
+/**
+ * Deaths to the enemy, and whether a teammate killed the killer in time. The
+ * rule of `TacticsStats` (a player's report), so a team and its players read
+ * the same number: exit frags after the round don't count.
+ */
 export function deathsOf(r: PlayedRound): Array<{ steamId: string; tick: number; traded: boolean }> {
-  return r.kills
+  const kills = r.kills.filter((k) => k.tick <= r.endTick);
+  return kills
     .filter((k) => r.us.has(k.victimSteamId) && r.them.has(k.attackerSteamId))
     .map((d) => ({
       steamId: d.victimSteamId,
       tick: d.tick,
-      traded: r.kills.some((k) => k.victimSteamId === d.attackerSteamId && r.us.has(k.attackerSteamId) && k.tick >= d.tick && k.tick - d.tick <= TRADE_S * r.tickRate),
+      traded: kills.some((k) => k.victimSteamId === d.attackerSteamId && r.us.has(k.attackerSteamId) && k.tick > d.tick && k.tick - d.tick <= TRADE_WINDOW_S * r.tickRate),
     }));
 }
 
@@ -179,7 +186,8 @@ export function buildTopics(matches: PlayedMatch[]): Topic[] {
 /** One side's gain is the other's loss (a pistol, the first kill): compared with an even split. */
 const ZERO_SUM: ReadonlySet<TopicKey> = new Set(["pistol", "firstKill"]);
 
-const testable = (t: Topic) => t.us.played >= MIN_TRIES && t.them.played >= MIN_TRIES;
+/** Both teams had enough tries to compare them. */
+export const testable = (t: Topic) => t.us.played >= MIN_TRIES && t.them.played >= MIN_TRIES;
 
 /** Whether "no gap found" is an answer: at least half of the topics had enough tries on both sides. */
 export const enoughRounds = (topics: Topic[]) => topics.filter(testable).length * 2 >= TOPICS.length;
@@ -195,6 +203,9 @@ export function verdict(t: Topic): -1 | 0 | 1 {
   return beats(t.them, t.us) ? -1 : beats(t.us, t.them) ? 1 : 0;
 }
 
+/** Better than them and more often than not: 10% of deaths traded is no strength, even when they trade 7%. */
+export const isStrength = (t: Topic) => verdict(t) === 1 && share(t.us) >= 0.5;
+
 /**
  * Up to three things to train, the biggest gap first; the rest stay as plain
  * numbers. Our post-plant is our opponents' retake seen from the other side,
@@ -209,6 +220,24 @@ export function splitTopics(topics: Topic[], max = 3): { train: Topic[]; rest: T
 
 /** Rounds to watch now: the misses of the newest matches that have any, up to `max`. */
 export const newestMissed = (t: Topic, max = 8) => t.missed.slice(0, max);
+
+/** The best rating among the five who play most, as the roster screen marks it: one good match of a stand-in is no form. */
+export function bestPlayer(players: TeamPlayerSummary[]): TeamPlayerSummary | null {
+  const regulars = [...players].sort((a, b) => b.matches - a.matches || b.rounds - a.rounds).slice(0, LINEUP_SIZE);
+  return regulars.sort((a, b) => b.rating - a.rating)[0] ?? null;
+}
+
+/** Rounds won and lost on each side; null when the stored rounds don't add up to the score. */
+export function sideScores(m: { teamSide: FinalSide; scoreCT: number; scoreT: number; rounds: ScoredRound[] }): Record<Side, [number, number]> | null {
+  const sideIn = createSideResolver(m.rounds);
+  const out: Record<Side, [number, number]> = { CT: [0, 0], T: [0, 0] };
+  for (const r of m.rounds) {
+    const side = sideIn(m.teamSide, r.number);
+    out[side][r.winner === side ? 0 : 1]++;
+  }
+  const [own, opp] = m.teamSide === "CT" ? [m.scoreCT, m.scoreT] : [m.scoreT, m.scoreCT];
+  return out.CT[0] + out.T[0] === own && out.CT[1] + out.T[1] === opp ? out : null;
+}
 
 /** Clearly below the team's own average on that side, not just two unlucky rounds. */
 export const clearlyBelow = (r: Record2, average: Record2) =>

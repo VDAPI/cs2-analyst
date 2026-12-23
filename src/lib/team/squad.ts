@@ -6,9 +6,8 @@
 import type { Role } from "@/lib/roles/roles";
 import type { FinalSide, TeamRoleName } from "./roster";
 
-/** Newest team matches the roster's numbers come from. */
-export const SQUAD_MATCHES = 15;
-const LINEUP_SIZE = 5;
+/** The regular lineup; everybody else is the bench. */
+export const LINEUP_SIZE = 5;
 /** Below this many tries a percentage says nothing: show "2/5". */
 const PERCENT_FROM = 8;
 

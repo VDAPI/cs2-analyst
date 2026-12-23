@@ -24,6 +24,7 @@ export function SquadScreen({
   isOwner,
   canManageRoster,
   together,
+  tradeSeconds,
 }: {
   team: { id: string; name: string };
   squad: Squad;
@@ -36,6 +37,8 @@ export function SquadScreen({
   canManageRoster: boolean;
   /** Roster players that make a match the team's. */
   together: number;
+  /** How fast a teammate has to kill the killer for a death to count as traded. */
+  tradeSeconds: number;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -99,7 +102,7 @@ export function SquadScreen({
             n > 0 && (
               <span className="ml-auto flex min-w-0 items-center gap-2 text-[13px] text-[var(--text-secondary)]">
                 <span className="truncate">{t(`teamSquad.lastMatches.${pluralForm(locale, n)}`, { n })}</span>
-                <InfoPopover label={t("teamSquad.howLabel")}>{t("teamSquad.how", { n: together })}</InfoPopover>
+                <InfoPopover label={t("teamSquad.howLabel")}>{t("teamSquad.how", { n: together, s: tradeSeconds })}</InfoPopover>
               </span>
             )
           }

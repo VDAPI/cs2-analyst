@@ -8,7 +8,7 @@ import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import { findTeamMatches, getTeamContext } from "@/lib/team/load";
 import { mapCounts } from "@/lib/team/map-report";
-import { opponentOf } from "@/lib/team/overview";
+import { opponentOf, sideScores } from "@/lib/team/overview";
 import { cn } from "@/lib/utils/cn";
 import { Pager, buttonVariants, pageSlice } from "@/components/ui";
 import { MapPicker } from "@/components/team/map-picker";
@@ -39,7 +39,7 @@ export default async function TeamMatchesPage({ params, searchParams }: Props) {
   const [details, rivals] = await Promise.all([
     prisma.match.findMany({
       where: { id: { in: items.map((h) => h.id) } },
-      select: { id: true, players: { select: { steamId: true, name: true, team: true } }, upload: { select: { user: { select: { id: true, name: true } } } } },
+      select: { id: true, rounds: { select: { number: true, winner: true, ctScore: true, tScore: true } }, players: { select: { steamId: true, name: true, team: true } }, upload: { select: { user: { select: { id: true, name: true } } } } },
     }),
     prisma.teamRival.findMany({ where: { teamId }, select: { name: true, steamIds: true } }),
   ]);
@@ -73,8 +73,8 @@ export default async function TeamMatchesPage({ params, searchParams }: Props) {
         <p className="px-3 py-8 text-sm text-[var(--text-secondary)] sm:px-5">{t("teamOverview.noMatches")}</p>
       ) : (
         <>
-          <div className="flex min-h-14 items-center gap-2 overflow-x-auto border-b border-[var(--border)] px-3 py-2 [scrollbar-width:none] sm:px-5">
-            {maps.length > 1 && (
+          {maps.length > 1 && (
+            <div className="flex min-h-14 items-center gap-2 overflow-x-auto border-b border-[var(--border)] px-3 py-2 [scrollbar-width:none] sm:px-5">
               <Link
                 href={href({})}
                 scroll={false}
@@ -87,13 +87,13 @@ export default async function TeamMatchesPage({ params, searchParams }: Props) {
                 {t("teamOverview.allMaps")}
                 <span className="font-mono tabular-nums text-[var(--text-tertiary)]">{heads.length}</span>
               </Link>
-            )}
-            <MapPicker
-              className="max-w-none overflow-visible"
-              label={t("teamOverview.mapFilter")}
-              items={maps.map((m) => ({ ...m, href: href({ map: m.map }), active: m.map === map || maps.length === 1 }))}
-            />
-          </div>
+              <MapPicker
+                className="max-w-none overflow-visible"
+                label={t("teamOverview.mapFilter")}
+                items={maps.map((m) => ({ ...m, href: href({ map: m.map }), active: m.map === map }))}
+              />
+            </div>
+          )}
           <MatchList
             wide
             t={t}
@@ -107,6 +107,7 @@ export default async function TeamMatchesPage({ params, searchParams }: Props) {
                 own,
                 opp,
                 opponent: opponentOf((m?.players ?? []).filter((p) => p.team !== h.teamSide), rivals),
+                sides: sideScores({ ...h, rounds: m?.rounds ?? [] }),
                 uploader: ctx.members.length > 1 ? (m?.upload?.user.name ?? undefined) : undefined,
               };
             })}

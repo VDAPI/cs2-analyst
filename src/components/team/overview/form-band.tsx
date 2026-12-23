@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { TFunction } from "@/lib/i18n/translate";
 import type { TeamDashboard, TeamRecentMatch } from "@/lib/team/stats";
+import { cn } from "@/lib/utils/cn";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { shareText } from "./share";
 
@@ -14,13 +15,15 @@ const record = (rows: TeamRecentMatch[]) => {
   return `${n("W")}–${n("L")}${n("D") ? `–${n("D")}` : ""}`;
 };
 
-/** Who we are lately: the record, one bar per match (up = won, height = rounds of difference), rounds won per side. */
+/** Who we are lately: the record, one bar per match (up = won, height = rounds of difference, no empty half), rounds won per side. */
 export function FormBand({ t, d, opponents }: { t: TFunction; d: TeamDashboard; opponents: Map<string, string> }) {
   const sides = [
     { label: t("teamOverview.rounds"), r: d.rounds, color: undefined },
     { label: "CT", r: d.ct, color: "var(--ct-blue)" },
     { label: "T", r: d.t, color: "var(--t-gold)" },
   ];
+  const above = d.recent.some((m) => m.own >= m.opp);
+  const below = d.recent.some((m) => m.own < m.opp);
   const word = { W: t("teamOverview.win"), L: t("teamOverview.loss"), D: t("teamOverview.draw") };
   return (
     <section
@@ -60,14 +63,23 @@ export function FormBand({ t, d, opponents }: { t: TFunction; d: TeamDashboard; 
                 href={`/matches/${m.matchId}/team`}
                 title={`${opponents.get(m.matchId) ?? ""} ${m.own}:${m.opp}`}
                 aria-label={`${mapDisplayName(m.map)}, ${opponents.get(m.matchId) ?? ""} ${m.own}:${m.opp}, ${word[m.result]}`}
-                className="group/bar flex h-[84px] flex-col rounded focus-visible:shadow-[0_0_0_2px_var(--accent)] focus-visible:outline-none"
+                className="group/bar flex flex-col rounded focus-visible:shadow-[0_0_0_2px_var(--accent)] focus-visible:outline-none"
               >
-                <span className="flex flex-1 items-end border-b border-[var(--border-hover)]">
-                  {diff > 0 && <span className="w-full rounded-t-sm bg-[var(--accent-2)] group-hover/bar:bg-[var(--accent-2-hover)]" style={{ height }} />}
-                </span>
-                <span className="flex flex-1 items-start">
-                  {diff < 0 && <span className="w-full rounded-b-sm bg-[var(--text-tertiary)] group-hover/bar:bg-[var(--text-secondary)]" style={{ height }} />}
-                </span>
+                {above && (
+                  <span className="flex h-7 sm:h-9 items-end border-b border-[var(--border-hover)]">
+                    {diff >= 0 && (
+                      <span
+                        className={cn("w-full rounded-t-sm", diff > 0 ? "bg-[var(--accent-2)] group-hover/bar:bg-[var(--accent-2-hover)]" : "bg-[var(--text-tertiary)]")}
+                        style={{ height: diff > 0 ? height : 3 }}
+                      />
+                    )}
+                  </span>
+                )}
+                {below && (
+                  <span className={cn("flex h-7 sm:h-9 items-start", !above && "border-t border-[var(--border-hover)]")}>
+                    {diff < 0 && <span className="w-full rounded-b-sm bg-[var(--text-tertiary)] group-hover/bar:bg-[var(--text-secondary)]" style={{ height }} />}
+                  </span>
+                )}
                 <span className="pt-1 text-center font-mono text-xs leading-none tracking-[-0.04em] text-[var(--text-secondary)] group-hover/bar:text-[var(--text-primary)]">{shortMap(m.map)}</span>
               </Link>
             </li>
