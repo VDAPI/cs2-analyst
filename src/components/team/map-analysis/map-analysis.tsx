@@ -178,7 +178,7 @@ export async function MapAnalysis({
             : undefined
         }
         action={
-          view.playlist && !shared ? (
+          view.playlist && !shared && (filtered || q.side) ? (
             <Link href={view.playlist} className={cn(buttonVariants({ variant: "cta", size: "sm" }), "pointer-coarse:h-11")}>
               <ListVideo aria-hidden className="h-4 w-4" />
               {t(`teamMap.watch_${pluralForm(locale, view.watch)}`, { n: view.watch })}

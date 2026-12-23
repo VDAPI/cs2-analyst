@@ -8,8 +8,9 @@ export interface OverlaySpot {
   id: string;
   at: [number, number];
   label: string;
-  /** Balance inside the bubble, "11:3"; without one it is a small dot. */
+  /** Balance inside the bubble, "11:3", with the place's name above it; without one it is a small dot. */
   text?: string;
+  name?: string;
   /** Without one the button is invisible: the mark is already on the map (grenades). */
   tone?: ItemTone;
   active: boolean;
@@ -32,7 +33,7 @@ export function MapOverlay({ map, cloud = [], cloudColor, spots = [], onSpot }: 
   const crop = focusCrop(map, []);
   const pct = ([x, y]: readonly [number, number]) => {
     const p = at(x, y);
-    return { left: `${(((p[0] - crop.x) / crop.w) * 100).toFixed(2)}%`, top: `${(((p[1] - crop.y) / crop.h) * 100).toFixed(2)}%` };
+    return { left: ((p[0] - crop.x) / crop.w) * 100, top: ((p[1] - crop.y) / crop.h) * 100 };
   };
   return (
     <div className="pointer-events-none absolute inset-0">
@@ -44,26 +45,41 @@ export function MapOverlay({ map, cloud = [], cloudColor, spots = [], onSpot }: 
           })}
         </svg>
       )}
-      {spots.map((s) => (
-        <button
-          key={s.id}
-          type="button"
-          onClick={() => onSpot?.(s.id)}
-          style={pct(s.at)}
-          aria-label={s.label}
-          aria-pressed={s.active}
-          // The list has the same choice for the keyboard.
-          tabIndex={s.tone ? undefined : -1}
-          className={cn(
-            "pointer-events-auto absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full font-mono text-xs font-semibold leading-none tabular-nums shadow-[0_0_0_2px_var(--canvas)] transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
-            s.tone ? TONE[s.tone] : "shadow-none",
-            s.text ? "h-6 min-w-6 px-1.5" : s.tone ? "h-3.5 w-3.5 opacity-80" : "h-7 w-7",
-            s.active && s.tone ? "z-10 outline outline-2 outline-offset-2 outline-[var(--text-primary)]" : "opacity-75 hover:opacity-100"
-          )}
-        >
-          {s.text}
-        </button>
-      ))}
+      {spots.map((s) => {
+        const { left, top } = pct(s.at);
+        return (
+          <button
+            key={s.id}
+            type="button"
+            onClick={() => onSpot?.(s.id)}
+            style={{ left: `${left.toFixed(2)}%`, top: `${top.toFixed(2)}%` }}
+            aria-label={s.label}
+            aria-pressed={s.active}
+            // The list has the same choice for the keyboard.
+            tabIndex={s.tone ? undefined : -1}
+            className={cn(
+              "pointer-events-auto absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full font-mono text-xs font-semibold leading-none tabular-nums shadow-[0_0_0_2px_var(--canvas)] transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
+              s.tone ? TONE[s.tone] : "shadow-none",
+              s.text ? "h-6 min-w-6 px-1.5" : s.tone ? "h-3.5 w-3.5 opacity-80" : "h-7 w-7",
+              s.active && s.tone ? "z-10 outline outline-2 outline-offset-2 outline-[var(--text-primary)]" : "opacity-75 hover:opacity-100"
+            )}
+          >
+            {s.text}
+            {s.name && (
+              <span
+                aria-hidden
+                className={cn(
+                  "absolute whitespace-nowrap font-sans text-xs font-medium leading-none text-[var(--text-primary)] [text-shadow:0_0_3px_var(--canvas),0_0_3px_var(--canvas),0_0_6px_var(--canvas)]",
+                  // At the top edge the name goes beside the bubble, or it would leave the map.
+                  top >= 10 ? "bottom-full mb-0.5" : left < 70 ? "left-full ml-1" : "right-full mr-1"
+                )}
+              >
+                {s.name}
+              </span>
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }
