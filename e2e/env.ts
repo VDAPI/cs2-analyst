@@ -45,6 +45,8 @@ export interface SeedState {
   playerSteamId: string;
   opponentSteamId: string;
   teammateSteamId: string;
+  /** Teammates of the first match without an account (the seeded team's roster). */
+  rosterSteamIds: string[];
   /** The account's team (S17), its scouted rival and a saved tactic board. */
   teamId: string;
   rivalId: string;
