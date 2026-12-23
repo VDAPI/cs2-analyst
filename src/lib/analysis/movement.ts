@@ -57,7 +57,7 @@ const HIT_WINDOW_TICKS = 4;
 export const MAX_MOMENTS = 150;
 
 /** Bump when the analysis changes, so stored stats are recomputed. */
-export const MECHANICS_VERSION = 2;
+export const MECHANICS_VERSION = 3;
 
 /** Display names (replay frames' active_weapon_name, after stripping spaces/dashes). */
 const DISPLAY_ALIASES: Record<string, string> = {
@@ -75,6 +75,17 @@ export function normalizeWeapon(raw: string): string | null {
   if (w === "p2000") return "hkp2000";
   if (w === "glock18" || w === "glock-18") return "glock";
   return w in WEAPON_MAX_SPEED ? w : null;
+}
+
+/**
+ * The gun a damage row belongs to. `player_hurt` names the base item, so M4A1-S
+ * hits arrive as "m4a1" and USP-S hits as "hkp2000"; both of a pair share one
+ * family, and the shooter's latest shot says which gun it was.
+ */
+export function gunFamily(gun: string): string {
+  if (gun === "m4a1_silencer") return "m4a1";
+  if (gun === "usp_silencer") return "hkp2000";
+  return gun;
 }
 
 export function accurateSpeed(weapon: string): number {
@@ -235,12 +246,12 @@ export function analyzeMovement(input: MovementInput): PlayerMechanics[] {
 
     const gun = normalizeWeapon(d.weapon);
     const list = gun ? byShooter.get(d.attackerSteamId) : undefined;
-    if (!list) continue;
+    if (!gun || !list) continue;
     let shot: ShotState | undefined;
     for (let i = list.length - 1; i >= 0; i--) {
       if (list[i].tick > d.tick) continue;
       if (d.tick - list[i].tick > HIT_WINDOW_TICKS) break;
-      if (list[i].gun === gun) {
+      if (gunFamily(list[i].gun) === gunFamily(gun)) {
         shot = list[i];
         break;
       }

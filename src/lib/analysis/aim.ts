@@ -22,10 +22,10 @@
  * near an enemy only counts as a mistake when the player's team had seen that
  * enemy recently (spotting data) or got hit by them soon after.
  */
-import { normalizeWeapon, WEAPON_MAX_SPEED } from "./movement";
+import { gunFamily, normalizeWeapon, WEAPON_MAX_SPEED } from "./movement";
 
 /** Bump when the analysis changes, so stored stats are recomputed. */
-export const AIM_VERSION = 4;
+export const AIM_VERSION = 5;
 
 // ─── Tunables ────────────────────────────────────────────
 
@@ -486,11 +486,11 @@ export function analyzeAim(input: AimInput): PlayerAim[] {
   for (const d of enemyDamage) {
     const gun = normalizeWeapon(d.weapon);
     const list = gun ? shotsBy.get(d.attackerSteamId) : undefined;
-    if (!list) continue;
+    if (!gun || !list) continue;
     for (let i = list.length - 1; i >= 0; i--) {
       if (list[i].tick > d.tick) continue;
       if (d.tick - list[i].tick > HIT_WINDOW_TICKS) break;
-      if (list[i].gun === gun) {
+      if (gunFamily(list[i].gun) === gunFamily(gun)) {
         list[i].hit = true;
         break;
       }

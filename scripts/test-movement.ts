@@ -151,6 +151,26 @@ check("shot mid-stop → late, ~90 ms", late?.kind === "late" && near(late.ms, 9
 const running = measureCounterStrafe({ tick: 50, steamId: A, velX: 250, velY: 0, gun: "ak47" }, slowStop, TICK_RATE);
 check("shot at full speed → late, 0 ms", running?.kind === "late" && running.ms === 0);
 
+// ─── 4. Silenced guns: player_hurt names the base item ───
+
+{
+  const teams = { [A]: "CT", [B]: "T" } as const;
+  const shot = (tick: number, weapon: string): ShotInput => ({ tick, roundNumber: 1, steamId: A, weapon, velX: 0, velY: 0, velZ: 0 });
+  const hit = (tick: number, weapon: string): DamageInput => ({
+    tick, roundNumber: 1, attackerSteamId: A, victimSteamId: B, weapon, hitgroup: "chest",
+  });
+  const silenced = analyzeMovement({
+    tickRate: TICK_RATE,
+    rounds: [{ number: 1, startTick: 0, frames: frames(0, 600, teams, () => 0) }],
+    shots: [shot(100, "weapon_m4a1_silencer"), shot(300, "weapon_usp_silencer"), shot(500, "weapon_ak47")],
+    damages: [hit(101, "m4a1"), hit(301, "hkp2000"), hit(501, "m4a1")],
+  }).find((p) => p.steamId === A);
+  const hitsOf = (gun: string) => silenced?.weapons.find((w) => w.weapon === gun)?.hits;
+  check("M4A1-S hit reported as m4a1 counts for the M4A1-S", hitsOf("m4a1_silencer") === 1);
+  check("USP-S hit reported as hkp2000 counts for the USP-S", hitsOf("usp_silencer") === 1);
+  check("a hit with another gun is not joined", hitsOf("ak47") === 0);
+}
+
 // ─── Report ──────────────────────────────────────────────
 
 let failed = 0;
