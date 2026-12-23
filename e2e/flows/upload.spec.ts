@@ -11,7 +11,7 @@ import type { Page } from "@playwright/test";
 const ANALYSIS_TIMEOUT = 120_000;
 
 async function uploadDemo(page: Page, name: string, contents: string, opts: { keepDemo?: boolean } = {}) {
-  await page.goto("/upload");
+  await page.goto("/upload?tab=file");
   await page.locator('input[type="file"][multiple]').setInputFiles({
     name,
     mimeType: "application/octet-stream",

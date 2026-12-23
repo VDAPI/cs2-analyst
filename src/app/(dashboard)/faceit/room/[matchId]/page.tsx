@@ -16,7 +16,7 @@ import { EmptyState, PageHeader, buttonVariants } from "@/components/ui";
  * as FACEIT's own room links. Never starts a download:
  * - already analysed → the report;
  * - in the player's FACEIT history (or fetched into it now, when they played
- *   in it) → the match list with that match selected in the FACEIT picker;
+ *   in it) → "Add matches" with that match selected;
  * - otherwise → why, with upload and FACEIT links.
  */
 export default async function FaceitRoomPage({ params }: { params: Promise<{ matchId: string }> }) {
@@ -48,7 +48,7 @@ export default async function FaceitRoomPage({ params }: { params: Promise<{ mat
         console.warn(`[faceit-room] import failed ${faceitMatchId}`, err instanceof Error ? err.message : err);
       }
     }
-    if (pickId) redirect(`/matches?select=${encodeURIComponent(pickId)}#faceit-history`);
+    if (pickId) redirect(`/upload?tab=faceit&select=${encodeURIComponent(pickId)}`);
   }
 
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { faceitId: true } });
@@ -66,7 +66,7 @@ export default async function FaceitRoomPage({ params }: { params: Promise<{ mat
         }
         action={
           <>
-            <Link href="/upload" className={buttonVariants({ variant: "cta" })}>
+            <Link href="/upload?tab=file" className={buttonVariants({ variant: "cta" })}>
               <Upload className="h-4 w-4" aria-hidden /> {t("faceitRoom.upload")}
             </Link>
             {!user?.faceitId && (
