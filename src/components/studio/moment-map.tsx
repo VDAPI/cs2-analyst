@@ -55,7 +55,7 @@ export function MomentMap({ radarImage, crop = FULL_RADAR, players, marks = [], 
     <div
       role="img"
       aria-label={label}
-      className={cn("grid min-h-0 min-w-0 grow place-items-center overflow-hidden bg-[var(--canvas)] [--chrome:180px] [container-type:inline-size] lg:[--chrome:172px]", className)}
+      className={cn("grid min-h-0 min-w-0 grow place-items-center overflow-hidden bg-[var(--canvas)] [--chrome:180px] [container-type:inline-size] lg:[--chrome:116px]", className)}
     >
       <div
         className="relative w-full"

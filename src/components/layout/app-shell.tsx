@@ -20,7 +20,7 @@ export function AppShell({ children, isAdmin = false }: { children: React.ReactN
       <Sidebar isAdmin={isAdmin} />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar onMenu={() => setDrawerOpen(true)} isAdmin={isAdmin} />
-        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden animate-page-enter">
+        <main className="relative min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden animate-page-enter">
           <div className="min-h-full max-w-[1680px] px-4 pb-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom)+24px)] pt-4 shadow-[1px_0_0_var(--border)] md:px-6 md:pb-6 md:pt-6 lg:px-8">
             {children}
           </div>

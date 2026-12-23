@@ -64,19 +64,17 @@ export function SampleMatch() {
   return (
     // The sticky page header is 64 px high: a round picked on a phone scrolls to its map.
     <Studio inset className="[&_section]:scroll-mt-16">
-      {/* StudioHeader's line without its h1: the page's h1 is in the hero. */}
-      <header className="grid min-h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-b border-[var(--border)] px-3 py-2 sm:px-5 @[45rem]/studio:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-        <h2 id="sample-title" className="truncate font-display text-xl font-bold uppercase tracking-[0.04em] sm:text-[26px] sm:leading-tight">
-          Mirage
-        </h2>
-        <div className="col-span-2 row-start-2 justify-self-center @[45rem]/studio:col-span-1 @[45rem]/studio:col-start-2 @[45rem]/studio:row-start-1">
-          <MatchScore us={us} them={them} usScore={SAMPLE_SCORE.us} themScore={SAMPLE_SCORE.them} />
-        </div>
-        <p className="col-start-2 row-start-1 flex items-center gap-4 justify-self-end text-[13px] text-[var(--text-secondary)] sm:text-sm @[45rem]/studio:col-start-3">
-          <span>{t("landing.sample.badge")}</span>
-          <span className="font-mono max-sm:hidden">{SAMPLE_DATE}</span>
-        </p>
-      </header>
+      <StudioHeader
+        as="h2"
+        title="Mirage"
+        center={<MatchScore us={us} them={them} usScore={SAMPLE_SCORE.us} themScore={SAMPLE_SCORE.them} />}
+        meta={
+          <>
+            <span>{t("landing.sample.badge")}</span>
+            <span className="font-mono max-sm:hidden">{SAMPLE_DATE}</span>
+          </>
+        }
+      />
       <StudioColumns
         // Stacked, the picture goes first: on a phone it is what explains the product.
         className="@max-[60rem]/studio:[&>div:last-child]:order-first @max-[60rem]/studio:[&>div:last-child]:border-b @max-[60rem]/studio:[&>div:last-child]:border-[var(--border)] @max-[60rem]/studio:[&>div:first-child]:border-b-0"
