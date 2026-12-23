@@ -1,0 +1,20 @@
+/** One short name per match metric, the same on every screen of the Report department. */
+export const miary = {
+  moving_first: "Strzały w ruchu",
+  first_bullet: "Celność 1. kuli",
+  hs: "Trafienia w głowę",
+  spray: "Celność sprayu",
+  crosshair: "Crosshair placement",
+  strafe: "Counter-strafe",
+  preaim: "Trafienia z pre-aimu",
+  overflick: "Przestrzelone flicki",
+  dry_peek: "Przegrane bez flasha",
+  traded_deaths: "Odegrane śmierci",
+  trades: "Zrobione trade'y",
+  opening: "Pierwsze pojedynki",
+  same_spot: "To samo miejsce CT",
+  unused_utility: "Granaty na śmierć",
+  team_flash: "Ślepi koledzy na flash",
+  flash_follow: "Flashe z wejściem",
+  smoke_wasted: "Zmarnowane smoki",
+} as const;
