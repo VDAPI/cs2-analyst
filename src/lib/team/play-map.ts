@@ -8,6 +8,8 @@
 import { makeWorldToCanvas } from "@/lib/canvas/radar";
 import { FULL_RADAR, radarCrop, type RadarCrop } from "@/lib/studio/radar-crop";
 import { getMapConfig } from "@/lib/utils/maps";
+import type { RoundBreakdown } from "./antistrat";
+import type { Play } from "./plays";
 
 export type XY = [number, number];
 
@@ -107,19 +109,46 @@ export function placeLabels(labels: LabelBox[], crop: RadarCrop, taken: Array<{ 
 }
 
 /**
- * Where to write a route's "×3": the middle of its longest stretch, so it
- * sits on the line and not on a corner.
+ * Where to write a route's "×3": two thirds of the way along it, past the
+ * spawn stretch every lane shares and before the crowd at the site.
  */
-export function routeMiddle(points: XY[]): XY {
-  let best: XY = points[0] ?? [0, 0];
-  let len = -1;
-  for (let i = 1; i < points.length; i++) {
-    const [a, b] = [points[i - 1], points[i]];
-    const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-    if (d > len) {
-      len = d;
-      best = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+export function routeMark(points: XY[]): XY {
+  const parts = points.slice(1).map((p, i) => Math.hypot(p[0] - points[i][0], p[1] - points[i][1]));
+  let left = (parts.reduce((a, b) => a + b, 0) * 2) / 3;
+  for (let i = 0; i < parts.length; i++) {
+    if (left <= parts[i] && parts[i] > 0) {
+      const k = left / parts[i];
+      return [points[i][0] + (points[i + 1][0] - points[i][0]) * k, points[i][1] + (points[i + 1][1] - points[i][1]) * k];
     }
+    left -= parts[i];
   }
-  return best;
+  return points[points.length - 1] ?? [0, 0];
+}
+
+export interface LaneRoute {
+  points: Array<[number, number, number]>;
+  side: "T";
+  badge?: string;
+  faint?: boolean;
+}
+
+/**
+ * A T round as one arrow per lane ("×3") instead of five near-identical
+ * lines; everyone who did not go in is a faint line.
+ */
+export function laneRoutes(play: Play, r: Pick<RoundBreakdown, "paths">): LaneRoute[] {
+  const path = new Map(r.paths.map((p) => [p.steamId, p]));
+  const main = play.lanes.flatMap(({ ids }): LaneRoute[] => {
+    const own = ids.flatMap((id) => path.get(id) ?? []).filter((p) => p.points.length > 1);
+    // The one who got furthest stands for the lane: a route cut short by a death ends in the middle of nowhere.
+    const best = own.sort((a, b) => Number(b.onSite) - Number(a.onSite) || b.points.length - a.points.length)[0];
+    return best ? [{ points: best.points, side: "T", badge: `×${ids.length}` }] : [];
+  });
+  const rest = play.rest.flatMap(({ ids }) =>
+    ids.flatMap((id): LaneRoute[] => {
+      const p = path.get(id);
+      return p && p.points.length > 1 ? [{ points: p.points, side: "T", faint: true }] : [];
+    })
+  );
+  return [...rest, ...main];
 }

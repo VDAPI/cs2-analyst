@@ -15,7 +15,7 @@
  *
  * No demo file or database required — everything here is pure.
  */
-import { MIN_FOCUS, focusCrop, placeLabels, radarPoint, routeMiddle } from "../src/lib/team/play-map";
+import { MIN_FOCUS, focusCrop, laneRoutes, placeLabels, radarPoint, routeMark } from "../src/lib/team/play-map";
 import { readFileSync } from "node:fs";
 import {
   ANTISTRAT_MIN_TOGETHER,
@@ -549,7 +549,13 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
   const box = (x: number, y: number) => ({ at: [x, y] as [number, number], w: 60, h: 14, r: 8 });
   const sides = placeLabels([box(300, 400), box(340, 400), box(945, 500)], full);
   check("play map: a label moves off its neighbour and off the edge", sides[0] !== "right" && sides[1] === "right" && sides[2] !== "right");
-  check("play map: a route's count sits on its longest stretch", routeMiddle([[0, 0], [10, 0], [10, 100]]).join() === "10,50");
+  check("play map: a route's count sits two thirds along it", routeMark([[0, 0], [0, 60], [30, 60]]).join() === "0,60" && routeMark([[0, 0], [0, 90]]).join() === "0,60");
+  const way = (steamId: string, onSite: boolean, n: number) => ({ steamId, onSite, path: [], points: Array.from({ length: n }, (_, i) => [i * 200, 0, i] as [number, number, number]) });
+  const lanes = laneRoutes(
+    { kind: "split", late: false, site: "A", lanes: [{ lane: "Con", ids: ["a", "b"] }, { lane: "Rampa", ids: ["c"] }], rest: [{ place: "Mid", ids: ["d", "e"], lurk: false }] },
+    { paths: [way("a", false, 9), way("b", true, 5), way("c", true, 4), way("d", false, 3), way("e", false, 1)] }
+  );
+  check("play map: one arrow per lane, the rest faint, no route from one point", lanes.map((l) => l.badge ?? "-").join() === "-,×2,×1" && lanes[1].points.length === 5 && lanes[0].faint === true);
 }
 
 // ─── 5. Copy and navigation ──────────────────────────────

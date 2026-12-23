@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils/cn";
 import { getMapConfig } from "@/lib/utils/maps";
-import { focusCrop, placeLabels, radarPoint, routeMiddle, type LabelSide, type XY } from "@/lib/team/play-map";
+import { focusCrop, placeLabels, radarPoint, routeMark, type LabelSide, type XY } from "@/lib/team/play-map";
 import type { RadarCrop } from "@/lib/studio/radar-crop";
 import { SIDE_VAR } from "@/components/studio/tones";
 import type { Side } from "@/lib/studio/rounds";
@@ -84,6 +84,9 @@ const NADE_VAR: Record<string, string> = {
 /** Radar pixels of a grenade's mark; a smoke is drawn at about its real size on most maps. */
 const NADE_R: Record<string, number> = { SMOKE: 28, MOLOTOV: 24, INCENDIARY: 24, FLASH: 12, HE: 14 };
 
+/** Marks too small to carry their own number: it goes above them. */
+const SMALL_NADE = new Set(["FLASH", "HE"]);
+
 /**
  * A still picture of a play: routes with how many went, grenades from where
  * to where and in how many rounds, a CT setup, duels, the plant. Same look as
@@ -158,7 +161,7 @@ export function PlayMap({
         ))}
         {thrown.map((n, i) =>
           n.badge ? (
-            <At key={`nb${i}`} crop={crop} at={n.at} className={cn("whitespace-nowrap font-mono text-xs font-semibold leading-none tabular-nums text-[var(--text-primary)] [text-shadow:0_0_3px_var(--canvas),0_0_3px_var(--canvas),0_0_6px_var(--canvas)]", n.dim && "opacity-40", size === "md" && "sm:text-sm")}>
+            <At key={`nb${i}`} crop={crop} at={n.at} style={SMALL_NADE.has(n.type) ? { marginTop: -16 } : undefined} className={cn("whitespace-nowrap font-mono text-xs font-semibold leading-none tabular-nums text-[var(--text-primary)] [text-shadow:0_0_3px_var(--canvas),0_0_3px_var(--canvas),0_0_6px_var(--canvas)]", n.dim && "opacity-40", size === "md" && "sm:text-sm")}>
               {n.badge}
             </At>
           ) : null
@@ -176,7 +179,7 @@ export function PlayMap({
             <At
               key={`wb${i}`}
               crop={crop}
-              at={routeMiddle(w.points)}
+              at={routeMark(w.points)}
               style={{ background: SIDE_VAR[w.side] }}
               className="grid h-6 min-w-6 place-items-center rounded-full px-1 font-mono text-xs font-bold leading-none text-[var(--on-accent)] shadow-[0_0_0_2px_var(--canvas)]"
             >
