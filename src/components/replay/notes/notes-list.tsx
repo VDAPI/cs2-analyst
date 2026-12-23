@@ -27,14 +27,15 @@ export function NotesList() {
     return () => store.getState().setListOpen(false);
   }, [store]);
 
-  // The open moment stays in view while stepping or following playback.
-  const currentId = current?.id;
-  useEffect(() => {
-    if (currentId) list.current?.querySelector(`[data-note="${currentId}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [currentId]);
-
   const draft = sketch && !sketchEmpty(sketch) ? sketch : null;
   const draftAt = draft ? notes.findIndex((n) => n.roundNumber > draft.round || (n.roundNumber === draft.round && n.tick > draft.tick)) : -1;
+
+  // The open moment (or the sketch) stays in view while stepping, playing or drawing.
+  const currentId = current?.id;
+  const inView = draft ? "sketch" : currentId;
+  useEffect(() => {
+    if (inView) list.current?.querySelector(`[data-note="${inView}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [inView]);
 
   if (status === "error") {
     return (

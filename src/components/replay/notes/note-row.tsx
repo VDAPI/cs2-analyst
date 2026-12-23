@@ -174,6 +174,7 @@ export function SketchRow({ sketch }: { sketch: Sketch }) {
   if (clock && clock !== known) setKnown(clock);
   return (
     <Row
+      id="sketch"
       clock={clock ?? known ?? "–:––"}
       round={sketch.round}
       current
