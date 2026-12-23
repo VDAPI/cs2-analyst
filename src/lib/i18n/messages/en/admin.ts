@@ -110,6 +110,7 @@ export const admin: Messages["admin"] = {
     discord: "Discord bot",
     sentry: "Sentry (errors)",
     coach: "AI coach",
+    contact: "Player contact",
   },
   analyses: {
     onlyUser: "Only {name}",
