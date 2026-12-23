@@ -1,6 +1,7 @@
 /** S25: a 2D clip downloads as a GIF and opens through a public link; an invite link adds a friend to the ranking. */
 import type { Browser } from "@playwright/test";
 import { expect, test } from "../fixtures";
+import { registerPlayer, visitor } from "../register";
 
 test("klip 2D: pobranie GIF i publiczny link do klipu", async ({ page, browser }) => {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -35,15 +36,9 @@ test("klip 2D: pobranie GIF i publiczny link do klipu", async ({ page, browser }
 });
 
 async function registerFriend(browser: Browser, email: string) {
-  const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const ctx = await browser.newContext(visitor());
   const page = await ctx.newPage();
-  await page.goto("/register");
-  await page.getByLabel("Nazwa").fill("Kumpel E2E");
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Hasło", { exact: true }).fill("kumpel-haslo-1");
-  await page.getByLabel("Powtórz hasło").fill("kumpel-haslo-1");
-  await page.getByRole("button", { name: "Załóż konto" }).click();
-  await page.waitForURL((url) => !url.pathname.startsWith("/register"));
+  await registerPlayer(page, { nick: "Kumpel E2E", email, password: "kumpel-haslo-1" });
   return { ctx, page };
 }
 

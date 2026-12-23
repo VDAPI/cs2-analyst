@@ -3,18 +3,16 @@ import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db/prisma";
 import { isReservedEmail } from "@/lib/norms/pro-pool";
+import { passwordSchema } from "@/lib/account/recovery";
 import { isSteamPseudoEmail, normalizeEmail } from "@/lib/email";
 import { clientIp } from "@/lib/security/rate-limit";
 import { rateLimit } from "@/lib/security/rate-limit-http";
 
 const registerSchema = z.object({
-  name: z.string().min(1).max(50).optional(),
+  name: z.string().trim().min(1).max(50).optional(),
   // Stored trimmed + lowercase, so "Admin@Site.com" can't sit next to "admin@site.com".
   email: z.string().trim().max(254).email().transform(normalizeEmail),
-  password: z
-    .string()
-    .min(8, "Password must be at least 8 characters")
-    .max(200, "Password must be at most 200 characters"),
+  password: passwordSchema,
 });
 
 export async function POST(req: Request) {
@@ -36,7 +34,7 @@ export async function POST(req: Request) {
   // nor Steam's pseudo addresses (<steamid>@steamcommunity.com): a password
   // account on one would block that player's "Sign in with Steam".
   if (isReservedEmail(email) || isSteamPseudoEmail(email)) {
-    return NextResponse.json({ error: "This email address cannot be used" }, { status: 400 });
+    return NextResponse.json({ error: "This email address cannot be used", code: "email_refused" }, { status: 400 });
   }
 
   // Case-insensitive, so accounts stored before emails were normalized count too.

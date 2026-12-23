@@ -16,7 +16,7 @@ test("logowanie", async ({ page }) => {
   await page.goto("/login");
   await expectScreen(page, "Zaloguj się");
   // Steam login is optional: without STEAM_API_KEY there is no Steam button.
-  await expect(page.getByRole("button", { name: /Sign in through Steam/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Wejdź przez Steam" })).toHaveCount(0);
   await settle(page);
   await expectNoHorizontalScroll(page);
   await expect(page).toHaveScreenshot("logowanie.png");
@@ -28,6 +28,16 @@ test("rejestracja", async ({ page }) => {
   await settle(page);
   await expectNoHorizontalScroll(page);
   await expect(page).toHaveScreenshot("rejestracja.png");
+});
+
+test("odzyskanie hasła i zły link zaproszenia", async ({ page }) => {
+  await page.goto("/recover");
+  await expectScreen(page, "Nie pamiętam hasła");
+  await settle(page);
+  await expectNoHorizontalScroll(page);
+  await page.goto("/team/join/AAAAAAAAAAAA");
+  await expectScreen(page, "Link nie działa");
+  await expectNoHorizontalScroll(page);
 });
 
 for (const doc of [
@@ -83,10 +93,10 @@ test("zalogowane ekrany wymagają logowania", async ({ page }) => {
 
 test("złe hasło pokazuje błąd", async ({ page }) => {
   await page.goto("/login");
-  await page.getByLabel("Email").fill("e2e@cs2analyst.local");
-  await page.getByLabel("Hasło").fill("zle-haslo-123");
+  await page.getByLabel("E-mail").fill("e2e@cs2analyst.local");
+  await page.getByLabel("Hasło", { exact: true }).fill("zle-haslo-123");
   await page.getByRole("button", { name: "Zaloguj się" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Nieprawidłowy email lub hasło" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Zły e-mail lub hasło" })).toBeVisible();
   await expect(page).toHaveURL(/\/login/);
 });
 
