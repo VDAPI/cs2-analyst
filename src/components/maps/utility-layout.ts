@@ -51,8 +51,8 @@ const ringRadius = (judged: number, narrow: boolean) => {
 };
 
 /**
- * Rings for every target with `MIN_JUDGED` judged grenades and for the next
- * busiest up to a limit, dots for the rest. Depends only on the targets and the
+ * Rings for every target with `MIN_JUDGED` judged grenades, for every part of a
+ * split one (they have to add up) and for the next busiest up to a limit, dots for the rest. Depends only on the targets and the
  * size of the map, never on the mode, the picked target or the order given, so
  * nothing jumps when those change. `px` is one CSS pixel in canvas units.
  */
@@ -60,7 +60,7 @@ export function layoutTargets(targets: readonly UtilityTarget[], project: Projec
   const limit = narrow ? 8 : 12;
   const nodes = [...targets]
     .sort((a, b) => b.judged - a.judged || b.neutral - a.neutral || a.key.localeCompare(b.key))
-    .map((target, i) => ({ target, big: target.judged >= MIN_JUDGED || i < limit, ...project(target.at) }))
+    .map((target, i) => ({ target, big: target.judged >= MIN_JUDGED || target.parent != null || i < limit, ...project(target.at) }))
     // What the view leaves out must not be pushed back to its edge.
     .filter((n) => inView(n, size))
     .map((n) => ({ ...n, r: (n.big ? ringRadius(n.target.judged, narrow) : 4) * px }));
@@ -90,35 +90,21 @@ export function strongestBeams<T extends { events: readonly UtilityEvent[] }>(ta
 export interface Caption {
   own: Circle;
   w: number;
-  /** Has to be shown: with no room beside its circle it goes further away, on a line. */
-  must: boolean;
 }
 
-export interface PlacedCaption {
-  box: Box;
-  /** Too far to be read as the circle's own without a line. */
-  line: boolean;
-}
+/** A caption reaches this far from its circle (CSS px)… */
+const CAPTION_REACH = 26;
+/** …and stays this much closer to it than to any other. */
+const CAPTION_LEAD = 5;
 
-/** Places for captions of height `h`, null where there is none. Adds the boxes to `taken`. */
-export function placeCaptions(captions: readonly Caption[], circles: readonly Circle[], taken: Box[], h: number, px: number, size: number): Array<PlacedCaption | null> {
-  const out = captions.map((): PlacedCaption | null => null);
-  const place = (must: boolean, reach: number, line: boolean) =>
-    captions.forEach((c, i) => {
-      if (out[i] || c.must !== must) return;
-      const box = placeCaption(c.own, c.w, h, line ? [] : circles.filter((o) => o !== c.own), taken, size, reach * px);
-      if (box) out[i] = { box, line };
-    });
-  place(true, 26, false);
-  place(true, 90, true);
-  place(true, 220, true);
-  place(false, 26, false);
-  return out;
-}
-
-/** Where a line from the caption to its circle starts and ends. */
-export function captionLine([x0, y0, x1, y1]: Box, c: Circle): { from: { x: number; y: number }; to: { x: number; y: number } } {
-  const from = { x: Math.min(x1, Math.max(x0, c.x)), y: Math.min(y1, Math.max(y0, c.y)) };
-  const d = Math.hypot(from.x - c.x, from.y - c.y) || 1;
-  return { from, to: { x: c.x + ((from.x - c.x) / d) * c.r, y: c.y + ((from.y - c.y) / d) * c.r } };
+/**
+ * Places for captions of height `h`, the first ones first; null where there is
+ * no room beside the circle: a caption further away would name a neighbour.
+ * Adds the boxes to `taken`.
+ */
+export function placeCaptions(captions: readonly Caption[], circles: readonly Circle[], taken: Box[], h: number, px: number, size: number): Array<Box | null> {
+  return captions.map(({ own, w }) => {
+    const others = circles.flatMap((o) => (o === own ? [] : [{ ...o, r: o.r + CAPTION_LEAD * px }]));
+    return placeCaption(own, w, h, others, taken, size, CAPTION_REACH * px);
+  });
 }

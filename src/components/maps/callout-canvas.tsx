@@ -11,7 +11,7 @@ import type { ZoneProposal } from "@/lib/team/zone-proposals";
 import { zoneAt, zoneArea, insidePolygon, sameFloor, type Zone } from "@/lib/team/zones";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
-import { ownerAt, ownerIdAt, polygonPath, SIZE, type Area, type FloorMasks, type Scene } from "./callout-scene";
+import { groupLabels, ownerAt, ownerIdAt, polygonPath, SIZE, sitesOf, type Area, type FloorMasks, type Scene } from "./callout-scene";
 import { proposalZoneId, samePick, type CalloutPick, type CalloutSide } from "./callout-types";
 import type { ZoneDraft } from "./callout-draft";
 
@@ -188,6 +188,7 @@ export function CalloutCanvas(props: Props) {
   }, [fit, setView]);
 
   // ─── Drawing ────────────────────────────────────────────
+  const [fonts, setFonts] = useState(0);
   const colours = useMemo(() => {
     const css = typeof window === "undefined" ? null : getComputedStyle(document.documentElement);
     const get = (name: string, fallback: string) => css?.getPropertyValue(name).trim() || fallback;
@@ -197,7 +198,9 @@ export function CalloutCanvas(props: Props) {
       accentHover: get("--accent-hover", CANVAS_COLORS.accent),
       font: get("--font-chakra-petch", "sans-serif"),
     };
-  }, []);
+    // Read again with the map and the fonts: at the first render the stylesheet may not be there yet.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scene, fonts]);
   /** Radar with its background, once per picture. */
   const backdrop = useMemo(() => {
     if (typeof document === "undefined") return null;
@@ -376,15 +379,15 @@ export function CalloutCanvas(props: Props) {
       for (const label of new Set([...scene.groups].sort(byLabelRank).map((a) => a.label))) {
         if (label === own && edited) continue;
         const parts = scene.groups.filter((a) => a.label === label);
-        const sites = [...new Set(parts.flatMap((a) => a.sites?.split("+") ?? []))].sort().join("+");
-        const sub = sites && `→ ${sites}`;
         // "Con" is written on Con itself, not on the Jungle that plays with it.
         const area = scene.names.find((n) => n.label === label && n.anchors.length > 0) ?? parts[0];
-        const spots = area.anchors.map((p): Pt => [p.x, p.y]);
-        const rest = { home: homeOf(area), once: `group:${label}` };
-        add(label, spots, big, 700, colours.textPrimary, { ...rest, sub });
-        add(label, spots, plain, 700, colours.textPrimary, { ...rest, sub });
-        add(label, spots, plain, 700, colours.textPrimary, { ...rest, must: true });
+        const floorOf = (p: { x: number; y: number }) => plane.toWorld([p.x, p.y]).level;
+        area.anchors.forEach((p, i) => {
+          // A lane is always named once on each floor, more often only where there is room.
+          const needed = i === 0 || floorOf(p) !== floorOf(area.anchors[0]);
+          for (const { big: large, sub, must, anywhere } of groupLabels(sitesOf(parts, ownerIdAt(scene.regions, p.x, p.y))))
+            if (!anywhere || needed) add(label, [[p.x, p.y]], large ? big : plain, 700, colours.textPrimary, { sub, must, home: anywhere ? undefined : homeOf(area), once: `group:${label}:${i}` });
+        });
       }
       const rank = (a: Area) => (drawn.has(a.label) ? 2 : offered.has(a.label) ? 1 : 0);
       for (const a of [...scene.names].sort((x, y) => rank(y) - rank(x) || byLabelRank(x, y))) {
@@ -404,7 +407,7 @@ export function CalloutCanvas(props: Props) {
       g.fillStyle = item.colour;
       g.fillText(text, x, y);
       if (item.sub) {
-        // The arrow and the site in the side's colour, over the same text.
+        // The site in the side's colour, over the same text.
         const from = x - g.measureText(text).width / 2 + g.measureText(`${item.text} `).width;
         g.textAlign = "left";
         g.fillStyle = colours.t;
@@ -494,9 +497,10 @@ export function CalloutCanvas(props: Props) {
   useEffect(repaint);
   // The label font may arrive after the first drawing.
   useEffect(() => {
-    document.fonts?.addEventListener("loadingdone", repaint);
-    return () => document.fonts?.removeEventListener("loadingdone", repaint);
-  }, [repaint]);
+    const onFonts = () => setFonts((n) => n + 1);
+    document.fonts?.addEventListener("loadingdone", onFonts);
+    return () => document.fonts?.removeEventListener("loadingdone", onFonts);
+  }, []);
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
   // ─── Painting ───────────────────────────────────────────

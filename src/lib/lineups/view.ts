@@ -130,6 +130,23 @@ const middle = (ps: readonly Point3[]): Point3 => ({
   z: ps.reduce((s, p) => s + p.z, 0) / ps.length,
 });
 
+/** @param list every throw of the way the viewer may see, the chosen side's players only */
+export function wayInMatches(way: Way, list: readonly SeenThrow[], chosen: ReadonlySet<string>): WayInMatches {
+  return {
+    ...way,
+    throws: list.filter((t) => chosen.has(t.matchId)).sort(inOrder),
+    total: { throws: list.length, matches: new Set(list.map((t) => t.matchId)).size },
+    players: countPlayers(list),
+    change: changeOf(list),
+  };
+}
+
+/** The row a lineup is in: its own, or the player's mix one of its throws is a part of; null = in none, thrown once. */
+export function rowOfLineup(found: MatchLineups, id: string): string | null {
+  const row = [...found.repeated, ...found.pairs].find((w) => w.key === id) ?? found.mixed.find((m) => m.throws.some((t) => t.groupId === id));
+  return row?.key ?? null;
+}
+
 /**
  * @param throws the chosen side's throws in the chosen matches, and the same players' throws of those ways elsewhere
  * @param chosen the matches on screen
@@ -146,16 +163,8 @@ export function matchLineups(
   for (const t of throws) if (isLineup(t)) (all.get(t.groupId) ?? all.set(t.groupId, []).get(t.groupId)!).push(t);
   const inMatches: WayInMatches[] = [];
   for (const [id, list] of all) {
-    const here = list.filter((t) => chosen.has(t.matchId)).sort(inOrder);
-    if (here.length < 2) continue;
-    const players = countPlayers(list);
-    inMatches.push({
-      ...ways.get(id)!,
-      throws: here,
-      total: { throws: list.length, matches: new Set(list.map((t) => t.matchId)).size },
-      players,
-      change: changeOf(list),
-    });
+    const way = wayInMatches(ways.get(id)!, list, chosen);
+    if (way.throws.length > 1) inMatches.push(way);
   }
   const order = (a: WayInMatches, b: WayInMatches) =>
     Number(worthKeeping(b)) - Number(worthKeeping(a)) || b.throws.length - a.throws.length || b.total.throws - a.total.throws || a.key.localeCompare(b.key);
@@ -225,11 +234,9 @@ export interface FirstRepeat extends NamedLineup {
 export interface LineupNames {
   /** `n`: tells it from the others of its name ("Smoke Outside #2"); null when it is the only one. */
   of: ReadonlyMap<string, { place: string | null; n: number | null }>;
-  /** How many have the name (`nameKey`). */
-  count: ReadonlyMap<string, number>;
 }
 
-export const nameKey = (l: Pick<NamedLineup, "type" | "place">) => `${l.type}|${l.place ?? ""}`;
+const nameKey = (l: Pick<NamedLineup, "type" | "place">) => `${l.type}|${l.place ?? ""}`;
 
 /**
  * Numbers lineups of one name in the order they appeared, so a new match only
@@ -247,7 +254,7 @@ export function numberLineups(seen: readonly FirstRepeat[], later: readonly Name
     count.set(nameKey(l), n);
     all.set(l.key, { ...l, n });
   }
-  return { of: new Map([...all].map(([key, l]) => [key, { place: l.place, n: count.get(nameKey(l)) === 1 ? null : l.n }])), count };
+  return { of: new Map([...all].map(([key, l]) => [key, { place: l.place, n: count.get(nameKey(l)) === 1 ? null : l.n }])) };
 }
 
 export interface SetEntry extends WayInMatches {

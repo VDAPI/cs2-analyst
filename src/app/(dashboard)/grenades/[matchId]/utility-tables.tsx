@@ -2,13 +2,14 @@
 
 import { EyeOff } from "lucide-react";
 import { GrenadeIcon, VERDICT_TOKEN, VerdictBar } from "@/components/maps/utility-icons";
+import { MiniPath } from "@/components/maps/utility-path";
 import { MIN_JUDGED, wasteOf, type PlayerUtilityRow, type UtilityEvent } from "@/components/maps/utility-targets";
 import { ReplayLink } from "@/components/studio";
 import { GRENADE_STYLE } from "@/lib/canvas/palette";
+import type { RadarConfig } from "@/lib/canvas/radar";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
-import { clockText, effectText, money, replayTick } from "./throw-text";
-import { VERDICT_KEY } from "./target-list";
+import { clockText, effectText, money, replayTick, VERDICT_KEY } from "./throw-text";
 
 const COUNTED = ["SMOKE", "FLASH", "HE", "MOLOTOV"] as const;
 
@@ -34,6 +35,16 @@ export function PlayerTable({
     <div className="table-scroll">
       <table className="data-table max-sm:[&_td:first-child]:max-w-28 [&_td]:!py-0 [&_td]:!px-1.5 [&_th]:!px-1.5 [&_td:last-child]:!pr-3 [&_th:last-child]:!pr-3 sm:[&_td:last-child]:!pr-5 sm:[&_th:last-child]:!pr-5 [&_td:first-child]:!pl-3 [&_th:first-child]:!pl-3 sm:[&_td:first-child]:!pl-5 sm:[&_th:first-child]:!pl-5">
         <thead>
+          {!waste && (
+            <tr className="[&_th]:!border-b-0 [&_th]:!pb-0">
+              <td />
+              <td />
+              <th scope="colgroup" colSpan={COUNTED.length} className="!text-center">
+                {t("grenadesView.thrown")}
+              </th>
+              <td colSpan={2} />
+            </tr>
+          )}
           <tr>
             <th scope="col">{t("grenadesView.player")}</th>
             <th scope="col" className="!text-right">{t(waste ? "grenadesView.waste" : "grenadesView.worked")}</th>
@@ -91,6 +102,11 @@ export function PlayerTable({
                       <b className="font-semibold text-[var(--text-primary)]">{waste ? wasteOf(r) : r.worked}</b>
                       <span className="text-[var(--text-tertiary)]">/{r.judged}</span>
                     </span>
+                    {!waste && (
+                      <span className="hidden w-7 text-left text-[13px] text-[var(--text-secondary)] @[27rem]/targets:inline" title={t("grenadesView.neutral")}>
+                        {r.neutral > 0 && `+${r.neutral}`}
+                      </span>
+                    )}
                   </span>
                 </td>
                 {waste ? (
@@ -117,7 +133,7 @@ export function PlayerTable({
 }
 
 /** Every grenade in order, for looking one up; decoys only live here. */
-export function ThrowTable({ events }: { events: UtilityEvent[] }) {
+export function ThrowTable({ events, mapConfig }: { events: UtilityEvent[]; mapConfig: RadarConfig | null }) {
   const t = useT();
   const locale = useLocale();
   return (
@@ -147,17 +163,16 @@ export function ThrowTable({ events }: { events: UtilityEvent[] }) {
                 </span>
               </td>
               <td className="!font-sans">
-                {e.fromPlace ?? "?"} → {e.place ?? "?"}
+                <span className="flex items-center gap-2">
+                  {e.fromPlace ?? "?"} → {e.place ?? "?"}
+                  {e.fromPlace === e.place && <MiniPath events={[e]} mapConfig={mapConfig} className="-my-1 h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11" />}
+                </span>
               </td>
               <td>
-                {e.verdict === "none" ? (
-                  <span className="font-sans text-[var(--text-secondary)]">{effectText(e, t, locale)}</span>
-                ) : (
-                  <span className="flex items-center gap-2 font-sans">
-                    <span style={{ color: VERDICT_TOKEN[e.verdict] }}>{t(`grenadesView.${VERDICT_KEY[e.verdict]}`)}</span>
-                    <span className="font-mono">{effectText(e, t, locale)}</span>
-                  </span>
-                )}
+                <span className="flex items-center gap-2 font-sans">
+                  <span style={{ color: e.verdict === "none" ? "var(--text-secondary)" : VERDICT_TOKEN[e.verdict] }}>{t(`grenadesView.${VERDICT_KEY[e.verdict]}`)}</span>
+                  <span className="font-mono">{effectText(e, t, locale)}</span>
+                </span>
               </td>
               <td>
                 <ReplayLink

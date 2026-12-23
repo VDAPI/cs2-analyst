@@ -19,12 +19,15 @@ export const VERDICT_TOKEN: Record<ThrowVerdict, string> = {
   none: "var(--smoke)",
 };
 
+/** Filled in the colour of its verdict; only an outline when nobody can tell. */
 export function GrenadeIcon({ type, verdict, className }: { type: GrenadeKind; verdict?: ThrowVerdict; className?: string }) {
+  const outline = verdict === "none" && { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinejoin: "round" as const };
   return (
     <svg
       aria-hidden
-      viewBox="0 0 24 24"
+      viewBox={outline ? "-1 -1 26 26" : "0 0 24 24"}
       fill="currentColor"
+      {...outline}
       className={cn("h-4 w-4 shrink-0", className)}
       style={verdict ? { color: VERDICT_TOKEN[verdict] } : undefined}
     >

@@ -24,6 +24,8 @@ import {
   MAX_CFG_LINEUPS,
   PRACTICE_SETTINGS,
   cfgFileName,
+  cfgHref,
+  cfgKeys,
   cfgText,
   execName,
   lineupPracticeCfg,
@@ -131,6 +133,13 @@ check("lineup cfg: says how to exec it", lcfg.includes("exec cs2a_lineups_mirage
 check("lineup cfg: rethrow shortcut", lcfg.includes('alias cs2a_rethrow "sv_rethrow_last_grenade"'));
 const empty = lineupPracticeCfg({ map: "de_nuke", mapName: "Nuke", lineups: [], locale: "en", date: "12 Oct 2026" });
 check("lineup cfg: empty base still a valid file", cfgSafe(empty).length === 0 && empty.includes("No lineups yet") && !/alias cs2a_\d/.test(empty));
+
+const rows = [{ key: "a", no: 3 }, { key: "b", no: 16 }];
+const back = cfgKeys(new URL(`http://x${cfgHref("de_nuke", rows)}`).searchParams);
+check("lineup cfg: the link carries the rows and their numbers", JSON.stringify(back) === JSON.stringify(rows));
+const own = lineupPracticeCfg({ map: "de_nuke", mapName: "Nuke", lineups: rows.map((r, i) => ({ ...many[i + 1], no: r.no })), locale: "pl", date: "12 paź 2026" });
+check("lineup cfg: aliases have the circles' numbers", (own.match(/^alias cs2a_\d+ /gm) ?? []).join("") === "alias cs2a_3 alias cs2a_16 " && own.includes("cs2a_16 = ") && own.includes("Lineupy: cs2a_3, cs2a_16") && cfgSafe(own).length === 0);
+check("lineup cfg: broken or repeated numbers are dropped", [["a,b", "1,1"], ["a,b", "2"], ["a", "x"], ["a", "1;quit"]].every(([keys, no]) => cfgKeys(new URLSearchParams({ keys, no }))!.every((k) => k.no === undefined)) && cfgKeys(new URLSearchParams()) === null);
 
 // ─── 2. Better lineups for a finding ────────────────────
 

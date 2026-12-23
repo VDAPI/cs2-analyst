@@ -5,15 +5,42 @@ import { Panel, ReplayLink } from "@/components/studio";
 import { Segmented, ToggleRow } from "@/components/tools/segmented";
 import type { HeatEvent, HeatPoint } from "@/lib/analysis/duel-zones";
 import { useT } from "@/lib/i18n/client";
+import { cn } from "@/lib/utils/cn";
 import { weaponLabel } from "@/lib/utils/weapons";
 import { LEAD_TICKS } from "./zone-detail";
 
 export const POINTS_PANEL = "heatmapy.punkty";
 export type PointType = "kills" | "deaths";
 
-interface HeatmapPointsProps {
+interface PointTypesProps {
   type: PointType;
   onType: (type: PointType) => void;
+  counts: Record<PointType, number>;
+  className?: string;
+}
+
+/** "Zabójstwa 83 | Śmierci 75": what the points are. */
+export function PointTypes({ type, onType, counts, className }: PointTypesProps) {
+  const t = useT();
+  return (
+    <Segmented<PointType>
+      label={t("heatmaps.points")}
+      value={type}
+      onChange={onType}
+      className={cn("[&>button]:pointer-coarse:min-h-11", className)}
+      options={(["kills", "deaths"] as const).map((value) => ({
+        value,
+        label: (
+          <>
+            {t(value === "kills" ? "heatmaps.kills" : "heatmaps.deaths")} <span className="font-mono tabular-nums">{counts[value]}</span>
+          </>
+        ),
+      }))}
+    />
+  );
+}
+
+interface HeatmapPointsProps extends Omit<PointTypesProps, "className"> {
   points: HeatPoint[];
   single: boolean;
   onSingle: (on: boolean) => void;
@@ -23,35 +50,21 @@ interface HeatmapPointsProps {
 }
 
 /** Density of kills or deaths: what is counted, how many, and the picked point with its way into the replay. */
-export function HeatmapPoints({ type, onType, points, single, onSingle, picked, onPick, nameOf }: HeatmapPointsProps) {
+export function HeatmapPoints({ type, onType, counts, points, single, onSingle, picked, onPick, nameOf }: HeatmapPointsProps) {
   const t = useT();
   const headshots = points.filter((p) => p.event.hs).length;
   const label = t(type === "kills" ? "heatmaps.kills" : "heatmaps.deaths");
   return (
     <Panel id={POINTS_PANEL} title={t("heatmaps.points")} className="grow-0" summary={`${label} ${points.length}`}>
       <div className="space-y-3 px-3 py-3 sm:px-5">
-        <Segmented<PointType>
-          label={t("heatmaps.points")}
-          value={type}
-          onChange={onType}
-          className="[&>button]:pointer-coarse:min-h-11"
-          options={[
-            { value: "kills", label: t("heatmaps.kills") },
-            { value: "deaths", label: t("heatmaps.deaths") },
-          ]}
-        />
-        <dl className="grid grid-cols-2 text-sm">
-          <div>
-            <dt className="text-[var(--text-secondary)]">{label}</dt>
-            <dd className="font-mono text-2xl font-semibold tabular-nums">{points.length}</dd>
-          </div>
-          <div>
-            <dt className="text-[var(--text-secondary)]">{t("heatmaps.headshots")}</dt>
-            <dd className="font-mono text-2xl font-semibold tabular-nums">
-              {headshots}
-              {points.length > 0 && <span className="ml-2 text-sm font-normal text-[var(--text-tertiary)]">{Math.round((headshots / points.length) * 100)}%</span>}
-            </dd>
-          </div>
+        {/* One column: the same switch is over the map. */}
+        <PointTypes type={type} onType={onType} counts={counts} className="hidden @[60rem]/studio:flex" />
+        <dl className="flex items-baseline justify-between text-sm">
+          <dt className="text-[var(--text-secondary)]">{t("heatmaps.headshots")}</dt>
+          <dd className="font-mono text-base font-semibold tabular-nums">
+            {headshots}
+            {points.length > 0 && <span className="ml-2 text-sm font-normal text-[var(--text-tertiary)]">{Math.round((headshots / points.length) * 100)}%</span>}
+          </dd>
         </dl>
         <ToggleRow label={t("heatmaps.single")} checked={single} onChange={onSingle} />
       </div>

@@ -274,6 +274,8 @@ export interface LabelRequest<T> {
    * next to its zone reads as the neighbour's. One that doesn't fit is left out.
    */
   home?: (x: number, y: number) => boolean;
+  /** How much of the text must lie on it, 0–1; 0 = just the middle. */
+  share?: number;
   /** Versions of one label (big, small, short) share a key: the first that fits is drawn. */
   once?: string;
 }
@@ -283,6 +285,7 @@ export interface PlacedLabel<T> {
   /** Middle of the text. */
   x: number;
   y: number;
+  box: Box;
 }
 
 const TRIES: Pt[] = [
@@ -304,6 +307,11 @@ function homeShare(b: Box, home: (x: number, y: number) => boolean): number {
   for (let i = 0; i < 9; i++) for (const k of [0.3, 0.7]) if (home(b[0] + ((i + 0.5) / 9) * w, b[1] + k * h)) on++;
   return on / 18;
 }
+
+const onHome = (b: Box, home: (x: number, y: number) => boolean, share: number) => {
+  const on = homeShare(b, home);
+  return on > 0 && on >= share;
+};
 
 export const overlaps = (a: Box, b: Box) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
 
@@ -331,12 +339,12 @@ export function placeLabels<T>(requests: LabelRequest<T>[], width: number, heigh
     const open = (b: Box) => free(b) && !blocked.some((t) => overlaps(b, t));
     const boxes = home ? HOME_TRIES.map(([dx, dy]) => boxAt(dx / q.w, dy / q.h)) : TRIES.map(([dx, dy]) => boxAt(dx, dy));
     const box = home
-      ? (boxes.find((b) => homeShare(b, home) >= HOME_SHARE && open(b)) ?? (q.must ? boxes.find((b) => homeShare(b, home) >= MUST_SHARE && free(b)) : undefined))
+      ? (boxes.find((b) => open(b) && onHome(b, home, q.share ?? HOME_SHARE)) ?? (q.must ? boxes.find((b) => free(b) && onHome(b, home, Math.min(q.share ?? 1, MUST_SHARE))) : undefined))
       : (boxes.find(open) ?? (q.must ? boxes.find(free) : undefined));
     if (!box) continue;
     taken.push(box);
     if (q.once !== undefined) done.add(q.once);
-    out.push({ item: q.item, x: (box[0] + box[2]) / 2, y: (box[1] + box[3]) / 2 });
+    out.push({ item: q.item, x: (box[0] + box[2]) / 2, y: (box[1] + box[3]) / 2, box });
   }
   return out;
 }

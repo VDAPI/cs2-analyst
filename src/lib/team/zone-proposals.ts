@@ -215,3 +215,15 @@ export function acceptedRows(map: string, zones: Zone[], id?: number) {
     .filter((p) => !picked || placeKey(p.name) === placeKey(picked.name))
     .map((p) => ({ map, name: p.name, points: p.points, level: p.level, ctSpot: p.ctSpot, laneA: p.laneA, laneB: p.laneB }));
 }
+
+/** Body of DELETE …/zones/proposals: what one "accept" answered, sent back to take it back. */
+export const undoSchema = z
+  .object({ map: z.string().regex(/^[a-z0-9_]{1,40}$/), ids: z.array(z.string().min(1).max(40)).min(1).max(200), at: z.string().datetime() })
+  .strict();
+
+/**
+ * Which rows "Cofnij" removes: the ones that accept added and nobody changed
+ * since (accepting stamps them all with one `updatedAt`, any edit moves it).
+ * Part of the query, so an edit made at the same moment is safe too.
+ */
+export const undoWhere = ({ map, ids, at }: z.infer<typeof undoSchema>) => ({ map, id: { in: ids }, updatedAt: new Date(at) });

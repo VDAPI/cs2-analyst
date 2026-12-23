@@ -2,7 +2,7 @@ import { canTrain, setposCommand, type Lineup } from "@/lib/analysis/lineups";
 import type { Point3 } from "@/lib/analysis/utility";
 import { makeWorldToCanvas, type RadarConfig } from "@/lib/canvas/radar";
 import type { SeenMatch } from "@/lib/lineups/load";
-import { clockRange, effectOf, knowsIt, worthKeeping, nameKey, type LineupNames, type MixedThrows, type SeenThrow, type WayInMatches } from "@/lib/lineups/view";
+import { clockRange, effectOf, knowsIt, worthKeeping, type LineupNames, type MixedThrows, type SeenThrow, type WayInMatches } from "@/lib/lineups/view";
 import type { FinalSide } from "@/lib/team/roster";
 import { defaultLineup } from "@/lib/team/viewer-side";
 import type { ItemThrow, LineupItem, Px } from "@/components/lineups/types";
@@ -23,6 +23,9 @@ export const toPx = (config: RadarConfig | null, p: Point3): Px => {
   return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
 };
 
+/** A CS2 unit is an inch. */
+const metersOf = (from: Point3, to: Point3) => Math.round(Math.hypot(to.x - from.x, to.y - from.y) * 0.0254);
+
 const nameIn = (ctx: ItemContext, id: string) => ctx.names.get(id) ?? "?";
 
 const itemThrows = (throws: SeenThrow[], ctx: ItemContext): ItemThrow[] =>
@@ -40,6 +43,7 @@ export function wayItem(w: WayInMatches, ctx: ItemContext): LineupItem {
     from: w.throwPlace,
     start: toPx(ctx.config, w),
     land: toPx(ctx.config, w.land),
+    meters: metersOf(w, w.land),
     way: { technique: w.technique, pitch: w.pitch, yaw: w.yaw },
     techniques: [{ technique: w.technique, n: w.throws.length }],
     setpos: canTrain(w) ? setposCommand(w) : null,
@@ -55,27 +59,18 @@ export function wayItem(w: WayInMatches, ctx: ItemContext): LineupItem {
   };
 }
 
-/** No stored lineups, so their numbers go on after those of the same name. */
-export function mixedItems(list: readonly MixedThrows[], ctx: ItemContext): LineupItem[] {
-  const names = list.map((m) => nameKey({ type: m.type, place: m.landPlace }));
-  return list.map((m, i) => {
-    const before = ctx.named.count.get(names[i]) ?? 0;
-    const nth = names.slice(0, i + 1).filter((n) => n === names[i]).length;
-    const alone = before + names.filter((n) => n === names[i]).length === 1;
-    return mixedItem(m, ctx, alone ? null : before + nth);
-  });
-}
-
-function mixedItem(m: MixedThrows, ctx: ItemContext, number: number | null): LineupItem {
+/** No stored lineup, so no number of its own. */
+export function mixedItem(m: MixedThrows, ctx: ItemContext): LineupItem {
   return {
     key: m.key,
-    number,
+    number: null,
     type: m.type,
     side: sideOfThrows(m.throws),
     to: m.landPlace,
     from: m.throwPlace,
     start: toPx(ctx.config, m.start),
     land: toPx(ctx.config, m.land),
+    meters: null,
     way: null,
     techniques: m.techniques,
     setpos: null,
@@ -91,6 +86,18 @@ function mixedItem(m: MixedThrows, ctx: ItemContext, number: number | null): Lin
   };
 }
 
+/** What to look at first: what works, what to change, what nobody can judge, the rest. */
+const tier = (i: LineupItem) => (i.change > 0 ? 1 : !i.effect ? 2 : i.effect.worked * 2 >= i.effect.judged ? 0 : 3);
+const share = (i: LineupItem) => (i.effect ? i.effect.worked / i.effect.judged : 0);
+
+/** The best result first, "to change" next, then smokes and what doesn't work yet. */
+export function byResult(items: readonly LineupItem[]): LineupItem[] {
+  return [...items].sort(
+    (a, b) =>
+      tier(a) - tier(b) || share(b) - share(a) || (b.effect?.judged ?? 0) - (a.effect?.judged ?? 0) || Number(b.keep) - Number(a.keep) || b.throws.length - a.throws.length || b.total.throws - a.total.throws
+  );
+}
+
 /** A lineup of the base: the throw itself, nobody's name. */
 export function baseItem(l: Lineup, ctx: ItemContext, note?: string): LineupItem {
   return {
@@ -102,6 +109,7 @@ export function baseItem(l: Lineup, ctx: ItemContext, note?: string): LineupItem
     from: l.throwPlace,
     start: toPx(ctx.config, l),
     land: toPx(ctx.config, l.land),
+    meters: metersOf(l, l.land),
     way: { technique: l.technique, pitch: l.pitch, yaw: l.yaw },
     techniques: [{ technique: l.technique, n: l.samples }],
     setpos: canTrain(l) ? setposCommand(l) : null,
@@ -170,6 +178,14 @@ export function chooseSide(chosen: SeenMatch[], who: string | undefined, label: 
     ],
     rivals,
   };
+}
+
+/** `who` for the list a lineup of a match is in, from who threw it there; ours (or the winners') when both sides did. */
+export function whoThrew(match: SeenMatch, steamIds: readonly string[]): string | undefined {
+  const first = match.ourSide ?? defaultLineup(match);
+  const sides = steamIds.map((id) => match.sideOf.get(id));
+  if (!sides.includes(other(first))) return undefined;
+  return sides.includes(first) ? undefined : match.ourSide ? "them" : other(first);
 }
 
 /** The match's result as the screen tells it: ours first, else the winners'. */

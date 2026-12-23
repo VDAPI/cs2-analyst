@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Brush, Eraser, Redo2, Spline, Trash2, Undo2 } from "lucide-react";
 import { MAX_CORNERS } from "@/lib/canvas/zone-mask";
 import type { Zone } from "@/lib/team/zones";
@@ -199,6 +199,7 @@ interface EditorProps {
 export function CalloutEditor({ draft, zones, places, options, busy, error, hints, onFields, onTarget, onSave, onCancel, onRemove }: EditorProps) {
   const t = useT();
   const id = useId();
+  const name = useRef<HTMLInputElement>(null);
   const { fields, target } = draft;
   const [lanesOpen, setLanesOpen] = useState(false);
   const lanes = [fields.laneA && `A: ${fields.laneA}`, fields.laneB && `B: ${fields.laneB}`].filter(Boolean).join(" · ");
@@ -208,6 +209,8 @@ export function CalloutEditor({ draft, zones, places, options, busy, error, hint
       onSubmit={(e) => {
         e.preventDefault();
         onSave();
+        // Brings the field and the message under it into view.
+        if (!fields.name.trim()) name.current?.focus();
       }}
       className="space-y-4 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-3 sm:p-4"
     >
@@ -237,8 +240,11 @@ export function CalloutEditor({ draft, zones, places, options, busy, error, hint
         </ToolSelect>
         <div className="flex gap-2">
           <input
+            ref={name}
             aria-label={t("calloutMap.name")}
-            className={cn(inputClass, "font-display text-lg font-semibold")}
+            aria-invalid={!!error && !fields.name.trim()}
+            aria-describedby={error ? `${id}-error` : undefined}
+            className={cn(inputClass, "font-display text-lg font-semibold aria-invalid:border-[var(--mistake)]")}
             placeholder={t("calloutMap.namePlaceholder")}
             maxLength={40}
             value={fields.name}
@@ -256,7 +262,7 @@ export function CalloutEditor({ draft, zones, places, options, busy, error, hint
           </Button>
         </div>
         {error && (
-          <p role="alert" className="text-[13px] text-[var(--mistake)]">
+          <p id={`${id}-error`} role="alert" className="text-[13px] text-[var(--mistake)]">
             {error}
           </p>
         )}

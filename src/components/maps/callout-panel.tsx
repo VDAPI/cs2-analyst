@@ -1,6 +1,9 @@
 "use client";
 
+import { useEffect, useRef } from "react";
+import { Check, ChevronDown, X } from "lucide-react";
 import type { ProposalSplit, ZoneProposal } from "@/lib/team/zone-proposals";
+import { placeKey } from "@/lib/team/map-lanes";
 import type { Zone } from "@/lib/team/zones";
 import { useT } from "@/lib/i18n/client";
 import { Button, InfoPopover } from "@/components/ui";
@@ -40,15 +43,10 @@ export function PickCard({
   const skipped = pick?.kind === "proposal" ? proposals.skipped.find((s) => s.proposal.id === pick.id) : undefined;
   const proposal = ready ?? skipped?.proposal;
   const item = zone ?? proposal ?? place;
-  if (!item)
-    return (
-      <p className={cn(sectionClass, "text-sm text-[var(--text-tertiary)]", places.length + zones.length > 0 && "max-lg:hidden")}>
-        {places.length + zones.length === 0 ? t("calloutMap.noDemos") : t("calloutMap.pickHint")}
-      </p>
-    );
+  if (!item) return places.length + zones.length === 0 ? <p className={cn(sectionClass, "text-sm text-[var(--text-tertiary)]")}>{t("calloutMap.noDemos")}</p> : null;
   const target: DraftTarget = zone ? { kind: "zone", zone } : proposal ? { kind: "proposal", proposal } : { kind: "place", place: place! };
   return (
-    <section className={cn(sectionClass, "space-y-3")} aria-live="polite">
+    <section className={cn(sectionClass, "space-y-3 last:border-b")} aria-live="polite">
       <div>
         <h2 className="font-display text-xl font-semibold text-[var(--text-primary)]">{place ? place.short : zone ? zone.name : proposal!.name}</h2>
         <p className="text-[13px] text-[var(--text-tertiary)]">
@@ -78,25 +76,75 @@ export function PickCard({
   );
 }
 
+/** What one "accept" answered: enough to take exactly those zones back. */
+export interface Accepted {
+  ids: string[];
+  at: string;
+}
+
+/** After accepting: how many zones were added, and the way back. Under the map on a phone it floats like a toast. */
+export function AcceptedBar({ accepted, busy, onUndo, onClose }: { accepted: Accepted; busy: boolean; onUndo: () => void; onClose: () => void }) {
+  const t = useT();
+  const undo = useRef<HTMLButtonElement>(null);
+  // The button that was pressed is gone: the keyboard goes on from here.
+  useEffect(() => {
+    if (document.activeElement === document.body) undo.current?.focus({ preventScroll: true });
+  }, [accepted]);
+  return (
+    <div
+      role="status"
+      className="flex items-center gap-2 border-b border-[var(--border)] bg-[var(--surface-2)] py-1.5 pl-3 pr-1.5 text-sm sm:pl-4 max-lg:fixed max-lg:inset-x-3 max-lg:bottom-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom)+12px)] max-lg:z-40 max-lg:rounded-lg max-lg:border max-lg:border-[var(--border-hover)] max-lg:shadow-[var(--shadow-md)]"
+    >
+      <Check className="h-4 w-4 shrink-0 text-[var(--good)]" aria-hidden />
+      <span className="min-w-0 flex-1 font-semibold text-[var(--text-primary)]">
+        {t("calloutMap.accepted")} <span className="font-mono">{accepted.ids.length}</span>
+      </span>
+      <Button ref={undo} type="button" variant="secondary" disabled={busy} onClick={onUndo}>
+        {t("calloutMap.undo")}
+      </Button>
+      <Button type="button" variant="ghost" size="icon" aria-label={t("common.close")} onClick={onClose}>
+        <X className="h-4 w-4" aria-hidden />
+      </Button>
+    </div>
+  );
+}
+
 /** Ready-made zones to accept: nothing here counts in the analysis before that. */
 export function ProposalsCard({
   split,
   shown,
+  selected,
   busy,
   onShown,
   onPick,
-  onAcceptAll,
+  onAccept,
 }: {
   split: ProposalSplit;
   shown: boolean;
+  selected: CalloutPick;
   busy: boolean;
   onShown: (on: boolean) => void;
   onPick: (id: number) => void;
-  onAcceptAll: () => void;
+  /** One name (every piece of it), or with no argument all of them. */
+  onAccept: (proposal?: ZoneProposal) => void;
 }) {
   const t = useT();
   const { ready, skipped } = split;
+  const list = useRef<HTMLUListElement>(null);
+  /** Row whose "accept" was pressed: the next name takes its place and the focus. */
+  const acceptedRow = useRef<number | null>(null);
+  useEffect(() => {
+    if (acceptedRow.current === null) return;
+    const rows = list.current?.querySelectorAll<HTMLButtonElement>("[data-accept]");
+    rows?.[Math.min(acceptedRow.current, rows.length - 1)]?.focus({ preventScroll: true });
+    acceptedRow.current = null;
+  }, [ready]);
   if (ready.length + skipped.length === 0) return null;
+  const picked = selected?.kind === "proposal" ? selected.id : null;
+  // Accepting takes a name whole, so a name in two pieces is one row.
+  const names = new Map<string, ZoneProposal[]>();
+  for (const p of ready) names.set(placeKey(p.name), [...(names.get(placeKey(p.name)) ?? []), p]);
+  const rows = [...names.values()].sort((a, b) => a[0].name.localeCompare(b[0].name));
   return (
     <Panel
       id="callouts.proposals"
@@ -109,35 +157,73 @@ export function ProposalsCard({
         </span>
       }
       className="grow-0"
-      bodyClassName="gap-3 px-3 py-3 sm:px-4"
+      bodyClassName="gap-2 px-3 py-3 sm:px-4"
     >
-      <ToggleRow label={t("calloutMap.showProposals")} checked={shown} onChange={onShown} />
+      {ready.length > 0 && <ToggleRow label={t("calloutMap.showProposals")} checked={shown} onChange={onShown} />}
       {shown && ready.length > 0 && (
-        <Button type="button" className="w-full" disabled={busy} onClick={onAcceptAll}>
+        <Button type="button" className="w-full" disabled={busy} onClick={() => onAccept()}>
           {t("calloutMap.acceptAll")} <span className="font-mono">({ready.length})</span>
         </Button>
       )}
-      {skipped.length > 0 && (
-        <details className="group">
-          <summary className="flex min-h-11 cursor-pointer items-center justify-between rounded-lg text-sm font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none">
-            {t("calloutMap.skipped")}
-            <span className="font-mono text-[var(--text-tertiary)]">{skipped.length}</span>
-          </summary>
-          <ul className="divide-y divide-[var(--divider)]">
-          {skipped.map(({ proposal, reason, zone }) => (
-            <li key={proposal.id}>
-              <RowButton onClick={() => onPick(proposal.id)}>
-                <span className="min-w-0">
-                  <span className="block truncate font-semibold text-[var(--text-primary)]">{proposal.name}</span>
-                  <span className="block truncate text-[13px] text-[var(--text-tertiary)]">{t(reason === "name" ? "calloutMap.skippedName" : "calloutMap.skippedOverlap", { zone })}</span>
-                </span>
-              </RowButton>
-            </li>
-          ))}
+      {rows.length > 0 && (
+        <Fold title={t("calloutMap.oneByOne")} >
+          <ul ref={list} className="divide-y divide-[var(--divider)]">
+            {rows.map((pieces, i) => (
+              <li key={pieces[0].id} className="flex items-center gap-1 py-0.5">
+                <RowButton pressed={pieces.some((p) => p.id === picked)} onClick={() => onPick(pieces[0].id)}>
+                  <span className="min-w-0 truncate font-semibold text-[var(--text-primary)]">{pieces[0].name}</span>
+                </RowButton>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  data-accept
+                  aria-label={`${t("calloutMap.accept")}: ${pieces[0].name}`}
+                  className="shrink-0 lg:scroll-mt-52"
+                  disabled={busy}
+                  onClick={() => {
+                    acceptedRow.current = i;
+                    onAccept(pieces[0]);
+                  }}
+                >
+                  {t("calloutMap.accept")}
+                </Button>
+              </li>
+            ))}
           </ul>
-        </details>
+        </Fold>
+      )}
+      {skipped.length > 0 && (
+        <Fold title={t("calloutMap.skipped")} count={skipped.length}>
+          <ul className="divide-y divide-[var(--divider)]">
+            {skipped.map(({ proposal, reason, zone }) => (
+              <li key={proposal.id}>
+                <RowButton pressed={proposal.id === picked} onClick={() => onPick(proposal.id)}>
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold text-[var(--text-primary)]">{proposal.name}</span>
+                    <span className="block truncate text-[13px] text-[var(--text-tertiary)]">{t(reason === "name" ? "calloutMap.skippedName" : "calloutMap.skippedOverlap", { zone })}</span>
+                  </span>
+                </RowButton>
+              </li>
+            ))}
+          </ul>
+        </Fold>
       )}
     </Panel>
+  );
+}
+
+/** A list folded away inside a panel, with the panel's own arrow. */
+function Fold({ title, count, children }: { title: string; count?: number; children: React.ReactNode }) {
+  return (
+    <details className="group/fold">
+      <summary className="-mx-1.5 flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-md px-1.5 text-sm font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+        <ChevronDown aria-hidden className="h-4 w-4 shrink-0 -rotate-90 transition-transform duration-150 group-open/fold:rotate-0" />
+        {title}
+        {count !== undefined && <span className="ml-auto font-mono text-[var(--text-tertiary)]">{count}</span>}
+      </summary>
+      {children}
+    </details>
   );
 }
 
@@ -196,14 +282,20 @@ export function PlaceList({ zones, places, selected, onPick }: { zones: Zone[]; 
 }
 
 function RowButton({ pressed, onClick, children }: { pressed?: boolean; onClick: () => void; children: React.ReactNode }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  // The card of the picked name lies over the top of the list: keep its row below it (the scroll margin).
+  useEffect(() => {
+    if (pressed && window.innerWidth >= 1024) ref.current?.scrollIntoView({ block: "nearest" });
+  }, [pressed]);
   return (
     <button
+      ref={ref}
       type="button"
       aria-pressed={pressed}
       onClick={onClick}
       className={cn(
-        "flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm transition-colors hover:bg-[rgba(190,160,255,0.06)] focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_var(--accent-glow)]",
-        pressed && "bg-[var(--accent-muted)]"
+        "flex min-h-11 w-full min-w-0 lg:scroll-mt-52 items-center gap-2 rounded-lg px-2 text-left text-sm transition-colors hover:bg-[rgba(190,160,255,0.06)] focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_var(--accent-glow)]",
+        pressed && "bg-[var(--accent-muted)] hover:bg-[var(--accent-muted)]"
       )}
     >
       {children}

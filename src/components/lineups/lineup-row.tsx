@@ -2,35 +2,41 @@
 
 import { Check, ChevronDown, GraduationCap, ListChecks } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
+import type { TFunction } from "@/lib/i18n/translate";
 import { KNOWS_FROM } from "@/lib/lineups/view";
 import { cn } from "@/lib/utils/cn";
 import { LineupDetail, type DetailContext } from "./lineup-detail";
 import { LineupMark, ThrowIcon } from "./lineup-mark";
-import { wayKey } from "./stand-tile";
-import { VERDICT_KEY, type LineupItem } from "./types";
+import { aimOf, wayKey } from "./stand-tile";
+import { TYPE_NAME, VERDICT_KEY, type LineupItem } from "./types";
 
-const TYPE_NAME = { SMOKE: "Smoke", FLASH: "Flash", HE: "HE", MOLOTOV: "Molotov", DECOY: "Decoy" };
 /** Throws shown in a row, the latest ones; "+4" says how many more there are. */
-const MAX_ICONS = 4;
+const maxIcons = (item: LineupItem) => (item.effect ? 3 : 4);
 /** A phone keeps room for the name, more so next to a result. */
 const maxIconsPhone = (item: LineupItem) => (item.effect ? 2 : 3);
 
-/** One lineup (`no`: its circle on the map): what, from where, who, and each throw with its result. Opens its detail in place. */
-export function LineupRow({ id, no, item, open, onToggle, ctx, roster }: { id: string; no: number; item: LineupItem; open: boolean; onToggle: () => void; ctx: DetailContext; roster?: Array<{ steamId: string; name: string }> }) {
+const who = (item: LineupItem) => (item.players.length > 2 ? `${item.players[0].name} +${item.players.length - 1}` : item.players.map((p) => p.name).join(" + "));
+const how = (item: LineupItem, t: TFunction) => (item.way ? t(wayKey(item.way.technique, item.setpos != null)) : item.techniques.length > 1 ? t("lineups.ways", { n: item.techniques.length }) : t("lineups.otherStart"));
+
+/** What may tell a row from another of the same name and start: who, how, how far, how high. With a roster the names are below. */
+export const rowFacts = (item: LineupItem, t: TFunction, roster: boolean): string[] => [roster ? "" : who(item), how(item, t), item.meters ? t("lineups.flight", { n: item.meters }) : "", item.way ? aimOf(item.way.pitch, t) : ""];
+
+/** One lineup (`no`: its circle on the map, `tag`: what tells it from others of its name): what, from where, who, and each throw with its result. Opens its detail in place. */
+export function LineupRow({ id, no, tag, item, open, onToggle, ctx, roster }: { id: string; no: number; tag?: string; item: LineupItem; open: boolean; onToggle: () => void; ctx: DetailContext; roster?: Array<{ steamId: string; name: string }> }) {
   const t = useT();
-  const names = item.players.map((p) => p.name);
   const facts = [
-    item.way ? t(wayKey(item.way.technique, item.setpos != null)) : item.techniques.length > 1 ? t("lineups.ways", { n: item.techniques.length }) : t("lineups.otherStart"),
-    !roster && names.length > 0 && (names.length > 2 ? `${names[0]} +${names.length - 1}` : names.join(" + ")),
+    how(item, t),
+    !roster && who(item),
     item.total.throws > item.throws.length ? t("lineups.samples", { n: item.total.throws, matches: item.total.matches }) : item.total.matches > 1 && t("lineups.inMatches", { n: item.total.matches }),
     item.pros ? t("lineups.pros", { n: item.pros }) : null,
-  ].filter(Boolean);
+  ].filter((x) => x && !tag?.split(" · ").includes(x));
   const from = item.from && item.from !== item.to ? t("lineups.from", { place: item.from }) : null;
-  const icons = item.throws.slice(-MAX_ICONS);
+  const apart = [from, tag].filter(Boolean).join(" · ");
+  const icons = item.throws.slice(-maxIcons(item));
   const more = item.throws.length - icons.length;
   const morePhone = item.throws.length - Math.min(icons.length, maxIconsPhone(item));
   return (
-    <li id={id} className={cn("scroll-mt-20 border-b border-[var(--border)] last:border-b-0", open && "bg-[var(--accent-muted)] shadow-[inset_3px_0_var(--accent-hover)]")}>
+    <li id={id} className={cn("scroll-mb-24 scroll-mt-20 border-b border-[var(--border)] last:border-b-0", open && "bg-[var(--accent-muted)] shadow-[inset_3px_0_var(--accent-hover)]")}>
       <div className="px-3 sm:px-5">
         <button
           type="button"
@@ -41,13 +47,11 @@ export function LineupRow({ id, no, item, open, onToggle, ctx, roster }: { id: s
           <span className="flex min-h-10 min-w-0 items-center gap-2 sm:gap-3">
           <LineupMark type={item.type} no={no} dashed={!item.way} />
           <span className="min-w-0 flex-1">
-            {/* When it is too long, the number stays. */}
             <span className="flex gap-[0.3em] overflow-hidden whitespace-nowrap font-display text-base font-semibold leading-snug">
               <span className="min-w-0 truncate sm:shrink-0">
                 {TYPE_NAME[item.type]} {item.to}
               </span>
-              {item.number && <span className="shrink-0">#{item.number}</span>}
-              {from && <span className="min-w-0 truncate font-normal text-[var(--text-secondary)] max-sm:hidden">{from}</span>}
+              {apart && <span className="min-w-0 truncate font-normal text-[var(--text-secondary)] max-sm:hidden">{apart}</span>}
             </span>
             <span className="block truncate text-[13px] leading-snug text-[var(--text-tertiary)]">
               {item.change > 0 && (
@@ -57,7 +61,7 @@ export function LineupRow({ id, no, item, open, onToggle, ctx, roster }: { id: s
                   {item.change !== item.effect?.judged && <span className="font-mono"> 0/{item.change}</span>} ·{" "}
                 </span>
               )}
-              {from && <span className="sm:hidden">{from} · </span>}
+              {apart && <span className="text-[var(--text-secondary)] sm:hidden">{apart} · </span>}
               {facts.join(" · ")}
             </span>
           </span>
@@ -83,7 +87,7 @@ export function LineupRow({ id, no, item, open, onToggle, ctx, roster }: { id: s
           </span>
           {roster && <RosterCells item={item} roster={roster} />}
         </button>
-        {open && <LineupDetail item={item} ctx={ctx} hidePlayers={roster != null} />}
+        {open && <LineupDetail item={item} no={no} ctx={ctx} hidePlayers={roster != null} />}
       </div>
     </li>
   );

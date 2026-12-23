@@ -9,13 +9,14 @@ import { fmtClock } from "@/lib/analysis/utility";
 import { isJudged } from "@/lib/analysis/utility-verdict";
 import type { RadarConfig } from "@/lib/canvas/radar";
 import { useT } from "@/lib/i18n/client";
+import { cfgHref } from "@/lib/training/cfg";
 import { cn } from "@/lib/utils/cn";
 import { CopySetpos } from "./copy-setpos";
 import { ThrowIcon } from "./lineup-mark";
 import { MasteryToggle } from "./mastery-toggle";
 import { SetButton } from "./set-button";
-import { StandTile, TECH_KEY } from "./stand-tile";
-import { VERDICT_KEY, type LineupItem, type ItemThrow } from "./types";
+import { LineupTiles, TECH_KEY } from "./stand-tile";
+import { TYPE_NAME, VERDICT_KEY, type LineupItem, type ItemThrow } from "./types";
 
 /** The replay opens two seconds before the grenade leaves the hand (64 ticks a second), like on /grenades. */
 const LEAD_TICKS = 2 * 64;
@@ -34,7 +35,7 @@ export interface DetailContext {
 const target = (x: ItemThrow) => ({ matchId: x.matchId, round: x.round, tick: Math.max(0, x.tick - LEAD_TICKS), player: x.steamId });
 
 /** An opened row: how to throw it, every throw in 2D, who can do it, and the way to keep or practise it. */
-export function LineupDetail({ item, ctx, hidePlayers }: { item: LineupItem; ctx: DetailContext; hidePlayers?: boolean }) {
+export function LineupDetail({ item, no, ctx, hidePlayers }: { item: LineupItem; no: number; ctx: DetailContext; hidePlayers?: boolean }) {
   const t = useT();
   // Opened from a mistake in the report: the point is to practise.
   const [training, setTraining] = useState(item.note != null);
@@ -45,7 +46,7 @@ export function LineupDetail({ item, ctx, hidePlayers }: { item: LineupItem; ctx
   return (
     <div className="space-y-3 pb-3">
       {item.note && <p className="text-[13px] text-[var(--text-secondary)]">{item.note}</p>}
-      {ctx.config && <StandTile item={item} config={ctx.config} />}
+      {ctx.config && <LineupTiles item={item} config={ctx.config} />}
       {!item.way && (
         <div className="flex items-center gap-1 text-[13px] text-[var(--text-secondary)]">
           {item.techniques.map((x) => `${x.n}× ${t(TECH_KEY[x.technique])}`).join(" · ")}
@@ -95,6 +96,12 @@ export function LineupDetail({ item, ctx, hidePlayers }: { item: LineupItem; ctx
         </ul>
       )}
 
+      {item.number && (
+        <p className="text-xs text-[var(--text-tertiary)]">
+          {t("lineups.fixedName", { name: `${TYPE_NAME[item.type]} ${item.to ?? ""}` })} <span className="font-mono">#{item.number}</span>
+        </p>
+      )}
+
       <div className="flex flex-wrap items-center gap-2">
         {item.way && ctx.editTeamId && !item.inSet && <SetButton teamId={ctx.editTeamId} groupId={item.key} inSet={false} primary={item.keep && !item.note} />}
         {example && <ReplayLink target={target(example)} time={example.clock != null ? fmtClock(example.clock) : undefined} className="h-10" />}
@@ -114,7 +121,7 @@ export function LineupDetail({ item, ctx, hidePlayers }: { item: LineupItem; ctx
           <code className="block break-all font-mono text-[13px] text-[var(--text-secondary)]">{item.setpos}</code>
           <div className="flex flex-wrap items-center gap-2">
             <CopySetpos command={item.setpos} />
-            <a href={`/api/training/cfg?kind=lineups&map=${ctx.map}&keys=${item.key}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+            <a href={cfgHref(ctx.map, [{ key: item.key, no }])} className={buttonVariants({ variant: "secondary", size: "sm" })}>
               <Download className="h-3.5 w-3.5" aria-hidden />
               .cfg
             </a>

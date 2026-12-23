@@ -75,7 +75,7 @@ export function makeCanvasToWorld(config: RadarConfig | null, size = TOOL_CANVAS
 
 const scaledCache = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
 
-/** The 2048 px radar at canvas size, scaled once: the replay redraws up to 60 times a second. */
+/** The 2048 px radar at the size of the canvas, scaled once: heatmaps and boards redraw on every drag. */
 function scaledRadar(radar: HTMLImageElement, width: number, height: number): CanvasImageSource {
   const cached = scaledCache.get(radar);
   if (cached && cached.width === width && cached.height === height) return cached;
@@ -137,6 +137,17 @@ function cssPerUnit(ctx: CanvasRenderingContext2D): number {
 }
 
 /**
+ * Where the lower floor's name starts: its bottom-left corner, in pixels of the
+ * 1024 px picture. Above the floor, or in the empty corner beside a tall one
+ * (Nuke), where the T spawn is right above. `test:callouts` checks the spot is empty.
+ */
+export function floorLabelAt(config: Pick<RadarConfig, "lower"> | null): { x: number; y: number } | null {
+  const box = config?.lower?.box;
+  if (!box) return null;
+  return { x: box.x + box.w * 0.75, y: box.h > box.w * 1.5 ? box.y + 41 : box.y - 4 };
+}
+
+/**
  * Names the lower floor where it is drawn next to the upper one; nothing on
  * other maps. `text` comes from the caller's dictionary (`calloutMap.lower`).
  * Never smaller than 12 px on the screen. A caller with its own units gives
@@ -150,15 +161,15 @@ export function drawFloorLabel(
   ui = 1,
   units?: { k: number; px: number }
 ): { x: number; y: number; w: number; h: number } | null {
-  const box = config?.lower?.box;
-  if (!config || !box) return null;
+  const start = floorLabelAt(config);
+  if (!config || !start) return null;
   const k = units?.k ?? ctx.canvas.width / config.width;
   const css = units ? 0 : cssPerUnit(ctx);
   const size = units?.px ?? Math.max(14 * k * ui, css > 0 ? MIN_TEXT_PX / css : 0);
   floorFont ||= getComputedStyle(document.documentElement).getPropertyValue("--font-chakra-petch").trim() || '"Chakra Petch"';
   const label = `▼ ${text}`;
-  const x = (box.x + box.w * 0.62) * k;
-  const y = (box.y + 4) * k;
+  const x = start.x * k;
+  const y = start.y * k - size;
   ctx.save();
   ctx.fillStyle = CANVAS_COLORS.textSecondary;
   ctx.font = `600 ${size}px ${floorFont}, sans-serif`;

@@ -20,13 +20,15 @@ export interface ItemThrow {
 export interface LineupItem {
   key: string;
   type: GrenadeKind;
-  /** "#2": tells it from the others of its name, the same on every tab; null = the only one. */
+  /** "Smoke Outside #2", the same on every tab, only in the opened row (a list has the circle's number); null = the only one of its name. */
   number: number | null;
   side: "CT" | "T" | "both";
   to: string | null;
   from: string | null;
   start: Px;
   land: Px;
+  /** From the start to the landing over the ground; null for throws made in several ways. */
+  meters: number | null;
   /** Null for throws made in several different ways. */
   way: { technique: ThrowTechnique; pitch: number; yaw: number } | null;
   techniques: Array<{ technique: ThrowTechnique; n: number }>;
@@ -53,8 +55,7 @@ export interface LineupItem {
   mastered: boolean;
 }
 
-/** "Outside #2". */
-export const placeName = (i: Pick<LineupItem, "to" | "number">) => [i.to, i.number && `#${i.number}`].filter(Boolean).join(" ");
+export const TYPE_NAME: Record<GrenadeKind, string> = { SMOKE: "Smoke", FLASH: "Flash", HE: "HE", MOLOTOV: "Molotov", DECOY: "Decoy" };
 
 export const VERDICT_KEY: Record<ThrowVerdict, MessageKey> = {
   worked: "lineups.worked",

@@ -15,6 +15,7 @@
  *
  * No database, browser or demo needed.
  */
+import sharp from "sharp";
 import {
   emptyMask,
   fillSlits,
@@ -37,10 +38,10 @@ import {
 } from "@/lib/canvas/zone-mask";
 import { gameRegions, groupAnchors, groupLoops, overlaps, placeLabels, regionMask, withZoneRegions, type Box } from "@/lib/canvas/zone-regions";
 import { floorModeOf, makePlane, zoneRadar } from "@/lib/canvas/zone-radar";
-import { makeFloors, SIZE } from "@/components/maps/callout-scene";
-import { makeCanvasToWorld, makeWorldToCanvas } from "@/lib/canvas/radar";
+import { groupLabels, makeFloors, SIZE, sitesOf } from "@/components/maps/callout-scene";
+import { floorLabelAt, makeCanvasToWorld, makeWorldToCanvas } from "@/lib/canvas/radar";
 import { mapLanes, placeKey, shortPlace } from "@/lib/team/map-lanes";
-import { acceptedRows, acceptSchema, clipToZones, overlapShare, parseProposals, shareGround, splitProposals, zoneProposals, type ZoneProposal } from "@/lib/team/zone-proposals";
+import { acceptedRows, acceptSchema, clipToZones, overlapShare, parseProposals, shareGround, splitProposals, undoSchema, undoWhere, zoneProposals, type ZoneProposal } from "@/lib/team/zone-proposals";
 import { insidePolygon, mergeTeamZones, withZones, zoneArea, zoneAt, zoneErrorCode, type Zone } from "@/lib/team/zones";
 import { zoneFields } from "@/lib/team/zone-schema";
 import { z } from "zod";
@@ -255,6 +256,10 @@ const zone = (id: string, name: string, x: number, y: number, s: number, extra: 
   check("accepting an unknown or blocked one adds nothing", acceptedRows("de_mirage", [], 9999).length === 0 && acceptedRows("de_mirage", [zone("mine", under[0].name, 0, 0, 10)], under[0].id).length === 0);
   check("no file = no proposals", zoneProposals("de_nowhere").length === 0);
   check("accept body is strict", acceptSchema.safeParse({ map: "de_mirage" }).success && !acceptSchema.safeParse({ map: "de_mirage", points: [] }).success && !acceptSchema.safeParse({ map: "../x" }).success);
+  const at = "2026-12-23T18:00:00.123Z";
+  const undo = undoWhere({ map: "de_mirage", ids: ["a", "b"], at });
+  check("undo removes only the accepted ids nobody changed since", undo.map === "de_mirage" && undo.id.in.join() === "a,b" && undo.updatedAt.toISOString() === at);
+  check("undo body is strict: never without ids or the moment of accepting", undoSchema.safeParse({ map: "de_mirage", ids: ["a"], at }).success && [{ map: "de_mirage", ids: [], at }, { map: "de_mirage", at }, { map: "de_mirage", ids: ["a"] }, { map: "de_mirage", ids: ["a"], at, all: true }].every((b) => !undoSchema.safeParse(b).success));
   // Two places one above the other on one floor: a zone would swallow both, the game's names don't.
   const stacked: Record<string, Array<[string, number, number]>> = {
     de_nuke: [["Rafters over A", 640, -640], ["Heaven over Hell", 1150, -400]],
@@ -339,6 +344,10 @@ const zone = (id: string, name: string, x: number, y: number, s: number, extra: 
   const pushed = placeLabels([{ ...own, home: room(110, 100, 190, 200) }], 360, 360, [[110, 140, 190, 160]]);
   check("a name in the way moves inside its own area", pushed.length === 1 && Math.abs(pushed[0].x - 150) <= 40 && Math.abs(pushed[0].y - 150) >= 17 && room(110, 100, 190, 200)(pushed[0].x, pushed[0].y));
   check("a name that doesn't fit its area waits for a closer look", placeLabels([{ ...own, home: room(140, 145, 160, 155) }], 360, 360).length === 0);
+  check("a lane's label always names its bombsite, however small", groupLabels("A").length === 4 && groupLabels("A").every((l) => l.sub.endsWith("A")) && groupLabels("").every((l) => l.sub === "" && !l.anywhere));
+  const ramp = [{ sites: "A+B", ids: new Set([1]) }, { sites: "B", ids: new Set([2]) }];
+  check("two pieces of a lane each name their own bombsite", sitesOf(ramp, 1) === "A+B" && sitesOf(ramp, 2) === "B" && sitesOf(ramp, 9) === "A+B");
+  check("the last way to write it needs no room of its own", placeLabels([{ ...own, must: true, home: room(145, 145, 150, 150), once: "con" }, { ...own, item: 1, must: true, once: "con" }], 360, 360)[0]?.item === 1);
   check("the same name is written once", placeLabels([{ ...own, once: "ramp" }, { ...own, item: 1, y: 250, once: "ramp" }], 360, 360).length === 1);
   check("bombsites are A and B on every map", shortPlace("de_nuke", "Bombsite A") === "A" && shortPlace("de_ancient", "BombsiteB") === "B" && shortPlace("de_mirage", "Bombsite A") === "A" && shortPlace("de_nuke", "Ramp") === "Ramp");
   const form = (n: number) => pluralForm("pl", n);
@@ -348,7 +357,7 @@ const zone = (id: string, name: string, x: number, y: number, s: number, extra: 
 // ─── 7. Floors ───────────────────────────────────────────
 {
   // Both floors on one picture: the lower one drawn 512 px to the right.
-  const to = (x: number, y: number, z?: number) => ({ x: x / 10 + (z != null && z < -495 ? 512 : 0), y: 300 - y / 10 });
+  const to = (x: number, y: number, z?: number | null) => ({ x: x / 10 + (z != null && z < -495 ? 512 : 0), y: 300 - y / 10 });
   const from = (cx: number, cy: number) => ({ x: (cx % 512) * 10, y: (300 - cy) * 10, level: cx >= 512 ? "lower" : "upper" });
   check("floor layout is read from the transform", floorModeOf(to, -495) === "side" && floorModeOf((x, y) => ({ x, y }), -495) === "switch" && floorModeOf(to, undefined) === "one");
   const plane = makePlane(to, from, "side", "", -495);
@@ -385,10 +394,44 @@ const zone = (id: string, name: string, x: number, y: number, s: number, extra: 
   }
 }
 
-let failed = 0;
-for (const [label, ok] of checks) {
-  console.log(`${ok ? "PASS" : "FAIL"}  ${label}`);
-  if (!ok) failed++;
+/** The boxes in radar-layout.json against what the pictures really show. */
+async function checkRadarBoxes() {
+  for (const { name, radarImage, content, lower } of Object.values(MAP_CONFIGS)) {
+    const { data, info } = await sharp(`public${radarImage}`).extractChannel("alpha").raw().toBuffer({ resolveWithObject: true });
+    const k = info.width / 1024;
+    /** Drawn part of the picture inside a box, in 1024 px units: x0, y0, x1, y1. */
+    const drawn = (x0: number, y0: number, x1: number, y1: number) => {
+      const b = [Infinity, Infinity, -Infinity, -Infinity];
+      for (let y = Math.max(0, Math.round(y0 * k)); y < Math.min(info.height, y1 * k); y++) {
+        for (let x = Math.max(0, Math.round(x0 * k)); x < Math.min(info.width, x1 * k); x++) {
+          if (data[y * info.width + x] < 128) continue;
+          b[0] = Math.min(b[0], x / k);
+          b[1] = Math.min(b[1], y / k);
+          b[2] = Math.max(b[2], (x + 1) / k);
+          b[3] = Math.max(b[3], (y + 1) / k);
+        }
+      }
+      return b;
+    };
+    const fits = (b: { x: number; y: number; w: number; h: number }, d: number[]) =>
+      [b.x, b.y, b.x + b.w, b.y + b.h].every((v, i) => Math.abs(v - d[i]) <= 1.5);
+    check(`${name}: the map's box is what the picture shows`, fits(content, drawn(0, 0, 1024, 1024)));
+    const b = lower?.box;
+    if (!b) continue;
+    // 12 px more on every side: a box that is too small shows up as well.
+    check(`${name}: the lower floor's box is what the picture shows`, fits(b, drawn(b.x - 12, b.y - 12, b.x + b.w + 12, b.y + b.h + 12)));
+    const sign = floorLabelAt(MAP_CONFIGS[name])!;
+    // "▼ Dół" at 12 px on a phone (330 px wide canvas): about 118 × 37 px of the picture.
+    check(`${name}: the lower floor's name covers no floor`, drawn(sign.x, sign.y - 37, sign.x + 118, sign.y)[0] === Infinity);
+  }
 }
-console.log(`\n${checks.length - failed}/${checks.length} passed`);
-process.exit(failed > 0 ? 1 : 0);
+
+checkRadarBoxes().then(() => {
+  let failed = 0;
+  for (const [label, ok] of checks) {
+    console.log(`${ok ? "PASS" : "FAIL"}  ${label}`);
+    if (!ok) failed++;
+  }
+  console.log(`\n${checks.length - failed}/${checks.length} passed`);
+  process.exit(failed > 0 ? 1 : 0);
+});

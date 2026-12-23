@@ -4,14 +4,14 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import Link from "next/link";
 import { ChevronDown, ChevronLeft, X } from "lucide-react";
 import { UtilityTargetsMap } from "@/components/maps/utility-targets-map";
-import { groupTargets, MIN_JUDGED, playerRows, repeatedThrows, tally, throwerRoutes, wasteOf, wastedRepeats, type Repeat, type Tally, type UtilityEvent, type UtilityTarget } from "@/components/maps/utility-targets";
-import { Panel, ReplayLink, Studio, StudioColumns, StudioHeader } from "@/components/studio";
+import { groupTargets, MIN_JUDGED, playerRows, repeatedThrows, splitTarget, tally, throwerRoutes, wasteOf, wastedRepeats, type Repeat, type Tally, type UtilityEvent, type UtilityTarget } from "@/components/maps/utility-targets";
+import { Panel, ReplayLink, Studio, StudioColumns, StudioHeader, usePanel } from "@/components/studio";
 import { Button, InfoPopover, LazyDetails } from "@/components/ui";
 import { CHANGE_FROM, FIRE_MIN_HP, HE_MIN_HP, isWaste } from "@/lib/analysis/utility-verdict";
 import type { RadarConfig } from "@/lib/canvas/radar";
 import { useT } from "@/lib/i18n/client";
 import type { UtilityTargetsData } from "@/app/api/matches/[matchId]/grenades/targets";
-import { RepeatList, TargetList, VerdictLegend } from "./target-list";
+import { RepeatList, TargetList, Unjudged, VerdictLegend } from "./target-list";
 import { clockText, money, replayTick } from "./throw-text";
 import { FILTER_TYPES, homeFilter, passes, UtilityFilters, type FilterType, type PlayerInfo, type UtilityFilter } from "./utility-filters";
 import { PlayerTable, ThrowTable } from "./utility-tables";
@@ -72,12 +72,14 @@ export function GrenadeViewer({ matchId, map, mapName, mapConfig, players, round
   const onMap = useMemo(() => events.filter((e) => e.type !== "DECOY"), [events]);
   const total = useMemo(() => tally(onMap), [onMap]);
   const targets = useMemo(() => groupTargets(onMap, waste), [onMap, waste]);
+  // The rings: a target with many grenades stands on the map as its real clusters.
+  const rings = useMemo(() => targets.flatMap(splitTarget), [targets]);
   // The map opens on the lineup's busy places over the whole match: other filters don't move it.
   const lineup = filter.who === "all" ? "all" : `team:${teamOf.get(filter.who) ?? filter.who.slice(5)}`;
   const area = useMemo(() => {
     const whole = { ...homeFilter("CT"), who: lineup };
     const thrown = (data?.events ?? []).filter((e) => e.type !== "DECOY" && passes(e, whole, teamOf));
-    return groupTargets(thrown).flatMap((x) => (x.judged >= MIN_JUDGED ? [x.at] : []));
+    return groupTargets(thrown).flatMap(splitTarget).flatMap((x) => (x.judged >= MIN_JUDGED ? [x.at] : []));
   }, [data, lineup, teamOf]);
   const repeats = useMemo(() => {
     const all = repeatedThrows(onMap, data?.elsewhere);
@@ -86,8 +88,12 @@ export function GrenadeViewer({ matchId, map, mapName, mapConfig, players, round
   const rows = useMemo(() => playerRows(compared.filter((e) => e.type !== "DECOY"), waste), [compared, waste]);
   const results = useMemo(() => typeResults(data?.events ?? [], filter, teamOf), [data, filter, teamOf]);
 
-  const target = targets.find((x) => x.key === selected?.key && (!waste || wasteOf(x) > 0)) ?? null;
-  const inTarget = target ? (waste ? target.events.filter((e) => isWaste(e.verdict)) : target.events) : [];
+  const pickable = (x: UtilityTarget) => !waste || wasteOf(x) > 0;
+  const ring = rings.find((x) => x.key === selected?.key && pickable(x));
+  const target = targets.find((x) => x.key === (ring?.parent ?? selected?.key) && pickable(x)) ?? null;
+  const part = ring?.parent && target ? ring : null;
+  const shown = part ?? target;
+  const inTarget = shown ? (waste ? shown.events.filter((e) => isWaste(e.verdict)) : shown.events) : [];
   const focus = useMemo(() => {
     const shown = new Set(events.map((e) => e.id));
     return focused.filter((e) => shown.has(e.id));
@@ -104,9 +110,15 @@ export function GrenadeViewer({ matchId, map, mapName, mapConfig, players, round
   const pickRepeat = (r: Repeat) => {
     // Landings at the edge of two callouts: the ring most of them are in.
     const inside = (x: UtilityTarget) => x.events.filter((e) => r.events.includes(e)).length;
-    const ring = targets.reduce((best, x) => (inside(x) > inside(best) ? x : best), targets[0]);
-    setSelected({ key: ring.key, pinned: true });
+    const most = rings.reduce((best, x) => (inside(x) > inside(best) ? x : best), rings[0]);
+    setSelected({ key: most.key, pinned: true });
     setFocused(r.events);
+  };
+
+  const mapPanel = usePanel(PANEL.map);
+  const showMap = () => {
+    mapPanel.show();
+    document.getElementById("panel-grenades-map")?.closest("section")?.scrollIntoView({ block: "start", behavior: "smooth" });
   };
 
   const wholeMatch = filter.round == null && filter.side === "all" && filter.hidden.length === 0;
@@ -165,7 +177,10 @@ export function GrenadeViewer({ matchId, map, mapName, mapConfig, players, round
                       {t("grenadesView.wasteUnit")} <span className="ml-1 font-mono [word-spacing:-0.3em]">{money(total.wasteCost)}</span>
                     </>
                   ) : (
-                    t("grenadesView.worked")
+                    <>
+                      {t("grenadesView.worked")}
+                      {total.neutral > 0 && <span className="ml-2 @[60rem]/studio:ml-0 @[60rem]/studio:block"><Unjudged n={total.neutral} /></span>}
+                    </>
                   )
                 }
                 who={who}
@@ -217,7 +232,7 @@ export function GrenadeViewer({ matchId, map, mapName, mapConfig, players, round
                     className="!grow-0"
                     bodyClassName="@container/targets"
                   >
-                    <RepeatList repeats={repeats} waste={waste} lineupsHref={`/lineups?${new URLSearchParams({ map, match: matchId })}`} selected={repeat} onSelect={pickRepeat} />
+                    <RepeatList repeats={repeats} waste={waste} mapConfig={mapConfig} lineupsHref={(r) => `/lineups?${new URLSearchParams({ map, match: matchId, ...(r.wayId && { lineup: r.wayId }) })}`} selected={repeat} onSelect={pickRepeat} />
                   </Panel>
                 )}
                 <Panel
@@ -227,7 +242,8 @@ export function GrenadeViewer({ matchId, map, mapName, mapConfig, players, round
                   actions={
                     <span className="ml-auto flex items-center gap-3 py-1.5">
                       {data && !empty && <VerdictLegend {...total} waste={waste} />}
-                      <Rules />
+                      {/* Not in the server's HTML: the popover's id there can differ from the browser's. */}
+                      {data && <Rules />}
                     </span>
                   }
                   className="!grow-0"
@@ -238,12 +254,15 @@ export function GrenadeViewer({ matchId, map, mapName, mapConfig, players, round
                   ) : (
                     <TargetList
                       targets={targets}
+                      parts={rings}
                       waste={waste}
                       selected={target?.key ?? null}
+                      part={part}
                       pinned={selected?.pinned ?? false}
                       onSelect={(key) => select(key, false)}
                       focus={focus}
                       onFocus={(e) => setFocused([e])}
+                      onMap={showMap}
                     />
                   )}
                 </Panel>
@@ -276,7 +295,7 @@ export function GrenadeViewer({ matchId, map, mapName, mapConfig, players, round
                 // A long list beside it scrolls; the map and its replay button stay in view.
                 className="@[60rem]/studio:sticky @[60rem]/studio:top-0 @[60rem]/studio:!grow-0"
                 actions={
-                  target && (
+                  shown && (
                     <span className="ml-auto flex min-w-0 items-center gap-2 py-1.5">
                       <button
                         type="button"
@@ -284,8 +303,8 @@ export function GrenadeViewer({ matchId, map, mapName, mapConfig, players, round
                         aria-label={t("grenadesView.unselect")}
                         className="flex h-8 min-w-0 items-center gap-2 rounded-md border border-[var(--border)] px-2 text-sm hover:border-[var(--border-hover)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11"
                       >
-                        <b className="truncate font-display font-semibold">{target.name ?? t("grenadesView.unnamed")}</b>
-                        {target.judged > 0 && <span className="shrink-0 font-mono font-semibold tabular-nums">{shareOf(target)}</span>}
+                        <b className="truncate font-display font-semibold">{shown.name ?? t("grenadesView.unnamed")}</b>
+                        {shown.judged > 0 && <span className="shrink-0 font-mono font-semibold tabular-nums">{shareOf(shown)}</span>}
                         <X aria-hidden className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" />
                       </button>
                       {moment && (
@@ -309,11 +328,11 @@ export function GrenadeViewer({ matchId, map, mapName, mapConfig, players, round
                 }
               >
                 <UtilityTargetsMap
-                  targets={targets}
+                  targets={rings}
                   mapName={mapName}
                   mapConfig={mapConfig}
                   waste={waste}
-                  selected={target?.key ?? null}
+                  selected={shown?.key ?? null}
                   onSelect={(key) => select(key, true)}
                   focus={focus}
                   area={area}
@@ -336,7 +355,7 @@ export function GrenadeViewer({ matchId, map, mapName, mapConfig, players, round
             </summary>
           }
         >
-          <ThrowTable events={events} />
+          <ThrowTable events={events} mapConfig={mapConfig} />
         </LazyDetails>
       )}
     </Studio>

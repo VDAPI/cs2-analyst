@@ -73,7 +73,7 @@ export function UtilityFilters({ filter, onChange, waste, onWaste, results, play
         value={waste ? "waste" : "all"}
         onChange={(v) => onWaste(v === "waste")}
         options={[
-          { value: "all", label: t("grenadesView.rated") },
+          { value: "all", label: t("grenadesView.showAll") },
           { value: "waste", label: t("grenadesView.waste") },
         ]}
         className="pointer-coarse:[&_button]:min-h-11"
@@ -91,8 +91,8 @@ export function UtilityFilters({ filter, onChange, waste, onWaste, results, play
               key={type}
               type="button"
               aria-pressed={!off}
-              aria-label={`${GRENADE_STYLE[type].label}: ${smoke ? r.neutral : t(waste ? "grenadesView.typeWaste" : "grenadesView.typeWorked", { n: done, of: r.judged })}`}
-              title={GRENADE_STYLE[type].label}
+              aria-label={`${GRENADE_STYLE[type].label}: ${smoke ? r.neutral : t(waste ? "grenadesView.typeWaste" : "grenadesView.typeWorked", { n: done, of: r.judged })}${!smoke && r.neutral > 0 ? `, +${r.neutral} ${t("grenadesView.neutral")}` : ""}`}
+              title={!smoke && r.neutral > 0 ? `${GRENADE_STYLE[type].label}, +${r.neutral} ${t("grenadesView.neutral")}` : GRENADE_STYLE[type].label}
               onClick={() => toggle(type)}
               disabled={idle}
               className={cn(
@@ -115,7 +115,12 @@ export function UtilityFilters({ filter, onChange, waste, onWaste, results, play
                   )}
                 </span>
               </span>
-              {r.judged > 0 && <VerdictBar {...r} waste={waste} className="!h-1 w-full" />}
+              {!smoke && (
+                <span className="flex w-full items-center justify-center gap-1.5">
+                  {r.judged > 0 && <VerdictBar {...r} waste={waste} className="!h-1 flex-1" />}
+                  {r.neutral > 0 && <span className="text-xs leading-none text-[var(--text-secondary)]">+{r.neutral}</span>}
+                </span>
+              )}
             </button>
           );
         })}

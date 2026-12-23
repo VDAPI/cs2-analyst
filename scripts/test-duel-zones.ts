@@ -11,8 +11,9 @@
  * 6. whose duels: our team, two unknown lineups, the most frequent lineup,
  * 7. parts of the map: every position in exactly one, sums, colour only from
  *    MIN_REGION_DUELS duels,
- * 8. names on a small map: the busiest ones, only where they fit,
- * 9. Nuke's own parts of the map, the region's tag and its place.
+ * 8. labels when the map is full: which keep a name, a number, or go,
+ * 9. Nuke's own parts of the map, the region's tag and its place,
+ * 10. the camera on an opened position, regions kept open or shut.
  *
  * No demo file or database required — everything here is pure.
  */
@@ -36,8 +37,10 @@ import {
 } from "../src/lib/analysis/duel-zones";
 import { lastMatches, resolveFocus, type LineupMatch } from "../src/lib/analysis/duel-zones-focus";
 import { placeRegions, type RegionPlace } from "../src/lib/analysis/duel-zones-regions";
+import { regionOpen, regionToggleId, startsOpen } from "../src/components/maps/zone-open";
 import { density } from "../src/lib/canvas/heatmap-layer";
-import { balanceText, clearSpots, nameSome, SMALL_MAP_NAMES, tagBox } from "../src/lib/canvas/zone-balance";
+import { balanceText, cameraOn, clearSpots, labelRank, layLabels, tagBox, WHOLE_MAP, type LabelRank } from "../src/lib/canvas/zone-balance";
+import { overlaps } from "../src/lib/canvas/zone-regions";
 import { spotVerdict } from "../src/lib/team/spot-stats";
 import { zoneProposals } from "../src/lib/team/zone-proposals";
 import { createSideResolver } from "../src/lib/utils/sideSplit";
@@ -264,18 +267,27 @@ checks.push(
   ["a region's share still shows from 10 duels", balanceText(12, 3) === "80%"]
 );
 
-// ─── 8. Names on a small map ─────────────────────────────
-const label = (name: string, x: number, y: number) => ({ name, x, y });
-const named = (items: Array<ReturnType<typeof label> & { must?: boolean; may?: boolean }>) =>
-  nameSome(items.map((i) => ({ item: i, must: i.must ?? false, may: i.may ?? true })), (item, big) => ({ item, x: item.x, y: item.y, w: big ? 120 : 40, h: big ? 32 : 18 }), 1024, 1024);
-const apart = Array.from({ length: 8 }, (_, i) => label(`p${i}`, 100 + (i % 4) * 250, 200 + Math.floor(i / 4) * 300));
-const crowd = Array.from({ length: 30 }, (_, i) => label(`c${i}`, 400 + (i % 6) * 45, 400 + Math.floor(i / 6) * 22));
-const crowded = named(crowd);
+// ─── 8. Labels on a full map ─────────────────────────────
+const label = (name: string, x: number, y: number, rank: LabelRank) => ({ name, x, y, rank });
+const lay = (items: Array<ReturnType<typeof label>>) =>
+  layLabels(items.map((item) => ({ item, rank: item.rank })), (item, named) => [{ x: item.x, y: item.y, w: named ? 120 : 40, h: named ? 32 : 18 }], { width: 1024, height: 1024 });
+const says = (list: ReturnType<typeof lay>) => list.map((l) => `${l.item.name}${l.named ? "" : " (number)"}`);
+const crowd = (rank: LabelRank, n = 30, tag = rank as string) => Array.from({ length: n }, (_, i) => label(`${tag}${i}`, 400 + (i % 6) * 45, 400 + Math.floor(i / 6) * 22, rank));
+const crowded = lay([label("Outside", 500, 440, "must"), ...crowd("may", 12), ...crowd("last", 12)]);
 checks.push(
-  ["with room for all, the five busiest get a name", SMALL_MAP_NAMES === 5 && same(named(apart).filter((l) => l.named).map((l) => l.item.name), ["p0", "p1", "p2", "p3", "p4"])],
-  ["a name never pushes a number off the map", crowded.length === nameSome(crowd.map((item) => ({ item, must: false, may: false })), (item) => ({ item, x: item.x, y: item.y, w: 40, h: 18 }), 1024, 1024).length],
-  ["labels never cover each other", crowded.every((a, i) => crowded.every((b, j) => i >= j || Math.abs(a.x - b.x) >= (a.named ? 60 : 20) + (b.named ? 60 : 20) || Math.abs(a.y - b.y) >= (a.named ? 16 : 9) + (b.named ? 16 : 9)))],
-  ["a coloured one keeps its name, one with hardly any duels goes without", same(named([{ ...apart[0], may: false }, apart[1], { ...apart[7], must: true, may: false }]).filter((l) => l.named).map((l) => l.item.name), ["p1", "p7"])]
+  ["10 duels: always with a name; 4–9: a number at least; 1–3: last", same([10, 35, 9, 4, 3, 1].map(labelRank), ["must", "must", "may", "may", "last", "last"])],
+  ["with room for all, everybody has a name", lay([label("a", 100, 100, "must"), label("b", 400, 100, "may"), label("c", 700, 100, "last")]).every((l) => l.named)],
+  ["in a crowd the busiest keeps its name", crowded.some((l) => l.item.name === "Outside" && l.named)],
+  ["positions with 1–3 duels are the first to go", (() => {
+    const rest = [...crowd("must", 12), ...crowd("may")];
+    const full = lay([...rest, ...crowd("last")]);
+    return same(says(full.filter((l) => l.item.rank !== "last")), says(lay(rest))) && full.filter((l) => l.item.rank === "last").length < 30 && full.every((l) => l.item.rank !== "last" || l.named);
+  })()],
+  ["a name never pushes a number off the map", (() => {
+    const numbers = layLabels(crowd("may").map((item) => ({ item, rank: item.rank })), (item, named) => (named ? [] : [{ x: item.x, y: item.y, w: 40, h: 18 }]), { width: 1024, height: 1024 });
+    return lay(crowd("may")).length === numbers.length;
+  })()],
+  ["labels never cover each other", crowded.every((a, i) => crowded.every((b, j) => i >= j || !overlaps(a.box, b.box)))]
 );
 
 // ─── 9. Nuke ─────────────────────────────────────────────
@@ -312,6 +324,40 @@ checks.push(
   ["and never leaves the picture or covers another tag", (() => {
     const edge = tagBox([{ x: 5, y: 3 }, { x: 5, y: 1020 }, { x: 0, y: 500 }, { x: 10, y: 500 }], 100, 20, 1024, [[0, 0, 200, 40]], []);
     return edge[0] >= 0 && edge[3] <= 1024 && edge[1] > 40;
+  })()]
+);
+
+// ─── 10. Camera, open regions ────────────────────────────
+const inView = (c: typeof WHOLE_MAP, p: { x: number; y: number }) => p.x >= c.x && p.y >= c.y && p.x <= c.x + 1024 / c.k && p.y <= c.y + 1024 / c.k;
+const hut = [{ x: 520, y: 260 }, { x: 540, y: 300 }];
+const far = [{ x: 20, y: 40 }, { x: 1000, y: 900 }];
+const corner = [{ x: 5, y: 1020 }];
+checks.push(
+  ["an opened position comes about twice as close, with its shots in view", cameraOn(hut, 1024).k === 2.2 && hut.every((p) => inView(cameraOn(hut, 1024), p))],
+  ["shots across the whole map: the whole map", same(cameraOn(far, 1024), WHOLE_MAP) && same(cameraOn([], 1024), WHOLE_MAP)],
+  ["never past the edge of the map", (() => {
+    const c = cameraOn(corner, 1024);
+    return c.x === 0 && Math.abs(c.y + 1024 / c.k - 1024) < 0.01 && inView(c, corner[0]);
+  })()]
+);
+/** Clicks through the starts the region has at that moment; answers what is open after each click. */
+const clicks = (starts: boolean[]) => {
+  let kept: string[] = [];
+  return starts.map((start) => {
+    const id = regionToggleId(kept, "A", start);
+    kept = kept.includes(id) ? kept.filter((x) => x !== id) : [...kept, id];
+    return regionOpen(kept, "A", start);
+  });
+};
+const plain = { ...z("Site", 5, 5) };
+checks.push(
+  ["a region starts open only with a colour in it", startsOpen({ verdict: "bad", zones: [plain] }) && startsOpen({ verdict: null, zones: [plain, { ...plain, verdict: "good" }] }) && !startsOpen({ verdict: null, zones: [plain] })],
+  ["without a choice the start decides", regionOpen([], "A", true) && !regionOpen([], "A", false)],
+  ["every click opens or shuts, whatever the region started with", same(clicks([true, true, true]), [false, true, false]) && same(clicks([false, false, false]), [true, false, true]) && same(clicks([true, false, true, true]), [false, true, false, true])],
+  ["a choice holds when the start changes", (() => {
+    const shutNow = [regionToggleId([], "A", true)];
+    const openNow = [regionToggleId([], "A", false)];
+    return !regionOpen(shutNow, "A", true) && !regionOpen(shutNow, "A", false) && regionOpen(openNow, "A", true) && regionOpen(openNow, "A", false) && regionOpen(shutNow, "B", true);
   })()]
 );
 

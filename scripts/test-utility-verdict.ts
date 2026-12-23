@@ -5,7 +5,7 @@
  * 1. throwVerdict: thresholds, own team, unknown data never guessed.
  * 2. throwEffects: a grenade gets its own damage, blinds, moments and kill;
  *    replay frames decide who stayed at a fire and which blinds were long.
- * 3. Targets: sums add up, unnamed landings cluster, "no effect" order.
+ * 3. Targets: sums add up, unnamed landings cluster, "no effect" order, thrown order, parts of a big target.
  * 4. Repeats: the same groups as /lineups, ≥ 3 judged throws; "to change" only from CHANGE_FROM without effect.
  * 5. Layout: markers apart and inside, captions off the markers, the view on the busy places.
  * 6. Texts: why a molotov worked, rounds with a count.
@@ -29,12 +29,15 @@ import {
   type VerdictRound,
 } from "@/lib/analysis/utility-verdict";
 import {
+  byThrow,
   groupTargets,
   middlePoint,
   placeCaption,
   playerRows,
   repeatedThrows,
   sourceBeams,
+  SPLIT_FROM,
+  splitTarget,
   spreadCircles,
   tally,
   throwerRoutes,
@@ -43,7 +46,7 @@ import {
   type ThrowElsewhere,
   type UtilityEvent,
 } from "@/components/maps/utility-targets";
-import { asRing, cameraOn, captionLine, layoutTargets, MAX_BEAMS, placeCaptions, strongestBeams, WHOLE_MAP } from "@/components/maps/utility-layout";
+import { asRing, cameraOn, layoutTargets, MAX_BEAMS, placeCaptions, strongestBeams, WHOLE_MAP } from "@/components/maps/utility-layout";
 import { metAtFire, roundLabels } from "@/app/(dashboard)/grenades/[matchId]/throw-text";
 
 let failed = 0;
@@ -194,6 +197,19 @@ eq("targets add up to the total", targets.reduce((s, t) => s + wasteOf(t), 0), w
 eq("the marker sits on a real landing", middlePoint([{ x: 0, y: 0, z: 0 }, { x: 10, y: 0, z: 0 }, { x: 100, y: 0, z: 0 }]), { x: 10, y: 0, z: 0 });
 eq("routes: who and from where", throwerRoutes(targets[0].events).map((r) => [r.player, r.events.length]), [["Ala", 4], ["Bob", 1]]);
 eq("an unknown throw draws no beam", sourceBeams(targets[2].events).reduce((s, b) => s + b.count, 0), 1);
+eq("in the order thrown, not the order they went off", [
+  ev({ id: "late", round: 2, throwTick: 10, tick: 20 }), ev({ id: "smoke", tick: 300, throwTick: 100 }), ev({ id: "flash", tick: 200, throwTick: 150 }), ev({ id: "unknown", tick: 120, throwTick: null }),
+].sort(byThrow).map((e) => e.id), ["smoke", "unknown", "flash", "late"]);
+const field = (spots: Array<[x: number, y: number, n: number]>) =>
+  groupTargets(spots.flatMap(([x, y, n]) => Array.from({ length: n }, (_, i) => ev({ place: "Outside", land: { x: x + (i % 5) * 20, y, z: 0 }, verdict: (["worked", "wasted", "none"] as const)[i % 3] }))))[0];
+const sizes = (t: ReturnType<typeof field>) => splitTarget(t).map((p) => p.events.length).sort((a, b) => b - a);
+const outside = field([[0, 0, 20], [1500, 0, 12], [0, 1200, 9]]);
+eq("a big target comes in its real clusters", sizes(outside), [20, 12, 9]);
+const parts = splitTarget(outside);
+eq("the parts add up to the target, each grenade once, and know it", [
+  tally(parts.flatMap((p) => p.events)), new Set(parts.flatMap((p) => p.events)).size, new Set(parts.map((p) => p.key)).size, parts.every((p) => p.parent === outside.key && p.name === "Outside" && p.events.some((e) => e.land === p.at)),
+], [tally(outside.events), outside.events.length, 3, true]);
+eq("one spot, a few grenades or two strays: no parts", [sizes(field([[0, 0, 40], [200, 0, 10]])), sizes(field([[0, 0, SPLIT_FROM / 2], [1500, 0, SPLIT_FROM / 2]])), sizes(field([[0, 0, 40], [1500, 0, 2]]))], [[50], [SPLIT_FROM], [42]]);
 eq("players add up", playerRows(events, true).map((p) => [p.player, wasteOf(p), p.judged, p.byType.SMOKE]), [["Ala", 3, 7, 2], ["Bob", 1, 1, 0]]);
 
 // 4. Repeats: the groups of /lineups, with their plain result
@@ -217,6 +233,7 @@ const five = Array.from({ length: 5 }, () => other());
 eq("to change from 8 empty throws in all matches, not from 7", [lineup(same, five), lineup(same, five.slice(1))], [[alaMid("0/3", true)], [alaMid("0/3")]]);
 eq("one that worked elsewhere takes it back", lineup(same, [...five, other({ verdict: "worked" })]), [alaMid("0/3")]);
 eq("other players, ways and unrated throws elsewhere don't count", lineup(same, five.map((t, i) => ({ ...t, ...[{ steamId: "b" }, { wayId: "g9" }, { verdict: "none" as const }, {}, {}][i] }))), [alaMid("0/3")]);
+eq("a repeat knows its lineup group", [repeatedThrows(same)[0].wayId, repeatedThrows([apart(0, "a"), apart(60, "b"), apart(100, "c")])[0].wayId], ["g1", "a"]);
 eq("the total over matches", repeatedThrows(same, five)[0].total, { worked: 0, judged: 8, matches: 2 });
 eq("only this match: no total", repeatedThrows(same)[0].total, null);
 const mixedBag = repeatedThrows([
@@ -259,10 +276,10 @@ const dotNode = layoutTargets(groupTargets(crowded), plain, 2, true, SIZE).find(
 eq("a picked dot grows where it stands", [asRing(dotNode, 2, true).x, asRing(dotNode, 2, true).big, asRing(dotNode, 2, true).r > dotNode.r], [dotNode.x, true, true]);
 
 const ringBoxes = rings.map((c): [number, number, number, number] => [c.x - c.r, c.y - c.r, c.x + c.r, c.y + c.r]);
-const placedCaptions = placeCaptions(rings.map((own) => ({ own, w: 150, must: own.target.judged >= 5 })), rings, ringBoxes, 34, 2, SIZE);
-check("every ring with 5 judged gets a caption, on a line when there is no room", rings.every((n, i) => n.target.judged < 5 || placedCaptions[i]), placedCaptions);
-check("this crowd needs a line", placedCaptions.some((c) => c?.line), placedCaptions);
-eq("the line runs from the caption's edge to the ring's edge", captionLine([0, 0, 10, 10], { x: 50, y: 5, r: 20 }), { from: { x: 10, y: 5 }, to: { x: 30, y: 5 } });
+const placedCaptions = placeCaptions(rings.map((own) => ({ own, w: 90 })), rings, ringBoxes, 34, 2, SIZE);
+const gap = ([x0, y0, x1, y1]: [number, number, number, number], c: { x: number; y: number; r: number }) => Math.hypot(Math.max(x0 - c.x, 0, c.x - x1), Math.max(y0 - c.y, 0, c.y - y1)) - c.r;
+check("a caption is always clearly nearest to its own ring", placedCaptions.every((box, i) => !box || rings.every((r, j) => i === j || gap(box, r) > gap(box, rings[i]) + 8)), placedCaptions);
+check("in a crowd a caption without room is left out, the others stay", placedCaptions.some((c) => !c) && placedCaptions.some(Boolean), placedCaptions);
 
 eq("spread over the map, or nothing: the whole map", [cameraOn([{ x: 100, y: 100 }, { x: 900, y: 900 }], SIZE) === WHOLE_MAP, cameraOn([], SIZE) === WHOLE_MAP], [true, true]);
 const busy = [{ x: 450, y: 100 }, { x: 800, y: 480 }];

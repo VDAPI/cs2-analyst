@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ChevronLeft, X } from "lucide-react";
@@ -19,7 +19,6 @@ import {
   zoneVerdict,
   type HeatEvent,
   type HeatFilter,
-  type Region,
   type Side,
   type ZoneVerdict,
 } from "@/lib/analysis/duel-zones";
@@ -29,7 +28,7 @@ import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 import { formatShortDate } from "@/lib/utils/formatters";
 import { HeatmapMatches, MATCHES_PANEL } from "./heatmap-matches";
-import { HeatmapPoints, POINTS_PANEL, type PointType } from "./heatmap-points";
+import { HeatmapPoints, POINTS_PANEL, PointTypes, type PointType } from "./heatmap-points";
 import { DETAIL_PANELS, ZoneDetail } from "./zone-detail";
 import { VERDICT_TEXT, ZoneList } from "./zone-list";
 import { ZoneMap, type ZoneMapLayer } from "./zone-map";
@@ -98,25 +97,36 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
   const cameFrom = matchId ?? (matches.some((m) => m.id === from) ? from : null);
 
   // ─── The kills ──────────────────────────────────────────
-  const url = matchId ? `/api/matches/${matchId}/heatmap` : `/api/heatmap?${new URLSearchParams({ map, matches: [...selected].join(",") })}`;
+  const ids = [...selected].join(",");
+  /** A picked match is read once: "all" is 100 matches, about 5 MB. */
+  const loaded = useRef(new Map<string, HeatEvent[]>());
   const [events, setEvents] = useState<HeatEvent[] | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    const wanted = ids.split(",").filter(Boolean);
+    const missing = wanted.filter((id) => !loaded.current.has(id));
+    const show = () => {
+      setEvents(wanted.flatMap((id) => loaded.current.get(id) ?? []));
+      setStatus("ready");
+    };
+    if (missing.length === 0) return show();
     const abort = new AbortController();
     setStatus("loading");
-    fetch(url, { signal: abort.signal })
+    fetch(matchId ? `/api/matches/${matchId}/heatmap` : `/api/heatmap?${new URLSearchParams({ map, matches: missing.join(",") })}`, { signal: abort.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error(String(res.status));
         const data = (await res.json()) as { events: HeatEvent[] };
-        setEvents(data.events);
-        setStatus("ready");
+        const byMatch = new Map<string, HeatEvent[]>(missing.map((id) => [id, []]));
+        for (const e of data.events) byMatch.get(e.match)?.push(e);
+        for (const [id, list] of byMatch) loaded.current.set(id, list);
+        show();
       })
       .catch(() => {
         if (!abort.signal.aborted) setStatus("failed");
       });
     return () => abort.abort();
-  }, [url, attempt]);
+  }, [ids, matchId, map, attempt]);
 
   // ─── What the filters leave ─────────────────────────────
   const teamOf = useMemo(() => {
@@ -143,23 +153,19 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
   const regions = useMemo(() => shapes.regions && regionBalance(balance, shapes.regions), [balance, shapes.regions]);
   const detail = useMemo(() => (zone ? zoneDetail(events ?? [], filter, zone) : null), [events, filter, zone]);
   const verdict = detail && zoneVerdict(detail.wins, detail.losses, balance.mean);
-  const points = useMemo(
-    () => (view === "points" ? heatPoints(events ?? [], type, { ...filter, focus: who === "all" ? null : filter.focus }) : []),
-    [events, filter, type, view, who]
-  );
+  const byType = useMemo(() => {
+    const of = (kind: PointType) => (view === "points" ? heatPoints(events ?? [], kind, { ...filter, focus: who === "all" ? null : filter.focus }) : []);
+    return { kills: of("kills"), deaths: of("deaths") };
+  }, [events, filter, view, who]);
+  const points = byType[type];
+  const counts = { kills: byType.kills.length, deaths: byType.deaths.length };
+  const onType = (v: PointType) => change({ type: v === "deaths" ? v : null });
 
   // ─── What is pointed at ─────────────────────────────────
   const [hover, setHover] = useState<string | null>(null);
   const [shot, setShot] = useState<HeatEvent | null>(null);
   const [point, setPoint] = useState<HeatEvent | null>(null);
   const [single, setSingle] = useState(true);
-  const [shut, setShut] = useState<ReadonlySet<Region>>(new Set());
-  const toggleRegion = (region: Region) =>
-    setShut((was) => {
-      const next = new Set(was);
-      if (!next.delete(region)) next.add(region);
-      return next;
-    });
   useEffect(() => {
     setShot(null);
     setPoint(null);
@@ -201,6 +207,8 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
 
   // ─── Pieces ─────────────────────────────────────────────
   const only = matchId ? matches[0] : null;
+  // From the picked lineup's side, like every other number on the screen.
+  const score = only && (who === "rivals" ? [only.score[1], only.score[0]] : only.score);
   // From a match we did not play in, "Last 3" is about somebody else: say whose.
   const switched = recentOurs && (only ? focus.mode === "lineups" : matches.find((m) => m.id === cameFrom)?.side === null);
   const recentLabel = switched ? (
@@ -247,7 +255,7 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
     view === "points" ? (
       <div className={busy}>
         {failed || nothing}
-        <HeatmapPoints type={type} onType={(v) => change({ type: v === "deaths" ? v : null })} points={points} single={single} onSingle={setSingle} picked={point} onPick={setPoint} nameOf={nameOf} />
+        <HeatmapPoints type={type} onType={onType} counts={counts} points={points} single={single} onSingle={setSingle} picked={point} onPick={setPoint} nameOf={nameOf} />
         {matchesPanel}
       </div>
     ) : zone && detail && events ? (
@@ -295,7 +303,7 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
                 </Link>
               </p>
             ) : events ? (
-              <ZoneList balance={balance} regions={regions} shut={shut} onToggle={toggleRegion} hover={hover} onHover={setHover} onPlace={open} />
+              <ZoneList balance={balance} regions={regions} hover={hover} onHover={setHover} onPlace={open} />
             ) : (
               <p role="status" className="px-3 py-4 text-sm text-[var(--text-tertiary)] sm:px-5">{t("heatmaps.loading")}</p>
             ))}
@@ -318,9 +326,9 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
               <ChevronLeft className="h-5 w-5" />
             </Link>
             <span className="truncate">{mapName}</span>
-            {only && (
+            {score && (
               <span className="hidden shrink-0 font-mono text-lg tabular-nums text-[var(--text-secondary)] sm:inline">
-                <span className={cn(focus.mode === "ours" && only.score[0] > only.score[1] && "text-[var(--accent-2)]")}>{only.score[0]}</span>:{only.score[1]}
+                <span className={cn(focus.mode === "ours" && who !== "rivals" && score[0] > score[1] && "text-[var(--accent-2)]")}>{score[0]}</span>:{score[1]}
               </span>
             )}
           </span>
@@ -429,6 +437,11 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
             >
               {/* One column only: next to the list it would say the same twice. */}
               {view === "zones" && regions && <ZoneRegionStrip regions={regions} className="@[60rem]/studio:hidden" />}
+              {view === "points" && (
+                <div className="border-b border-[var(--border)] px-3 py-2 sm:px-5 @[60rem]/studio:hidden">
+                  <PointTypes type={type} onType={onType} counts={counts} />
+                </div>
+              )}
               <ZoneMap
                 mapName={mapName}
                 radar={radar}

@@ -10,8 +10,7 @@ import { makePlane, worldToZoneCanvas, zoneCanvasToWorld, type FloorMode } from 
 import { placeKey } from "@/lib/team/map-lanes";
 import type { ProposalSplit, ZoneProposal } from "@/lib/team/zone-proposals";
 import { insidePolygon, sameFloor, zoneArea, type Zone, type ZoneError } from "@/lib/team/zones";
-import { useLocale, useT } from "@/lib/i18n/client";
-import { pluralForm } from "@/lib/i18n/format";
+import { useT } from "@/lib/i18n/client";
 import { Button, InfoPopover, PageHeader, useToast } from "@/components/ui";
 import { Segmented, ToolSelect } from "@/components/tools/segmented";
 import { cn } from "@/lib/utils/cn";
@@ -19,7 +18,8 @@ import { useRadarImage } from "./use-canvas";
 import { CalloutCanvas, type CalloutCanvasHandle, type CalloutNotice, type CalloutTool } from "./callout-canvas";
 import { fieldsChanged, isDirty, newDraft, redo, shapeChanged, undo, withShape, type DraftTarget, type ZoneDraft } from "./callout-draft";
 import { CalloutEditor, CalloutToolbar, type CalloutOptions } from "./callout-editor";
-import { HiddenZones, PickCard, PlaceList, ProposalsCard } from "./callout-panel";
+import { CalloutConfirm, type CalloutQuestion } from "./callout-confirm";
+import { AcceptedBar, HiddenZones, PickCard, PlaceList, ProposalsCard, type Accepted } from "./callout-panel";
 import { makeFloors, makeGameLayer, makeScene, ownerPath, polygonPath, SIZE, zoneRegions, type GameLayer, type Scene } from "./callout-scene";
 import { hasRole, proposalZoneId, type CalloutCell, type CalloutPick, type CalloutPlace, type CalloutSide } from "./callout-types";
 import { useLeaveGuard } from "./callout-leave-guard";
@@ -48,6 +48,15 @@ interface Props {
   options: CalloutOptions;
 }
 
+/** What the zones API answers, whichever request it was. */
+interface Reply {
+  created?: number;
+  ids?: string[];
+  at?: string;
+  removed?: number;
+  kept?: number;
+}
+
 /**
  * /callouts: the map of position names and the zone editor. Admins paint zones
  * for everyone; with a team chosen its owner or coach paints the team's own
@@ -56,7 +65,6 @@ interface Props {
 export function CalloutMap(props: Props) {
   const { map, maps, config, floorMode, level, lowerBelow, cellSize, cells, places, zones, editable, teams, teamId, hiddenZones, proposals, options } = props;
   const t = useT();
-  const locale = useLocale();
   const toast = useToast();
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
@@ -77,7 +85,10 @@ export function CalloutMap(props: Props) {
   const [saving, setSaving] = useState(false);
   const busy = saving || refreshing;
   const dirty = isDirty(draft);
-  const confirmLeave = useLeaveGuard(dirty, t("calloutMap.unsaved"));
+  const [question, setQuestion] = useState<CalloutQuestion | null>(null);
+  const guard = useLeaveGuard(dirty, (run) => setQuestion({ text: t("calloutMap.unsaved"), yes: t("calloutMap.discard"), no: t("calloutMap.stay"), run }));
+  /** The last "accept", as long as it can be taken back. */
+  const [accepted, setAccepted] = useState<Accepted | null>(null);
 
   // ─── What the map shows ─────────────────────────────────
   const radar = useRadarImage(config.radarImage);
@@ -128,13 +139,18 @@ export function CalloutMap(props: Props) {
     (place: CalloutPlace) => (current ? (maskToPolygon(withoutWhiskers(regionMask(current, places.indexOf(place), SIZE), 5), [], 25)?.corners.map((c) => c.p) ?? []) : []),
     [current, places]
   );
-  /** Exactly the ground "Popraw" changes. */
+  /** The ground "Popraw" or "Przyjmij" is about. */
   const outlineOf = useMemo(() => {
     const cache = new Map<string, Path2D[]>();
     const polygon = (points: Pt[], floor: string | undefined) => plane.floorsOf(floor).map((f) => polygonPath(points.map((p) => plane.toCanvas(p, f))));
     const make = (pick: NonNullable<CalloutPick>): Path2D[] => {
       if (pick.kind === "zone") return zones.filter((z) => z.id === pick.id).flatMap((z) => polygon(z.points, z.level));
-      if (pick.kind === "proposal") return [...proposals.ready, ...proposals.skipped.map((s) => s.proposal)].filter((p) => p.id === pick.id).flatMap((p) => polygon(p.points, p.level));
+      if (pick.kind === "proposal") {
+        // A suggestion is accepted by name, with every piece of it.
+        const ready = proposals.ready.find((p) => p.id === pick.id);
+        const pieces = ready ? proposals.ready.filter((p) => placeKey(p.name) === placeKey(ready.name)) : proposals.skipped.map((s) => s.proposal).filter((p) => p.id === pick.id);
+        return pieces.flatMap((p) => polygon(p.points, p.level));
+      }
       const place = places.find((p) => p.raw === pick.raw);
       if (!place || !current || !layer) return [];
       // A team gets a zone of its own in this shape; an admin renames every piece of the callout.
@@ -150,8 +166,8 @@ export function CalloutMap(props: Props) {
   }, [zones, places, proposals, plane, current, layer, teamId, placeShape]);
 
   // ─── Editing ────────────────────────────────────────────
-  const start = (target: DraftTarget) => {
-    if (dirty && !confirmLeave()) return;
+  const start = (target: DraftTarget) => guard(() => openDraft(target));
+  const openDraft = (target: DraftTarget) => {
     let points: Pt[] = [];
     let floor = level;
     if (target.kind === "zone") {
@@ -221,7 +237,7 @@ export function CalloutMap(props: Props) {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       const typing = el instanceof HTMLInputElement && el.type !== "range";
-      if (typing || el instanceof HTMLSelectElement) return;
+      if (typing || el instanceof HTMLSelectElement || el.closest('[role="alertdialog"]')) return;
       const key = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && (key === "z" || key === "y")) step(key === "y" || e.shiftKey ? redo : undo);
       else if (e.key === "Delete" || e.key === "Backspace") deleteCorner();
@@ -235,10 +251,10 @@ export function CalloutMap(props: Props) {
   // ─── Saving ─────────────────────────────────────────────
   const base = teamId ? `/api/teams/${teamId}/zones` : "/api/admin/zones";
   /** One request; null = done, else what went wrong. */
-  const send = async (url: string, method: string, body?: unknown): Promise<{ error: string | null; data: { created?: number } }> => {
+  const send = async (url: string, method: string, body?: unknown): Promise<{ error: string | null; data: Reply }> => {
     try {
       const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, ...(body !== undefined && { body: JSON.stringify(body) }) });
-      const data = (await res.json().catch(() => ({}))) as { code?: ZoneError; max?: number; created?: number };
+      const data = (await res.json().catch(() => ({}))) as Reply & { code?: ZoneError; max?: number };
       if (res.ok) return { error: null, data };
       if (data.code === "corners") return { error: t("calloutMap.errorCorners", { max: MAX_CORNERS }), data };
       if (data.code === "name") return { error: t("calloutMap.errorName"), data };
@@ -252,7 +268,7 @@ export function CalloutMap(props: Props) {
     }
   };
   /** Run a change, then show the page with it (the draft stays until the new data is here). */
-  const apply = async (run: () => Promise<{ error: string | null; data: { created?: number } }>, done: (data: { created?: number }) => string) => {
+  const apply = async (run: () => Promise<{ error: string | null; data: Reply }>, done: (data: Reply) => string | null, after?: (data: Reply) => void) => {
     setSaving(true);
     setError("");
     const { error: failed, data } = await run();
@@ -262,11 +278,13 @@ export function CalloutMap(props: Props) {
       else toast({ title: failed, variant: "error" });
       return;
     }
-    toast({ title: done(data), variant: "success" });
+    const title = done(data);
+    if (title) toast({ title, variant: "success" });
     startRefresh(() => {
       router.refresh();
       close();
       setSelected(null);
+      after?.(data);
     });
   };
 
@@ -303,14 +321,22 @@ export function CalloutMap(props: Props) {
     return {
       label: t(restores ? "calloutMap.toShared" : hides ? "calloutMap.hide" : "calloutMap.remove"),
       run: () => {
-        if (!window.confirm(t(restores ? "calloutMap.toSharedConfirm" : hides ? "calloutMap.hideConfirm" : "calloutMap.removeConfirm", { name: zone.name }))) return;
-        apply(
-          () =>
-            hides
-              ? send(base, "POST", { map, name: zone.name, ctSpot: zone.ctSpot, laneA: zone.laneA, laneB: zone.laneB, points: zone.points, level: zone.level ?? "", replacesZoneId: zone.id, hidden: true })
-              : send(`${base}/${zone.id}`, "DELETE"),
-          () => t(restores ? "calloutMap.restored" : hides ? "calloutMap.hiddenDone" : "calloutMap.removed", { name: zone.name })
-        );
+        const run = () =>
+          apply(
+            () =>
+              hides
+                ? send(base, "POST", { map, name: zone.name, ctSpot: zone.ctSpot, laneA: zone.laneA, laneB: zone.laneB, points: zone.points, level: zone.level ?? "", replacesZoneId: zone.id, hidden: true })
+                : send(`${base}/${zone.id}`, "DELETE"),
+            () => t(restores ? "calloutMap.restored" : hides ? "calloutMap.hiddenDone" : "calloutMap.removed", { name: zone.name })
+          );
+        // Hiding has its way back in the list; the other two lose the drawn shape for good.
+        if (hides) return run();
+        setQuestion({
+          text: t(restores ? "calloutMap.toSharedConfirm" : "calloutMap.removeConfirm", { name: zone.name }),
+          yes: t(restores ? "calloutMap.toShared" : "calloutMap.remove"),
+          no: t("calloutMap.cancel"),
+          run,
+        });
       },
     };
   })();
@@ -321,10 +347,20 @@ export function CalloutMap(props: Props) {
     if (pick && window.innerWidth < 1024) workspace.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   };
 
-  const accept = (proposal?: ZoneProposal) => {
-    if (!proposal && !window.confirm(t(`calloutMap.acceptAllConfirm.${pluralForm(locale, proposals.ready.length)}`, { count: proposals.ready.length }))) return;
-    apply(() => send(`${base}/proposals`, "POST", { map, ...(proposal && { id: proposal.id }) }), (data) => t("calloutMap.accepted", { count: data.created ?? 0 }));
-  };
+  const accept = (proposal?: ZoneProposal) =>
+    apply(
+      () => send(`${base}/proposals`, "POST", { map, ...(proposal && { id: proposal.id }) }),
+      // The bar with "Cofnij" says it. Nothing left to add: somebody was faster, and the refresh shows it.
+      () => null,
+      ({ ids, at }) => setAccepted(ids && ids.length > 0 && at ? { ids, at } : null)
+    );
+  const undoAccept = () =>
+    accepted &&
+    apply(
+      () => send(`${base}/proposals`, "DELETE", { map, ...accepted }),
+      ({ removed = 0, kept = 0 }) => t(kept > 0 ? "calloutMap.undoneKept" : "calloutMap.undone", { count: removed, kept }),
+      () => setAccepted(null)
+    );
 
   // ─── Hints ──────────────────────────────────────────────
   /** How to use the tool, or what just went wrong: over the map. */
@@ -371,9 +407,10 @@ export function CalloutMap(props: Props) {
     return `/callouts?${q}`;
   };
   const go = (next: Parameters<typeof href>[0]) => {
-    if (dirty && !confirmLeave()) return;
-    close();
-    router.push(href(next));
+    guard(() => {
+      close();
+      router.push(href(next));
+    });
   };
   const allOptions: CalloutOptions = {
     ctSpots: merge(options.ctSpots, zones.map((z) => z.ctSpot)),
@@ -471,7 +508,7 @@ export function CalloutMap(props: Props) {
             onShape={(points, floor) => setDraft((d) => d && withShape(d, points, floor))}
             onNotice={setNotice}
             hint={mapHint}
-            className={cn("lg:aspect-auto", editing ? "max-lg:h-[52dvh] max-lg:min-h-[300px] lg:h-[calc(100dvh-304px)] lg:min-h-[400px]" : "max-lg:aspect-[var(--map-aspect)] lg:h-[calc(100dvh-222px)] lg:min-h-[460px]")}
+            className={cn("lg:aspect-auto", editing ? "max-lg:aspect-[var(--map-aspect)] max-lg:max-h-[52dvh] max-sm:max-h-[300px] lg:h-[calc(100dvh-304px)] lg:min-h-[400px]" : "max-lg:aspect-[var(--map-aspect)] lg:h-[calc(100dvh-222px)] lg:min-h-[460px]")}
           />
           {draft && (
             <CalloutToolbar
@@ -521,29 +558,42 @@ export function CalloutMap(props: Props) {
                 start(zone ? { kind: "zone", zone } : place ? { kind: "place", place } : { kind: "new" });
               }}
               onSave={save}
-              onCancel={() => (!dirty || confirmLeave()) && close()}
+              onCancel={() => guard(close)}
               onRemove={removal}
             />
           ) : (
             <>
-              <PickCard pick={selected} zones={zones} places={places} proposals={proposals} editable={editable && !!layer} busy={busy} onEdit={start} onAccept={accept} />
+              {/* Always in view above the scrolling lists. */}
+              <div className="empty:hidden lg:sticky lg:top-0 lg:z-10 lg:bg-[var(--surface-1)]">
+                {accepted && <AcceptedBar accepted={accepted} busy={busy} onUndo={undoAccept} onClose={() => setAccepted(null)} />}
+                <PickCard pick={selected} zones={zones} places={places} proposals={proposals} editable={editable && !!layer} busy={busy} onEdit={start} onAccept={accept} />
+              </div>
               {editable && (
-                <ProposalsCard split={proposals} shown={showProposals} busy={busy} onShown={(on) => (setShowProposals(on), setSelected(null))} onPick={(id) => {
+                <ProposalsCard
+                  split={proposals}
+                  shown={showProposals}
+                  selected={selected}
+                  busy={busy}
+                  onShown={(on) => {
+                    setShowProposals(on);
+                    if (selected?.kind === "proposal") setSelected(null);
+                  }}
+                  onPick={(id) => {
                     setShowProposals(true);
                     show({ kind: "proposal", id });
-                  }} onAcceptAll={() => accept()} />
+                  }}
+                  onAccept={accept}
+                />
               )}
               {editable && teamId && hiddenZones.length > 0 && (
                 <HiddenZones zones={hiddenZones} busy={busy} onRestore={(z) => apply(() => send(`${base}/${z.id}`, "DELETE"), () => t("calloutMap.restored", { name: z.name }))} />
               )}
-              <PlaceList zones={zones} places={places} selected={selected} onPick={(pick) => {
-                  setShowProposals(false);
-                  show(pick);
-                }} />
+              <PlaceList zones={zones} places={places} selected={selected} onPick={show} />
             </>
           )}
         </div>
       </div>
+      <CalloutConfirm question={question} onClose={() => setQuestion(null)} />
     </div>
   );
 }

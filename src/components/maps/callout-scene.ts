@@ -213,6 +213,34 @@ export function makeScene(
   };
 }
 
+export interface GroupLabel {
+  big: boolean;
+  /** The bombsite in the side's colour, "" for a CT position. */
+  sub: string;
+  must?: boolean;
+  /** Last resort: next to its area, better than leaving the name or the site out. */
+  anywhere?: boolean;
+}
+
+/** Ways to write a CT position or a T lane, best first. A lane never loses its bombsite: "Con → A", then "Con A". */
+export const groupLabels = (sites: string): GroupLabel[] => {
+  const arrow = sites && `→ ${sites}`;
+  return [
+    { big: true, sub: arrow },
+    { big: false, sub: arrow },
+    { big: false, sub: sites, must: true },
+    ...(sites ? [{ big: false, sub: sites, must: true, anywhere: true }] : []),
+  ];
+};
+
+/**
+ * Bombsites a lane's label names. Pieces of one name can lead to different ones
+ * (Ramp on Nuke: A and B upstairs, B downstairs), so the piece under the label
+ * decides; off all of them it is every site of the name.
+ */
+export const sitesOf = (parts: Array<Pick<Area, "sites" | "ids">>, owner: number): string =>
+  parts.find((a) => a.ids.has(owner))?.sites ?? [...new Set(parts.flatMap((a) => a.sites?.split("+") ?? []))].sort().join("+");
+
 /** Owner id under a canvas point, -1 off every area. */
 export function ownerIdAt({ own }: Regions, x: number, y: number): number {
   const cx = Math.floor(x / K);

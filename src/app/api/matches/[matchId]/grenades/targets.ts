@@ -6,7 +6,7 @@
  */
 import { createHash } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
-import type { ThrowElsewhere, UtilityEvent } from "@/components/maps/utility-targets";
+import { byThrow, type ThrowElsewhere, type UtilityEvent } from "@/components/maps/utility-targets";
 import { readableOnMap } from "@/lib/analysis/duel-zones-load";
 import { getPlaceLookup, getUtilityStats } from "@/lib/analysis/persist-utility";
 import { freezeEndTick, ROUND_CLOCK_S, type Point3, type ThrowTechnique, type UtilityFrame, type UtilityMoment, type UtilityThrow } from "@/lib/analysis/utility";
@@ -154,7 +154,8 @@ export async function loadUtilityTargets(
           teamBlindSec: effect?.teamBlindSec ?? 0,
         };
       });
-    });
+    })
+    .sort(byThrow);
 
   return {
     events,

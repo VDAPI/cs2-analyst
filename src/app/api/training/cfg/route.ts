@@ -8,7 +8,7 @@ import { planContent } from "@/lib/coach/persist";
 import { weekStartOf } from "@/lib/coach/plan";
 import { getT } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/translate";
-import { cfgFileName, lineupPracticeCfg, MAX_CFG_LINEUPS, routineCfg } from "@/lib/training/cfg";
+import { cfgFileName, cfgKeys, lineupPracticeCfg, MAX_CFG_LINEUPS, routineCfg } from "@/lib/training/cfg";
 import { loadLineupBase, loadWays } from "@/lib/lineups/base";
 import { lineupPlaces } from "@/lib/lineups/names";
 import { loadMastered } from "@/lib/lineups/persist";
@@ -34,8 +34,9 @@ function file(name: string, body: string) {
 
 /**
  * GET /api/training/cfg — downloadable CS2 configs (S22).
- * - `?kind=lineups&map=de_mirage[&type=SMOKE][&keys=id1,id2][&all=1]`: grenade
- *   practice config with one alias per lineup: the given ones, in that order,
+ * - `?kind=lineups&map=de_mirage[&type=SMOKE][&keys=id1,id2&no=3,16][&all=1]`:
+ *   grenade practice config with one alias per lineup: the given ones, in that
+ *   order and under those numbers (cs2a_3, cs2a_16),
  *   else the map's library (without the mastered ones). Only lineups one spot
  *   is enough for and the player may see, under the names the screen shows.
  * - `?kind=routine[&day=0-6]`: this week's plan day (default: today) as a config.
@@ -71,13 +72,15 @@ export async function GET(req: Request) {
   const map = url.searchParams.get("map") ?? "";
   if (!MAP_CONFIGS[map]) return NextResponse.json({ error: "Unknown map" }, { status: 400 });
   const type = url.searchParams.get("type") as GrenadeKind | null;
-  const keys = url.searchParams.get("keys")?.split(",").filter(Boolean) ?? null;
+  const picked = cfgKeys(url.searchParams);
   const placeOf = await lineupPlaces(prisma, userId, map);
-  let lineups: Way[];
-  if (keys) {
-    const picked = keys.slice(0, MAX_CFG_LINEUPS);
-    const ways = await loadWays(prisma, userId, map, picked, placeOf);
-    lineups = picked.flatMap((k) => ways.get(k) ?? []).filter(canTrain);
+  let lineups: Array<Way & { no?: number }>;
+  if (picked) {
+    const ways = await loadWays(prisma, userId, map, picked.map((p) => p.key), placeOf);
+    lineups = picked.flatMap(({ key, no }) => {
+      const way = ways.get(key);
+      return way && canTrain(way) ? [{ ...way, no }] : [];
+    });
   } else {
     const base = await loadLineupBase(prisma, map, placeOf, userId);
     const mastered = url.searchParams.get("all") === "1" ? null : await loadMastered(prisma, userId, map);
