@@ -27,7 +27,6 @@ Zasady kodu: `CLAUDE.md` („Findings and the report”, „Mechanics stats”, 
 - **Parser**: znacznik ticka odczytu ekonomii (dziś stary zapis sprzed końca zakupów rozpoznajemy tylko czasem, `recordedBeforeBuyEnd`); jeden próg pełnego zakupu z `FULL_BUY_CASH` (`src/lib/match/economy.ts`).
 - **Analiza**: `lossBonus` w `tactics.ts` nie zna 1900 $ po przegranej pistoletówce; `DROP_MONEY.CT` 3100 $, a M4 kosztuje 2900 $; `FULL_BUY_EQUIP` jak wyżej.
 - **UI**: rzadki błąd hydratacji React #418 na różnych ekranach, także na main bez tej zmiany (2 razy na ok. 2500 wejść). Tryb dev pokazał raz inny `useId` w `InfoPopover` na serwerze i w przeglądarce; czy to ta sama przyczyna, nie wiadomo.
-- **Drużyna**: `playerSpotStats` w `spot-stats.ts` nie ma już wywołań.
 
 ## Wznowienie
 1. Oceny z bazy strony (runda `raport-R01`): ≥ 80 zostaje, niżej poprawka.
