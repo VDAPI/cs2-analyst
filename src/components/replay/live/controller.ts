@@ -26,9 +26,11 @@ export interface LiveView {
   down: boolean;
   /** Starting or taking over. */
   busy: boolean;
+  /** Started just now, nobody has the link yet. */
+  fresh: boolean;
 }
 
-export type LiveNotice = "ended" | "gone" | "taken" | "occupied" | "failed";
+export type LiveNotice = "ended" | "gone" | "taken" | "occupied" | "waiting" | "down" | "failed";
 
 export interface ControllerOptions {
   matchId: string;
@@ -47,6 +49,7 @@ const EMPTY: LiveView = {
   link: "closed",
   down: false,
   busy: false,
+  fresh: false,
 };
 const NO_SHAPES: NoteShape[] = [];
 /** What the viewer touches when they want to look around alone. */
@@ -64,6 +67,7 @@ export class LiveController {
   private state: LiveState | null = null;
   private at = 0;
   private autoJoin: boolean;
+  private waited = false;
   private sketch: NoteShape[] = NO_SHAPES;
   private stops: (() => void)[] = [];
 
@@ -126,8 +130,9 @@ export class LiveController {
     const key = (res.body as { key?: string } | null)?.key;
     if (res.ok && key) {
       remember(this.options.matchId, { mode: "lead", key });
+      this.set({ fresh: !this.view.session });
       await this.takeLead(key);
-    } else this.options.onNotice(res.status === 409 ? "occupied" : "failed");
+    } else this.options.onNotice(res.status === 409 ? "occupied" : res.status === 503 ? "down" : "failed");
     this.set({ busy: false });
   }
 
@@ -195,6 +200,8 @@ export class LiveController {
     this.conn = e.conn;
     if (!e.session) {
       this.set({ down: false });
+      if (this.autoJoin && !this.waited) this.options.onNotice("waiting");
+      this.waited = true;
       return this.over();
     }
     if (e.session.startedAt !== this.view.session?.startedAt) this.seq = 0;

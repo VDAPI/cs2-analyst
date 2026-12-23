@@ -58,7 +58,7 @@ export function LivePeople() {
   const live = useLive();
   const leading = live?.view.role === "leading";
   // The leader starts here: the first thing they need is the link.
-  const [open, setOpen] = useState(leading);
+  const [open, setOpen] = useState(leading && live.view.fresh);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
 

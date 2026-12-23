@@ -18,7 +18,7 @@ export function LiveControl() {
   if (!view.session) {
     if (!canLead(viewer.team?.role)) return null;
     return (
-      <Button variant="cta" className="h-10 shrink-0 px-3.5" disabled={view.busy || view.down || view.link !== "open"} onClick={() => void controller.lead()}>
+      <Button variant="cta" className="h-10 shrink-0 px-3.5" disabled={view.busy} onClick={() => void controller.lead()}>
         <Radio className="h-[18px] w-[18px]" aria-hidden />
         <span className="max-xl:sr-only">{t("replay2d.live.start")}</span>
         <span className="xl:hidden" aria-hidden>
