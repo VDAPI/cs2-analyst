@@ -7,7 +7,7 @@ interface PageHeaderProps {
   title: React.ReactNode;
   /** A string goes under the (i); other content (score, date, links) stays visible beside the title. */
   description?: React.ReactNode;
-  /** Context after the title (the team's name). A plain string shows only below a menu screen (with `back`): on the others the menu already says it. */
+  /** Context after the title (the team's name). A plain string shows only below a menu screen (with `back`): on the others the menu already says it. A public page has no menu: pass a node there (`<>…</>`). */
   eyebrow?: React.ReactNode;
   /** Buttons on the right; wraps under the title on phones. */
   actions?: React.ReactNode;
