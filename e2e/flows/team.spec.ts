@@ -32,4 +32,11 @@ test("scouting rywala z meczu drużyny", async ({ page, seed }) => {
   await expectScreen(page);
   await expect(page.getByText("Strona T").first()).toBeVisible();
   await expect(page.getByText("Strona CT").first()).toBeVisible();
+
+  // The team has no paid plan: its one rival can be opened again, a second one is refused.
+  const refused = await page.request.post(`/api/teams/${seed.teamId}/rivals`, {
+    data: { name: "Drugi rywal", steamIds: ["76561198000000099"] },
+  });
+  expect(refused.status()).toBe(409);
+  expect(await refused.json()).toMatchObject({ max: 1, upgrade: true });
 });

@@ -39,3 +39,11 @@ export async function leaveAllTeams(tx: Tx, userId: string): Promise<void> {
   const rows = await tx.teamMember.findMany({ where: { userId }, select: { teamId: true } });
   for (const r of rows) await removeMember(tx, r.teamId, userId);
 }
+
+/** A player listed "without an account" who now has one in the team leaves that list. */
+export async function dropExtraPlayer(tx: Tx, teamId: string, steamId: string | null | undefined): Promise<void> {
+  if (!steamId) return;
+  const team = await tx.team.findUnique({ where: { id: teamId }, select: { extraSteamIds: true } });
+  if (!team?.extraSteamIds.includes(steamId)) return;
+  await tx.team.update({ where: { id: teamId }, data: { extraSteamIds: team.extraSteamIds.filter((id) => id !== steamId) } });
+}
