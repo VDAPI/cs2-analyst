@@ -384,8 +384,9 @@ async function persistDemo(
         console.error(`[persist-demo] removing partial match=${createdMatchId} failed:`, err);
       });
     }
-    await prisma.demoUpload.update({
-      where: { id: uploadId },
+    // Never over a finished analysis of the same upload.
+    await prisma.demoUpload.updateMany({
+      where: { id: uploadId, status: { not: "COMPLETED" } },
       data: {
         status: "FAILED",
         error: error instanceof Error ? error.message : "Unknown error",

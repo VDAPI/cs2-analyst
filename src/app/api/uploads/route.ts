@@ -9,7 +9,7 @@ import {
   limitReachedMessage,
   withUploadSlots,
 } from "@/lib/limits";
-import { storeDemoFile } from "@/lib/storage/demo-store";
+import { storeUploadedDemo } from "@/lib/uploads/store-upload";
 import { checkBodySize, receiveDemo, UploadError, type ReceivedDemo } from "@/lib/uploads/receive-demo";
 import { faceitIdFromFileName, playedAtHint } from "@/lib/parsers/match-date";
 import { rateLimit } from "@/lib/security/rate-limit-http";
@@ -216,7 +216,7 @@ async function acceptDemo(demo: ReceivedDemo, userId: string): Promise<NextRespo
   // Hand the file to the demo store under a cuid-derived name (moves it to R2 if set up).
   let fileUrl: string;
   try {
-    fileUrl = await storeDemoFile(upload.id, demo.path);
+    fileUrl = await storeUploadedDemo(upload.id, demo.path);
   } catch (err) {
     console.error(`[upload] storing demo failed: uploadId=${upload.id}`, err);
     await prisma.demoUpload.update({
@@ -229,11 +229,6 @@ async function acceptDemo(demo: ReceivedDemo, userId: string): Promise<NextRespo
     });
     return NextResponse.json({ error: "Failed to store the demo" }, { status: 500 });
   }
-
-  await prisma.demoUpload.update({
-    where: { id: upload.id },
-    data: { fileUrl },
-  });
 
   // Enqueue parse job
   await demoParseQueue.add("parse", {

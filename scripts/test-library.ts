@@ -200,27 +200,44 @@ async function main() {
 
 /** Lost analyses, waiting times and what the player is told. */
 async function queueRecovery() {
-  const data = new Map<string, string>();
+  const keys = new Map<string, string>();
   const store: AliveStore = {
-    get: async (k) => data.get(k) ?? null,
-    set: async (k, v) => (data.has(k) ? null : (data.set(k, v), "OK")),
-    expire: async () => 1,
-    del: async (...keys) => keys.filter((k) => data.delete(k)).length,
+    owner: async (id) => keys.get(id) ?? null,
+    claim: async (id, me, dead) => {
+      const v = keys.get(id);
+      if (v !== undefined && v !== me && v !== dead) return false;
+      keys.set(id, me);
+      return true;
+    },
+    refresh: async (id, me) => void (await store.claim(id, me)),
+    release: async (id, owner) => void (keys.get(id) === owner && keys.delete(id)),
   };
   const release = await claimAnalysis(store, "u1");
   check("an analysis is claimed once", release !== null && (await claimAnalysis(store, "u1")) === null);
+  keys.set("u1", "other-host:1:x");
   await release?.();
-  check("a finished analysis can be claimed again", data.size === 0);
+  check("finishing never drops another process's claim", keys.has("u1"));
+  keys.clear();
 
   const DEAD_PID = 2 ** 22 + 1; // above Linux's largest pid
-  data.set("parse:alive:crashed", `${hostname()}:${DEAD_PID}`);
-  data.set("parse:alive:elsewhere", "other-host:1");
-  data.set("parse:alive:running", `${hostname()}:${process.pid}`);
+  keys.set("crashed", `${hostname()}:${DEAD_PID}:x`);
+  keys.set("elsewhere", "other-host:1:x");
+  keys.set("samePid", `${hostname()}:${process.pid}:before-a-restart`);
+  const releaseRunning = await claimAnalysis(store, "running");
   const now = Date.now();
-  const job = (uploadId: string, ageS: number) => ({ id: uploadId, data: { uploadId }, processedOn: now - ageS * 1000 });
-  const dead = await deadJobs([job("crashed", 5), job("elsewhere", 90), job("running", 300), job("silent", 90), job("starting", 5)], store, now);
-  check("only jobs whose worker is gone are given up", dead.map((j) => j.id).join() === "crashed,silent");
-  check("a dead worker's claim can be taken over", (await claimAnalysis(store, "crashed").then((r) => r?.().then(() => true))) === true);
+  const job = (uploadId: string, ageS: number) => ({ data: { uploadId }, processedOn: now - ageS * 1000 });
+  const jobs = [job("crashed", 5), job("elsewhere", 90), job("samePid", 5), job("running", 300), job("silent", 90), job("starting", 5)];
+  const suspects = new Set<string>();
+  const look = async () => (await deadJobs(jobs, store, suspects, now)).map((d) => d.job.data.uploadId).join();
+  check("a job of a dead process is given up at once", (await look()) === "crashed,samePid");
+  check("a job without a key only after a second look", (await look()) === "crashed,samePid,silent");
+  await look();
+  keys.set("silent", "other-host:1:x");
+  check("a process back from a pause keeps its job", (await look()) === "crashed,samePid");
+  const takeover = await claimAnalysis(store, "crashed");
+  check("a dead worker's claim can be taken over", takeover !== null);
+  await takeover?.();
+  await releaseRunning?.();
 
   const line = [
     { id: "a", running: true, progress: 50 },
@@ -244,10 +261,13 @@ async function queueRecovery() {
       failureReason("The packed file is damaged") === "damaged" &&
       failureReason("job stalled more than allowable limit") === "interrupted" &&
       failureReason("The replay is no longer available on Valve's servers") === "gone" &&
+      failureReason("OutOfBytesError") === "damaged" &&
+      failureReason("R2 GET demos/x.dem failed: 404 Not Found") === "missing" &&
+      failureReason("Demo not found (404) for https://x") === "notReady" &&
       failureReason(null) === "server"
   );
   check("a bad file needs another one, a broken analysis a retry", needsNewFile("damaged") && !needsNewFile("interrupted") && !needsNewFile("server"));
-  check("only passing faults run again by themselves", isTransient("read ECONNRESET") && isTransient("Can't reach database server at `db:5432`") && !isTransient("The packed file is damaged"));
+  check("only passing faults run again by themselves", isTransient("read ECONNRESET") && isTransient("Server has closed the connection.") && isTransient("Connection is closed.") && isTransient("Can't reach database server at `db:5432`") && !isTransient("The packed file is damaged"));
 }
 
 /** Uses the system bzip2 (on CI images and every Linux / macOS). */

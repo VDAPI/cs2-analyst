@@ -41,7 +41,7 @@ import {
 import { queueFaceitDownload } from "../src/lib/faceit/analyze";
 import { queueSteamDownload } from "../src/lib/steam/premier";
 import { isTransient } from "../src/lib/uploads/failure";
-import { claimAnalysis, recoverAnalyses, type AliveStore } from "../src/lib/uploads/queue-watch";
+import { claimAnalysis, recoverAnalyses, redisAliveStore, type RedisCommands } from "../src/lib/uploads/queue-watch";
 import { sweepPartialUploads } from "../src/lib/uploads/receive-demo";
 import { backfillNormSamples, refreshNorms, refreshNormsIfStale } from "../src/lib/norms/persist";
 import { backfillWinProb } from "../src/lib/winprob/persist";
@@ -83,7 +83,7 @@ function startParseWorker(first: boolean) {
   }
   const MAX_AUTO_RETRIES = 2;
 
-  const aliveStore = async () => (await demoParseQueue.client) as unknown as AliveStore;
+  const aliveStore = async () => redisAliveStore((await demoParseQueue.client) as unknown as RedisCommands);
 
   async function processDemo(job: Job<DemoParseJobData>) {
     const { uploadId } = job.data;
@@ -329,18 +329,22 @@ function startParseWorker(first: boolean) {
   });
 
   // ─── Lost and interrupted analyses ───────────────────────
+  const suspects = { jobs: new Set<string>(), uploads: new Set<string>() };
   const watch = async () => {
     try {
       await recoverAnalyses({
         prisma,
         store: await aliveStore(),
-        parseQueue: demoParseQueue,
-        downloadQueues: [faceitDemoDownloadQueue, steamDemoDownloadQueue],
+        claimingQueues: [demoParseQueue, faceitDemoDownloadQueue],
+        otherQueues: [steamDemoDownloadQueue],
+        suspects,
         queueParse: (data) => demoParseQueue.add("parse", data),
         queueFaceit: queueFaceitDownload,
         queueSteam: queueSteamDownload,
         log: (line) => console.log(`[queue-watch] ${line}`),
       });
+      const swept = await sweepPartialUploads();
+      if (swept > 0) console.log(`[parser] removed ${swept} half-sent uploads`);
     } catch (err) {
       console.error("[queue-watch] failed:", err);
     } finally {
@@ -348,9 +352,6 @@ function startParseWorker(first: boolean) {
     }
   };
   void watch();
-  void sweepPartialUploads().then((n) => {
-    if (n > 0) console.log(`[parser] removed ${n} half-sent uploads`);
-  });
 
   // Correct matches analysed before a parser fix (each repair runs once per
   // database). First, so the analyses rebuilt below read corrected data.

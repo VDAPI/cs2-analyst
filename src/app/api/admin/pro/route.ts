@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { getAdminUser } from "@/lib/admin/session";
 import { demoParseQueue } from "@/lib/queue";
-import { storeDemoFile } from "@/lib/storage/demo-store";
+import { storeUploadedDemo } from "@/lib/uploads/store-upload";
 import { receiveDemo, UploadError, type ReceivedDemo } from "@/lib/uploads/receive-demo";
 import { playedAtHint } from "@/lib/parsers/match-date";
 import { getProPoolUserId, labelFromFileName, sanitizeLabel } from "@/lib/norms/pro-pool";
@@ -55,7 +55,7 @@ async function acceptProDemo(demo: ReceivedDemo, adminId: string): Promise<NextR
 
   let fileUrl: string;
   try {
-    fileUrl = await storeDemoFile(upload.id, demo.path);
+    fileUrl = await storeUploadedDemo(upload.id, demo.path);
   } catch (err) {
     await prisma.demoUpload.update({
       where: { id: upload.id },
@@ -63,7 +63,6 @@ async function acceptProDemo(demo: ReceivedDemo, adminId: string): Promise<NextR
     });
     return NextResponse.json({ error: "Failed to store the demo" }, { status: 500 });
   }
-  await prisma.demoUpload.update({ where: { id: upload.id }, data: { fileUrl } });
   await demoParseQueue.add("parse", { uploadId: upload.id, filePath: fileUrl, userId });
   console.log(`[admin] pro demo uploadId=${upload.id} label="${proLabel}" by=${adminId}`);
   return NextResponse.json({ uploadId: upload.id, label: proLabel });

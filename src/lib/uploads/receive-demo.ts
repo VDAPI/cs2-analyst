@@ -70,7 +70,11 @@ export async function receiveDemo(
   form.on("file", (_name, stream, info) => {
     file = saveDemo(stream, info.filename ?? "", path, maxBytes).catch(async (err) => {
       // Take in the rest of the body: a browser still sending doesn't read an early answer.
-      if (!stream.destroyed) for await (const _ of stream) void _;
+      try {
+        if (!stream.destroyed) for await (const _ of stream) void _;
+      } catch {
+        // It went away meanwhile; the reason below still stands.
+      }
       return err instanceof UploadError ? err : new UploadError("Failed to store the demo", 500);
     });
   });
@@ -78,7 +82,7 @@ export async function receiveDemo(
   try {
     await pipeline(Readable.fromWeb(req.body as unknown as NodeReadableStream<Uint8Array>), form);
   } catch (err) {
-    await file;
+    await (file as Promise<unknown> | null)?.catch(() => {});
     await discard();
     // The browser went away, or the form is malformed: nobody to tell more.
     console.warn("[upload] body ended early:", err instanceof Error ? err.message : err);

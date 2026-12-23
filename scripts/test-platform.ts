@@ -168,7 +168,7 @@ async function main() {
   const failed = notificationView(createT("en"), {
     type: "ANALYSIS_FAILED",
     matchId: null,
-    data: { fileName: "pug.dem", error: "Corrupt demo" },
+    data: { fileName: "pug.dem", failure: "damaged" },
   });
   check("failed → queue link", failed.url === "/queue");
   check("failed EN body", failed.title === "Analysis failed" && failed.body === "pug.dem: The file is damaged or incomplete. Download the demo again and upload it once more.");

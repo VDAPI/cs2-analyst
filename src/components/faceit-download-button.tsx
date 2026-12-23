@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { Loader2, Download, AlertCircle } from "lucide-react";
 import type { DemoFetchStatus } from "@prisma/client";
 import { Button } from "@/components/ui";
+import { useT } from "@/lib/i18n/client";
+import type { FailureReason } from "@/lib/uploads/failure";
 
 type State = "idle" | "starting" | "downloading" | "parsing" | "done" | "error";
 
@@ -27,6 +29,7 @@ export function FaceitDownloadButton({
   initialUploadId,
 }: Props) {
   const router = useRouter();
+  const t = useT();
   const [state, setState] = useState<State>("idle");
   const [error, setError] = useState("");
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -58,14 +61,14 @@ export function FaceitDownloadButton({
           } else if (data.status === "FAILED") {
             stopPolling();
             setState("error");
-            setError(data.error ?? "Pobieranie nie powiodło się");
+            setError(data.failure ? t(`queue.failure.${data.failure as FailureReason}`) : "Pobieranie nie powiodło się");
           }
         } catch {
           // retry on next tick
         }
       }, 2500);
     },
-    [router, stopPolling]
+    [router, stopPolling, t]
   );
 
   // Resume polling if a download was already in flight on page load.
