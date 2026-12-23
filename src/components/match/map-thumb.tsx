@@ -23,7 +23,6 @@ export function MapThumb({
       )}
       style={{
         backgroundImage: `url(${mapThumbUrl(map)})`,
-        filter: "grayscale(35%) brightness(0.75)",
       }}
     />
   );

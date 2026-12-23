@@ -46,7 +46,7 @@ export function zoneRadar(map: string, level: string): { config: RadarConfig; mo
   const lowerBelow = base.lower?.below;
   const config = { ...(maps.radarConfigFor?.(map) ?? base) };
   const mode = floorModeOf(worldToZoneCanvas(config), lowerBelow);
-  if (mode === "switch" && level === "lower" && base.lower) config.radarImage = base.lower.radarImage;
+  if (mode === "switch" && level === "lower" && base.lower?.radarImage) config.radarImage = base.lower.radarImage;
   return { config, mode, lowerBelow };
 }
 

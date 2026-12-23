@@ -455,28 +455,36 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
 {
   const board = emptyBoard();
   check("empty board: 5 CT + 5 T tokens", board.steps[0].items.filter((i) => i.kind === "player").length === 10);
-  check("empty board is valid", parseBoardData(board) != null);
-  check("coordinates outside the map are refused", parseBoardData({ v: 1, steps: [{ name: "1", items: [{ id: "a", kind: "util", type: "SMOKE", x: 1.2, y: 0.5 }] }] }) === null);
-  check("unknown item kinds are refused", parseBoardData({ v: 1, steps: [{ name: "1", items: [{ id: "a", kind: "script", x: 0.1, y: 0.1 }] }] }) === null);
-  check("too many steps are refused", parseBoardData({ v: 1, steps: Array.from({ length: MAX_STEPS + 1 }, () => ({ name: "x", items: [] })) }) === null);
-  check("no steps is refused", parseBoardData({ v: 1, steps: [] }) === null);
+  check("empty board is valid", parseBoardData(board, "de_mirage") != null);
+  check("coordinates outside the map are refused", parseBoardData({ v: 2, steps: [{ name: "1", items: [{ id: "a", kind: "util", type: "SMOKE", x: 1.2, y: 0.5 }] }] }, "de_mirage") === null);
+  check("unknown item kinds are refused", parseBoardData({ v: 2, steps: [{ name: "1", items: [{ id: "a", kind: "script", x: 0.1, y: 0.1 }] }] }, "de_mirage") === null);
+  check("too many steps are refused", parseBoardData({ v: 2, steps: Array.from({ length: MAX_STEPS + 1 }, () => ({ name: "x", items: [] })) }, "de_mirage") === null);
+  check("no steps is refused", parseBoardData({ v: 2, steps: [] }, "de_mirage") === null);
   const big = {
-    v: 1,
+    v: 2,
     steps: Array.from({ length: MAX_STEPS }, (_, s) => ({
       name: String(s),
       items: Array.from({ length: 6 }, (_, i) => ({ id: `l${s}_${i}`, kind: "line", color: "lime", points: Array.from({ length: MAX_POINTS }, (_, k) => [k / MAX_POINTS, 0.123456]) })),
     })),
   };
-  check("boards over the size limit are refused", JSON.stringify(big).length > MAX_BOARD_BYTES && parseBoardData(big) === null);
+  check("boards over the size limit are refused", JSON.stringify(big).length > MAX_BOARD_BYTES && parseBoardData(big, "de_mirage") === null);
 
   const mirage = getMapConfig("de_mirage")!;
+  {
+    // A version 1 board kept fractions of the game's uncropped 1024 px radar (Mirage: -3230, 1713, 5 u/px).
+    const [x, y] = [(-300 + 3230) / 5 / 1024, (1713 + 1000) / 5 / 1024];
+    const old = { v: 1, steps: [{ name: "1", items: [{ id: "a", kind: "player", side: "CT", label: "1", x, y }, { id: "b", kind: "line", color: "lime", points: [[x, y], [0, 0]] }] }] };
+    const [dot, line] = parseBoardData(old, "de_mirage")!.steps[0].items;
+    const want = worldToBoard(mirage, -300, -1000);
+    check("a version 1 board keeps its places on the cropped radar", "x" in dot && near(dot.x, want.x, 2e-4) && near(dot.y, want.y, 2e-4) && "points" in line && near(line.points[0][0], want.x, 2e-4) && line.points[1][0] === 0);
+  }
   const p = worldToBoard(mirage, -300, -1000);
   const c = makeWorldToCanvas(mirage, 1024)(-300, -1000);
   check("world → board matches the radar transform", near(p.x, Math.round((c.x / 1024) * 10000) / 10000) && near(p.y, Math.round((c.y / 1024) * 10000) / 10000));
   const fromRival = boardFromTokens(mirage, "CT", [{ name: "rival_awp", x: -300, y: -1000 }, { name: "x", x: 99999, y: 99999 }]);
   const rivalTokens = fromRival.steps[0].items.filter((i) => i.kind === "player" && i.side === "CT");
   check("board from a rival: their tokens on their side, ours on the other", rivalTokens.length === 2 && fromRival.steps[0].items.filter((i) => i.kind === "player" && i.side === "T").length === 5);
-  check("off-map rival positions are clamped onto the map", parseBoardData(fromRival) != null);
+  check("off-map rival positions are clamped onto the map", parseBoardData(fromRival, "de_mirage") != null);
 
   const stroke = Array.from({ length: 1000 }, (_, i) => [i / 1000, Math.sin(i / 50) / 4 + 0.5] as [number, number]);
   const simple = simplifyStroke(stroke);

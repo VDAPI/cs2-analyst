@@ -1,23 +1,44 @@
+import type { LowerFloor } from "@/types";
 import { CANVAS_COLORS } from "./palette";
 
-/** Radar transform subset of `MapConfig` that server pages pass to client viewers. */
+/** What a map canvas needs of a `MapConfig`; build it with `radarConfigFor(map)`. */
 export interface RadarConfig {
   posX: number;
   posY: number;
+  /** World units per pixel of the 1024 px picture, the same on both floors. */
   scale: number;
   width: number;
   height: number;
   radarImage: string;
+  /** Box around the drawn map on the picture. */
+  content?: { x: number; y: number; w: number; h: number };
+  lower?: LowerFloor;
 }
 
 /** Every tool canvas is drawn at this internal resolution and scaled by CSS. */
 export const TOOL_CANVAS_SIZE = 1024;
 
-export type WorldToCanvas = (gameX: number, gameY: number) => { x: number; y: number };
+export type Floor = "upper" | "lower";
+
+/** The floor of a world height, "upper" when it is unknown or the map has one. */
+export function floorOf(config: Pick<RadarConfig, "lower"> | null, z: number | null | undefined): Floor {
+  return config?.lower && z != null && z < config.lower.below ? "lower" : "upper";
+}
+
+/** World position of the picture's top-left corner for a point at height `z`. */
+export function floorOrigin(config: Pick<RadarConfig, "posX" | "posY" | "lower">, z?: number | null): { posX: number; posY: number } {
+  const { lower } = config;
+  if (lower?.posX != null && lower.posY != null && floorOf(config, z) === "lower") return { posX: lower.posX, posY: lower.posY };
+  return config;
+}
+
+export type WorldToCanvas = (gameX: number, gameY: number, gameZ?: number | null) => { x: number; y: number };
 
 /**
- * Game-world → canvas pixel transform. Without a map config it falls back to
- * Mirage's numbers so unknown maps still render something.
+ * Game-world → canvas pixel transform. Pass the height wherever it is known:
+ * on Nuke and Vertigo it decides on which of the two floors, drawn next to
+ * each other, the point lands. Without a map config it falls back to Mirage's
+ * numbers so unknown maps still render something.
  */
 export function makeWorldToCanvas(config: RadarConfig | null, size = TOOL_CANVAS_SIZE): WorldToCanvas {
   if (!config) {
@@ -26,34 +47,37 @@ export function makeWorldToCanvas(config: RadarConfig | null, size = TOOL_CANVAS
       y: ((1713 - gameY) / 5120) * size,
     });
   }
-  return (gameX, gameY) => ({
-    x: ((gameX - config.posX) / config.scale) * (size / config.width),
-    y: ((config.posY - gameY) / config.scale) * (size / config.height),
-  });
+  const kx = size / config.width / config.scale;
+  const ky = size / config.height / config.scale;
+  return (gameX, gameY, gameZ) => {
+    const o = floorOrigin(config, gameZ);
+    return { x: (gameX - o.posX) * kx, y: (o.posY - gameY) * ky };
+  };
 }
 
-export type CanvasToWorld = (canvasX: number, canvasY: number) => { x: number; y: number };
+export type CanvasToWorld = (canvasX: number, canvasY: number) => { x: number; y: number; level: Floor };
 
-/** Inverse of `makeWorldToCanvas`: a canvas pixel back to game-world units (map notes, S16). */
+/** Inverse of `makeWorldToCanvas`: a canvas pixel back to world units and the floor it is on (map notes, zones). */
 export function makeCanvasToWorld(config: RadarConfig | null, size = TOOL_CANVAS_SIZE): CanvasToWorld {
   if (!config) {
-    return (cx, cy) => ({ x: (cx / size) * 5120 - 3230, y: 1713 - (cy / size) * 5120 });
+    return (cx, cy) => ({ x: (cx / size) * 5120 - 3230, y: 1713 - (cy / size) * 5120, level: "upper" });
   }
-  return (cx, cy) => ({
-    x: (cx / (size / config.width)) * config.scale + config.posX,
-    y: config.posY - (cy / (size / config.height)) * config.scale,
-  });
+  return (cx, cy) => {
+    const px = cx / (size / config.width);
+    const py = cy / (size / config.height);
+    const { lower } = config;
+    const b = lower?.box;
+    const below = b && px >= b.x - 8 && px <= b.x + b.w + 8 && py >= b.y - 8 && py <= b.y + b.h + 8;
+    const o = below && lower.posX != null && lower.posY != null ? { posX: lower.posX, posY: lower.posY } : config;
+    return { x: px * config.scale + o.posX, y: o.posY - py * config.scale, level: below ? "lower" : "upper" };
+  };
 }
 
-const greyCache = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+const scaledCache = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
 
-/**
- * The radar desaturated once per image and size. A canvas `filter` runs on
- * every draw, and the replay redraws up to 60 times a second: filtering a
- * 1024 px radar each time made playback stutter.
- */
-function greyRadar(radar: HTMLImageElement, width: number, height: number): CanvasImageSource {
-  const cached = greyCache.get(radar);
+/** The 2048 px radar at canvas size, scaled once: the replay redraws up to 60 times a second. */
+function scaledRadar(radar: HTMLImageElement, width: number, height: number): CanvasImageSource {
+  const cached = scaledCache.get(radar);
   if (cached && cached.width === width && cached.height === height) return cached;
   if (typeof document === "undefined") return radar;
   const out = document.createElement("canvas");
@@ -61,27 +85,25 @@ function greyRadar(radar: HTMLImageElement, width: number, height: number): Canv
   out.height = height;
   const g = out.getContext("2d");
   if (!g) return radar;
-  g.filter = "grayscale(100%)";
+  g.imageSmoothingQuality = "high";
   g.drawImage(radar, 0, 0, width, height);
-  greyCache.set(radar, out);
+  scaledCache.set(radar, out);
   return out;
 }
 
-/** Clears to `--canvas` and draws the radar desaturated, or a grid + map name when it's missing. */
-export function drawRadarBackground(
-  ctx: CanvasRenderingContext2D,
-  radar: HTMLImageElement | null,
-  opacity: number,
-  mapName: string
-) {
+/**
+ * Clears to `--canvas` and draws the radar, or a grid + map name when it's
+ * missing. The pictures already have the app's quiet style and contrast
+ * (scripts/build-radars.py): never filter or fade them.
+ */
+export function drawRadarBackground(ctx: CanvasRenderingContext2D, radar: HTMLImageElement | null, mapName: string) {
   const { width, height } = ctx.canvas;
   ctx.save();
   ctx.fillStyle = CANVAS_COLORS.canvas;
   ctx.fillRect(0, 0, width, height);
 
   if (radar) {
-    ctx.globalAlpha = opacity;
-    ctx.drawImage(greyRadar(radar, width, height), 0, 0, width, height);
+    ctx.drawImage(scaledRadar(radar, width, height), 0, 0, width, height);
   } else {
     ctx.strokeStyle = CANVAS_COLORS.grid;
     ctx.lineWidth = 1;
@@ -100,6 +122,23 @@ export function drawRadarBackground(
     ctx.textBaseline = "middle";
     ctx.fillText(mapName.toUpperCase(), width / 2, height / 2);
   }
+  ctx.restore();
+}
+
+/**
+ * Names the lower floor where it is drawn next to the upper one; nothing on
+ * other maps. `text` comes from the caller's dictionary (`calloutMap.lower`).
+ */
+export function drawFloorLabel(ctx: CanvasRenderingContext2D, config: RadarConfig | null, text: string, ui = 1) {
+  const box = config?.lower?.box;
+  if (!config || !box) return;
+  const k = ctx.canvas.width / config.width;
+  ctx.save();
+  ctx.fillStyle = CANVAS_COLORS.textSecondary;
+  ctx.font = `600 ${14 * k * ui}px "Chakra Petch", sans-serif`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillText(`▼ ${text}`, (box.x + box.w * 0.55) * k, (box.y + 4) * k);
   ctx.restore();
 }
 

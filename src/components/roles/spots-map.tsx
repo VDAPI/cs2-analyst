@@ -37,7 +37,7 @@ export function SpotsMap({
   useEffect(() => {
     const ctx = canvasRef.current?.getContext("2d");
     if (!ctx) return;
-    drawRadarBackground(ctx, radar, 0.5, mapName);
+    drawRadarBackground(ctx, radar, mapName);
     const toCanvas = makeWorldToCanvas(mapConfig);
     const draw = (spots: Spot[], fill: string, square: boolean) => {
       const r = 9 * ui;

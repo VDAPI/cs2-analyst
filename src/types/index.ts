@@ -163,12 +163,24 @@ export interface TrajectoryPoint {
 
 // ─── Map Config ──────────────────────────────────────────
 
+export interface LowerFloor {
+  below: number;
+  /** Its own origin and box when it is drawn next to the upper floor (Nuke, Vertigo). */
+  posX?: number;
+  posY?: number;
+  box?: { x: number; y: number; w: number; h: number };
+  /** Its own picture when both floors share one outline (Train), for screens that show one floor at a time. */
+  radarImage?: string;
+}
+
 export interface MapConfig {
   name: string;
   displayName: string;
   radarImage: string;
-  /** Second floor: its radar, and the height (world z) below which a position is on it. */
-  lower?: { radarImage: string; below: number };
+  /** Box around the drawn map on the picture, for a tighter frame. */
+  content: { x: number; y: number; w: number; h: number };
+  /** Second floor: positions below world z `below` are on it. */
+  lower?: LowerFloor;
   // Coordinate transformation: game coords → pixel coords
   posX: number; // top-left X in game units
   posY: number; // top-left Y in game units

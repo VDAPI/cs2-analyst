@@ -34,12 +34,13 @@ import {
 import { gameRegions, groupAnchors, groupLoops, overlaps, placeLabels, regionMask, withZoneRegions, type Box } from "@/lib/canvas/zone-regions";
 import { floorModeOf, makePlane, zoneRadar } from "@/lib/canvas/zone-radar";
 import { makeFloors, SIZE } from "@/components/maps/callout-scene";
+import { makeCanvasToWorld, makeWorldToCanvas } from "@/lib/canvas/radar";
 import { placeKey } from "@/lib/team/map-lanes";
 import { acceptedRows, acceptSchema, MAX_OVERLAP, overlapShare, parseProposals, splitProposals, zoneProposals, type ZoneProposal } from "@/lib/team/zone-proposals";
 import { insidePolygon, mergeTeamZones, withZones, zoneArea, zoneAt, zoneErrorCode, type Zone } from "@/lib/team/zones";
 import { zoneFields } from "@/lib/team/zone-schema";
 import { z } from "zod";
-import { MAP_CONFIGS } from "@/lib/utils/maps";
+import { MAP_CONFIGS, radarConfigFor } from "@/lib/utils/maps";
 
 const checks: Array<[string, boolean]> = [];
 const check = (label: string, ok: boolean) => checks.push([label, ok]);
@@ -291,6 +292,25 @@ const zone = (id: string, name: string, x: number, y: number, s: number, extra: 
   for (const map of Object.keys(MAP_CONFIGS)) {
     const { mode, lowerBelow } = zoneRadar(map, "");
     if ((mode === "one") !== (lowerBelow == null)) check(`${map}: floor layout`, false);
+  }
+}
+
+// ─── 8. Radar pictures ───────────────────────────────────
+{
+  const nuke = radarConfigFor("de_nuke")!;
+  const to = makeWorldToCanvas(nuke);
+  const from = makeCanvasToWorld(nuke);
+  // B on Nuke is under A: same x and y, 300 units lower.
+  const [a, b] = [to(640, -900, -400), to(640, -900, -700)];
+  check("Nuke: the same spot on two floors is drawn in two places", Math.hypot(a.x - b.x, a.y - b.y) > 200);
+  const [wa, wb] = [from(a.x, a.y), from(b.x, b.y)];
+  check("Nuke: a click finds the spot and its floor", wa.level === "upper" && wb.level === "lower" && [wa, wb].every((w) => Math.abs(w.x - 640) < 0.01 && Math.abs(w.y + 900) < 0.01));
+  check("an unknown height is drawn upstairs", to(640, -900).x === a.x);
+  const train = radarConfigFor("de_train")!;
+  check("Train: both floors share one outline", makeWorldToCanvas(train)(0, 0, -200).x === makeWorldToCanvas(train)(0, 0, 200).x);
+  for (const map of Object.keys(MAP_CONFIGS)) {
+    const c = MAP_CONFIGS[map].content;
+    if (c.x < 0 || c.y < 0 || c.x + c.w > 1024 || c.y + c.h > 1024 || Math.max(c.w, c.h) < 950) check(`${map}: the map fills its picture`, false);
   }
 }
 
