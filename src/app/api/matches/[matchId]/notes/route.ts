@@ -6,6 +6,7 @@ import { TICK_RATE } from "@/lib/replay/types";
 import { drawingAnchor, newNoteSchema } from "@/lib/replay/notes";
 import { publicNotesAllowed } from "@/lib/replay/note-access";
 import { loadAudience, loadNotes, loadPublicNotes, MAX_NOTES_PER_MATCH } from "@/lib/replay/notes-load";
+import { announceNotes } from "@/lib/live/session";
 import { getMatchAccess, roundAllowed } from "@/lib/sharing/access";
 import { parseRoundParam } from "@/lib/sharing/share";
 import { rateLimit } from "@/lib/security/rate-limit-http";
@@ -85,5 +86,6 @@ export async function POST(req: Request, { params }: Props) {
     select: { id: true },
   });
   const [note] = await loadNotes(prisma, matchId, audience, { id });
+  if (teamId) await announceNotes(matchId, teamId);
   return NextResponse.json({ note });
 }
