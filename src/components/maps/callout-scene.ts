@@ -1,0 +1,210 @@
+/**
+ * Everything /callouts draws, prepared in tool-canvas pixels (0–1024): the
+ * floor, the area of every name, the outlines of the CT positions or T lanes
+ * and their label spots. Browser only (Path2D, canvas).
+ */
+import type { CalloutCell, CalloutPlace, CalloutSide } from "./callout-types";
+import { fillSmallGaps, type Mask, type Pt } from "@/lib/canvas/zone-mask";
+import { gameRegions, groupAnchors, groupLoops, withZoneRegions, type Anchor, type Regions } from "@/lib/canvas/zone-regions";
+import { TOOL_CANVAS_SIZE } from "@/lib/canvas/radar";
+import type { Plane } from "@/lib/canvas/zone-radar";
+import { smallestFirst, type Zone } from "@/lib/team/zones";
+
+export const SIZE = TOOL_CANVAS_SIZE;
+/** Props on the radar up to this many cells don't count as walls. */
+const MAX_PROP = 420;
+/** Raster for areas and outlines; the brush itself works at full SIZE. */
+const AREA_SIZE = 512;
+const K = SIZE / AREA_SIZE;
+
+export interface FloorMasks {
+  /** Walkable cells (the radar picture's alpha) at SIZE; null until the picture loads. */
+  all: Mask | null;
+  /** The same, limited to one floor, and that floor's whole half of the picture. */
+  of: (level: string) => { floor: Mask | null; half: Mask | null };
+  /** The walkable part of the picture: [x0, y0, x1, y1]. */
+  box: [number, number, number, number];
+}
+
+export function makeFloors(radar: HTMLImageElement | null, plane: Plane): FloorMasks {
+  const all = radar ? alphaMask(radar) : null;
+  let box: FloorMasks["box"] = [0, 0, SIZE, SIZE];
+  if (all) {
+    let [x0, y0, x1, y1] = [SIZE, SIZE, 0, 0];
+    for (let y = 0; y < SIZE; y++)
+      for (let x = 0; x < SIZE; x++)
+        if (all.data[y * SIZE + x]) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+    if (x1 > x0) box = [x0, y0, x1 + 1, y1 + 1];
+  }
+  const cache = new Map<string, { floor: Mask | null; half: Mask | null }>();
+  return {
+    all,
+    box,
+    of: (level) => {
+      if (plane.mode !== "side") return { floor: all, half: null };
+      const key = level || "upper";
+      let hit = cache.get(key);
+      if (!hit) {
+        // The border between floors is far coarser than 4 px, so ask per 4×4 block.
+        const half: Mask = { n: SIZE, data: new Uint8Array(SIZE * SIZE) };
+        for (let y = 0; y < SIZE; y += 4)
+          for (let x = 0; x < SIZE; x += 4)
+            if (plane.toWorld([x + 2, y + 2]).level === key) for (let j = 0; j < 4; j++) half.data.fill(1, (y + j) * SIZE + x, (y + j) * SIZE + x + 4);
+        const floor: Mask | null = all && { n: SIZE, data: all.data.map((v, i) => v & half.data[i]) };
+        hit = { floor, half };
+        cache.set(key, hit);
+      }
+      return hit;
+    },
+  };
+}
+
+function alphaMask(radar: HTMLImageElement): Mask | null {
+  const c = document.createElement("canvas");
+  c.width = c.height = SIZE;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  if (!g) return null;
+  g.drawImage(radar, 0, 0, SIZE, SIZE);
+  const rgba = g.getImageData(0, 0, SIZE, SIZE).data;
+  const data = new Uint8Array(SIZE * SIZE);
+  for (let i = 0; i < data.length; i++) data[i] = rgba[i * 4 + 3] > 110 ? 1 : 0;
+  return fillSmallGaps({ n: SIZE, data }, MAX_PROP);
+}
+
+const half = (m: Mask | null): Mask | null => {
+  if (!m) return null;
+  const data = new Uint8Array(AREA_SIZE * AREA_SIZE);
+  for (let y = 0; y < AREA_SIZE; y++) for (let x = 0; x < AREA_SIZE; x++) data[y * AREA_SIZE + x] = m.data[y * K * SIZE + x * K];
+  return { n: AREA_SIZE, data };
+};
+
+/** The game's own names as areas; computed once per map. */
+export interface GameLayer {
+  regions: Regions;
+  floor: Mask | null;
+}
+
+export function makeGameLayer(cells: CalloutCell[], places: CalloutPlace[], cellSize: number, plane: Plane, floors: FloorMasks): GameLayer {
+  const index = new Map(places.map((p, i) => [p.raw, i]));
+  const a = plane.toCanvas([0, 0], "upper");
+  const b = plane.toCanvas([cellSize, 0], "upper");
+  const floor = half(floors.all);
+  const at = cells.map((c) => {
+    const [x, y] = plane.toCanvas([c.x, c.y], c.level);
+    return { x: x / K, y: y / K, place: index.get(c.place) ?? -1, count: c.count };
+  });
+  return { floor, regions: gameRegions(at.filter((c) => c.place >= 0), places.length, AREA_SIZE, Math.abs(b[0] - a[0]) / K, floor) };
+}
+
+export interface Area {
+  key: string;
+  label: string;
+  /** Where the area counts for a T: "A", "B" or "A+B" (T view groups only). */
+  sites?: string;
+  path: Path2D;
+  anchors: Anchor[];
+}
+
+export interface Scene {
+  regions: Regions;
+  /** One area per name. */
+  names: Area[];
+  /** CT positions, or T lanes. */
+  groups: Area[];
+  /** Cells the draft really gets (a smaller zone inside it keeps its own). */
+  draft: Path2D | null;
+  /** Owner id → what it is. */
+  owners: Array<{ kind: "place"; place: CalloutPlace } | { kind: "zone"; zone: Zone } | { kind: "draft" }>;
+}
+
+export const polygonPath = (pts: Pt[]) => {
+  const p = new Path2D();
+  pts.forEach(([x, y], i) => (i === 0 ? p.moveTo(x, y) : p.lineTo(x, y)));
+  p.closePath();
+  return p;
+};
+
+function loopsPath(loops: Pt[][]): Path2D {
+  const path = new Path2D();
+  for (const l of loops) {
+    l.forEach(([x, y], i) => (i === 0 ? path.moveTo(x * K, y * K) : path.lineTo(x * K, y * K)));
+    path.closePath();
+  }
+  return path;
+}
+
+type Grouping = { ctSpot: string; laneA: string; laneB: string };
+/** The T view's group: a lane, and which site it leads to. */
+const laneGroup = (g: Grouping) => {
+  if (g.laneA && g.laneB && g.laneA === g.laneB) return { label: g.laneA, sites: "A+B" };
+  if (g.laneA && g.laneB) return { label: `${g.laneA} / ${g.laneB}`, sites: "A+B" };
+  return g.laneA ? { label: g.laneA, sites: "A" } : g.laneB ? { label: g.laneB, sites: "B" } : null;
+};
+
+/** `draft`: the zone being edited, with the fields typed so far; the stored one it stands for is left out. */
+export function makeScene(
+  layer: GameLayer,
+  places: CalloutPlace[],
+  zones: Zone[],
+  plane: Plane,
+  side: CalloutSide,
+  draft: (Pick<Zone, "points" | "name" | "level"> & Grouping) | null
+): Scene {
+  const owners: Scene["owners"] = places.map((place) => ({ kind: "place", place }));
+  const all: Array<{ id: number; points: Pt[]; level?: string }> = zones.map((zone) => {
+    owners.push({ kind: "zone", zone });
+    return { id: owners.length - 1, points: zone.points, level: zone.level };
+  });
+  let draftId = -1;
+  if (draft && draft.points.length >= 3) {
+    owners.push({ kind: "draft" });
+    draftId = owners.length - 1;
+    all.push({ id: draftId, points: draft.points, level: draft.level });
+  }
+  const painted = smallestFirst(all)
+    .reverse()
+    .map((z) => ({
+      id: z.id,
+      polygons: plane.floorsOf(z.level).map((level) => z.points.map((p) => plane.toCanvas(p, level).map((v) => v / K) as Pt)),
+    }));
+  const regions = withZoneRegions(layer.regions, painted, layer.floor);
+
+  const names = new Map<string, Set<number>>();
+  const groups = new Map<string, { label: string; sites?: string; ids: Set<number> }>();
+  owners.forEach((o, id) => {
+    const [name, g]: [string, Grouping] = o.kind === "place" ? [o.place.short, o.place] : o.kind === "zone" ? [o.zone.name, o.zone] : [draft!.name.trim(), draft!];
+    if (o.kind !== "draft") names.set(name, (names.get(name) ?? new Set()).add(id));
+    const group = side === "CT" ? (g.ctSpot ? { label: g.ctSpot, sites: undefined } : null) : laneGroup(g);
+    if (!group) return;
+    const key = `${group.label}|${group.sites ?? ""}`;
+    const entry = groups.get(key) ?? { ...group, ids: new Set<number>() };
+    entry.ids.add(id);
+    groups.set(key, entry);
+  });
+  const area = (key: string, label: string, ids: Set<number>, sites?: string): Area[] => {
+    const loops = groupLoops(regions, ids, layer.floor);
+    if (loops.length === 0) return [];
+    return [{ key, label, sites, path: loopsPath(loops), anchors: groupAnchors(regions, ids).map((a) => ({ x: a.x * K, y: a.y * K, area: a.area })) }];
+  };
+  return {
+    regions,
+    owners,
+    names: [...names].flatMap(([name, ids]) => area(name, name, ids)),
+    groups: [...groups].flatMap(([key, g]) => area(key, g.label, g.ids, g.sites)),
+    draft: draftId >= 0 ? loopsPath(groupLoops(regions, new Set([draftId]), layer.floor, 10)) : null,
+  };
+}
+
+/** Owner under a canvas point, null off every area. */
+export function ownerAt(scene: Scene, [x, y]: Pt): Scene["owners"][number] | null {
+  const cx = Math.floor(x / K);
+  const cy = Math.floor(y / K);
+  if (cx < 0 || cy < 0 || cx >= AREA_SIZE || cy >= AREA_SIZE) return null;
+  const id = scene.regions.own[cy * AREA_SIZE + cx];
+  return id < 0 ? null : scene.owners[id];
+}

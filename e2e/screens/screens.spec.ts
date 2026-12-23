@@ -48,6 +48,7 @@ const SCREENS: Screen[] = [
   { name: "granaty", path: () => "/grenades" },
   { name: "granaty-meczu", path: (s) => `/grenades/${s.matchIds[0]}` },
   { name: "lineupy", path: () => "/lineups" },
+  { name: "pozycje", path: () => "/callouts?map=de_mirage" },
   { name: "ekonomia", path: () => "/economy" },
   { name: "ekonomia-meczu", path: (s) => `/economy/${s.matchIds[0]}` },
   { name: "mechanika", path: (s) => `/mechanics/${s.matchIds[0]}` },

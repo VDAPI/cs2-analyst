@@ -71,7 +71,7 @@ export default async function BoardPage({ params }: Props) {
           name: board.name,
           map: board.map,
           side: board.side === "CT" || board.side === "T" ? board.side : null,
-          data: parseBoardData(board.data) ?? emptyBoard(),
+          data: parseBoardData(board.data, board.map) ?? emptyBoard(),
           updatedAt: board.updatedAt.toISOString(),
         }}
         canEdit={canEdit}

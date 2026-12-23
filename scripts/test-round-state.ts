@@ -32,7 +32,7 @@ const kill = (s: number, by: string, victim: string, weapon = "ak47"): KillEvent
 let ids = 0;
 const finding = (s: number, steamId: string, severity: FindingView["severity"], type = "noise"): FindingView => ({
   id: `f${++ids}`, type, label: type, category: "", severity, steamId, targetSteamId: null, roundNumber: 1,
-  tick: at(s), roundTime: 0, costly: false, values: [], detail: "", advice: "",
+  tick: at(s), roundTime: 0, costly: false, values: [], detail: "", advice: "", proReady: false,
 });
 
 const bomb = (s: number, type: ReplayBombEvent["type"]): ReplayBombEvent => ({ tick: at(s), type, x: 0, y: 0, z: 0, site: "A" });

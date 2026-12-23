@@ -45,7 +45,7 @@ export function ToolMatchGrid({
           <Card className="relative overflow-hidden p-0 md:p-0 group-hover:border-[var(--border-active)]">
             <div className="relative h-28 overflow-hidden">
               <div
-                className="absolute inset-0 bg-cover bg-center opacity-40 grayscale transition-transform duration-200 group-hover:scale-105"
+                className="absolute inset-0 bg-cover bg-center opacity-90 transition-transform duration-200 group-hover:scale-105"
                 style={{ backgroundImage: `url(${radarUrl(m.map)})` }}
               />
               <div className="absolute inset-0 bg-gradient-to-t from-[var(--surface-1)] to-transparent" />

@@ -4,7 +4,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import { getMapConfig } from "@/lib/utils/maps";
+import { radarConfigFor } from "@/lib/utils/maps";
 import { ReplayViewer } from "./replay-viewer";
 import { getReplayViewer } from "@/lib/replay/viewer-context";
 import type { Side } from "@/lib/replay/types";
@@ -59,7 +59,6 @@ export default async function ReplayPage({ params, searchParams }: Props) {
   const viewer = await getReplayViewer(prisma, userId, matchId);
   if (!viewer) notFound();
 
-  const mapConfig = getMapConfig(match.map);
   // Open with the linked player selected, else the viewer themselves if they played.
   const linked = match.players.some((p) => p.steamId === query.player) ? query.player! : null;
   const round = match.rounds.some((r) => r.number === linkedRound) ? linkedRound : (match.rounds[0]?.number ?? 1);
@@ -75,16 +74,7 @@ export default async function ReplayPage({ params, searchParams }: Props) {
       match={{
         matchId,
         mapName: mapDisplayName(match.map),
-        mapConfig: mapConfig
-          ? {
-              posX: mapConfig.posX,
-              posY: mapConfig.posY,
-              scale: mapConfig.scale,
-              width: mapConfig.width,
-              height: mapConfig.height,
-              radarImage: mapConfig.radarImage,
-            }
-          : null,
+        mapConfig: radarConfigFor(match.map),
         rounds: match.rounds.map((r) => ({ ...r, winner: r.winner as Side })),
         players: match.players.map((p) => ({ ...p, team: p.team as Side })),
         scoreCT: match.scoreCT,
