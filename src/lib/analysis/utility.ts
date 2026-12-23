@@ -20,17 +20,25 @@
  * - Flash: who was blinded comes from `flashDuration` on the replay frames
  *   (new value right after the detonation), so teammates count too. A flash
  *   that blinded enemies is "followed" when a teammate saw, hit or killed one
- *   of them while he was blind.
+ *   of them while he was blind. A team flash is a mistake only when it cost the
+ *   team more than it gave: own player blind ≥ 2 s and the enemies blind for
+ *   less than the team, or an own player blind ≥ 1.5 s hit by an enemy while blind.
+ *   `flashDuration` is the FULL length of the last blind, constant until the
+ *   next flash or its reset, never the time left; a second flash on a blind
+ *   player stores max(time left, its own blind), so only what it added is its doing.
  * - HE / molotov: damage from DamageEvent (enemy vs team) within the
  *   grenade's window; a molotov that hurt nobody still counts when enemies
- *   were at the fire (area denial) or the team knew they were there.
+ *   were at the fire (area denial) or the team knew they were there. Damage to
+ *   teammates is a mistake only while an enemy is still alive to use it.
  * - Death with utility: the victim's inventory at death (Kill.victimInventory,
- *   parsed since S11; older matches have none).
+ *   parsed since S11; older matches have none). A mistake with ≥ 3 grenades
+ *   left, or ≥ 2 when he threw none all round; dying with the last two after
+ *   using the others is normal. Never once the round is decided.
  *
  * Changing the analysis means bumping UTILITY_VERSION.
  */
 
-export const UTILITY_VERSION = 3;
+export const UTILITY_VERSION = 4;
 
 /** Smoke lasts ~18 s once it blooms (CS2). */
 export const SMOKE_LIFE_S = 18;
@@ -55,12 +63,27 @@ export const ROUND_CLOCK_S = 115;
 export const BLIND_MIN_S = 1;
 /** Flash is "strong" (worth following up) when an enemy is blind this long. */
 const STRONG_BLIND_S = 1.5;
+/** An own player blind this long is out of the fight (a turned-away mate gets ~1 s)… */
+const TEAM_BLIND_LONG_S = 2;
+/** …and one blind this long who gets hit meanwhile paid for the flash. */
+const TEAM_BLIND_HIT_S = 1.5;
+/** Below this the "extra" blind on an already blind player is sampling error. */
+const BLIND_ADDED_MIN_S = 0.15;
+/** What happened to a blinded / hurt teammate is looked up this far ahead. */
+const FATE_WINDOW_S = 3;
+/** Team damage of one grenade worth a moment. */
+const TEAM_DAMAGE_MIN = 20;
 /** Molotov / incendiary burn time. */
 const FIRE_LIFE_S = 7;
 /** Cap on stored moments per type per player, to bound the row size. */
 export const MAX_MOMENTS_PER_TYPE = 40;
 /** Only deaths at least this far into the round can be blamed for unused utility. */
 const DEATH_UTILITY_MIN_LIVE_S = 20;
+/** Grenades left at death that are a mistake, and the lower bar when he threw none in the round. */
+const DEATH_HELD_MIN = 3;
+const DEATH_HELD_UNUSED_MIN = 2;
+/** Time without contact long enough to take a grenade out, aim and throw it. */
+const CALM_MIN_S = 3;
 const EYE = 64;
 
 export type GrenadeKind = "SMOKE" | "FLASH" | "HE" | "MOLOTOV" | "DECOY";
@@ -109,7 +132,7 @@ export interface UtilityFramePlayer {
   velX: number;
   velY: number;
   isAlive: boolean;
-  /** Blind duration set by the last flash (seconds). */
+  /** Full blind length set by the last flash (seconds); not the time left. */
   flashDuration: number;
   /** Who can see this player; undefined when the round has no spotting data. */
   spottedBy?: string[];
@@ -201,6 +224,21 @@ export interface Point3 {
   z: number;
 }
 
+/** One teammate (or the thrower) hit by the player's own flash / grenade, and what came of it. */
+export interface MateOutcome {
+  steamId: string;
+  /** Seconds of blindness this flash caused (team_flash) or HP lost (nade_team_damage). */
+  amount: number;
+  /** Killed / hit by an enemy within 3 s (or killed by the grenade itself); absent = got away with it. */
+  fate?: "died" | "hit";
+  /** Seconds from the detonation to that. */
+  after?: number;
+  /** Who did it. */
+  by?: string;
+  /** team_flash: it happened while he was still blind. */
+  whileBlind?: boolean;
+}
+
 export interface UtilityMoment {
   type: UtilityMomentType;
   roundNumber: number;
@@ -222,8 +260,21 @@ export interface UtilityMoment {
   lateBy?: number;
   /** Teammates (or self) blinded / hurt. */
   mates?: string[];
+  /** Per teammate in `mates`: how hard he was hit and what happened next (since version 4). */
+  outcomes?: MateOutcome[];
+  /** team_flash: seconds of blindness the same flash gave the enemies (since version 4). */
+  enemySec?: number;
   /** Grenades held at death. */
   held?: GrenadeKind[];
+  /** death_with_utility: grenades he did throw this round (since version 4). */
+  thrown?: number;
+  /**
+   * death_with_utility: his last stretch without contact (≥ 3 s, nobody saw
+   * nobody, no damage): its length and how many seconds before the death
+   * it ended. Absent without spotting data or when there was none.
+   */
+  calmLasted?: number;
+  calmBefore?: number;
 }
 
 export type ThrowTechnique = "stand" | "walk" | "run" | "jump";
@@ -421,6 +472,76 @@ export function analyzeUtility(input: UtilityInput): PlayerUtility[] {
       }
     }
     return false;
+  };
+
+  /** Seconds of blindness left for a player at frame `i` (flashDuration is constant, so count from its first frame). */
+  const blindLeft = (ctx: RoundCtx, i: number, id: string, tick: number): number => {
+    const dur = ctx.index[i]?.get(id)?.flashDuration ?? 0;
+    if (dur <= 0) return 0;
+    let start = i;
+    while (start > 0 && ctx.index[start - 1].get(id)?.flashDuration === dur) start--;
+    return Math.max(0, dur - (tick - ctx.frames[start].tick) / tickRate);
+  };
+  /** Is anyone of the other side alive after `tick`? Kills since the last frame, the tick itself included, count as done. */
+  const enemyAliveAfter = (ctx: RoundCtx, side: "CT" | "T", tick: number) => {
+    const f = ctx.frames[Math.max(0, frameAt(ctx, tick))];
+    const dead = new Set(
+      input.kills
+        .filter((k) => k.roundNumber === ctx.r.number && k.tick >= f.tick && k.tick <= tick)
+        .map((k) => k.victimSteamId)
+    );
+    return f.players.some((e) => e.isAlive && e.team !== side && !dead.has(e.steamId));
+  };
+  /** What enemies did to `id` in the seconds after `tick`: a death wins over a hit. */
+  const fateOf = (ctx: RoundCtx, id: string, side: "CT" | "T", tick: number): Omit<MateOutcome, "steamId" | "amount"> => {
+    const to = tick + s2t(FATE_WINDOW_S);
+    const byEnemy = (x: { tick: number; roundNumber: number; attackerSteamId: string | null; victimSteamId: string }) => {
+      if (x.roundNumber !== ctx.r.number || x.victimSteamId !== id || x.tick < tick || x.tick > to || !x.attackerSteamId) return false;
+      const s = sideAt(ctx, x.attackerSteamId, x.tick);
+      return s != null && s !== side;
+    };
+    const kill = input.kills.find(byEnemy);
+    const event = kill ?? input.damages.filter(byEnemy).sort((a, b) => a.tick - b.tick)[0];
+    if (!event) return {};
+    return {
+      fate: kill ? "died" : "hit",
+      after: Math.round(((event.tick - tick) / tickRate) * 10) / 10,
+      by: event.attackerSteamId ?? undefined,
+    };
+  };
+  /**
+   * The player's last stretch of ≥ CALM_MIN_S before `tick` in which he saw no
+   * enemy, no enemy saw him and nobody hurt anybody: his last free chance to throw.
+   */
+  const lastCalm = (ctx: RoundCtx, id: string, side: "CT" | "T", tick: number): { lasted: number; before: number } | null => {
+    if (!ctx.hasSpotting) return null;
+    const hits = input.damages
+      .filter((x) => x.roundNumber === ctx.r.number && x.tick <= tick && (x.victimSteamId === id || x.attackerSteamId === id))
+      .map((x) => x.tick);
+    let best: { from: number; to: number } | null = null;
+    let from: number | null = null;
+    let prev = ctx.freezeEnd;
+    for (const i of framesIn(ctx, ctx.freezeEnd, tick - 1)) {
+      const t = ctx.frames[i].tick;
+      const me = ctx.index[i].get(id);
+      const contact =
+        !me?.isAlive ||
+        hits.some((h) => h > prev && h <= t) ||
+        ctx.frames[i].players.some(
+          (e) => e.isAlive && e.team !== side && (e.spottedBy?.includes(id) || me.spottedBy?.includes(e.steamId))
+        );
+      if (contact) from = null;
+      else {
+        from ??= t;
+        if (t - from >= s2t(CALM_MIN_S)) best = { from, to: t };
+      }
+      prev = t;
+    }
+    if (!best) return null;
+    return {
+      lasted: Math.round((best.to - best.from) / tickRate),
+      before: Math.round((tick - best.to) / tickRate),
+    };
   };
 
   // ── Throws → detonations (lineup base) ──
@@ -645,31 +766,53 @@ export function analyzeUtility(input: UtilityInput): PlayerUtility[] {
     }
 
     if (ambiguous) return;
-    const maxMate = Math.max(0, ...mates.map((b) => b.dur));
-    if (mateSec >= 1.2 || maxMate >= BLIND_MIN_S) {
-      // Punished: a blinded teammate got hit or killed while blind.
-      let punisher: string | undefined;
-      for (const b of mates) {
-        const until = d.tick + s2t(b.dur + 0.5);
-        const hit = input.damages.find(
-          (x) =>
-            x.victimSteamId === b.q.steamId && x.tick >= d.tick && x.tick <= until &&
-            x.attackerSteamId != null && sideAt(ctx, x.attackerSteamId, x.tick) !== side
-        );
-        if (hit?.attackerSteamId) {
-          punisher = hit.attackerSteamId;
-          break;
-        }
-      }
-      addMoment(d.throwerSteamId, {
-        ...base,
-        type: "team_flash",
-        value: Math.round(mateSec * 10) / 10,
-        costly: punisher != null,
-        enemy: punisher,
-        mates: mates.map((b) => b.q.steamId),
+    // What THIS flash did: a player already blind keeps max(time left, new blind),
+    // so only the extra seconds are its doing.
+    const caused = (list: typeof blinded) =>
+      list
+        .map((b) => ({ id: b.q.steamId, dur: b.dur, sec: b.dur - (bi >= 0 ? blindLeft(ctx, bi, b.q.steamId, d.tick) : 0) }))
+        .filter((b) => b.sec >= BLIND_ADDED_MIN_S);
+    const own = caused(mates);
+    const ownSec = own.reduce((s, b) => s + b.sec, 0);
+    const foeSec = caused(enemies).reduce((s, b) => s + b.sec, 0);
+    // Blind for `min` seconds from here on, at least one of them because of this flash.
+    const blindFor = (b: { dur: number; sec: number }, min: number) => b.dur >= min && b.sec >= BLIND_MIN_S;
+    // Punished: an own player out of the fight got hit by an enemy while blind.
+    let punisher: string | undefined;
+    for (const b of own) {
+      if (!blindFor(b, TEAM_BLIND_HIT_S)) continue;
+      const until = d.tick + s2t(b.dur);
+      const hit = input.damages.find((x) => {
+        if (x.victimSteamId !== b.id || x.tick < d.tick || x.tick > until || x.attackerSteamId == null) return false;
+        const s = sideAt(ctx, x.attackerSteamId, x.tick);
+        return s != null && s !== side;
       });
+      if (hit?.attackerSteamId) {
+        punisher = hit.attackerSteamId;
+        break;
+      }
     }
+    const netLoss = own.some((b) => blindFor(b, TEAM_BLIND_LONG_S)) && foeSec < ownSec;
+    if (!punisher && !netLoss) return;
+    if (d.tick > ctx.r.endTick || !enemyAliveAfter(ctx, side, d.tick)) return;
+    addMoment(d.throwerSteamId, {
+      ...base,
+      type: "team_flash",
+      value: Math.round(ownSec * 10) / 10,
+      costly: punisher != null,
+      enemy: punisher,
+      mates: own.map((b) => b.id),
+      outcomes: own.map((b) => {
+        const fate = fateOf(ctx, b.id, side, d.tick);
+        return {
+          steamId: b.id,
+          amount: Math.round(b.sec * 10) / 10,
+          ...fate,
+          ...(fate.after != null ? { whileBlind: fate.after <= b.dur } : {}),
+        };
+      }),
+      enemySec: Math.round(foeSec * 10) / 10,
+    });
   }
 
   function analyzeNade(
@@ -684,14 +827,22 @@ export function analyzeUtility(input: UtilityInput): PlayerUtility[] {
     const { to } = nadeWindow(d);
     let enemyDmg = 0;
     let teamDmg = 0;
-    const hurtMates = new Set<string>();
+    // Team damage while an enemy was still alive to use it: HP per teammate.
+    const hurtMates = new Map<string, number>();
+    const killedMates = new Map<string, number>();
     for (const x of input.damages) {
       if (damageOwner.get(x) !== d) continue;
       const vs = sideAt(ctx, x.victimSteamId, x.tick);
       if (vs === side) {
         if (x.victimSteamId !== d.throwerSteamId) {
           teamDmg += x.dmgHealth;
-          hurtMates.add(x.victimSteamId);
+          if (x.tick <= ctx.r.endTick && enemyAliveAfter(ctx, side, x.tick)) {
+            hurtMates.set(x.victimSteamId, (hurtMates.get(x.victimSteamId) ?? 0) + x.dmgHealth);
+            const own = input.kills.find(
+              (k) => k.victimSteamId === x.victimSteamId && k.attackerSteamId === d.throwerSteamId && k.tick === x.tick
+            );
+            if (own) killedMates.set(x.victimSteamId, own.tick);
+          }
         }
       } else enemyDmg += x.dmgHealth;
     }
@@ -704,13 +855,24 @@ export function analyzeUtility(input: UtilityInput): PlayerUtility[] {
     }
     p.nadeTeamDamage += teamDmg;
 
-    if (teamDmg >= 20) {
+    const badDmg = [...hurtMates.values()].reduce((s, hp) => s + hp, 0);
+    if (badDmg >= TEAM_DAMAGE_MIN) {
       addMoment(d.throwerSteamId, {
         ...base,
         type: "nade_team_damage",
-        value: teamDmg,
-        costly: teamDmg >= 50,
-        mates: [...hurtMates],
+        value: badDmg,
+        costly: badDmg >= 50,
+        mates: [...hurtMates.keys()],
+        outcomes: [...hurtMates].map(([steamId, hp]) => {
+          const killed = killedMates.get(steamId);
+          return {
+            steamId,
+            amount: hp,
+            ...(killed != null
+              ? { fate: "died" as const, after: Math.round(((killed - d.tick) / tickRate) * 10) / 10, by: d.throwerSteamId }
+              : fateOf(ctx, steamId, side, d.tick)),
+          };
+        }),
       });
     }
     if (enemyDmg > 0) return;
@@ -751,9 +913,19 @@ export function analyzeUtility(input: UtilityInput): PlayerUtility[] {
     const value = useful.reduce((s, g) => s + g.price, 0);
     p.deathsWithUtility++;
     p.unusedUtilityValue += value;
-    if (useful.length >= 2 && liveTime(ctx, k.tick) >= DEATH_UTILITY_MIN_LIVE_S) {
+    // Exit frags after the round is decided cost nothing (the counters above keep them).
+    if (k.tick > ctx.r.endTick || liveTime(ctx, k.tick) < DEATH_UTILITY_MIN_LIVE_S) continue;
+    const mine = (list: Array<{ tick: number; roundNumber: number; id: string }>) =>
+      list.filter((t) => t.id === k.victimSteamId && t.roundNumber === k.roundNumber && t.tick <= k.tick).length;
+    // Detonations as well: older matches may lack the weapon_fire of a throw.
+    const thrown = Math.max(
+      mine(input.throws.filter((t) => grenadeKind(t.weapon)).map((t) => ({ ...t, id: t.steamId }))),
+      mine(input.detonations.map((t) => ({ ...t, id: t.throwerSteamId })))
+    );
+    if (useful.length >= (thrown === 0 ? DEATH_HELD_UNUSED_MIN : DEATH_HELD_MIN)) {
       const side = sideAt(ctx, k.victimSteamId, k.tick - 1);
       if (!side) continue;
+      const calm = lastCalm(ctx, k.victimSteamId, side, k.tick);
       addMoment(k.victimSteamId, {
         type: "death_with_utility",
         roundNumber: k.roundNumber,
@@ -765,6 +937,8 @@ export function analyzeUtility(input: UtilityInput): PlayerUtility[] {
         costly: true,
         enemy: k.attackerSteamId !== k.victimSteamId ? k.attackerSteamId : undefined,
         held: useful.map((g) => g.kind),
+        thrown,
+        ...(calm ? { calmLasted: calm.lasted, calmBefore: calm.before } : {}),
       });
     }
   }

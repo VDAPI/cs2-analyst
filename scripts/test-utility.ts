@@ -8,9 +8,11 @@
  * 3. a smoke with an enemy in it, or thrown on team info → no finding,
  * 4. a late void smoke → smoke_void,
  * 5. flashes: teammate blinded and punished → team_flash high; enemy blinded and
- *    nobody peeked → flash_no_peek; followed-up flash → counted, no finding,
- * 6. HE / molotov damage, team damage, no-effect grenades,
- * 7. death with ≥2 grenades → death_with_utility; early death not blamed,
+ *    nobody peeked → flash_no_peek; followed-up flash → counted, no finding;
+ *    team_flash only when it cost the team (each case with its excused twin),
+ * 6. HE / molotov damage, team damage (not once the last enemy is dead), no-effect grenades,
+ * 7. death with ≥3 grenades (≥2 when none thrown) → death_with_utility; early death,
+ *    used utility and exit frags not blamed; last calm stretch,
  * 8. throws linked to detonations, lineups clustered, a missed lineup hinted with setpos,
  * 9. callouts: aggregation, lookup, humanised names,
  * 10. utility metrics in the report.
@@ -163,6 +165,52 @@ check(
     me.flashEnemySec === 5 && me.flashTeamSec === 2.5
 );
 
+// Team flash rule: a mistake case and its excused twin. `flash` is the full blind length,
+// constant from the flash on (as in demos), so a late hit must not look "while blind".
+{
+  const ALONE = { x: 200, y: 0 };
+  const run = (n: number, layout: Layout, over: Partial<UtilityInput> = {}, flashes = [30]) =>
+    analyzeUtility({
+      tickRate: TR,
+      rounds: [round(n, layout)],
+      detonations: flashes.map((s) => det(n, s, "FLASH", { x: 400, y: 0, z: 0 })),
+      throws: [],
+      damages: [],
+      kills: [],
+      plants: [],
+      ...over,
+    }).find((r) => r.steamId === P)!;
+  const tfs = (r: { moments: Array<{ type: string }> }) => r.moments.filter((m) => m.type === "team_flash").length;
+  const blind = (mate: number, enemy = 0): Layout => (s) => (s >= 30 ? { [C2]: { ...ALONE, flash: mate }, [E1]: { ...FAR, flash: enemy } } : {});
+  const hit = (n: number, s: number) => ({ tick: at(n, s), roundNumber: n, attackerSteamId: E2, victimSteamId: C2, weapon: "ak47", dmgHealth: 40 });
+  const death = (n: number, s: number, victim = C2, attacker = E2) => ({ tick: at(n, s), roundNumber: n, attackerSteamId: attacker, victimSteamId: victim, victimInventory: null });
+
+  const bad = run(20, blind(3), { damages: [hit(20, 31.2)], kills: [death(20, 31.2)] });
+  const moment = bad.moments.find((m) => m.type === "team_flash");
+  check("mate blind 3 s, no enemy blinded → team_flash", moment != null && moment.value === 3 && moment.enemySec === 0);
+  check(
+    "outcome: the mate died 1.2 s later, still blind",
+    moment?.outcomes?.length === 1 && moment.outcomes[0].fate === "died" && moment.outcomes[0].after === 1.2 &&
+      moment.outcomes[0].by === E2 && moment.outcomes[0].whileBlind === true && moment.costly
+  );
+  check("mate blind 1 s (turned away) → no team_flash, still counted", tfs(run(21, blind(1))) === 0 && run(21, blind(1)).teamFlashes === 1);
+  check("mate 2.2 s but the enemy 4 s → worth it, no team_flash", tfs(run(22, blind(2.2, 4))) === 0);
+  check("mate 2.2 s, enemy only 1 s → team_flash", tfs(run(22, blind(2.2, 1))) === 1);
+  const punished = run(23, blind(1.6, 4), { damages: [hit(23, 31)] });
+  check("mate blind 1.6 s hit meanwhile → team_flash, costly, whatever the enemy got", punished.moments.some((m) => m.type === "team_flash" && m.costly && m.enemy === E2));
+  check("the same hit after the blind wore off → no team_flash", tfs(run(24, blind(1.6, 4), { damages: [hit(24, 32)] })) === 0);
+  // Second flash at 31 s on a mate with 2 s of blindness left: the game stores max(left, new) = 2 s.
+  const again: Layout = (s) => (s >= 31 ? { [C2]: { ...ALONE, flash: 2.05 } } : s >= 30 ? { [C2]: { ...ALONE, flash: 3 } } : {});
+  check("flash on an already blind mate that adds nothing → only the first is a mistake", tfs(run(25, again, {}, [30, 31])) === 1);
+  const longer: Layout = (s) => (s >= 31 ? { [C2]: { ...ALONE, flash: 4 } } : s >= 30 ? { [C2]: { ...ALONE, flash: 3 } } : {});
+  const both = run(26, longer, {}, [30, 31]).moments.filter((m) => m.type === "team_flash");
+  check("one that adds 2 s is, and only those 2 s are its doing", both.length === 2 && both[1].value === 2);
+  const won: Layout = (s) => ({ ...(s >= 30 ? { [C2]: { ...ALONE, flash: 3 } } : {}), [E1]: { ...FAR, alive: s < 25 }, [E2]: { ...FAR, alive: s < 25 } });
+  check("no enemy alive → no team_flash", tfs(run(27, won)) === 0);
+  // Kills of a restarted attempt of the same round: the frames say who is alive now.
+  check("a kill from a restarted attempt does not hide a mistake", tfs(run(28, blind(3), { kills: [death(28, 2, E1, C2), death(28, 2, E2, C2)] })) === 1);
+}
+
 // ─── 6. HE and molotov ───────────────────────────────────
 
 check("molotov damage counted, no finding", me.molotovs === 1 && me.molotovDamage === 30 && moments("molotov_no_effect").length === 0);
@@ -188,6 +236,29 @@ check("HE into the teammate → nade_team_damage 40", moments("nade_team_damage"
   );
 }
 
+{
+  // 40 HP into a mate: a mistake while an enemy lives, not when the same HE ended the round.
+  const he = (n: number, killsLast: boolean) =>
+    analyzeUtility({
+      tickRate: TR,
+      rounds: [round(n, () => ({ [E2]: { ...FAR, alive: false } }))],
+      detonations: [det(n, 30, "HE", { x: 200, y: 0, z: 0 })],
+      throws: [],
+      damages: [
+        { tick: at(n, 30), roundNumber: n, attackerSteamId: P, victimSteamId: C2, weapon: "hegrenade", dmgHealth: 40 },
+        ...(killsLast ? [{ tick: at(n, 30), roundNumber: n, attackerSteamId: P, victimSteamId: E1, weapon: "hegrenade", dmgHealth: 80 }] : []),
+      ],
+      kills: killsLast
+        ? [{ tick: at(n, 30), roundNumber: n, attackerSteamId: P, victimSteamId: E1, victimInventory: null }]
+        : [{ tick: at(n, 31), roundNumber: n, attackerSteamId: E1, victimSteamId: C2, victimInventory: null }],
+      plants: [],
+    }).find((r) => r.steamId === P)!;
+  const bad = he(30, false).moments.find((m) => m.type === "nade_team_damage");
+  check("HE into a mate, enemy alive → nade_team_damage, mate died 1 s later", bad?.value === 40 && bad.outcomes?.[0].fate === "died" && bad.outcomes[0].after === 1);
+  const won = he(31, true);
+  check("the same HE killed the last enemy → no moment, HP still counted", !won.moments.some((m) => m.type === "nade_team_damage") && won.nadeTeamDamage === 40);
+}
+
 // ─── 7. Death with utility ───────────────────────────────
 
 const dwu = moments("death_with_utility");
@@ -195,6 +266,37 @@ check("death with smoke+flash+molotov → death_with_utility $900", dwu.length =
 const e2 = result.find((r) => r.steamId === E2)!;
 check("early death counted, not blamed", e2.deaths === 1 && e2.deathsWithUtility === 1 && e2.unusedUtilityValue === 500 && e2.moments.length === 0);
 check("unknown inventory not counted", (result.find((r) => r.steamId === C2)?.deaths ?? 0) === 0);
+
+{
+  const THREE = ["Smoke Grenade", "Flashbang", "Molotov"];
+  // E1 is seen by P from 34 s until P dies at 40 s.
+  const fight: Layout = (s) => (s >= 34 ? { [E1]: { x: 600, y: 0, spottedBy: [P] } } : {});
+  const die = (n: number, items: string[], thrown: boolean, over: { s?: number; endS?: number; spotting?: boolean } = {}) => {
+    const r = round(n, fight);
+    if (over.endS != null) r.endTick = at(n, over.endS);
+    if (over.spotting === false) for (const f of r.frames) for (const p of f.players) p.spottedBy = undefined;
+    return analyzeUtility({
+      tickRate: TR,
+      rounds: [r],
+      detonations: [],
+      throws: thrown ? [throwOf(n, 10, "weapon_hegrenade")] : [],
+      damages: [],
+      kills: [{ tick: at(n, over.s ?? 40), roundNumber: n, attackerSteamId: E1, victimSteamId: P, victimInventory: items }],
+      plants: [],
+    }).find((x) => x.steamId === P)!;
+  };
+  const moment = (p: ReturnType<typeof die>) => p.moments.find((m) => m.type === "death_with_utility");
+  check("3 grenades left, 1 thrown → mistake", moment(die(40, THREE, true))?.thrown === 1);
+  check("2 left, none thrown all round → mistake", moment(die(41, THREE.slice(0, 2), false))?.thrown === 0);
+  const used = die(42, THREE.slice(0, 2), true);
+  check("2 left after using one → normal, still counted", !moment(used) && used.deathsWithUtility === 1 && used.unusedUtilityValue === 500);
+  const exit = die(43, THREE, false, { endS: 39 });
+  check("exit frag after the round is decided → no moment, still counted", !moment(exit) && exit.deathsWithUtility === 1 && exit.unusedUtilityValue === 900);
+  const calm = moment(die(44, THREE, false));
+  check("last calm stretch: 34 s long, ended 6 s before the death", calm?.calmBefore === 6 && calm.calmLasted === 34);
+  const blindDemo = moment(die(45, THREE, false, { spotting: false }));
+  check("no spotting data → mistake without the calm numbers", blindDemo != null && blindDemo.calmLasted === undefined);
+}
 
 // ─── Findings from the moments ───────────────────────────
 
