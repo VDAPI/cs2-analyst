@@ -52,7 +52,7 @@ export function Transport() {
 }
 
 /** The game's clock and how many are alive on each side. */
-export function RoundClock() {
+export function RoundClock({ className }: { className?: string }) {
   const t = useT();
   const { state } = useReplayScreen();
   const clock = useReplayPlayer((s) => (s.round ? clockAt(s.round, s.tick) : "–:––"));
@@ -64,7 +64,7 @@ export function RoundClock() {
   });
   const [ct, tSide] = alive.split("v");
   return (
-    <div className="w-[4.25rem] shrink-0 text-center font-mono leading-tight tabular-nums" role="timer" aria-label={t("replay2d.player.clock")} aria-live="off">
+    <div className={cn("w-[4.25rem] shrink-0 text-center font-mono leading-tight tabular-nums", className)} role="timer" aria-label={t("replay2d.player.clock")} aria-live="off">
       <div className={cn("text-xl font-semibold", planted ? "text-[var(--t-gold)]" : "text-[var(--text-primary)]")}>{clock}</div>
       {alive && (
         <div className="text-sm font-semibold">
