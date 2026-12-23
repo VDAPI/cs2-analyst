@@ -123,8 +123,8 @@
   },
   "sources": [
     "Fitted on ESTA (Esports Trajectories and Actions): 1558 pro CS:GO matches, 41016 rounds, 2021-22 (P. Xenopoulos, C. Silva et al., github.com/pnxenopoulos/esta, CC BY-SA 4.0); same round rules as CS2",
-    "Held-out check (20% of the matches): log loss 0.43705, AUC 0.8693, calibration error 0.01128",
-    "Replaced by a model trained on this site's own CS2 matches once one beats it on them",
+    "Held-out check (308 matches): log loss 0.43742, AUC 0.86899, calibration error 0.01137; 1v1 calibration error 0.10645",
+    "Replaced by a model trained on CS2 pro demos once one beats it on them",
     "Model form and validation: Xenopoulos, Doraiswamy, Silva, 'Valuing Player Actions in CS:GO' (arXiv 2011.01324)"
   ]
 }

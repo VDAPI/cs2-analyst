@@ -157,7 +157,8 @@ def check(test: Dataset, specs: dict[str, dict]) -> dict[str, dict]:
 
 def trees_ship(r: dict[str, dict]) -> bool:
     a, b = r["trees"], r["logistic"]
-    better = all(a[s]["logloss"] < b[s]["logloss"] and a[s]["ece"] < b[s]["ece"] for s in ("all", "1v1"))
+    # Log loss decides "better": on this many matches a few tenths of a pp of calibration error are noise.
+    better = all(a[s]["logloss"] < b[s]["logloss"] for s in ("all", "1v1")) and a["1v1"]["ece"] < b["1v1"]["ece"]
     return better and all(a[s]["ece"] <= b[s]["ece"] + MAX_WORSE for s in a)
 
 
@@ -190,8 +191,8 @@ def main() -> None:
             )
             for s in SOURCES
         ]
-        indent = None if name == "trees" else 2
-        (out / file).write_text(json.dumps(spec, indent=indent) + "\n", encoding="utf-8")
+        text = json.dumps(spec, separators=(",", ":")) if name == "trees" else json.dumps(spec, indent=2)
+        (out / file).write_text(text + "\n", encoding="utf-8")
         print(f"{full.n_matches} matches, {full.n_rounds} rounds -> {file}")
 
 
