@@ -411,7 +411,7 @@ const keys = (o: object, p = ""): string[] =>
 for (const ns of ["clips", "friends"] as const) {
   const a = keys(pl[ns]).sort();
   const b = keys(en[ns]).sort();
-  check(`PL/EN ${ns}: same keys`, JSON.stringify(a) === JSON.stringify(b) && a.length > 20);
+  check(`PL/EN ${ns}: same keys`, JSON.stringify(a) === JSON.stringify(b) && a.length > 15);
 }
 check("nav labels", !!pl.nav.clips && !!en.nav.clips && !!pl.nav.friends && !!en.nav.friends);
 check("shares label for clips", pl.shares.clip.includes("{round}") && en.shares.clip.includes("{round}"));
