@@ -169,10 +169,10 @@ async function main() {
   const failed = notificationView(createT("en"), {
     type: "ANALYSIS_FAILED",
     matchId: null,
-    data: { fileName: "pug.dem", error: "Corrupt demo" },
+    data: { fileName: "pug.dem", failure: "damaged" },
   });
   check("failed → queue link", failed.url === "/queue");
-  check("failed EN body", failed.title === "Analysis failed" && failed.body === "pug.dem: Corrupt demo");
+  check("failed EN body", failed.title === "Analysis failed" && failed.body === "pug.dem: The file is damaged or incomplete. Download the demo again.");
   const unknown = notificationView(createT("en"), { type: "ANALYSIS_DONE", matchId: null, data: {} });
   check("no map or file → generic label, library link", unknown.body.startsWith("Your match") && unknown.url === "/library");
 

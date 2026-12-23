@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
+import { toNotificationData } from "@/lib/notifications/text";
 
 /** GET /api/notifications — the bell: latest 30 plus the unread count. */
 export async function GET() {
@@ -18,5 +19,5 @@ export async function GET() {
     }),
     prisma.notification.count({ where: { userId, readAt: null } }),
   ]);
-  return NextResponse.json({ items, unread });
+  return NextResponse.json({ items: items.map((n) => ({ ...n, data: toNotificationData(n.data) })), unread });
 }
