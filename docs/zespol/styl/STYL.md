@@ -41,7 +41,7 @@ Klocki: `src/components/studio/` i `src/components/ui/`. Nie buduj własnych odp
 | Klocek | Do czego |
 |---|---|
 | `Studio` (poza `AppShell` z `inset`), `StudioHeader`, `MatchScore`, `StudioColumns` | rama ekranu |
-| `Panel` | zwijana sekcja |
+| `Panel`, `PanelGroup` | zwijana sekcja; `PanelGroup` obejmuje sekcje ekranu bez dwóch kolumn |
 | `InsightList`, `InsightSummary`, `KeyBadge` | wnioski |
 | `RoundAxis`, `RoundAxisLegend`, `RoundSummary` | rundy, także dogrywki |
 | `RoundPreview`, `MomentMap`, `ReplayLink` | podgląd chwili i wejście do replayu; bez `replay` tam, gdzie widz go nie otworzy |

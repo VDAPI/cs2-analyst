@@ -43,7 +43,7 @@ export function RoundPreview({ id, round, rounds, time, us, them, insight, repla
       disabled={index < 0 || rounds[index + by] === undefined}
       onClick={() => onRound(rounds[index + by])}
       aria-label={label}
-      className="grid h-11 w-9 place-items-center rounded text-[var(--text-secondary)] hover:bg-[var(--surface-3)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-30 sm:h-8 sm:w-7 pointer-coarse:h-11 pointer-coarse:w-10"
+      className="grid h-11 w-9 place-items-center rounded text-[var(--text-secondary)] hover:bg-[var(--surface-3)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-30 sm:h-8 sm:w-7 pointer-coarse:h-11 pointer-coarse:w-11"
     >
       <Icon aria-hidden className="h-4 w-4" />
     </button>

@@ -63,7 +63,12 @@ function InsightRow({
       )}
     >
       <div className="row-span-3 self-start whitespace-nowrap sm:row-span-2 sm:self-center">
-        <b className="block font-mono text-[30px] font-semibold leading-none tracking-[-0.05em] tabular-nums text-[var(--c)] sm:text-4xl sm:leading-none">
+        <b
+          className={cn(
+            "block font-mono font-semibold leading-none tracking-[-0.05em] tabular-nums text-[var(--c)]",
+            insight.value.length > 4 ? "text-2xl" : "text-[30px] sm:text-4xl sm:leading-none"
+          )}
+        >
           {insight.value}
         </b>
         {insight.compare && <span className="mt-1.5 block font-mono text-[13px] leading-none text-[var(--text-secondary)]">{insight.compare}</span>}
@@ -108,7 +113,7 @@ function InsightRow({
         <span className="truncate">{insight.who}</span>
       </p>
 
-      <div className="relative z-[1] col-span-2 col-start-2 mt-1 flex flex-wrap gap-1 sm:col-span-1 sm:col-start-3 sm:mt-0 pointer-fine:@[72rem]/studio:grid pointer-fine:@[72rem]/studio:grid-cols-[repeat(5,28px)]">
+      <div className="relative z-[1] col-span-2 col-start-2 mt-1 flex flex-wrap gap-1 sm:max-w-[156px] pointer-coarse:sm:max-w-[188px] sm:col-span-1 sm:col-start-3 sm:mt-0 pointer-fine:@[72rem]/studio:grid pointer-fine:@[72rem]/studio:grid-cols-[repeat(5,28px)]">
         {insight.rounds.map((nr) => (
           <button
             key={nr}

@@ -24,7 +24,7 @@ export function useRoundSelection(insights: Insight[], initialRound: number, pre
       if (top > window.innerHeight - 240 || bottom < 160) {
         const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         el.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
-      };
+      }
     });
   };
   /** The preview's own arrows: no scrolling, the viewer is already looking at it. */

@@ -66,6 +66,13 @@ export function MatchScore({ us, them, usScore, themScore }: { us: string; them:
   );
 }
 
+/** Panels under one another without columns; keeps at least one of them open. */
+export function PanelGroup({ panels, children }: { panels: string[]; children: React.ReactNode }) {
+  const ids = panels.join("~");
+  const context = useMemo(() => ({ columns: [ids.split("~")] }), [ids]);
+  return <ColumnsContext.Provider value={context}>{children}</ColumnsContext.Provider>;
+}
+
 interface Column {
   /** Ids of every `Panel` in the column, top to bottom. */
   panels: string[];

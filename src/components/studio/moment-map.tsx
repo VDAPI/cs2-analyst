@@ -1,8 +1,8 @@
 import { cn } from "@/lib/utils/cn";
-import type { Side } from "@/lib/studio/rounds";
+import type { InsightTone, Side } from "@/lib/studio/rounds";
 import type { RadarCrop } from "@/lib/studio/radar-crop";
 import { FULL_RADAR } from "@/lib/studio/radar-crop";
-import { SIDE_VAR } from "./tones";
+import { SIDE_VAR, TONE_VAR } from "./tones";
 
 /** Positions are pixels of the 1024 × 1024 radar file (`makeWorldToCanvas(config, 1024)`). */
 export interface MomentPlayer {
@@ -18,8 +18,9 @@ export interface MomentPlayer {
 
 export type MomentMark =
   | { kind: "distance"; from: [number, number]; to: [number, number]; label: string }
-  | { kind: "shot"; from: [number, number]; to: [number, number] }
-  | { kind: "route"; points: [number, number][]; tone: "warning" | "good" | "mistake" }
+  /** `tone`: whose mistake it was; a good kill of ours is "good". */
+  | { kind: "shot"; from: [number, number]; to: [number, number]; tone?: InsightTone }
+  | { kind: "route"; points: [number, number][]; tone: InsightTone }
   | { kind: "zone"; at: [number, number]; radius: number; label?: string }
   | { kind: "label"; at: [number, number]; text: string };
 
@@ -54,7 +55,7 @@ export function MomentMap({ radarImage, crop = FULL_RADAR, players, marks = [], 
     <div
       role="img"
       aria-label={label}
-      className={cn("grid min-h-0 min-w-0 grow place-items-center overflow-hidden bg-[var(--canvas)] [--chrome:180px] [container-type:inline-size] lg:[--chrome:116px]", className)}
+      className={cn("grid min-h-0 min-w-0 grow place-items-center overflow-hidden bg-[var(--canvas)] [--chrome:180px] [container-type:inline-size] lg:[--chrome:172px]", className)}
     >
       <div
         className="relative w-full"
@@ -111,9 +112,9 @@ function MarkShape({ mark }: { mark: MomentMark }) {
     case "distance":
       return <path d={`M${mark.from}L${mark.to}`} stroke="var(--text-primary)" strokeWidth={1.5} strokeDasharray="5 4" {...line} />;
     case "shot":
-      return <path d={`M${mark.from}L${mark.to}`} stroke="var(--mistake)" strokeWidth={2.5} {...line} />;
+      return <path d={`M${mark.from}L${mark.to}`} stroke={TONE_VAR[mark.tone ?? "mistake"]} strokeWidth={2.5} {...line} />;
     case "route":
-      return <Route points={mark.points} color={`var(--${mark.tone})`} />;
+      return <Route points={mark.points} color={TONE_VAR[mark.tone]} />;
     case "zone":
       return (
         <circle
@@ -163,7 +164,7 @@ function PlayerDot({ player, style }: { player: MomentPlayer; style: React.CSSPr
   );
   if (state === "dead") {
     return (
-      <span style={style} className="absolute -translate-x-1/2 -translate-y-1/2 text-[var(--mistake)]">
+      <span style={{ ...style, color: SIDE_VAR[side] }} className="absolute -translate-x-1/2 -translate-y-1/2">
         <svg viewBox="0 0 22 22" className="h-[18px] w-[18px] [filter:drop-shadow(0_0_2px_var(--canvas))] sm:h-[22px] sm:w-[22px]" aria-hidden>
           <path d="M4 4l14 14M18 4L4 18" stroke="currentColor" strokeWidth={4} strokeLinecap="round" />
         </svg>

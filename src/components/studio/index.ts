@@ -1,4 +1,4 @@
-export { Studio, StudioHeader, StudioColumns, MatchScore } from "./studio";
+export { Studio, StudioHeader, StudioColumns, PanelGroup, MatchScore } from "./studio";
 export { Panel } from "./panel";
 export { PanelStateProvider, usePanel } from "./panel-state";
 export { KeyBadge } from "./key-badge";
