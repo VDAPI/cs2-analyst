@@ -14,6 +14,9 @@ export const PLAN_LINES_MAX = 12;
 /** Lines of the whole plan, over every map. */
 export const PLAN_TOTAL_MAX = 200;
 
+/** `map` of a line that holds on every map: it shows in the plan of each. */
+export const PLAN_ANY = "any";
+
 /** One line, line breaks and double spaces folded. */
 const text = z
   .string()
@@ -49,6 +52,9 @@ export function parsePlan(raw: unknown): PlanLine[] {
 }
 
 export const planLines = (lines: PlanLine[], map: string, side: PlanLine["side"]) => lines.filter((l) => l.map === map && l.side === side);
+
+/** The plan of a map as the screen shows it: what holds everywhere, then the map's own lines. */
+export const planOf = (lines: PlanLine[], map: string, side: PlanLine["side"]) => [...(map === PLAN_ANY ? [] : planLines(lines, PLAN_ANY, side)), ...planLines(lines, map, side)];
 
 /** The same line is already there (same side of the same map, whatever the case). */
 export const planHas = (lines: PlanLine[], line: Omit<PlanLine, "id">) =>
