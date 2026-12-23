@@ -6,7 +6,10 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import type { MessageKey, TFunction } from "@/lib/i18n/translate";
-import { getRivalReport, getTeamContext } from "@/lib/team/load";
+import { getTeamContext } from "@/lib/team/load";
+import { getRivalMapReport } from "@/lib/team/map-report";
+import { shortPlace } from "@/lib/team/map-lanes";
+import { reportLanes } from "@/lib/team/breakdown-text";
 import { ANTISTRAT_MIN_TOGETHER, canManageRivals } from "@/lib/team/roster";
 import {
   FAST_HIT_S,
@@ -63,11 +66,11 @@ export default async function RivalPage({ params, searchParams }: Props) {
   if (!ctx) notFound();
   const rival = await prisma.teamRival.findFirst({
     where: { id: rivalId, teamId },
-    select: { id: true, name: true, steamIds: true, notes: true, reportKey: true, report: true, createdById: true, updatedAt: true },
+    select: { id: true, name: true, steamIds: true, notes: true, createdById: true, updatedAt: true },
   });
   if (!rival) notFound();
 
-  const { report } = await getRivalReport(prisma, ctx.memberUserIds, rival);
+  const { maps, report } = await getRivalMapReport(prisma, ctx, rival, query.map);
   // Changing a rival's players is for owner/coach only (see canManageRivals).
   const canEdit = canManageRivals(ctx.role);
   const known = await prisma.matchPlayer.findMany({
@@ -83,7 +86,7 @@ export default async function RivalPage({ params, searchParams }: Props) {
       team={ctx.team}
       active="rivals"
       title={rival.name}
-      description={t("antistrat.description", { n: report.matches.length })}
+      description={t("antistrat.description", { n: maps.reduce((n, m) => n + m.matches, 0) })}
       back={{ href: `/team/${teamId}/rivals`, label: t("rivals.back") }}
     />
   );
@@ -101,7 +104,7 @@ export default async function RivalPage({ params, searchParams }: Props) {
     </div>
   );
 
-  if (report.matches.length === 0) {
+  if (!report) {
     return (
       <div className="min-w-0 space-y-6">
         {header}
@@ -111,7 +114,9 @@ export default async function RivalPage({ params, searchParams }: Props) {
     );
   }
 
-  const map: MapAntiStrat = report.maps.find((m) => m.map === query.map) ?? report.maps[0];
+  const map: MapAntiStrat = report.maps[0];
+  const lanes = reportLanes(report);
+  const short = (place: string) => shortPlace(lanes, place);
   const pct = (n: number, of: number) => pctText(n, of);
   const placeList = (rows: PlaceShare[]) =>
     rows.length === 0 ? (
@@ -120,7 +125,7 @@ export default async function RivalPage({ params, searchParams }: Props) {
       <ul className="space-y-1.5">
         {rows.map((r) => (
           <li key={r.place} className="flex items-center gap-2 text-sm">
-            <span className="min-w-0 flex-1 truncate text-[var(--text-secondary)]">{r.place}</span>
+            <span className="min-w-0 flex-1 truncate text-[var(--text-secondary)]">{short(r.place)}</span>
             <span className="h-1.5 w-20 overflow-hidden rounded-full bg-[var(--surface-3)]" aria-hidden>
               <span className="block h-full bg-[var(--accent)]" style={{ width: `${Math.round((r.rounds / Math.max(1, r.of)) * 100)}%` }} />
             </span>
@@ -188,9 +193,9 @@ export default async function RivalPage({ params, searchParams }: Props) {
         </section>
       )}
 
-      {report.maps.length > 1 && (
+      {maps.length > 1 && (
         <nav aria-label={t("antistrat.mapsLabel")} className="flex flex-wrap gap-2">
-          {report.maps.map((m) => (
+          {maps.map((m) => (
             <Link
               key={m.map}
               href={`/team/${teamId}/rivals/${rival.id}?map=${m.map}`}
@@ -436,7 +441,7 @@ export default async function RivalPage({ params, searchParams }: Props) {
 
       <section aria-labelledby="dema-rywala" className="space-y-3">
         <SectionTitle>
-          <span id="dema-rywala">{t("antistrat.matchesTitle", { n: report.matches.length })}</span>
+          <span id="dema-rywala">{t("antistrat.matchesTitle", { n: maps.reduce((n, m) => n + m.matches, 0) })}</span>
         </SectionTitle>
         <ul className="grid gap-2 sm:grid-cols-2">
           {report.matches.map((m) => (

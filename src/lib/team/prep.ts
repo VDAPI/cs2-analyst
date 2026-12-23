@@ -1,0 +1,308 @@
+/**
+ * "Przed meczem": the rival on one map in the time before a match. Three
+ * moments that open every half and decide it (pistol, the round after it,
+ * full buys), on both sides: what they do, in how many of the rounds seen,
+ * one round that shows it best and the grenades that come with it. Plus at
+ * most three things to watch (a player, a weak spot).
+ *
+ * Built for few demos: every statement carries "n of N", nothing is claimed
+ * from a single round, and a moment without enough rounds says so.
+ *
+ * Pure module, covered by `npm run test:team`.
+ */
+import type { AntiStratReport, BuyKind, RoundBreakdown } from "./antistrat";
+import { EXECUTE_UTILITY_S, SETUP_PROBE_S } from "./antistrat";
+import { ctSpotOf, shortPlace } from "./map-lanes";
+import { nadeSpots, playKey, playOf, setupSpots, type NadeSpot, type Play } from "./plays";
+import { wilsonLow } from "./wilson";
+
+export type PrepMoment = "pistol" | "afterLoss" | "afterWin" | "full";
+export const PREP_MOMENTS: PrepMoment[] = ["pistol", "afterLoss", "afterWin", "full"];
+
+/** Rounds of a moment needed before it says anything. */
+export const MIN_PREP_ROUNDS = 2;
+/** Rounds from which a share reads as a percentage; below it, "2 of 3". */
+export const PERCENT_FROM = 8;
+
+export interface PrepCell {
+  moment: PrepMoment;
+  side: "T" | "CT";
+  /** Rounds of this moment and side. */
+  of: number;
+  /** Rounds won of `of`. */
+  wins: number;
+  /** T: they go to this site in `n` rounds. */
+  site: { site: "A" | "B"; n: number } | null;
+  /** T: the play itself (kind + lanes) and its rounds. */
+  play: { play: Play; n: number; hitS: number | null } | null;
+  /** CT: players on A / between / on B, and the rounds with it. */
+  setup: { A: number; mid: number; B: number; n: number } | null;
+  /** What they buy (after a pistol). */
+  buys: Array<{ buy: BuyKind; n: number }>;
+  /** The most typical round: its routes / positions are what the small map draws. */
+  sample: RoundBreakdown | null;
+  /** Grenades in at least half of the rounds behind the statement (and ≥ 2). */
+  nades: NadeSpot[];
+  /** Rounds to watch, the typical one first. */
+  rounds: RoundBreakdown[];
+}
+
+export function momentOf(r: RoundBreakdown, prev: RoundBreakdown | undefined): PrepMoment | null {
+  if (r.buy === "pistol") return "pistol";
+  if (prev?.buy === "pistol") return prev.won ? "afterWin" : "afterLoss";
+  return r.buy === "full" ? "full" : null;
+}
+
+function biggest<K, V>(m: Map<K, V[]>): [K, V[]] | null {
+  let best: [K, V[]] | null = null;
+  for (const e of m) if (!best || e[1].length > best[1].length) best = e;
+  return best;
+}
+
+function groupBy<T, K>(xs: T[], key: (x: T) => K | null): Map<K, T[]> {
+  const g = new Map<K, T[]>();
+  for (const x of xs) {
+    const k = key(x);
+    if (k == null) continue;
+    const list = g.get(k);
+    if (list) list.push(x);
+    else g.set(k, [x]);
+  }
+  return g;
+}
+
+/** How far apart two rounds' positions are: each player to the nearest free one of the other round. */
+function setupDistance(a: RoundBreakdown, b: RoundBreakdown): number {
+  const free = b.positions.filter((p) => p.x != null && p.y != null).map((p) => ({ x: p.x!, y: p.y! }));
+  let sum = 0;
+  for (const p of a.positions) {
+    if (p.x == null || p.y == null) continue;
+    let best = -1;
+    let bestD = 3000;
+    free.forEach((q, i) => {
+      const d = Math.hypot(q.x - p.x!, q.y - p.y!);
+      if (d < bestD) {
+        best = i;
+        bestD = d;
+      }
+    });
+    sum += bestD;
+    if (best >= 0) free.splice(best, 1);
+  }
+  return sum;
+}
+
+/** The round closest to all the others (its real positions, not an average nobody stood on). */
+export function typicalSetup(rounds: RoundBreakdown[]): RoundBreakdown | null {
+  let best: RoundBreakdown | null = null;
+  let bestD = Infinity;
+  for (const r of rounds) {
+    const d = rounds.reduce((s, o) => s + (o === r ? 0 : setupDistance(r, o)), 0);
+    if (d < bestD) {
+      best = r;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
+const first = <T>(x: T | null, xs: T[]): T[] => (x == null ? xs : [x, ...xs.filter((y) => y !== x)]);
+
+function tCell(map: string, moment: PrepMoment, rounds: RoundBreakdown[]): Pick<PrepCell, "site" | "play" | "sample" | "nades" | "rounds"> {
+  const site = biggest(groupBy(rounds, (r) => r.site));
+  const pool = site && site[1].length * 2 >= rounds.length ? site[1] : rounds;
+  const plays = new Map(pool.map((r) => [r, playOf(map, r)]));
+  const top = biggest(groupBy(pool, (r) => (plays.get(r)!.kind === "none" ? null : playKey(plays.get(r)!))));
+  // A play counts as theirs when it came back; one round is only an example.
+  const same = top && top[1].length >= MIN_PREP_ROUNDS ? top[1] : null;
+  const shown = same ?? pool;
+  const sample = [...shown].sort((a, b) => b.paths.filter((p) => p.onSite).length - a.paths.filter((p) => p.onSite).length)[0] ?? null;
+  const nades = nadeSpots(map, shown, (g, r) => r.hitS == null || (g.s >= r.hitS - EXECUTE_UTILITY_S && g.s <= r.hitS + 3));
+  return {
+    site: site && site[1].length >= MIN_PREP_ROUNDS ? { site: site[0], n: site[1].length } : null,
+    play: same
+      ? { play: plays.get(same[0])!, n: same.length, hitS: median(same.flatMap((r) => (r.hitS == null ? [] : [r.hitS]))) ?? null }
+      : null,
+    sample,
+    nades: repeated(nades, shown.length),
+    rounds: first(sample, shown),
+  };
+}
+
+function ctCell(map: string, rounds: RoundBreakdown[]): Pick<PrepCell, "setup" | "sample" | "nades" | "rounds"> {
+  const top = biggest(groupBy(rounds, (r) => (r.setup ? `${r.setup.A}|${r.setup.mid}|${r.setup.B}` : null)));
+  const same = top && top[1].length >= MIN_PREP_ROUNDS ? top[1] : null;
+  const shown = same ?? rounds.filter((r) => r.setup);
+  const sample = typicalSetup(shown);
+  const nades = nadeSpots(map, shown, (g) => g.s <= SETUP_PROBE_S + 5);
+  return {
+    setup: same ? { ...same[0].setup!, n: same.length } : null,
+    sample,
+    nades: repeated(nades, shown.length),
+    rounds: first(sample, shown),
+  };
+}
+
+const repeated = (nades: NadeSpot[], of: number) => nades.filter((n) => n.n >= 2 && n.n * 2 >= of).slice(0, 4);
+
+export function buildPrep(report: AntiStratReport, map: string): PrepCell[] {
+  const byRound = new Map(report.rounds.map((r) => [`${r.matchId}|${r.round}`, r]));
+  const date = new Map(report.matches.map((m, i) => [m.matchId, i]));
+  // Newest demo first: ties go to what they did last.
+  const rounds = [...report.rounds].sort((a, b) => (date.get(a.matchId) ?? 0) - (date.get(b.matchId) ?? 0) || a.round - b.round);
+  const moment = new Map(rounds.map((r) => [r, momentOf(r, byRound.get(`${r.matchId}|${r.round - 1}`))]));
+  const cells: PrepCell[] = [];
+  for (const m of PREP_MOMENTS) {
+    for (const side of ["T", "CT"] as const) {
+      const mine = rounds.filter((r) => r.side === side && moment.get(r) === m);
+      const buys = [...groupBy(mine, (r) => r.buy)].map(([buy, rs]) => ({ buy, n: rs.length })).sort((a, b) => b.n - a.n);
+      const base: PrepCell = {
+        moment: m,
+        side,
+        of: mine.length,
+        wins: mine.filter((r) => r.won).length,
+        site: null,
+        play: null,
+        setup: null,
+        buys: m === "afterLoss" || m === "afterWin" ? buys : [],
+        sample: null,
+        nades: [],
+        rounds: mine,
+      };
+      if (mine.length > 0) Object.assign(base, side === "T" ? tCell(map, m, mine) : ctCell(map, mine));
+      cells.push(base);
+    }
+  }
+  return cells;
+}
+
+// ─── What to watch ───────────────────────────────────────
+
+export interface Watch {
+  /**
+   * awp: `name` holds `place` with the AWP; alone: one man on `site`;
+   * push: they fight at `place` early; retake: they lose retakes;
+   * postPlant: they lose rounds with the bomb down.
+   */
+  kind: "awp" | "alone" | "push" | "retake" | "postPlant";
+  side: "T" | "CT";
+  params: { steamId?: string; place?: string; site?: "A" | "B" };
+  n: number;
+  of: number;
+  /** A second number that says why it matters: AWP opening kills, attacks on the lone site they lost. */
+  effect: { n: number; of: number } | null;
+  /** Points on the map: where the player shoots from, the victims, the lone defender. */
+  rounds: RoundBreakdown[];
+}
+
+/** Rounds a "watch" statement needs, and rounds behind it. */
+export const MIN_WATCH_OF = 6;
+export const MIN_WATCH_N = 3;
+/** Seconds after freeze end that count as an early duel. */
+const EARLY_S = 30;
+
+const isAwp = (weapon: string) => /awp/i.test(weapon);
+
+/** Up to three things to watch, at most one of a kind and one about a player; fewer when the numbers don't hold. */
+export function buildWatch(report: AntiStratReport, map: string): Watch[] {
+  const ct = report.rounds.filter((r) => r.side === "CT" && r.buy !== "pistol");
+  const tRounds = report.rounds.filter((r) => r.side === "T");
+  const out: Array<Watch & { score: number }> = [];
+  const push = (w: Watch, usual: number) => {
+    if (w.of < MIN_WATCH_OF || w.n < MIN_WATCH_N) return;
+    const over = wilsonLow(w.n, w.of) - usual;
+    if (over > 0) out.push({ ...w, score: over + (w.effect && w.effect.of >= MIN_WATCH_N ? w.effect.n / w.effect.of / 4 : 0) });
+  };
+
+  // The AWPer's spot on full buys.
+  const full = ct.filter((r) => r.buy === "full");
+  const awpKills = new Map<string, number>();
+  for (const r of ct) for (const d of r.duels) if (!d.ours && d.killer && isAwp(d.weapon)) awpKills.set(d.killer, (awpKills.get(d.killer) ?? 0) + 1);
+  const awper = [...awpKills.entries()].sort((a, b) => b[1] - a[1])[0];
+  if (awper && awper[1] >= 4) {
+    const [steamId] = awper;
+    const here = full.flatMap((r) => {
+      const p = r.positions.find((x) => x.steamId === steamId);
+      return p ? [{ r, spot: ctSpotOf(map, p.place) ?? shortPlace(map, p.place) }] : [];
+    });
+    const spot = biggest(groupBy(here, (h) => h.spot));
+    if (spot) {
+      const opens = report.rounds.filter((r) => r.duels.find((d) => d.killer)?.killer === steamId && isAwp(r.duels.find((d) => d.killer)!.weapon));
+      const rounds = spot[1].map((h) => h.r);
+      push(
+        {
+          kind: "awp",
+          side: "CT",
+          params: { steamId, place: spot[0] },
+          n: rounds.length,
+          of: here.length,
+          effect: opens.length > 0 ? { n: opens.length, of: report.rounds.length } : null,
+          rounds: [...rounds].sort((a, b) => awpCount(b, steamId) - awpCount(a, steamId)),
+        },
+        0.4
+      );
+    }
+  }
+
+  // One man on a site, and what happens when it is hit.
+  for (const site of ["A", "B"] as const) {
+    const alone = full.filter((r) => r.setup && r.setup[site] <= 1);
+    const hit = alone.filter((r) => r.plantSite === site);
+    push(
+      {
+        kind: "alone",
+        side: "CT",
+        params: { site },
+        n: alone.length,
+        of: full.filter((r) => r.setup).length,
+        effect: hit.length > 0 ? { n: hit.filter((r) => !r.won).length, of: hit.length } : null,
+        rounds: [...hit.filter((r) => !r.won), ...alone.filter((r) => !hit.includes(r) || r.won)],
+      },
+      0.35
+    );
+  }
+
+  // Early duels off the usual spots.
+  const pushes = biggest(
+    groupBy(
+      ct.flatMap((r) => [...new Set(r.aggression.map((a) => shortPlace(map, a.place)))].map((place) => ({ r, place }))),
+      (x) => x.place
+    )
+  );
+  if (pushes) {
+    const rounds = pushes[1].map((x) => x.r);
+    const duels = rounds.flatMap((r) => r.duels.filter((d) => d.killer && d.s <= EARLY_S && shortPlace(map, (d.ours ? d.vPlace : d.kPlace) ?? "") === pushes[0]));
+    push(
+      {
+        kind: "push",
+        side: "CT",
+        params: { place: pushes[0] },
+        n: rounds.length,
+        of: ct.length,
+        effect: duels.length > 0 ? { n: duels.filter((d) => !d.ours).length, of: duels.length } : null,
+        rounds,
+      },
+      0.12
+    );
+  }
+
+  const retakes = ct.filter((r) => r.retake && r.retake.result !== "saved" && r.retake.alive >= 2);
+  const lostRetakes = retakes.filter((r) => !r.won);
+  push({ kind: "retake", side: "CT", params: {}, n: lostRetakes.length, of: retakes.length, effect: null, rounds: lostRetakes }, 0.6);
+  const plants = tRounds.filter((r) => r.plantS != null);
+  const lostPlants = plants.filter((r) => !r.won);
+  push({ kind: "postPlant", side: "T", params: {}, n: lostPlants.length, of: plants.length, effect: null, rounds: lostPlants }, 0.3);
+
+  const seen = new Set<string>();
+  return out
+    .sort((a, b) => b.score - a.score)
+    .filter((w) => (seen.has(w.kind) ? false : (seen.add(w.kind), true)))
+    .slice(0, 3)
+    .map(({ kind, side, params, n, of, effect, rounds }) => ({ kind, side, params, n, of, effect, rounds }));
+}
+
+const awpCount = (r: RoundBreakdown, steamId: string) => r.duels.filter((d) => d.killer === steamId && isAwp(d.weapon)).length;
+
+/** CT positions of a cell's typical round, for its caption: "2 A · Window · 2 B". */
+export const cellSpots = (map: string, cell: PrepCell) => (cell.sample && cell.side === "CT" ? setupSpots(map, cell.sample) : []);

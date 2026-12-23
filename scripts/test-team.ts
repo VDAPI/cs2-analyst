@@ -33,7 +33,7 @@ import {
   type MatchPlayerSide,
 } from "@/lib/team/roster";
 import { newInviteCode } from "@/lib/team/invite";
-import { buildTeamDashboard, isPistolRound, type TeamMatchInput } from "@/lib/team/stats";
+import { afterPlant, buildTeamDashboard, isPistolRound, type TeamMatchInput } from "@/lib/team/stats";
 import {
   analyzeRival,
   buyKind,
@@ -43,7 +43,12 @@ import {
   type AntiStratMatch,
   type AntiStratMapContext,
   type Insight,
+  type RoundBreakdown,
 } from "@/lib/team/antistrat";
+import { PREP_MOMENTS, buildPrep, buildWatch } from "@/lib/team/prep";
+import { lossGroups, lossReason } from "@/lib/team/loss-reason";
+import { nadeSpots } from "@/lib/team/plays";
+import { spotVerdict } from "@/lib/team/spot-stats";
 import type { TacticsBomb, TacticsEcon, TacticsFrame, TacticsRound } from "@/lib/analysis/tactics";
 import {
   MAX_BOARD_BYTES,
@@ -181,6 +186,18 @@ const THEM = [11, 12, 13, 14, 15].map(sid);
   check("sides per round across halftime", d.t.played === 12 + 8 && d.t.won === tRoundsWon + winners.slice(0, 8).filter((w) => w === "T").length && d.ct.played === 4 && d.ct.won === ctRoundsWon);
   check("pistols: rounds 1 and 13", isPistolRound(1) && isPistolRound(13) && !isPistolRound(25) && d.pistols.played === 3 && d.pistols.won === 3);
   check("post-plant on T, retakes on CT", d.postPlant.played === 4 && d.postPlant.won === 2 && d.retakes.played === 1 && d.retakes.won === 0);
+  {
+    const k = (tick: number, attackerSteamId: string, victimSteamId: string) => ({ tick, attackerSteamId, victimSteamId });
+    const five = new Set(OURS);
+    const save = afterPlant(100, [k(50, THEM[0], OURS[0])], five);
+    const fought = afterPlant(100, [k(50, THEM[0], OURS[0]), k(150, THEM[0], OURS[1])], five);
+    const none = afterPlant(100, OURS.map((id, i) => k(50 + i, THEM[0], id)), five);
+    check("after the plant: a save, a fight, nobody left", save.aliveAtPlant === 4 && save.saved && !fought.saved && none.aliveAtPlant === 0 && !none.saved);
+    const rs = (x: Partial<TeamMatchInput["rounds"][number]>) => buildTeamDashboard([{ ...match, rounds: rounds.map((r) => (r.number === 15 ? { ...r, ...x } : r)) }], OURS).retakes.played;
+    check("retakes leave out saves and rounds with nobody alive", rs({}) === 1 && rs({ aliveAtPlant: 3, saved: true }) === 0 && rs({ aliveAtPlant: 0 }) === 0 && rs({ aliveAtPlant: 3 }) === 1);
+    const draw = buildTeamDashboard([{ ...match, scoreCT: 12, scoreT: 12 }], OURS);
+    check("a draw shows on its map", draw.draws === 1 && draw.maps[0].draws === 1 && draw.maps[0].wins === 0);
+  }
   check("maps sorted, newest name kept", d.maps.length === 2 && d.players.find((p) => p.steamId === OURS[0])?.name === "one_new");
   const one = d.players.find((p) => p.steamId === OURS[0])!;
   check("ADR / rating weighted by rounds", near(one.adr, Math.round(((90 * 16 + 120 * 8) / 24) * 10) / 10) && near(one.rating, Math.round(((1.3 * 16 + 1.6 * 8) / 24) * 100) / 100));
@@ -294,6 +311,9 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
   for (let i = 0; i < 10; i++) {
     kills.push({ tick: (14 + i) * 20_000 + 40 * TICK, roundNumber: 14 + (i % 10), attackerSteamId: THEM[0], victimSteamId: OURS[i % 5], attackerPosX: 1500, attackerPosY: 0, attackerPosZ: 0, victimPosX: 900, victimPosY: -500, victimPosZ: 0, weapon: i < 6 ? "awp" : "m4a1" });
   }
+  // The rival fights for the bomb in 14–17 (a failed retake); in 18 nobody shoots after the plant and they live: a save.
+  for (let n = 14; n <= 17; n++)
+    kills.push({ tick: n * 20_000 + 70 * TICK, roundNumber: n, attackerSteamId: OURS[1], victimSteamId: THEM[3], attackerPosX: 1500, attackerPosY: 300, attackerPosZ: 0, victimPosX: 1200, victimPosY: 0, victimPosZ: 0, weapon: "ak47" });
   const match: AntiStratMatch = {
     matchId: "r1",
     map: "de_mirage",
@@ -328,7 +348,7 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
   check("lurker found on T", m.t.lurkRounds === 12);
   check("CT setup 2-1-2 every round", m.ct.setups[0].A === 2 && m.ct.setups[0].mid === 1 && m.ct.setups[0].B === 2 && m.ct.setups[0].rounds === 12);
   check("no stacks with 2 per site", m.ct.stacks.A === 0 && m.ct.stacks.B === 0);
-  check("retakes: 1 of 6 won", m.ct.retakes.rounds === 6 && m.ct.retakes.won === 1);
+  check("retakes: 1 of 5 won, the save counted apart", m.ct.retakes.rounds === 5 && m.ct.retakes.won === 1 && m.ct.retakes.saved === 1);
   check("CT early utility counted (incendiary as molotov)", m.ct.utility[0]?.type === "MOLOTOV" && m.ct.utility[0].place === "Palace" && m.ct.utility[0].rounds === 2);
   check("pistols: T lost, CT won", m.pistols.t.of === 1 && m.pistols.t.n === 0 && m.pistols.ct.of === 1 && m.pistols.ct.n === 1);
   check("force after the lost pistol", m.afterPistolLoss.force === 1 && m.afterPistolLoss.eco === 0);
@@ -344,11 +364,82 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
   check("insight: they hit B, with the numbers", tSite?.params.site === "B" && tSite.params.n === 8 && tSite.params.of === 10 && tSite.params.pct === 80);
   check("insight: fast hits", has("tFast")?.params.n === 8);
   check("insight: main execute with its smoke and a replay moment", has("tExecute")?.params.type === "SMOKE" && !!has("tExecute")?.example);
-  check("insight: weak retakes", has("retakeWeak")?.params.n === 1 && has("retakeWeak")?.params.of === 6);
+  check("insight: weak retakes", has("retakeWeak")?.params.n === 1 && has("retakeWeak")?.params.of === 5);
   check("insight: CT setup", has("ctSetup")?.params.setup === "2-1-2");
   check("insight: AWPer named", has("awp")?.params.name === "rival_1");
   check("insights capped and sorted", report.insights.length <= 12 && report.insights.every((x, i, a) => i === 0 || a[i - 1].weight >= x.weight));
   check("board tokens: five CT spots, median positions", m.ct.board.length === 5 && m.ct.board.some((tkn) => tkn.x === SITES.A.x && tkn.y === SITES.A.y));
+
+  const r3 = report.rounds.find((r) => r.round === 3)!;
+  check("plant time is the plant, not the hit", r3.plantS === 22 && r3.hitS != null && r3.hitS < 22 && r3.plantSite === "B");
+  check("duels: who, where, when", r3.duels.length === 1 && r3.duels[0].killer === THEM[2] && !r3.duels[0].ours && r3.duels[0].s === 3 && r3.duels[0].kPlace === "Palace");
+  check("routes carry points up to the site", r3.paths.length === 5 && r3.paths[0].points.length > 5 && r3.paths[0].points.every((q, i, a) => i === 0 || q[2] >= a[i - 1][2]));
+  check("score is the analysed team's first", report.rounds.find((r) => r.round === 24)!.score.join() === `${a},${b}`);
+  check("everyone in the match has a name", report.names[THEM[0]] === "rival_1" && report.names[OURS[4]] === "our_5");
+
+  // ── The false "Rush": two Ts parked at the ramp exit (850 u from the plant spot) from 12 s on, never on the site.
+  {
+    const ramp = { x: SITES.A.x - 850, y: 0 };
+    const named: AntiStratMapContext = { sites: SITES, place: (p) => (p.x > 1200 ? "Bombsite A" : p.x > 500 ? "T Ramp" : "Middle") };
+    const sides = Object.fromEntries([...THEM.map((id) => [id, "T"]), ...OURS.map((id) => [id, "CT"])]) as Record<string, "CT" | "T">;
+    const pos = (id: string, s: number) => (THEM.indexOf(id) >= 0 && THEM.indexOf(id) < 2 ? lerp(spawnT, ramp, s / 12) : THEM.includes(id) ? { x: 0, y: -200 } : { x: 1400, y: 0 });
+    const parked: AntiStratMatch = { ...match, rivalSide: "T", rounds: [simRound(3, "CT", sides, pos)], kills: [], bombs: [], grenades: [], economy: [], players: match.players.map((p) => ({ ...p, team: p.team === "CT" ? "T" : "CT" })) };
+    const only = (c: AntiStratMapContext) => analyzeRival({ rival: THEM, matches: [parked], maps: { de_mirage: c } }).rounds[0];
+    check("ramp exit is no hit (callouts)", only(named).site === null && only(named).hitS === null);
+    check("ramp exit is no hit (no callouts, distance only)", only({ sites: SITES, place: () => null }).site === null);
+    // A single planter long after: the hit is the plant.
+    const planted = analyzeRival({ rival: THEM, matches: [{ ...parked, bombs: [{ tick: 3 * 20_000 + 75 * TICK, roundNumber: 3, type: "PLANTED", playerSteamId: THEM[2], posX: 1500, posY: 0, posZ: 0, site: "A" }] }], maps: { de_mirage: named } }).rounds[0];
+    check("no early hit before a late plant", planted.site === "A" && planted.hitS === 60 && planted.plantS === 60);
+  }
+
+  // ── CT setup with an early death; jungle is not "on A"; spots are per map.
+  {
+    const inferno: AntiStratMatch = { ...match, matchId: "r2", map: "de_inferno", rounds: match.rounds.map((r) => ({ ...r })) };
+    // The A player of Mirage plays B on Inferno.
+    const mirrored: AntiStratMapContext = { sites: SITES, place: (p) => (p.x > 1100 ? "Bombsite B" : p.x < -1100 ? "Bombsite A" : "Mid") };
+    const both = analyzeRival({ rival: THEM, matches: [match, inferno], maps: { de_mirage: ctx, de_inferno: mirrored } });
+    const p0 = both.players.find((p) => p.steamId === THEM[0])!;
+    check("a player's spot is counted per map", p0.ctSpot?.rounds === 12 && p0.ctSpot.of === 12 && !!p0.ctSpot.map && p0.roles.includes("anchor"));
+    const dead = { ...match, rounds: match.rounds.map((r) => (r.number < 13 ? r : { ...r, frames: r.frames.map((f) => ({ ...f, players: f.players.map((q) => (q.steamId === THEM[2] && f.tick > r.startTick + 25 * TICK ? { ...q, isAlive: false } : q)) })) })) };
+    const early = analyzeRival({ rival: THEM, matches: [dead], maps: { de_mirage: ctx } });
+    check("setup stays five when one dies before the probe", early.maps[0].ct.setups.length === 1 && early.maps[0].ct.setups[0].rounds === 12 && early.rounds.find((r) => r.round === 15)!.positions.filter((p) => p.dead).length === 1);
+    const spots: AntiStratMapContext = { ...ctx, ctSpot: (place) => (place === "Bombsite A" ? "A" : place === "Bombsite B" ? "B" : place === "Mid" ? "Con" : null) };
+    check("named CT positions decide the zone, not the distance", zoneOf({ x: 1000, y: 0, z: 0 }, spots) === "mid" && zoneOf({ x: 1000, y: 0, z: 0 }, { sites: SITES, place: () => null }) === "A");
+  }
+
+  // ── Prep sheet and watch list.
+  {
+    const cells = buildPrep(report, "de_mirage");
+    const cell = (mo: string, side: string) => cells.find((c) => c.moment === mo && c.side === side)!;
+    check("prep: every moment on both sides", cells.length === PREP_MOMENTS.length * 2);
+    check("prep: one pistol a side is shown, not claimed", cell("pistol", "T").of === 1 && cell("pistol", "T").site === null && cell("pistol", "T").sample?.round === 1);
+    const fullT = cell("full", "T");
+    check("prep: full buys on T: site, play, usual smoke", fullT.of === 10 && fullT.site?.site === "B" && fullT.site.n === 6 && fullT.play != null && fullT.nades[0]?.type === "SMOKE" && fullT.nades[0].n === fullT.rounds.length);
+    check("prep: the round after the pistol, with the buy", cell("afterLoss", "T").of === 1 && cell("afterLoss", "T").buys[0].buy === "force" && cell("afterWin", "CT").of === 1);
+    const fullCt = cell("full", "CT");
+    check("prep: CT setup and a real round for the map", fullCt.setup?.A === 2 && fullCt.setup.n === fullCt.of && fullCt.sample?.positions.length === 5);
+    const watch = buildWatch(report, "de_mirage");
+    check("watch: at most three, one of a kind, numbers behind each", watch.length > 0 && watch.length <= 3 && new Set(watch.map((w) => w.kind)).size === watch.length && watch.every((w) => w.of >= 6 && w.n >= 3 && w.rounds.length >= 3));
+    check("watch: the AWPer's spot", watch.some((w) => w.kind === "awp" && w.params.steamId === THEM[0]));
+    check("empty report: empty cells, nothing to watch", buildPrep({ ...report, rounds: [] }, "de_mirage").every((c) => c.of === 0 && !c.sample) && buildWatch({ ...report, rounds: [] }, "de_mirage").length === 0);
+  }
+
+  // ── Why rounds were lost.
+  {
+    const base: RoundBreakdown = { ...report.rounds.find((r) => r.round === 3)!, won: false, buy: "full", round: 5, plantS: null, duels: [], retake: null, endReason: "ELIMINATION" };
+    const duel = (s: number, ours: boolean, traded = false): RoundBreakdown["duels"][number] => ({ s, ours, traded, killer: ours ? OURS[0] : THEM[0], victim: ours ? THEM[1] : OURS[1], weapon: "ak47", k: [0, 0], v: [0, 0], kPlace: "Mid", vPlace: "Mid" });
+    const why = (r: Partial<RoundBreakdown>, prev: Array<Partial<RoundBreakdown>> = []) => lossReason({ ...base, ...r }, (n) => { const p = prev.find((x) => x.round === n); return p ? { ...base, ...p } : undefined; });
+    check("lost: won rounds have no reason", why({ won: true }) === null);
+    check("lost: pistol, and the bad buy after it", why({ buy: "pistol" }) === "pistol" && why({ buy: "force", round: 2 }, [{ round: 1, buy: "pistol" }]) === "afterPistol" && why({ buy: "full", round: 2 }, [{ round: 1, buy: "pistol" }]) !== "afterPistol");
+    check("lost: 5v3 thrown away", why({ duels: [duel(10, false), duel(20, false), duel(30, true), duel(35, true)] }) === "advantage");
+    check("lost: a lead traded at once is no lead", why({ duels: [duel(10, false), duel(11, true), duel(30, true)] }) === "other");
+    check("lost: bomb down", why({ plantS: 60, duels: [duel(10, true, true)] }) === "postPlant");
+    check("lost: retake with two left, not with one", why({ side: "CT", plantS: 60, retake: { alive: 3, result: "lost" } }) === "retake" && why({ side: "CT", plantS: 60, retake: { alive: 1, result: "lost" } }) === "other");
+    check("lost: first death nobody traded", why({ duels: [duel(10, true)] }) === "opening" && why({ duels: [duel(10, true, true)] }) === "other");
+    check("lost: out of time on T", why({ endReason: "TIME_RAN_OUT" }) === "time");
+    const groups = lossGroups(report.rounds);
+    check("lost rounds: each in exactly one group", groups.reduce((n, g) => n + g.rounds.length, 0) === report.rounds.filter((r) => !r.won).length);
+  }
 
   // Same match, but the rival only known by 2 players: still analysed per round (sides from frames).
   const two = analyzeRival({ rival: THEM.slice(0, 2), matches: [{ ...match }], maps: { de_mirage: ctx } });
@@ -433,6 +524,15 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
   check("floors: a zone without a level covers both", withZones([anyFloor], () => null, "de_nuke")({ x: 10, y: 10, z: -700 }) === "Silo");
   check("floors: a one-floor map ignores height", withZones([down], () => null, "de_mirage")({ x: 10, y: 10, z: 500 }) === "Ramp");
   check("every map of the pool has a radar", ACTIVE_DUTY_MAPS.every((m) => getMapConfig(m)?.name === m));
+}
+
+// ─── 4c. Repeated grenades and spot verdicts ───────────
+{
+  const g = (type: string, x: number, s: number, by = THEM[0]) => ({ type, place: "Jungle", s, by, from: "T Ramp", x, y: 0, fx: 10, fy: 20 });
+  const rounds = [1, 2, 3].map((n) => ({ round: n, thrown: [g("SMOKE", n * 60, 30 + n), g("SMOKE", 2000, 50), g("FLASH", n * 60, 31)].slice(0, n === 3 ? 1 : 3) })) as unknown as RoundBreakdown[];
+  const spots = nadeSpots("de_mirage", rounds);
+  check("same grenade: by type and landing point, counted once a round", spots[0].type === "SMOKE" && spots[0].n === 3 && spots[0].of === 3 && spots.length === 3 && spots[0].s === 32 && spots[0].from?.x === 10);
+  check("spot verdict needs ten duels and a clear gap", spotVerdict({ kills: 4, deaths: 0 }) === null && spotVerdict({ kills: 9, deaths: 2 }) === "good" && spotVerdict({ kills: 2, deaths: 9 }) === "bad" && spotVerdict({ kills: 6, deaths: 5 }) === null);
 }
 
 // ─── 5. Copy and navigation ──────────────────────────────

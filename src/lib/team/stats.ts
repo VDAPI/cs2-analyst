@@ -19,6 +19,26 @@ export interface TeamRoundInput {
   tScore: number;
   /** A bomb was planted this round (always by the round's T side). */
   planted: boolean;
+  /** Team players alive at the plant; undefined = not known (counts as a retake). */
+  aliveAtPlant?: number;
+  /** Nobody fought after the plant and the team kept players: a save, not a retake. */
+  saved?: boolean;
+}
+
+/**
+ * What the team did after the enemy's plant, from the round's kills:
+ * players left at the plant, and whether they saved. Used by the loader.
+ */
+export function afterPlant(
+  plantTick: number,
+  kills: Array<{ tick: number; attackerSteamId: string; victimSteamId: string }>,
+  ours: ReadonlySet<string>,
+): { aliveAtPlant: number; saved: boolean } {
+  const died = new Map<string, number>();
+  for (const k of kills) if (ours.has(k.victimSteamId) && !died.has(k.victimSteamId)) died.set(k.victimSteamId, k.tick);
+  const aliveAtPlant = [...ours].filter((id) => (died.get(id) ?? Infinity) > plantTick).length;
+  const fought = kills.some((k) => k.tick > plantTick && ours.has(k.attackerSteamId) !== ours.has(k.victimSteamId));
+  return { aliveAtPlant, saved: !fought && died.size < ours.size };
 }
 
 export interface TeamPlayerLine {
@@ -77,6 +97,7 @@ export interface TeamMapLine {
   matches: number;
   wins: number;
   losses: number;
+  draws: number;
   rounds: Record2;
   ct: Record2;
   t: Record2;
@@ -132,7 +153,10 @@ export interface TeamDashboard {
   ct: Record2;
   t: Record2;
   pistols: Record2;
-  /** Rounds the team planted as T / rounds the enemy planted on the team's CT side. */
+  /**
+   * Rounds the team planted as T / enemy plants the team still had players
+   * against and went for (saves and rounds already lost 0v5 are not retakes).
+   */
   postPlant: Record2;
   retakes: Record2;
   /** First kills vs first deaths of the round, whole team. */
@@ -207,6 +231,7 @@ export function buildTeamDashboard(
         matches: 0,
         wins: 0,
         losses: 0,
+        draws: 0,
         rounds: rec(),
         ct: rec(),
         t: rec(),
@@ -216,6 +241,7 @@ export function buildTeamDashboard(
     line.matches++;
     if (result === "W") line.wins++;
     if (result === "L") line.losses++;
+    if (result === "D") line.draws++;
 
     const sideOf = createSideResolver(m.rounds);
     for (const r of m.rounds) {
@@ -230,7 +256,8 @@ export function buildTeamDashboard(
         add(out.pistols, won);
         add(line.pistols, won);
       }
-      if (r.planted) add(side === "T" ? out.postPlant : out.retakes, won);
+      if (r.planted && side === "T") add(out.postPlant, won);
+      if (r.planted && side === "CT" && r.aliveAtPlant !== 0 && (won || !r.saved)) add(out.retakes, won);
     }
     const roundsPlayed = m.rounds.length;
 
