@@ -1,24 +1,14 @@
-"use client";
-
-import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { AlertCircle, CheckCircle, Clock, FileText, Hourglass, Loader2, RotateCcw } from "lucide-react";
-import { Badge, Button, Card, EmptyState, useToast, type BadgeProps } from "@/components/ui";
+import { AlertCircle, CheckCircle, Clock, FileText, Hourglass } from "lucide-react";
+import { Badge, Card, EmptyState, type BadgeProps } from "@/components/ui";
+import { RetryButton } from "@/components/admin/retry-button";
 import { MapThumb, SourceBadge } from "@/components/match";
 import { formatDateTime } from "@/lib/utils/formatters";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { formatDuration } from "@/lib/admin/metrics";
+import { getT } from "@/lib/i18n/server";
 import type { AdminUploadRow } from "@/lib/admin/data";
 import type { ParseStatus } from "@prisma/client";
-
-const STATUS_LABEL: Record<ParseStatus, string> = {
-  QUEUED: "W kolejce",
-  DOWNLOADING: "Pobieranie",
-  PARSING: "Analizowanie",
-  COMPLETED: "Gotowe",
-  FAILED: "Błąd",
-};
 
 const STATUS_BADGE: Record<ParseStatus, NonNullable<BadgeProps["variant"]>> = {
   QUEUED: "neutral",
@@ -36,26 +26,17 @@ function borderFor(row: AdminUploadRow) {
 }
 
 /** Failed / stuck / recent analyses of every player, with a retry button. */
-export function AdminAnalysesList({ rows, emptyTitle }: { rows: AdminUploadRow[]; emptyTitle: string }) {
-  const router = useRouter();
-  const toast = useToast();
-  const [busyId, setBusyId] = useState<string | null>(null);
-
-  async function retry(id: string) {
-    setBusyId(id);
-    try {
-      const res = await fetch(`/api/admin/uploads/${id}/retry`, { method: "POST" });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast({ title: "Nie udało się ponowić", description: data.error, variant: "error" });
-      } else {
-        toast({ title: "Analiza wróciła do kolejki", variant: "success" });
-        router.refresh();
-      }
-    } finally {
-      setBusyId(null);
-    }
-  }
+export async function AdminAnalysesList({
+  rows,
+  emptyTitle,
+  redisOk,
+}: {
+  rows: AdminUploadRow[];
+  emptyTitle: string;
+  /** A retry only queues a job, so it has to wait while the queue is down. */
+  redisOk: boolean;
+}) {
+  const { t } = await getT();
 
   if (rows.length === 0) {
     return <EmptyState icon={CheckCircle} title={emptyTitle} />;
@@ -66,7 +47,12 @@ export function AdminAnalysesList({ rows, emptyTitle }: { rows: AdminUploadRow[]
       {rows.map((r) => {
         const canRetry = (r.status === "FAILED" || r.stuck) && r.retryable;
         return (
-          <Card key={r.id} className="border-l-[3px] p-3 sm:p-4" style={{ borderLeftColor: borderFor(r) }}>
+          <Card
+            key={r.id}
+            id={r.id}
+            className="scroll-mt-4 border-l-[3px] p-3 target:border-[var(--border-active)] sm:p-4"
+            style={{ borderLeftColor: borderFor(r) }}
+          >
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
               <div className="flex min-w-0 flex-1 items-start gap-3">
                 {r.map ? (
@@ -82,7 +68,7 @@ export function AdminAnalysesList({ rows, emptyTitle }: { rows: AdminUploadRow[]
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <p className="font-display font-semibold text-[var(--text-primary)]">
-                      {r.map ? mapDisplayName(r.map) : "Demo"}
+                      {r.map ? mapDisplayName(r.map) : t("admin.analyses.demo")}
                     </p>
                     <SourceBadge source={r.source} />
                     <Badge variant={STATUS_BADGE[r.status]}>
@@ -91,17 +77,17 @@ export function AdminAnalysesList({ rows, emptyTitle }: { rows: AdminUploadRow[]
                       ) : (
                         <Clock className="h-3.5 w-3.5" aria-hidden />
                       )}
-                      {STATUS_LABEL[r.status]}
+                      {t(`admin.analyses.status.${r.status}`)}
                     </Badge>
                     {r.stuck && (
                       <Badge variant="warning">
                         <Hourglass className="h-3.5 w-3.5" aria-hidden />
-                        Zawieszona
+                        {t("admin.analyses.stuckBadge")}
                       </Badge>
                     )}
                     {r.retries > 0 && (
                       <Badge variant="neutral">
-                        Ponowiona <span className="font-mono tabular-nums">{r.retries}×</span>
+                        {t("admin.analyses.retried")} <span className="font-mono tabular-nums">{r.retries}×</span>
                       </Badge>
                     )}
                   </div>
@@ -116,13 +102,13 @@ export function AdminAnalysesList({ rows, emptyTitle }: { rows: AdminUploadRow[]
                     {r.fileName}
                   </p>
                   <p className="mt-0.5 text-xs text-[var(--text-tertiary)]">
-                    Dodana <span className="font-mono tabular-nums">{formatDateTime(r.createdAt)}</span>
+                    {t("admin.analyses.added")} <span className="font-mono tabular-nums">{formatDateTime(r.createdAt)}</span>
                     <span aria-hidden> · </span>
-                    zmiana <span className="font-mono tabular-nums">{formatDateTime(r.updatedAt)}</span>
+                    {t("admin.analyses.changed")} <span className="font-mono tabular-nums">{formatDateTime(r.updatedAt)}</span>
                     {r.parseMs != null && (
                       <>
                         <span aria-hidden> · </span>
-                        parsowanie <span className="font-mono tabular-nums">{formatDuration(r.parseMs)}</span>
+                        {t("admin.analyses.parsing")} <span className="font-mono tabular-nums">{formatDuration(r.parseMs)}</span>
                       </>
                     )}
                   </p>
@@ -137,31 +123,25 @@ export function AdminAnalysesList({ rows, emptyTitle }: { rows: AdminUploadRow[]
                 {r.matchId && r.status === "COMPLETED" && (
                   <Link
                     href={`/matches/${r.matchId}`}
-                    className="inline-flex h-10 items-center rounded-lg px-3 text-sm text-[var(--text-secondary)] hover:bg-[rgba(190,160,255,0.06)]"
+                    className="inline-flex h-10 items-center rounded-lg px-3 text-sm text-[var(--text-secondary)] max-md:h-11 hover:bg-[rgba(190,160,255,0.06)]"
                   >
-                    Raport
+                    {t("admin.analyses.report")}
                   </Link>
                 )}
                 {(r.status === "FAILED" || r.stuck) &&
                   (canRetry ? (
-                    <Button
-                      variant="primary"
-                      onClick={() => retry(r.id)}
-                      disabled={busyId !== null}
+                    <RetryButton
+                      id={r.id}
+                      icon
+                      disabled={!redisOk}
+                      title={redisOk ? undefined : t("admin.issues.waitsForRedis")}
                       className="max-sm:w-full"
-                    >
-                      {busyId === r.id ? (
-                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                      ) : (
-                        <RotateCcw className="h-4 w-4" aria-hidden />
-                      )}
-                      Ponów
-                    </Button>
+                    />
                   ) : (
                     <p className="max-w-[16rem] text-xs text-[var(--text-tertiary)]">
                       {r.source === "FACEIT"
-                        ? "Brak pliku, a pobieranie z FACEIT jest wyłączone. Gracz musi wgrać demo."
-                        : "Demo usunięte, gracz musi wgrać je ponownie."}
+                        ? t("admin.analyses.noFileFaceit")
+                        : t("admin.analyses.noFile")}
                     </p>
                   ))}
               </div>

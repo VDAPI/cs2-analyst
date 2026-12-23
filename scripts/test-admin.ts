@@ -9,6 +9,10 @@
  * 4. isStuck(): only in-flight analyses untouched for STUCK_AFTER_MS.
  * 5. effectiveMonthlyLimit(): the admin override wins over the plan default.
  * 6. sentryTracesSampleRate() clamps bad env values.
+ * 7. Overview: issue list order / totals / growing queue / known failure reasons.
+ * 8. billingSummary() / paidThisMonth(): who pays, monthly income, payments received.
+ * 9. serverConfig(): what is set, and that no value ever leaks.
+ * 10. workerState(): up / down / unknown from the worker's Redis key.
  *
  * No database, Redis or network needed.
  */
@@ -25,6 +29,11 @@ import {
 } from "@/lib/admin/metrics";
 import { effectiveMonthlyLimit, PLAN_LIMITS } from "@/lib/limits";
 import { sentryTracesSampleRate } from "@/lib/monitoring/sentry-options";
+import { billingSummary, paidThisMonth, type SubscriptionRow } from "@/lib/admin/billing-summary";
+import { buildIssues, dayOf, failureReason, queueGrowing, type AnalysisIssue, type IssueInput } from "@/lib/admin/issues";
+import { serverConfig } from "@/lib/admin/server-config";
+import { priceAmount } from "@/lib/billing/prices";
+import { heartbeatKey, workerState } from "@/lib/monitoring/heartbeat";
 
 const checks: [string, boolean][] = [];
 const check = (label: string, ok: boolean) => checks.push([label, ok]);
@@ -116,6 +125,126 @@ check("default sample rate", sentryTracesSampleRate(undefined) === 0.1);
 check("valid sample rate", sentryTracesSampleRate("0.5") === 0.5);
 check("clamped above 1", sentryTracesSampleRate("7") === 1);
 check("garbage falls back", sentryTracesSampleRate("abc") === 0.1);
+
+// ─── 7. Issues ───────────────────────────────────────────
+const DAY = 86_400_000;
+const none = { rows: [], total: 0, oldest: null };
+const quiet: IssueInput = { redisOk: true, deadWorkers: [], queue: null, failed: none, stuck: none, overdue: none };
+const analysis = (id: string, at: Date): AnalysisIssue => ({ id, fileName: `${id}.dem`, user: "a@b.c", at, retryable: true, error: null });
+const calm = buildIssues(quiet);
+check("nothing wrong → no issues", calm.total === 0 && calm.issues.length === 0 && calm.since === null);
+const monthAgo = new Date(now.getTime() - 30 * DAY);
+const busy = buildIssues({
+  redisOk: true,
+  deadWorkers: ["demo-parse"],
+  queue: { waiting: 9, added: 12, finished: 3 },
+  failed: { rows: [analysis("f1", fresh)], total: 8, oldest: old },
+  stuck: { rows: [analysis("s1", old)], total: 1, oldest: old },
+  overdue: { rows: [{ id: "o1", plan: "PRO", cents: 600, user: "a@b.c", at: monthAgo }], total: 1, oldest: monthAgo },
+});
+check(
+  "issues: system first, then failed, stuck, payments",
+  busy.issues.map((i) => i.kind).join() === "worker,queue,failed,stuck,overdue"
+);
+check("total counts rows that are not listed", busy.total === 12);
+check("since = the oldest of all groups", busy.since?.getTime() === monthAgo.getTime());
+const redisDown = buildIssues({ ...quiet, redisOk: false });
+check("Redis down is one undated issue", redisDown.issues[0].kind === "redis" && redisDown.total === 1 && redisDown.since === null);
+check("queue grows: more in than out, with a line", queueGrowing({ waiting: 5, added: 6, finished: 5 }));
+check("a short line is ordinary traffic", !queueGrowing({ waiting: 4, added: 40, finished: 0 }));
+check("a line that drains is not growing", !queueGrowing({ waiting: 30, added: 5, finished: 5 }));
+check("today", dayOf(new Date("2026-10-11T22:30:00Z"), now) === "today"); // 00:30 in Warsaw
+check("yesterday", dayOf(new Date("2026-10-11T21:30:00Z"), now) === "yesterday");
+check("earlier", dayOf(monthAgo, now) === "earlier");
+for (const [error, reason] of [
+  ["Demo file is corrupt or not a CS2 demo", "damaged"],
+  ["This file is not a CS2 demo", "damaged"],
+  ["This is a CS:GO demo. Only CS2 demos can be analysed.", "csgo"],
+  ["Demo file is missing", "fileGone"],
+  ["The replay is no longer available on Valve's servers", "replayGone"],
+  ["job stalled more than allowable limit", "interrupted"],
+  ["Demo not found (404) for https://x", "notReady"],
+  ["Demo download failed: 500 Internal", "download"],
+  ["Something new", null],
+  [null, null],
+] as const) {
+  check(`reason of "${error}" is ${reason}`, failureReason(error) === reason);
+}
+
+// ─── 8. Subscriptions ────────────────────────────────────
+const sub = (o: Partial<SubscriptionRow>): SubscriptionRow => ({
+  plan: "PRO",
+  interval: "month",
+  status: "active",
+  cancelAtPeriodEnd: false,
+  currentPeriodEnd: new Date(now.getTime() + 10 * DAY),
+  createdAt: new Date(now.getTime() - 90 * DAY),
+  ...o,
+});
+const bill = billingSummary(
+  [
+    sub({}),
+    sub({ createdAt: new Date(now.getTime() - DAY) }),
+    sub({ interval: "year" }),
+    sub({ plan: "TEAM", cancelAtPeriodEnd: true }),
+    sub({ plan: "TEAM", status: "past_due" }),
+    sub({ plan: "TEAM", cancelAtPeriodEnd: true, currentPeriodEnd: new Date(now.getTime() + 60 * DAY) }),
+    sub({ status: "canceled" }),
+    sub({ plan: "FREE" }),
+  ],
+  now
+);
+check("paying excludes overdue, cancelled and free", bill.paying === 5 && bill.overdue === 1);
+check("by plan includes the overdue one", bill.byPlan.PRO === 3 && bill.byPlan.TEAM === 3);
+check("new in 30 days", bill.new30d === 1);
+check("ending within 30 days only", bill.ending30d === 1);
+check(
+  "monthly income: list prices, a year spread over 12 months, no overdue",
+  bill.monthlyCents ===
+    Math.round(2 * priceAmount("PRO", "month") + priceAmount("PRO", "year") / 12 + 2 * priceAmount("TEAM", "month"))
+);
+check("income lines: Team first, with counts", bill.lines.map((l) => `${l.plan}:${l.interval}:${l.count}`).join() === "TEAM:month:2,PRO:month:2,PRO:year:1");
+check("no subscriptions → zeros", billingSummary([], now).monthlyCents === 0);
+const paid = paidThisMonth(
+  [
+    { created: new Date("2026-10-01T00:00:00Z"), amountPaid: 600, currency: "usd" },
+    { created: new Date("2026-09-30T22:30:00Z"), amountPaid: 100, currency: "USD" }, // 1 Oct in Warsaw
+    { created: new Date("2026-09-30T21:30:00Z"), amountPaid: 5000, currency: "usd" }, // still September
+    { created: new Date("2026-10-02T00:00:00Z"), amountPaid: 0, currency: "usd" },
+    { created: new Date("2026-10-02T00:00:00Z"), amountPaid: 250, currency: "eur" },
+  ],
+  now
+);
+check("payments of this Warsaw month, per currency", JSON.stringify(paid) === JSON.stringify([{ currency: "usd", cents: 700 }, { currency: "eur", cents: 250 }]));
+
+// ─── 9. Server settings ──────────────────────────────────
+const SECRET = "s3cr3t-value";
+const env = {
+  NEXTAUTH_URL: "https://x",
+  NEXTAUTH_SECRET: SECRET,
+  STRIPE_SECRET_KEY: `sk_test_${SECRET}`,
+  FACEIT_CLIENT_ID: SECRET,
+  STEAM_API_KEY: "  ",
+  SENTRY_DSN: SECRET,
+};
+const conf = serverConfig(env, true);
+const isOn = (key: string, c = conf) => [...c.required, ...c.optional].find((x) => x.key === key)?.on;
+check("9 optional settings", conf.optional.length === 9);
+check("required all fine", conf.required.every((x) => x.on) && conf.storage === "disk");
+check("Redis down shows", isOn("redis", serverConfig(env, false)) === false);
+check("no secret shows", isOn("secret", serverConfig({}, true)) === false && isOn("address", serverConfig({}, true)) === false);
+check("set keys are on", isOn("stripe") === true && isOn("sentry") === true);
+check("blank and half-set ones are off", isOn("steam") === false && isOn("faceitLogin") === false);
+check("a live Stripe key is off until allowed", isOn("stripe", serverConfig({ STRIPE_SECRET_KEY: "sk_live_x" }, true)) === false);
+check("…and on with STRIPE_ALLOW_LIVE", isOn("stripe", serverConfig({ STRIPE_SECRET_KEY: "sk_live_x", STRIPE_ALLOW_LIVE: "1" }, true)) === true);
+check("R2 storage", serverConfig({ R2_ACCOUNT_ID: "a", R2_ACCESS_KEY_ID: "b", R2_SECRET_ACCESS_KEY: "c", R2_BUCKET: "d" }, true).storage === "r2");
+check("no value leaks", !JSON.stringify(conf).includes(SECRET));
+
+// ─── 10. Worker heartbeat ────────────────────────────────
+check("a beat = up", workerState("1765000000000") === "up");
+check("an expired key = down", workerState(null) === "down");
+check("no answer from Redis = unknown", workerState(undefined) === "unknown");
+check("one key per worker", heartbeatKey("demo-parse") !== heartbeatKey("faceit-demo-download"));
 
 // ─── Report ──────────────────────────────────────────────
 let failed = 0;

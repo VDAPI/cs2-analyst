@@ -1,0 +1,53 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Loader2, RotateCcw } from "lucide-react";
+import { Button, useToast, type ButtonProps } from "@/components/ui";
+import { useT } from "@/lib/i18n/client";
+
+/** Runs a failed or stuck analysis again, without the player's monthly limit. */
+export function RetryButton({ id, icon, ...props }: { id: string; icon?: boolean } & Omit<ButtonProps, "id" | "onClick">) {
+  const t = useT();
+  const router = useRouter();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+
+  async function retry() {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/admin/uploads/${id}/retry`, { method: "POST" }).catch(() => null);
+      const data = await res?.json().catch(() => ({}));
+      if (!res?.ok) {
+        toast({ title: t("admin.analyses.retryFailed"), description: data?.error, variant: "error" });
+      } else {
+        toast({ title: t("admin.analyses.retryOk"), variant: "success" });
+        router.refresh();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Button {...props} onClick={retry} disabled={busy || props.disabled} aria-busy={busy}>
+      {busy ? (
+        <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+      ) : icon ? (
+        <RotateCcw className="h-4 w-4" aria-hidden />
+      ) : null}
+      {t("admin.analyses.retry")}
+    </Button>
+  );
+}
+
+/** Reads the page's data again: "is Redis back?". */
+export function CheckAgainButton(props: Omit<ButtonProps, "onClick">) {
+  const t = useT();
+  const router = useRouter();
+  return (
+    <Button {...props} onClick={() => router.refresh()}>
+      {t("admin.issues.check")}
+    </Button>
+  );
+}
