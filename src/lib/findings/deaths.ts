@@ -58,7 +58,7 @@ export function playerDeaths(
       const lost = (own: boolean) =>
         round.filter((k) => k.tick <= kill.tick && teamOf.has(k.victimSteamId) && (teamOf.get(k.victimSteamId) === team) === own).length;
       const [dx, dy] = [(kill.attackerPosX ?? NaN) - (kill.victimPosX ?? NaN), (kill.attackerPosY ?? NaN) - (kill.victimPosY ?? NaN)];
-      const distance = Math.hypot(dx, dy) * UNIT_M;
+      const distance = Math.hypot(dx, dy, (kill.attackerPosZ ?? 0) - (kill.victimPosZ ?? 0)) * UNIT_M;
       return {
         distance: Number.isFinite(distance) ? distance : null,
         alive: [sizeOf(true) - lost(true), sizeOf(false) - lost(false)],

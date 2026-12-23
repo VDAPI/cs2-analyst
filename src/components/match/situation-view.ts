@@ -72,9 +72,9 @@ export interface DeathView {
   /** "pierwsza w rundzie", "odegrana po 1,8 s", in a few words each. */
   facts: string[];
   side: "CT" | "T";
-  /** Where the player and the killer stood, world units. */
-  at: { x: number; y: number };
-  from: { x: number; y: number };
+  /** Where the player and the killer stood, world units; the height picks the floor on Nuke and Vertigo. */
+  at: { x: number; y: number; z?: number };
+  from: { x: number; y: number; z?: number };
   /** A costly mistake led to it. */
   mistake: string | null;
 }
@@ -316,8 +316,8 @@ export function toDeathViews(
       headshot: kill.headshot,
       facts,
       side: d.side,
-      at: { x: kill.victimPosX ?? 0, y: kill.victimPosY ?? 0 },
-      from: { x: kill.attackerPosX ?? 0, y: kill.attackerPosY ?? 0 },
+      at: { x: kill.victimPosX ?? 0, y: kill.victimPosY ?? 0, z: kill.victimPosZ },
+      from: { x: kill.attackerPosX ?? 0, y: kill.attackerPosY ?? 0, z: kill.attackerPosZ },
       mistake: known?.costly ? known.rows[0].name : null,
     };
   });

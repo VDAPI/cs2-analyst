@@ -44,7 +44,7 @@ export interface BoardSituation {
   /** Game clock; null for an outdated analysis, whose clock was wrong. */
   clock: string | null;
   /** Percent of the radar image; null when no kill tells the place. */
-  at: { x: number; y: number; lower: boolean } | null;
+  at: { x: number; y: number } | null;
   place: string | null;
   from: number;
   tick: number;
@@ -68,17 +68,12 @@ export interface BoardCause {
   rate: { label: string; pct: string; sample: string; pro: string } | null;
 }
 
-export interface BoardMap {
-  config: RadarConfig | null;
-  lowerImage: string | null;
-}
-
 interface BoardData {
   steamId: string;
   matches: BoardMatch[];
   situations: BoardSituation[];
   causes: BoardCause[];
-  maps: Record<string, BoardMap>;
+  maps: Record<string, RadarConfig | null>;
   average: string;
   costlyTotal: number;
 }
@@ -491,13 +486,11 @@ function CauseMap({
 }: {
   name: string;
   perMatch: string | null;
-  map: BoardMap | undefined;
+  map: RadarConfig | null | undefined;
   situations: BoardSituation[];
 }) {
   const t = useT();
-  const placed = situations.filter((s) => s.at);
-  const lower = map?.lowerImage != null && placed.filter((s) => s.at!.lower).length * 2 > placed.length;
-  const visible = map?.lowerImage ? placed.filter((s) => s.at!.lower === lower) : placed;
+  const visible = situations.filter((s) => s.at);
   const groups = new Map<string, { label: string | null; x: number; y: number; n: number }>();
   for (const s of visible) {
     const { x, y } = s.at!;
@@ -506,7 +499,7 @@ function CauseMap({
     groups.set(key, { ...g, x: g.x + x, y: g.y + y, n: g.n + 1 });
   }
   const spots = [...groups.values()].map((g) => ({ ...g, x: g.x / g.n, y: g.y / g.n })).sort((a, b) => b.n - a.n);
-  const image = lower ? map!.lowerImage : map?.config?.radarImage;
+  const image = map?.radarImage;
   const sides = labelSides(spots);
   return (
     <div
@@ -577,7 +570,7 @@ function ClipView({
         key={`${m.id}-${s.key}`}
         matchId={m.id}
         mapName={m.name}
-        mapConfig={data.maps[m.map]?.config ?? null}
+        mapConfig={data.maps[m.map] ?? null}
         roundNumber={s.round}
         tick={s.tick}
         steamId={data.steamId}

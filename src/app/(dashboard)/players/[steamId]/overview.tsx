@@ -24,9 +24,9 @@ import { aggregateAim, aggregateMechanics, aggregateTactics, aggregateUtility } 
 import { makeWorldToCanvas } from "@/lib/canvas/radar";
 import { radarCrop } from "@/lib/studio/radar-crop";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import { getMapConfig } from "@/lib/utils/maps";
+import { radarConfigFor } from "@/lib/utils/maps";
 import { cn } from "@/lib/utils/cn";
-import { CauseBoard, type BoardCause, type BoardMap, type BoardMatch, type BoardSituation } from "./cause-board";
+import { CauseBoard, type BoardCause, type BoardMatch, type BoardSituation } from "./cause-board";
 import { bestAndWorstMap, mapRows } from "./map-rows";
 import { MapsPanel } from "./maps-card";
 import { makeNum, shortDay, type Num } from "./num";
@@ -84,9 +84,9 @@ export async function Overview({
       deaths: kills.filter((k) => k.victimSteamId === steamId).length - shown.reduce((s, p) => s + p.deaths, 0),
     };
   };
-  /** Where the player stood at each kill and death, in radar pixels; the upper floor's picture only. */
+  /** Where the player stood at each kill and death, in radar pixels; Nuke and Vertigo have both floors on one picture. */
   const spotsOf = (map: string) => {
-    const config = getMapConfig(map);
+    const config = radarConfigFor(map);
     if (!config) return [];
     const at = makeWorldToCanvas(config, 1024);
     return matches
@@ -96,8 +96,7 @@ export async function Overview({
       .flatMap((k) => {
         const kill = k.attackerSteamId === steamId;
         const pos = kill ? k.attackerPos : k.victimPos;
-        if (!pos || (config.lower && pos.z < config.lower.below)) return [];
-        const p = at(pos.x, pos.y);
+        const p = at(pos.x, pos.y, pos.z);
         return [{ x: Math.round(p.x), y: Math.round(p.y), kill }];
       });
   };
@@ -157,7 +156,7 @@ export async function Overview({
             rate: rate ? { label: rateLabel(t, rate), pct: `${num(rate.pct)}%`, sample: `${rate.hits}/${rate.of}`, pro: proLabel(rate, num) } : null,
           };
         })}
-        maps={Object.fromEntries(maps.map((m) => [m, boardMap(m)]))}
+        maps={Object.fromEntries(maps.map((m) => [m, radarConfigFor(m)]))}
         average={num(recent.reduce((s, e) => s + e.hltvRating, 0) / recent.length, 2)}
         costlyTotal={history.situations.length}
       />
@@ -182,7 +181,7 @@ export async function Overview({
             mark: r.map === best ? "best" : r.map === worst ? "worst" : null,
             positions: positions.filter((p) => p.map === r.map).slice(0, POSITIONS),
             spots: spotsOf(r.map),
-            radar: boardMap(r.map).config?.radarImage ?? null,
+            radar: radarConfigFor(r.map)?.radarImage ?? null,
             crop: radarCrop(r.map),
           }))}
         /> }}
@@ -202,18 +201,10 @@ function mapCode(map: string): Pick<BoardMatch, "code" | "codeShort"> {
 }
 
 function onRadar(map: string, p: { x: number; y: number; z: number }): BoardSituation["at"] {
-  const config = getMapConfig(map);
+  const config = radarConfigFor(map);
   if (!config) return null;
-  const { x, y } = makeWorldToCanvas(config, 100)(p.x, p.y);
-  return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, lower: config.lower != null && p.z < config.lower.below };
-}
-
-function boardMap(map: string): BoardMap {
-  const c = getMapConfig(map);
-  return {
-    config: c ? { posX: c.posX, posY: c.posY, scale: c.scale, width: c.width, height: c.height, radarImage: c.radarImage } : null,
-    lowerImage: c?.lower?.radarImage ?? null,
-  };
+  const { x, y } = makeWorldToCanvas(config, 100)(p.x, p.y, p.z);
+  return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
 }
 
 const rateLabel = (t: TFunction, r: RateRow) => t(`raport.gracz.rates.${r.key}` as MessageKey);

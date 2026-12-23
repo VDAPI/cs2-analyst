@@ -20,7 +20,7 @@
   --text-primary: #F3F0FF;
   --text-secondary: #B9B2D6;
   --text-tertiary: #8A83A8;
-  --text-disabled: #4A4560;
+  --text-disabled: #7A7399;
 
   /* Accent 1 — violet: interactive, active, focus */
   --accent: #9B6BFF;
@@ -33,7 +33,6 @@
   --accent-2: #C6FF3D;
   --accent-2-hover: #D6FF73;
   --accent-2-muted: rgba(198, 255, 61, 0.14);
-  --accent-2-glow: rgba(198, 255, 61, 0.35);
 
   /* Text on violet / lime / CT fills (white on violet fails contrast) */
   --on-accent: #08070D;
@@ -84,16 +83,17 @@
   --overlay: rgba(4, 3, 8, 0.80);
   --glass-bg: rgba(16, 14, 25, 0.80);
 
-  /* Shadows */
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.5);
+  /* Shadows: only for things that float (popover, toast, dialog), never cards */
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.6);
   --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.7);
   --shadow-xl: 0 16px 48px rgba(0, 0, 0, 0.75);
 
-  /* Radius */
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
+  /* Radius: Tailwind's rounded-* read these, so every screen follows */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+  --radius-2xl: 8px;
   --radius-full: 9999px;
 
   /* Layout */
@@ -141,9 +141,17 @@ body {
   overflow-x: hidden;
 }
 
-h1, h2, h3, .font-display {
-  font-family: var(--font-display);
-  letter-spacing: -0.3px;
+/* The one focus ring; a component only moves its offset where the ring would be clipped. */
+@layer base {
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.3px;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
 }
 
 ::selection {
@@ -179,67 +187,11 @@ h1, h2, h3, .font-display {
 }
 }
 
-/* ─── Team Color Classes ───────────────────────────────── */
-
-.team-ct {
-  color: var(--ct-blue);
-}
-
-.team-ct-bg {
-  background-color: var(--ct-blue-muted);
-}
-
-.team-ct-border {
-  border-left: 3px solid var(--ct-blue);
-}
-
-.team-t {
-  color: var(--t-gold);
-}
-
-.team-t-bg {
-  background-color: var(--t-gold-muted);
-}
-
-.team-t-border {
-  border-left: 3px solid var(--t-gold);
-}
-
-/* ─── Status Classes ───────────────────────────────────── */
-
-.win-indicator {
-  border-left: 3px solid var(--success);
-}
-
-.loss-indicator {
-  border-left: 3px solid var(--error);
-}
-
-/* ─── Glow Effects ─────────────────────────────────────── */
-
-.glow-accent {
-  box-shadow: 0 0 20px var(--accent-glow);
-}
-
-.glow-kill {
-  box-shadow: 0 0 30px rgba(255, 77, 106, 0.45);
-}
-
 /* ─── Animations ───────────────────────────────────────── */
-
-@keyframes pulse-glow {
-  0%, 100% { opacity: 0.6; }
-  50% { opacity: 1; }
-}
 
 @keyframes fade-in {
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes slide-in-right {
-  from { opacity: 0; transform: translateX(12px); }
-  to { opacity: 1; transform: translateX(0); }
 }
 
 @keyframes scale-in {
@@ -249,10 +201,6 @@ h1, h2, h3, .font-display {
 
 .animate-fade-in {
   animation: fade-in 200ms ease-out;
-}
-
-.animate-slide-in {
-  animation: slide-in-right 200ms ease-out;
 }
 
 .animate-scale-in {
@@ -266,23 +214,6 @@ h1, h2, h3, .font-display {
 
 .animate-page-enter {
   animation: page-enter 300ms ease-out;
-}
-
-@keyframes pulse-gold {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 194, 61, 0); }
-  50% { box-shadow: 0 0 6px 2px rgba(255, 194, 61, 0.3); }
-}
-
-.animate-pulse-gold {
-  animation: pulse-gold 2s ease-in-out infinite;
-}
-
-/* ─── Glass Effect ─────────────────────────────────────── */
-
-.glass {
-  background: var(--glass-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
 }
 
 /* ─── Replay Scrubber ─────────────────────────────────── */
@@ -331,8 +262,13 @@ h1, h2, h3, .font-display {
   cursor: pointer;
 }
 
+/* Two rules: a browser drops a whole selector list when it doesn't know one of the thumbs. */
 .replay-scrubber:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 4px var(--accent-glow);
+  box-shadow: 0 0 0 2px var(--canvas), 0 0 0 4px var(--accent);
+}
+
+.replay-scrubber:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 2px var(--canvas), 0 0 0 4px var(--accent);
 }
 
 .replay-scrubber:disabled {
@@ -365,10 +301,6 @@ h1, h2, h3, .font-display {
   line-height: 1.4;
   letter-spacing: 0.8px;
   text-transform: uppercase;
-}
-
-.glow-lime {
-  box-shadow: 0 0 24px var(--accent-2-glow);
 }
 
 .pb-safe {
@@ -407,13 +339,13 @@ h1, h2, h3, .font-display {
 
 .data-table {
   width: 100%;
+  background-color: var(--surface-1);
   border-collapse: separate;
   border-spacing: 0;
   font-size: 14px;
 }
 
 .data-table thead th {
-  background: rgba(190, 160, 255, 0.03);
   color: var(--text-tertiary);
   font-family: var(--font-display);
   font-size: 12px;
@@ -421,13 +353,13 @@ h1, h2, h3, .font-display {
   letter-spacing: 0.8px;
   text-transform: uppercase;
   white-space: nowrap;
-  padding: 10px 12px;
+  padding: 8px 12px;
   text-align: center;
   border-bottom: 1px solid var(--border);
 }
 
 .data-table tbody td {
-  padding: 10px 12px;
+  padding: 6px 12px;
   text-align: center;
   white-space: nowrap;
   border-bottom: 1px solid var(--divider);
@@ -441,10 +373,17 @@ h1, h2, h3, .font-display {
 }
 
 .data-table tbody tr:hover td {
-  background-color: rgba(190, 160, 255, 0.03);
+  background-color: var(--surface-2);
 }
 
-/* First column: name, left-aligned, sticky while the numbers scroll on phones. */
+/* 44px rows under a finger. */
+@media (pointer: coarse) {
+  .data-table tbody td {
+    height: 44px;
+  }
+}
+
+/* First column: name, left-aligned, sticky; the line marks where the numbers slide under it. */
 .data-table th:first-child,
 .data-table td:first-child {
   position: sticky;
@@ -453,18 +392,12 @@ h1, h2, h3, .font-display {
   text-align: left;
   font-family: var(--font-sans);
   background-color: var(--surface-1);
+  border-right: 1px solid var(--border);
   max-width: 160px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.data-table thead th:first-child {
-  background-color: #120F1D;
-}
-
-.data-table tbody tr:hover td:first-child {
-  background-color: #14111F;
-}
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -34,7 +34,7 @@ export function DeathMap({
 }) {
   const t = useT();
   const toRadar = makeWorldToCanvas(mapConfig, RADAR_PX);
-  const spots = deaths.map((d) => ({ at: toRadar(d.at.x, d.at.y), from: toRadar(d.from.x, d.from.y) }));
+  const spots = deaths.map((d) => ({ at: toRadar(d.at.x, d.at.y, d.at.z), from: toRadar(d.from.x, d.from.y, d.from.z) }));
   const within = (v: number, from: number, size: number) => Math.min(Math.max(v, from + EDGE), from + size - EDGE);
   const badges = spreadMarks(spots.map((s) => s.at), MARK_GAP).map((p) => ({ x: within(p.x, crop.x, crop.w), y: within(p.y, crop.y, crop.h) }));
   const shown = deaths.findIndex((d) => d.key === active);

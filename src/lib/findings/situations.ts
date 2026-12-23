@@ -34,8 +34,10 @@ export interface SituationKill {
   wallbang?: boolean;
   victimPosX?: number;
   victimPosY?: number;
+  victimPosZ?: number;
   attackerPosX?: number;
   attackerPosY?: number;
+  attackerPosZ?: number;
 }
 
 export interface SituationDeath {

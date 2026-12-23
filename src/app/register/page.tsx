@@ -11,7 +11,12 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("auth.registerMetaTitle") };
 }
 
-export default async function RegisterPage() {
+interface Props {
+  searchParams: Promise<{ callbackUrl?: string }>;
+}
+
+export default async function RegisterPage({ searchParams }: Props) {
+  const { callbackUrl } = await searchParams;
   const { t } = await getT();
   return (
     <AuthShell
@@ -20,7 +25,7 @@ export default async function RegisterPage() {
       footer={
         <>
           {t("auth.haveAccount")}{" "}
-          <Link href="/login" className="font-semibold text-[var(--accent)] hover:text-[var(--accent-hover)]">
+          <Link href={callbackUrl ? `/login?callbackUrl=${encodeURIComponent(callbackUrl)}` : "/login"} className="font-semibold text-[var(--accent)] hover:text-[var(--accent-hover)]">
             {t("auth.signIn")}
           </Link>
         </>

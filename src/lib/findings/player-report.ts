@@ -59,7 +59,8 @@ export async function loadSituationMatch(prisma: PrismaClient, matchId: string):
           kills: {
             select: {
               tick: true, victimSteamId: true, attackerSteamId: true, attackerName: true, weapon: true, headshot: true,
-              throughSmoke: true, wallbang: true, victimPosX: true, victimPosY: true, attackerPosX: true, attackerPosY: true,
+              throughSmoke: true, wallbang: true, victimPosX: true, victimPosY: true, victimPosZ: true,
+              attackerPosX: true, attackerPosY: true, attackerPosZ: true,
             },
           },
           bombs: { where: { type: "PLANTED" }, select: { tick: true } },

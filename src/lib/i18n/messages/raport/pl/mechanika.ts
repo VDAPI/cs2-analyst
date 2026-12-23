@@ -64,7 +64,7 @@ export const mechanika = {
   hs: "HS",
   firstBullet: "1. kula",
   moving: "Ruch",
-  rest: "Reszta",
+  rest: "Pozostałe",
   moments: "Kosztowne sytuacje",
   momentsInfo: "Błąd strzelania, celowania, peeku albo ruchu, który kosztował pudło, obrażenia albo śmierć. Po prawej: ile z wszystkich kosztownych sytuacji meczu.",
   noMoments: "Brak kosztownych sytuacji w tym meczu.",
