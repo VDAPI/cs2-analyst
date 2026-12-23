@@ -21,6 +21,7 @@
  *
  * No demo file or database required — everything here is pure.
  */
+import { FULL_BUY_GEAR, lossBonusAfter } from "@/lib/analysis/money";
 import {
   analyzeTactics,
   freezeEndTick,
@@ -256,6 +257,11 @@ const allOf = (type: TacticsMomentType) => result.flatMap((p) => p.moments.filte
 check("halves: 12 / 24 / OT by 3", halfOf(12) === 0 && halfOf(13) === 1 && halfOf(24) === 1 && halfOf(25) === 2 && halfOf(28) === 3);
 check("last round of half: 12, 24, 27", isLastOfHalf(12) && isLastOfHalf(24) && isLastOfHalf(27) && !isLastOfHalf(13));
 check("loss bonus 1400 → 3400", lossBonus(1) === 1400 && lossBonus(2) === 1900 && lossBonus(9) === 3400);
+const after = (half: string) => lossBonusAfter([...half].map((c) => c === "W"));
+check("a lost pistol pays 1900, five losses in a row 3400", after("") === 1900 && after("L") === 2400 && after("LLL") === 3400 && after("LLLLLL") === 3400);
+check("a win takes one step off the last bonus, it doesn't reset it", after("LW") === 1400 && after("LLLW") === 2400 && after("LLLLLW") === 2900);
+check("two wins take two more steps, never below 1400", after("LLLWW") === 1400 && after("WWWW") === 1400 && after("WWWWL") === 1900);
+check("full buy: rifle, vest, starting pistol", FULL_BUY_GEAR.CT === 3750 && FULL_BUY_GEAR.T === 3550);
 check("freeze end from the first movement", freezeEndTick(rounds.find((r) => r.number === 3)!, TICK_RATE) === FREEZE);
 check("freeze end fallback without frames", freezeEndTick({ startTick: 100, frames: [] }, TICK_RATE) === 100 + FREEZE);
 check("every player gets a row", result.length === 6);

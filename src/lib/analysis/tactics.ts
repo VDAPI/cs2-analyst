@@ -44,11 +44,12 @@
  * Pure module (no DB), covered by `npm run test:tactics`.
  */
 
+import { FULL_BUY_GEAR, lossBonusAfter, RIFLE_PRICE } from "./money";
 import { NavGrid } from "./nav";
 import { distToSite, mergeSites, siteCentresFromPlants, siteOfPlace, zoneOf, type SiteCentres } from "./sites";
 
 /** Bump when detection or summary numbers change; stored rows are recomputed. */
-export const TACTICS_VERSION = 9;
+export const TACTICS_VERSION = 10;
 
 /** A kill of the killer within this many seconds trades the death. */
 export const TRADE_WINDOW_S = 3;
@@ -144,10 +145,8 @@ export const INFO_WINDOW_S = 10;
 export const ROTATION_MAX_BEFORE_S = 20;
 /** Seeing at least this many enemies justifies a rotation. */
 export const ROTATE_INFO_ENEMIES = 3;
-/** Avg equipment per player that counts as a full buy. */
+/** Rival report only (`team/antistrat.ts`); everything else uses `FULL_BUY_GEAR` per side. */
 export const FULL_BUY_EQUIP = 4000;
-/** Unspent money worth a drop (a rifle). */
-export const DROP_MONEY = { T: 2700, CT: 3100 } as const;
 /** Unspent money that should have become utility / armour. */
 export const UNSPENT_MONEY = 3000;
 /** In the last round of a half all money goes; more than this left is wasted. */
@@ -388,7 +387,7 @@ export function isLastOfHalf(round: number): boolean {
   return round === 12 || round === 24 || (round > 24 && (round - 24) % 3 === 0);
 }
 
-/** CS2 loss bonus after `streak` consecutive losses (1 → $1400 … 5+ → $3400). */
+/** One step of the loss bonus (1 → $1400 … 5+ → $3400). What a given round pays: `lossBonusAfter` in money.ts. */
 export function lossBonus(streak: number): number {
   return Math.min(1400 + 500 * Math.max(0, streak - 1), 3400);
 }
@@ -1186,22 +1185,23 @@ export function analyzeTactics(input: TacticsInput, opts: TacticsOptions = {}): 
         const matchPoint = prev ? Math.max(prev.ctScore, prev.tScore) >= 12 : false;
         const nextEcon = econBy.get(n + 1);
         const nextCtx = ctxByNumber.get(n + 1);
-        const forced = avgEquip >= 1500 && avgEquip < FULL_BUY_EQUIP;
+        const fullBuy = FULL_BUY_GEAR[side];
+        const forced = avgEquip >= 1500 && avgEquip < fullBuy;
         if (forced) for (const id of team) if (econ.get(id)!.equipValue >= 1500) out.get(id)!.forceRounds++;
         if (forced && lost && !matchPoint && nextEcon && nextCtx && halfOf(n + 1) === halfOf(n)) {
           const nextTeam = nextCtx.roster[side].filter((id) => nextEcon.has(id));
           const nextAvg = nextTeam.length
             ? nextTeam.reduce((s, id) => s + nextEcon.get(id)!.equipValue, 0) / nextTeam.length
-            : FULL_BUY_EQUIP;
-          let streak = 1;
+            : fullBuy;
+          const half: boolean[] = [];
           for (let r = n - 1; r >= 1 && halfOf(r) === halfOf(n); r--) {
             const pr = ctxByNumber.get(r)?.round;
-            if (!pr || pr.winner === side) break;
-            streak++;
+            if (!pr) break;
+            half.unshift(pr.winner === side);
           }
           const saved = team.reduce((s, id) => s + econ.get(id)!.money + econ.get(id)!.equipValue, 0) +
-            team.length * lossBonus(streak);
-          if (nextAvg < FULL_BUY_EQUIP && saved >= team.length * FULL_BUY_EQUIP) {
+            team.length * lossBonusAfter(half);
+          if (nextAvg < fullBuy && saved >= team.length * fullBuy) {
             for (const id of team) {
               if (econ.get(id)!.equipValue < 1500) continue;
               out.get(id)!.badForces++;
@@ -1212,7 +1212,7 @@ export function analyzeTactics(input: TacticsInput, opts: TacticsOptions = {}): 
                 roundTime: freezeTime,
                 value: Math.round(avgEquip),
                 values: [
-                  { label: "Sprzęt teamu (śr.)", value: Math.round(avgEquip), unit: "$", ref: FULL_BUY_EQUIP },
+                  { label: "Sprzęt teamu (śr.)", value: Math.round(avgEquip), unit: "$", ref: fullBuy },
                   { label: "Następna runda (śr.)", value: Math.round(nextAvg), unit: "$" },
                   { label: "Po save (szac.)", value: Math.round(saved / team.length), unit: "$" },
                 ],
@@ -1234,7 +1234,7 @@ export function analyzeTactics(input: TacticsInput, opts: TacticsOptions = {}): 
       if (avgEquip >= 3000 && broke.length > 0) {
         for (const id of team) {
           const e = econ.get(id)!;
-          if (broke.includes(id) || e.equipValue < 3700 || e.money < DROP_MONEY[side]) continue;
+          if (broke.includes(id) || e.equipValue < 3700 || e.money < RIFLE_PRICE[side]) continue;
           const mate = broke[0];
           dropped.add(id);
           push(id, {
@@ -1244,7 +1244,7 @@ export function analyzeTactics(input: TacticsInput, opts: TacticsOptions = {}): 
             roundTime: freezeTime,
             value: e.money,
             values: [
-              { label: "Twoja kasa", value: e.money, unit: "$", ref: DROP_MONEY[side] },
+              { label: "Twoja kasa", value: e.money, unit: "$", ref: RIFLE_PRICE[side] },
               { label: "Sprzęt kolegi", value: econ.get(mate)!.equipValue, unit: "$" },
             ],
             detail:
