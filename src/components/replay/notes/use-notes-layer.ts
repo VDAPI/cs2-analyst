@@ -10,7 +10,7 @@ import { useStage, useStageLayer, type Project, type StageLayer } from "../stage
 import { drawNoteShapes } from "./draw-shapes";
 import { useNotes, useNotesApi } from "./notes-store";
 
-/** Saved drawings step back while a new one is made. */
+/** Drawings step back behind the opened one, or while a new one is made. */
 const OTHERS_ALPHA = 0.3;
 /** A held-down scribble stops growing here; it is simplified on release anyway. */
 const MAX_RAW = 4000;
@@ -47,11 +47,12 @@ export function useNotesLayer() {
         perStage = worldPerStage(project);
         const player = useReplayPlayer.getState();
         const round = player.round?.number;
-        const { notes, sketch, drawing: now } = store.getState();
-        for (const n of notes) {
-          if (n.roundNumber !== round) continue;
-          const alpha = noteAlpha(n.tick, tick) * (now ? OTHERS_ALPHA : 1);
-          if (alpha > 0) drawNoteShapes(ctx, noteShapes(n), project, ui, alpha);
+        const { notes, activeId, sketch, drawing: now } = store.getState();
+        const here = notes.filter((n) => n.roundNumber === round && noteAlpha(n.tick, tick) > 0);
+        const opened = here.some((n) => n.id === activeId);
+        for (const n of here) {
+          const alpha = noteAlpha(n.tick, tick) * (now || (opened && n.id !== activeId) ? OTHERS_ALPHA : 1);
+          drawNoteShapes(ctx, noteShapes(n), project, ui, alpha);
         }
         if (!sketch || sketch.round !== round) return;
         if (now) {

@@ -1,7 +1,7 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { Eraser, Loader2, MapPin, MoveUpRight, PenLine, Undo2, type LucideIcon } from "lucide-react";
+import { useLayoutEffect, useRef, useState, type ComponentType, type RefObject } from "react";
+import { Eraser, Loader2, MapPin, MoveUpRight, Undo2 } from "lucide-react";
 import { Button, useToast } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { MAX_NOTE_TEXT, NOTE_COLORS, type NoteColor } from "@/lib/replay/notes";
@@ -10,9 +10,18 @@ import { cn } from "@/lib/utils/cn";
 import { useStage } from "../stage/stage-context";
 import { sketchEmpty, useNotes, useNotesApi } from "./notes-store";
 
-const TOOLS: Array<{ id: DrawTool; icon: LucideIcon }> = [
+/** A scribble: the pencil already means "draw" in the bottom bar. */
+function Squiggle({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M3 17c3-9 6-12 8-10s-5 9-2.5 10.5S14 9 16.5 10s-2 6 .5 7 3-1 4-2" />
+    </svg>
+  );
+}
+
+const TOOLS: Array<{ id: DrawTool; icon: ComponentType<{ className?: string }> }> = [
   { id: "arrow", icon: MoveUpRight },
-  { id: "pen", icon: PenLine },
+  { id: "pen", icon: Squiggle },
   { id: "pin", icon: MapPin },
 ];
 const SWATCH: Record<NoteColor, string> = {
@@ -29,10 +38,14 @@ const pressed = "border-[var(--border-active)] bg-[var(--accent-muted)] text-[va
 /** Side panels fit next to the map from here (same line as the player's layout). */
 const WIDE = "(min-width: 1024px)";
 
+/** A map lower than this share of the window has the lists under it, not the bottom bar. */
+const LISTS_BELOW = 0.55;
+
 /**
  * Where the tools go so the map stays in view. Wide: a strip along the bottom
  * of the map, which gives that strip up. Phone: right under the map, over the
- * lists; with the on-screen keyboard up, just above the keyboard.
+ * lists (on its side: over the timeline; with the lists folded the map gives
+ * up the strip). With the on-screen keyboard up, just above the keyboard.
  */
 function useDock(frame: RefObject<HTMLDivElement | null>, dock: RefObject<HTMLDivElement | null>) {
   const stage = useStage();
@@ -49,10 +62,13 @@ function useDock(frame: RefObject<HTMLDivElement | null>, dock: RefObject<HTMLDi
         stage.reserveBottom(el.offsetHeight + 16);
         return;
       }
-      stage.reserveBottom(0);
+      const area = map.getBoundingClientRect();
+      const height = el.offsetHeight;
+      const below = window.innerWidth > window.innerHeight || area.height < window.innerHeight * LISTS_BELOW;
+      stage.reserveBottom(below ? 0 : height);
       const vv = window.visualViewport;
       const visibleEnd = vv ? vv.offsetTop + vv.height : window.innerHeight;
-      setTop(Math.round(Math.min(map.getBoundingClientRect().bottom, visibleEnd - el.offsetHeight)));
+      setTop(Math.round(Math.min(below ? area.bottom : area.bottom - height, visibleEnd - height)));
     };
     place();
     const resize = new ResizeObserver(place);
@@ -83,6 +99,7 @@ export function DrawTools({ frame }: { frame: RefObject<HTMLDivElement | null> }
   const store = useNotesApi();
   const tool = useNotes((s) => s.tool);
   const color = useNotes((s) => s.color);
+  const forTeam = useNotes((s) => s.forTeam);
   const text = useNotes((s) => s.sketch?.text ?? "");
   const canUndo = useNotes((s) => (s.sketch?.past.length ?? 0) > 0);
   const hasShapes = useNotes((s) => (s.sketch?.shapes.length ?? 0) > 0);
@@ -96,9 +113,14 @@ export function DrawTools({ frame }: { frame: RefObject<HTMLDivElement | null> }
   const onlyField = docked && typing;
   const { setTool, setColor, setText, undo, clear } = store.getState();
 
+  /** Says who will read it. */
+  const noteFor = t(forTeam ? "replay2d.draw.noteForTeam" : "replay2d.draw.noteForYou");
+
   async function save() {
     const ok = await store.getState().save();
-    toast(ok ? { title: t("replay2d.draw.saved"), variant: "success", duration: 2500 } : { title: t("replay2d.draw.saveFailed"), variant: "error" });
+    if (!ok) toast({ title: t("replay2d.draw.saveFailed"), variant: "error" });
+    // With the list on the screen the new row says it.
+    else if (!store.getState().listOpen) toast({ title: t("replay2d.draw.saved"), variant: "success", duration: 2500 });
   }
 
   return (
@@ -171,8 +193,8 @@ export function DrawTools({ frame }: { frame: RefObject<HTMLDivElement | null> }
           onFocus={() => setTyping(true)}
           onBlur={() => setTyping(false)}
           maxLength={MAX_NOTE_TEXT}
-          placeholder={t(docked && !typing ? "replay2d.draw.note" : "replay2d.draw.notePlaceholder")}
-          aria-label={t("replay2d.draw.notePlaceholder")}
+          placeholder={docked && !typing ? t("replay2d.draw.note") : noteFor}
+          aria-label={noteFor}
           enterKeyHint="done"
           autoComplete="off"
           className="h-10 min-w-0 flex-1 rounded-lg border border-[var(--border-hover)] bg-[var(--surface-3)] px-3 text-base text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent)] focus:outline-none lg:text-[15px]"
