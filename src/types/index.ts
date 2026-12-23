@@ -93,9 +93,13 @@ export interface ParsedGrenade {
   throwerSteamId: string;
   throwerName: string;
   type: GrenadeType;
+  /** Tick the grenade left the hand; null when no throw could be linked. */
+  throwTick: number | null;
+  /** Where it was thrown from (without a known throw: the thrower's position at detonation). */
   throwPos: Position3D;
   landPos: Position3D;
   trajectory: TrajectoryPoint[];
+  /** ms: smoke / fire life, or a flash's summed enemy blind time. */
   duration?: number;
   damageDealt: number;
   playersFlashed: number;

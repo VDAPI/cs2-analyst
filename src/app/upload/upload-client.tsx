@@ -83,6 +83,7 @@ function sendUpload(
   return new Promise((resolve, reject) => {
     const form = new FormData();
     form.append("file", item.file);
+    form.append("fileDate", String(item.file.lastModified));
     if (keepDemo) form.append("keepDemo", "true");
     if (team.kind === "TEAM") {
       form.append("kind", "TEAM");

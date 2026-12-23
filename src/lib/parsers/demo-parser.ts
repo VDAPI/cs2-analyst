@@ -21,6 +21,7 @@ import { otherSide, ruleSideAtRound, sideInRound, type Side } from "@/lib/utils/
 import { parseRoundWinner, parseWinReason } from "@/lib/parsers/round-end";
 import { loadDemoParser, parseTickRows } from "./load-parser";
 import { matchEndTickFor } from "./replay-data";
+import { linkThrows, type ThrownKind } from "./grenade-throws";
 
 /**
  * Weapons whose player_hurt damage counts as utility damage.
@@ -560,20 +561,30 @@ export async function parseDemoFile(rawPath: string): Promise<ParsedDemo> {
     else blindByEntity.set(eid, [entry]);
   }
 
-  // Fire end per molotov: inferno_expire with the same entityid
-  const infernoExpireByEntity = new Map<number, number[]>();
-  try {
-    const expires = (parser.parseEvent(filePath, "inferno_expire") as Record<string, unknown>[] | null) ?? [];
-    for (const e of expires) {
-      const eid = num(e.entityid);
-      const arr = infernoExpireByEntity.get(eid);
-      if (arr) arr.push(num(e.tick));
-      else infernoExpireByEntity.set(eid, [num(e.tick)]);
+  // End of every fire / smoke: the expire event with the same entityid.
+  const expiryTicks = (event: string): Map<number, number[]> => {
+    const byEntity = new Map<number, number[]>();
+    try {
+      for (const e of (parser.parseEvent(filePath, event) as Record<string, unknown>[] | null) ?? []) {
+        const eid = num(e.entityid);
+        const arr = byEntity.get(eid);
+        if (arr) arr.push(num(e.tick));
+        else byEntity.set(eid, [num(e.tick)]);
+      }
+      for (const arr of byEntity.values()) arr.sort((a, b) => a - b);
+    } catch {
+      // optional — the grenade just has no known end
     }
-    for (const arr of infernoExpireByEntity.values()) arr.sort((a, b) => a - b);
-  } catch {
-    // optional — falls back to a fixed burn time
-  }
+    return byEntity;
+  };
+  const infernoExpireByEntity = expiryTicks("inferno_expire");
+  const smokeExpireByEntity = expiryTicks("smokegrenade_expired");
+  /** ms from `tick` to the entity's expiry; undefined when unknown or not credible (index reused). */
+  const lifeMs = (byEntity: Map<number, number[]>, eid: number, tick: number, maxS: number) => {
+    const end = byEntity.get(eid)?.find((t) => t >= tick);
+    if (end === undefined || end - tick > maxS * header.tickRate) return undefined;
+    return Math.round(((end - tick) / header.tickRate) * 1000);
+  };
   const grenadeWindows: GrenadeWindow[] = [];
 
   for (const { event, type } of grenadeEventMap) {
@@ -616,14 +627,43 @@ export async function parseDemoFile(rawPath: string): Promise<ParsedDemo> {
         throwerSteamId,
         throwerName: str(e.user_name),
         type,
+        // Replaced below by the real throw.
+        throwTick: null,
         throwPos: { x: num(e.user_X), y: num(e.user_Y), z: num(e.user_Z) },
         landPos: { x: num(e.x), y: num(e.y), z: num(e.z) },
         trajectory: [],
-        duration: type === "FLASH" ? Math.round(totalBlindDuration * 1000) : (num(e.duration) || undefined),
+        duration:
+          type === "FLASH"
+            ? Math.round(totalBlindDuration * 1000)
+            : type === "SMOKE"
+              ? lifeMs(smokeExpireByEntity, entityId, tick, SMOKE_MAX_LIFE_S)
+              : type === "MOLOTOV"
+                ? lifeMs(infernoExpireByEntity, entityId, tick, MOLOTOV_FALLBACK_BURN_S)
+                : undefined,
         damageDealt: 0,
         playersFlashed,
       });
     }
+  }
+
+  // When and where each grenade left the hand: the weapon_fire behind it.
+  const throwEvents = ((parser.parseEvent(filePath, "weapon_fire", ["X", "Y", "Z"]) ?? []) as Record<string, unknown>[])
+    .filter((e) => inMatch(num(e.tick)))
+    .map((e) => ({
+      tick: num(e.tick),
+      steamId: str(e.user_steamid),
+      weapon: str(e.weapon),
+      pos: { x: num(e.user_X), y: num(e.user_Y), z: num(e.user_Z) },
+    }));
+  const detonations = grenades.map((g) => ({
+    tick: g.tick,
+    throwerSteamId: g.throwerSteamId,
+    type: g.type as ThrownKind,
+    grenade: g,
+  }));
+  for (const [d, t] of linkThrows(throwEvents, detonations, header.tickRate)) {
+    d.grenade.throwTick = t.tick;
+    d.grenade.throwPos = t.pos;
   }
 
   // HE / molotov damage: the thrower's credited damage inside each grenade's window
@@ -778,6 +818,8 @@ const FLASH_BLIND_TICK_SLACK = 2;
 const HE_DAMAGE_WINDOW_TICKS = 8;
 /** Max burn time; also used when a molotov has no inferno_expire (≈7 s in CS2). */
 const MOLOTOV_FALLBACK_BURN_S = 7.5;
+/** Smokes last ~22 s; a later expiry belongs to another smoke with the reused entity index. */
+const SMOKE_MAX_LIFE_S = 25;
 
 export interface GrenadeHit {
   attackerSteamId: string;
