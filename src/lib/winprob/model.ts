@@ -127,6 +127,16 @@ export function predictSide(
   return side === "T" ? p : 1 - p;
 }
 
+/**
+ * A team with nobody alive has lost, except T with the bomb down. The model
+ * never saw such states (snapshots end when the round is decided), so it isn't asked.
+ */
+export function sideChance(model: WinProbModelSpec, f: WpFeatures, side: "CT" | "T"): number {
+  if (f.ct_alive === 0) return side === "T" ? 1 : 0;
+  if (f.t_alive === 0 && !f.planted) return side === "CT" ? 1 : 0;
+  return predictSide(model, f, side);
+}
+
 /** Light structural check for a model read from the DB. */
 export function isModelSpec(v: unknown): v is WinProbModelSpec {
   if (!v || typeof v !== "object") return false;

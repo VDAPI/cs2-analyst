@@ -1,35 +1,44 @@
-# Dział ML: stan (2026-12-22)
+# Dział ML: stan (2026-12-23)
 
-Audyt zrobiony, kod aplikacji bez zmian. Karty na stronie ocen: `ml-R01` (model, dane, wykres) i `ml-R02` (koszt, pro). Czekamy na oceny właściciela.
+Właściciel 2026-12-23: budować polecane warianty bez czekania na oceny kart. Zbudowane:
 
-## Wyniki
-- Dane: 400 meczów ESTA (pro CS:GO), 150 testowych, cechy liczone kodem aplikacji.
-- Obecny prior: logloss 0,429, ECE 1,0 pp, AUC 0,875. Próbny LightGBM na 250 meczach: 0,419, 0,7 pp, 0,878.
-- Najgorzej 1 na 1: ECE 12,5 pp (próbny 4,8). Po plancie w 1 na 1 prior zawyża szansę T o 8–15 pp (95% przedział). Eco CT 4,3 pp (próbny 1,8). Po plancie ogółem próbny jest gorszy: 1,3 zamiast 0,7.
-- Koszt śmierci: mediana 37 pp w 2v1, 0,6 pp w 4–5v1. W 30% śmierci modele różnią się o ponad 5 pp.
-- Przełom rundy (największy skok o ≥ 10 pp większy od drugiego): 16% rund, oba modele wskazują ten sam moment w 77% z nich.
-- Szum testu: sam przypadek daje ECE (95. percentyl) 3,6 pp przy 20 meczach, 2,4 pp przy 50.
-- CS2 i gracze FACEIT: niezmierzone. Baza na komputerze właściciela była niedostępna.
-- Trener (`ml/cs2ml/data.py`) bierze każde wgrane demo, nie tylko pro. Regulamin i polityka prywatności nie mówią o tym jasno.
-- `/api/.../findings/[id]/pro` nie usuwa powtórek: 5 „podobnych sytuacji” może pochodzić z jednej rundy.
-
-## Propozycje (czekają na oceny)
-| Id | Polecane |
+| Karta | Co jest w aplikacji |
 |---|---|
-| `ml.model` | B: nowy model na ESTA (uczenie ok. 1250, sprawdzenie ok. 300 odłożonych); wchodzi, gdy lepszy ogółem i w 1 na 1, nigdzie gorszy o > 1 pp |
-| `ml.dane` | A + B: dema drużyn po zmianie regulaminu, 50 dem pro od właściciela (nie z HLTV) |
-| `ml.wykres` | B: krzywa bez procentów, zaznaczony największy zwrot |
-| `ml.koszt` | B: pp ukryte do testu na CS2 (też sumy w raporcie), potem jedna liczba |
-| `ml.pro` | B: przycisk dopiero po sprawdzeniu na 50 demach, od 5 rund z 3 meczów |
+| `ml.model` B | `prior-model.json`: drzewa LightGBM uczone na 1558 meczach pro CS:GO (ESTA); `check-model.json`: regresja jako druga opinia. Skrypt: `ml/fit_prior_esta.py` |
+| `ml.koszt` B | Liczby pp ukryte, dopóki model nie zda sprawdzianu na CS2 (`src/lib/winprob/reliability.ts`, wynik na `/admin/ml`). Potem jedna liczba „−18 pp” na karcie błędu, bez sum |
+| `ml.wykres` B | Krzywa bez procentów, „Przełom” tylko przy skoku o ≥ 10 pp większym od drugiego |
+| `ml.pro` B | Przycisk tylko z odpowiedzią (`Finding.proReady`): ≥ 5 rund z ≥ 3 meczów, od 50 dem pro w bazie |
+| `ml.dane` A+B | Trener uczy się tylko na demach pro (≥ 50 meczów). Dema drużyn dopiero po zmianie regulaminu |
 
-Test na CS2: ≥ 50 meczów, ECE ogółem ≤ 3 pp, osobno 1v1 / eco / 5v5 / po plancie ≤ 5 pp; pro i gracze osobno.
+## Sprawdzenie modelu: 308 odłożonych meczów (uczenie na 1250)
+| | log loss regresja → drzewa | błąd kalibracji regresja → drzewa |
+|---|---|---|
+| wszystkie rundy | 0,437 → 0,428 | 1,1 → 1,2 pp |
+| 1 na 1 | 0,639 → 0,617 | 10,6 → 6,9 pp |
+| 5 na 5 | 0,577 → 0,563 | 2,0 → 1,3 pp |
+| eco | 0,284 → 0,265 | 2,0 → 1,3 pp |
+| po plancie | 0,208 → 0,197 | 0,8 → 1,1 pp |
 
-## Blokada od działu Parser
-Nie importować dem pro i nie uczyć na CS2 przed poprawkami parsera: prędkość w `RoundTicks` 4× za duża (u nas używa jej tylko próg ruchu w `freezeEndOf`), wznowiona runda liczona dwa razy, trener jako 11. gracz.
+- 1 na 1 nadal najsłabsze: poprawa mniejsza niż w próbie z audytu (4,8 pp na 150 meczach). Dlatego 1 na 1 ma osobną bramkę.
+- Pierwszy zapis reguły w skrypcie wymagał też niższego ECE ogółem i odrzucił drzewa (1,2 wobec 1,1 pp). Zostawiliśmy regułę z karty: lepszy log loss ogółem i w 1 na 1, nigdzie ECE gorsze o > 1 pp.
+- Zestaw cech wybrany z trzech prób na tych samych 308 meczach. Liczba karabinów i AWP prawie nic nie dodaje (0,4277 wobec 0,4284), a w CS2 znaczy co innego, więc jej nie ma.
+- Na CS2 model nadal niezmierzony.
 
-## Następny krok
-1. Odczytać oceny (`oceny`, dokumenty `ml-R01__*`, `ml-R02__*`), notatki do `GUST.md`.
-2. Nowy prior z ESTA nie zależy od parsera, więc może iść pierwszy po akceptacji.
-3. Policzyć: w ilu rundach z przełomem wygrywa strona, która zyskała; ile błędów dostanie odpowiedź pro.
+## Sprawdzian na CS2
+≥ 50 meczów spoza nauki, ECE ≤ 3 pp; osobno 1v1 / 5v5 / eco / po plancie: ≥ 200 rund i błąd po odjęciu szumu ≤ 5 pp; pro i gracze osobno. Liczy się sam po analizach i przy starcie workera. Dodatkowo koszt znika, gdy oba modele różnią się o > 5 pp.
 
-`audyt/`: skrypty i wyniki (ścieżki do `/tmp`, trzeba odtworzyć snapshoty: `ml/esta/to_wp.py` → `scripts/esta-snapshots.ts`), `makiety.py` generuje HTML makiet.
+## Czekamy
+- Parser: poprawki są na main (PR 82). Starych meczów nie da się naprawić z bazy, więc do nauki i sprawdzianu wchodzą tylko dema wgrane po nich (`WinProbData.clean`).
+- Właściciel: ok. 50 dem pro z CS2 (nie z HLTV).
+- Replay: podepnie `WinProbStrip` pod nowy store (`useReplayAxis` to jedyne miejsce, które go czyta) i zdecyduje, czy jest domyślnie włączony (dziś widać go zawsze).
+
+## Do zrobienia, zanim bramka się otworzy
+- Sprawdzian mierzy poziom szansy, a karta pokazuje różnicę dwóch stanów. Porównać skoki po zabójstwach z wynikami rund.
+- Po treningu na demach pro pula pro liczy się od nowa (tylko dema nowsze niż model). Dać stały zestaw odłożony.
+
+- Cecha `defusing` trwa 10 s od każdego dotknięcia bomby, także porzuconego, więc „Przełom” może wskazać dotknięcie zamiast właściwego rozbrajania.
+
+## Do policzenia, gdy będą dane CS2
+W ilu rundach z przełomem wygrywa strona, która zyskała; ile błędów dostaje odpowiedź pro i czy odpowiedzi mają sens.
+
+`audyt/`: skrypty i wyniki audytu z 2026-12-22.

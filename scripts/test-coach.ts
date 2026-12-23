@@ -286,6 +286,7 @@ const views: FindingView[] = findings
     roundNumber: f.roundNumber, tick: f.tick, roundTime: 83, costly: f.costly,
     values: [{ label: "Prędkość", value: 180, unit: "u/s", ref: 73 }],
     detail: `Strzał przy 180 u/s w rundzie ${f.roundNumber}.`, advice: "",
+    proReady: false,
   }));
 const report = buildReport(views, []);
 const mf = matchFacts({

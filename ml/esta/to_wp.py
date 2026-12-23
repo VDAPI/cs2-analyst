@@ -44,19 +44,16 @@ def read(path: str) -> dict:
         return json.load(fh)
 
 
-def plants(path: str) -> list[tuple[str, str, float, float, float]]:
-    d = read(path)
-    return [
+def convert(args: tuple[str, str]) -> tuple[int, list[tuple[str, str, float, float, float]]]:
+    """Write one match; returns its round count and where bombs were planted (map, site, x, y, z)."""
+    src, out = args
+    d = read(src)
+    plants = [
         (d["mapName"], b["bombSite"], b["playerX"], b["playerY"], b["playerZ"])
         for r in d["gameRounds"] or []
         for b in r["bombEvents"] or []
         if b["bombAction"] == "plant" and b.get("bombSite") in ("A", "B")
     ]
-
-
-def convert(args: tuple[str, str, dict]) -> int:
-    src, out, sites = args
-    d = read(src)
     rounds = []
     for r in d["gameRounds"] or []:
         if r.get("isWarmup") or r.get("winningSide") not in ("CT", "T") or r.get("roundEndReason") not in REASON:
@@ -92,23 +89,27 @@ def convert(args: tuple[str, str, dict]) -> int:
         })
     name = os.path.basename(src).split(".")[0]
     with open(os.path.join(out, name + ".json"), "w", encoding="utf-8") as fh:
-        json.dump({"id": name, "map": d["mapName"], "tickRate": d["tickRate"], "sites": sites.get(d["mapName"], {}), "rounds": rounds}, fh)
-    return len(rounds)
+        json.dump({"id": name, "map": d["mapName"], "tickRate": d["tickRate"], "rounds": rounds}, fh)
+    return len(rounds), plants
 
 
 def main() -> None:
     src, out = sys.argv[1], sys.argv[2]
     os.makedirs(out, exist_ok=True)
     files = [os.path.join(src, f) for f in sorted(os.listdir(src)) if f.endswith(".json.xz")]
+    n = 0
+    acc = collections.defaultdict(list)
     with ProcessPoolExecutor() as ex:
-        acc = collections.defaultdict(list)
-        for rows in ex.map(plants, files):
-            for m, s, x, y, z in rows:
+        for rounds, plants in ex.map(convert, [(f, out) for f in files], chunksize=4):
+            n += rounds
+            for m, s, x, y, z in plants:
                 acc[(m, s)].append((x, y, z))
-        sites: dict[str, dict] = collections.defaultdict(dict)
-        for (m, s), pts in acc.items():
-            sites[m][s] = {k: sum(p[i] for p in pts) / len(pts) for i, k in enumerate("xyz")}
-        n = sum(ex.map(convert, [(f, out, sites) for f in files]))
+    sites: dict[str, dict] = collections.defaultdict(dict)
+    for (m, s), pts in acc.items():
+        sites[m][s] = {k: sum(p[i] for p in pts) / len(pts) for i, k in enumerate("xyz")}
+    # Read by scripts/esta-snapshots.ts; needs every match, so it is written last.
+    with open(os.path.join(out, "_sites.json"), "w", encoding="utf-8") as fh:
+        json.dump(sites, fh)
     print(f"{len(files)} matches, {n} rounds -> {out}")
 
 

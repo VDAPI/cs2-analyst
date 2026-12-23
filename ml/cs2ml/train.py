@@ -9,8 +9,8 @@ one round, and rounds of one match, are never split between train and test),
 every round weighted equally whatever its length, out-of-fold log loss as
 the score. Candidates:
 
-- prior: the hand-calibrated prior shipped with the app (no fitting),
-- logistic: the prior's terms refitted on the data,
+- prior: the model shipped with the app (no fitting),
+- logistic: the terms of the shipped logistic check model refitted on the data,
 - lgbm: LightGBM,
 - lgbm_mono: LightGBM with monotone constraints (one more player alive,
   more HP or equipment never lowers that side's chances).
@@ -38,9 +38,10 @@ from .export import booster_to_spec, predict, raw_scores, term_matrix
 
 REPO = Path(__file__).resolve().parents[2]
 PRIOR_PATH = Path(os.environ.get("WINPROB_PRIOR", REPO / "src/lib/winprob/prior-model.json"))
+CHECK_PATH = Path(os.environ.get("WINPROB_CHECK", REPO / "src/lib/winprob/check-model.json"))
 
 # Below this the prior stays: a model fitted on a handful of matches is noise.
-MIN_MATCHES = int(os.environ.get("ML_MIN_MATCHES", 20))
+MIN_MATCHES = int(os.environ.get("ML_MIN_MATCHES", 50))
 MIN_ROUNDS = int(os.environ.get("ML_MIN_ROUNDS", 400))
 MAX_FOLDS = 5
 
@@ -78,6 +79,12 @@ MAX_ROUNDS = 600
 
 def load_prior() -> dict:
     with open(PRIOR_PATH, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def load_check() -> dict:
+    """The shipped logistic model: its terms are what the "logistic" candidate refits."""
+    with open(CHECK_PATH, encoding="utf-8") as fh:
         return json.load(fh)
 
 
@@ -133,11 +140,11 @@ class Candidate:
     fit: Callable[[Dataset, np.ndarray], dict]
 
 
-def fit_logistic(prior: dict) -> Callable[[Dataset, np.ndarray], dict]:
+def fit_logistic(form: dict) -> Callable[[Dataset, np.ndarray], dict]:
     from sklearn.linear_model import LogisticRegression
 
     def fit(ds: Dataset, idx: np.ndarray) -> dict:
-        T = term_matrix(ds.X[idx], ds.features, prior["terms"], prior["fill"])
+        T = term_matrix(ds.X[idx], ds.features, form["terms"], form["fill"])
         mean = T.mean(axis=0)
         scale = T.std(axis=0)
         scale[scale == 0] = 1.0
@@ -147,10 +154,10 @@ def fit_logistic(prior: dict) -> Callable[[Dataset, np.ndarray], dict]:
         intercept = float(clf.intercept_[0] - (w * mean).sum())
         return {
             "kind": "logistic",
-            "features": prior["features"],
+            "features": form["features"],
             "intercept": intercept,
-            "terms": [{"f": t["f"], "w": float(wi)} for t, wi in zip(prior["terms"], w)],
-            "fill": prior["fill"],
+            "terms": [{"f": t["f"], "w": float(wi)} for t, wi in zip(form["terms"], w)],
+            "fill": form["fill"],
         }
 
     return fit
@@ -238,7 +245,7 @@ def evaluate(ds: Dataset, prior: dict, log=print) -> dict:
     k = min(MAX_FOLDS, ds.n_matches)
     folds = group_folds(ds, k)
     candidates = [
-        Candidate("logistic", fit_logistic(prior)),
+        Candidate("logistic", fit_logistic(load_check())),
         Candidate("lgbm", fit_lgbm(False)),
         Candidate("lgbm_mono", fit_lgbm(True)),
     ]
@@ -285,7 +292,7 @@ def train(ds: Dataset, prior: dict, log=print) -> dict | None:
         log(f"best candidate {ev['best']} does not beat the prior; keeping the prior")
         return {"spec": None, "evaluation": ev}
     name = ev["best"]
-    fit = {"logistic": fit_logistic(prior), "lgbm": fit_lgbm(False), "lgbm_mono": fit_lgbm(True)}[name]
+    fit = {"logistic": fit_logistic(load_check()), "lgbm": fit_lgbm(False), "lgbm_mono": fit_lgbm(True)}[name]
     spec = fit(ds, np.arange(len(ds.y)))
     spec.pop("_booster", None)
     spec["calibration"] = ev["candidates"][name]["calibration"]
@@ -317,7 +324,7 @@ def store(database_url: str, ds: Dataset, result: dict) -> str:
                 result["name"],
                 ds.version,
                 Jsonb(result["spec"]),
-                Jsonb({**ev, "logloss": best["logloss"], "brier": best["brier"], "auc": best["auc"], "ece": best["ece"]}),
+                Jsonb({**ev, "proOnly": True, "logloss": best["logloss"], "brier": best["brier"], "auc": best["auc"], "ece": best["ece"]}),
                 ds.n_matches,
                 ds.n_rounds,
                 int(len(ds.y)),

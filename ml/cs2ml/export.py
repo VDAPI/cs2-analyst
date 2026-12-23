@@ -11,7 +11,6 @@ LightGBM's own predictions.
 """
 from __future__ import annotations
 
-import math
 from typing import Any, Sequence
 
 import numpy as np
@@ -58,23 +57,25 @@ def _flatten(root: dict) -> dict:
     return t
 
 
-def _tree_value(tree: dict, x: np.ndarray) -> float:
+def _tree_values(tree: dict, X: np.ndarray) -> np.ndarray:
+    """Leaf value of every row of X, all rows walked down the tree together."""
+    v = np.asarray(tree["v"], float)
     if not tree["f"]:
-        return tree["v"][0]
-    node = 0
-    while True:
-        v = x[tree["f"][node]]
-        missing = tree["m"][node]
-        if math.isnan(v) and missing != 2:
-            v = 0.0
-        if (missing == 1 and abs(v) <= ZERO) or (missing == 2 and math.isnan(v)):
-            left = tree["d"][node] == 1
-        else:
-            left = v <= tree["t"][node]
-        nxt = tree["l"][node] if left else tree["r"][node]
-        if nxt < 0:
-            return tree["v"][~nxt]
-        node = nxt
+        return np.full(len(X), v[0])
+    f, t, l, r, d, m = (np.asarray(tree[k]) for k in ("f", "t", "l", "r", "d", "m"))
+    out = np.zeros(len(X))
+    rows, node = np.arange(len(X)), np.zeros(len(X), int)
+    while len(rows):
+        x, missing = X[rows, f[node]], m[node]
+        nan = np.isnan(x)
+        x = np.where(nan & (missing != 2), 0.0, x)
+        is_missing = ((missing == 1) & (np.abs(x) <= ZERO)) | ((missing == 2) & nan)
+        left = np.where(is_missing, d[node] == 1, x <= t[node])
+        node = np.where(left, l[node], r[node])
+        leaf = node < 0
+        out[rows[leaf]] = v[~node[leaf]]
+        rows, node = rows[~leaf], node[~leaf]
+    return out
 
 
 def term_matrix(X: np.ndarray, features: Sequence[str], terms: Sequence[dict], fill: dict[str, float]) -> np.ndarray:
@@ -97,10 +98,7 @@ def raw_scores(spec: dict, X: np.ndarray, features: Sequence[str]) -> np.ndarray
     cols = [index.get(name) for name in spec["features"]]
     Xs = np.column_stack([X[:, c] if c is not None else np.full(len(X), np.nan) for c in cols]) if cols else X[:, :0]
     if spec["kind"] == "gbdt":
-        out = np.zeros(len(X))
-        for i in range(len(X)):
-            out[i] = sum(_tree_value(tree, Xs[i]) for tree in spec["trees"])
-        return out
+        return sum((_tree_values(tree, Xs) for tree in spec["trees"]), np.zeros(len(X)))
     if spec["kind"] == "logistic":
         T = term_matrix(Xs, spec["features"], spec["terms"], spec.get("fill", {}))
         w = np.array([term["w"] for term in spec["terms"]])
