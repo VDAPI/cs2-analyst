@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { PageHeader } from "@/components/ui";
+import { InfoPopover } from "@/components/ui";
+import { Studio, StudioHeader } from "@/components/studio";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { AdminAnalysesList } from "@/components/admin/admin-analyses-list";
 import { AnalysesStats } from "@/components/admin/analyses-stats";
-import { countAdminUploads, getAdminOverview, getAdminUploads, type AdminUploadFilter } from "@/lib/admin/data";
+import { ADMIN_UPLOAD_ROWS, countAdminUploads, getAdminOverview, getAdminUploads, type AdminUploadFilter } from "@/lib/admin/data";
 import { getQueueStats } from "@/lib/admin/queue-stats";
 import { cn } from "@/lib/utils/cn";
 import { requireAdminPage } from "@/lib/admin/session";
@@ -34,38 +35,43 @@ export default async function AdminAnalysesPage({
   const badge: Partial<Record<AdminUploadFilter, number>> = { failed: counts.failedAll, stuck: counts.stuck };
 
   return (
-    <div className="space-y-4">
-      <PageHeader title={t("admin.tabs.analyses")} />
+    <Studio>
+      <StudioHeader title={t("admin.tabs.analyses")} />
       <AdminNav failed={counts.failed} />
       <AnalysesStats overview={overview} queue={queue} />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label={t("admin.analyses.filter")}>
+      <div className="flex min-h-14 flex-wrap items-center gap-x-3 border-b border-[var(--border)] px-3 py-1.5 sm:px-5">
+        <nav className="flex gap-1.5" aria-label={t("admin.analyses.filter")}>
           {FILTERS.map((f) => (
             <Link
               key={f.key}
               href={`/admin/analyses?filter=${f.key}`}
-              role="tab"
-              aria-selected={f.key === filter.key}
+              scroll={false}
+              aria-current={f.key === filter.key ? "true" : undefined}
               className={cn(
-                "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors md:min-h-10",
+                "inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm transition-colors focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none max-md:min-h-11 pointer-coarse:min-h-11",
                 f.key === filter.key
-                  ? "border-[var(--accent)] bg-[var(--accent-muted)] text-[var(--accent-hover)]"
-                  : "border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--border-hover)]"
+                  ? "bg-[var(--accent-muted)] text-[var(--accent-hover)]"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               )}
             >
               {t(f.label)}
               {badge[f.key] ? <span className="font-mono text-xs tabular-nums">{badge[f.key]}</span> : null}
             </Link>
           ))}
-        </div>
-        {rows.some((r) => r.status === "FAILED" || r.stuck) && (
-          <p className="text-xs text-[var(--text-tertiary)] md:ml-auto">{t("admin.analyses.limitNote")}</p>
+        </nav>
+        {rows.some((r) => r.retryable && (r.status === "FAILED" || r.stuck)) && (
+          <InfoPopover label={t("admin.analyses.limitInfo")}>{t("admin.analyses.limitNote")}</InfoPopover>
         )}
+        {!queue.ok && <p className="ml-auto text-[13px] text-[var(--mistake)]">{t("admin.stats.queueDown")}</p>}
       </div>
 
       <AdminAnalysesList rows={rows} emptyTitle={t(filter.empty)} redisOk={queue.ok} />
-      {rows.length >= 100 && <p className="text-xs text-[var(--text-tertiary)]">{t("admin.analyses.shown")}</p>}
-    </div>
+      {rows.length >= ADMIN_UPLOAD_ROWS && (
+        <p className="border-t border-[var(--divider)] px-3 py-3 text-xs text-[var(--text-tertiary)] sm:px-5">
+          {t("admin.analyses.shown")}
+        </p>
+      )}
+    </Studio>
   );
 }

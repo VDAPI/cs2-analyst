@@ -1,49 +1,80 @@
-import { Card, PageHeader } from "@/components/ui";
+import { Panel, Studio, StudioColumns, StudioHeader } from "@/components/studio";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { MonoDigits } from "@/components/admin/mono-digits";
-import { OverviewConfig } from "@/components/admin/overview-config";
+import { configSummary, OverviewConfig } from "@/components/admin/overview-config";
 import { OverviewIssues } from "@/components/admin/overview-issues";
-import { OverviewSubscriptions } from "@/components/admin/overview-subscriptions";
-import { countAdminUploads, getAdminBilling, getAdminIssues, getAdminOverview } from "@/lib/admin/data";
-import { dayOf } from "@/lib/admin/issues";
+import { ModeBadge, moneyLabel, OverviewSubscriptions } from "@/components/admin/overview-subscriptions";
+import { countAdminUploads, getAdminBilling, getAdminIssues, getAdminOverview, type AdminBilling } from "@/lib/admin/data";
+import { dayOf, type IssueList } from "@/lib/admin/issues";
 import { formatDuration } from "@/lib/admin/metrics";
 import { getQueueStats } from "@/lib/admin/queue-stats";
 import { serverConfig } from "@/lib/admin/server-config";
 import { requireAdminPage } from "@/lib/admin/session";
+import type { Locale } from "@/lib/i18n/config";
 import { getT } from "@/lib/i18n/server";
-import { pluralForm } from "@/lib/i18n/translate";
+import { pluralForm, type TFunction } from "@/lib/i18n/translate";
 import { formatShortDate } from "@/lib/utils/formatters";
-import { cn } from "@/lib/utils/cn";
-
-/** Up to this many issues leave room for the traffic card beside the subscriptions. */
-const SHORT_LIST = 2;
 
 const FORM = { one: "One", few: "Few", many: "Many" } as const;
+const plural = (locale: Locale, n: number) => FORM[pluralForm(locale, n)];
 
-/** One of the three numbers the admin reads first. */
-function Kpi({ value, label, hint, color }: { value: string | number; label: string; hint: React.ReactNode; color: string }) {
+/** The big number: how many things wait for the admin, and since when. */
+function IssueCount({ issues, now, t, locale }: { issues: IssueList; now: Date; t: TFunction; locale: Locale }) {
+  const calm = issues.total === 0;
+  const day = issues.since && dayOf(issues.since, now);
+  const hint = calm
+    ? t("admin.kpi.calm")
+    : !issues.since
+      ? t("admin.kpi.now")
+      : day === "today"
+        ? t("admin.kpi.sinceToday")
+        : day === "yesterday"
+          ? t("admin.kpi.sinceYesterday")
+          : t("admin.kpi.since", { date: formatShortDate(issues.since) });
   return (
-    <Card className="border-t-[3px] p-2.5 md:flex md:items-center md:gap-3.5 md:px-5 md:py-3.5" style={{ borderTopColor: color }}>
-      <p className="font-mono text-[28px] font-semibold leading-none tracking-tight tabular-nums md:text-[44px]" style={{ color }}>
-        {value}
-      </p>
-      <div className="min-w-0 max-md:mt-1">
-        <h2 className="text-[13px] font-medium leading-snug text-[var(--text-primary)] max-md:font-sans! max-md:tracking-normal! md:text-[19px] md:font-semibold">
-          {label}
-        </h2>
-        <p className="whitespace-nowrap text-[11px] leading-4 text-[var(--text-tertiary)] md:text-[13px]">{hint}</p>
-      </div>
-    </Card>
+    <p className="flex items-center gap-3">
+      <span
+        className={`font-mono text-[40px] font-semibold leading-none tracking-[-0.04em] tabular-nums sm:text-[46px] ${calm ? "text-[var(--good)]" : "text-[var(--mistake)]"}`}
+      >
+        {issues.total}
+      </span>
+      <span className="leading-tight">
+        <b className="block font-display text-base font-semibold sm:text-lg">{t(`admin.kpi.issues${plural(locale, issues.total)}`)}</b>
+        <span className="text-[13px] text-[var(--text-secondary)]">
+          <MonoDigits>{hint}</MonoDigits>
+        </span>
+      </span>
+    </p>
   );
 }
 
-function TrafficStat({ label, value, hint, calm }: { label: string; value: string | number; hint: string; calm: boolean }) {
+/** "Paying" is only true of live payments; otherwise it is a neutral count with the mode beside it. */
+function SubscriptionCount({ billing, t, locale }: { billing: AdminBilling; t: TFunction; locale: Locale }) {
+  const live = billing.mode === "live";
+  const n = plural(locale, billing.paying);
   return (
-    <div className={cn("border-[var(--border)] pr-3 even:border-l even:pl-4", !calm && "md:border-l md:px-5 md:first:border-l-0 md:first:pl-0")}>
+    <>
+      <span>
+        <b className={`font-mono font-semibold tabular-nums ${live && billing.paying > 0 ? "text-[var(--good)]" : "text-[var(--text-primary)]"}`}>
+          {billing.paying}
+        </b>{" "}
+        {t(live ? `admin.kpi.paying${n}` : `admin.kpi.subs${n}`)}
+        {!live && ` · ${t(billing.mode === "test" ? "admin.kpi.test" : "admin.kpi.stripeOff")}`}
+      </span>
+      {billing.overdue > 0 && (
+        <span className="text-[var(--warning)]">
+          <MonoDigits>{`${billing.overdue} ${t(`admin.kpi.overdue${plural(locale, billing.overdue)}`)}`}</MonoDigits>
+        </span>
+      )}
+    </>
+  );
+}
+
+function TrafficStat({ label, value, hint }: { label: string; value: string | number; hint: string }) {
+  return (
+    <div className="min-w-0 border-[var(--border)] px-3 py-3 even:border-l max-sm:nth-[n+3]:border-t sm:px-5 sm:not-first:border-l @[60rem]/studio:odd:border-l-0 @[60rem]/studio:nth-[n+3]:border-t">
       <p className="text-[13px] text-[var(--text-secondary)]">{label}</p>
-      <p className={cn("font-mono text-2xl font-semibold leading-snug tabular-nums text-[var(--text-primary)]", calm && "md:text-[34px]")}>
-        {value}
-      </p>
+      <p className="font-mono text-2xl font-semibold leading-snug tabular-nums text-[var(--text-primary)]">{value}</p>
       <p className="text-[13px] text-[var(--text-tertiary)]">
         <MonoDigits>{hint}</MonoDigits>
       </p>
@@ -55,125 +86,97 @@ export default async function AdminOverviewPage() {
   await requireAdminPage();
   const { t, locale } = await getT();
   const now = new Date();
-  const queueStats = getQueueStats();
-  const [queue, issues, overview, counts, billing] = await Promise.all([
-    queueStats,
-    queueStats.then((q) => getAdminIssues(q, now)),
+  const queue = await getQueueStats();
+  const config = serverConfig(process.env, queue.ok);
+  const [issues, overview, counts, billing] = await Promise.all([
+    getAdminIssues(queue, config.required, now),
     getAdminOverview(now),
     countAdminUploads(now),
     getAdminBilling(now),
   ]);
-  const config = serverConfig(process.env, queue.ok);
-
-  const plural = (n: number) => FORM[pluralForm(locale, n)];
-  const calm = issues.total === 0;
-  const issueDay = issues.since && dayOf(issues.since, now);
-  const issuesHint = calm
-    ? t("admin.kpi.calm")
-    : !issues.since
-      ? t("admin.kpi.now")
-      : issueDay === "today"
-        ? t("admin.kpi.sinceToday")
-        : issueDay === "yesterday"
-          ? t("admin.kpi.sinceYesterday")
-          : t("admin.kpi.since", { date: formatShortDate(issues.since) });
-
-  const requiredOn = config.required.filter((s) => s.on).length;
-  const optionalOn = config.optional.filter((s) => s.on).length;
-  const requiredOk = requiredOn === config.required.length;
-
   const { analyses, users, parse7d } = overview;
+  const waiting = queue.ok ? queue.queues.reduce((s, q) => s + q.waiting + q.delayed, 0) : "—";
 
-  // Beside the subscriptions while there is room: alone on a calm day, under a
-  // short list; under a long list it becomes a strip across the page.
-  const strip = issues.issues.length > SHORT_LIST;
-  const traffic = (
-    <Card className={cn("flex flex-[2] flex-col", strip && "lg:col-span-2")}>
-      <h2 className="mb-3 font-display text-lg font-semibold text-[var(--text-primary)]">{t("admin.traffic.title")}</h2>
-      <div className={cn("grid flex-1 grid-cols-2 content-evenly gap-y-4", calm ? "md:gap-y-6" : "md:grid-cols-4")}>
-        <TrafficStat
-          calm={calm}
-          label={t("admin.traffic.today")}
-          value={analyses.today}
-          hint={t("admin.traffic.in7d", { n: analyses.last7d })}
-        />
-        <TrafficStat
-          calm={calm}
-          label={t("admin.traffic.queue")}
-          value={queue.ok ? queue.queues.reduce((s, q) => s + q.waiting + q.delayed, 0) : "—"}
-          // A dead worker is not repeated here: it is already the first thing to do.
-          hint={
-            queue.ok
-              ? t("admin.traffic.active", { n: queue.queues.reduce((s, q) => s + q.active, 0) }) +
-                (queue.workers["demo-parse"] === "up" ? ` · ${t("admin.traffic.workerUp")}` : "")
-              : t("admin.traffic.noData")
-          }
-        />
-        <TrafficStat
-          calm={calm}
-          label={t("admin.traffic.parseTime")}
-          value={formatDuration(parse7d.p50Ms)}
-          hint={t("admin.traffic.median7d")}
-        />
-        <TrafficStat
-          calm={calm}
-          label={t("admin.traffic.accounts")}
-          value={users.total}
-          hint={t("admin.traffic.in7d", { n: `+${users.new7d}` })}
-        />
-      </div>
-    </Card>
+  const left = (
+    <>
+      <OverviewIssues list={issues} analyses={counts.failed} redisOk={queue.ok} now={now} />
+      <Panel
+        id="admin.traffic"
+        title={t("admin.traffic.title")}
+        className="grow-0!"
+        summary={
+          <MonoDigits>
+            {`${t("admin.traffic.todayCount", { n: analyses.today })} · ${t("admin.traffic.queueCount", { n: waiting })}`}
+          </MonoDigits>
+        }
+        stripSummary={analyses.today}
+      >
+        <div className="grid grid-cols-2 sm:grid-cols-4 @[60rem]/studio:grid-cols-2">
+          <TrafficStat
+            label={t("admin.traffic.today")}
+            value={analyses.today}
+            hint={t("admin.traffic.in7d", { n: analyses.last7d })}
+          />
+          <TrafficStat
+            label={t("admin.traffic.queue")}
+            value={waiting}
+            // A dead worker is not repeated here: it is already the first thing to do.
+            hint={
+              queue.ok
+                ? t("admin.traffic.active", { n: queue.queues.reduce((s, q) => s + q.active, 0) }) +
+                  (queue.workers["demo-parse"] === "up" ? ` · ${t("admin.traffic.workerUp")}` : "")
+                : t("admin.traffic.noData")
+            }
+          />
+          <TrafficStat label={t("admin.traffic.parseTime")} value={formatDuration(parse7d.p50Ms)} hint={t("admin.traffic.median7d")} />
+          <TrafficStat
+            label={t("admin.traffic.accounts")}
+            value={users.total}
+            hint={t("admin.traffic.in7d", { n: `+${users.new7d}` })}
+          />
+        </div>
+      </Panel>
+    </>
+  );
+
+  const right = (
+    <>
+      <Panel
+        id="admin.subs"
+        title={t("admin.subs.title")}
+        className="grow-0!"
+        actions={
+          <span className="ml-auto">
+            <ModeBadge mode={billing.mode} />
+          </span>
+        }
+        summary={
+          <>
+            <span>{billing.paying}</span>
+            <span className="text-[var(--text-secondary)]">{moneyLabel(billing.monthlyCents, locale)}</span>
+          </>
+        }
+      >
+        <OverviewSubscriptions billing={billing} />
+      </Panel>
+      <Panel id="admin.config" title={t("admin.config.title")} {...configSummary(config, t)}>
+        <OverviewConfig config={config} />
+      </Panel>
+    </>
   );
 
   return (
-    <div className="space-y-4">
-      <PageHeader title={t("admin.title")} />
+    <Studio>
+      <StudioHeader
+        title={t("admin.title")}
+        center={<IssueCount issues={issues} now={now} t={t} locale={locale} />}
+        meta={<SubscriptionCount billing={billing} t={t} locale={locale} />}
+      />
       <AdminNav failed={counts.failed} />
-
-      <div className="grid grid-cols-3 gap-2 md:gap-4">
-        <Kpi
-          value={issues.total}
-          label={t(`admin.kpi.issues${plural(issues.total)}`)}
-          hint={<MonoDigits>{issuesHint}</MonoDigits>}
-          color={calm ? "var(--good)" : "var(--mistake)"}
-        />
-        <Kpi
-          value={billing.paying}
-          label={t(`admin.kpi.paying${plural(billing.paying)}`)}
-          hint={
-            billing.overdue > 0 ? (
-              <span className="text-[var(--warning)]">
-                <MonoDigits>{`${billing.overdue} ${t(`admin.kpi.overdue${plural(billing.overdue)}`)}`}</MonoDigits>
-              </span>
-            ) : billing.mode === "off" && billing.paying === 0 ? (
-              t("admin.kpi.stripeOff")
-            ) : (
-              <MonoDigits>{`+${billing.new30d} ${t("admin.kpi.new30d")}`}</MonoDigits>
-            )
-          }
-          color={billing.overdue > 0 ? "var(--warning)" : billing.paying > 0 ? "var(--good)" : "var(--text-secondary)"}
-        />
-        <Kpi
-          value={`${optionalOn}/${config.optional.length}`}
-          label={t("admin.kpi.settings")}
-          hint={
-            <span className={requiredOk ? undefined : "text-[var(--mistake)]"}>
-              <MonoDigits>{`${t("admin.kpi.required")} ${requiredOn}/${config.required.length}`}</MonoDigits>
-            </span>
-          }
-          color={!requiredOk ? "var(--mistake)" : optionalOn > 0 ? "var(--good)" : "var(--text-secondary)"}
-        />
-      </div>
-
-      <div className="grid gap-3 md:gap-4 lg:grid-cols-[minmax(0,1fr)_332px]">
-        <div className="flex min-w-0 flex-col gap-3 md:gap-4">
-          {!calm && <OverviewIssues list={issues} analyses={counts.failed} redisOk={queue.ok} now={now} />}
-          {!strip && traffic}
-        </div>
-        <OverviewSubscriptions billing={billing} />
-        {strip && traffic}
-        <OverviewConfig config={config} />
-      </div>
-    </div>
+      <StudioColumns
+        left={{ panels: ["admin.issues", "admin.traffic"], content: left }}
+        right={{ panels: ["admin.subs", "admin.config"], content: right }}
+      />
+    </Studio>
   );
 }

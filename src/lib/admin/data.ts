@@ -7,9 +7,11 @@ import { countedThisMonth, effectiveMonthlyLimit, formatLimit, PLAN_LIMITS } fro
 import { stripeConfig } from "@/lib/billing/stripe";
 import { GRANTING_STATUSES } from "@/lib/billing/state";
 import { isPaidPlan, priceAmount, type PaidPlan } from "@/lib/billing/prices";
+import { failureReason, needsNewFile } from "@/lib/uploads/failure";
 import { billingSummary, OVERDUE_STATUSES, paidThisMonth, type BillingSummary, type MoneyAmount } from "./billing-summary";
-import { buildIssues, FAILED_ISSUE_DAYS, type AnalysisIssue, type IssueList } from "./issues";
+import { buildIssues, FAILED_ISSUE_DAYS, isPlayerFileError, type AnalysisIssue, type IssueList } from "./issues";
 import type { QueueStats } from "./queue-stats";
+import type { ServerConfig } from "./server-config";
 import { dailyCounts, dayKey, isStuck, parseTimeSummary, STUCK_AFTER_MS, type DailyCount, type ParseTimeSummary } from "./metrics";
 
 const DAY_MS = 86_400_000;
@@ -25,12 +27,21 @@ function stuckWhere(now: Date): Prisma.DemoUploadWhereInput {
   };
 }
 
-function recentFailedWhere(now: Date): Prisma.DemoUploadWhereInput {
-  return {
-    deletedAt: null,
-    status: "FAILED",
-    updatedAt: { gte: new Date(now.getTime() - FAILED_ISSUE_DAYS * DAY_MS) },
-  };
+/**
+ * Recent failures the admin can do something about, newest first. The reason is
+ * read from the error text, so the choice is made here and not in the query.
+ */
+async function failuresToHandle(now: Date) {
+  const failed = await prisma.demoUpload.findMany({
+    where: {
+      deletedAt: null,
+      status: "FAILED",
+      updatedAt: { gte: new Date(now.getTime() - FAILED_ISSUE_DAYS * DAY_MS) },
+    },
+    orderBy: { updatedAt: "desc" },
+    select: { id: true, error: true, updatedAt: true },
+  });
+  return failed.filter((u) => !isPlayerFileError(u.error));
 }
 
 export interface AdminOverview {
@@ -86,8 +97,10 @@ export async function getAdminOverview(now: Date = new Date()): Promise<AdminOve
   };
 }
 
-/** recentFailed: only failures that still count as something to do. */
-export type AdminUploadFilter = "failed" | "recentFailed" | "stuck" | "all";
+/** Rows on /admin/analyses. */
+export const ADMIN_UPLOAD_ROWS = 100;
+
+export type AdminUploadFilter = "failed" | "stuck" | "all";
 
 export interface AdminUploadRow {
   id: string;
@@ -100,27 +113,26 @@ export interface AdminUploadRow {
   matchId: string | null;
   parseMs: number | null;
   retries: number;
-  /** The .dem is still stored, or FACEIT / Valve's replay link can download it again. */
+  /**
+   * The .dem is still stored, or FACEIT / Valve's replay link can download it
+   * again, and the file itself is not what failed.
+   */
   retryable: boolean;
   createdAt: string;
   updatedAt: string;
   user: { id: string; label: string };
 }
 
-export async function getAdminUploads(
-  filter: AdminUploadFilter,
-  take = 100,
-  now: Date = new Date()
-): Promise<AdminUploadRow[]> {
-  const where: Prisma.DemoUploadWhereInput =
-    filter === "failed"
-      ? { deletedAt: null, status: "FAILED" }
-      : filter === "recentFailed"
-        ? recentFailedWhere(now)
-        : filter === "stuck"
-          ? stuckWhere(now)
-          : { deletedAt: null };
+export function getAdminUploads(filter: AdminUploadFilter, now: Date = new Date()): Promise<AdminUploadRow[]> {
+  const where: Record<AdminUploadFilter, Prisma.DemoUploadWhereInput> = {
+    failed: { deletedAt: null, status: "FAILED" },
+    stuck: stuckWhere(now),
+    all: { deletedAt: null },
+  };
+  return loadUploads(where[filter], ADMIN_UPLOAD_ROWS, now);
+}
 
+async function loadUploads(where: Prisma.DemoUploadWhereInput, take: number, now: Date): Promise<AdminUploadRow[]> {
   const rows = await prisma.demoUpload.findMany({
     where,
     orderBy: { updatedAt: "desc" },
@@ -146,9 +158,10 @@ export async function getAdminUploads(
     retries: u.retries,
     // Same paths as retryUpload().
     retryable:
-      Boolean(u.fileUrl && !u.demoDeletedAt) ||
-      Boolean(u.faceitMatchId && faceitDownloads) ||
-      Boolean(u.steamMatch?.demoUrl && u.steamMatch.userId === u.userId),
+      !(u.status === "FAILED" && needsNewFile(failureReason(u.error))) &&
+      (Boolean(u.fileUrl && !u.demoDeletedAt) ||
+        Boolean(u.faceitMatchId && faceitDownloads) ||
+        Boolean(u.steamMatch?.demoUrl && u.steamMatch.userId === u.userId)),
     createdAt: u.createdAt.toISOString(),
     updatedAt: u.updatedAt.toISOString(),
     user: {
@@ -164,15 +177,15 @@ function userLabel(u: { id: string; email: string | null; name: string | null; f
 
 /**
  * `failed` is the badge in the panel's navigation: analyses waiting for the
- * admin (recent failures + stuck), the same ones the overview lists.
+ * admin (recent failures that are not the player's file + stuck), the same ones the overview lists.
  */
 export async function countAdminUploads(now: Date = new Date()) {
-  const [recentFailed, failedAll, stuck] = await Promise.all([
-    prisma.demoUpload.count({ where: recentFailedWhere(now) }),
+  const [toHandle, failedAll, stuck] = await Promise.all([
+    failuresToHandle(now),
     prisma.demoUpload.count({ where: { deletedAt: null, status: "FAILED" } }),
     prisma.demoUpload.count({ where: stuckWhere(now) }),
   ]);
-  return { failed: recentFailed + stuck, failedAll, stuck };
+  return { failed: toHandle.length + stuck, failedAll, stuck };
 }
 
 /** Failed and stuck analyses listed, each; the rest is one link away. */
@@ -180,17 +193,22 @@ const ISSUE_ROWS = 5;
 const OVERDUE_ROWS = 20;
 
 /** Everything the overview asks the admin to look at. */
-export async function getAdminIssues(queue: QueueStats, now: Date = new Date()): Promise<IssueList> {
+export async function getAdminIssues(
+  queue: QueueStats,
+  required: ServerConfig["required"],
+  now: Date = new Date()
+): Promise<IssueList> {
   const hourAgo = new Date(now.getTime() - 3_600_000);
   const overdueWhere: Prisma.BillingSubscriptionWhereInput = { status: { in: OVERDUE_STATUSES }, plan: { not: "FREE" } };
-  const span = (where: Prisma.DemoUploadWhereInput) =>
-    prisma.demoUpload.aggregate({ where, _count: { _all: true }, _min: { updatedAt: true } });
 
-  const [failed, failedSpan, stuck, stuckSpan, overdue, overdueSpan, added, finished] = await Promise.all([
-    getAdminUploads("recentFailed", ISSUE_ROWS, now),
-    span(recentFailedWhere(now)),
-    getAdminUploads("stuck", ISSUE_ROWS, now),
-    span(stuckWhere(now)),
+  const [failed, stuck, stuckSpan, overdue, overdueSpan, added, finished] = await Promise.all([
+    failuresToHandle(now).then(async (all) => ({
+      rows: await loadUploads({ id: { in: all.slice(0, ISSUE_ROWS).map((u) => u.id) } }, ISSUE_ROWS, now),
+      total: all.length,
+      oldest: all.at(-1)?.updatedAt ?? null,
+    })),
+    loadUploads(stuckWhere(now), ISSUE_ROWS, now),
+    prisma.demoUpload.aggregate({ where: stuckWhere(now), _count: { _all: true }, _min: { updatedAt: true } }),
     prisma.billingSubscription.findMany({
       where: overdueWhere,
       orderBy: { updatedAt: "desc" },
@@ -212,6 +230,7 @@ export async function getAdminIssues(queue: QueueStats, now: Date = new Date()):
   });
   return buildIssues({
     redisOk: queue.ok,
+    required,
     deadWorkers: [
       ...(queue.workers["demo-parse"] === "down" ? (["demo-parse"] as const) : []),
       // Without the Downloads API key nothing is ever queued for this worker.
@@ -220,7 +239,7 @@ export async function getAdminIssues(queue: QueueStats, now: Date = new Date()):
         : []),
     ],
     queue: queue.ok ? { waiting: queue.queues.reduce((s, q) => s + q.waiting, 0), added, finished } : null,
-    failed: { rows: failed.map(toIssue), total: failedSpan._count._all, oldest: failedSpan._min.updatedAt },
+    failed: { ...failed, rows: failed.rows.map(toIssue) },
     stuck: { rows: stuck.map(toIssue), total: stuckSpan._count._all, oldest: stuckSpan._min.updatedAt },
     overdue: {
       rows: overdue.flatMap((s) =>
