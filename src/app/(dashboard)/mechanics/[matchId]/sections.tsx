@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Play, Skull } from "lucide-react";
-import { Card, InfoPopover } from "@/components/ui";
+import { Panel } from "@/components/studio";
+import { InfoPopover } from "@/components/ui";
 import { PEEK_TYPES, type PeekTally, type PeekType } from "@/lib/analysis/aim";
 import type { WeaponMechanics } from "@/lib/analysis/movement";
 import { causeName } from "@/lib/findings/causes";
@@ -13,20 +14,15 @@ import { weaponLabel } from "@/lib/utils/weapons";
 import { cn } from "@/lib/utils/cn";
 import { Fold } from "./fold";
 
+/** The one name too long for its column, as players say it. */
+const nameOf = (weapon: string) => (weapon === "deagle" ? "Deagle" : weaponLabel(weapon));
+
 const TOP_WEAPONS = 4;
 const TOP_MOMENTS = 4;
 
 const HEAD = "py-2 text-right text-xs font-medium text-[var(--text-tertiary)] first:pl-4 first:text-left last:pr-4 md:first:pl-5 md:last:pr-5";
 const CELL = "h-10 whitespace-nowrap text-right font-mono text-sm tabular-nums text-[var(--text-primary)] first:pl-4 first:text-left first:font-sans first:font-medium last:pr-4 md:first:pl-5 md:last:pr-5";
 const QUIET = "text-[var(--text-tertiary)]";
-
-const Title = ({ children, info, count }: { children: string; info?: string; count?: string }) => (
-  <h2 className="flex items-center gap-2 px-4 pt-3.5 font-display text-base font-semibold text-[var(--text-primary)] md:px-5">
-    {children}
-    {info && <InfoPopover label={children}>{info}</InfoPopover>}
-    {count && <span className="ml-auto font-mono text-[13px] font-normal text-[var(--text-tertiary)]">{count}</span>}
-  </h2>
-);
 
 /** "26%", or "2/5" in grey when a percentage would say too much. */
 function Rate({ part, of }: { part: number; of: number }) {
@@ -38,7 +34,7 @@ function Rate({ part, of }: { part: number; of: number }) {
   );
 }
 
-export function WeaponsCard({ weapons, t }: { weapons: WeaponMechanics[]; t: TFunction }) {
+export function WeaponsPanel({ weapons, t }: { weapons: WeaponMechanics[]; t: TFunction }) {
   if (weapons.length === 0) return null;
   const sorted = [...weapons].sort((a, b) => b.shots - a.shots);
   // One weapon left over is a row, not something to unfold.
@@ -63,7 +59,7 @@ export function WeaponsCard({ weapons, t }: { weapons: WeaponMechanics[]; t: TFu
       <tbody>
         {rows.map((w) => (
           <tr key={w.weapon} className="border-t border-[var(--border)]">
-            <th scope="row" className={cn(CELL, "truncate")}>{w.weapon === "deagle" ? "Deagle" : weaponLabel(w.weapon)}</th>
+            <th scope="row" className={cn(CELL, "truncate")}>{nameOf(w.weapon)}</th>
             <td className={CELL}>{w.shots}</td>
             <Rate part={w.hits} of={w.shots} />
             <Rate part={w.headHits} of={w.hits} />
@@ -75,20 +71,24 @@ export function WeaponsCard({ weapons, t }: { weapons: WeaponMechanics[]; t: TFu
     </table>
   );
   return (
-    <Card className="p-0 md:p-0">
-      <Title info={t("raport.mechanika.weaponsInfo", { n: SMALL_SAMPLE })}>{t("raport.mechanika.weapons")}</Title>
+    <Panel
+      id="mechanika.bronie"
+      title={t("raport.mechanika.weapons")}
+      summary={`${nameOf(sorted[0].weapon)} ${sorted[0].hits}/${sorted[0].shots}`}
+      actions={<InfoPopover label={t("raport.mechanika.weapons")}>{t("raport.mechanika.weaponsInfo", { n: SMALL_SAMPLE })}</InfoPopover>}
+    >
       {table(sorted.slice(0, top), true)}
       {sorted.length > top && (
         <Fold label={t("raport.mechanika.rest")} count={sorted.length - top} className="border-t border-[var(--border)]">
           {table(sorted.slice(top), false)}
         </Fold>
       )}
-    </Card>
+    </Panel>
   );
 }
 
 /** Situations with a mechanical mistake; each opens its clip in the report. */
-export function MomentsCard({
+export function MomentsPanel({
   moments,
   allCostly,
   matchId,
@@ -110,7 +110,7 @@ export function MomentsCard({
       {items.map(({ situation: s, causes }) => {
         const names = causes.map((c) => t(causeName(c)));
         return (
-          <li key={s.key} className="border-t border-[var(--border)]">
+          <li key={s.key} className="border-t border-[var(--border)] first:border-t-0">
             <Link
               href={situationHref(matchId, steamId, s.key)}
               title={names.join(", ")}
@@ -135,13 +135,20 @@ export function MomentsCard({
     </ul>
   );
   return (
-    <Card className="p-0 md:p-0">
-      <Title
-        info={t("raport.mechanika.momentsInfo")}
-        count={costly.length > 0 ? t("raport.mechanika.momentsOf", { n: costly.length, all: allCostly }) : undefined}
-      >{t("raport.mechanika.moments")}</Title>
-      <div className="h-2" />
-      {costly.length === 0 && <p className="px-4 pb-3 text-sm text-[var(--text-tertiary)] md:px-5">{t("raport.mechanika.noMoments")}</p>}
+    <Panel
+      id="mechanika.momenty"
+      title={t("raport.mechanika.moments")}
+      summary={costly.length}
+      actions={
+        <>
+          <InfoPopover label={t("raport.mechanika.moments")}>{t("raport.mechanika.momentsInfo")}</InfoPopover>
+          {costly.length > 0 && (
+            <span className="ml-auto font-mono text-[13px] text-[var(--text-tertiary)]">{t("raport.mechanika.momentsOf", { n: costly.length, all: allCostly })}</span>
+          )}
+        </>
+      }
+    >
+      {costly.length === 0 && <p className="px-4 py-3 text-sm text-[var(--text-tertiary)] md:px-5">{t("raport.mechanika.noMoments")}</p>}
       {list(costly.slice(0, top))}
       {costly.length > top && (
         <Fold label={t("raport.mechanika.rest")} count={costly.length - top} className="border-t border-[var(--border)]">
@@ -153,7 +160,7 @@ export function MomentsCard({
           {list(other)}
         </Fold>
       )}
-    </Card>
+    </Panel>
   );
 }
 

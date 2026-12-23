@@ -61,7 +61,7 @@ export function ReportHeader({ match, player, counts, account, hrefOf, own, tour
       <MapThumb map={match.map} className="hidden sm:block" />
       <Title className="font-display text-[22px] font-bold leading-none sm:text-2xl">{mapDisplayName(match.map)}</Title>
       <span className="font-mono text-[22px] font-bold leading-none text-[var(--text-secondary)]" aria-label={t("raport.gora.scoreAria", { result: "", own: mine, enemy }).trim()}>
-        <b className={result === "W" ? "text-[var(--good)]" : result === "L" ? "text-[var(--mistake)]" : undefined}>{mine}</b>:{enemy}
+        <b className={result === "W" ? "text-[var(--accent-2)]" : result === "L" ? "text-[var(--text-primary)]" : undefined}>{mine}</b>:{enemy}
       </span>
       <ResultBadge result={result} full className="hidden py-1 sm:inline-flex" />
 

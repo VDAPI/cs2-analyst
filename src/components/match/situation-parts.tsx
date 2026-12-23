@@ -1,14 +1,14 @@
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 
-/** Red dot with a cross: the player died here. */
-export function DeathMark({ label, className }: { label: string; className?: string }) {
+/** Dot with a cross: the player died here. Red only when a mistake led to it. */
+export function DeathMark({ label, neutral, className }: { label: string; neutral?: boolean; className?: string }) {
   return (
     <span
       role="img"
       aria-label={label}
       title={label}
-      className={cn("inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-[var(--mistake)] text-[var(--on-accent)]", className)}
+      className={cn("inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full", neutral ? "bg-[var(--surface-4)] text-[var(--text-primary)]" : "bg-[var(--mistake)] text-[var(--on-accent)]", className)}
     >
       <X className="h-3 w-3" strokeWidth={3} aria-hidden />
     </span>

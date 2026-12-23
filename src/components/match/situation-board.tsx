@@ -125,6 +125,42 @@ export function SituationBoard({
       onClose={close}
     />
   );
+  // Without a costly mistake the numbers are the first thing to work on.
+  const deathsPanel = (
+    <Panel
+      key={DEATHS}
+      id={DEATHS}
+      title={t("raport.gora.dead.title")}
+      summary={deathList.items.length}
+      actions={
+        <span className="ml-auto flex min-w-0 items-baseline gap-3 text-[13px] text-[var(--text-secondary)]">
+          {deathList.mainKiller && (
+            <span className="min-w-0 truncate">
+              <b className="font-mono font-semibold text-[var(--mistake)]">{deathList.mainKiller.n}×</b> {deathList.mainKiller.name}
+            </span>
+          )}
+          {deathList.traded > 0 && (
+            <span className="shrink-0">
+              <Nums>{t("raport.gora.dead.tradedOf", { n: deathList.traded })}</Nums>
+            </span>
+          )}
+          <span className="font-mono text-base font-semibold tabular-nums text-[var(--text-primary)]">{deathList.items.length}</span>
+        </span>
+      }
+    >
+      {deathList.items.length > 0 ? (
+        <DeathList deaths={deathList.items} active={pointed} onActive={setPointed} onWatch={(key) => watch(key, null, deathKeys)} />
+      ) : (
+        <p className="px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{t("raport.gora.dead.none")}</p>
+      )}
+    </Panel>
+  );
+  const numbersPanel = (
+    <Panel key={NUMBERS} id={NUMBERS} title={t("raport.gora.numbers.title")} summary={numbers.summary}>
+      {numbers.content}
+    </Panel>
+  );
+
   return (
     <div className="space-y-3">
       <div data-tour="summary" className="flex min-h-11 items-center gap-x-3 gap-y-1">
@@ -224,35 +260,7 @@ export function SituationBoard({
           left={{
             panels: [DEATHS, NUMBERS],
             content: (<>
-              <Panel
-                id={DEATHS}
-                title={t("raport.gora.dead.title")}
-                summary={deathList.items.length}
-                actions={
-                  <span className="ml-auto flex min-w-0 items-baseline gap-3 text-[13px] text-[var(--text-secondary)]">
-                    {deathList.mainKiller && (
-                      <span className="min-w-0 truncate">
-                        <b className="font-mono font-semibold text-[var(--mistake)]">{deathList.mainKiller.n}×</b> {deathList.mainKiller.name}
-                      </span>
-                    )}
-                    {deathList.traded > 0 && (
-                      <span className="shrink-0">
-                        <Nums>{t("raport.gora.dead.tradedOf", { n: deathList.traded })}</Nums>
-                      </span>
-                    )}
-                    <span className="font-mono text-base font-semibold tabular-nums text-[var(--text-primary)]">{deathList.items.length}</span>
-                  </span>
-                }
-              >
-                {deathList.items.length > 0 ? (
-                  <DeathList deaths={deathList.items} active={pointed} onActive={setPointed} onWatch={(key) => watch(key, null, deathKeys)} />
-                ) : (
-                  <p className="px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{t("raport.gora.dead.none")}</p>
-                )}
-              </Panel>
-              <Panel id={NUMBERS} title={t("raport.gora.numbers.title")} summary={numbers.summary}>
-                {numbers.content}
-              </Panel>
+              {costly.length > 0 ? [deathsPanel, numbersPanel] : [numbersPanel, deathsPanel]}
             </>),
           }}
           right={{

@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { BuyCoordinationGrid } from "@/components/charts/buy-coordination-grid";
-import { Card, InfoPopover, LazyDetails } from "@/components/ui";
+import { Panel } from "@/components/studio";
+import { InfoPopover, LazyDetails } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 import type { Economy, GearGroup, economyTotals } from "@/lib/match/economy";
@@ -11,7 +12,7 @@ import { EconomyNumbers } from "./economy-numbers";
 import { RoundPurchases } from "./round-purchases";
 
 const GROUPS: GearGroup[] = ["cheaper", "similar", "pricier"];
-const DETAILS = "group rounded-xl border border-[var(--border)] bg-[var(--surface-1)] px-4";
+const DETAILS = "group border-b border-[var(--border)] px-3 last:border-b-0 sm:px-5";
 const SUMMARY =
   "flex min-h-11 cursor-pointer list-none items-center gap-2 font-display text-base font-semibold text-[var(--text-primary)] before:text-[var(--text-tertiary)] before:content-['▸'] group-open:before:content-['▾'] focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] [&::-webkit-details-marker]:hidden";
 
@@ -40,7 +41,7 @@ export function EconomyView({
   const [selected, setSelected] = useState((advised[0] ?? rounds.find((r) => r.us) ?? rounds[0]).number);
   const [group, setGroup] = useState<GearGroup | null>(null);
   // The chart scrolls to a round picked elsewhere; `seq` repeats a scroll to the same round.
-  const [target, setTarget] = useState<{ round: number; seq: number } | null>(null);
+  const [target, setTarget] = useState<{ round: number; seq: number } | null>({ round: selected, seq: 0 });
   const scrollTo = (round: number) => setTarget((p) => ({ round, seq: (p?.seq ?? 0) + 1 }));
   const pick = (round: number) => {
     setSelected(round);
@@ -52,7 +53,7 @@ export function EconomyView({
 
   return (
     <>
-      <Card className="grid grid-cols-3 gap-y-2 p-2 md:grid-cols-[1.2fr_1fr_1fr_1fr] md:items-center md:p-2">
+      <div className="grid grid-cols-3 gap-y-2 border-b border-[var(--border)] p-1 sm:px-2 md:grid-cols-[1.2fr_1fr_1fr_1fr] md:items-center">
         <div className="px-2 pt-1 max-md:col-span-3 md:px-3 md:pt-0">
           <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-secondary)]">
             {t(own ? "raport.ekonomia.questionUs" : "raport.ekonomia.questionThem")}
@@ -65,7 +66,7 @@ export function EconomyView({
           <p
             className={cn(
               "font-display leading-tight",
-              verdict === "unknown" ? "text-base font-semibold text-[var(--text-secondary)]" : "text-[28px] font-bold text-[var(--text-primary)]"
+              verdict === "unknown" ? "text-sm font-semibold text-[var(--text-secondary)]" : "text-lg font-bold text-[var(--text-primary)]"
             )}
           >
             {t(`raport.ekonomia.verdict.${verdict}`)}
@@ -99,11 +100,11 @@ export function EconomyView({
             </button>
           );
         })}
-      </Card>
+      </div>
 
-      <Card className="p-0 md:p-0">
-        <EconomyChart rounds={rounds} names={names} byPlayer={!me} selected={selected} onSelect={setSelected} group={group} target={target} />
-      </Card>
+      <Panel id="ekonomia.rundy" title={t("raport.ekonomia.axis")} summary={`${rounds.filter((r) => r.won).length}/${rounds.length}`}>
+        <EconomyChart rounds={rounds} names={names} selected={selected} onSelect={setSelected} group={group} target={target} />
+      </Panel>
 
       <RoundPurchases
         matchId={matchId}
@@ -117,7 +118,11 @@ export function EconomyView({
         onNext={index < rounds.length - 1 ? () => pick(rounds[index + 1].number) : undefined}
       />
 
-      <LazyDetails className={DETAILS} summary={<summary className={SUMMARY}>{t("raport.ekonomia.grid")}</summary>}>
+      <LazyDetails className={DETAILS} summary={<summary className={SUMMARY}>{t("raport.ekonomia.grid")}
+          <span className="ml-auto text-[13px] font-normal text-[var(--text-secondary)] group-open:hidden">
+            {t("raport.ekonomia.syncShort")} <span className="font-mono">{totals.syncUs == null ? "–" : `${Math.round(totals.syncUs)}%`}</span>
+          </span>
+        </summary>}>
         <BuyCoordinationGrid rounds={rounds} names={names} me={me} sync={[totals.syncUs, totals.syncThem]} onSelect={pick} />
       </LazyDetails>
       <LazyDetails className={DETAILS} summary={<summary className={SUMMARY}>{t("raport.ekonomia.numbers")}</summary>}>

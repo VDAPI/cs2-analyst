@@ -51,6 +51,11 @@ export const gora = {
   },
   fix: { noCostly: "No costly mistakes", watchDeaths: "Watch deaths" },
   dead: {
+    distance: "Distance to the enemy",
+    alive: "Alive after it",
+    frags: "Your kills before it",
+    trade: "Traded",
+    noTrade: "no",
     late: "over",
     title: "Deaths",
     places: "Where you died",
@@ -67,8 +72,8 @@ export const gora = {
   numbers: {
     title: "Numbers",
     far: "Worse than pro",
-    near: "Pro level or better",
-    info: "Compared with the pro median. ≈ is an estimate from public sources, so take it as a rough guide. Only numbers with at least 8 tries.",
+    near: "Within pro range or better",
+    info: "Within range: at most a quarter of the pro spread from the median. ≈ is an estimate from public sources, so take it as a rough guide. Only numbers with at least 8 tries.",
     all: "All numbers",
     few: "Too few tries in this match.",
     sample: "of {n}",

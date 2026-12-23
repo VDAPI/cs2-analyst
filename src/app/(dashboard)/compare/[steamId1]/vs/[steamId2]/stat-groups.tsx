@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils/cn";
 import type { Locale } from "@/lib/i18n/config";
 import type { TFunction } from "@/lib/i18n/translate";
 import { MIN_TRIES, type CompareRow, type StatSide } from "@/lib/match/compare";
-import { fmtNumber } from "../../../compare-ui";
+import { fmtNumber, matchesLabel } from "../../../compare-ui";
 import { PLAYER_COLORS } from "../../../player-colors";
 
 /** Rows of the "not enough data" group shown before "Show the rest". */
@@ -22,15 +22,17 @@ interface Text {
 }
 
 /** Every stat in one of three groups: a certain difference, similar, not enough data. */
-export function StatGroups({ rows, names, t, locale }: Text & {
+export function StatGroups({ rows, names, matches, t, locale }: Text & {
   rows: CompareRow[];
   names: [string, string];
+  /** Matches behind the smaller side. */
+  matches: number;
 }) {
   const of = (group: CompareRow["group"]) => rows.filter((r) => r.group === group);
   const [a, b, similar, unsure] = [of("a"), of("b"), of("similar"), of("unsure")];
   const certain = a.length + b.length;
   const text = { t, locale };
-  const list = (part: CompareRow[]) => part.map((r) => <Row key={r.key} row={r} {...text} />);
+  const list = (part: CompareRow[]) => part.map((r) => <Row key={r.key} row={r} after={certain > 0} {...text} />);
 
   return (
     <div className="px-4 pb-2 md:px-5">
@@ -43,24 +45,18 @@ export function StatGroups({ rows, names, t, locale }: Text & {
         <span className="truncate text-right" style={{ color: PLAYER_COLORS.p2 }}>{names[1]}</span>
       </div>
       {!certain && (
-        <p className="flex min-h-11 items-center border-t border-[var(--border)] font-display text-[15px] font-semibold text-[var(--text-primary)]">
-          {t("raport.porownanie.noneCertain")}
+        <p className="flex min-h-10 items-center border-t border-[var(--border)] text-[13px] text-[var(--text-secondary)]">
+          {t("raport.porownanie.noneCertain", { matches: matchesLabel(t, locale, matches) })}
         </p>
       )}
       {a.length > 0 && <Group title={t("raport.porownanie.groupBetter", { name: names[0] })} count={a.length} open>{list(a)}</Group>}
       {b.length > 0 && <Group title={t("raport.porownanie.groupBetter", { name: names[1] })} count={b.length} open>{list(b)}</Group>}
       {similar.length > 0 && <Group title={t("raport.porownanie.groupSimilar")} count={similar.length} open={certain <= SIMILAR_OPEN_UPTO}>{list(similar)}</Group>}
-      {unsure.length > 0 && (
-        <Group title={t("raport.porownanie.groupUnsure")} count={unsure.length} open={!certain}>
-          {list(unsure.slice(0, UNSURE_SHOWN))}
-          {unsure.length > UNSURE_SHOWN && (
-            <details className="group/rest">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)] group-open/rest:hidden [&::-webkit-details-marker]:hidden">
-                {t("raport.porownanie.more")} <span className="ml-1.5 font-mono">{unsure.length - UNSURE_SHOWN}</span>
-              </summary>
-              {list(unsure.slice(UNSURE_SHOWN))}
-            </details>
-          )}
+      {!certain && list(unsure.slice(0, UNSURE_SHOWN))}
+      {unsure.length > (certain ? 0 : UNSURE_SHOWN) && (
+        <Group title={t(certain ? "raport.porownanie.groupUnsure" : "raport.porownanie.more")} count={certain ? unsure.length : unsure.length - UNSURE_SHOWN} open={false}>
+          {certain > 0 && list(unsure.slice(0, UNSURE_SHOWN))}
+          {list(unsure.slice(UNSURE_SHOWN))}
         </Group>
       )}
     </div>
@@ -92,12 +88,12 @@ function Group({ title, count, open, children }: { title: string; count: number;
   );
 }
 
-function Row({ row, t, locale }: Text & { row: CompareRow }) {
+function Row({ row, after, t, locale }: Text & { row: CompareRow; /** Say when the difference gets certain. */ after: boolean }) {
   return (
     <div className={cn(GRID, "min-h-[46px] py-1")}>
       <div className="order-2 min-w-0 text-center md:order-1 md:text-left">
         <p className="text-[13px] leading-tight text-[var(--text-secondary)] md:text-sm">{t(`raport.porownanie.stat.${row.key}`)}</p>
-        {row.matchesNeeded != null && (
+        {after && row.matchesNeeded != null && (
           <p className="whitespace-nowrap text-xs leading-snug text-[var(--text-tertiary)] md:text-xs">
             <span className="max-md:hidden">{t("raport.porownanie.certain")} </span>
             {t("raport.porownanie.certainAfter", { n: row.matchesNeeded })}

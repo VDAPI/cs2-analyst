@@ -109,7 +109,7 @@ export function SituationDialog({
                 <span className="shrink-0 font-mono text-xl font-bold leading-none text-[var(--text-primary)]">{where}</span>
                 {s.death ? (
                   <>
-                    <DeathMark label={t("raport.gora.death")} />
+                    <DeathMark label={t("raport.gora.death")} neutral={rows.length === 0} />
                     <span className="min-w-0 truncate">
                       {s.death.name} · {s.death.weapon}
                       {s.death.headshot && ` · ${t("raport.gora.headshot")}`}
@@ -121,6 +121,17 @@ export function SituationDialog({
               </div>
 
               <Dialog.Title className="font-display text-xl font-semibold leading-snug text-[var(--text-primary)]">{lead?.advice ?? t("raport.gora.dead.noMistake")}</Dialog.Title>
+
+              {rows.length === 0 && s.numbers.length > 0 && (
+                <dl className="divide-y divide-[var(--border)] border-y border-[var(--border)] text-sm">
+                  {s.numbers.map((x) => (
+                    <div key={x.label} className="flex min-h-10 items-center justify-between gap-3">
+                      <dt className="text-[var(--text-secondary)]">{x.label}</dt>
+                      <dd className="text-right font-mono font-semibold tabular-nums">{x.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
 
               {s.facts.length > 0 && (
                 <p className="-mt-2 text-sm text-[var(--text-secondary)] first-letter:uppercase">

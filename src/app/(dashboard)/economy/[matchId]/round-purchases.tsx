@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { BuyChip } from "@/components/charts/buy-coordination-grid";
 import { Segmented } from "@/components/tools/segmented";
-import { Button, Card, InfoPopover, buttonVariants } from "@/components/ui";
+import { Button, InfoPopover, buttonVariants } from "@/components/ui";
 import { useLocale, useT } from "@/lib/i18n/client";
 import type { EconomyRound, EconomyTeam } from "@/lib/match/economy";
 import { cn } from "@/lib/utils/cn";
@@ -56,7 +56,7 @@ export function RoundPurchases({
   };
 
   return (
-    <Card className="p-3 md:px-4 md:py-3">
+    <section aria-label={t("raport.ekonomia.round")} className="border-b border-[var(--border)] px-3 py-3 sm:px-5">
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="secondary" size="icon" aria-label={t("raport.ekonomia.prev")} disabled={!onPrev} onClick={onPrev}>
           <ChevronLeft className="h-4 w-4" aria-hidden />
@@ -79,7 +79,7 @@ export function RoundPurchases({
                 className="inline-flex h-8 max-w-full shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] px-2.5 text-[13px] text-[var(--text-secondary)] transition-colors duration-150 hover:border-[var(--border-hover)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)] aria-pressed:border-[var(--border-active)] aria-pressed:bg-[var(--accent-muted)] aria-pressed:text-[var(--text-primary)] max-md:h-11"
               >
                 <span className="font-mono font-semibold text-[var(--warning)]">R{r.number}</span>
-                {t(`raport.ekonomia.chip.${r.advice!.kind}`, { amount: money(r.advice!.amount) })}
+                {r.number !== n && t(`raport.ekonomia.chip.${r.advice!.kind}`, { amount: money(r.advice!.amount) })}
               </button>
             ))}
           </div>
@@ -92,18 +92,19 @@ export function RoundPurchases({
       </div>
 
       {advice && vars ? (
-        <div className="mt-2 flex gap-2.5 rounded-lg bg-[var(--surface-2)] px-3 py-1.5">
+        <div className="mt-2 flex items-center gap-2.5 rounded-lg bg-[var(--surface-2)] px-3 py-1.5">
           <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-[var(--warning)]" aria-hidden />
           <p className="text-[13px] leading-5 text-[var(--text-secondary)]">
-            <strong className="mr-2 text-sm font-semibold text-[var(--text-primary)]">{t(`raport.ekonomia.advice.${advice.kind}`, vars)}</strong>
-            {t(`raport.ekonomia.why.${advice.kind}`, vars)}
+            <strong className="text-sm font-semibold text-[var(--text-primary)]">{t(`raport.ekonomia.advice.${advice.kind}`, vars)}</strong>
           </p>
+          <InfoPopover label={t("raport.wspolne.info")}>{t(`raport.ekonomia.why.${advice.kind}`, vars)}</InfoPopover>
         </div>
       ) : null}
 
       {us && them ? (
         <>
-          <Segmented
+          {/* Nobody's match: the tabs above already pick the team. */}
+          {me && <Segmented
             className="mt-3 md:hidden"
             label={t("raport.ekonomia.teamPick")}
             value={shown}
@@ -112,7 +113,7 @@ export function RoundPurchases({
               { value: "us", label: names[0] },
               { value: "them", label: names[1] },
             ]}
-          />
+          />}
           <div className="mt-2 grid gap-x-8 md:grid-cols-2">
             <TeamTable team={us} name={names[0]} me={me} early={early} flagged={advice?.steamId} className={shown === "us" ? "" : "max-md:hidden"} />
             <TeamTable team={them} name={names[1]} me={me} early={early} className={shown === "them" ? "" : "max-md:hidden"} />
@@ -121,7 +122,7 @@ export function RoundPurchases({
       ) : (
         <p className="mt-3 text-sm text-[var(--text-tertiary)]">{t("raport.ekonomia.none")}</p>
       )}
-    </Card>
+    </section>
   );
 }
 

@@ -63,7 +63,7 @@ export function RoundPanel({ extras, ...props }: Props) {
             <ChevronRight className="h-5 w-5" aria-hidden />
           </Button>
           <p className="ml-3 text-[13px] text-[var(--text-secondary)] max-md:ml-auto max-md:text-right">
-            <b className={cn("font-semibold", viewerId ? (r.won ? "text-[var(--good)]" : "text-[var(--mistake)]") : "text-[var(--text-primary)]")}>
+            <b className={cn("font-semibold", viewerId ? (r.won ? "text-[var(--accent-2)]" : "text-[var(--text-primary)]") : "text-[var(--text-primary)]")}>
               {viewerId ? t(`raport.mecz.result.${r.won ? "W" : "L"}`) : names[r.won ? 0 : 1]}
             </b>{" "}
             {t(`raport.mecz.end.${r.end ?? "none"}`)}
@@ -116,7 +116,7 @@ export function RoundPanel({ extras, ...props }: Props) {
           {replayRounds.includes(r.number) && (
             <Link
               href={`/replay/${matchId}?round=${r.number}${viewerId ? `&player=${viewerId}` : ""}`}
-              className={buttonVariants({ variant: "secondary", size: "sm", className: "max-md:flex-1" })}
+              className={buttonVariants({ variant: "primary", size: "sm", className: "max-md:flex-1" })}
             >
               <Play className="h-3.5 w-3.5" aria-hidden />
               {t("raport.mecz.replayRound", { n: r.number })}

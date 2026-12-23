@@ -3,14 +3,14 @@ import { cn } from "@/lib/utils/cn";
 export type MatchResult = "W" | "L" | "D";
 
 const RESULT: Record<MatchResult, { short: string; label: string; className: string }> = {
-  W: { short: "W", label: "Wygrana", className: "bg-[var(--good-muted)] text-[var(--good)]" },
-  L: { short: "P", label: "Przegrana", className: "bg-[var(--mistake-muted)] text-[var(--mistake)]" },
+  W: { short: "W", label: "Wygrana", className: "bg-[var(--accent-2-muted)] text-[var(--accent-2)]" },
+  L: { short: "P", label: "Przegrana", className: "bg-[var(--surface-4)] text-[var(--text-primary)]" },
   D: { short: "R", label: "Remis", className: "bg-[rgba(190,160,255,0.08)] text-[var(--text-tertiary)]" },
 };
 
-/** Result color for borders and score digits. */
+/** Result color for borders and score digits: a win is lime, a loss stays neutral, because red means a mistake. */
 export const resultColor = (r: MatchResult | null | undefined) =>
-  r === "W" ? "var(--good)" : r === "L" ? "var(--mistake)" : "var(--text-tertiary)";
+  r === "W" ? "var(--accent-2)" : r === "L" ? "var(--text-primary)" : "var(--text-secondary)";
 
 /** W / P / R pill (Wygrana, Przegrana, Remis). `full` spells the word out. */
 export function ResultBadge({

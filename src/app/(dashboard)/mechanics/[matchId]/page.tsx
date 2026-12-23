@@ -2,10 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { ArrowLeft, ClipboardCheck, Crosshair } from "lucide-react";
-import { Card, EmptyState, buttonVariants } from "@/components/ui";
+import { Panel, Studio } from "@/components/studio";
+import { EmptyState, buttonVariants } from "@/components/ui";
 import { MapThumb, resultColor, resultFor } from "@/components/match";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
+import { PEEK_TYPES } from "@/lib/analysis/aim";
 import type { WeaponMechanics } from "@/lib/analysis/movement";
 import { getAimStats } from "@/lib/analysis/persist-aim";
 import { getMechanicsStats } from "@/lib/analysis/persist-mechanics";
@@ -14,6 +16,7 @@ import { getFindings } from "@/lib/findings/persist";
 import { loadSituationMatch } from "@/lib/findings/player-report";
 import { buildSituations, costlyCounts } from "@/lib/findings/situations";
 import { toFindingView } from "@/lib/findings/view";
+import { pl } from "@/lib/i18n/messages/pl";
 import { getT } from "@/lib/i18n/server";
 import { proNorm } from "@/lib/norms/norms";
 import { getNormTable } from "@/lib/norms/persist";
@@ -22,7 +25,9 @@ import { mapDisplayName } from "@/lib/utils/mapNames";
 import { Fold } from "./fold";
 import { MetricTable } from "./metric-table";
 import { PlayerPicker } from "./player-picker";
-import { MomentsCard, PeeksDetails, WeaponsCard, type PeekData } from "./sections";
+import { MomentsPanel, PeeksDetails, WeaponsPanel, type PeekData } from "./sections";
+
+const METRICS = pl.raport.mechanika.metric;
 
 interface Props {
   params: Promise<{ matchId: string }>;
@@ -124,9 +129,18 @@ export default async function MechanicsPage({ params, searchParams }: Props) {
   const [own, enemy] = selected.team === "CT" ? [match.scoreCT, match.scoreT] : [match.scoreT, match.scoreCT];
   const note = view.allSmall ? t("raport.mechanika.allSmall") : view.farthest == null ? t("raport.mechanika.allInRange") : null;
 
+  /** Our short name of a metric; the analysis' own where this screen has none. */
+  const copyName = ({ key, label }: { key: string; label: string }) => (key in METRICS ? t(`raport.mechanika.metric.${key as keyof typeof METRICS}.name`) : label);
+  const far = view.main.find((r) => r.metric.key === view.farthest);
+  const worst = far && { name: copyName(far.metric), value: far.me.part != null ? `${far.me.part}/${far.me.samples}` : far.me.value };
+  const peeks = myAim && PEEK_TYPES.reduce(
+    (sum, type) => ({ won: sum.won + (myAim.peekTypes[type]?.won ?? 0), n: sum.n + (myAim.peekTypes[type]?.won ?? 0) + (myAim.peekTypes[type]?.lost ?? 0) }),
+    { won: 0, n: 0 }
+  );
+
   return (
-    <div className="min-w-0 space-y-4">
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
+    <Studio>
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--border)] px-3 py-2.5 sm:px-5">
         {back}
         <MapThumb map={match.map} className="max-md:hidden" />
         {title}
@@ -157,30 +171,28 @@ export default async function MechanicsPage({ params, searchParams }: Props) {
         <EmptyState icon={Crosshair} title={t("raport.mechanika.noPlayer")} />
       ) : (
         <>
-          <Card className="p-0 md:p-0">
-            {note && <p className="border-b border-[var(--border)] px-4 py-2.5 text-sm text-[var(--text-secondary)] md:px-5">{note}</p>}
+          <Panel
+            id="mechanika.miary"
+            title={t("raport.mechanika.metrics")}
+            summary={worst && `${worst.name} ${worst.value}`}
+            actions={note && <p className="min-w-0 truncate text-[13px] text-[var(--text-secondary)]">{note}</p>}
+          >
             <MetricTable rows={view.main} farthest={view.farthest} {...table} />
-          </Card>
-
-          <div className={cn("grid items-start gap-4", moments.length > 0 && "lg:grid-cols-2")}>
-            <WeaponsCard weapons={mine.weapons as unknown as WeaponMechanics[]} t={t} />
-            {moments.length > 0 && <MomentsCard moments={moments} allCostly={situations.costly.length} matchId={matchId} steamId={selected.steamId} t={t} />}
-          </div>
-
-          <Card className="p-0 md:p-0">
-            {view.other.length > 0 && (
-              <Fold label={t("raport.mechanika.other")} count={view.other.length} className="border-b border-[var(--border)]">
-                <div className="border-t border-[var(--border)]">
-                  <MetricTable rows={view.other} {...table} />
-                </div>
-              </Fold>
-            )}
-            <Fold label={t("raport.mechanika.peeks")}>
-              <PeeksDetails aim={myAim} mech={mine} t={t} />
+          </Panel>
+          {moments.length > 0 && <MomentsPanel moments={moments} allCostly={situations.costly.length} matchId={matchId} steamId={selected.steamId} t={t} />}
+          <WeaponsPanel weapons={mine.weapons as unknown as WeaponMechanics[]} t={t} />
+          {view.other.length > 0 && (
+            <Fold label={t("raport.mechanika.other")} summary={view.other.map((r) => copyName(r.metric)).join(", ")} className="border-b border-[var(--border)]">
+              <div className="border-t border-[var(--border)]">
+                <MetricTable rows={view.other} {...table} />
+              </div>
             </Fold>
-          </Card>
+          )}
+          <Fold label={t("raport.mechanika.peeks")} summary={peeks && t("raport.mechanika.peeksWon", peeks)}>
+            <PeeksDetails aim={myAim} mech={mine} t={t} />
+          </Fold>
         </>
       )}
-    </div>
+    </Studio>
   );
 }

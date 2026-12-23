@@ -57,8 +57,8 @@ export function MetricTable({ rows, farthest = null, matchId, steamId, nameOf, t
   const mateCells = (row: MechanicsRow, className?: string) =>
     row.mates.map((c, i) => (
       <td key={c.steamId} className={cn("px-1.5 py-2 text-center align-middle", i === 0 && "xl:border-l xl:border-[var(--border)]", className)}>
-        <span className={cn("block whitespace-nowrap font-mono text-sm tabular-nums max-md:text-[13px]", c.small || c.value == null ? "text-[var(--text-tertiary)]" : "text-[var(--text-primary)]")}>
-          {valueOf(c, row.metric.unit).replace(" ms", "")}
+        <span title={c.small ? t("raport.mechanika.samples", { n: c.samples }) : undefined} className={cn("block whitespace-nowrap font-mono text-[13px] tabular-nums", c.small || c.value == null ? "text-[var(--text-tertiary)]" : "text-[var(--text-primary)]")}>
+          {valueOf(c, row.metric.unit)}
         </span>
         {c.pos != null && <Scale row={row} cell={c} mini />}
       </td>

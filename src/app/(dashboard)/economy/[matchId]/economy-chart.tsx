@@ -17,7 +17,6 @@ const SIDE = {
 export function EconomyChart({
   rounds,
   names,
-  byPlayer,
   selected,
   onSelect,
   group,
@@ -25,7 +24,6 @@ export function EconomyChart({
 }: {
   rounds: EconomyRound[];
   names: [string, string];
-  byPlayer: boolean;
   selected: number;
   onSelect: (round: number) => void;
   /** Dims every round outside this group. */
@@ -71,7 +69,7 @@ export function EconomyChart({
 
   return (
     <div ref={box} role="group" aria-label={t("raport.ekonomia.chart")} className={cn("relative flex overflow-x-auto overscroll-x-contain p-3 pl-0", more && "[mask-image:linear-gradient(to_right,black_calc(100%-40px),transparent)]")}>
-      <div data-label className="sticky left-0 z-10 flex w-[76px] shrink-0 flex-col bg-[var(--surface-1)] pl-3 pr-2 text-sm font-semibold text-[var(--text-primary)] md:w-[88px]">
+      <div data-label className="sticky left-0 z-10 flex w-[88px] shrink-0 flex-col bg-[var(--surface-1)] pl-3 pr-1 text-[13px] font-semibold text-[var(--text-primary)] md:w-[104px] md:pl-5 md:text-sm">
         <span className="flex h-[46px] items-end gap-1.5 text-xs font-normal leading-[22px] text-[var(--text-tertiary)]">
           <span className="mb-1.5 h-2.5 w-2.5 shrink-0 rounded-sm bg-[var(--good-muted)] shadow-[inset_0_0_0_1px_var(--good)]" />
           {t("raport.ekonomia.won")}
@@ -79,7 +77,6 @@ export function EconomyChart({
         <span className="h-1" />
         {names.map((name, i) => (
           <span key={i} className={cn("flex h-[86px] flex-col py-1.5", i === 0 && "justify-end")}>
-            {byPlayer && <span className="text-xs font-normal text-[var(--text-tertiary)]">{t("raport.ekonomia.teamOf")}</span>}
             <span className="truncate" title={name}>{name}</span>
           </span>
         ))}

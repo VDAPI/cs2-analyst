@@ -2,6 +2,7 @@ import { ArrowLeft, DollarSign } from "lucide-react";
 import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { notFound } from "next/navigation";
+import { Studio } from "@/components/studio";
 import { EmptyState, LinkTabs } from "@/components/ui";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
@@ -86,11 +87,12 @@ export default async function EconomyPage({ params, searchParams }: Props) {
   });
   const score = team === "CT" ? [match.scoreCT, match.scoreT] : [match.scoreT, match.scoreCT];
   const best = (side: Side) => match.players.find((p) => p.team === side);
-  const nameOf = (side: Side) => t("raport.ekonomia.team", { name: best(side)?.name ?? side });
+  // The same names as on the match screen; a player of the team in the tooltip tells which is which.
+  const nameOf = (side: Side) => t(side === "CT" ? "raport.mecz.teamA" : "raport.mecz.teamB");
 
   return (
-    <div className="flex flex-col gap-3">
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
+    <Studio>
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--border)] px-3 py-2 sm:px-5">
         <Link
           href={`/matches/${matchId}`}
           aria-label={t("raport.ekonomia.back")}
@@ -108,7 +110,7 @@ export default async function EconomyPage({ params, searchParams }: Props) {
             className="max-md:mx-0 max-md:basis-full max-md:px-0 md:ml-auto"
             items={(["CT", "T"] as const).flatMap((side) => {
               const p = best(side);
-              return p ? [{ href: `/economy/${matchId}?player=${p.steamId}`, label: nameOf(side), active: side === team }] : [];
+              return p ? [{ href: `/economy/${matchId}?player=${p.steamId}`, label: <span title={p.name}>{nameOf(side)}</span>, active: side === team }] : [];
             })}
           />
         )}
@@ -126,13 +128,13 @@ export default async function EconomyPage({ params, searchParams }: Props) {
               ? [t("raport.ekonomia.we"), t("raport.ekonomia.they")]
               : me
                 ? [t("raport.ekonomia.they"), t("raport.ekonomia.we")]
-                : [best(team)?.name ?? team, best(team === "CT" ? "T" : "CT")?.name ?? "T"]
+                : [nameOf(team), nameOf(team === "CT" ? "T" : "CT")]
           }
           own={own}
         />
       ) : (
         <EmptyState icon={DollarSign} title={t("raport.ekonomia.noData")} description={t("raport.ekonomia.noDataText")} />
       )}
-    </div>
+    </Studio>
   );
 }

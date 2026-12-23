@@ -17,11 +17,20 @@ export interface PlayerDeath {
   side: "CT" | "T";
   /** First kill of the round. */
   first: boolean;
+  /** Metres to the killer; null without positions. */
+  distance: number | null;
+  /** Players alive right after it, own team first. */
+  alive: [own: number, enemy: number];
+  /** Enemies the player killed earlier in the round. */
+  frags: number;
   /** Seconds until a teammate killed the killer, within the trade window. */
   tradedAfter: number | null;
   /** A mistake was found right before it. */
   situation: boolean;
 }
+
+/** Metres in one map unit (1 u = 1.905 cm). */
+const UNIT_M = 0.01905;
 
 export function playerDeaths(
   match: SituationMatch,
@@ -45,7 +54,15 @@ export function playerDeaths(
           teamOf.get(k.attackerSteamId) === team
       );
       const own = situations.find((s) => s.round === kill.roundNumber && s.death?.tick === kill.tick);
+      const sizeOf = (own: boolean) => [...teamOf.values()].filter((x) => (x === team) === own).length;
+      const lost = (own: boolean) =>
+        round.filter((k) => k.tick <= kill.tick && teamOf.has(k.victimSteamId) && (teamOf.get(k.victimSteamId) === team) === own).length;
+      const [dx, dy] = [(kill.attackerPosX ?? NaN) - (kill.victimPosX ?? NaN), (kill.attackerPosY ?? NaN) - (kill.victimPosY ?? NaN)];
+      const distance = Math.hypot(dx, dy) * UNIT_M;
       return {
+        distance: Number.isFinite(distance) ? distance : null,
+        alive: [sizeOf(true) - lost(true), sizeOf(false) - lost(false)],
+        frags: round.filter((k) => k.attackerSteamId === steamId && k.tick < kill.tick && teamOf.get(k.victimSteamId) !== team).length,
         key: own?.key ?? `D${kill.roundNumber}-${kill.tick}`,
         kill,
         side: match.sideAt?.(team, kill.roundNumber) ?? team,

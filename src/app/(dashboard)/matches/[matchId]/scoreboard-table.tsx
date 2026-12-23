@@ -3,7 +3,8 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Columns3 } from "lucide-react";
-import { Button, Card, InfoPopover } from "@/components/ui";
+import { Panel } from "@/components/studio";
+import { Button, InfoPopover } from "@/components/ui";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 
@@ -139,18 +140,21 @@ export function ScoreboardTable({
   const row = (p: ScoreboardPlayer, team?: boolean) => shown.map((c) => <td key={c.key} className={cell(c)}>{c.cell(p, team)}</td>);
 
   return (
-    <Card className="p-0 md:p-0">
-      <div className="flex items-center gap-2 px-4 py-1.5 md:px-5">
-        <h2 className="flex items-center gap-2 font-display text-base font-semibold">
-          {t("raport.mecz.players")}
+    <Panel
+      id="mecz.gracze"
+      title={t("raport.mecz.players")}
+      summary={bestRating && `${t("raport.mecz.col.rating")} ${bestRating}`}
+      actions={
+        <>
           <InfoPopover label={t("raport.wspolne.info")}>{t("raport.mecz.tableInfo")}</InfoPopover>
-        </h2>
-        <Button variant="ghost" size="sm" className="ml-auto max-md:-mr-3" aria-expanded={all} onClick={() => setAll((x) => !x)}>
-          <Columns3 className="h-4 w-4" aria-hidden />
-          {t(all ? "raport.mecz.fewerColumns" : "raport.mecz.moreColumns")}
-        </Button>
-      </div>
-      <div className="table-scroll rounded-b-xl">
+          <Button variant="ghost" size="sm" className="ml-auto max-md:-mr-3" aria-expanded={all} onClick={() => setAll((x) => !x)}>
+            <Columns3 className="h-4 w-4" aria-hidden />
+            {t(all ? "raport.mecz.fewerColumns" : "raport.mecz.moreColumns")}
+          </Button>
+        </>
+      }
+    >
+      <div className="table-scroll">
         <table className={cn("data-table", !all && "max-md:text-[13px]")}>
           <thead>
             <tr>
@@ -201,6 +205,6 @@ export function ScoreboardTable({
           ))}
         </table>
       </div>
-    </Card>
+    </Panel>
   );
 }

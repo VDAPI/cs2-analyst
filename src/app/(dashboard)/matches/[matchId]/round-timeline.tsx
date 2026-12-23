@@ -2,7 +2,8 @@
 
 import { useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { Bomb, Minus, Scissors, Skull, Timer, type LucideIcon } from "lucide-react";
-import { Card, InfoPopover } from "@/components/ui";
+import { Panel } from "@/components/studio";
+import { InfoPopover } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { axisMark, type RoundEnd, type RoundView, type Segment } from "@/lib/match/overview";
 import { cn } from "@/lib/utils/cn";
@@ -81,13 +82,15 @@ export function RoundTimeline({ segments, names, viewerId, initialRound, ...rest
   const lines = [segments.filter((s) => s.kind === "half"), segments.filter((s) => s.kind === "overtime")].filter((l) => l.length > 0);
 
   return (
-    <Card className="md:py-3">
-      <div className="flex min-h-7 flex-wrap items-center gap-x-4 gap-y-1">
-        <h2 className="flex items-center gap-2 font-display text-base font-semibold">
-          {t("raport.mecz.rounds")}
+    <Panel
+      id="mecz.rundy"
+      title={t("raport.mecz.rounds")}
+      summary={segments.map((s) => s.score.join(":")).join(" · ")}
+      bodyClassName="px-3 pb-3 sm:px-5"
+      actions={
+        <>
           <InfoPopover label={t("raport.wspolne.info")}>{t("raport.mecz.axisInfo")}</InfoPopover>
-        </h2>
-        <ul className="ml-auto flex flex-wrap gap-x-3 text-xs max-md:ml-0 max-md:w-full text-[var(--text-secondary)]">
+          <ul className="ml-auto flex flex-wrap gap-x-3 text-xs text-[var(--text-secondary)] max-md:ml-0 max-md:w-full max-md:pb-2">
           {(Object.keys(END_ICON) as NonNullable<RoundEnd>[])
             .filter((end) => rounds.some((r) => r.end === end))
             .map((end) => {
@@ -105,10 +108,11 @@ export function RoundTimeline({ segments, names, viewerId, initialRound, ...rest
               {t("raport.mecz.noRound")}
             </li>
           )}
-        </ul>
-      </div>
-
-      <div ref={root} role="group" aria-label={t("raport.mecz.rounds")} onKeyDown={onKeyDown} className="mt-1 space-y-3">
+          </ul>
+        </>
+      }
+    >
+      <div ref={root} role="group" aria-label={t("raport.mecz.rounds")} onKeyDown={onKeyDown} className="mt-2 space-y-3">
         {lines.map((line, i) => (
           <div key={i} className="flex gap-4 max-lg:flex-col max-lg:gap-3">
             <div aria-hidden className="w-24 shrink-0 pt-6 text-[13px] max-lg:hidden">
@@ -129,6 +133,11 @@ export function RoundTimeline({ segments, names, viewerId, initialRound, ...rest
                     ? t("raport.mecz.half", { n: s.index })
                     : t("raport.mecz.overtimeN", { n: s.index })}
                   {s.side && <SideTag side={s.side} />}
+                  {i === 0 && s.index === 1 && (
+                    <span aria-hidden className="ml-auto truncate text-xs text-[var(--text-tertiary)] lg:hidden">
+                      ↑ {names[0]} · ↓ {names[1]}
+                    </span>
+                  )}
                 </div>
                 <div className="grid grid-cols-6 gap-x-1 gap-y-2 md:grid-cols-12 lg:grid-cols-[repeat(var(--n),minmax(0,1fr))]">
                   {s.rounds.map((r) => (
@@ -163,7 +172,7 @@ export function RoundTimeline({ segments, names, viewerId, initialRound, ...rest
           />
         )}
       </div>
-    </Card>
+    </Panel>
   );
 }
 
@@ -217,8 +226,8 @@ function RoundColumn({
             : neutral
               ? cn("text-[var(--on-accent)]", sideFill(winnerSide))
               : r.won
-                ? "bg-[var(--good)] text-[var(--on-accent)]"
-                : "border-[var(--mistake-muted)] bg-[var(--mistake-muted)] text-[var(--mistake)]"
+                ? "bg-[var(--accent-2)] text-[var(--on-accent)]"
+                : "border-[var(--border-hover)] bg-[var(--surface-4)] text-[var(--text-secondary)]"
         )}
       >
         <Icon className="h-4 w-4" aria-hidden />
@@ -241,7 +250,7 @@ function RoundColumn({
       {mark && (
         <span
           className={cn(
-            "row-start-6 whitespace-nowrap font-mono text-[11px] font-semibold leading-4",
+            "row-start-6 whitespace-nowrap font-mono text-xs font-semibold leading-4",
             mark.me ? "text-[var(--accent-hover)]" : mark.own || neutral ? "text-[var(--text-primary)]" : "text-[var(--text-tertiary)]"
           )}
         >

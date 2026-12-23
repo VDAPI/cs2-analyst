@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { ChevronDown, Play } from "lucide-react";
 import { MapThumb } from "@/components/match";
-import { Card } from "@/components/ui";
+import { Panel } from "@/components/studio";
 import { cn } from "@/lib/utils/cn";
 import { formatShortDate } from "@/lib/utils/formatters";
 import { mapDisplayName } from "@/lib/utils/mapNames";
@@ -17,6 +17,8 @@ import { PLAYER_COLORS } from "../../../player-colors";
 const weaponShort = (weapon: string) => (weapon === "deagle" ? "Deagle" : weaponLabel(weapon));
 
 interface Props {
+  /** Panel id. */
+  id: string;
   shared: SharedMatchView[];
   /** Whose view the replay opens on. */
   steamId: string;
@@ -28,17 +30,18 @@ const SUMMARY =
   "flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-2 transition-colors hover:bg-[var(--surface-2)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)] [&::-webkit-details-marker]:hidden";
 
 /** Matches they both played: opponents open to their duels, teammates to their rounds. */
-export function SharedMatches({ shared, steamId, t, locale }: Props) {
+export function SharedMatches({ id, shared, steamId, t, locale }: Props) {
   const recent = shared.filter((m) => m.detail);
   const older = shared.filter((m) => !m.detail);
   return (
-    <Card className="overflow-hidden p-0 md:p-0">
-      <h2 className="flex h-11 items-center justify-between px-4 font-display text-[15px] font-semibold text-[var(--text-primary)]">
-        {t("raport.porownanie.sharedTitle")}
-        <span className="font-mono text-[13px] font-medium text-[var(--text-tertiary)]">{shared.length}</span>
-      </h2>
+    <Panel
+      id={id}
+      title={t("raport.porownanie.sharedTitle")}
+      summary={shared.length}
+      actions={<span className="ml-auto font-mono text-sm font-semibold">{shared.length}</span>}
+    >
       {recent.map((m, i) => (
-        <details key={m.id} open={i === 0} className="group border-t border-[var(--border)]">
+        <details key={m.id} open={i === 0} className="group border-t border-[var(--border)] first:border-t-0">
           <summary className={SUMMARY}>
             <MatchLine match={m} t={t} locale={locale} />
             <ChevronDown className="h-4 w-4 shrink-0 text-[var(--text-tertiary)] transition-transform group-open:rotate-180" aria-hidden />
@@ -69,7 +72,7 @@ export function SharedMatches({ shared, steamId, t, locale }: Props) {
           ))}
         </details>
       )}
-    </Card>
+    </Panel>
   );
 }
 
@@ -122,13 +125,13 @@ function Duels({ duels, matchId, steamId, t }: { duels: Duel[]; matchId: string;
           <Link
             href={`/replay/${matchId}?round=${d.round}&tick=${d.tick}&player=${steamId}`}
             title={t("raport.porownanie.openReplay")}
-            className="group/duel grid min-h-11 grid-cols-[minmax(0,1fr)_100px_minmax(0,1fr)] items-center gap-1.5 border-t border-[var(--divider)] px-4 text-[13px] transition-colors hover:bg-[var(--surface-2)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)]"
+            className="group/duel grid min-h-11 grid-cols-[minmax(0,1fr)_128px_minmax(0,1fr)] items-center gap-1.5 border-t border-[var(--divider)] px-4 text-[13px] transition-colors hover:bg-[var(--surface-2)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)]"
           >
             <span className="min-w-0">{kill(d, "a")}</span>
-            <span className="flex items-center justify-center gap-1.5 whitespace-nowrap font-mono text-xs text-[var(--text-tertiary)]">
-              <Play className="h-3 w-3 shrink-0 text-[var(--accent)]" aria-hidden />
-              <b className="font-semibold text-[var(--text-primary)]">R{d.round}</b>
-              {d.clock}
+            <span className="grid h-8 grid-cols-[12px_26px_minmax(0,1fr)] items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--accent-muted)] px-2 font-mono text-xs text-[var(--text-secondary)] group-hover/duel:bg-[var(--accent)] group-hover/duel:text-[var(--on-accent)]">
+              <Play className="h-3 w-3 fill-current text-[var(--accent)] group-hover/duel:text-[var(--on-accent)]" aria-hidden />
+              <b className="font-semibold text-[var(--text-primary)] group-hover/duel:text-[var(--on-accent)]">R{d.round}</b>
+              <span className="text-right">{d.clock}</span>
             </span>
             <span className="min-w-0">{kill(d, "b")}</span>
           </Link>

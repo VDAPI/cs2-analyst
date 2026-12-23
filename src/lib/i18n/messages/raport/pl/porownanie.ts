@@ -27,6 +27,8 @@ export const porownanie = {
   betterInfo: "Lepszy: wyższy rating o co najmniej 0,15 i wyższe K/D w tym samym meczu. Przy wielu meczach: lepszy co najmniej w połowie z nich.",
 
   tabs: "Sekcje porównania",
+  sections: "Porównanie w liczbach",
+  certainCount: "pewne różnice: {n}",
   tabStats: "Statystyki",
   tabMaps: "Mapy",
   tabForm: "Forma",
@@ -35,7 +37,7 @@ export const porownanie = {
   groupBetter: "Lepszy: {name}",
   groupSimilar: "Podobnie",
   groupUnsure: "Za mało danych",
-  noneCertain: "Statystyki: za mało meczów na pewną różnicę",
+  noneCertain: "{matches}, więc różnice są niepewne",
   certain: "pewne",
   certainAfter: "po ~{n} meczach",
   more: "Pokaż pozostałe",

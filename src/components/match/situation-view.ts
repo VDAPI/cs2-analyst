@@ -48,6 +48,8 @@ export interface SituationView {
   main: Cause | null;
   /** What the demo says about the death, mistake or not. */
   facts: string[];
+  /** What the round looked like, for a death without a detected mistake. */
+  numbers: Array<{ label: string; value: string }>;
   death: { name: string; weapon: string; headshot: boolean } | null;
   /** The main cause first; empty for a death without a detected mistake. */
   rows: SituationRow[];
@@ -228,6 +230,7 @@ export function toSituationView(s: Situation, c: SituationContext): SituationVie
     costly: s.costly,
     main: s.main,
     facts: [],
+    numbers: [],
     death: s.death ? { name: s.death.attackerName, weapon: gun(s.death.weapon), headshot: s.death.headshot } : null,
     rows,
     points,
@@ -245,6 +248,16 @@ const deathFacts = ({ kill, first, tradedAfter }: PlayerDeath, { t, locale }: Si
   ...(tradedAfter != null ? [t("raport.gora.dead.traded", { s: num(Math.round(tradedAfter * 10) / 10, locale) })] : []),
   ...(kill.throughSmoke ? [t("raport.gora.dead.smoke")] : []),
   ...(kill.wallbang ? [t("raport.gora.dead.wall")] : []),
+];
+
+const deathNumbers = (d: PlayerDeath, { t, locale }: SituationContext) => [
+  ...(d.distance != null ? [{ label: t("raport.gora.dead.distance"), value: `${num(Math.round(d.distance), locale)} m` }] : []),
+  { label: t("raport.gora.dead.alive"), value: `${d.alive[0]} : ${d.alive[1]}` },
+  { label: t("raport.gora.dead.frags"), value: String(d.frags) },
+  {
+    label: t("raport.gora.dead.trade"),
+    value: d.tradedAfter == null ? t("raport.gora.dead.noTrade") : `${num(Math.round(d.tradedAfter * 10) / 10, locale)} s`,
+  },
 ];
 
 /**
@@ -283,7 +296,9 @@ export function toDeathViews(
         time,
         costly: false,
         main: null,
-        facts,
+        // The numbers below already say whether it was traded.
+        facts: deathFacts({ ...d, tradedAfter: null }, c),
+        numbers: deathNumbers(d, c),
         death: { name: kill.attackerName, weapon, headshot: kill.headshot },
         rows: [],
         points: [{ tick: kill.tick, time, causes: [], label: t("raport.gora.death"), death: true, target: kill.attackerSteamId }],

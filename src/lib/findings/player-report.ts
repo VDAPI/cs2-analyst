@@ -7,7 +7,6 @@ import type { PrismaClient } from "@prisma/client";
 import { radarConfigFor } from "@/lib/utils/maps";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { createSideResolver } from "@/lib/utils/sideSplit";
-import type { RadarConfig } from "@/lib/canvas/radar";
 import { buildReport, playerMetrics, type AimSummary, type PlayerReport, type ReportMetric } from "./report";
 import type { FindingView } from "./view";
 import type { SituationMatch } from "./situations";

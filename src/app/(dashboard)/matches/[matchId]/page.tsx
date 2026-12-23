@@ -7,7 +7,8 @@ import { prisma } from "@/lib/db/prisma";
 import { ownMatchWhere } from "@/lib/sharing/access";
 import { ownScore } from "@/lib/match-score";
 import { MapThumb, resultFor, type MatchResult } from "@/components/match";
-import { Card, InfoPopover, buttonVariants } from "@/components/ui";
+import { Studio } from "@/components/studio";
+import { InfoPopover, buttonVariants } from "@/components/ui";
 import { getFindings, loadLiveStarts } from "@/lib/findings/persist";
 import { causeName } from "@/lib/findings/causes";
 import { buildSituations, situationHref } from "@/lib/findings/situations";
@@ -30,8 +31,8 @@ interface Props {
 }
 
 const RESULT_CLASS: Record<MatchResult, string> = {
-  W: "bg-[var(--good-muted)] text-[var(--good)]",
-  L: "bg-[var(--mistake-muted)] text-[var(--mistake)]",
+  W: "bg-[var(--accent-2-muted)] text-[var(--accent-2)]",
+  L: "bg-[var(--surface-4)] text-[var(--text-primary)]",
   D: "bg-[var(--surface-3)] text-[var(--text-secondary)]",
 };
 
@@ -132,8 +133,8 @@ export default async function MatchDetailPage({ params, searchParams }: Props) {
   const initialRound = views.some((v) => v.number === requested) ? requested : views[0]?.number ?? null;
 
   return (
-    <div className="space-y-3">
-      <Card className="grid items-center gap-4 md:grid-cols-[auto_minmax(0,1fr)_auto] md:py-3">
+    <Studio>
+      <header className="grid items-center gap-4 border-b border-[var(--border)] px-3 py-3 sm:px-5 md:grid-cols-[auto_minmax(0,1fr)_auto]">
         <div className="flex min-w-0 items-center gap-3">
           <Link
             href="/matches"
@@ -208,7 +209,7 @@ export default async function MatchDetailPage({ params, searchParams }: Props) {
               {t("raport.mecz.report")}
             </Link>
             {replayRounds.length > 0 || match.rounds.length === 0 ? (
-              <Link href={`/replay/${matchId}`} className={buttonVariants({ variant: "secondary", className: "gap-1.5 whitespace-nowrap px-2" })}>
+              <Link href={`/replay/${matchId}`} className={buttonVariants({ variant: "primary", className: "gap-1.5 whitespace-nowrap px-2" })}>
                 <Play className="h-4 w-4 shrink-0" aria-hidden />
                 {t("raport.mecz.replay")}
               </Link>
@@ -219,17 +220,17 @@ export default async function MatchDetailPage({ params, searchParams }: Props) {
             )}
           </div>
         </div>
-      </Card>
+      </header>
 
       <nav
         aria-label={t("raport.mecz.tools")}
-        className="grid grid-cols-3 gap-2 md:grid-cols-6 md:gap-1 md:rounded-xl md:border md:border-[var(--border)] md:bg-[var(--surface-1)] md:p-1"
+        className="grid grid-cols-3 border-b border-[var(--border)] px-1 sm:px-3 md:grid-cols-6"
       >
         {tools.map(({ href, label, icon: Icon }) => (
           <Link
             key={href}
             href={href}
-            className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none max-md:border max-md:border-[var(--border)] max-md:bg-[var(--surface-1)] md:min-h-9 md:text-sm"
+            className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none md:text-sm"
           >
             <Icon className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden />
             {label}
@@ -249,7 +250,7 @@ export default async function MatchDetailPage({ params, searchParams }: Props) {
           extras={loadRoundExtras(matchId, match.tickRate, views, me?.steamId ?? null, t)}
         />
       ) : (
-        <Card className="text-sm text-[var(--text-secondary)]">{t("raport.mecz.noRounds")}</Card>
+        <p className="border-b border-[var(--border)] px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{t("raport.mecz.noRounds")}</p>
       )}
 
       <ScoreboardTable
@@ -260,7 +261,7 @@ export default async function MatchDetailPage({ params, searchParams }: Props) {
         viewerId={me?.steamId ?? null}
         bestRating={best?.hltvRating.toLocaleString(locale === "en" ? "en-US" : "pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) ?? null}
       />
-    </div>
+    </Studio>
   );
 }
 

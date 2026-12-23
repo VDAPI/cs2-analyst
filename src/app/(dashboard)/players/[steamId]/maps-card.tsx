@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Badge, Card } from "@/components/ui";
+import { Panel } from "@/components/studio";
+import { Badge } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
+import type { RadarCrop } from "@/lib/studio/radar-crop";
 import { cn } from "@/lib/utils/cn";
 
 interface MapEntry {
@@ -15,21 +17,38 @@ interface MapEntry {
   positions: Array<{ side: "CT" | "T"; place: string; kills: number; deaths: number }>;
   /** Kills and deaths outside the listed places, so the list adds up. */
   others: { kills: number; deaths: number };
+  /** Radar pixels (1024 a side) where the player stood at a kill or a death. */
+  spots: Array<{ x: number; y: number; kill: boolean }>;
+  radar: string | null;
+  crop: RadarCrop;
 }
 
-/** Results per map; the picked map's most used positions next to them. */
-export function MapsCard({ maps, className }: { maps: MapEntry[]; className?: string }) {
+/** Results per map; the picked map with every kill and death on it, and its most used positions. */
+export function MapsPanel({ maps }: { maps: MapEntry[] }) {
   const t = useT();
   const [picked, setPicked] = useState(maps[0].map);
   const map = maps.find((m) => m.map === picked) ?? maps[0];
   const single = maps.length === 1;
   const head = "flex h-7 items-center gap-2 text-xs text-[var(--text-tertiary)]";
   return (
-    <Card className={cn("grid gap-x-5 gap-y-3 sm:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]", single && "sm:grid-cols-1", className)}>
+    <Panel
+      id="gracz.mapy"
+      title={single ? t("raport.gracz.positions") : t("raport.gracz.maps")}
+      summary={`${maps[0].name} ${maps[0].rating}`}
+      bodyClassName="gap-y-3 px-3 pb-3 pt-2 sm:px-5"
+      actions={
+        map.spots.length > 0 && (
+          <span className="ml-auto flex items-center gap-3 text-[13px] text-[var(--text-secondary)]">
+            <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[var(--good)]" />{t("raport.gracz.killed")}</span>
+            <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[var(--text-secondary)]" />{t("raport.gracz.died")}</span>
+          </span>
+        )
+      }
+    >
       {!single && (
         <div className="min-w-0">
           <div className={head}>
-            <h2 className="flex-1 font-display text-base font-semibold text-[var(--text-primary)]">{t("raport.gracz.maps")}</h2>
+            <span className="flex-1">{t("raport.gracz.map")}</span>
             <span title={t("raport.gracz.recordTitle")}>{t("raport.gracz.record")}</span>
             <span className="w-12 text-right">{t("raport.gracz.rating")}</span>
           </div>
@@ -46,7 +65,7 @@ export function MapsCard({ maps, className }: { maps: MapEntry[]; className?: st
                 {m.mark && (
                   <span
                     title={t(`raport.gracz.${m.mark}`)}
-                    className={cn("ml-1.5 text-[10px]", m.mark === "best" ? "text-[var(--good)]" : "text-[var(--mistake)]")}
+                    className={cn("ml-1.5 text-xs", m.mark === "best" ? "text-[var(--good)]" : "text-[var(--mistake)]")}
                   >
                     <span aria-hidden>{m.mark === "best" ? "▲" : "▼"}</span>
                     <span className="sr-only">{t(`raport.gracz.${m.mark}`)}</span>
@@ -59,17 +78,17 @@ export function MapsCard({ maps, className }: { maps: MapEntry[]; className?: st
           ))}
         </div>
       )}
+      {map.radar && map.spots.length > 0 && (
+        <svg viewBox={`${map.crop.x} ${map.crop.y} ${map.crop.w} ${map.crop.h}`} role="img" aria-label={t("raport.gracz.spots", { map: map.name })} className="max-h-[340px] w-full rounded-md bg-[var(--canvas)]">
+          <image href={map.radar} width={1024} height={1024} opacity={0.8} className="[filter:grayscale(1)]" />
+          {map.spots.map((p, i) => (
+            <circle key={i} cx={p.x} cy={p.y} r={11} fill={p.kill ? "var(--good)" : "var(--text-secondary)"} stroke="var(--canvas)" strokeWidth={4} />
+          ))}
+        </svg>
+      )}
       <div className="min-w-0">
         <div className={head}>
-          {single ? (
-            <h2 className="flex-1 font-display text-base font-semibold text-[var(--text-primary)]">
-              {t("raport.gracz.positions")} {map.name}
-            </h2>
-          ) : (
-            <h3 className="min-w-0 flex-1 truncate">
-              {t("raport.gracz.positions")} <span className="font-semibold text-[var(--text-primary)]">{map.name}</span>
-            </h3>
-          )}
+          <h3 className="min-w-0 flex-1 truncate font-semibold text-[var(--text-primary)]">{map.name}</h3>
           <span>K/D</span>
         </div>
         <ul>
@@ -89,6 +108,6 @@ export function MapsCard({ maps, className }: { maps: MapEntry[]; className?: st
         </ul>
         {map.positions.length === 0 && <p className="py-2 text-[13px] text-[var(--text-tertiary)]">{t("raport.gracz.noPlaces")}</p>}
       </div>
-    </Card>
+    </Panel>
   );
 }

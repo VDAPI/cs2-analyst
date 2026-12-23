@@ -27,6 +27,8 @@ export const porownanie = {
   betterInfo: "Better: a rating higher by at least 0.15 and a higher K/D in the same match. Over several matches: better in at least half of them.",
 
   tabs: "Comparison sections",
+  sections: "In numbers",
+  certainCount: "certain differences: {n}",
   tabStats: "Stats",
   tabMaps: "Maps",
   tabForm: "Form",
@@ -35,7 +37,7 @@ export const porownanie = {
   groupBetter: "Better: {name}",
   groupSimilar: "Similar",
   groupUnsure: "Not enough data",
-  noneCertain: "Stats: too few matches for a certain difference",
+  noneCertain: "{matches}, so no difference is certain",
   certain: "certain",
   certainAfter: "after ~{n} matches",
   more: "Show the rest",

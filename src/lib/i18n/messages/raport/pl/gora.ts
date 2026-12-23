@@ -51,6 +51,11 @@ export const gora = {
   },
   fix: { noCostly: "Bez kosztownych błędów", watchDeaths: "Obejrzyj śmierci" },
   dead: {
+    distance: "Odległość do rywala",
+    alive: "Żywi po śmierci",
+    frags: "Twoje zabójstwa wcześniej",
+    trade: "Odegrana",
+    noTrade: "nie",
     late: "koniec",
     title: "Śmierci",
     places: "Gdzie ginąłeś",
@@ -67,8 +72,8 @@ export const gora = {
   numbers: {
     title: "Liczby",
     far: "Gorzej niż pro",
-    near: "Jak pro lub lepiej",
-    info: "Porównanie z medianą pro. ≈ to szacunek z publicznych źródeł, więc traktuj go orientacyjnie. Tylko liczby z co najmniej 8 prób.",
+    near: "W normie pro lub lepiej",
+    info: "W normie: najdalej ćwierć rozrzutu pro od mediany. ≈ to szacunek z publicznych źródeł, więc traktuj go orientacyjnie. Tylko liczby z co najmniej 8 prób.",
     all: "Wszystkie liczby",
     few: "Za mało prób w tym meczu.",
     sample: "z {n}",

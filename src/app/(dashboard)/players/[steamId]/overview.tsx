@@ -1,4 +1,5 @@
-import { Badge, Card, InfoPopover } from "@/components/ui";
+import { Panel, Studio, StudioColumns } from "@/components/studio";
+import { Badge, InfoPopover } from "@/components/ui";
 import { prisma } from "@/lib/db/prisma";
 import { causeAdvice, causeName } from "@/lib/findings/causes";
 import {
@@ -19,12 +20,13 @@ import { proNorm } from "@/lib/norms/norms";
 import { getNormTable } from "@/lib/norms/persist";
 import { aggregateAim, aggregateMechanics, aggregateTactics, aggregateUtility } from "@/lib/progress/metrics";
 import { makeWorldToCanvas } from "@/lib/canvas/radar";
+import { radarCrop } from "@/lib/studio/radar-crop";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { getMapConfig } from "@/lib/utils/maps";
 import { cn } from "@/lib/utils/cn";
 import { CauseBoard, type BoardCause, type BoardMap, type BoardMatch, type BoardSituation } from "./cause-board";
 import { bestAndWorstMap, mapRows } from "./map-rows";
-import { MapsCard } from "./maps-card";
+import { MapsPanel } from "./maps-card";
 import { makeNum, shortDay, type Num } from "./num";
 import { loadPlaceNames, loadWindow, refreshOneStale, type Entry, type WindowMatch } from "./load";
 
@@ -78,6 +80,23 @@ export async function Overview({
       kills: kills.filter((k) => k.attackerSteamId === steamId).length - shown.reduce((s, p) => s + p.kills, 0),
       deaths: kills.filter((k) => k.victimSteamId === steamId).length - shown.reduce((s, p) => s + p.deaths, 0),
     };
+  };
+  /** Where the player stood at each kill and death, in radar pixels; the upper floor's picture only. */
+  const spotsOf = (map: string) => {
+    const config = getMapConfig(map);
+    if (!config) return [];
+    const at = makeWorldToCanvas(config, 1024);
+    return matches
+      .filter((m) => m.map === map)
+      .flatMap((m) => m.match.kills)
+      .filter((k) => k.attackerSteamId !== k.victimSteamId)
+      .flatMap((k) => {
+        const kill = k.attackerSteamId === steamId;
+        const pos = kill ? k.attackerPos : k.victimPos;
+        if (!pos || (config.lower && pos.z < config.lower.below)) return [];
+        const p = at(pos.x, pos.y);
+        return [{ x: Math.round(p.x), y: Math.round(p.y), kill }];
+      });
   };
   const rows = mapRows(entries);
   const { best, worst } = bestAndWorstMap(rows);
@@ -139,11 +158,16 @@ export async function Overview({
         average={num(recent.reduce((s, e) => s + e.hltvRating, 0) / recent.length, 2)}
         costlyTotal={history.situations.length}
       />
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1.5fr)]">
-        <SidesCard matches={matches} history={history} t={t} num={num} />
-        <RatesCard rates={rates} t={t} num={num} />
-        <MapsCard
-          className="md:max-xl:col-span-2"
+      <Studio inset>
+        <StudioColumns
+          left={{
+            panels: ["gracz.pro", "gracz.strony"],
+            content: [
+              <RatesPanel key="pro" rates={rates} t={t} num={num} />,
+              <SidesPanel key="sides" matches={matches} history={history} t={t} num={num} />,
+            ],
+          }}
+          right={{ panels: ["gracz.mapy"], content: <MapsPanel
           maps={rows.map((r) => ({
             others: othersOf(r.map),
             map: r.map,
@@ -152,9 +176,13 @@ export async function Overview({
             rating: num(r.rating, 2),
             mark: r.map === best ? "best" : r.map === worst ? "worst" : null,
             positions: positions.filter((p) => p.map === r.map).slice(0, POSITIONS),
+            spots: spotsOf(r.map),
+            radar: boardMap(r.map).config?.radarImage ?? null,
+            crop: radarCrop(r.map),
           }))}
+        /> }}
         />
-      </div>
+      </Studio>
     </div>
   );
 }
@@ -186,7 +214,7 @@ function boardMap(map: string): BoardMap {
 const rateLabel = (t: TFunction, r: RateRow) => t(`raport.gracz.rates.${r.key}` as MessageKey);
 const proLabel = (r: RateRow, num: Num) => `pro ${r.measured ? "" : "≈"}${num(r.pro)}%`;
 
-function SidesCard({ matches, history, t, num }: { matches: WindowMatch[]; history: PlayerHistory; t: TFunction; num: Num }) {
+function SidesPanel({ matches, history, t, num }: { matches: WindowMatch[]; history: PlayerHistory; t: TFunction; num: Num }) {
   const ready = matches.map((_, i) => history.costly[i] != null);
   const of = (side: "CT" | "T") => {
     const rounds = matches.flatMap((m, i) => m.rounds.filter((r) => r.side === side).map((r) => ({ ...r, judged: ready[i] })));
@@ -209,24 +237,37 @@ function SidesCard({ matches, history, t, num }: { matches: WindowMatch[]; histo
   };
   const ct = of("CT");
   const tt = of("T");
-  const rows: Array<[label: string, ct: string, t: string, ctSample?: string | null, tSample?: string | null]> = [
-    [t("raport.gracz.roundsWon"), ct.won, tt.won, ct.sample.won, tt.sample.won],
-    ["K/D", ct.kd, tt.kd],
-    ["ADR", ct.adr, tt.adr],
-    ["HS", ct.hs, tt.hs, ct.sample.hs, tt.sample.hs],
-    [t("raport.gracz.costlyPerRound"), ct.costly, tt.costly],
-  ];
   // One half of a short match: a column of dashes would say nothing.
   const both = ct.rounds > 0 && tt.rounds > 0;
+  const rows: Array<[label: string, ct: string, t: string, ctSample?: string | null, tSample?: string | null]> = [
+    [t("raport.gracz.roundsWon"), ct.won, tt.won, ct.sample.won, tt.sample.won],
+    // With one side played the rest repeats the profile's head.
+    ...(both
+      ? ([
+          ["K/D", ct.kd, tt.kd],
+          ["ADR", ct.adr, tt.adr],
+          ["HS", ct.hs, tt.hs, ct.sample.hs, tt.sample.hs],
+          ...(history.situations.length > 0 ? [[t("raport.gracz.costlyPerRound"), ct.costly, tt.costly] as [string, string, string]] : []),
+        ] as Array<[string, string, string, (string | null)?, (string | null)?]>)
+      : []),
+  ];
   const value = "flex items-baseline gap-1.5 font-mono text-[15px] font-semibold tabular-nums";
   const small = "text-xs font-normal text-[var(--text-tertiary)]";
   return (
-    <Card>
-      <div className="mb-1 flex items-center justify-between">
-        {ct.rounds > 0 && <Badge variant="ct">CT</Badge>}
-        <h2 className="font-display text-base font-semibold">{t("raport.gracz.sides")}</h2>
-        {tt.rounds > 0 && <Badge variant="t">T</Badge>}
-      </div>
+    <Panel
+      id="gracz.strony"
+      title={t("raport.gracz.sides")}
+      summary={[ct.rounds > 0 && `CT ${ct.won}`, tt.rounds > 0 && `T ${tt.won}`].filter(Boolean).join(" · ")}
+      bodyClassName="px-3 pb-1 sm:px-5"
+      actions={
+        both && (
+          <span className="ml-auto flex gap-2">
+            <Badge variant="ct">CT</Badge>
+            <Badge variant="t">T</Badge>
+          </span>
+        )
+      }
+    >
       <dl>
         {rows.map(([label, a, b, sa, sb]) => (
           <div key={label} className={cn("grid h-10 items-center gap-2 border-t border-[var(--border)] first:border-0", both ? "grid-cols-[1fr_auto_1fr]" : "grid-cols-[1fr_auto]")}>
@@ -235,7 +276,7 @@ function SidesCard({ matches, history, t, num }: { matches: WindowMatch[]; histo
                 {a} {sa && <span className={small}>{sa}</span>}
               </dd>
             )}
-            <dt className={cn("text-xs text-[var(--text-secondary)]", both && "text-center")}>{label}</dt>
+            <dt className={cn("text-[13px] text-[var(--text-secondary)]", both && "text-center")}>{both ? label : `${label} ${ct.rounds > 0 ? "CT" : "T"}`}</dt>
             {tt.rounds > 0 && (
               <dd className={cn(value, "justify-end")}>
                 {sb && <span className={small}>{sb}</span>} {b}
@@ -244,12 +285,12 @@ function SidesCard({ matches, history, t, num }: { matches: WindowMatch[]; histo
           </div>
         ))}
       </dl>
-    </Card>
+    </Panel>
   );
 }
 
 /** "Good" and "bad" only against measured pros; next to estimates it is just nearer and farther. */
-function RatesCard({ rates, t, num }: { rates: RateRow[]; t: TFunction; num: Num }) {
+function RatesPanel({ rates, t, num }: { rates: RateRow[]; t: TFunction; num: Num }) {
   const { strong, weak } = strengthsAndWeaknesses(rates);
   const measured = [...strong, ...weak].every((r) => r.measured);
   const column = (title: string, rows: RateRow[], color: string) => (
@@ -272,19 +313,21 @@ function RatesCard({ rates, t, num }: { rates: RateRow[]; t: TFunction; num: Num
     </div>
   );
   return (
-    <Card className="md:p-4">
-      <h2 className="mb-2 flex items-center gap-2 font-display text-base font-semibold">
-        {t("raport.gracz.vsPro")}
-        <InfoPopover label={t("raport.wspolne.info")}>{t(measured ? "raport.gracz.vsProMeasured" : "raport.gracz.vsProInfo")}</InfoPopover>
-      </h2>
+    <Panel
+      id="gracz.pro"
+      title={t("raport.gracz.vsPro")}
+      summary={weak[0] && `${rateLabel(t, weak[0])} ${num(weak[0].pct)}%`}
+      bodyClassName="px-3 pb-2 pt-3 sm:px-5"
+      actions={<InfoPopover label={t("raport.gracz.vsPro")}>{t(measured ? "raport.gracz.vsProMeasured" : "raport.gracz.vsProInfo")}</InfoPopover>}
+    >
       {rates.length === 0 ? (
         <p className="py-3 text-sm text-[var(--text-tertiary)]">{t("raport.gracz.noRates")}</p>
       ) : (
         <div className="grid grid-cols-2 gap-4">
-          {column(t(measured ? "raport.gracz.strong" : "raport.gracz.near"), strong, "var(--good)")}
           {column(t(measured ? "raport.gracz.weak" : "raport.gracz.far"), weak, "var(--mistake)")}
+          {column(t(measured ? "raport.gracz.strong" : "raport.gracz.near"), strong, "var(--good)")}
         </div>
       )}
-    </Card>
+    </Panel>
   );
 }

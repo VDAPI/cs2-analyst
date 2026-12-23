@@ -69,7 +69,7 @@ export function SituationCard({
 
   const count = (
     <span className="shrink-0 font-mono text-sm text-[var(--text-secondary)]">
-      <b className="text-[28px] font-bold leading-none text-[var(--mistake)]">{insight.keys.length}</b> {t("raport.gora.outOf", { n: total })}
+      <b className="text-[28px] font-bold leading-none text-[var(--mistake)]">{insight.keys.length}</b> {total > insight.keys.length && t("raport.gora.outOf", { n: total })}
     </span>
   );
 
@@ -151,7 +151,7 @@ export function SituationCard({
             </span>
           </div>}
         </div>
-        <div ref={rounds} role="group" aria-label={t("raport.gora.pickTitle")} className="relative flex overflow-x-auto border-t border-[var(--border)] [scrollbar-width:none]">
+        {insight.keys.length > 1 && <div ref={rounds} role="group" aria-label={t("raport.gora.pickTitle")} className="relative flex overflow-x-auto border-t border-[var(--border)] [scrollbar-width:none]">
           {insight.keys.map((k) => {
             const x = situations.get(k) as SituationView;
             return (
@@ -168,7 +168,7 @@ export function SituationCard({
               </button>
             );
           })}
-        </div>
+        </div>}
       </div>
     </article>
   );

@@ -5,7 +5,8 @@ import { getServerSession } from "next-auth";
 import { ArrowLeft, ArrowRightLeft, Repeat2, UserX, Users } from "lucide-react";
 import { authOptions } from "@/lib/auth";
 import { RadarComparisonChart, RecentFormChart } from "@/components/charts/lazy-charts";
-import { Card, EmptyState, InfoPopover, LinkTabs, buttonVariants } from "@/components/ui";
+import { Panel, Studio, StudioColumns } from "@/components/studio";
+import { EmptyState, InfoPopover, LinkTabs, buttonVariants } from "@/components/ui";
 import type { Locale } from "@/lib/i18n/config";
 import { getT } from "@/lib/i18n/server";
 import type { TFunction } from "@/lib/i18n/translate";
@@ -27,6 +28,10 @@ const TABS = { stats: "tabStats", maps: "tabMaps", form: "tabForm", radar: "tabR
 type Tab = keyof typeof TABS;
 /** Latest matches on the form chart. */
 const FORM_MATCHES = 5;
+
+/** Panel ids. */
+const SHARED = "porownanie.mecze";
+const STATS = "porownanie.liczby";
 
 interface Props {
   params: Promise<{ steamId1: string; steamId2: string }>;
@@ -76,57 +81,67 @@ export default async function ComparisonPage({ params, searchParams }: Props) {
   ]);
   const base = `/compare/${steamId1}/vs/${steamId2}`;
 
+  const rows = stats && compareStats(stats[0], stats[1]);
+  const sections = (
+    <Panel id={STATS} title={t("raport.porownanie.sections")} summary={rows && t("raport.porownanie.certainCount", { n: rows.filter((r) => r.group === "a" || r.group === "b").length })}>
+      <LinkTabs
+        label={t("raport.porownanie.tabs")}
+        className="mx-0 px-1 sm:px-3"
+        items={(Object.keys(TABS) as Tab[]).map((key) => ({
+          href: key === "stats" ? base : `${base}?tab=${key}`,
+          label: t(`raport.porownanie.${TABS[key]}`),
+          active: key === tab,
+        }))}
+      />
+      {rows ? (
+        <StatGroups
+          rows={rows}
+          names={names}
+          matches={Math.min(a.length, b.length)}
+          t={t}
+          locale={locale}
+        />
+      ) : (
+        <div className="p-4 pt-3 md:px-5">
+          {tab === "maps" && <MapBreakdown a={a} b={b} names={names} t={t} locale={locale} />}
+          {tab === "form" && (
+            <>
+              <p className="mb-3 text-xs text-[var(--text-tertiary)]">{t("raport.porownanie.formHint", { n: FORM_MATCHES })}</p>
+              <RecentFormChart player1Name={names[0]} player2Name={names[1]} player1Form={form(a)} player2Form={form(b)} />
+            </>
+          )}
+          {tab === "radar" && <RadarComparisonChart player1Name={names[0]} player2Name={names[1]} data={radar(a, b, t, locale)} />}
+        </div>
+      )}
+    </Panel>
+  );
+
   return (
-    <div className="space-y-3 md:space-y-4">
+    <Studio>
       <TopBar t={t} swapHref={`/compare/${steamId2}/vs/${steamId1}${tab === "stats" ? "" : `?tab=${tab}`}`} />
 
-      <Card className="grid grid-cols-2 items-center gap-x-4 gap-y-3 p-4 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:px-5 md:py-4">
+      <div className="grid grid-cols-2 items-center gap-x-4 gap-y-3 border-b border-[var(--border)] px-3 py-3 sm:px-5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
         <PlayerHead rows={a} side="a" changeHref={`/compare?p2=${steamId2}`} t={t} locale={locale} />
         <Verdict shared={shared} names={names} t={t} />
         <PlayerHead rows={b} side="b" changeHref={`/compare?p1=${steamId1}`} t={t} locale={locale} />
-      </Card>
-
-      <div className={cn("grid items-start gap-3 md:gap-4", shared.length > 0 && "lg:grid-cols-[minmax(0,1fr)_360px]")}>
-        <Card className="p-0 md:p-0">
-          <LinkTabs
-            label={t("raport.porownanie.tabs")}
-            className="mx-0 px-2 md:px-2"
-            items={(Object.keys(TABS) as Tab[]).map((key) => ({
-              href: key === "stats" ? base : `${base}?tab=${key}`,
-              label: t(`raport.porownanie.${TABS[key]}`),
-              active: key === tab,
-            }))}
-          />
-          {stats ? (
-            <StatGroups
-              rows={compareStats(stats[0], stats[1])}
-              names={names}
-              t={t}
-              locale={locale}
-            />
-          ) : (
-            <div className="p-4 pt-3 md:px-5">
-              {tab === "maps" && <MapBreakdown a={a} b={b} names={names} t={t} locale={locale} />}
-              {tab === "form" && (
-                <>
-                  <p className="mb-3 text-xs text-[var(--text-tertiary)]">{t("raport.porownanie.formHint", { n: FORM_MATCHES })}</p>
-                  <RecentFormChart player1Name={names[0]} player2Name={names[1]} player1Form={form(a)} player2Form={form(b)} />
-                </>
-              )}
-              {tab === "radar" && <RadarComparisonChart player1Name={names[0]} player2Name={names[1]} data={radar(a, b, t, locale)} />}
-            </div>
-          )}
-        </Card>
-        {shared.length > 0 && <SharedMatches shared={shared} steamId={steamId1} t={t} locale={locale} />}
       </div>
-    </div>
+
+      {shared.length > 0 ? (
+        <StudioColumns
+          left={{ panels: [SHARED], content: <SharedMatches id={SHARED} shared={shared} steamId={steamId1} t={t} locale={locale} /> }}
+          right={{ panels: [STATS], content: sections }}
+        />
+      ) : (
+        sections
+      )}
+    </Studio>
   );
 }
 
 function TopBar({ t, swapHref }: { t: TFunction; swapHref?: string }) {
   const icon = "flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)]";
   return (
-    <header className="flex items-center gap-1">
+    <header className={cn("flex items-center gap-1", swapHref && "border-b border-[var(--border)] px-3 sm:px-5")}>
       <Link href="/compare" aria-label={t("raport.porownanie.back")} title={t("raport.porownanie.back")} className={cn(icon, "-ml-3")}>
         <ArrowLeft className="h-5 w-5" aria-hidden />
       </Link>
