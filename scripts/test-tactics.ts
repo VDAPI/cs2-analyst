@@ -204,8 +204,8 @@ const SITE = { x: 3000, y: 0 };
 const PLANT = 4000;
 bombs.push({ tick: PLANT, roundNumber: 15, type: "PLANTED", playerSteamId: B1, posX: SITE.x, posY: SITE.y, posZ: 0, site: "B" });
 bombs.push({ tick: PLANT + 40 * TICK_RATE, roundNumber: 15, type: "EXPLODED", playerSteamId: B1, posX: SITE.x, posY: SITE.y, posZ: 0, site: "B" });
-kill(15, 4500, A2, B2, { x: 1500, y: -1500 }, { x: 3200, y: -2000 });
 kill(15, 5000, B1, A3, { x: 3000, y: 200 }, { x: 3200, y: 500 });
+kill(15, 5500, A2, B2, { x: 1500, y: -1500 }, { x: 3200, y: -2000 });
 kill(15, PLANT + 31 * TICK_RATE, B3, A2, { x: 1300, y: -1500 }, { x: 1500, y: -1500 });
 kill(15, PLANT + 35 * TICK_RATE, B1, A1, { x: 3000, y: 200 }, { x: 6000, y: 0 });
 round(15, "T", "BOMB_EXPLODED", PLANT + 41 * TICK_RATE, frames(15, PLANT + 41 * TICK_RATE, "CT", {
@@ -215,7 +215,7 @@ round(15, "T", "BOMB_EXPLODED", PLANT + 41 * TICK_RATE, frames(15, PLANT + 41 * 
   [A3]: still(3200, 500),
   // The CTs saw only B1, once, before A1 left.
   [B1]: (t) => ({ x: 3000, y: 200, spottedBy: t >= 2500 && t < 2600 ? [A2] : [] }),
-  [B2]: walk(4300, [2700, -2000], [3200, -2000]), // leaves his spot 3 s before he dies
+  [B2]: walk(5300, [2700, -2000], [3200, -2000]), // leaves his spot 3 s before he dies, 3v2 up
   [B3]: still(1300, -3500),
 }), [8, 6]);
 
@@ -226,16 +226,25 @@ round(16, "CT", "ELIMINATION", 4000, [], [9, 6]);
 
 // ─── Rounds 17–21 (A = CT): same spot every round, punished in 20 and 21 ───
 for (const n of [17, 18, 19, 20, 21]) {
-  if (n === 17) kill(17, 2500, B1, A3, { x: 4000, y: -3000 }, { x: 5000, y: -3000 });
+  // Round 17: A3 leaves A2's side at 2000 and walks alone at B1.
+  if (n === 17) kill(17, 2500, B1, A3, { x: 3000, y: -1500 }, { x: 3000, y: -453 });
   if (n >= 20) kill(n, 2600, B1, A1, { x: 4000, y: 4000 }, { x: 1000, y: 1000 });
   round(n, "CT", "ELIMINATION", 3000, frames(n, 3000, "CT", {
     [A1]: still(1000, 1000),
     // Another setup every round, but at A1's side when he dies (so those deaths are only about the spot).
     [A2]: (t) => ({ x: t < 2400 ? 1000 + (n % 2) * 2000 : 1000, y: 1300 }),
-    [A3]: still(5000, -3000),
-    [B1]: still(4000, 4000),
+    [A3]: n === 17 ? walk(2000, [3000, 1500], [3000, -1000]) : still(5000, -3000),
+    [B1]: n === 17 ? still(3000, -1500) : still(4000, 4000),
   }), [9 + n - 16, 6]);
 }
+
+// ─── Round 22 (A = CT): B2 kills A3 in front of A2, who sees him and doesn't shoot ───
+kill(22, 1500, B2, A3, { x: 1500, y: 2000 }, { x: 1000, y: 2000 });
+round(22, "CT", "ELIMINATION", 2200, frames(22, 2200, "CT", {
+  [A2]: walk(FREEZE, [1500, 2000], [1200, 2300]),
+  [A3]: still(1000, 2000),
+  [B2]: () => ({ x: 1500, y: 2000, spottedBy: [A2] }),
+}), [15, 6]);
 
 const result = analyzeTactics({ tickRate: TICK_RATE, rounds, kills, damages, bombs, economy, players });
 const of = (id: string) => result.find((p) => p.steamId === id) as PlayerTactics;
@@ -259,10 +268,11 @@ check("round 16 (no frames): B1's death traded within 3 s", of(B1).tradedDeaths 
 check("round 8: A1 nearest to A2's death and traded it", of(A1).tradeChances >= 1 && of(A1).tradesMade >= 1);
 check("round 8: no missed trade for A1", !moments(A1, "missed_trade").some((m) => m.roundNumber === 8));
 const missed = moments(A2, "missed_trade");
-check("round 3: A2 missed the trade of A3", missed.length === 1 && missed[0].roundNumber === 3 && missed[0].enemy === B2 && missed[0].values[0].value < 900);
-check("missed trade is the only chance A2 had", of(A2).tradeChances === 1 && of(A2).tradesMade === 0);
+check("round 22: A2 watched the killer of A3 and didn't shoot", missed.length === 1 && missed[0].roundNumber === 22 && missed[0].enemy === B2 && missed[0].values[0].value < 900);
+// Changed: in round 3 he was the last one alive and never saw the killer. A chance for the metric, not a mistake.
+check("the metric counts both chances A2 had (rounds 3 and 22)", of(A2).tradeChances === 2 && of(A2).tradesMade === 0);
 const untraded = moments(A3, "untraded_death");
-check("round 17: A3 died isolated as CT → untraded death", untraded.length === 1 && untraded[0].roundNumber === 17 && untraded[0].costly);
+check("round 17: A3 left his teammate and died alone → untraded death", untraded.length === 1 && untraded[0].roundNumber === 17 && untraded[0].costly);
 check("untraded death: no finding when a teammate was close (A3 in round 3)", !of(A3).moments.some((m) => m.roundNumber === 3));
 
 // ─── 3. Entry and lurk ───────────────────────────────────
@@ -288,7 +298,7 @@ check("without spotting data the rotation is not judged", !noSpot.some((p) => p.
 // ─── 5. Post-plant, retake, clutch ───────────────────────
 
 const pp = moments(B2, "postplant_death");
-check("round 15: B2 died fighting after the plant 3v3 → post-plant death", pp.length === 1 && pp[0].values[0].value >= 15);
+check("round 15: B2 left his spot after the plant 3v2 → post-plant death", pp.length === 1 && pp[0].values[0].value >= 15);
 const retake = moments(A3, "retake_solo");
 check("round 15: A3 went into the retake alone", retake.length === 1 && retake[0].roundNumber === 15);
 const save = moments(A1, "clutch_decision").find((m) => m.variant === "save");
@@ -569,26 +579,29 @@ const CORRIDORS: Array<[number, number]> = [[0, 0], [1500, 0], [1500, 800], [0, 
     winReason?: string;
     plant?: { tick: number; x: number; y: number };
     /** Health / flash per player over time. */
-    state?: Record<string, (t: number) => { health?: number; flashDuration?: number }>;
+    state?: Record<string, (t: number) => { health?: number; flashDuration?: number; weapon?: string; spottedBy?: string[] }>;
     /** Alive only until this tick although no death is stored (a coach: freeze time only). */
     goneAt?: Record<string, number>;
     extra?: Partial<Pick<TacticsInput, "shots" | "reloads" | "smokes" | "damages">>;
     opts?: TacticsOptions;
+    /** A fourth player of team A. */
+    fourth?: string;
   }
   const N = 2;
   /** Round 1 only walks the corridors (so the grid knows them); round 2 is the scene. */
   const play = (s: Scene) => {
+    const teamA = s.fourth ? [...A, s.fourth] : A;
     const end = s.end ?? 4000;
     const make = (until: number, tracks: Record<string, Track>, scene: boolean): TacticsFrame[] =>
       Array.from({ length: until / 4 + 1 }, (_, i) => {
         const t = i * 4;
         return {
           tick: t,
-          players: [...A, ...B].map((id, n) => {
+          players: [...teamA, ...B].map((id, n) => {
             const pos = tracks[id]?.(t) ?? { x: -9000 - n * 2000, y: 9000 };
             const died = scene ? s.kills.find((k) => k[2] === id)?.[0] ?? s.goneAt?.[id] ?? Infinity : Infinity;
             return {
-              steamId: id, team: A.includes(id) === (s.a === "CT") ? ("CT" as const) : ("T" as const),
+              steamId: id, team: teamA.includes(id) === (s.a === "CT") ? ("CT" as const) : ("T" as const),
               x: pos.x, y: pos.y, z: 0, velX: t >= FREEZE && id === B1 ? 100 : 0, velY: 0, isAlive: t < died, spottedBy: [],
               health: 100, flashDuration: 0, ...(scene ? s.state?.[id]?.(t) : {}),
             };
@@ -598,7 +611,8 @@ const CORRIDORS: Array<[number, number]> = [[0, 0], [1500, 0], [1500, 800], [0, 
     const winner = s.winner ?? "T";
     const rows = analyzeTactics(
       {
-        tickRate: TICK_RATE, players, economy: [], damages: s.extra?.damages ?? [], ...s.extra,
+        tickRate: TICK_RATE, economy: [], damages: s.extra?.damages ?? [], ...s.extra,
+        players: s.fourth ? [...players, { steamId: s.fourth, name: "A4", team: "CT" as const }] : players,
         rounds: [
           { number: 1, startTick: 0, endTick: 2000, winner, winReason: "ELIMINATION", ctScore: 0, tScore: 1, frames: make(2000, { [B1]: walk(FREEZE, ...CORRIDORS) }, false) },
           { number: N, startTick: 0, endTick: end, winner, winReason: s.winReason ?? "ELIMINATION", ctScore: 0, tScore: 2, frames: make(end, s.tracks, true) },
@@ -622,15 +636,16 @@ const CORRIDORS: Array<[number, number]> = [[0, 0], [1500, 0], [1500, 800], [0, 
   const T0 = 2400;
   const far = still(-8000, -8000);
 
-  // Missed trade: A1 dies 300 u from A2, the killer stands 700 u down the corridor.
+  // Missed trade: A1 dies 300 u from A2, the killer stands 700 u down the corridor in A2's sight.
   const trade = (more: Partial<Scene> = {}): Scene => ({
     a: "CT",
     tracks: { [A1]: still(300, 0), [A2]: still(0, 0), [A3]: far, [B1]: still(700, 0), [B2]: still(1200, 0) },
     kills: [[T0, B1, A1]],
     ...more,
+    state: { [B1]: () => ({ spottedBy: [A2] }), ...more.state },
   });
   const base = play(trade())(A2);
-  check("trade: healthy, killer 700 u away, did nothing → missed trade, one chance", has(base, "missed_trade") && base.tradeChances === 1 && base.tradesMade === 0);
+  check("trade: healthy, saw the killer 700 u away, no shot → missed trade, one chance", has(base, "missed_trade") && base.tradeChances === 1 && base.tradesMade === 0);
   const priceless = base.moments.find((m) => m.type === "missed_trade")!;
   check("trade: the killer got nobody else → no price on the moment", priceless.nextKillS === undefined && !priceless.costly);
   const again = (after: number) =>
@@ -656,42 +671,74 @@ const CORRIDORS: Array<[number, number]> = [[0, 0], [1500, 0], [1500, 800], [0, 
     tracks: { ...trade().tracks, [A3]: still(1100, 0) }, kills: [[T0, B1, A1], [T0 + sec(4), A3, B1]],
   });
   excused("he shot: a chance taken, not converted", { extra: { shots: [{ tick: T0 + 60, roundNumber: N, steamId: A2, weapon: "weapon_ak47" }] } }, 1);
-  check("trade: a knife swing or a grenade is not an answer", has(play(trade({
-    extra: { shots: [{ tick: T0 + 60, roundNumber: N, steamId: A2, weapon: "weapon_knife" }, { tick: T0 + 90, roundNumber: N, steamId: A2, weapon: "weapon_smokegrenade" }] },
+  check("trade: a knife swing is not an answer", has(play(trade({
+    extra: { shots: [{ tick: T0 + 60, roundNumber: N, steamId: A2, weapon: "weapon_knife" }] },
   }))(A2), "missed_trade"));
+  // A chance for the metric, but nothing to hold against him.
+  excused("he never saw the killer", { state: { [B1]: () => ({}) } }, 1);
+  excused("no spotting data in the demo", { state: { [B1]: () => ({ spottedBy: undefined }) } }, 1);
+  excused("a glimpse of 0.3 s", { state: { [B1]: (t) => ({ spottedBy: t > T0 && t <= T0 + 20 ? [A2] : [] }) } }, 1);
+  excused("30 HP: one hit from the next death", { state: { [A2]: () => ({ health: 30 }) } }, 1);
+  excused("a grenade in his hand", { state: { [A2]: () => ({ weapon: "Smoke Grenade" }) } }, 1);
+  excused("the bomb in his hand", { state: { [A2]: () => ({ weapon: "C4 Explosive" }) } }, 1);
+  excused("just throwing a grenade", { extra: { shots: [{ tick: T0 + 60, roundNumber: N, steamId: A2, weapon: "weapon_smokegrenade" }] } }, 1);
+  excused("a second enemy 400 u from him", { tracks: { ...trade().tracks, [B2]: still(400, 0) } }, 1);
+  excused("a second enemy in his sight", { state: { [B2]: () => ({ spottedBy: [A2] }) } }, 1);
+  excused("flashed a second later", { state: { [A2]: (t) => (t >= T0 + 40 ? { flashDuration: 2.5 } : {}) } }, 1);
+  excused("he waited and got the killer 6 s later", { kills: [[T0, B1, A1], [T0 + sec(6), A2, B1]] }, 1);
+  excused("he had just killed another enemy", { kills: [[T0 - sec(1), A2, B2], [T0, B1, A1]] }, 1);
+  excused("last one alive", { goneAt: { [A3]: FREEZE } }, 1);
   const made = play(trade({ kills: [[T0, B1, A1], [T0 + sec(2), A2, B1]] }))(A2);
   check("trade made: chance and trade counted, no finding", made.tradeChances === 1 && made.tradesMade === 1 && !has(made, "missed_trade"));
 
   // A coach: in the frames during freeze time only.
   const withCoach = play(trade({ tracks: { ...trade().tracks, [A2]: still(600, 0), [A3]: still(250, 0) }, goneAt: { [A3]: FREEZE } }));
   check("coach: never a trade partner, no rounds of his own; the next teammate is judged",
-    withCoach(A3).moments.length === 0 && withCoach(A3).rounds === 1 && has(withCoach(A2), "missed_trade"));
+    withCoach(A3).moments.length === 0 && withCoach(A3).rounds === 1 && withCoach(A2).tradeChances === 1);
 
-  // Untraded death: A1 alone at one end, the team behind the wall.
+  // Untraded death: A1 leaves the team at (0–100, 0) and runs 1200 u down the corridor at B1.
+  const run = walk(T0 - sec(5), [300, 0], [1500, 0]);
   const alone = (more: Partial<Scene> = {}): Scene => ({
     a: "CT",
-    tracks: { [A1]: still(0, 0), [A2]: still(0, 800), [A3]: still(100, 800), [B1]: still(-600, 0), [B2]: far },
+    tracks: { [A1]: run, [A2]: still(0, 0), [A3]: still(100, 0), [B1]: still(2000, 0), [B2]: far, [B3]: far },
     kills: [[T0, B1, A1]],
     ...more,
   });
   const cut = play(alone())(A1).moments.find((m) => m.type === "untraded_death");
-  check("untraded: teammates 800 u away through a wall could not come → finding with the way on foot", !!cut && cut.value > 3500);
+  check("untraded: left the team and walked at the enemy → finding with the way on foot",
+    !!cut && cut.value >= 1350 && cut.value < 1600 && cut.detail.includes("odszedłeś od kolegi"));
   const notUntraded = (label: string, more: Partial<Scene>) => check(`untraded excused: ${label}`, !has(play(alone(more))(A1), "untraded_death"));
-  notUntraded("a teammate 800 u down the same corridor", { tracks: { ...alone().tracks, [A2]: still(800, 0) } });
-  notUntraded("a teammate next to the killer", { tracks: { ...alone().tracks, [A2]: still(1400, 0), [B1]: still(700, 0) } });
-  notUntraded("nobody knows whether the teammate could come", { tracks: { ...alone().tracks, [A2]: still(0, -900), [A3]: still(0, -950) } });
-  notUntraded("a teammate fell next to him 3 s before", {
-    tracks: { ...alone().tracks, [A3]: still(200, 0) }, kills: [[T0 - sec(3), B1, A3], [T0, B1, A1]],
+  notUntraded("held his spot, the enemy came to him", { tracks: { ...alone().tracks, [A1]: still(1500, 0), [B1]: walk(T0 - sec(5), [2900, 0], [2000, 0]) } });
+  notUntraded("they met halfway", { tracks: { ...alone().tracks, [B1]: walk(T0 - sec(5), [2900, 0], [2000, 0]) } });
+  notUntraded("a teammate 600 u behind him", { tracks: { ...alone().tracks, [A2]: still(900, 0) } });
+  notUntraded("a teammate next to the killer", { tracks: { ...alone().tracks, [A2]: still(2000, 600) } });
+  notUntraded("a teammate fell 8 s before: the fight was on", {
+    tracks: { ...alone().tracks, [A3]: still(1000, 800) }, kills: [[T0 - sec(8), B1, A3], [T0, B1, A1]],
   });
-  check("untraded: a teammate who fell there 6 s before does not excuse the next peek", has(play(alone({
-    tracks: { ...alone().tracks, [A3]: still(200, 0) }, kills: [[T0 - sec(6), B1, A3], [T0, B1, A1]],
-  }))(A1), "untraded_death"));
+  notUntraded("he took one with him 3 s before", { kills: [[T0 - sec(3), A1, B2], [T0, B1, A1]] });
   notUntraded("the team killed the killer 4 s later", { kills: [[T0, B1, A1], [T0 + sec(4), A2, B1]] });
-  const SITES = { A: { x: 0, y: 0, z: 0 }, B: { x: 9000, y: 9000, z: 0 } };
-  notUntraded("a CT holding his bombsite before the plant", { opts: { sites: SITES } });
-  check("untraded: a CT who left his spot on the site is not holding it", has(play(alone({
-    tracks: { ...alone().tracks, [A1]: walk(2240, [900, 0], [0, 0]) }, kills: [[2600, B1, A1]], opts: { sites: SITES },
-  }))(A1), "untraded_death"));
+  notUntraded("two left: nobody to stay with", { goneAt: { [A3]: FREEZE } });
+  const mid = { A: { x: 1500, y: 0, z: 0 }, B: { x: 9000, y: 9000, z: 0 } };
+  notUntraded("a CT moving on the bombsite he holds", { tracks: { ...alone().tracks, [A1]: walk(T0 - sec(5), [1000, 0], [1500, 0]) }, opts: { sites: mid } });
+  // Never with the team: only a clear advantage makes the walk a mistake.
+  const apart = { ...alone().tracks, [A2]: far, [A3]: far };
+  notUntraded("far from the team all along, 3v3", { tracks: apart });
+  const up = play(alone({ tracks: apart, kills: [[T0 - sec(12), A2, B2], [T0 - sec(11), A2, B3], [T0, B1, A1]] }))(A1).moments.find((m) => m.type === "untraded_death");
+  check("untraded: 3v1 and he went for the last enemy alone → finding", !!up && up.detail.includes("przy 3v1"));
+  const late = (t: number): Partial<Scene> => ({
+    a: "T", end: t + 400, winner: "CT", tracks: { ...alone().tracks, [A1]: walk(t - sec(5), [300, 0], [1500, 0]) },
+    kills: [[t - sec(20), A2, B2], [t, B1, A1]],
+  });
+  check("untraded: a T with a minute left → finding", has(play(alone(late(FREEZE + sec(50))))(A1), "untraded_death"));
+  notUntraded("a T with the clock running out", late(FREEZE + sec(105)));
+
+  // Entry: A1 (T) dies first at (1400, 0).
+  const entryAt = (a2: Track, a3: Track, tick = T0): Scene => ({
+    a: "T", winner: "CT", tracks: { [A1]: still(1400, 0), [A2]: a2, [A3]: a3, [B1]: still(2000, 0), [B2]: far, [B3]: far }, kills: [[tick, B1, A1]],
+  });
+  check("entry: one teammate 600 u behind, nobody traded → finding", has(play(entryAt(still(800, 0), far))(A1), "entry_death"));
+  check("entry excused: two teammates within 3 s of running came with him", !has(play(entryAt(still(800, 0), still(780, 0)))(A1), "entry_death"));
+  check("entry excused: 5 s into the round the team is still leaving spawn", play(entryAt(far, far, FREEZE + sec(5)))(A1).moments.length === 0);
 
   // Lurk: T far from the team, no kill yet.
   const lurker = (kills: Scene["kills"]): Scene => ({
@@ -701,12 +748,22 @@ const CORRIDORS: Array<[number, number]> = [[0, 0], [1500, 0], [1500, 800], [0, 
   const two = play(lurker([[T0 - sec(9), B2, A3], [T0, B1, A1]]))(A1);
   check("lurk excused: 2 alive, everyone is on his own", !has(two, "lurk_death") && !has(two, "untraded_death"));
 
-  // Post-plant: B on T planted at (0,0), B2 dies 3v3.
-  const post = (track: Track, death: number): Scene => ({
+  const A4 = "76561190000000004";
+  const pair = (gap: number) => {
+    const base = lurker([[T0 - sec(gap), B1, A4], [T0, B1, A1]]);
+    return play({ ...base, tracks: { ...base.tracks, [A4]: still(3200, 0) }, fourth: A4 })(A1);
+  };
+  check("lurk: a teammate who fell there 9 s before excuses nothing", has(pair(9), "lurk_death"));
+  check("lurk excused: a teammate fell beside him 2 s before, they were there together", !has(pair(2), "lurk_death"));
+
+  // Post-plant: B on T planted at (0,0), B2 dies 3v2.
+  const post = (track: Track, death: number, more: Scene["kills"] = [[2000 + sec(1), B1, A2]]): Scene => ({
     a: "CT", plant: { tick: 2000, x: 0, y: 0 }, end: 5000, tracks: { [A1]: still(900, 0), [A2]: far, [A3]: far, [B1]: far, [B2]: track, [B3]: far },
-    kills: [[2000 + sec(death), A1, B2]],
+    kills: [...more, [2000 + sec(death), A1, B2]],
   });
   check("post-plant: walked out to look for the fight → finding", has(play(post(walk(2000 + sec(6), [0, 0], [800, 0]), 10))(B2), "postplant_death"));
+  const hunt = walk(2000 + sec(6), [0, 0], [800, 0]);
+  check("post-plant excused: 3v3, nobody is a man up", !has(play(post(hunt, 10, []))(B2), "postplant_death"));
   check("post-plant excused: held his spot and lost the duel", play(post(still(0, 0), 10))(B2).moments.length === 0);
   check("post-plant excused: 4 s after the plant the site fight is still on", play(post(walk(2000, [0, 0], [800, 0]), 4))(B2).moments.length === 0);
 
@@ -737,6 +794,9 @@ const CORRIDORS: Array<[number, number]> = [[0, 0], [1500, 0], [1500, 800], [0, 
   });
   const out = walk(2000 + sec(9), [0, 0], [900, 0]);
   check("clutch time: left the hiding place with 28 s to go → finding", has(play(hide(out, 3, 12))(A1), "clutch_decision"));
+  const hidden = hide(out, 3, 12);
+  check("clutch time excused: a 1v1 is his to take", !has(play({ ...hidden, kills: [[1500, A2, B2], [1600, A2, B3], ...hidden.kills] })(A1), "clutch_decision"));
+  check("clutch time excused: he had just killed one of them", !has(play({ ...hidden, kills: [...hidden.kills.slice(0, 2), [2000 + sec(10), A1, B2], hidden.kills[2]] })(A1), "clutch_decision"));
   check("clutch time excused: found in his hiding place", !has(play(hide(still(0, 0), 3, 12))(A1), "clutch_decision"));
   check("clutch time excused: alone for 2 s in the same fight", !has(play(hide(out, 10, 12))(A1), "clutch_decision"));
   check("clutch time excused: the CTs were defusing, he had to come out", !has(play(hide(out, 3, 12, 2000 + sec(15)))(A1), "clutch_decision"));
@@ -765,7 +825,7 @@ const CORRIDORS: Array<[number, number]> = [[0, 0], [1500, 0], [1500, 800], [0, 
 
 // ─── 16. One death, one finding; a habit needs more than one death ───
 {
-  const spot = (deaths: number[], mate: Track): PlayerTactics => {
+  const spot = (deaths: number[], mate: Track, me: Track = still(1000, 1000)): PlayerTactics => {
     const ks: TacticsKill[] = deaths.map((n) => ({
       tick: 2600, roundNumber: n, attackerSteamId: B1, victimSteamId: A1,
       attackerPosX: 4000, attackerPosY: 4000, attackerPosZ: 0, victimPosX: 1000, victimPosY: 1000, victimPosZ: 0,
@@ -775,7 +835,7 @@ const CORRIDORS: Array<[number, number]> = [[0, 0], [1500, 0], [1500, 800], [0, 
       frames: Array.from({ length: 751 }, (_, i) => ({
         tick: i * 4,
         players: [...A, ...B].map((id) => {
-          const p = id === A1 ? { x: 1000, y: 1000 } : id === B1 ? { x: 4000, y: 4000 } : id === A2 ? mate(i * 4) : { x: 9000, y: 9000 };
+          const p = id === A1 ? me(i * 4) : id === B1 ? { x: 4000, y: 4000 } : id === A2 ? mate(i * 4) : { x: 9000, y: 9000 };
           return {
             steamId: id, team: A.includes(id) ? ("CT" as const) : ("T" as const), x: p.x, y: p.y, z: 0,
             velX: i * 4 >= FREEZE && id === B1 ? 100 : 0, velY: 0, isAlive: !(id === A1 && deaths.includes(n) && i * 4 >= 2600), spottedBy: [],
@@ -790,8 +850,9 @@ const CORRIDORS: Array<[number, number]> = [[0, 0], [1500, 0], [1500, 800], [0, 
   check("same spot, killed there twice → predictable", spot([17, 18], close).moments.filter((m) => m.type === "predictable_position").length === 2);
   const once = spot([17], close);
   check("same spot, one death there → not yet (the metric still counts it)", !once.moments.some((m) => m.type === "predictable_position") && once.sameSpotRounds === 6);
-  const both = spot([17, 18], still(8000, 1000)).moments;
-  check("alone and on the usual spot: one finding per death, the untraded death", both.length === 2 && both.every((m) => m.type === "untraded_death"));
+  // From the usual spot he walks 500 u at the enemy, away from the teammate behind him.
+  const both = spot([17, 18], (t) => (t < 2400 ? { x: 500, y: 500 } : { x: -3000, y: -3000 }), walk(2280, [1000, 1000], [1350, 1350])).moments;
+  check("walked out alone near the usual spot: one finding per death, the untraded death", both.length === 2 && both.every((m) => m.type === "untraded_death"));
 }
 
 // ─── Trade kills / multi-kills / buy sync (match page helpers) ───
