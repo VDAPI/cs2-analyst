@@ -38,7 +38,7 @@ test("publiczny profil gracza", async ({ page, browser, seed, profileTurn }, tes
   const hidden = await (await guest.goto(path))!.text();
   await expect(guest.getByRole("heading", { level: 1, name: "E2E Gracz" })).toBeVisible();
   await expect(guest.getByRole("button", { name: "Mecze", exact: true })).toHaveAttribute("aria-expanded", "true");
-  await expect(guest.getByRole("button", { name: "Klipy", exact: true })).toHaveCount(0);
+  await expect(guest.getByRole("button", { name: "Akcje", exact: true })).toHaveCount(0);
   expect(hidden).not.toMatch(/de_mirage|Mirage|Poziom FACEIT|\/report\//);
   // Polish dictionary keys are not in the page (it is bundled), so a role name can only come from the card.
   await expect(guest.locator("main")).not.toContainText(/entry|anchor|support|lurk|rotator/i);

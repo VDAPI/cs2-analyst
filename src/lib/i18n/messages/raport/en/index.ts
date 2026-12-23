@@ -2,10 +2,11 @@
 import { ekonomia } from "./ekonomia";
 import { gora } from "./gora";
 import { gracz } from "./gracz";
+import { gracze } from "./gracze";
 import { mechanika } from "./mechanika";
 import { mecz } from "./mecz";
 import { porownanie } from "./porownanie";
 import { przyczyny } from "./przyczyny";
 import { wspolne } from "./wspolne";
 
-export const raport = { gora, mecz, mechanika, gracz, ekonomia, porownanie, przyczyny, wspolne } as const;
+export const raport = { gora, mecz, mechanika, gracz, gracze, ekonomia, porownanie, przyczyny, wspolne } as const;

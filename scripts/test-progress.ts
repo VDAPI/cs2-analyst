@@ -88,6 +88,8 @@ import { RATE_RULES } from "@/lib/security/rate-limit";
 import { pl } from "@/lib/i18n/messages/pl";
 import { en } from "@/lib/i18n/messages/en";
 
+import { MIN_RANKED_MATCHES, listPlayers, type PlayerRow } from "@/lib/progress/player-list";
+
 const checks: [string, boolean][] = [];
 const check = (label: string, ok: boolean) => checks.push([label, ok]);
 const near = (a: number | null, b: number, eps = 0.01) => a != null && Math.abs(a - b) <= eps;
@@ -695,6 +697,20 @@ check("PL/EN title and description for every badge", BADGE_KEYS.every((k) => pl.
 }
 
 // ─── Report ────────────────────────────────────────────────
+
+// Players list
+{
+  const row = (steamId: string, over: Partial<PlayerRow> = {}): PlayerRow => ({
+    steamId, name: steamId, kills: 10, deaths: 10, adr: 70, hltvRating: 1, hsPercent: 50, firstKills: 1, firstDeaths: 2, ...over,
+  });
+  const regular = Array.from({ length: MIN_RANKED_MATCHES }, (_, i) => row("regular", { name: `nick${i}`, firstKills: i }));
+  const list = listPlayers([...regular, row("one-good-match", { hltvRating: 2 })]);
+  check("players: one good match doesn't top the ranking", list.map((p) => p.steamId).join() === "regular,one-good-match" && !list[1].ranked);
+  check("players: latest nickname, first kills per match", list[0].name === `nick${MIN_RANKED_MATCHES - 1}` && list[0].firstKills === 1);
+  const [hs] = listPlayers([row("a", { kills: 1, hsPercent: 100 }), row("a", { kills: 19, hsPercent: 0 })]);
+  check("players: HS% weighs kills, not matches", hs.hs === 5);
+  check("players: no kills, no deaths", listPlayers([row("a", { kills: 0, deaths: 0 })])[0].hs === 0);
+}
 
 let failed = 0;
 for (const [label, ok] of checks) {
