@@ -101,7 +101,7 @@ export const pl = {
     links: "Skróty",
     example: "Przykład",
     pricing: "Cennik",
-    signIn: "Zaloguj się",
+    signIn: "Zaloguj",
     signUp: "Załóż konto",
     myMatches: "Moje mecze",
     titleA: "Jedno demo.",

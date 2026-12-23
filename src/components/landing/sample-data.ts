@@ -4,6 +4,7 @@
  * stay on its walkable part; distances on the map are measured, not typed in.
  */
 import type { MomentCallout, MomentMark, MomentPlayer } from "@/components/studio";
+import { radarCrop, type RadarCrop } from "@/lib/studio/radar-crop";
 import type { MessageKey } from "@/lib/i18n/translate";
 import type { AxisRound, BuyType, InsightTone, Side } from "@/lib/studio/rounds";
 
@@ -78,15 +79,25 @@ export interface SampleMoment {
   label: { key: MessageKey; params?: Record<string, string | number> };
   players: MomentPlayer[];
   marks: MomentMark[];
+  /** Shown close up instead of on the whole map. */
+  closeUp?: boolean;
 }
 
 export const SAMPLE_CALLOUTS: MomentCallout[] = [
-  { text: "A", x: 540, y: 780 },
-  { text: "B", x: 235, y: 290 },
-  { text: "Palace", x: 800, y: 803 },
-  { text: "Ramp", x: 690, y: 602 },
-  { text: "Mid", x: 640, y: 425 },
+  { text: "A", x: 548, y: 822 },
+  { text: "B", x: 177, y: 250 },
+  { text: "Palace", x: 800, y: 790 },
+  { text: "Ramp", x: 672, y: 690 },
+  { text: "Mid", x: 620, y: 465 },
 ];
+
+/** Close-up of bombsite A with Palace and the ramp; same proportions as the whole map, so the frame doesn't jump. */
+export const A_CROP: RadarCrop = closeUp(SAMPLE_MAP, 415, 556, 540);
+
+function closeUp(map: string, x: number, y: number, w: number): RadarCrop {
+  const whole = radarCrop(map);
+  return { x, y, w, h: (w * whole.h) / whole.w };
+}
 
 type Point = [number, number];
 
@@ -94,7 +105,7 @@ type Point = [number, number];
 const METRES_PER_PX = (5 * 1.905) / 100;
 const metres = (a: Point, b: Point) => Math.round(Math.hypot(a[0] - b[0], a[1] - b[1]) * METRES_PER_PX);
 /** "Close enough to trade" on the palace moments. */
-const TRADE_METRES = 10;
+const TRADE_METRES = 13;
 
 const ct = (x: number, y: number, name?: string, extra?: Partial<MomentPlayer>): MomentPlayer => ({ x, y, side: "CT", name, ...extra });
 const t = (x: number, y: number, name?: string, extra?: Partial<MomentPlayer>): MomentPlayer => ({ x, y, side: "T", name, ...extra });
@@ -110,6 +121,7 @@ function untraded(
   const m = metres(mate.at, victim.at);
   return {
     time,
+    closeUp: true,
     label: { key: "landing.sample.palaceMoment", params: { name: victim.name, mate: mate.name, m } },
     players: [
       ...others,
@@ -126,105 +138,83 @@ function untraded(
 }
 
 /** Stands in for the "A" callout, which would sit under it. */
-export const BOMB_ON_A: MomentMark = { kind: "label", at: [548, 780], text: "C4" };
+export const BOMB_ON_A: MomentMark = { kind: "label", at: [548, 822], text: "C4" };
 
 /** One frozen moment per round an insight points at; every other round has none. */
 export const SAMPLE_MOMENTS: Record<number, SampleMoment> = {
-  14: untraded(
-    "1:08",
-    { name: "vex", at: [664, 798] },
-    { name: "kuba", at: [845, 690] },
-    { name: "nox", at: [600, 725] },
-    [
-      t(735, 655, "olo"),
-      t(715, 420, "miki"),
-      t(700, 330, "zed"),
-      ct(515, 560),
-      ct(440, 808),
-      ct(440, 470, undefined, { state: "unseen" }),
-      ct(300, 360, undefined, { state: "unseen" }),
-    ]
-  ),
-  17: untraded(
-    "0:43",
-    { name: "kuba", at: [662, 800] },
-    { name: "vex", at: [845, 656] },
-    { name: "nox", at: [530, 645] },
-    [
-      t(620, 470, "olo"),
-      t(710, 415, "miki"),
-      t(590, 235, "zed"),
-      ct(440, 805),
-      ct(510, 565),
-      ct(445, 470, undefined, { state: "unseen" }),
-      ct(290, 350, undefined, { state: "unseen" }),
-    ]
-  ),
-  22: untraded(
-    "0:31",
-    { name: "kuba", at: [662, 797] },
-    { name: "olo", at: [775, 600] },
-    { name: "rex", at: [495, 610] },
-    [
-      t(515, 470, "miki"),
-      ct(455, 800),
-      ct(330, 700, undefined, { state: "unseen" }),
-      ct(225, 350, undefined, { state: "unseen" }),
-    ]
-  ),
+  14: untraded("1:08", { name: "vex", at: [698, 842] }, { name: "kuba", at: [880, 690] }, { name: "nox", at: [600, 705] }, [
+    t(738, 680, "olo"),
+    t(720, 420, "miki"),
+    t(735, 250, "zed"),
+    ct(500, 630),
+    ct(440, 862),
+    ct(420, 440, undefined, { state: "unseen" }),
+    ct(250, 320, undefined, { state: "unseen" }),
+  ]),
+  17: untraded("0:43", { name: "kuba", at: [690, 842] }, { name: "vex", at: [878, 700] }, { name: "nox", at: [545, 700] }, [
+    t(640, 420, "olo"),
+    t(725, 380, "miki"),
+    t(590, 210, "zed"),
+    ct(440, 862),
+    ct(500, 630),
+    ct(420, 440, undefined, { state: "unseen" }),
+    ct(250, 320, undefined, { state: "unseen" }),
+  ]),
+  22: untraded("0:31", { name: "kuba", at: [690, 842] }, { name: "olo", at: [812, 600] }, { name: "rex", at: [505, 655] }, [
+    t(500, 530, "miki"),
+    ct(440, 862),
+    ct(285, 740, undefined, { state: "unseen" }),
+    ct(250, 320, undefined, { state: "unseen" }),
+  ]),
   4: {
     time: "1:02",
     label: { key: "landing.sample.rotationMoment", params: { name: "olo", n: 3 } },
     players: [
-      ct(325, 560, "olo"),
-      ct(300, 300, "miki"),
-      ct(515, 570, "zed"),
-      ct(440, 805, "vex"),
-      ct(620, 730, "kuba"),
-      t(735, 655),
-      t(700, 420),
-      t(400, 190, undefined, { state: "unseen" }),
-      t(330, 187, undefined, { state: "unseen" }),
-      t(560, 240, undefined, { state: "unseen" }),
+      ct(275, 580, "olo"),
+      ct(330, 265, "miki"),
+      ct(500, 630, "zed"),
+      ct(440, 862, "vex"),
+      ct(650, 690, "kuba"),
+      t(812, 600),
+      t(720, 420),
+      t(580, 130, undefined, { state: "unseen" }),
+      t(500, 175, undefined, { state: "unseen" }),
+      t(395, 180, undefined, { state: "unseen" }),
     ],
-    marks: [
-      { kind: "route", tone: "warning", points: [[215, 362], [179, 388], [179, 452], [312, 466], [325, 545]] },
-    ],
+    marks: [{ kind: "route", tone: "warning", points: [[177, 335], [110, 352], [110, 440], [280, 448], [280, 560]] }],
   },
   10: {
     time: "0:51",
     label: { key: "landing.sample.rotationMoment", params: { name: "miki", n: 4 } },
     players: [
-      ct(515, 575, "miki"),
-      ct(180, 290, "olo", { nameLeft: true }),
-      ct(505, 660, "zed", { nameLeft: true }),
-      ct(440, 805, "vex"),
-      ct(650, 660, "kuba"),
-      t(790, 600),
-      t(425, 230, undefined, { state: "unseen" }),
-      t(370, 190, undefined, { state: "unseen" }),
-      t(300, 187, undefined, { state: "unseen" }),
-      t(500, 255, undefined, { state: "unseen" }),
+      ct(500, 625, "miki"),
+      ct(110, 320, "olo"),
+      ct(495, 720, "zed"),
+      ct(440, 862, "vex"),
+      ct(690, 670, "kuba"),
+      t(812, 600),
+      t(600, 130, undefined, { state: "unseen" }),
+      t(540, 180, undefined, { state: "unseen" }),
+      t(455, 180, undefined, { state: "unseen" }),
+      t(350, 135, undefined, { state: "unseen" }),
     ],
-    marks: [
-      { kind: "route", tone: "warning", points: [[320, 300], [440, 305], [478, 340], [492, 425], [515, 500], [515, 558]] },
-    ],
+    marks: [{ kind: "route", tone: "warning", points: [[330, 265], [445, 265], [462, 370], [500, 410], [500, 605]] }],
   },
   3: {
     time: "0:24",
     label: { key: "landing.sample.retakeMoment", params: { us: 4, them: 2 } },
+    closeUp: true,
     players: [
-      ct(500, 690, "vex", { nameLeft: true }),
-      ct(425, 812, "olo"),
-      ct(535, 640, "miki"),
-      ct(515, 560, "zed", { nameLeft: true }),
-      t(675, 806),
-      t(700, 655),
-      t(620, 730, undefined, { state: "dead" }),
+      ct(485, 720, "vex"),
+      ct(440, 862, "olo"),
+      ct(525, 650, "miki"),
+      ct(500, 590, "zed"),
+      t(690, 842),
+      t(738, 680),
+      t(625, 735, undefined, { state: "dead" }),
     ],
     marks: [
-      { kind: "shot", tone: "good", from: [535, 640], to: [620, 730] },
-      { kind: "route", tone: "good", points: [[330, 740], [345, 805], [409, 811]] },
+      { kind: "shot", tone: "good", from: [525, 650], to: [625, 735] },
       BOMB_ON_A,
     ],
   },
@@ -232,34 +222,32 @@ export const SAMPLE_MOMENTS: Record<number, SampleMoment> = {
     time: "0:09",
     label: { key: "landing.sample.retakeMoment", params: { us: 2, them: 3 } },
     players: [
-      ct(395, 820, "vex", { nameLeft: true }),
-      ct(320, 700, "olo"),
+      ct(400, 855, "vex", { nameLeft: true }),
+      ct(285, 740, "olo"),
       ct(505, 640, "zed", { state: "dead" }),
-      t(585, 725),
-      t(675, 806),
-      t(715, 650),
+      t(590, 725),
+      t(690, 842),
+      t(738, 680),
     ],
-    marks: [
-      { kind: "shot", from: [585, 725], to: [505, 640] },
-      BOMB_ON_A,
-    ],
+    marks: [{ kind: "shot", from: [590, 725], to: [505, 640] }, BOMB_ON_A],
   },
   9: {
     time: "0:21",
     label: { key: "landing.sample.retakeMoment", params: { us: 5, them: 2 } },
+    closeUp: true,
     players: [
-      ct(455, 805, "vex", { nameLeft: true }),
-      ct(500, 690, "olo", { nameLeft: true }),
-      ct(535, 640, "miki", { nameLeft: true }),
-      ct(735, 655, "kuba", { nameLeft: true }),
-      ct(515, 565, "zed", { nameLeft: true }),
-      t(665, 800),
-      t(610, 815),
-      t(585, 700, undefined, { state: "dead" }),
+      ct(440, 862, "vex"),
+      ct(485, 720, "olo"),
+      ct(525, 650, "miki"),
+      ct(735, 690, "kuba", { nameLeft: true }),
+      ct(500, 590, "zed"),
+      t(690, 842),
+      t(612, 850),
+      t(600, 735, undefined, { state: "dead" }),
     ],
     marks: [
-      { kind: "shot", tone: "good", from: [500, 690], to: [585, 700] },
-      { kind: "route", tone: "good", points: [[785, 560], [775, 640], [747, 654]] },
+      { kind: "shot", tone: "good", from: [485, 720], to: [600, 735] },
+      { kind: "route", tone: "good", points: [[850, 565], [812, 600], [812, 695], [754, 692]] },
       BOMB_ON_A,
     ],
   },

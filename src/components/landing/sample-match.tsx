@@ -20,6 +20,7 @@ import { useT } from "@/lib/i18n/client";
 import { radarCrop } from "@/lib/studio/radar-crop";
 import type { Insight, Side } from "@/lib/studio/rounds";
 import {
+  A_CROP,
   aliveOn,
   BOMB_ON_A,
   SAMPLE_CALLOUTS,
@@ -128,7 +129,7 @@ export function SampleMatch() {
               <div className="relative flex min-w-0 grow flex-col">
                 <MomentMap
                   radarImage={`/maps/${SAMPLE_MAP}_radar.webp`}
-                  crop={CROP}
+                  crop={moment?.closeUp ? A_CROP : CROP}
                   callouts={moment?.marks.includes(BOMB_ON_A) ? SAMPLE_CALLOUTS.filter((c) => c.text !== "A") : SAMPLE_CALLOUTS}
                   players={moment?.players ?? []}
                   marks={moment?.marks}

@@ -51,6 +51,8 @@ export function MomentMap({ radarImage, crop = FULL_RADAR, players, marks = [], 
     left: `${(((x - crop.x) / crop.w) * 100).toFixed(2)}%`,
     top: `${(((y - crop.y) / crop.h) * 100).toFixed(2)}%`,
   });
+  /** A close-up leaves out whatever is beyond its edge instead of drawing it over the header. */
+  const inside = (p: { x: number; y: number }) => p.x >= crop.x && p.x <= crop.x + crop.w && p.y >= crop.y && p.y <= crop.y + crop.h;
   return (
     <div
       role="img"
@@ -65,7 +67,7 @@ export function MomentMap({ radarImage, crop = FULL_RADAR, players, marks = [], 
           <image href={radarImage} width={1024} height={1024} />
           <g fill="none">{marks.map((mark, i) => <MarkShape key={i} mark={mark} />)}</g>
         </svg>
-        {callouts.map((c) => (
+        {callouts.filter(inside).map((c) => (
           <span
             key={c.text}
             style={at(c.x, c.y)}
@@ -74,7 +76,7 @@ export function MomentMap({ radarImage, crop = FULL_RADAR, players, marks = [], 
             {c.text}
           </span>
         ))}
-        {players.map((p, i) => (
+        {players.filter(inside).map((p, i) => (
           <PlayerDot key={i} player={p} style={at(p.x, p.y)} />
         ))}
         {marks.map((mark, i) => {
