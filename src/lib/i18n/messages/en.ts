@@ -1217,6 +1217,7 @@ export const en: Messages = {
     saved: "Saved. Open the rival",
     saveFailed: "Couldn't save the rival",
     saveLimit: "Rival limit reached",
+    saveUpgrade: "More rivals: Team plan",
     how: "Where do these numbers come from?",
     errAuth: "Sign in to check a lobby.",
     errLink: "This doesn't look like a FACEIT room link. Paste an address like faceit.com/en/cs2/room/1-…",
