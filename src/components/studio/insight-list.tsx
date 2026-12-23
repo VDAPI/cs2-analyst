@@ -91,7 +91,7 @@ function InsightRow({
           <span
             aria-hidden
             className={cn(
-              "grid h-[22px] w-[22px] place-items-center rounded-full border font-mono text-[13px] font-medium leading-none group-focus-visible/i:shadow-[0_0_0_3px_var(--accent-glow)]",
+              "grid h-[22px] w-[22px] place-items-center rounded-full border font-mono text-[13px] font-medium leading-none group-focus-visible/i:shadow-[0_0_0_2px_var(--canvas),0_0_0_4px_var(--accent)]",
               open
                 ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                 : "border-[var(--text-tertiary)] text-[var(--text-secondary)] group-hover/i:border-[var(--text-primary)] group-hover/i:text-[var(--text-primary)]"

@@ -1,0 +1,193 @@
+{
+ "id": "replay-R03",
+ "tytul": "Replay 2D: gotowy w aplikacji",
+ "obszar": "replay",
+ "data": "2026-12-23",
+ "opis": "Wszystkie polecane warianty działają w aplikacji. Zrzuty są z prawdziwego meczu Mirage 2:8.",
+ "karty": [
+  {
+   "id": "replay.odtwarzacz",
+   "dzial": "Replay 2D",
+   "tytul": "Jeden ekran replay",
+   "autor": "Specjalista: odtwarzacz",
+   "etap": "W aplikacji",
+   "wersja": "v5",
+   "opis": "Mapa, składy, listy i sterowanie są widoczne naraz, bez przewijania. Runda zaczyna się od razu o 1:55.",
+   "gdzie": "/replay/<mecz>",
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "Zegar jak w grze: w dół od 1:55, a po podłożeniu bomby od 0:40",
+      "Panele boczne i listy zwijasz, aplikacja to pamięta",
+      "Spacja, strzałki i F działają z klawiatury"
+     ]
+    },
+    {
+     "tytul": "Do sprawdzenia",
+     "punkty": [
+      "Płynność na Twoim PC, w chmurze nie ma karty graficznej"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/odtwarzacz-1.jpg",
+    "karty/odtwarzacz-2.jpg"
+   ]
+  },
+  {
+   "id": "replay.wyglad",
+   "dzial": "Replay 2D",
+   "tytul": "Czytelny radar",
+   "autor": "Specjalista: radar",
+   "etap": "W aplikacji",
+   "wersja": "v5",
+   "opis": "Nicki i czasy dymów nie zasłaniają się nawzajem, a obszary A i B są podpisane. Replay, klipy i pobrane pliki wyglądają tak samo.",
+   "gdzie": "/replay/<mecz>, /clips i linki",
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "Pole widzenia tylko u wybranego gracza",
+      "Nuke, Vertigo i Train: gracze z dolnego poziomu są na osobnej mapie obok"
+     ]
+    },
+    {
+     "tytul": "Do sprawdzenia",
+     "punkty": [
+      "Pozycje graczy na zrzucie Nuke są testowe"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/wyglad-1.jpg",
+    "karty/wyglad-2.jpg"
+   ]
+  },
+  {
+   "id": "replay.os",
+   "dzial": "Replay 2D",
+   "tytul": "Oś rundy 5v5",
+   "autor": "Specjalista: oś rundy",
+   "etap": "W aplikacji",
+   "wersja": "v5",
+   "opis": "Każda linia to żywy gracz i kończy się tam, gdzie zginął. Przewagę widać bez klikania.",
+   "gdzie": "/replay/<mecz>, dolny pasek",
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "Numer na osi to ten sam numer co na mapie i w składzie",
+      "Bomba i koniec rundy są zaznaczone",
+      "„!” stoi tylko przy poważnym błędzie tuż przed śmiercią"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/os-1.jpg",
+    "karty/os-2.jpg"
+   ]
+  },
+  {
+   "id": "replay.rysowanie",
+   "dzial": "Replay 2D",
+   "tytul": "Rysunek z notatką",
+   "autor": "Specjalista: rysowanie",
+   "etap": "W aplikacji",
+   "wersja": "v5",
+   "opis": "Rysujesz po mapie, dopisujesz jedno zdanie i zapisujesz dla drużyny. Kliknięcie notatki wraca do tej chwili.",
+   "gdzie": "/replay/<mecz>, ołówek obok Klip",
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "Pisze każdy z drużyny, nie tylko ten, kto wgrał demo",
+      "Trener widzi, kto jeszcze nie obejrzał",
+      "Stare notatki zostają prywatne"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/rysowanie-1.jpg",
+    "karty/rysowanie-2.jpg"
+   ]
+  },
+  {
+   "id": "replay.klipy",
+   "dzial": "Replay 2D",
+   "tytul": "Klip z dowolnej chwili",
+   "autor": "Specjalista: klipy",
+   "etap": "W aplikacji",
+   "wersja": "v5",
+   "opis": "Klip bierze ostatnie 10 sekund, a początek i koniec przesuwasz na osi. Rysunek i notatka wchodzą do filmu.",
+   "gdzie": "/replay/<mecz>, przycisk Klip",
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "MP4, GIF albo link, najwyżej 30 s",
+      "Cała mapa albo kamera za graczem",
+      "Link otwiera się bez konta"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/klipy-1.jpg",
+    "karty/klipy-2.jpg"
+   ]
+  },
+  {
+   "id": "replay.highlighty",
+   "dzial": "Replay 2D",
+   "tytul": "Akcje z meczów",
+   "autor": "Specjalista: akcje",
+   "etap": "W aplikacji",
+   "wersja": "v5",
+   "opis": "Najlepsza akcja drużyny z ostatniego meczu gra od razu i jest gotowa do wysłania. Przerwy między zabójstwami są wycięte.",
+   "gdzie": "/clips, w menu Rozwój, Akcje",
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "Doszły wygrane retake'i i szybkie 2K",
+      "Drużyna, Ja albo Wszyscy",
+      "Klipy błędów są teraz tylko w raporcie"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/highlighty-1.jpg",
+    "karty/highlighty-2.jpg"
+   ]
+  },
+  {
+   "id": "replay.wspolne",
+   "dzial": "Replay 2D",
+   "tytul": "Oglądanie na żywo",
+   "autor": "Specjalista: na żywo",
+   "etap": "W aplikacji",
+   "wersja": "v5",
+   "opis": "Właściciel drużyny albo trener prowadzi, a gracze widzą tę samą chwilę, kamerę i rysunek.",
+   "gdzie": "/replay/<mecz>, Prowadź na żywo",
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "Gracz może w każdej chwili oglądać sam i wrócić do prowadzącego",
+      "Link dla drużyny kopiujesz jednym kliknięciem"
+     ]
+    },
+    {
+     "tytul": "Do sprawdzenia",
+     "punkty": [
+      "Sprawdzone na dwóch kontach, jeszcze nie na pięciu osobach naraz"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/wspolne-1.jpg",
+    "karty/wspolne-2.jpg"
+   ]
+  }
+ ]
+}

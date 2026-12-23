@@ -36,7 +36,7 @@ export function Panel({ id, title, summary, stripSummary, actions, children, cla
     >
       <header
         className={cn(
-          "flex min-h-12 min-w-0 flex-wrap items-center gap-x-3 px-3 sm:px-5 @[72rem]/studio:gap-x-4 lg:min-h-11",
+          "flex min-h-12 min-w-0 flex-wrap items-center gap-x-1.5 px-3 sm:gap-x-3 sm:px-5 @[72rem]/studio:gap-x-4 lg:min-h-11",
           open && "border-b border-[var(--border)]",
           "@[60rem]/studio:group-data-[strip=true]/col:flex-col @[60rem]/studio:group-data-[strip=true]/col:gap-2 @[60rem]/studio:group-data-[strip=true]/col:px-0 @[60rem]/studio:group-data-[strip=true]/col:pb-4",
         )}

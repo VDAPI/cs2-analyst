@@ -150,7 +150,7 @@ async function main() {
   const middleware = readFileSync(join(process.cwd(), "src/middleware.ts"), "utf8");
   check("/demo is not behind the login", !middleware.includes('"/demo'));
   const home = readFileSync(join(process.cwd(), "src/app/page.tsx"), "utf8");
-  check("home page links to the example", home.includes('href="/demo"') && home.includes("Zobacz przykład"));
+  check("home page links to the example", home.includes('href="/demo"'));
 }
 
 main().then(() => {

@@ -129,7 +129,7 @@ export default async function SharedPage({ params }: Props) {
     return (
       <PublicShell>
         <PageHeader
-          eyebrow={t("clips.sharedEyebrow")}
+          eyebrow={<>{t("clips.sharedEyebrow")}</>}
           title={title}
           description={
             <>
@@ -198,7 +198,7 @@ export default async function SharedPage({ params }: Props) {
     return (
       <PublicShell>
         <PageHeader
-          eyebrow={t("shared.momentEyebrow")}
+          eyebrow={<>{t("shared.momentEyebrow")}</>}
           title={t("shared.momentTitle", { map: ctx.mapName, round })}
           description={
             <>
@@ -267,7 +267,7 @@ export default async function SharedPage({ params }: Props) {
   return (
     <PublicShell>
       <PageHeader
-        eyebrow={t("shared.reportEyebrow")}
+        eyebrow={<>{t("shared.reportEyebrow")}</>}
         title={`${ctx.mapName}`}
         description={
           <>
