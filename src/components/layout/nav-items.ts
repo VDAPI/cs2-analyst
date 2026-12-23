@@ -13,7 +13,6 @@ import {
   Shield,
   ListOrdered,
   Library,
-  Gamepad2,
   Binoculars,
   ClipboardCheck,
   Target,
@@ -115,7 +114,6 @@ export const navGroups: NavGroup[] = [
     items: [
       { href: "/library", labelKey: "nav.library", icon: Library },
       { href: "/queue", labelKey: "nav.queue", icon: ListOrdered },
-      { href: "/premier", labelKey: "nav.premier", icon: Gamepad2 },
     ],
   },
   {

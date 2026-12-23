@@ -12,6 +12,7 @@ import {
   RoundPreview,
   RoundSummary,
   Studio,
+  StudioHeader,
   StudioColumns,
   useRoundSelection,
 } from "@/components/studio";

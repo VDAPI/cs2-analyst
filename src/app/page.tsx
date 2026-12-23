@@ -79,7 +79,7 @@ export default async function HomePage() {
           </div>
         </section>
 
-        <section aria-labelledby="sample-title" className={cn(WIDTH, "relative -mt-20 md:-mt-24")}>
+        <section aria-label={t("landing.sample.badge")} className={cn(WIDTH, "relative -mt-20 md:-mt-24")}>
           <SampleMatch />
         </section>
 

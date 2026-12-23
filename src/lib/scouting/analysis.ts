@@ -1,8 +1,7 @@
 /**
  * Pre-match scouting (S23): turns FACEIT Data API responses for the 10
- * players of a match room into per-team map strengths and a veto
- * suggestion. Pure (no DB, no network) so the client can re-run the veto for
- * either side and `npm run test:scouting` can cover it.
+ * players of a match room into player and team summaries. What they mean for
+ * the match (ban, who to watch) is in insights.ts. Pure (no DB, no network).
  */
 import type {
   FaceitMatchRoom,
@@ -24,12 +23,6 @@ export const DEFAULT_MAP_POOL = ACTIVE_DUTY_MAPS;
 /** How many results the "forma" strip shows. */
 export const FORM_LENGTH = 10;
 
-/** Matches of prior a player's map winrate is pulled toward their overall winrate with. */
-const SHRINK_MATCHES = 10;
-/** A team that barely plays a map is weaker there than its winrate says. */
-const INEXPERIENCE_PENALTY = 0.06;
-const EXPERIENCED_AT = 15;
-
 export interface PlayerMapStat {
   map: string;
   matches: number;
@@ -39,14 +32,20 @@ export interface PlayerMapStat {
 
 export interface ScoutPlayer {
   playerId: string;
+  /** SteamID64 from the room's roster, null when FACEIT hides it. */
+  steamId: string | null;
   nickname: string;
   avatar: string | null;
   country: string | null;
   level: number | null;
   elo: number | null;
+  /** FACEIT failed to answer about this player just now: "no stats" would be untrue. */
+  failed: boolean;
   /** False when FACEIT returned no CS2 stats (new or private player). */
   hasStats: boolean;
   lifetime: { matches: number; winRate: number | null; kd: number | null; hs: number | null };
+  /** Share of kills with a sniper rifle (0–1), null when FACEIT doesn't send it. */
+  sniperRate: number | null;
   /** Last matches, newest first. */
   recent: {
     matches: number;
@@ -55,11 +54,13 @@ export interface ScoutPlayer {
     adr: number | null;
     results: ("W" | "L")[];
     maps: Record<string, { matches: number; wins: number }>;
+    /** "<match id>:<W|L>": two players with the same entry were in one team. */
+    games: string[];
   };
   maps: PlayerMapStat[];
 }
 
-export interface TeamMapStrength {
+export interface TeamMapStat {
   map: string;
   /** Lifetime matches on the map, summed over the roster. */
   matches: number;
@@ -71,10 +72,6 @@ export interface TeamMapStrength {
   recentWins: number;
   /** Average K/D on the map over players who played it. */
   kd: number | null;
-  /** Players with at least one lifetime match on the map. */
-  playersWithMatches: number;
-  /** 0–1 comparable score the veto ranks by (shrunk winrate minus inexperience). */
-  strength: number;
 }
 
 export interface ScoutTeam {
@@ -82,9 +79,20 @@ export interface ScoutTeam {
   name: string;
   avatar: string | null;
   players: ScoutPlayer[];
-  maps: TeamMapStrength[];
+  maps: TeamMapStat[];
   avgElo: number | null;
   avgLevel: number | null;
+}
+
+/** What the viewer's own demos say about a player on one map. */
+export interface DemoScout {
+  steamId: string;
+  map: string;
+  matches: number;
+  /** The newest of those matches. */
+  matchId: string;
+  /** Most common CT setup spot, when it repeats. */
+  ctSpot: { place: string; rounds: number; of: number } | null;
 }
 
 export interface ScoutReport {
@@ -98,6 +106,9 @@ export interface ScoutReport {
   /** The faction the signed-in player is on, when they are in the room. */
   myFaction: Faction | null;
   fetchedAt: string;
+  demos: DemoScout[];
+  /** Teams in which the viewer may save a rival (owner or coach). */
+  rivalTeams: { id: string; name: string }[];
 }
 
 // ─── Input parsing ─────────────────────────────────────────
@@ -162,10 +173,16 @@ function stat(bag: FaceitStatBag | undefined, ...keys: string[]): number | null 
   return null;
 }
 
+/** A share FACEIT sends as "0.12" or "12". */
+function share(bag: FaceitStatBag | undefined, key: string): number | null {
+  const n = stat(bag, key);
+  return n === null ? null : n > 1 ? n / 100 : n;
+}
+
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
 export function summarizePlayer(
-  rosterEntry: { player_id: string; nickname: string; avatar?: string; game_skill_level?: number },
+  rosterEntry: { player_id: string; nickname: string; avatar?: string; game_skill_level?: number; game_player_id?: string },
   profile: FaceitPlayer | null,
   stats: FaceitPlayerStats | null,
   games: FaceitPlayerGames | null
@@ -197,12 +214,14 @@ export function summarizePlayer(
   const results: ("W" | "L")[] = [];
   const kds: number[] = [];
   const adrs: number[] = [];
+  const gameIds: string[] = [];
   const recentMaps: Record<string, { matches: number; wins: number }> = {};
   for (const { stats: g } of items) {
     const result = stat(g, "Result");
     if (result === null) continue;
     const won = result === 1;
     results.push(won ? "W" : "L");
+    if (typeof g["Match Id"] === "string") gameIds.push(`${g["Match Id"]}:${won ? "W" : "L"}`);
     const kd = stat(g, "K/D Ratio");
     if (kd !== null) kds.push(kd);
     const adr = stat(g, "ADR");
@@ -218,11 +237,13 @@ export function summarizePlayer(
   const cs2 = profile?.games?.cs2;
   return {
     playerId: rosterEntry.player_id,
+    steamId: /^7656\d{13}$/.test(rosterEntry.game_player_id ?? "") ? rosterEntry.game_player_id! : null,
     nickname: profile?.nickname ?? rosterEntry.nickname,
     avatar: profile?.avatar || rosterEntry.avatar || null,
     country: profile?.country ?? null,
     level: cs2?.skill_level ?? rosterEntry.game_skill_level ?? null,
     elo: cs2?.faceit_elo ?? null,
+    failed: false,
     hasStats: lifetimeMatches > 0 || results.length > 0,
     lifetime: {
       matches: lifetimeMatches,
@@ -230,6 +251,7 @@ export function summarizePlayer(
       kd: stat(life, "Average K/D Ratio", "K/D Ratio"),
       hs: stat(life, "Average Headshots %"),
     },
+    sniperRate: share(life, "Sniper Kill Rate"),
     recent: {
       matches: results.length,
       wins: results.filter((r) => r === "W").length,
@@ -237,49 +259,26 @@ export function summarizePlayer(
       adr: avg(adrs),
       results: results.slice(0, FORM_LENGTH),
       maps: recentMaps,
+      games: gameIds,
     },
     maps,
   };
 }
 
-// ─── Team map strength ─────────────────────────────────────
+// ─── Team maps ─────────────────────────────────────
 
-/**
- * One player's score on a map: winrate shrunk toward their overall winrate
- * (recent matches count a second time, so current form weighs more), minus
- * a penalty that fades out as they reach EXPERIENCED_AT matches there.
- */
-export function playerMapStrength(player: ScoutPlayer, map: string): number {
-  const base =
-    player.lifetime.winRate !== null
-      ? player.lifetime.winRate / 100
-      : player.recent.matches > 0
-        ? player.recent.wins / player.recent.matches
-        : 0.5;
-  const life = player.maps.find((m) => m.map === map);
-  const recent = player.recent.maps[map];
-  const matches = (life?.matches ?? 0) + (recent?.matches ?? 0);
-  const wins = (life?.wins ?? 0) + (recent?.wins ?? 0);
-  const shrunk = (wins + SHRINK_MATCHES * base) / (matches + SHRINK_MATCHES);
-  const experience = Math.min(1, (life?.matches ?? recent?.matches ?? 0) / EXPERIENCED_AT);
-  return shrunk - INEXPERIENCE_PENALTY * (1 - experience);
-}
-
-export function teamMapStrengths(players: ScoutPlayer[], pool: string[]): TeamMapStrength[] {
-  const known = players.filter((p) => p.hasStats);
+export function teamMapStats(players: ScoutPlayer[], pool: string[]): TeamMapStat[] {
   return pool.map((map) => {
     let matches = 0;
     let wins = 0;
     let recentMatches = 0;
     let recentWins = 0;
-    let playersWithMatches = 0;
     const kds: number[] = [];
     for (const p of players) {
       const life = p.maps.find((m) => m.map === map);
       if (life) {
         matches += life.matches;
         wins += life.wins;
-        playersWithMatches++;
         if (life.kd !== null) kds.push(life.kd);
       }
       const recent = p.recent.maps[map];
@@ -288,7 +287,6 @@ export function teamMapStrengths(players: ScoutPlayer[], pool: string[]): TeamMa
         recentWins += recent.wins;
       }
     }
-    const strengths = known.map((p) => playerMapStrength(p, map));
     return {
       map,
       matches,
@@ -297,8 +295,6 @@ export function teamMapStrengths(players: ScoutPlayer[], pool: string[]): TeamMa
       recentMatches,
       recentWins,
       kd: avg(kds),
-      playersWithMatches,
-      strength: avg(strengths) ?? 0.5,
     };
   });
 }
@@ -317,7 +313,7 @@ export function buildTeam(
     name,
     avatar,
     players,
-    maps: teamMapStrengths(players, pool),
+    maps: teamMapStats(players, pool),
     avgElo: elos.length ? Math.round(avg(elos)!) : null,
     avgLevel: levels.length ? Math.round(avg(levels)! * 10) / 10 : null,
   };
@@ -330,73 +326,4 @@ export function factionOf(room: FaceitMatchRoom, faceitId: string | null | undef
     if (room.teams?.[f]?.roster?.some((p) => p.player_id === faceitId)) return f;
   }
   return null;
-}
-
-// ─── Opponents and veto ────────────────────────────────────
-
-/** Opponent maps ordered strongest first, and the weakest ones (least played sorted last within ties). */
-export function teamExtremes(team: ScoutTeam, n = 2): { strongest: TeamMapStrength[]; weakest: TeamMapStrength[] } {
-  const sorted = [...team.maps].sort((a, b) => b.strength - a.strength || b.matches - a.matches);
-  return { strongest: sorted.slice(0, n), weakest: sorted.slice(-n).reverse() };
-}
-
-export interface VetoMap {
-  map: string;
-  mine: number;
-  theirs: number;
-  /** mine − theirs: positive means the map favours us. */
-  advantage: number;
-}
-
-export interface VetoStep {
-  map: string;
-  by: "us" | "them" | "decider";
-}
-
-export interface VetoSuggestion {
-  /** Every pool map, best for us first. */
-  ranking: VetoMap[];
-  /** Our bans in order (worst for us first), as many as we get in a full veto. */
-  ourBans: string[];
-  /** A full veto where both captains ban the other side's best map. */
-  simulation: VetoStep[];
-  /** The map that simulation leaves. */
-  predicted: string | null;
-}
-
-/**
- * FACEIT 5v5 veto: captains ban in turns until one map is left. We ban the
- * map that favours the opponents most; we expect them to ban the one that
- * favours us most. `weStart` decides who bans first.
- */
-export function suggestVeto(mine: ScoutTeam, theirs: ScoutTeam, weStart = true): VetoSuggestion {
-  const theirByMap = new Map(theirs.maps.map((m) => [m.map, m.strength]));
-  const ranking: VetoMap[] = mine.maps
-    .filter((m) => theirByMap.has(m.map))
-    .map((m) => {
-      const t = theirByMap.get(m.map)!;
-      return { map: m.map, mine: m.strength, theirs: t, advantage: m.strength - t };
-    })
-    .sort((a, b) => b.advantage - a.advantage || a.map.localeCompare(b.map));
-
-  const remaining = [...ranking];
-  const simulation: VetoStep[] = [];
-  let ours = weStart;
-  while (remaining.length > 1) {
-    const banned = ours ? remaining.pop()! : remaining.shift()!;
-    simulation.push({ map: banned.map, by: ours ? "us" : "them" });
-    ours = !ours;
-  }
-  const predicted = remaining[0]?.map ?? null;
-  if (predicted) simulation.push({ map: predicted, by: "decider" });
-
-  return {
-    ranking,
-    ourBans: [...ranking]
-      .reverse()
-      .slice(0, Math.max(0, weStart ? Math.ceil((ranking.length - 1) / 2) : Math.floor((ranking.length - 1) / 2)))
-      .map((m) => m.map),
-    simulation,
-    predicted,
-  };
 }
