@@ -14,6 +14,7 @@ import { getActiveModel, getReliability } from "@/lib/winprob/persist";
 import { PRIOR_SOURCES } from "@/lib/winprob/prior";
 import {
   MAX_ECE,
+  MAX_KILL_ERROR,
   MAX_SLICE_ERROR,
   MIN_SLICE_ROUNDS,
   MIN_TEST_MATCHES,
@@ -72,14 +73,14 @@ function readEvaluation(v: unknown): Evaluation | null {
 }
 
 /** "2,1 pp · zdany", or that there are too few rounds. */
-function CheckResult({ check, t }: { check: SliceCheck; t: TFunction }) {
+function CheckResult({ check, t, unit = "pp" }: { check: SliceCheck; t: TFunction; unit?: "pp" | "%" }) {
   if (check.verdict === "few" || check.error == null) {
     return <span className="text-[var(--text-tertiary)]">{t("winprob.admin.check.few")}</span>;
   }
   const ok = check.verdict === "ok";
   return (
     <span className={ok ? "text-[var(--good)]" : "text-[var(--mistake)]"}>
-      <span className="font-mono">{(check.error * 100).toFixed(1)} pp</span> · {t(`winprob.admin.check.${check.verdict}`)}
+      <span className="font-mono">{(check.error * 100).toFixed(1)} {unit}</span> · {t(`winprob.admin.check.${check.verdict}`)}
     </span>
   );
 }
@@ -212,6 +213,14 @@ export default async function AdminMlPage() {
                     ))}
                   </tr>
                 ))}
+                <tr>
+                  <td className="whitespace-normal">{t("winprob.admin.check.kills")}</td>
+                  {POOLS.map((pool) => (
+                    <td key={pool} className="text-right">
+                      <CheckResult check={checked.pools[pool].kills} t={t} unit="%" />
+                    </td>
+                  ))}
+                </tr>
               </tbody>
             </table>
           </div>
@@ -222,6 +231,7 @@ export default async function AdminMlPage() {
             max: MAX_ECE * 100,
             sliceMax: MAX_SLICE_ERROR * 100,
             sliceMin: MIN_SLICE_ROUNDS,
+            killMax: MAX_KILL_ERROR * 100,
           })}
         </p>
       </section>

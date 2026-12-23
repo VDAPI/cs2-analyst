@@ -7,7 +7,9 @@
  *   most MAX_ECE,
  * - per situation (1v1, 5v5, eco, after the plant): at least MIN_SLICE_ROUNDS
  *   rounds and an error of at most MAX_SLICE_ERROR. A state that belongs to a
- *   situation that failed, or has too few rounds, gets no number.
+ *   situation that failed, or has too few rounds, gets no number,
+ * - kills: a finding's cost is a difference of two states, so the chance must
+ *   also move by the right amount when a player dies (at most MAX_KILL_ERROR off).
  *
  * Pro and player matches are checked apart: a model can fit one and not the other.
  *
@@ -21,6 +23,9 @@ export const MIN_TEST_MATCHES = 50;
 export const MAX_ECE = 0.03;
 export const MIN_SLICE_ROUNDS = 200;
 export const MAX_SLICE_ERROR = 0.05;
+/** The results must confirm a kill's change of chance to within this share of it. */
+export const MAX_KILL_ERROR = 0.15;
+export const MIN_KILLS = 2000;
 /** A situation that has passed stays passed up to this much above its limit, so numbers do not flicker. */
 const KEEP_FACTOR = 1.3;
 /** Two models disagreeing by more than this on a cost: no number. */
@@ -62,6 +67,8 @@ export interface PoolCheck {
   matches: number;
   overall: SliceCheck;
   slices: Record<Slice, SliceCheck>;
+  /** Change of chance at a kill: `rounds` counts kills, `error` is the share it is off by. */
+  kills: SliceCheck;
 }
 
 export interface Reliability {
@@ -95,6 +102,33 @@ export function debiasedError(points: Array<CalibrationPoint & { round: string }
   return Math.sqrt(Math.max(0, sum));
 }
 
+interface ScoredSet {
+  set: StoredSnapshots;
+  points: CalibrationPoint[];
+}
+
+/**
+ * How much of the model's change of chance at each kill the results confirm:
+ * 1 = all of it, 0.8 = kills are overstated by a quarter. Null without kills.
+ */
+export function killSlope(scored: ScoredSet[]): { kills: number; slope: number | null } {
+  let kills = 0;
+  let confirmed = 0;
+  let total = 0;
+  for (const { set, points } of scored) {
+    const [t, ct] = [set.features.indexOf("t_alive") + 3, set.features.indexOf("ct_alive") + 3];
+    for (let i = 1; i < set.rows.length; i++) {
+      const [a, b] = [set.rows[i - 1], set.rows[i]];
+      if (a[0] !== b[0] || (a[t] === b[t] && a[ct] === b[ct])) continue;
+      const jump = points[i].p - points[i - 1].p;
+      kills++;
+      confirmed += jump * (points[i].y - points[i - 1].p);
+      total += jump * jump;
+    }
+  }
+  return { kills, slope: total > 0 ? confirmed / total : null };
+}
+
 const emptyCheck = (): SliceCheck => ({ rounds: 0, error: null, verdict: "few" });
 
 const verdict = (error: number, limit: number, before?: SliceCheck): Verdict =>
@@ -106,14 +140,16 @@ const verdict = (error: number, limit: number, before?: SliceCheck): Verdict =>
  */
 export function checkPool(sets: StoredSnapshots[], model: WinProbModelSpec, before?: PoolCheck): PoolCheck {
   const slices = Object.fromEntries(SLICES.map((s) => [s, emptyCheck()])) as Record<Slice, SliceCheck>;
-  if (sets.length < MIN_TEST_MATCHES) return { matches: sets.length, overall: emptyCheck(), slices };
+  if (sets.length < MIN_TEST_MATCHES) return { matches: sets.length, overall: emptyCheck(), slices, kills: emptyCheck() };
 
   const all: CalibrationPoint[] = [];
+  const perMatch: ScoredSet[] = [];
   let rounds = 0;
   const bySlice = new Map<Slice, Array<CalibrationPoint & { round: string }>>(SLICES.map((s) => [s, []]));
   sets.forEach((set, match) => {
     const scored = snapshotPoints([set], model);
     rounds += scored.rounds;
+    perMatch.push({ set, points: scored.points });
     set.rows.forEach((row, i) => {
       const point = scored.points[i];
       all.push(point);
@@ -133,14 +169,21 @@ export function checkPool(sets: StoredSnapshots[], model: WinProbModelSpec, befo
     };
   }
   const overall = { rounds, error: ece, verdict: verdict(ece, MAX_ECE, before?.overall) };
-  return { matches: sets.length, overall, slices };
+  const { kills: n, slope } = killSlope(perMatch);
+  const error = slope == null ? null : Math.abs(1 - slope);
+  const kills: SliceCheck = {
+    rounds: n,
+    error,
+    verdict: n < MIN_KILLS || error == null ? "few" : verdict(error, MAX_KILL_ERROR, before?.kills),
+  };
+  return { matches: sets.length, overall, slices, kills };
 }
 
 /** The situations with numbers, or null when the pool shows none at all. */
 export function openSlices(rel: Reliability | null, pool: Pool, modelId: string): Set<Slice> | null {
   if (!rel || rel.modelId !== modelId) return null;
   const p = rel.pools[pool];
-  if (p.overall.verdict !== "ok") return null;
+  if (p.overall.verdict !== "ok" || p.kills?.verdict !== "ok") return null;
   return new Set(SLICES.filter((s) => p.slices[s].verdict === "ok"));
 }
 

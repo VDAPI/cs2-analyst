@@ -21,7 +21,7 @@
  */
 import { normalizeWeapon } from "@/lib/analysis/movement";
 
-export const WP_FEATURES_VERSION = 3;
+export const WP_FEATURES_VERSION = 4;
 
 /** CS2 round clock after freeze time, seconds. */
 export const ROUND_TIME_S = 115;
@@ -35,6 +35,8 @@ const RETAKE_SPEED = 220;
 const DEFUSE_ASSUMED_S = 7.5;
 /** A defuse begun this recently by a CT who is still alive is in progress (a kit defuse takes 5 s). */
 const DEFUSE_WINDOW_S = 10;
+/** For this long after a death the side that lost the player often answers it with a trade. */
+const FRESH_LOSS_S = 5;
 
 export const WP_FEATURES = [
   "t_alive",
@@ -64,6 +66,8 @@ export const WP_FEATURES = [
   "ct_site_dist",
   "t_util_used",
   "ct_util_used",
+  "t_fresh_loss",
+  "ct_fresh_loss",
 ] as const;
 
 export type WpFeature = (typeof WP_FEATURES)[number];
@@ -392,6 +396,19 @@ export function stateAt(ctx: RoundContext, tick: number, cf: Counterfactual = {}
   const utilBy = (side: Side) =>
     ctx.round.grenades.filter((g) => g.tick <= tick && ctx.sideOf.get(g.throwerSteamId) === side).length;
 
+  // Right after a death its answer is still open: without this the model takes every
+  // kill at full value and overstates what one death cost.
+  const freshLoss = (side: Side) => {
+    let last = -Infinity;
+    for (const p of players) {
+      if (p.side !== side || p.alive) continue;
+      const death = ctx.deathTick.get(p.steamId);
+      if (cf.kill?.includes(p.steamId)) last = tick;
+      else if (death != null && death <= tick) last = Math.max(last, death);
+    }
+    return r2(Math.max(0, 1 - secs(tick - last) / FRESH_LOSS_S));
+  };
+
   const ctBombDist = bomb ? min(posOf(CT).map((p) => dist(p, bomb))) : NaN;
   const margin = timeLeft - (ctBombDist / RETAKE_SPEED + DEFUSE_ASSUMED_S);
   return {
@@ -428,6 +445,8 @@ export function stateAt(ctx: RoundContext, tick: number, cf: Counterfactual = {}
     ct_site_dist: bomb ? NaN : r2(mean(posOf(CT).map((p) => siteDistance(p, ctx.sites))) / 1000),
     t_util_used: utilBy("T"),
     ct_util_used: utilBy("CT"),
+    t_fresh_loss: freshLoss("T"),
+    ct_fresh_loss: freshLoss("CT"),
   };
 }
 

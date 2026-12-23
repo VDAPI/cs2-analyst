@@ -39,6 +39,7 @@ import {
   openSlices,
   slicesOf,
   SLICES,
+  killSlope,
   type Reliability,
 } from "@/lib/winprob/reliability";
 import { findingImpact, IMPACT_RULE, impactPp } from "@/lib/winprob/impact";
@@ -170,6 +171,8 @@ check("defusing flag", stateAt(ctx, S(61)).defusing === 1 && stateAt(ctx, S(59))
 const revived = stateAt(ctx, S(31), { revive: [T2] });
 check("counterfactual: revive", revived.t_alive === 2 && revived.t_hp === 140);
 check("counterfactual: kill", stateAt(ctx, S(30), { kill: [C1] }).ct_alive === 1);
+check("fresh loss: 1 at the death, gone after 5 s, only for that side", atKill.t_fresh_loss === 1 && atKill.ct_fresh_loss === 0 && beforeKill.t_fresh_loss === 0 && near(stateAt(ctx, S(22)).t_fresh_loss, 0.6, 0.02) && stateAt(ctx, S(26)).t_fresh_loss === 0);
+check("fresh loss: a revived player leaves none, a traded killer does", revived.t_fresh_loss === 0 && stateAt(ctx, S(30), { kill: [C1] }).ct_fresh_loss === 1);
 // Knife out from the spawn, the rifle drawn only at 8 s: carried into the round, counted from freeze end.
 const knifeFirst = buildRoundContext(
   {
@@ -470,7 +473,20 @@ let failed = 0;
   const few = checkPool(sets(MIN_TEST_MATCHES - 1), constant(0));
   check("check: too few matches", few.overall.verdict === "few" && few.matches === MIN_TEST_MATCHES - 1);
 
-  const rel: Reliability = { modelId: "m1", pools: { player: good, pro: few } };
+  // One kill per round, 5v5 → 4v5: the model says −20 pp, T then wins 30% (right) or 40% (half as much) of the rounds.
+  const killModel = { kind: "logistic" as const, features: ["t_alive"], intercept: -5 * Math.log(7 / 3), terms: [{ f: ["t_alive"], w: Math.log(7 / 3) }], fill: {} };
+  const killSets = (wins: number) => [
+    { features: ["t_alive", "ct_alive"], rows: Array.from({ length: 10 }, (_, r) => [[r, 1, r < wins ? 1 : 0, 5, 5], [r, 2, r < wins ? 1 : 0, 4, 5]]).flat() },
+  ];
+  const scored = (list: ReturnType<typeof killSets>) => list.map((set) => ({ set, points: snapshotPoints([set], killModel).points }));
+  const slope = (wins: number) => killSlope(scored(killSets(wins)));
+  check("kill slope: 1 for a right change of chance, 0.5 for one twice too big", near(slope(3).slope!, 1) && near(slope(4).slope!, 0.5) && slope(3).kills === 10);
+  check("kill slope: null without kills", killSlope(sets(1).map((set) => ({ set, points: snapshotPoints([set], constant(0)).points }))).slope == null && good.kills.verdict === "few");
+  const killPool = (wins: number) => checkPool(Array.from({ length: 200 }, () => killSets(wins)[0]), killModel).kills.verdict;
+  check("check: kills pass only when the change is right", killPool(3) === "ok" && killPool(4) === "off");
+
+  check("gate: closed while kills are not confirmed", openSlices({ modelId: "m1", pools: { player: good, pro: few } }, "player", "m1") == null);
+  const rel: Reliability = { modelId: "m1", pools: { player: { ...good, kills: { rounds: 5000, error: 0.05, verdict: "ok" } }, pro: few } };
   const open = openSlices(rel, "player", "m1");
   check("gate: only passed situations open", open?.has("1v1") === true && open.size === 1);
   check("gate: closed for another model, another pool, or no check", openSlices(rel, "player", "m2") == null && openSlices(rel, "pro", "m1") == null && openSlices(null, "player", "m1") == null);
