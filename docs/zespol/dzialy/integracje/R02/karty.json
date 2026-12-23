@@ -1,0 +1,92 @@
+{
+ "id": "integracje-R02",
+ "tytul": "Integracje: gotowe ekrany",
+ "obszar": "integracje",
+ "data": "2026-12-23",
+ "opis": "Zrzuty z działającej aplikacji. Mecze i gracze są przykładowi.",
+ "karty": [
+  {
+   "id": "integracje.scouting",
+   "dzial": "Integracje",
+   "tytul": "Scouting bieżącego lobby",
+   "autor": "integracje",
+   "etap": "W aplikacji",
+   "wersja": "v3",
+   "opis": "Wklejasz lobby i dostajesz plan na mapę, także gdy jest już przypisana: kogo unikać, kogo szukać, kto gra z AWP, kto gra razem.",
+   "gdzie": "/scouting",
+   "obrazy": [
+    "img/scouting-mapa-1280.jpg",
+    "img/scouting-mapa-360.jpg",
+    "img/scouting-veto-1280.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Co jeszcze robi",
+     "punkty": [
+      "W trakcie banowania pokazuje, które mapy rywale grają. Jeden ban podpowiada tylko przy różnicy od 5 pp.",
+      "Nawyki rywali na CT pokazuje, jeśli masz ich dema.",
+      "Właściciel lub trener zapisuje rywala do drużyny."
+     ]
+    },
+    {
+     "tytul": "Ograniczenia",
+     "punkty": [
+      "Nie sprawdziliśmy go jeszcze na prawdziwym lobby, bo potrzebny jest klucz FACEIT API."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "integracje.import",
+   "dzial": "Integracje",
+   "tytul": "Dodaj mecze",
+   "autor": "integracje",
+   "etap": "W aplikacji",
+   "wersja": "v2",
+   "opis": "Jeden ekran z zakładkami FACEIT, Premier i Plik. Widać mecze składu i analizy kolegów z drużyny.",
+   "gdzie": "/upload",
+   "obrazy": [
+    "img/import-faceit-1280.jpg",
+    "img/import-faceit-360.jpg",
+    "img/import-klucz-1280.jpg",
+    "img/import-premier-360.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Dwa tryby FACEIT",
+     "punkty": [
+      "Bez klucza Downloads API: pobierasz demo z pokoju i dodajesz je przyciskiem „+ .dem”.",
+      "Z kluczem: zaznaczasz mecze i klikasz „Analizuj”."
+     ]
+    },
+    {
+     "tytul": "Ograniczenia",
+     "punkty": [
+      "„Skład 4/5” pojawi się po najbliższej synchronizacji FACEIT."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "integracje.discord",
+   "dzial": "Integracje",
+   "tytul": "Discord drużyny",
+   "autor": "integracje",
+   "etap": "W aplikacji",
+   "wersja": "v3",
+   "opis": "Po każdym meczu drużyny jedna wiadomość na jej kanale. Podłączasz go w ustawieniach drużyny.",
+   "gdzie": "/team, ustawienia drużyny",
+   "obrazy": [
+    "img/discord-druzyna-1280.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Ograniczenia",
+     "punkty": [
+      "Sprawdzone na udawanym Discordzie. Na prawdziwym kanale sprawdzisz przyciskiem „Test”."
+     ]
+    }
+   ]
+  }
+ ]
+}
