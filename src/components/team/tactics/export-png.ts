@@ -1,3 +1,4 @@
+import { pageFont } from "@/lib/canvas/board-draw";
 import { CANVAS_COLORS } from "@/lib/canvas/palette";
 import type { RadarConfig } from "@/lib/canvas/radar";
 import { clockText, type BoardSide, type BoardStep } from "@/lib/team/board";
@@ -35,10 +36,10 @@ export async function downloadStep({ config, mapName, steps, step, ours, places,
   ctx.fillRect(0, 0, canvas.width, HEAD);
   ctx.textBaseline = "middle";
   ctx.fillStyle = CANVAS_COLORS.textPrimary;
-  ctx.font = '700 38px "Chakra Petch", sans-serif';
+  ctx.font = `700 38px ${pageFont("display")}`;
   ctx.fillText(title, 28, HEAD / 2, canvas.width * 0.6);
   ctx.textAlign = "right";
-  ctx.font = '600 32px "Geist Mono", monospace';
+  ctx.font = `600 32px ${pageFont("mono")}`;
   ctx.fillStyle = CANVAS_COLORS.textSecondary;
   ctx.fillText([s.clock != null && clockText(s.clock), s.name || String(step + 1)].filter(Boolean).join("  "), canvas.width - 28, HEAD / 2, canvas.width * 0.35);
 

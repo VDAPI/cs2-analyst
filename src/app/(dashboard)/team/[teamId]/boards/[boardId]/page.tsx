@@ -40,7 +40,7 @@ export default async function BoardPage({ params }: Props) {
         map: board.map,
         side: board.side === "CT" || board.side === "T" ? board.side : null,
         rivalId: board.rivalId,
-        data: parseBoardData(board.data, board.map) ?? emptyBoard(),
+        data: parseBoardData(board.data, board.map) ?? emptyBoard("", { map: board.map }),
       }}
       updatedAt={board.updatedAt.toISOString()}
       author={board.createdBy?.name ?? null}

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { loadTeamAccess } from "@/lib/billing/team-access";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import { pluralForm } from "@/lib/i18n/translate";
@@ -12,6 +13,7 @@ import { canEditItem } from "@/lib/team/roster";
 import { formatShortDate } from "@/lib/utils/formatters";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { cn } from "@/lib/utils/cn";
+import { UpgradeHint } from "@/components/billing/upgrade-hint";
 import { Panel, PanelGroup } from "@/components/studio";
 import { SIDE_VAR } from "@/components/studio/tones";
 import { MapPicker } from "@/components/team/map-picker";
@@ -47,11 +49,15 @@ export default async function TacticsPage({ params, searchParams }: Props) {
   const ctx = await getTeamContext(prisma, userId, teamId);
   if (!ctx) notFound();
 
-  const rows = await prisma.tacticBoard.findMany({
-    where: { teamId },
-    orderBy: { updatedAt: "desc" },
-    select: { id: true, name: true, map: true, side: true, data: true, updatedAt: true, createdById: true, rival: { select: { id: true, name: true } } },
-  });
+  const [rows, { paid, limits }] = await Promise.all([
+    prisma.tacticBoard.findMany({
+      where: { teamId },
+      orderBy: { updatedAt: "desc" },
+      select: { id: true, name: true, map: true, side: true, data: true, updatedAt: true, createdById: true, rival: { select: { id: true, name: true } } },
+    }),
+    loadTeamAccess(prisma, teamId),
+  ]);
+  const full = rows.length >= limits.boards;
   const all = rows.map(
     ({ data, side, createdById, ...b }): Card => ({
       ...b,
@@ -87,7 +93,8 @@ export default async function TacticsPage({ params, searchParams }: Props) {
   }
 
   return (
-    <TeamFrame team={ctx.team} active="tactics" title={t("teamTactics.title")} actions={create}>
+    <TeamFrame team={ctx.team} active="tactics" title={t("teamTactics.title")} actions={full && !paid ? undefined : create}>
+      {full && !paid && <UpgradeHint text={t("teamTactics.limitFree", { n: limits.boards })} action={t("teamOverview.plan")} className="rounded-none border-0 border-b border-solid border-[var(--border)] sm:px-5" />}
       {(maps.length > 1 || rivals.length > 0) && (
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-[var(--border)] px-3 py-2.5 sm:px-5">
           {maps.length > 1 && <MapPicker label={t("teamTactics.maps")} items={maps.map((m) => ({ map: m, matches: count(all, m), active: m === map, href: href({ map: m === map ? undefined : m, rival: rival?.id }) }))} />}
@@ -146,7 +153,7 @@ export default async function TacticsPage({ params, searchParams }: Props) {
                               </p>
                             </div>
                             <span className="relative -mr-1.5 -mt-1">
-                              <TacticMenu teamId={teamId} board={{ id: b.id, name: b.name }} canEdit={b.canEdit} />
+                              <TacticMenu teamId={teamId} board={{ id: b.id, name: b.name }} canEdit={b.canEdit} canCopy={!full} />
                             </span>
                           </div>
                         </li>

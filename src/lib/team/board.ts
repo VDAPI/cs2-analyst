@@ -16,7 +16,7 @@
  */
 import { z } from "zod";
 import { makeWorldToCanvas, type RadarConfig } from "@/lib/canvas/radar";
-import { fromFullRadar } from "@/lib/utils/maps";
+import { fromFullRadar, getMapConfig } from "@/lib/utils/maps";
 import type { RoundBreakdown } from "./antistrat";
 
 export const BOARD_VERSION = 2;
@@ -118,36 +118,56 @@ export function parseBoardData(raw: unknown, map: string): BoardData | null {
 export const q = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 10_000) / 10_000;
 
 /**
- * Middle of the CT and T spawn on the radar, where a new board's tokens wait
- * (the "CT Spawn" / "T Spawn" zones of zone-proposals, `test:team` compares).
- * Kept as numbers: those files are 50 KB and this module runs in the browser.
+ * Where the five wait on a new board: on the spawn's floor of each map, a token
+ * apart on a 360 px phone (`test:team` checks both). Numbers, not computed: the
+ * spawns are too small and too oddly shaped for one pattern.
  */
-const SPAWNS: Record<string, Record<BoardSide, XY> | undefined> = {
-  de_ancient: { CT: [0.518, 0.114], T: [0.493, 0.866] },
-  de_anubis: { CT: [0.415, 0.225], T: [0.505, 0.907] },
-  de_cache: { CT: [0.086, 0.491], T: [0.918, 0.572] },
-  de_dust2: { CT: [0.537, 0.221], T: [0.353, 0.893] },
-  de_inferno: { CT: [0.833, 0.29], T: [0.142, 0.761] },
-  de_mirage: { CT: [0.246, 0.665], T: [0.925, 0.407] },
-  de_nuke: { CT: [0.835, 0.301], T: [0.145, 0.345] },
+const SPAWNS: Record<string, Record<BoardSide, XY[]> | undefined> = {
+  de_ancient: {
+    CT: [[0.485, 0.055], [0.555, 0.055], [0.52, 0.11], [0.485, 0.165], [0.555, 0.165]],
+    T: [[0.52, 0.815], [0.46, 0.84], [0.535, 0.88], [0.455, 0.905], [0.51, 0.94]],
+  },
+  de_anubis: {
+    CT: [[0.37, 0.195], [0.46, 0.195], [0.415, 0.24], [0.355, 0.255], [0.475, 0.255]],
+    T: [[0.46, 0.89], [0.525, 0.89], [0.415, 0.935], [0.475, 0.95], [0.54, 0.95]],
+  },
+  de_cache: {
+    CT: [[0.05, 0.425], [0.12, 0.45], [0.065, 0.5], [0.13, 0.54], [0.065, 0.58]],
+    T: [[0.883, 0.51], [0.958, 0.51], [0.92, 0.575], [0.883, 0.64], [0.958, 0.64]],
+  },
+  de_dust2: {
+    CT: [[0.58, 0.18], [0.58, 0.25], [0.51, 0.245], [0.44, 0.21], [0.445, 0.285]],
+    T: [[0.31, 0.87], [0.38, 0.87], [0.45, 0.87], [0.345, 0.93], [0.415, 0.93]],
+  },
+  de_inferno: {
+    CT: [[0.835, 0.215], [0.89, 0.265], [0.82, 0.29], [0.915, 0.335], [0.89, 0.405]],
+    T: [[0.06, 0.64], [0.06, 0.715], [0.06, 0.79], [0.135, 0.74], [0.13, 0.815]],
+  },
+  de_mirage: {
+    CT: [[0.275, 0.625], [0.275, 0.7], [0.275, 0.775], [0.2, 0.735], [0.335, 0.825]],
+    T: [[0.93, 0.22], [0.905, 0.29], [0.95, 0.35], [0.905, 0.41], [0.935, 0.48]],
+  },
+  de_nuke: {
+    CT: [[0.945, 0.335], [0.955, 0.26], [0.88, 0.275], [0.805, 0.262], [0.73, 0.275]],
+    T: [[0.045, 0.3], [0.036, 0.375], [0.11, 0.36], [0.184, 0.355], [0.257, 0.377]],
+  },
 };
-export const spawnOf = (map: string | undefined, side: BoardSide): XY | null => SPAWNS[map ?? ""]?.[side] ?? null;
+export const spawnSpots = (map: string | undefined, side: BoardSide): XY[] | null => SPAWNS[map ?? ""]?.[side] ?? null;
 
 const other = (side: BoardSide): BoardSide => (side === "CT" ? "T" : "CT");
 
-/** Where the five stand around the middle of their spawn: apart enough for a finger on a phone. */
-const SPAWN_SPOTS: XY[] = [[-0.036, -0.044], [0.036, -0.044], [0, 0], [-0.036, 0.044], [0.036, 0.044]];
-
-/** Five tokens at their spawn; a map without a known one gets a row at its edge. */
+/** Five tokens at their spawn; a map without a known one gets a row at the edge of its picture. */
 function spawnTokens(side: BoardSide, map: string | undefined, names: string[] = [], prefix: string = side.toLowerCase()): BoardPlayer[] {
-  const at = spawnOf(map, side);
+  const { x, y, w, h } = getMapConfig(map ?? "")?.content ?? { x: 0, y: 0, w: 1024, h: 1024 };
+  const edge = (side === "CT" ? y + 36 : y + h - 36) / 1024;
+  const spots = spawnSpots(map, side) ?? Array.from({ length: 5 }, (_, i): XY => [q((x + w * (0.1 + i * 0.09)) / 1024), q(edge)]);
   return Array.from({ length: 5 }, (_, i) => ({
     id: `${prefix}${i + 1}`,
     kind: "player" as const,
     side,
     label: (names[i] ?? "").trim().slice(0, 16) || String(i + 1),
-    x: at ? q(at[0] + SPAWN_SPOTS[i][0]) : q(0.06 + i * 0.055),
-    y: at ? q(at[1] + SPAWN_SPOTS[i][1]) : side === "CT" ? 0.05 : 0.95,
+    x: spots[i][0],
+    y: spots[i][1],
   }));
 }
 

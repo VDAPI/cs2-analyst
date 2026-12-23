@@ -3,6 +3,7 @@
 import { Pencil, Trash2 } from "lucide-react";
 import { MAX_TEXT, type BoardItem, type XY } from "@/lib/team/board";
 import { useT } from "@/lib/i18n/client";
+import { cn } from "@/lib/utils/cn";
 import type { StageView } from "./board-stage";
 
 const button =
@@ -11,7 +12,11 @@ const button =
 /** Where the bar hangs: the item itself, or the middle of a line. */
 const anchor = (i: BoardItem): XY => ("points" in i ? i.points[Math.floor((i.points.length - 1) / 2)] : [i.x, i.y]);
 
-/** Next to what is selected on the map: rename it (players, text) and remove it. */
+/**
+ * Rename (players, text) and remove what is selected. Next to it on a wide
+ * screen; on a phone it would cover the neighbours, so there it sits in the
+ * corner of the map, at the top when the selected item is down there.
+ */
 export function SelectionBar({
   item,
   view,
@@ -32,12 +37,19 @@ export function SelectionBar({
   const text = item.kind === "player" ? item.label : item.kind === "text" ? item.text : null;
   const half = renaming ? 110 : text != null ? 50 : 26;
   const above = p.y > 84;
-  if (p.x < 0 || p.y < 0 || p.x > view.width || p.y > view.height) return null;
+  const inCorner = p.y > view.height - 80 && p.x > view.width - 2 * half - 24;
+  const outside = p.x < 0 || p.y < 0 || p.x > view.width || p.y > view.height;
 
   return (
     <div
-      className="absolute z-10 flex -translate-x-1/2 items-center rounded-lg border border-[var(--border-hover)] bg-[var(--surface-2)] p-0.5 shadow-[var(--shadow-md)]"
-      style={{ left: Math.min(view.width - half - 6, Math.max(half + 6, p.x)), ...(above ? { bottom: view.height - p.y + 24 } : { top: p.y + 34 }) }}
+      className={cn(
+        "absolute z-10 flex items-center rounded-lg border border-[var(--border-hover)] bg-[var(--surface-2)] p-0.5 max-lg:right-2 lg:-translate-x-1/2 lg:shadow-[var(--shadow-md)]",
+        inCorner ? "max-lg:top-14" : "max-lg:bottom-2",
+        above ? "lg:bottom-(--bar-y)" : "lg:top-(--bar-y)",
+        "lg:left-(--bar-x)",
+        outside && "lg:hidden"
+      )}
+      style={{ "--bar-x": `${Math.min(view.width - half - 6, Math.max(half + 6, p.x))}px`, "--bar-y": `${above ? view.height - p.y + 24 : p.y + 34}px` } as React.CSSProperties}
     >
       {text != null &&
         (renaming ? (

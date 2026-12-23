@@ -175,7 +175,7 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
                   {doc.side}
                 </b>
               )}
-              {mapName}
+              {doc.name !== mapName && mapName}
             </span>
             {rival && !doc.name.includes(rival.name) && (
               <Link href={`/team/${teamId}/rivals/${rival.id}?map=${doc.map}`} className="min-w-0 truncate rounded text-sm text-[var(--accent-hover)] hover:underline focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none max-md:hidden">
@@ -274,7 +274,8 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
             input={canEdit ? tools.input : undefined}
             precise={canEdit && tools.tool !== "select"}
             overlay={(view) =>
-              canEdit && selected && !tools.draft ? (
+              // With "Ruch" and "Granat" the selected player is who goes or throws, not something to change.
+              canEdit && selected && !tools.draft && tools.tool !== "way" && tools.tool !== "nade" ? (
                 <SelectionBar
                   item={selected}
                   view={view}

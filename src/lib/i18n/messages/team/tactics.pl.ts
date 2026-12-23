@@ -24,7 +24,8 @@ export const teamTacticsPl = {
   otherMaps: "Inne mapy",
   loading: "Wczytuję…",
   noPositions: "Dla tego wyboru nie ma zapisanych pozycji.",
-  limit: "Drużyna ma już 200 taktyk. Usuń którąś, żeby dodać nową.",
+  limit: "Drużyna ma już {n} taktyk. Usuń którąś, żeby dodać nową.",
+  limitFree: "Darmowa drużyna ma {n} taktyki. Kolejne dodasz w planie Drużyna.",
   // Steps of a tactic made from a round
   stepStart: "Default",
   stepSetup: "Ustawienie",
@@ -61,6 +62,8 @@ export const teamTacticsPl = {
   undo: "Cofnij",
   redo: "Ponów",
   present: "Pokaż",
+  wholeMap: "Cała mapa",
+  closeUp: "Przybliż",
   close: "Zamknij",
   // Menu and settings
   more: "Więcej",
