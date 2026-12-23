@@ -39,7 +39,7 @@
  */
 import { linkThrows } from "@/lib/parsers/grenade-throws";
 
-export const UTILITY_VERSION = 5;
+export const UTILITY_VERSION = 6;
 
 /** Smoke lasts ~18 s once it blooms (CS2). */
 export const SMOKE_LIFE_S = 18;

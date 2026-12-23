@@ -22,7 +22,7 @@ export async function loadAimInput(prisma: PrismaClient, matchId: string): Promi
           startTick: true,
           endTick: true,
           ticks: true,
-          shots: { select: { tick: true, steamId: true, weapon: true, velX: true, velY: true, velZ: true } },
+          shots: { select: { tick: true, steamId: true, weapon: true, velX: true, velY: true, velZ: true, airborne: true } },
           damages: { select: { tick: true, attackerSteamId: true, victimSteamId: true, weapon: true } },
           kills: { select: { tick: true, attackerSteamId: true, victimSteamId: true } },
           grenades: { where: { grenadeType: "FLASH" }, select: { tick: true, throwerSteamId: true } },

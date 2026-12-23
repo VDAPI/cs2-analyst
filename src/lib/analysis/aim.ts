@@ -184,6 +184,8 @@ export interface AimShot {
   velX: number;
   velY: number;
   velZ: number;
+  /** The game's own ground flag, when the demo has it (null in older matches). */
+  airborne?: boolean | null;
 }
 
 export interface AimDamage {
@@ -957,6 +959,7 @@ export function analyzeAim(input: AimInput): PlayerAim[] {
   for (const [id, list] of shotsBy) {
     const p = out(id);
     const inAir = (s: Shot) => {
+      if (s.airborne != null) return s.airborne;
       if (Math.abs(s.velZ) <= AIRBORNE_SPEED) return false;
       const r = rounds.get(s.roundNumber);
       return !!r && airborneAtFrame(r.frames, frameAt(r, s.tick), id, tickRate);

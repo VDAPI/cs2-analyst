@@ -22,7 +22,10 @@ export async function loadMechanicsInput(prisma: PrismaClient, matchId: string):
           startTick: true,
           ticks: true,
           shots: {
-            select: { tick: true, steamId: true, weapon: true, velX: true, velY: true, velZ: true },
+            select: {
+              tick: true, steamId: true, weapon: true, velX: true, velY: true, velZ: true,
+              inaccuracy: true, spread: true, airborne: true,
+            },
           },
           damages: {
             select: {
