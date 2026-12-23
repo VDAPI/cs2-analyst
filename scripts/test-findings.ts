@@ -10,7 +10,8 @@
  * 4. every finding has a round, a tick and one piece of advice,
  * 5. metrics: too few samples are not judged,
  * 6. the report: ranking, top 3, metric-only issues, strengths, categories, totals,
- * 7. costly situations: grouping, the death that ends one, main cause, insights, game clock.
+ * 7. costly situations: grouping, the death that ends one, main cause, insights, game clock,
+ * 8. the report's cards and clip window: clip range, facts, timeline, the one number.
  *
  * No demo file or database required — everything here is pure.
  */
@@ -24,8 +25,13 @@ import { detectFindings, fromAim, fromMechanics } from "@/lib/findings/detect";
 import { buildReport, formatMetric, playerMetrics, type AimSummary, type MechanicsSummary } from "@/lib/findings/report";
 import { fmtRoundTime } from "@/lib/findings/clock";
 import { CAUSES, causeAdvice, causeName, causeOf } from "@/lib/findings/causes";
-import { buildSituations, costlyCounts, type SituationKill } from "@/lib/findings/situations";
-import { createT } from "@/lib/i18n/translate";
+import { SITUATION_CLIP_S, buildSituations, costlyCounts, shownSituations, situationClip, type SituationKill } from "@/lib/findings/situations";
+import type { FindingView } from "@/lib/findings/view";
+import { findingFact, toSituationView } from "@/components/match/situation-view";
+import { insightNumber, metricOfCause } from "@/components/match/situation-metric";
+import { clipShareSchema } from "@/lib/clips/clip";
+import { METRIC_UNIT } from "@/lib/norms/view";
+import { createT, type MessageKey } from "@/lib/i18n/translate";
 import type { MovementMoment } from "@/lib/analysis/movement";
 import type { AimMoment } from "@/lib/analysis/aim";
 
@@ -231,6 +237,58 @@ check("every finding type has a cause", FINDING_TYPE_KEYS.every((k) => causeOf(k
 check("every cause has a name and advice of at most 10 words, PL and EN", (["pl", "en"] as const).every((l) => {
   const t = createT(l);
   return CAUSES.every((c) => t(causeName(c)) !== causeName(c) && t(causeAdvice(c)).split(" ").length <= 10);
+}));
+
+// ─── 8. Cards and clip window of the report ──────────────
+
+const clipOf = situationClip(sit.costly[0], 64);
+check("clip: 2 s before the first mistake, ends 1.5 s after the death", clipOf.from === 10_000 + 24 * 64 && clipOf.to === 10_000 + 31.5 * 64);
+const longClip = situationClip({ from: 10_000, to: 10_000 + 30 * 64 }, 64);
+check("a long situation keeps the end of its clip", longClip.to - longClip.from === SITUATION_CLIP_S * 64 && longClip.to > 10_000 + 30 * 64);
+const shown = shownSituations(sit.insights);
+check("cards open on different situations when they can", shown.length === 3 && new Set(shown).size === 3 &&
+  shown.every((k, i) => sit.insights[i].situations.some((s) => s.key === k)));
+
+const view = (type: string, roundNumber: number, second: number, costly: boolean, rest: Partial<FindingView> = {}): FindingView => ({
+  ...at(type, roundNumber, second, costly), label: type, category: "x", severity: costly ? "high" : "low", targetSteamId: E,
+  values: [], detail: "", advice: "", ...rest,
+});
+const viewFindings = [
+  view("noise", 1, 26, true, { values: [{ label: "Bieg", value: 1.5, unit: "s" }] }),
+  view("noise", 1, 28, false, { values: [{ label: "Bieg", value: 0.4, unit: "s" }] }),
+  view("untraded_death", 1, 30, true, { values: [{ label: "Najbliższy kolega", value: 2686, unit: "u" }] }),
+  view("reload", 2, 20, true),
+];
+const viewSit = buildSituations(viewFindings, sitMatch, P);
+const viewCtx = (l: "pl" | "en") => ({
+  t: createT(l), locale: l, matchId: "m", match: sitMatch, nameOf: new Map([[P, "Ja"], [E, "s1mple"]]),
+  hits: [{ roundNumber: 1, tick: 10_000 + 27 * 64, attackerSteamId: E }],
+});
+const v1 = toSituationView(viewSit.costly[0], viewCtx("pl"));
+const row = (cause: string) => v1.rows.find((r) => r.cause === cause);
+check("facts: distance as running time with a comma, who hit you by name", row("alone")?.fact === "kolega 10,7 s dalej" &&
+  row("noise")?.fact === "trafił cię \u2068s1mple\u2069" && row("noise")?.count === 2);
+check("facts in English use a dot", toSituationView(viewSit.costly[0], viewCtx("en")).rows.some((r) => r.fact === "teammate 10.7 s away"));
+check("one time per situation, the main cause first", v1.time === "1:25" && v1.rows[0].cause === v1.main);
+check("timeline: one dot a second, in order, the death last", v1.points.map((p) => p.time).join() === "1:29,1:27,1:25" && v1.points.at(-1)?.death === true);
+check("a reload right before the death says so", toSituationView(viewSit.costly[1], viewCtx("pl")).rows[0].fact === "tuż przed śmiercią");
+check("a shared clip is valid", [...viewSit.costly].every((s) => clipShareSchema.safeParse(toSituationView(s, viewCtx("pl")).share).success));
+check("every finding type has a fact or stays silent, never a raw key", FINDING_TYPE_KEYS.every((type) => {
+  const f = view(type, 1, 26, true, { detail: "x: smoke, HE (600 $)", values: [{ label: "Najbliższy kolega", value: 500, unit: "u" }, { label: "Wrogów", value: 2, unit: "" }] });
+  return !findingFact(f, { death: null }, viewCtx("pl")).includes("raport.");
+}));
+
+const rate = (samples: number, value = 36, unit = "%") => ({ key: "moving_first", type: "moving_shot" as const, label: "x", value, unit, threshold: "", status: "bad" as const, samples, hint: "" });
+const pro12 = { metric: "moving_first", p10: null, p25: 8, p50: 12, p75: 17, p90: null, n: 0, source: "reference" as const, map: "all" };
+const number = (cause: (typeof CAUSES)[number], metrics: ReturnType<typeof rate>[]) =>
+  insightNumber(createT("pl"), "pl", cause, { metrics, times: 16, costly: 9, proOf: () => pro12 });
+check("card number: a small sample as a fraction, pro on the same scale", number("movingShot", [rate(14)]).value === "5/14" && number("movingShot", [rate(14)]).beside?.value === "≈2/14");
+check("card number: a big sample in percent", number("movingShot", [rate(80)]).value === "36%" && number("movingShot", [rate(80)]).beside?.value === "≈12%");
+check("card number: too few samples get no pro median", number("movingShot", [rate(3)]).beside === null);
+check("card number: a cause without a rate counts", number("noise", []).value === "16" && number("noise", []).beside?.value === "9");
+check("every cause's metric exists and has a short name", CAUSES.every((c) => {
+  const key = metricOfCause(c);
+  return key == null || (key in METRIC_UNIT && createT("pl")(`raport.gora.metric.${key}` as MessageKey) !== `raport.gora.metric.${key}`);
 }));
 
 // ─── Report ──────────────────────────────────────────────

@@ -67,6 +67,20 @@ export async function loadSituationMatch(prisma: PrismaClient, matchId: string):
   };
 }
 
+/** Every enemy hit the player took, in order: who punished a noisy run or a jump. */
+export async function loadHitsTaken(
+  prisma: PrismaClient,
+  matchId: string,
+  steamId: string
+): Promise<Array<{ roundNumber: number; tick: number; attackerSteamId: string }>> {
+  const rows = await prisma.damageEvent.findMany({
+    where: { victimSteamId: steamId, round: { matchId }, attackerSteamId: { not: null } },
+    orderBy: { tick: "asc" },
+    select: { tick: true, attackerSteamId: true, round: { select: { number: true } } },
+  });
+  return rows.map((r) => ({ roundNumber: r.round.number, tick: r.tick, attackerSteamId: r.attackerSteamId as string }));
+}
+
 /** What the 2D clips on a report need about the match's map. */
 export function reportClipContext(
   matchId: string,

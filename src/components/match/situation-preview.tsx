@@ -1,0 +1,183 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRadarImage } from "@/components/maps/use-canvas";
+import { drawClipFrame, fixedCamera, type ClipCamera, type ClipScene } from "@/lib/canvas/clip-render";
+import { TOOL_CANVAS_SIZE, makeWorldToCanvas, type RadarConfig } from "@/lib/canvas/radar";
+import { CLIP_TICK_RATE } from "@/lib/clips/clip";
+import { fetchRoundData, type RoundData } from "@/lib/replay/fetch-round";
+import { useT } from "@/lib/i18n/client";
+import { cn } from "@/lib/utils/cn";
+
+/** Player dot radius on screen, CSS px. */
+const DOT_CSS = 8;
+/** The still stops this long before the moment: a dead player has no view cone. */
+const STILL_BEFORE_TICKS = 12;
+const PLAY_BEFORE_S = 3;
+const PLAY_AFTER_S = 1;
+const HOLD_MS = 700;
+/** Share of the card's width / height the two players may be apart. */
+const FIT_W = 0.6;
+const FIT_H = 0.5;
+/** Closer than this the radar turns to mush; farther out the enemy stays off the frame. */
+const MAX_ZOOM = 4.5;
+const MIN_ZOOM = 1.6;
+
+export interface SituationPreviewProps {
+  matchId: string;
+  mapConfig: RadarConfig | null;
+  share?: string | null;
+  round: number;
+  /** The mistake the frame shows. */
+  tick: number;
+  steamId: string;
+  target: string | null;
+  severity: "high" | "medium" | "low";
+  /** Plays the last seconds up to the moment while true (hover, focus). */
+  playing: boolean;
+  className?: string;
+}
+
+/**
+ * The picture on an insight card: one frame of the 2D clip at the mistake, at
+ * any aspect ratio, that comes alive while the card is pointed at. The clip
+ * itself (controls, download) is in the window the card opens.
+ */
+export function SituationPreview({ matchId, mapConfig, share, round, tick, steamId, target, severity, playing, className }: SituationPreviewProps) {
+  const t = useT();
+  const wrap = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [data, setData] = useState<{ tick: number; round: RoundData } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const radar = useRadarImage(mapConfig?.radarImage);
+  const worldToCanvas = useMemo(() => makeWorldToCanvas(mapConfig), [mapConfig]);
+  const still = tick - STILL_BEFORE_TICKS;
+
+  // A collapsed card (phone) has no box, so nothing loads until it opens.
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && setVisible(true), { rootMargin: "120px" });
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
+    io.observe(el);
+    ro.observe(el);
+    return () => {
+      io.disconnect();
+      ro.disconnect();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!visible) return;
+    const ctrl = new AbortController();
+    setFailed(false);
+    fetchRoundData(matchId, round, {
+      interval: 4,
+      from: tick - PLAY_BEFORE_S * CLIP_TICK_RATE,
+      to: tick + PLAY_AFTER_S * CLIP_TICK_RATE,
+      share,
+      signal: ctrl.signal,
+    })
+      .then((d) => (d.frames.length > 0 ? setData({ tick, round: d }) : setFailed(true)))
+      .catch(() => !ctrl.signal.aborted && setFailed(true));
+    return () => ctrl.abort();
+  }, [visible, matchId, round, tick, share]);
+
+  // The previous frame stays up while another round loads, so switching rounds never flashes.
+  const ready = data?.tick === tick;
+  const scene = useMemo<ClipScene | null>(
+    () =>
+      data && ready
+        ? { data: data.round, worldToCanvas, radar, steamId, targetSteamId: target, severity, marker: true, focus: tick, from: tick - PLAY_BEFORE_S * CLIP_TICK_RATE }
+        : null,
+    [data, ready, worldToCanvas, radar, steamId, target, severity, tick]
+  );
+  const camera = useMemo<ClipCamera | null>(() => {
+    if (!scene || size.w === 0) return null;
+    const at = scene.data.frames.filter((f) => f.tick <= still).at(-1) ?? scene.data.frames[0];
+    const pos = (id: string | null) => {
+      const p = at.players.find((q) => q.steamId === id);
+      return p ? worldToCanvas(p.x, p.y) : null;
+    };
+    const [me, foe] = [pos(steamId), pos(target)];
+    if (!me || !foe) return fixedCamera({ ...scene, focus: still });
+    // Both players, as large as the card allows: apart enough for their labels, never off its edges.
+    const dx = Math.abs(me.x - foe.x) / TOOL_CANVAS_SIZE;
+    const dy = Math.abs(me.y - foe.y) / TOOL_CANVAS_SIZE;
+    const fit = Math.min(FIT_W / Math.max(dx, 0.01), (FIT_H * size.h) / size.w / Math.max(dy, 0.01));
+    const zoom = Math.min(MAX_ZOOM, fit);
+    if (zoom < MIN_ZOOM) return { cx: me.x, cy: me.y, zoom: MIN_ZOOM };
+    return { cx: (me.x + foe.x) / 2, cy: (me.y + foe.y) / 2, zoom };
+  }, [scene, size, still, steamId, target, worldToCanvas]);
+
+  const draw = useCallback(
+    (at: number) => {
+      const el = canvas.current;
+      const ctx = el?.getContext("2d");
+      if (!el || !ctx || !scene || !camera) return;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = Math.round(size.w * dpr);
+      const h = Math.round(size.h * dpr);
+      if (el.width !== w || el.height !== h) {
+        el.width = w;
+        el.height = h;
+      }
+      // The renderer centres on a w×w square; move the camera so its centre lands mid-card.
+      const k = (w / TOOL_CANVAS_SIZE) * camera.zoom;
+      drawClipFrame(ctx, w, scene, at, { ...camera, cy: camera.cy + (w - h) / 2 / k }, DOT_CSS * dpr);
+    },
+    [scene, camera, size]
+  );
+
+  useEffect(() => {
+    draw(still);
+    if (!playing || !scene || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const from = tick - PLAY_BEFORE_S * CLIP_TICK_RATE;
+    const to = tick + PLAY_AFTER_S * CLIP_TICK_RATE;
+    let at = from;
+    let last = performance.now();
+    let hold = 0;
+    let raf = requestAnimationFrame(function step(now: number) {
+      const dt = Math.min(100, now - last);
+      last = now;
+      if (at < to) at = Math.min(to, at + (dt / 1000) * CLIP_TICK_RATE);
+      else if ((hold += dt) > HOLD_MS) {
+        hold = 0;
+        at = from;
+      }
+      draw(at);
+      raf = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [draw, playing, scene, still, tick]);
+
+  return (
+    <div ref={wrap} className={cn("relative overflow-hidden bg-[var(--canvas)]", className)}>
+      {mapConfig?.radarImage && (
+        <span
+          aria-hidden
+          className="absolute inset-0 bg-cover bg-center opacity-20 grayscale"
+          style={{ backgroundImage: `url(${mapConfig.radarImage})` }}
+        />
+      )}
+      {!ready && !failed && (
+        <span aria-hidden className="absolute inset-0 overflow-hidden">
+          <span className="block h-full w-2/5 animate-progress-indeterminate bg-gradient-to-r from-transparent via-[var(--accent-muted)] to-transparent" />
+        </span>
+      )}
+      <canvas
+        ref={canvas}
+        role="img"
+        aria-label={t("raport.gora.clip.preview")}
+        className={cn("absolute inset-0 h-full w-full transition-opacity duration-200", data ? "opacity-100" : "opacity-0")}
+      />
+      {failed && (
+        <span className="absolute inset-0 flex items-center justify-center bg-[var(--overlay)] text-sm text-[var(--text-tertiary)]">
+          {t("raport.gora.clip.noData")}
+        </span>
+      )}
+    </div>
+  );
+}
