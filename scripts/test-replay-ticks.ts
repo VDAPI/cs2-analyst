@@ -189,6 +189,16 @@ const shots = shotsFromEvents(
   rounds
 );
 check("shots: warmup and anonymous dropped, sorted by tick", shots.length === 2 && shots[0].tick === 1200);
+{
+  const fire = (tick: number, weapon: string) => ({ tick, user_steamid: "76561198000000001", weapon, user_is_airborne: tick === 130 });
+  const win = [{ number: 1, startTick: 100, endTick: 200 }];
+  const [gun, nade] = shotsFromEvents([fire(120, "weapon_ak47"), fire(130, "weapon_flashbang")], win, 200, [
+    { tick: 120, user_steamid: "76561198000000002", inaccuracy: 0.5, spread: 0.5 },
+    { tick: 120, user_steamid: "76561198000000001", inaccuracy: 0.0134, spread: 0.002 },
+  ]);
+  check("shots: the game's inaccuracy and spread, own shot only", gun.inaccuracy === 0.0134 && gun.spread === 0.002 && gun.airborne === false);
+  check("shots: none for a grenade, airborne kept", nade.inaccuracy === null && nade.spread === null && nade.airborne === true);
+}
 check("shots: shooter velocity kept", shots[1].roundNumber === 2 && shots[1].velX === 130 && shots[1].yaw === 5);
 
 const damages = damagesFromEvents(

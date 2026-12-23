@@ -60,6 +60,7 @@ export async function GET(req: Request, { params }: Props) {
       throwerSteamId: true,
       throwerName: true,
       grenadeType: true,
+      throwTick: true,
       throwPosX: true,
       throwPosY: true,
       throwPosZ: true,
@@ -140,6 +141,9 @@ export async function GET(req: Request, { params }: Props) {
       throwerSteamId: g.throwerSteamId,
       throwerName: g.throwerName,
       type: g.grenadeType,
+      // null = the throw is unknown and throwPos is only where the thrower
+      // stood at the detonation.
+      throwTick: g.throwTick,
       throwPos: { x: g.throwPosX, y: g.throwPosY, z: g.throwPosZ },
       landPos: { x: g.landPosX, y: g.landPosY, z: g.landPosZ },
       damageDealt: g.damageDealt,
