@@ -1,6 +1,10 @@
 /**
  * Finding types and metrics that are measured but not shown.
  *
+ * A type is hidden here while its metric stays when only the single moments
+ * can't be trusted (crosshair, missed_trade: walls and callouts aren't in a
+ * demo, and a blind review of 90 findings confirmed none of them).
+ *
  * An audit judged 724 findings from six real demos one by one: 60% were false
  * alarms, and these types were wrong far more often than right (or can't be
  * measured from a demo at all, like reaction time: the game refreshes its
@@ -17,8 +21,11 @@ import type { FindingType } from "./catalog";
 export const HIDDEN_FINDING_TYPES: ReadonlySet<FindingType> = new Set<FindingType>([
   "noise",
   "jump",
+  "air_shot",
   "reaction",
+  "crosshair",
   "overflick",
+  "missed_trade",
   "smoke_early",
   "smoke_void",
   "flash_no_peek",

@@ -11,7 +11,7 @@
  * ones below and call it in `detectFindings`.
  */
 import type { MovementMoment } from "@/lib/analysis/movement";
-import type { AimMoment } from "@/lib/analysis/aim";
+import type { AimMoment, AimMomentCause } from "@/lib/analysis/aim";
 import { fmtClock, type GrenadeKind, type MateOutcome, type Point3, type UtilityMoment, type UtilityThrow } from "@/lib/analysis/utility";
 import { lineupName, setposCommand, suggestLineup, type Lineup } from "@/lib/analysis/lineups";
 import type { TacticsMoment } from "@/lib/analysis/tactics";
@@ -22,7 +22,7 @@ import { FINDING_TYPES, type FindingCategory, type FindingSeverity, type Finding
 import { isHiddenType } from "./hidden";
 
 /** Bump when detectors or severities change, so stored findings are rebuilt. */
-export const FINDINGS_VERSION = 6;
+export const FINDINGS_VERSION = 7;
 
 /** One number on a finding card ("Prędkość 180 u/s, próg 73"). */
 export interface FindingValue {
@@ -165,6 +165,14 @@ const AIM_TYPE: Record<AimMoment["type"], FindingType> = {
 /** SSG 08 is accurate at the top of a jump — jump-scouting is a technique, not a mistake. */
 const JUMP_ACCURATE = new Set(["ssg08"]);
 
+/** Advice for why it went wrong, where the catalog's one line per type would miss the point. */
+const CAUSE_ADVICE: Partial<Record<AimMomentCause, string>> = {
+  control: "Z bliska prowadź celownik za wrogiem i ściągaj odrzut.",
+  moving: "Zatrzymaj się, zanim puścisz serię.",
+  own_flash: "Rzuć flasha, który masz, i dopiero wyjdź.",
+  mate_nade: "Poczekaj, aż spadnie granat kolegi.",
+};
+
 export function fromAim(rows: AimInput[]): FindingDraft[] {
   const out: FindingDraft[] = [];
   for (const row of rows) {
@@ -206,6 +214,7 @@ export function fromAim(rows: AimInput[]): FindingDraft[] {
               ...base,
               severity: m.value >= 8 ? "medium" : "low",
               values: [{ label: "Kule w serii", value: m.value, unit: "" }],
+              advice: m.cause && CAUSE_ADVICE[m.cause],
             })
           );
           break;
@@ -224,6 +233,7 @@ export function fromAim(rows: AimInput[]): FindingDraft[] {
               ...base,
               severity: m.advantage ? "high" : "medium",
               values: [{ label: "Prędkość peeku", value: m.value, unit: "u/s" }],
+              advice: m.cause && CAUSE_ADVICE[m.cause],
             })
           );
           break;
@@ -305,6 +315,7 @@ function mateFate(m: UtilityMoment, thrower: string): string | null {
   if (!o) return null;
   const self = o.steamId === thrower;
   const hurt = m.type === "team_flash" ? `${self ? "byłeś ślepy" : "kolega ślepy"} ${pl(o.amount)} s` : `kolega stracił ${o.amount} HP`;
+  if (o.inFight) return `${hurt} w trakcie walki`;
   if (!o.fate || o.whileBlind === false) return hurt;
   if (o.by === thrower) return `${hurt} i zginął od twojego granatu`;
   const verb = o.fate === "died" ? (self ? "zginąłeś" : "zginął") : self ? "dostałeś" : "dostał";
@@ -450,11 +461,9 @@ export function fromUtility(rows: UtilityInput[], ctx: UtilityContext = {}): Fin
               values: [{ label: "Niewykorzystane utility", value: m.value, unit: "$" }],
               detail:
                 `Śmierć${when(m)}, w kieszeni: ${list} (${m.value} $)` +
-                (m.calmLasted == null || m.calmBefore == null || m.calmLasted < 10
-                  ? ""
-                  : m.calmBefore >= 3
-                    ? `. Ostatnia spokojna chwila na rzut: ${m.calmBefore} s wcześniej`
-                    : `. Wcześniej ${m.calmLasted} s spokoju na rzut`),
+                (m.chanceSec != null && m.knownBefore != null
+                  ? `. Team znał wroga${where(m.knownAt)} ${m.knownBefore} s wcześniej, miałeś ${m.chanceSec} s na rzut`
+                  : ""),
             })
           );
           break;

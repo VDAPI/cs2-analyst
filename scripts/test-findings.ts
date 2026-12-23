@@ -116,11 +116,14 @@ check("dry peek with a man up = high, otherwise medium", byType("dry_peek")[0].s
 check("costly noise = high, plain jump = medium", byType("noise")[0].severity === "high" && byType("jump")[0].severity === "medium");
 check("enemy becomes the clip target", byType("dry_peek")[0].targetSteamId === E && byType("spray")[0].targetSteamId === null);
 check("reload without clip data has no clip value", byType("reload")[0].values.length === 0);
+const why = (type: AimMoment["type"], over: Partial<AimMoment>) => fromAim([{ steamId: P, moments: [am(type, over)] }])[0].advice;
+check("spray advice follows the cause", why("spray", { cause: "control" }) !== why("spray", { cause: "moving" }) && why("spray", { cause: "range" }) === FINDING_TYPES.spray.advice);
+check("dry peek advice: own flash or a mate's grenade", why("dry_peek", { cause: "own_flash" }).includes("flasha") && why("dry_peek", { cause: "mate_nade" }).includes("kolegi"));
 check("aim categories", byType("dry_peek")[0].category === "duels" && byType("noise")[0].category === "sound" && byType("crosshair")[0].category === "aim");
 
 // ─── 4. Every finding ────────────────────────────────────
 
-const all = detectFindings({ mechanics: [{ steamId: P, moments: [mv({})] }], aim: [{ steamId: P, moments: [am("dry_peek", { costly: true }), am("crosshair", { roundNumber: 1 })] }] });
+const all = detectFindings({ mechanics: [{ steamId: P, moments: [mv({})] }], aim: [{ steamId: P, moments: [am("dry_peek", { costly: true }), am("spray", { roundNumber: 1 })] }] });
 const withHidden = { mechanics: [], aim: [{ steamId: P, moments: [am("noise", {}), am("reaction", { value: 650 }), am("dry_peek", { costly: true })] }] };
 check("detectFindings leaves out hidden types", detectFindings(withHidden).map((f) => f.type).join() === "dry_peek");
 check("…unless asked for them", detectFindings({ ...withHidden, includeHidden: true }).length === 3);
