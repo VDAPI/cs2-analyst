@@ -7,7 +7,7 @@ export const teamSquadEn: Messages["teamSquad"] = {
   lastMatches: { one: "last {n} match together", few: "last {n} matches together", many: "last {n} matches together" },
   matches: { one: "{n} match", few: "{n} matches", many: "{n} matches" },
   howLabel: "How this is counted",
-  how: "A match counts when at least {n} of the roster played on one side. Openings: first duels of the round won. Deaths traded: a teammate killed the killer within {s} s.",
+  how: "A match counts when at least {n} of the roster played on one side. Openings: first duels of the round won. Entry: whoever is first in contact most often, one per team. Deaths traded: a teammate killed the killer within {s} s.",
   noMatches: "Stats show up after the first demo you play together.",
   uploadDemo: "Add a match",
   colPlayer: "Player",

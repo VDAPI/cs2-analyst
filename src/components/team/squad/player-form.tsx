@@ -56,7 +56,7 @@ export function RatingBars({ form, matches }: { form: SquadPlayer["form"]; match
                 </span>
                 {few && <span className="font-mono text-xs tabular-nums text-[var(--text-secondary)]">{rating == null ? "–" : rating.toFixed(2)}</span>}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={mapThumbUrl(m.map)} alt="" className={cn("mt-1 h-5 w-5 max-w-full object-contain", rating == null && "opacity-30")} />
+                <img src={mapThumbUrl(m.map)} alt="" className={cn("mt-1 h-5 w-5 max-w-full object-contain brightness-200", rating == null && "opacity-30")} />
               </Link>
             </li>
           );

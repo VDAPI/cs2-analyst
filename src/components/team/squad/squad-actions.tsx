@@ -12,14 +12,14 @@ import { useInvite } from "./use-invite";
 export function SquadActions({
   inviteCode,
   seats,
-  small,
+  short,
   ...menu
-}: React.ComponentProps<typeof SquadMenu> & {
+}: Omit<React.ComponentProps<typeof SquadMenu>, "invite"> & {
   /** Null when the viewer may not invite. */
   inviteCode: string | null;
   seats: SquadSeats | null;
-  /** Fewer than five players: inviting is what this screen is for. */
-  small: boolean;
+  /** Fewer than five players: inviting is what this screen is for. Later the link waits in "⋯"; a player without an account has their own. */
+  short: boolean;
 }) {
   const t = useT();
   const { invite, fallback } = useInvite(inviteCode, menu.team.name);
@@ -35,14 +35,14 @@ export function SquadActions({
           </span>
         </span>
       )}
-      {invite && (
-        <Button type="button" variant={small ? "cta" : "secondary"} className="h-9 px-3.5 pointer-coarse:h-11" onClick={() => void invite()}>
+      {invite && short && (
+        <Button type="button" variant="cta" className="h-9 px-3.5 pointer-coarse:h-11" onClick={() => void invite()}>
           <Link2 className="h-4 w-4" aria-hidden />
           <span className="max-sm:hidden">{t("teamSquad.inviteLink")}</span>
           <span className="sm:hidden">{t("teamSquad.invite")}</span>
         </Button>
       )}
-      <SquadMenu {...menu} />
+      <SquadMenu {...menu} invite={short ? null : invite} />
       {fallback}
     </>
   );

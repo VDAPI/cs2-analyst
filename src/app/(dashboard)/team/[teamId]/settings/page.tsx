@@ -8,6 +8,7 @@ import { getT } from "@/lib/i18n/server";
 import { ensureInviteCode, getTeamContext } from "@/lib/team/load";
 import { OVERVIEW_MATCHES } from "@/lib/team/overview";
 import { canManageContent, canManageTeam, minTogether } from "@/lib/team/roster";
+import { LINEUP_SIZE } from "@/lib/team/squad";
 import { loadSquad } from "@/lib/team/squad-load";
 import { SquadActions } from "@/components/team/squad/squad-actions";
 import { SquadScreen } from "@/components/team/squad/squad-screen";
@@ -38,6 +39,7 @@ export default async function SquadPage({ params }: Props) {
     manages ? prisma.team.findUnique({ where: { id: teamId }, select: { discordWebhookUrl: true } }) : null,
   ]);
   const seats = access.paid ? access : null;
+  const short = squad.players.filter((p) => p.steamId).length < LINEUP_SIZE;
   const others = squad.players
     .flatMap((p) => (p.member && !p.member.isMe ? [{ id: p.member.id, role: p.member.role, name: p.name ?? p.inGameName ?? t("common.noName") }] : []))
     .sort((a, b) => Number(b.role === "COACH") - Number(a.role === "COACH"));
@@ -56,7 +58,7 @@ export default async function SquadPage({ params }: Props) {
           others={others.map(({ id, name }) => ({ id, name }))}
           inviteCode={inviteCode}
           seats={seats}
-          small={squad.players.length < 5}
+          short={short}
         />
       }
     >
@@ -69,6 +71,7 @@ export default async function SquadPage({ params }: Props) {
         inviteCode={inviteCode}
         isOwner={isOwner}
         canManageRoster={manages}
+        short={short}
         together={minTogether(ctx.roster.length)}
         tradeSeconds={TRADE_WINDOW_S}
       />

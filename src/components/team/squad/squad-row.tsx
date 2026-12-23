@@ -4,8 +4,8 @@ import { useState } from "react";
 import { ChevronDown, Link2 } from "lucide-react";
 import { Button, InfoPopover, UserAvatar } from "@/components/ui";
 import { ToggleRow } from "@/components/tools/segmented";
-import { useLocale, useT } from "@/lib/i18n/client";
-import { pluralForm, type MessageKey } from "@/lib/i18n/translate";
+import { useT } from "@/lib/i18n/client";
+import type { MessageKey } from "@/lib/i18n/translate";
 import type { TeamRoleName } from "@/lib/team/roster";
 import { shareText, type SquadMatch, type SquadPlayer, type SquadStats, type Suggestion } from "@/lib/team/squad";
 import { cn } from "@/lib/utils/cn";
@@ -16,7 +16,7 @@ const ROLE: Record<TeamRoleName, MessageKey> = { OWNER: "teamSquad.owner", COACH
 
 /** One table on a wide screen; below that a row is the nick, the rating and what the player does. */
 export const SQUAD_COLUMNS =
-  "@[56rem]/studio:grid @[56rem]/studio:grid-cols-[minmax(0,1fr)_120px_48px_52px_52px_68px_68px_64px_96px_104px_20px] @[56rem]/studio:gap-x-3";
+  "@[56rem]/studio:grid @[56rem]/studio:grid-cols-[minmax(0,1fr)_96px_48px_52px_52px_60px_124px_60px_72px_104px_20px] @[56rem]/studio:gap-x-3";
 
 type StatKey = "rating" | "adr" | "kd" | "openings" | "clutches" | "trades";
 interface Stat {
@@ -25,9 +25,10 @@ interface Stat {
   /** What the lime "best" compares; null = too little to compare. */
   value: (s: SquadStats) => number | null;
   text: (s: SquadStats) => string;
-  sub?: (s: SquadStats) => string;
+  sub?: (s: SquadStats) => React.ReactNode;
 }
 
+const SIDE_TEXT = { T: "text-[var(--t-gold)]", CT: "text-[var(--ct-blue)]" };
 const ratio = (n: number, of: number) => (of >= 8 ? n / of : null);
 /** "45%" with "17/38" under it; a small sample is only the fraction. */
 const share = (key: StatKey, label: MessageKey, of: (s: SquadStats) => [number, number]): Stat => ({
@@ -48,7 +49,19 @@ export const SQUAD_STATS: Stat[] = [
     text: (s) => (s.kills / Math.max(1, s.deaths)).toFixed(2),
     sub: (s) => `${s.kills}/${s.deaths}`,
   },
-  share("openings", "teamSquad.colOpenings", (s) => [s.firstKills, s.firstKills + s.firstDeaths]),
+  {
+    ...share("openings", "teamSquad.colOpenings", ({ openings: { T, CT } }) => [T.won + CT.won, T.played + CT.played]),
+    // Per side, next to the roles: a role belongs to one side, the total to neither.
+    sub: ({ openings }) => (
+      <span className="grid whitespace-nowrap @[56rem]/studio:grid-cols-[minmax(0,1fr)_70px]">
+        {(["T", "CT"] as const).map((side) => (
+          <span key={side}>
+            <span className={SIDE_TEXT[side]}>{side}</span> {openings[side].played > 0 ? `${openings[side].won}/${openings[side].played}` : "–"}
+          </span>
+        ))}
+      </span>
+    ),
+  },
   share("clutches", "teamSquad.colClutches", (s) => [s.clutchWins, s.clutchAttempts]),
   share("trades", "teamSquad.colTrade", (s) => [s.tradedDeaths, s.tradeDeaths]),
 ];
@@ -100,7 +113,6 @@ export interface RowProps {
 
 export function SquadRow({ player: p, matches, best, open, onToggle, choices, isOwner, canManageRoster, seat, actions }: RowProps) {
   const t = useT();
-  const locale = useLocale();
   const name = p.member ? (p.name ?? p.inGameName ?? t("common.noName")) : (p.inGameName ?? p.steamId ?? "");
   const unknown = isUnknown(p);
   const inDemos =
@@ -157,9 +169,7 @@ export function SquadRow({ player: p, matches, best, open, onToggle, choices, is
         {p.stats && (
           <span className="shrink-0 text-right @[56rem]/studio:hidden">
             <Value stat={SQUAD_STATS[0]} stats={p.stats} best={best} className="block text-lg" />
-            <span className="block font-mono text-xs tabular-nums text-[var(--text-tertiary)]">
-              {t(`teamSquad.matches.${pluralForm(locale, p.stats.matches)}`, { n: p.stats.matches })}
-            </span>
+            <span className="block font-mono text-xs tabular-nums text-[var(--text-secondary)]">ADR {SQUAD_STATS[1].text(p.stats)}</span>
           </span>
         )}
         <div className="hidden min-w-0 pl-2 text-[13px] text-[var(--text-secondary)] @[56rem]/studio:block">
@@ -238,7 +248,7 @@ function InGameRoles({ roles, className }: { roles: SquadPlayer["roles"]; classN
           roles[side][0] && (
             <span key={side} className="flex min-w-0 items-baseline gap-1.5">
               <span
-                className={cn("shrink-0 font-mono text-xs font-semibold @[56rem]/studio:w-4", side === "T" ? "text-[var(--t-gold)]" : "text-[var(--ct-blue)]")}
+                className={cn("shrink-0 font-mono text-xs font-semibold @[56rem]/studio:w-4", SIDE_TEXT[side])}
               >
                 {side}
               </span>

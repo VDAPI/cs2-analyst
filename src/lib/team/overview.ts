@@ -15,14 +15,16 @@ import { createSideResolver, otherSide, type ScoredRound, type Side } from "@/li
 import { TRADE_S, buyKind, type BuyKind } from "./antistrat";
 import { canManageRivals, rivalSideInMatch, type FinalSide, type TeamRoleName } from "./roster";
 import type { RivalRow } from "./rival-list";
-import { afterPlant, isPistolRound, type Record2, type TeamFindingRow, type TeamFindingSummary, type TeamMatchInput, type TeamPlayerSummary } from "./stats";
-import { LINEUP_SIZE } from "./squad";
+import { afterPlant, isPistolRound, type Record2, type TeamFindingRow, type TeamFindingSummary, type TeamMatchInput } from "./stats";
+import { PERCENT_FROM } from "./prep";
 import { wilsonLow } from "./wilson";
 
 /** Newest matches the overview and the roster read: about a month of a team's play. */
 export const OVERVIEW_MATCHES = 15;
 /** Tries both teams need before a difference is worth a training. */
 export const MIN_TRIES = 20;
+/** Behind the opponents by this share a small sample is worth a look, though it proves nothing. */
+const CHECK_GAP = 0.15;
 /** One-sided 90%: one training on a false alarm is cheap, never training the real one is not. */
 const Z = 1.28;
 /** Seconds of play before the moment the replay opens at. */
@@ -99,16 +101,29 @@ export function deathsOf(r: PlayedRound): Array<{ steamId: string; tick: number;
     }));
 }
 
+/** The kill that opened the round; falls and team kills are nobody's. */
+export const openingKill = (r: PlayedRound) =>
+  r.kills.find((k) => (r.us.has(k.attackerSteamId) && r.them.has(k.victimSteamId)) || (r.them.has(k.attackerSteamId) && r.us.has(k.victimSteamId)));
+
+/** The player's first duels of the round by side. */
+export function openingsBySide(rounds: PlayedRound[], steamId: string): Record<Side, Record2> {
+  const out = { CT: { played: 0, won: 0 }, T: { played: 0, won: 0 } };
+  for (const r of rounds) {
+    const k = openingKill(r);
+    if (k?.attackerSteamId !== steamId && k?.victimSteamId !== steamId) continue;
+    out[r.side].played++;
+    if (k.attackerSteamId === steamId) out[r.side].won++;
+  }
+  return out;
+}
+
 export function triesOf(r: PlayedRound): Try[] {
   const out: Try[] = [];
   const live = r.startTick + FREEZE_S * r.tickRate;
   if (isPistolRound(r.number)) out.push({ key: "pistol", won: r.won, tick: live });
   if (r.buy === "force") out.push({ key: "force", won: r.won, tick: live });
 
-  // Falls and team kills are nobody's first kill.
-  const first = r.kills.find(
-    (k) => (r.us.has(k.attackerSteamId) && r.them.has(k.victimSteamId)) || (r.them.has(k.attackerSteamId) && r.us.has(k.victimSteamId))
-  );
+  const first = openingKill(r);
   if (first) out.push({ key: "firstKill", won: r.us.has(first.attackerSteamId), tick: first.tick });
   for (const d of deathsOf(r)) out.push({ key: "trade", won: d.traded, tick: d.tick });
   const lead = bigLeadTick(r);
@@ -206,34 +221,39 @@ export function verdict(t: Topic): -1 | 0 | 1 {
 /** Better than them and more often than not: 10% of deaths traded is no strength, even when they trade 7%. */
 export const isStrength = (t: Topic) => verdict(t) === 1 && share(t.us) >= 0.5;
 
+/** How far behind our opponents we are; half of it in a duel, where every loss of ours is a win of theirs. */
+const gap = (t: Topic) => (share(t.them) - share(t.us)) / (ZERO_SUM.has(t.key) ? 2 : 1);
+
 /**
- * Up to three things to train, the biggest gap first; the rest stay as plain
- * numbers. Our post-plant is our opponents' retake seen from the other side,
- * so the same rounds never make two trainings.
+ * Up to three things to train, the biggest gap first. When nothing is certain,
+ * `check` is the biggest gap that has too few tries to tell. The rest stay as
+ * plain numbers: what can be compared first, then by how far behind we are.
+ * Our post-plant is our opponents' retake seen from the other side, so the
+ * same rounds never make two trainings.
  */
-export function splitTopics(topics: Topic[], max = 3): { train: Topic[]; rest: Topic[] } {
-  const gap = (t: Topic) => share(t.them) - share(t.us);
+export function splitTopics(topics: Topic[], max = 3): { train: Topic[]; check: Topic | null; rest: Topic[] } {
   const worse = topics.filter((t) => verdict(t) === -1).sort((a, b) => gap(b) - gap(a));
   const train = worse.filter((t) => t.key !== "postPlant" || !worse.some((x) => x.key === "retake")).slice(0, max);
-  return { train, rest: topics.filter((t) => !train.includes(t) && t.us.played > 0) };
+  const few = topics.filter((t) => !testable(t) && Math.min(t.us.played, t.them.played) >= PERCENT_FROM && gap(t) >= CHECK_GAP);
+  const check = train.length > 0 ? null : (few.sort((a, b) => gap(b) - gap(a))[0] ?? null);
+  const rest = topics.filter((t) => !train.includes(t) && t !== check && t.us.played > 0);
+  return { train, check, rest: rest.sort((a, b) => Number(testable(b)) - Number(testable(a)) || gap(b) - gap(a)) };
 }
 
 /** Rounds to watch now: the misses of the newest matches that have any, up to `max`. */
 export const newestMissed = (t: Topic, max = 8) => t.missed.slice(0, max);
 
-/** The best rating among the five who play most, as the roster screen marks it: one good match of a stand-in is no form. */
-export function bestPlayer(players: TeamPlayerSummary[]): TeamPlayerSummary | null {
-  const regulars = [...players].sort((a, b) => b.matches - a.matches || b.rounds - a.rounds).slice(0, LINEUP_SIZE);
-  return regulars.sort((a, b) => b.rating - a.rating)[0] ?? null;
-}
+export type MatchScores = Record<Side | "pistols", [won: number, lost: number]>;
 
-/** Rounds won and lost on each side; null when the stored rounds don't add up to the score. */
-export function sideScores(m: { teamSide: FinalSide; scoreCT: number; scoreT: number; rounds: ScoredRound[] }): Record<Side, [number, number]> | null {
+/** Rounds won and lost on each side and in the pistols; null when the stored rounds don't add up to the score. */
+export function sideScores(m: { teamSide: FinalSide; scoreCT: number; scoreT: number; rounds: ScoredRound[] }): MatchScores | null {
   const sideIn = createSideResolver(m.rounds);
-  const out: Record<Side, [number, number]> = { CT: [0, 0], T: [0, 0] };
+  const out: MatchScores = { CT: [0, 0], T: [0, 0], pistols: [0, 0] };
   for (const r of m.rounds) {
     const side = sideIn(m.teamSide, r.number);
-    out[side][r.winner === side ? 0 : 1]++;
+    const result = r.winner === side ? 0 : 1;
+    out[side][result]++;
+    if (isPistolRound(r.number)) out.pistols[result]++;
   }
   const [own, opp] = m.teamSide === "CT" ? [m.scoreCT, m.scoreT] : [m.scoreT, m.scoreCT];
   return out.CT[0] + out.T[0] === own && out.CT[1] + out.T[1] === opp ? out : null;
