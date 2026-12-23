@@ -7,7 +7,10 @@
  *
  * Pure module, covered by `npm run test:team`.
  */
-import { TRADE_S, type RoundBreakdown, type RoundDuel } from "./antistrat";
+import type { RoundBreakdown, RoundDuel } from "./antistrat";
+
+/** A trade: the killer dies this soon after the kill. */
+export const TRADE_S = 5;
 
 export type LossReason = "pistol" | "afterPistol" | "eco" | "advantage" | "postPlant" | "retake" | "opening" | "time" | "force" | "other";
 

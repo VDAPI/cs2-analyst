@@ -6,8 +6,7 @@ import { getMapPlaces } from "@/lib/analysis/persist-utility";
 import { getT } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { reportLanes, topUtility, utilName } from "@/lib/team/breakdown-text";
-import { ctSpotOf, shortPlace } from "@/lib/team/map-lanes";
-import { matchView } from "@/lib/team/match-view";
+import { matchView, usualSpot } from "@/lib/team/match-view";
 import { formatDate } from "@/lib/utils/formatters";
 import { EmptyState, buttonVariants } from "@/components/ui";
 import { MatchScreen, type PlayerSpot, type SideUtility } from "@/components/team/match/match-screen";
@@ -53,13 +52,16 @@ export default async function MatchTeamPage({ params, searchParams }: Props) {
 
   const map = reportLanes(report);
   const { sites } = await getMapPlaces(prisma, match.map);
-  const spot = (s: { place: string; rounds: number; of: number } | null, name: (place: string) => string) => (s ? `${name(s.place)} ${s.rounds}/${s.of}` : "—");
+  const spot = (steamId: string, side: "CT" | "T") => {
+    const s = usualSpot(report, steamId, side);
+    return s ? `${s.place} ${s.n}/${s.of}` : "—";
+  };
   const players: PlayerSpot[] = report.players.map((p) => ({
     steamId: p.steamId,
     name: p.name,
     roles: p.roles.map((r) => t(ROLE_KEY[r])),
-    t: spot(p.tSpot, (place) => shortPlace(map, place)),
-    ct: spot(p.ctSpot, (place) => ctSpotOf(map, place) ?? shortPlace(map, place)),
+    t: spot(p.steamId, "T"),
+    ct: spot(p.steamId, "CT"),
     kd: `${p.kills}/${p.deaths}`,
   }));
   const utility: SideUtility[] = (["T", "CT"] as const)
@@ -86,7 +88,7 @@ export default async function MatchTeamPage({ params, searchParams }: Props) {
       score={data.score}
       view={matchView(t, report, { tickRate: match.tickRate, whose: data.whose })}
       // Without stored positions there is no "where".
-      players={report.players.some((p) => p.tSpot || p.ctSpot) ? players : []}
+      players={report.rounds.some((r) => r.positions.length > 0) ? players : []}
       utility={utility}
       round={report.rounds.some((r) => r.round === asked) ? asked : null}
       callouts={siteCallouts(match.map, sites)}

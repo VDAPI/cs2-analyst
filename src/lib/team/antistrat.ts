@@ -25,11 +25,12 @@ import {
   type TacticsKill,
   type TacticsRound,
 } from "@/lib/analysis/tactics";
+import { keyMoment, lossReason, TRADE_S } from "./loss-reason";
 import { flatPoint } from "./play-map";
 import type { FinalSide } from "./roster";
 
 /** Bump when the analysis or its output shape changes: cached reports are rebuilt. */
-export const ANTISTRAT_VERSION = 10;
+export const ANTISTRAT_VERSION = 11;
 
 /** Routes of a T round without a site hit are followed this long. */
 export const PATH_NO_HIT_S = 45;
@@ -47,8 +48,7 @@ export const SETUP_PROBE_S = ANCHOR_DELAY_S;
 export const SITE_RADIUS = 450;
 /** Setup zone (who defends A / mid / B) on maps without named CT positions. */
 export const SETUP_RADIUS = 800;
-/** A trade: the killer dies this soon after the kill. */
-export const TRADE_S = 5;
+export { TRADE_S };
 /** Route points are kept when the player moved this far since the last one. */
 export const ROUTE_STEP = 200;
 /** T players that must reach a site for it to count as hit without a plant. */
@@ -68,6 +68,8 @@ export const ECO_EQUIP = 1500;
 export const LURK_DISTANCE = 1500;
 /** Kill share with an AWP that makes a player the AWPer. */
 export const AWP_SHARE = 0.35;
+/** Smoke and fire are on the map this long after they land. */
+const BURN_S: Record<string, number> = { SMOKE: 18, MOLOTOV: 7 };
 /** Same CT spot this often = anchor. */
 export const ANCHOR_SHARE = 0.6;
 /** Rounds a statement needs before it becomes an insight. */
@@ -319,6 +321,15 @@ export interface RoundDuel {
 
 export type RetakeResult = "won" | "lost" | "saved";
 
+/** The round at its key moment (`keyMoment`): one instant, both teams. */
+export interface RoundMoment {
+  s: number;
+  /** Everyone alive then and where, flat points; `ours` = the analysed team. */
+  alive: Array<{ steamId: string; x: number; y: number; ours: boolean }>;
+  /** Smokes and fires on the map then, either team's. */
+  nades: Array<{ type: string; x: number; y: number }>;
+}
+
 /** One round of the rival, as played (the single-demo team breakdown). */
 export interface RoundBreakdown {
   matchId: string;
@@ -366,6 +377,8 @@ export interface RoundBreakdown {
   setup: { A: number; mid: number; B: number } | null;
   aggression: Array<{ place: string; kill: boolean }>;
   retake: { alive: number; result: RetakeResult } | null;
+  /** Absent when the round's positions are not stored. */
+  moment?: RoundMoment;
 }
 
 export interface AntiStratReport {
@@ -441,6 +454,17 @@ export function zoneOf(p: Point3, ctx: AntiStratMapContext): Zone {
   const spot = place ? ctx.ctSpot?.(place) : null;
   if (spot) return spot === "A" || spot === "B" ? spot : "mid";
   return siteAt(p, ctx) ?? nearSite(p, ctx, SETUP_RADIUS) ?? "mid";
+}
+
+/** Players alive at `tick` where the frames of the last second have them; `dead` settles who fell in that very moment. */
+function aliveIn(frames: TacticsFrame[], tick: number, tickRate: number, dead: Set<string>) {
+  const out = new Map<string, TacticsFrame["players"][number]>();
+  for (const f of frames) {
+    if (f.tick < tick - tickRate) continue;
+    if (f.tick > tick) break;
+    for (const q of f.players) if (q.isAlive && !dead.has(q.steamId)) out.set(q.steamId, q);
+  }
+  return [...out.values()];
 }
 
 /**
@@ -649,6 +673,7 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
     const sideOf = createSideResolver(m.rounds);
     const rounds = [...m.rounds].sort((a, b) => a.number - b.number);
     const prevWon = new Map<number, boolean>();
+    const logged = new Map<number, RoundBreakdown>();
 
     for (const round of rounds) {
       if (round.winner !== "CT" && round.winner !== "T") continue;
@@ -954,7 +979,8 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
         for (const [id, v] of positions) {
           const s = players.get(id);
           if (!s) continue;
-          spotCounter(s.ct, m.map).add(v.place);
+          // "Stairs" and "A" are one position to the team: counted apart, nobody would have a usual one.
+          spotCounter(s.ct, m.map).add(ctx.ctSpot?.(v.place) ?? v.place);
         }
         const aggression: CtRoundFact["aggression"] = [];
         for (const k of kills) {
@@ -1008,6 +1034,26 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
           if (won) acc.pistolsCt.n++;
         }
       }
+
+      const last = roundLog[roundLog.length - 1];
+      logged.set(last.round, last);
+      const { s } = keyMoment(last, lossReason(last, (n) => logged.get(n)));
+      const alive = aliveIn(round.frames, freezeEnd + s * m.tickRate, m.tickRate, new Set(duels.filter((d) => d.s <= s).map((d) => d.victim)));
+      if (alive.length > 0)
+        last.moment = {
+          s,
+          alive: alive.map((q) => {
+            const [x, y] = flat(q.x, q.y, q.z);
+            return { steamId: q.steamId, x, y, ours: inRival.has(q.steamId) };
+          }),
+          nades: m.grenades.flatMap((g) => {
+            const type = utilityKind(g.type);
+            const age = s - sec(g.tick);
+            if (g.roundNumber !== round.number || age < 0 || age > (BURN_S[type] ?? 0)) return [];
+            const [x, y] = flat(g.landX, g.landY, g.landZ);
+            return [{ type, x, y }];
+          }),
+        };
     }
   }
 

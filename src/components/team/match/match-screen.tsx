@@ -99,6 +99,62 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
     return () => window.removeEventListener("keydown", onKey);
   }, [numbers, round, stepRound]);
 
+  const playersPanel = players.length > 0 ? (
+    <Panel id={PLAYERS} title={t("teamMatch.players")}>
+      <div className="table-scroll">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>{t("team.colPlayer")}</th>
+              <th>T</th>
+              <th>CT</th>
+              <th>K/D</th>
+            </tr>
+          </thead>
+          <tbody>
+            {players.map((p) => (
+              <tr key={p.steamId}>
+                <td>
+                  <span className="font-medium">{p.name}</span>
+                  <span className="block text-xs text-[var(--text-tertiary)]">{p.roles.join(" · ")}</span>
+                </td>
+                <td>{p.t}</td>
+                <td>{p.ct}</td>
+                <td className="font-mono">{p.kd}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
+  ) : null;
+  const utilityPanel = utility.length > 0 ? (
+    <Panel
+      id={UTILITY}
+      title={t("teamMatch.utility")}
+      summary={
+        <span className="text-xs text-[var(--text-secondary)]">
+          {utility[0].side} {utility[0].top[0].name} {utility[0].top[0].place} <b className="font-mono">×{utility[0].top[0].count}</b>
+        </span>
+      }
+    >
+      <div className="grid gap-x-8 px-3 py-3 sm:grid-cols-2 sm:px-5">
+        {utility.map((u) => (
+          <ul key={u.side} aria-label={u.side}>
+            {u.top.map((g) => (
+              <li key={`${g.name}|${g.place}`} className="flex min-h-8 items-center gap-2 text-sm">
+                <b className={cn("w-6 shrink-0 font-mono text-xs", u.side === "CT" ? "text-[var(--ct-blue)]" : "text-[var(--t-gold)]")}>{u.side}</b>
+                <span className="shrink-0 text-[var(--text-secondary)]">{g.name}</span>
+                <span className="min-w-0 flex-1 truncate">{g.place}</span>
+                <span className="font-mono tabular-nums">×{g.count}</span>
+              </li>
+            ))}
+          </ul>
+        ))}
+      </div>
+    </Panel>
+  ) : null;
+
   return (
     <Studio>
       <StudioHeader
@@ -144,9 +200,20 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
       </div>
       <StudioColumns
         left={{
-          panels: [FINDINGS, ROUNDS],
+          panels: [ROUNDS, FINDINGS],
           content: (
             <>
+              {/* First, so both halves are on the screen whatever the number of findings. */}
+              <Panel
+                id={ROUNDS}
+                title={t("teamMatch.rounds")}
+                summary={<RoundSummary rounds={view.axis} />}
+                stripSummary={<RoundSummary rounds={view.axis} stacked />}
+                className="grow-0"
+                actions={<RoundAxisLegend />}
+              >
+                <RoundAxis rounds={view.axis} insights={tab === "why" ? insights : []} openNr={insight} currentRound={round} onRound={pickRound} />
+              </Panel>
               <Panel
                 id={FINDINGS}
                 title={t("teamMatch.findings")}
@@ -178,94 +245,32 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
                   <p className="px-3 py-6 text-sm text-[var(--text-secondary)] sm:px-5">{t(tab === "why" ? "teamMatch.noLost" : "teamMatch.noPlays")}</p>
                 )}
               </Panel>
-              <Panel
-                id={ROUNDS}
-                title={t("teamMatch.rounds")}
-                summary={<RoundSummary rounds={view.axis} />}
-                stripSummary={<RoundSummary rounds={view.axis} stacked />}
-                actions={<RoundAxisLegend />}
-              >
-                <RoundAxis rounds={view.axis} insights={tab === "why" ? insights : []} openNr={insight} currentRound={round} onRound={pickRound} />
-              </Panel>
             </>
           ),
         }}
         right={{
-          panels: [PREVIEW, PLAYERS],
+          panels: [PREVIEW],
           content: (
-            <>
-              <RoundPreview
-                id={PREVIEW}
-                round={round}
-                rounds={numbers}
-                time={shown?.key.clock}
-                us={shown && { name: nameOf(side), side: shown.side, alive: shown.key.us }}
-                them={shown && { name: rival, side: shown.side === "CT" ? "T" : "CT", alive: shown.key.them }}
-                insight={badge}
-                replay={shown && { matchId, round, tick: shown.key.tick, player: shown.key.player }}
-                onRound={stepRound}
-              >
-                {shown && <RoundView map={map} round={shown} callouts={callouts} />}
-              </RoundPreview>
-              {players.length > 0 && (
-                <Panel id={PLAYERS} title={t("teamMatch.players")} className="grow-0">
-                  <div className="table-scroll">
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th>{t("team.colPlayer")}</th>
-                          <th>T</th>
-                          <th>CT</th>
-                          <th>K/D</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {players.map((p) => (
-                          <tr key={p.steamId}>
-                            <td>
-                              <span className="font-medium">{p.name}</span>{" "}
-                              <span className="text-xs text-[var(--text-tertiary)]">{p.roles.join(" · ")}</span>
-                            </td>
-                            <td>{p.t}</td>
-                            <td>{p.ct}</td>
-                            <td className="font-mono">{p.kd}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </Panel>
-              )}
-            </>
+            <RoundPreview
+              id={PREVIEW}
+              round={round}
+              rounds={numbers}
+              time={shown?.key.clock}
+              us={shown && { name: nameOf(side), side: shown.side, alive: shown.key.us }}
+              them={shown && { name: rival, side: shown.side === "CT" ? "T" : "CT", alive: shown.key.them }}
+              insight={badge}
+              replay={shown && { matchId, round, tick: shown.key.tick, player: shown.key.player }}
+              onRound={stepRound}
+            >
+              {shown && <RoundView map={map} round={shown} callouts={callouts} />}
+            </RoundPreview>
           ),
         }}
       />
-      {utility.length > 0 && (
-        <Panel
-          id={UTILITY}
-          title={t("teamMatch.utility")}
-          className="grow-0 border-t"
-          summary={
-            <span className="text-xs text-[var(--text-secondary)]">
-              {utility[0].side} {utility[0].top[0].name} {utility[0].top[0].place} <b className="font-mono">×{utility[0].top[0].count}</b>
-            </span>
-          }
-        >
-          <div className="grid gap-x-8 px-3 py-3 sm:grid-cols-2 sm:px-5">
-            {utility.map((u) => (
-              <ul key={u.side} aria-label={u.side}>
-                {u.top.map((g) => (
-                  <li key={`${g.name}|${g.place}`} className="flex min-h-8 items-center gap-2 text-sm">
-                    <b className={cn("w-6 shrink-0 font-mono text-xs", u.side === "CT" ? "text-[var(--ct-blue)]" : "text-[var(--t-gold)]")}>{u.side}</b>
-                    <span className="shrink-0 text-[var(--text-secondary)]">{g.name}</span>
-                    <span className="min-w-0 flex-1 truncate">{g.place}</span>
-                    <span className="font-mono tabular-nums">×{g.count}</span>
-                  </li>
-                ))}
-              </ul>
-            ))}
-          </div>
-        </Panel>
+      {playersPanel && utilityPanel ? (
+        <StudioColumns className="border-t border-[var(--border)]" left={{ panels: [PLAYERS], content: playersPanel }} right={{ panels: [UTILITY], content: utilityPanel }} />
+      ) : (
+        (playersPanel ?? utilityPanel) && <div className="border-t border-[var(--border)]">{playersPanel ?? utilityPanel}</div>
       )}
     </Studio>
   );

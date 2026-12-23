@@ -1,10 +1,11 @@
 /** The team view of one match: loss reasons and their moments, plays, the round's picture and timeline. */
-import { analyzeRival, type RoundBreakdown, type RoundDuel } from "../../src/lib/team/antistrat";
+import { analyzeRival, type AntiStratMatch, type RoundBreakdown, type RoundDuel } from "../../src/lib/team/antistrat";
 import { createT } from "../../src/lib/i18n/translate";
 import { teamMatchEn } from "../../src/lib/i18n/messages/team/match.en";
 import { teamMatchPl } from "../../src/lib/i18n/messages/team/match.pl";
 import { bestLead, keyMoment, lossReason, untradedOpening } from "../../src/lib/team/loss-reason";
-import { REPLAY_LEAD_S, matchView, playInsights, roundView, tickAt, whyGroups, whyInsights } from "../../src/lib/team/match-view";
+import { REPLAY_LEAD_S, matchView, playInsights, roundView, tickAt, usualSpot, whyGroups, whyInsights } from "../../src/lib/team/match-view";
+import { peopleTable } from "../../src/lib/team/map-view";
 
 const US = ["u1", "u2", "u3", "u4", "u5"];
 const TICK = 64;
@@ -25,6 +26,26 @@ const report = (rounds: RoundBreakdown[]) => ({
   names: { u1: "ala", u2: "bob", u3: "cez", u4: "dan", u5: "ewa", e1: "foe" },
   rounds,
 });
+
+/** Two CT rounds on Mirage: u1 on Stairs, then on A; u2 dies to e1 at 0:30, e1 smoked at 0:20 and at 0:05. */
+function stored(): AntiStratMatch {
+  const ids = [...US, "e1", "e2", "e3", "e4", "e5"];
+  const start = (n: number) => n * 10_000;
+  const base = { attackerPosX: 700, attackerPosY: 0, attackerPosZ: 0, victimPosX: 200, victimPosY: 0, victimPosZ: 0 };
+  return {
+    matchId: "m1", map: "de_mirage", date: "2026-01-01", tickRate: TICK, scoreCT: 0, scoreT: 2, rivalSide: "CT", bombs: [], economy: [],
+    players: ids.map((steamId) => ({ steamId, name: steamId, team: steamId.startsWith("u") ? "CT" : "T", kills: 0, deaths: 0, adr: 0, hltvRating: 1, firstKills: 0, firstDeaths: 0 })),
+    kills: [1, 2].map((n) => ({ ...base, tick: start(n) + 30 * TICK, roundNumber: n, attackerSteamId: "e1", victimSteamId: "u2", weapon: "awp" })) as AntiStratMatch["kills"],
+    grenades: [5, 20].map((s) => ({ roundNumber: 1, tick: start(1) + s * TICK, throwerSteamId: "e1", type: "SMOKE", landX: s, landY: 0, landZ: 0 })),
+    rounds: [1, 2].map((n) => ({
+      number: n, startTick: start(n), endTick: start(n) + 60 * TICK, winner: "T", winReason: "ELIMINATION", ctScore: 0, tScore: n,
+      frames: Array.from({ length: 121 }, (_, i) => ({
+        tick: start(n) + (i * TICK) / 2,
+        players: ids.map((steamId, k) => ({ steamId, team: steamId.startsWith("u") ? ("CT" as const) : ("T" as const), x: k * 100 + i, y: n, z: 0, velX: 0, velY: 0, isAlive: steamId !== "u2" || i <= 60 })),
+      })),
+    })),
+  };
+}
 
 export function run(check: (label: string, ok: boolean) => void): void {
   const t = createT("pl");
@@ -80,17 +101,43 @@ export function run(check: (label: string, ok: boolean) => void): void {
   check("plays: CT setups after, one-offs in one row", played[1].side === "CT" && played[1].value === "1/2" && played[2].title === teamMatchPl.once && played[2].rounds.join() === "14,15");
 
   // ── One round.
-  const noHit = roundView(t, report([]), round(4, { duels: [duel(12, true)], paths: [path("u2", ["Top of Mid"], false), path("u3", ["Top of Mid"], false)] }), { tickRate: TICK, reason: "opening" });
-  check("round: without a hit the map shows who was where at the key moment", noHit.map.players.some((p) => p.name === "cez" && p.x === 300) && noHit.map.players.filter((p) => p.name === "bob").length === 1 && noHit.map.routes.every((r) => r.faint && r.points.length === 2));
+  const where = (steamId: string, x: number) => ({ steamId, x, y: 0, ours: steamId.startsWith("u") });
+  const noHit = roundView(t, report([]), round(4, { moment: { s: 12, alive: [where("u3", 300), where("e1", 10)], nades: [{ type: "SMOKE", x: 5, y: 5 }] }, duels: [duel(12, true), duel(20, true, { victim: "u3" })], paths: [path("u2", ["Top of Mid"], false), path("u3", ["Top of Mid"], false)] }), { tickRate: TICK, reason: "opening" });
+  check("round: the map is the key moment: the living where they were, the dead crossed, nobody twice", noHit.map.players.map((p) => `${p.name} ${p.x}${p.state ? " x" : ""}`).join() === "cez 300,foe 10,bob 500 x" && noHit.map.lines.length === 1 && noHit.map.nades.length === 1 && noHit.map.routes.every((r) => r.faint && r.points.length === 2));
   check("round: key moment opens the replay a little earlier, on the player", noHit.key.clock === "1:43" && noHit.key.tick === 10_000 - (3 + REPLAY_LEAD_S) * TICK && noHit.key.player === "u2" && noHit.key.us === 4 && noHit.key.them === 5);
   const hit = roundView(t, report([]), { ...split(5, false), plantS: 70, plantSite: "A", plantAt: [1, 2], endS: 100, endReason: "BOMB_DEFUSED", duels: [duel(20, false), duel(80, true), duel(100, true, { victim: "u3" })] }, { tickRate: TICK, reason: "postPlant" });
   check("round: lanes with how many, none for one", hit.map.routes.map((r) => r.badge ?? "-").sort().join() === "-,×2");
-  check("round: contact, hit, plant, deaths, end last", hit.steps.map((s) => s.clock).join() === "1:35,0:55,C4 0:40,C4 0:30,C4 0:10" && hit.steps.at(-1)!.text === teamMatchPl.endDefused);
+  check("round: deaths after the plant are not on the picture of the plant", hit.key.clock === "C4 0:40" && hit.map.lines.length === 0 && hit.map.players.map((p) => `${p.side}${p.state ?? ""}`).join() === "CTdead" && hit.map.bomb?.join() === "1,2");
+  const early = roundView(t, report([]), { ...split(5, true), plantS: 70, plantSite: "A", plantAt: [1, 2], duels: [duel(15, false)] }, { tickRate: TICK });
+  check("round: a moment before the hit shows no lanes into the site and no bomb yet", early.map.bomb === null && early.map.routes.length === 3 && early.map.routes.every((r) => r.faint && !r.badge && r.points.length === 2));
+  const planting = roundView(t, report([]), round(8, { plantS: 50, plantAt: [100, 0], moment: { s: 50, alive: [where("u1", 110), where("u3", 900)], nades: [] } }), { tickRate: TICK, reason: "postPlant" });
+  check("round: the planter carries the bomb's mark", planting.map.bomb === null && planting.map.players.map((p) => p.badge ?? "-").join() === "C4,-");
+  check("round: contact, hit, plant, deaths, end last", hit.steps.map((s) => s.clock).join() === "1:35,0:55,C4 0:40,C4 0:30,C4 0:10,C4 0:10" && hit.steps.at(-1)!.text === teamMatchPl.endDefused);
   check("round: the shown state follows the kills", hit.steps[0].them === 4 && hit.steps.at(-1)!.us === 3);
-  const twice = roundView(t, report([]), round(6, { duels: [duel(12, true), duel(14, false), duel(30, true, { victim: "u3", k: [300, 0] })] }), { tickRate: TICK, reason: "other" });
-  check("round: one enemy with both duels is named once", twice.map.players.filter((p) => p.side === "CT").map((p) => p.name ?? "-").sort().join() === "-,foe");
+  const wiped = [duel(12, true), duel(14, false), duel(15, true, { victim: "u3" }), duel(16, false), duel(17, false), duel(18, false), duel(30, true, { victim: "u4" }), duel(40, true, { victim: "u5" }), duel(90, true, { victim: "u1" })];
+  const long = roundView(t, report([]), round(6, { duels: wiped }), { tickRate: TICK, reason: "other" });
+  check("round: deaths left out of the story share a line, so the count never jumps silently", long.steps.map((s) => `${s.text} ${s.us}v${s.them}`).join("|") === "bob ginie 4v5|+4 zgony 3v2|ala zabija foe 3v1|dan ginie 2v1|ewa ginie 1v1|ala ginie 0v1|Drużyna wybita 0v1" && long.steps[1].detail === "foe, cez, foe, foe");
+  const drops = (steps: typeof long.steps) => steps.map((s, i) => (i ? steps[i - 1].us + steps[i - 1].them : 10) - s.us - s.them);
+  check("round: one left out is told like any other", drops(roundView(t, report([]), round(6, { duels: wiped.filter((d) => d.s !== 14 && d.s !== 15 && d.s !== 16) }), { tickRate: TICK, reason: "other" }).steps).every((n) => n <= 1));
   const old = roundView(t, report([]), round(6, { duels: [duel(12, true)] }), { tickRate: TICK, reason: "opening" });
   check("round without stored positions: the buy as its name, the duel on the map", old.name === "full" && old.who.length === 0 && old.map.lines.length === 1 && old.spots.length === 0);
+
+  // ── The report keeps that moment.
+  const lanes = { A: "A", Stairs: "A" } as Record<string, string>;
+  const kept = analyzeRival({ rival: US, matches: [stored()], maps: { de_mirage: { sites: {}, place: (p) => (p.x >= 100 ? null : p.y === 1 ? "Stairs" : "A"), ctSpot: (p) => lanes[p] ?? null } } });
+  const key = kept.rounds[0].moment!;
+  const freeze = 60 - kept.rounds[0].endS;
+  check("report: everyone alive at the key moment, where they stood in that second", Math.round(key.s + freeze) === 30 && key.alive.length === 9 && !key.alive.some((p) => p.steamId === "u2") && key.alive.filter((p) => p.ours).length === 4 && key.alive.find((p) => p.steamId === "e1")!.x === 560);
+  check("report: only the smoke still up, whoever threw it", key.nades.length === 1 && key.nades[0].x === 20);
+  check("report: Stairs and A are one CT position", kept.players.find((p) => p.steamId === "u1")!.ctSpot?.place === "A" && kept.players.find((p) => p.steamId === "u1")!.ctSpot?.rounds === 2);
+  check("report: without frames there is no moment", !analyzeRival({ rival: US, matches: [{ ...stored(), rounds: stored().rounds.map((r) => ({ ...r, frames: [] })) }], maps: {} }).rounds[0].moment);
+
+  // ── Who plays where: the same names and numbers as the map analysis.
+  const stood = (n: number, place: string, side: "CT" | "T") => round(n, { side, positions: [{ steamId: "u1", place, x: 0, y: 0 }] });
+  const spots = report([stood(1, "Stairs", "CT"), stood(2, "Bombsite A", "CT"), stood(3, "Connector", "CT"), stood(13, "Side Alley", "T"), stood(14, "Back Alley", "T"), stood(15, "Top of Mid", "T")]);
+  const at = (side: "CT" | "T") => { const s = usualSpot(spots, "u1", side); return s && `${s.place} ${s.n}/${s.of}`; };
+  const table = peopleTable(spots, spots.rounds.filter((r) => r.side === "CT"), "CT", "-");
+  check("spots: callouts of one position count together, as in the map analysis", at("CT") === "A 2/3" && at("T") === "Alley 2/3" && table.rows[0].counts[table.cols.indexOf("A")] === 2 && usualSpot(spots, "u9", "CT") === null);
 
   // ── The screen.
   const view = matchView(t, report(lost), { tickRate: TICK, whose: "ours" });

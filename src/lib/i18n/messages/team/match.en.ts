@@ -26,6 +26,7 @@ export const teamMatchEn: Messages["teamMatch"] = {
   once: "Played once",
   dies: "{name} dies",
   kills: "{name} kills {victim}",
+  deaths: "+{n} deaths",
   hit: "{site} hit",
   plant: "{site} plant",
   retakeOf: "retake {n}",
