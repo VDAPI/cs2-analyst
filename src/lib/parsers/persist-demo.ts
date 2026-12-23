@@ -336,7 +336,7 @@ async function persistDemo(
       // Win-probability training data (and pro situations) (S14); then ask for a
       // retrain in the background. Neither may fail the analysis.
       try {
-        const snapshots = await computeAndPersistWinProb(prisma, match.id);
+        const snapshots = await computeAndPersistWinProb(prisma, match.id, { fromDemo: true });
         console.log(`[persist-demo] win-prob snapshots match=${match.id}: ${snapshots}`);
         // After a retrain, pro situations scored by the old model are rescored a few at a time.
         void requestTraining()

@@ -181,9 +181,15 @@ export function clearModelCache() {
 
 /**
  * Store the match's training snapshots (and, for a pro demo, its situations).
- * Returns the number of snapshots, 0 when no round has replay data.
+ * `fromDemo`: the match was just parsed, so its data is clean (WinProbData.clean);
+ * a backfill leaves that mark as it was. Returns the number of snapshots, 0
+ * when no round has replay data.
  */
-export async function computeAndPersistWinProb(prisma: PrismaClient, matchId: string): Promise<number> {
+export async function computeAndPersistWinProb(
+  prisma: PrismaClient,
+  matchId: string,
+  { fromDemo = false }: { fromDemo?: boolean } = {}
+): Promise<number> {
   const match = await loadWinProbMatch(prisma, matchId);
   if (!match) return 0;
   const snaps = matchSnapshots(match);
@@ -201,6 +207,7 @@ export async function computeAndPersistWinProb(prisma: PrismaClient, matchId: st
     rounds,
     features: [...WP_FEATURES] as unknown as Prisma.InputJsonValue,
     rows: rows as unknown as Prisma.InputJsonValue,
+    ...(fromDemo ? { clean: true } : {}),
   };
   await prisma.winProbData.upsert({ where: { matchId }, create: { matchId, ...data }, update: data });
   if (match.pro) await persistSituations(prisma, matchId, match);
@@ -296,6 +303,8 @@ export async function backfillWinProb(
 const RELIABILITY_KEY = "winprob:reliability";
 /** Newest matches per pool the model is checked on. */
 const TEST_MATCHES_MAX = 200;
+/** Once there are enough matches, the check runs again after this many new ones (it takes some seconds of CPU). */
+const TEST_EVERY = 10;
 /** Snapshot sets read at a time (each is a few hundred KB). */
 const TEST_BATCH = 20;
 const RELIABILITY_TTL_MS = 60_000;
@@ -304,7 +313,7 @@ let reliabilityCache: { at: number; value: Reliability | null } | null = null;
 /**
  * Check the active model on the stored CS2 matches and remember the result.
  * Runs with the backfill (after analyses, at worker start, from /admin/ml);
- * skipped while neither the model nor the matches changed.
+ * skipped while the model is the same and fewer than TEST_EVERY matches are new.
  */
 export async function refreshReliability(prisma: PrismaClient): Promise<Reliability> {
   const model = await getActiveModel(prisma);
@@ -313,21 +322,26 @@ export async function refreshReliability(prisma: PrismaClient): Promise<Reliabil
     ? (await prisma.winProbModel.findUnique({ where: { id: model.id }, select: { createdAt: true } }))?.createdAt
     : undefined;
   const ids = {} as Record<Pool, string[]>;
+  const progress: number[] = [];
   for (const pool of POOLS) {
+    const where: Prisma.WinProbDataWhereInput = {
+      version: WP_FEATURES_VERSION,
+      pro: pool === "pro",
+      clean: true,
+      rounds: { gt: 0 },
+      ...(pool === "pro" && trainedAt ? { createdAt: { gt: trainedAt } } : {}),
+    };
+    const total = await prisma.winProbData.count({ where });
+    progress.push(total < MIN_TEST_MATCHES ? total : total - (total % TEST_EVERY));
     const rows = await prisma.winProbData.findMany({
-      where: {
-        version: WP_FEATURES_VERSION,
-        pro: pool === "pro",
-        rounds: { gt: 0 },
-        ...(pool === "pro" && trainedAt ? { createdAt: { gt: trainedAt } } : {}),
-      },
+      where,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: TEST_MATCHES_MAX,
       select: { id: true },
     });
     ids[pool] = rows.map((r) => r.id);
   }
-  const data = POOLS.map((p) => `${ids[p].length}:${ids[p][0] ?? ""}`).join("|");
+  const data = progress.join("|");
   const stored = await readReliability(prisma);
   if (stored?.modelId === model.id && stored.data === data) return stored;
 

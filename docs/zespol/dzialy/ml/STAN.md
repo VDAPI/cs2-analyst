@@ -28,7 +28,7 @@ Właściciel 2026-12-23: budować polecane warianty bez czekania na oceny kart. 
 ≥ 50 meczów spoza nauki, ECE ≤ 3 pp; osobno 1v1 / 5v5 / eco / po plancie: ≥ 200 rund i błąd po odjęciu szumu ≤ 5 pp; pro i gracze osobno. Liczy się sam po analizach i przy starcie workera. Dodatkowo koszt znika, gdy oba modele różnią się o > 5 pp.
 
 ## Czekamy
-- Parser: powtórzone rundy, trener w składzie, ekonomia po zakupach. Do tego czasu bez importu dem pro. Prędkość już poprawiona, cech modelu nie zmienia.
+- Parser: poprawki są na main (PR 82). Starych meczów nie da się naprawić z bazy, więc do nauki i sprawdzianu wchodzą tylko dema wgrane po nich (`WinProbData.clean`).
 - Właściciel: ok. 50 dem pro z CS2 (nie z HLTV).
 - Replay: podepnie `WinProbStrip` pod nowy store (`useReplayAxis` to jedyne miejsce, które go czyta); pasek domyślnie wyłączony.
 - UI: gdy wejdzie `InfoPopover`, przenieść do niego „61% → 43%” z karty błędu (dziś pod najechaniem).

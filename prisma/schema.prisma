@@ -1371,6 +1371,10 @@ model WinProbData {
   id        String   @id @default(cuid())
   matchId   String   @unique
   version   Int // WP_FEATURES_VERSION
+  // Written while analysing the demo, after the parser counted restarted rounds
+  // once and read equipment after the buys. Older matches keep wrong values in
+  // the DB: they neither train a model nor check one.
+  clean     Boolean  @default(false)
   map       String
   pro       Boolean
   rounds    Int
