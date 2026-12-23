@@ -33,12 +33,16 @@ import {
   signStripePayload,
   stripeKeyAllowed,
   subscriptionFromStripe,
+  seatedUserIds,
+  teamPayer,
   teamSeatPlan,
+  type SeatMember,
   verifyStripeSignature,
 } from "@/lib/billing/state";
 import { formEncode } from "@/lib/billing/stripe";
 import { planOffers } from "@/lib/billing/plans";
 import { PLAN_LIMITS } from "@/lib/limits";
+import { FREE_TEAM_LIMITS, teamAccess } from "@/lib/billing/team-access";
 import { pl } from "@/lib/i18n/messages/pl";
 import { en } from "@/lib/i18n/messages/en";
 
@@ -47,10 +51,10 @@ const check = (label: string, ok: boolean) => checks.push([label, ok]);
 
 // ─── 1. Prices ─────────────────────────────────────────────
 check("Pro is $6 a month", priceAmount("PRO", "month") === 600);
-check("Team is $15 a month", priceAmount("TEAM", "month") === 1500);
-check("yearly costs ten months", priceAmount("PRO", "year") === 6000 && priceAmount("TEAM", "year") === 15000);
+check("Team is $19 a month", priceAmount("TEAM", "month") === 1900);
+check("yearly costs ten months", priceAmount("PRO", "year") === 6000 && priceAmount("TEAM", "year") === 19000);
 check("yearly saving is 17%", yearlySavingPercent("PRO") === 17);
-check("lookup key carries plan, interval and amount", priceLookupKey("TEAM", "year") === "cs2a_team_year_15000");
+check("lookup key carries plan, interval and amount", priceLookupKey("TEAM", "year") === "cs2a_team_year_19000");
 check(
   "lookup key parses back",
   JSON.stringify(parseLookupKey("cs2a_pro_month_600")) === JSON.stringify({ plan: "PRO", interval: "month" })
@@ -105,7 +109,7 @@ const subOld = {
   current_period_end: now,
   cancel_at_period_end: true,
   metadata: {},
-  items: { data: [{ price: { id: "price_y", lookup_key: "cs2a_team_month_1500", recurring: { interval: "month" } } }] },
+  items: { data: [{ price: { id: "price_y", lookup_key: "cs2a_team_month_1900", recurring: { interval: "month" } } }] },
 };
 const s2 = subscriptionFromStripe(subOld);
 check("lookup key gives plan (no metadata), expanded customer", s2?.plan === "TEAM" && s2.customerId === "cus_2" && s2.userId === null);
@@ -136,12 +140,35 @@ check(
 check("primary subscription of none", primarySubscription([]) === null);
 
 // ─── 5. Team seats ─────────────────────────────────────────
-const members = ["owner", "m1", "m2", "m3", "m4", "m5"].map((userId, i) => ({ userId, joinedAt: d(i * 1000) }));
-const team = { ownerId: "owner", ownerPlan: "TEAM" as const, members: [...members].reverse() };
-check(`Team covers ${TEAM_SEATS} accounts: the 4 earliest members get Pro`, ["m1", "m2", "m3", "m4"].every((u) => teamSeatPlan(u, [team]) === "PRO"));
-check("the 5th member gets nothing", teamSeatPlan("m5", [team]) === null);
+const seatMember = (userId: string, i: number, over: Partial<SeatMember> = {}): SeatMember => ({
+  userId,
+  role: "PLAYER",
+  joinedAt: d(i * 1000),
+  seat: null,
+  plan: "FREE",
+  ...over,
+});
+const owner = seatMember("owner", 0, { role: "OWNER", plan: "TEAM" });
+const players = ["m1", "m2", "m3", "m4", "m5", "m6", "m7"].map((id, i) => seatMember(id, i + 1));
+const team = [...players, owner].reverse();
+const seated = (members: SeatMember[]) => [...seatedUserIds(members)].sort().join();
+check(`Team covers ${TEAM_SEATS} accounts: the payer and the 6 earliest members`, seated(team) === "m1,m2,m3,m4,m5,m6,owner");
+check("a seated member gets Pro, the next one nothing", teamSeatPlan("m6", [team]) === "PRO" && teamSeatPlan("m7", [team]) === null);
 check("the owner keeps their own plan (no seat)", teamSeatPlan("owner", [team]) === null);
-check("an owner on Pro gives no seats", teamSeatPlan("m1", [{ ...team, ownerPlan: "PRO" }]) === null);
+check("an owner on Pro gives no seats", teamSeatPlan("m1", [[{ ...owner, plan: "PRO" }, ...players]]) === null);
+const pick = (over: Record<string, boolean>) => [owner, ...players.map((m) => ({ ...m, seat: over[m.userId] ?? null }))];
+check("a chosen member goes before earlier automatic ones", seated(pick({ m7: true })) === "m1,m2,m3,m4,m5,m7,owner");
+check("a member without a seat frees it for the next one", seated(pick({ m1: false })) === "m2,m3,m4,m5,m6,m7,owner");
+check("too many chosen members never exceed the seats", seatedUserIds([owner, ...players.map((m) => ({ ...m, seat: true }))]).size === TEAM_SEATS);
+const handedOver = [{ ...owner, role: "COACH" as const }, { ...players[0], role: "OWNER" as const }, ...players.slice(1)];
+check("handing the team over keeps the paid plan", teamPayer(handedOver)?.userId === "owner" && teamSeatPlan("m1", [handedOver]) === "PRO");
+check("a plain player on Team pays for nobody else", teamPayer([{ ...owner, plan: "FREE" }, { ...players[0], plan: "TEAM" }]) === null);
+const freeTeam = teamAccess([{ ...owner, plan: "FREE" }, ...players]);
+check("a free team gets the small limits and no seats", !freeTeam.paid && freeTeam.limits === FREE_TEAM_LIMITS && freeTeam.seatedUserIds.length === 0);
+check(
+  "a paid team gets the full limits",
+  teamAccess(team).paid && teamAccess(team).limits.matches === 60 && teamAccess(team).limits.rivals === 30 && teamAccess(team).limits.boards === 200
+);
 check("seat lifts Free to Pro", effectivePlan("FREE", "PRO") === "PRO");
 check("seat never lowers a Team account", effectivePlan("TEAM", "PRO") === "TEAM" && effectivePlan("PRO", null) === "PRO");
 

@@ -241,7 +241,7 @@ async function main() {
   const done = notificationMessage("pl", { type: "ANALYSIS_DONE", matchId: "m1", data: { map: "de_mirage", score: "13:9" } }, `${APP}/`);
   check("notification links the report", done.embeds?.[0].url === `${APP}/report/m1` && !!done.embeds?.[0].description?.includes("Mirage 13:9"));
   check("notification never pings", JSON.stringify(done.allowed_mentions) === JSON.stringify({ parse: [] }));
-  const failed = notificationMessage("en", { type: "ANALYSIS_FAILED", matchId: null, data: { fileName: "x.dem", error: "@everyone boom" } }, APP);
+  const failed = notificationMessage("en", { type: "ANALYSIS_FAILED", matchId: null, data: { fileName: "x.dem", failure: "server" } }, APP);
   check("failed notification links the queue, in English", failed.embeds?.[0].url === `${APP}/queue` && failed.embeds?.[0].title === "Analysis failed");
   check("app URL falls back to NEXTAUTH_URL", appBaseUrl({ NEXTAUTH_URL: "https://x.example/" } as NodeJS.ProcessEnv) === "https://x.example");
 

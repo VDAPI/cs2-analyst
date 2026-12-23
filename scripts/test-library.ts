@@ -12,8 +12,12 @@
  *
  * No database, demo file or network needed.
  */
-import { mkdtemp, writeFile, access } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdtemp, readdir, readFile, utimes, writeFile, access } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { gzipSync, zstdCompressSync } from "node:zlib";
+import { receiveDemo, sweepPartialUploads, UploadError } from "@/lib/uploads/receive-demo";
+import { demoPacking, unpackedName } from "@/lib/uploads/packing";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { getR2Config, objectTarget, signS3Request } from "@/lib/storage/r2";
 import { deleteStoredDemo, parseDemoLocation, shouldDeleteDemo } from "@/lib/storage/demo-store";
@@ -29,7 +33,9 @@ import {
 } from "@/lib/limits";
 import { filterHistory, historyMaps } from "@/lib/faceit/filters";
 import { userResult } from "@/lib/faceit/sync";
-import { demoState, queueStage } from "@/lib/library";
+import { demoState, queueForecast, queueStage } from "@/lib/library";
+import { failureReason, isTransient, needsNewFile } from "@/lib/uploads/failure";
+import { claimAnalysis, deadJobs, type AliveStore } from "@/lib/uploads/queue-watch";
 import type { FaceitMatchDetail } from "@/lib/faceit/types";
 import { dateFromFileName, faceitIdFromFileName, pickMatchDate, playedAtHint } from "@/lib/parsers/match-date";
 
@@ -187,6 +193,146 @@ async function main() {
   check("deleted demo state", demoState({ demoDeletedAt: new Date(), keepDemo: true, status: "COMPLETED" }) === "deleted");
   check("kept demo state", demoState({ demoDeletedAt: null, keepDemo: true, status: "COMPLETED" }) === "kept");
   check("DOWNLOADING maps to the downloading stage", queueStage("DOWNLOADING") === "downloading");
+
+  await uploads();
+  await queueRecovery();
+}
+
+/** Lost analyses, waiting times and what the player is told. */
+async function queueRecovery() {
+  const keys = new Map<string, string>();
+  const store: AliveStore = {
+    owner: async (id) => keys.get(id) ?? null,
+    claim: async (id, me, dead) => {
+      const v = keys.get(id);
+      if (v !== undefined && v !== me && v !== dead) return false;
+      keys.set(id, me);
+      return true;
+    },
+    refresh: async (id, me) => void (await store.claim(id, me)),
+    release: async (id, owner) => void (keys.get(id) === owner && keys.delete(id)),
+  };
+  const release = await claimAnalysis(store, "u1");
+  check("an analysis is claimed once", release !== null && (await claimAnalysis(store, "u1")) === null);
+  keys.set("u1", "other-host:1:x");
+  await release?.();
+  check("finishing never drops another process's claim", keys.has("u1"));
+  keys.clear();
+
+  const DEAD_PID = 2 ** 22 + 1; // above Linux's largest pid
+  keys.set("crashed", `${hostname()}:${DEAD_PID}:x`);
+  keys.set("elsewhere", "other-host:1:x");
+  keys.set("samePid", `${hostname()}:${process.pid}:before-a-restart`);
+  const releaseRunning = await claimAnalysis(store, "running");
+  const now = Date.now();
+  const job = (uploadId: string, ageS: number) => ({ data: { uploadId }, processedOn: now - ageS * 1000 });
+  const jobs = [job("crashed", 5), job("elsewhere", 90), job("samePid", 5), job("running", 300), job("silent", 90), job("starting", 5)];
+  const suspects = new Set<string>();
+  const look = async () => (await deadJobs(jobs, store, suspects, now)).map((d) => d.job.data.uploadId).join();
+  check("a job of a dead process is given up at once", (await look()) === "crashed,samePid");
+  check("a job without a key only after a second look", (await look()) === "crashed,samePid,silent");
+  await look();
+  keys.set("silent", "other-host:1:x");
+  check("a process back from a pause keeps its job", (await look()) === "crashed,samePid");
+  const takeover = await claimAnalysis(store, "crashed");
+  check("a dead worker's claim can be taken over", takeover !== null);
+  await takeover?.();
+  await releaseRunning?.();
+
+  const line = [
+    { id: "a", running: true, progress: 50 },
+    { id: "b", running: true, progress: 0 },
+    { id: "c", running: false, progress: 0 },
+    { id: "d", running: false, progress: 0 },
+    { id: "e", running: false, progress: 0 },
+  ];
+  const f = queueForecast(line, 20_000);
+  check("running analyses finish by their progress", f.get("a")?.readyInS === 10 && f.get("b")?.readyInS === 20 && f.get("a")?.ahead === null);
+  check("waiting ones take the first free process", f.get("c")?.readyInS === 30 && f.get("d")?.readyInS === 40 && f.get("e")?.readyInS === 50);
+  check("place in the queue", f.get("c")?.ahead === 0 && f.get("e")?.ahead === 2);
+  const unknown = queueForecast(line, null);
+  check("no recent analyses: the place, but no time", unknown.get("e")?.ahead === 2 && unknown.get("e")?.readyInS === null);
+
+  check(
+    "failure reasons",
+    failureReason("This is a CS:GO demo. Only CS2 demos can be analysed.") === "csgo" &&
+      failureReason("This file is not a CS2 demo") === "notDemo" &&
+      failureReason("Demo file is corrupt or not a CS2 demo") === "damaged" &&
+      failureReason("The packed file is damaged") === "damaged" &&
+      failureReason("job stalled more than allowable limit") === "interrupted" &&
+      failureReason("The replay is no longer available on Valve's servers") === "gone" &&
+      failureReason("OutOfBytesError") === "damaged" &&
+      failureReason("R2 GET demos/x.dem failed: 404 Not Found") === "missing" &&
+      failureReason("Demo not found (404) for https://x") === "notReady" &&
+      failureReason(null) === "server"
+  );
+  check("a bad file needs another one, a broken analysis a retry", needsNewFile("damaged") && needsNewFile("gone") && !needsNewFile("interrupted") && !needsNewFile("server"));
+  check("only passing faults run again by themselves", isTransient("read ECONNRESET") && isTransient("Server has closed the connection.") && isTransient("Connection is closed.") && isTransient("Can't reach database server at `db:5432`") && !isTransient("The packed file is damaged"));
+}
+
+/** Uses the system bzip2 (on CI images and every Linux / macOS). */
+const bzip2Sync = (data: Buffer) => execFileSync("bzip2", ["-c"], { input: data, maxBuffer: 1 << 26 });
+
+/** Demo uploads: streamed to disk, packed files unpacked on the way. */
+async function uploads() {
+  const dir = await mkdtemp(join(tmpdir(), "cs2a-upload-"));
+  // Bigger than any stream buffer and not compressible to nothing.
+  const demo = Buffer.concat([Buffer.from("PBDEMS2\0"), Buffer.from(Array.from({ length: 3_000_000 }, (_, i) => (i * i) >> 7 & 0xff))]);
+  const send = async (name: string, body: Buffer, opts: { maxBytes?: number; fieldsLast?: boolean } = {}) => {
+    const form = new FormData();
+    if (!opts.fieldsLast) form.set("keepDemo", "true");
+    form.set("file", new File([new Uint8Array(body)], name));
+    if (opts.fieldsLast) form.set("keepDemo", "true");
+    const packed = new Response(form);
+    const bytes = new Uint8Array(await packed.arrayBuffer());
+    const req = new Request("http://localhost/api/uploads", {
+      method: "POST",
+      body: bytes,
+      headers: { "content-type": packed.headers.get("content-type")!, "content-length": String(bytes.length) },
+    });
+    return receiveDemo(req, { dir, maxBytes: opts.maxBytes });
+  };
+  const refused = async (...args: Parameters<typeof send>) =>
+    send(...args).then(() => null, (err: unknown) => (err instanceof UploadError ? `${err.status} ${err.message}` : `unexpected ${err}`));
+
+  for (const [name, body] of [
+    ["m.dem", demo],
+    ["m.dem.gz", gzipSync(demo)],
+    ["m.dem.zst", zstdCompressSync(demo)],
+    ["m.DEM.ZST", zstdCompressSync(demo)],
+    ["m.dem.bz2", bzip2Sync(demo)],
+  ] as const) {
+    const got = await send(name, body);
+    check(`${name} arrives whole`, demo.equals(await readFile(got.path)) && got.size === demo.length);
+    check(`${name} is stored under the demo's own name`, /^m\.dem$/i.test(got.fileName));
+    await got.discard();
+  }
+  const late = await send("m.dem", demo, { fieldsLast: true });
+  check("form fields are read before and after the file", late.field("keepDemo") === "true" && late.field("nope") === null);
+  await late.discard();
+
+  check("other files are refused", (await refused("notes.txt", demo)) === "400 Only .dem files are accepted");
+  check("a renamed file is refused", (await refused("m.dem", Buffer.alloc(100_000, 65))) === "400 This file is not a CS2 demo");
+  check("a CS:GO demo is refused, also packed", (await refused("m.dem.gz", gzipSync(Buffer.concat([Buffer.from("HL2DEMO\0"), demo])))) === "400 This is a CS:GO demo. Only CS2 demos can be analysed.");
+  check("a tiny file is refused", (await refused("m.dem", Buffer.from("PB"))) === "400 This file is not a CS2 demo");
+  for (const [name, body] of [["m.dem.gz", gzipSync(demo)], ["m.dem.bz2", bzip2Sync(demo)]] as const) {
+    check(`a cut ${name} is refused`, (await refused(name, body.subarray(0, body.length >> 1))) === "400 The packed file is damaged");
+  }
+  const damaged = Buffer.from(zstdCompressSync(demo));
+  damaged.fill(0, 0, 4);
+  check("a .zst that is not one is refused", (await refused("m.dem.zst", damaged)) === "400 The packed file is damaged");
+  check("the size limit counts unpacked bytes", (await refused("m.dem.zst", zstdCompressSync(demo), { maxBytes: 1_000_000 })) === "413 File too large (max 700MB)");
+  check("refused uploads leave nothing behind", (await readdir(dir)).length === 0);
+
+  const stale = join(dir, "old.part");
+  await writeFile(stale, "x");
+  await writeFile(join(dir, "new.part"), "x");
+  await writeFile(join(dir, "kept.dem"), "x");
+  await utimes(stale, new Date(0), new Date(0));
+  check("only uploads that stopped long ago are swept", (await sweepPartialUploads(1000, dir)) === 1 && (await readdir(dir)).sort().join() === "kept.dem,new.part");
+
+  check("packing by name", demoPacking("a.dem") === "none" && demoPacking("a.dem.bz2") === "bz2" && demoPacking("a.zst") === null && demoPacking("a.dem.zip") === null);
+  check("unpacked name", unpackedName("1-ab.dem.zst") === "1-ab.dem" && unpackedName("a.dem") === "a.dem");
 }
 
 main().then(() => {

@@ -7,8 +7,8 @@ import { createWriteStream } from "node:fs";
 import { unlink } from "node:fs/promises";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import unbzip2Stream from "unbzip2-stream";
 import { playedAtHint } from "@/lib/parsers/match-date";
+import { unpackStream } from "@/lib/uploads/unpack";
 import { parseReplayUrl } from "./share-code";
 
 /** Decompressed size cap — a real CS2 demo is well below this. */
@@ -41,13 +41,13 @@ export async function downloadReplayDemo(rawUrl: string, destPath: string): Prom
   if (!res.ok || !res.body) throw new Error(`Replay download failed (${res.status})`);
 
   try {
-    await pipeline(
+    await pipeline([
       Readable.fromWeb(res.body as import("node:stream/web").ReadableStream<Uint8Array>),
       byteLimit(MAX_COMPRESSED_BYTES, "Replay"),
-      unbzip2Stream(),
+      (await unpackStream("bz2"))!,
       byteLimit(MAX_DEMO_BYTES, "Demo"),
-      createWriteStream(destPath)
-    );
+      createWriteStream(destPath),
+    ]);
   } catch (err) {
     await unlink(destPath).catch(() => {});
     throw err;

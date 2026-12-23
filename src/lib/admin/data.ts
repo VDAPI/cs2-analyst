@@ -3,7 +3,7 @@
  */
 import type { ParseStatus, Plan, Prisma, UploadSource, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
-import { effectiveMonthlyLimit, formatLimit, PLAN_LIMITS, startOfMonthUTC } from "@/lib/limits";
+import { countedThisMonth, effectiveMonthlyLimit, formatLimit, PLAN_LIMITS } from "@/lib/limits";
 import { dailyCounts, dayKey, isStuck, parseTimeSummary, STUCK_AFTER_MS, type DailyCount, type ParseTimeSummary } from "./metrics";
 
 const DAY_MS = 86_400_000;
@@ -213,7 +213,7 @@ export async function getAdminUsers(query: string, take = 200): Promise<AdminUse
     // Same rule as checkMonthlyDemoLimit: this calendar month, failed ones excluded.
     prisma.demoUpload.groupBy({
       by: ["userId"],
-      where: { userId: { in: ids }, createdAt: { gte: startOfMonthUTC() }, status: { not: "FAILED" } },
+      where: { userId: { in: ids }, ...countedThisMonth() },
       _count: { _all: true },
     }),
     prisma.demoUpload.groupBy({

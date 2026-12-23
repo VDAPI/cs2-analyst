@@ -48,6 +48,7 @@ coverage/
 
 # demo files
 data/demos/*.dem
+data/demos/*.part
 *.dem
 *.dem.zst
 temp/
