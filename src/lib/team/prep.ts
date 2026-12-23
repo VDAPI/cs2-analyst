@@ -12,7 +12,8 @@
  */
 import type { AntiStratReport, BuyKind, RoundBreakdown } from "./antistrat";
 import { EXECUTE_UTILITY_S, SETUP_PROBE_S } from "./antistrat";
-import { ctSpotOf, shortPlace } from "./map-lanes";
+import { siteOfPlace } from "@/lib/analysis/sites";
+import { ctSpotOf, mapLanes, shortPlace } from "./map-lanes";
 import { nadeSpots, playKey, playOf, setupSpots, type NadeSpot, type Play } from "./plays";
 import { wilsonLow } from "./wilson";
 
@@ -43,7 +44,7 @@ export interface PrepCell {
   buys: Array<{ buy: BuyKind; n: number }>;
   /** The most typical round: its routes / positions are what the small map draws. */
   sample: RoundBreakdown | null;
-  /** Grenades in at least half of the rounds behind the statement (and ≥ 2). */
+  /** Grenades in at least half of the rounds behind the statement (and ≥ 2); of a single round, that round's own. */
   nades: NadeSpot[];
   /** Rounds to watch, the typical one first. */
   rounds: RoundBreakdown[];
@@ -148,7 +149,14 @@ function ctCell(map: string, rounds: RoundBreakdown[]): Pick<PrepCell, "setup" |
   };
 }
 
-const repeated = (nades: NadeSpot[], of: number) => nades.filter((n) => n.n >= 2 && n.n * 2 >= of).slice(0, 4);
+/** What blocks or clears a position says more about one round than flashes do. */
+const NADE_ORDER = ["SMOKE", "MOLOTOV", "HE", "FLASH"];
+
+/** Grenades that come back; a single round shows its own, as part of the example. */
+function repeated(nades: NadeSpot[], of: number): NadeSpot[] {
+  if (of === 1) return [...nades].sort((a, b) => NADE_ORDER.indexOf(a.type) - NADE_ORDER.indexOf(b.type)).slice(0, 5);
+  return nades.filter((n) => n.n >= 2 && n.n * 2 >= of).slice(0, 4);
+}
 
 export function buildPrep(report: AntiStratReport, map: string): PrepCell[] {
   const byRound = new Map(report.rounds.map((r) => [`${r.matchId}|${r.round}`, r]));
@@ -182,6 +190,34 @@ export function buildPrep(report: AntiStratReport, map: string): PrepCell[] {
   return cells;
 }
 
+/**
+ * What a cell says in one line. `play` / `setup` / `site`: they did it in `n`
+ * of `of`; `noHit`: they never reached a site; `example`: one round only;
+ * `mixed`: rounds seen, nothing came back; `empty`: no round at all.
+ */
+export interface CellHead {
+  kind: "play" | "site" | "setup" | "noHit" | "mixed" | "example" | "empty";
+  n: number;
+  of: number;
+}
+
+export function cellHead(c: PrepCell): CellHead {
+  if (c.of === 0) return { kind: "empty", n: 0, of: 0 };
+  if (c.of < MIN_PREP_ROUNDS) return { kind: "example", n: c.of, of: c.of };
+  if (c.side === "CT") return c.setup ? { kind: "setup", n: c.setup.n, of: c.of } : { kind: "mixed", n: 0, of: c.of };
+  if (c.hits === 0) return { kind: "noHit", n: c.of, of: c.of };
+  // A play they ran in few of the hits is a detail of the site they go to, not the headline.
+  if (c.play && c.play.n * 3 >= c.hits) return { kind: "play", n: c.play.n, of: c.of };
+  if (c.site && c.site.n * 2 > c.hits) return { kind: "site", n: c.site.n, of: c.hits };
+  return c.play ? { kind: "play", n: c.play.n, of: c.of } : { kind: "mixed", n: 0, of: c.of };
+}
+
+/** Rounds worth ten minutes before the match: the typical one of every cell, then one per thing to watch. */
+export function typicalRounds(cells: PrepCell[], watch: Watch[]): RoundBreakdown[] {
+  const shown = cells.flatMap((c) => (c.sample && cellHead(c).kind !== "noHit" ? [c.sample] : []));
+  return [...new Set([...shown, ...watch.flatMap((w) => w.rounds.slice(0, 1))])];
+}
+
 // ─── What to watch ───────────────────────────────────────
 
 export interface Watch {
@@ -205,7 +241,7 @@ export interface Watch {
 export const MIN_WATCH_OF = 6;
 export const MIN_WATCH_N = 3;
 /** Seconds after freeze end that count as an early duel. */
-const EARLY_S = 30;
+export const EARLY_S = 30;
 
 const isAwp = (weapon: string) => /awp/i.test(weapon);
 
@@ -305,6 +341,38 @@ export function buildWatch(report: AntiStratReport, map: string): Watch[] {
     .filter((w) => (seen.has(w.kind) ? false : (seen.add(w.kind), true)))
     .slice(0, 3)
     .map(({ kind, side, params, n, of, effect, rounds }) => ({ kind, side, params, n, of, effect, rounds }));
+}
+
+/**
+ * Our answer to a "watch", for the match plan. Only what follows from the
+ * kind and the place itself; names of lanes come from the map's table.
+ */
+export type WatchAnswer =
+  | { key: "smoke" | "pair"; place: string }
+  | { key: "goSite"; site: "A" | "B" }
+  | { key: "fastSite"; site: "A" | "B"; via: string | null }
+  | { key: "playTime" | "retake" };
+
+export function watchAnswer(map: string, w: Watch): WatchAnswer {
+  const place = w.params.place ?? "";
+  switch (w.kind) {
+    case "awp": {
+      // A smoke takes a mid angle away; an AWP on a site is avoided.
+      const site = place === "A" || place === "B" ? place : siteOfPlace(place);
+      return site ? { key: "goSite", site: site === "A" ? "B" : "A" } : { key: "smoke", place };
+    }
+    case "alone": {
+      const site = w.params.site ?? "B";
+      const via = (mapLanes(map)?.lanes[site] ?? []).map((l) => l.name).filter((n) => n !== "Mid");
+      return { key: "fastSite", site, via: via.length >= 2 ? via.slice(0, 2).join(" + ") : null };
+    }
+    case "push":
+      return { key: "pair", place };
+    case "retake":
+      return { key: "playTime" };
+    case "postPlant":
+      return { key: "retake" };
+  }
 }
 
 const awpCount = (r: RoundBreakdown, steamId: string) => r.duels.filter((d) => d.killer === steamId && isAwp(d.weapon)).length;

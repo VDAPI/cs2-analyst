@@ -1,0 +1,113 @@
+/**
+ * The rival's prep sheet: what each cell says, which rounds are worth
+ * watching, our answers, and the match plan two people edit at once.
+ */
+import { createT } from "@/lib/i18n/translate";
+import type { RoundBreakdown } from "@/lib/team/antistrat";
+import { cellView } from "@/components/team/rival/cell-view";
+import { PLAN_LINES_MAX, PLAN_TEXT_MAX, applyPlanOp, parsePlan, planHas, planOpSchema, type PlanLine, type PlanOp } from "@/lib/team/plan";
+import type { Play } from "@/lib/team/plays";
+import { cellHead, typicalRounds, watchAnswer, type PrepCell, type Watch } from "@/lib/team/prep";
+
+const MAP = "de_mirage";
+
+const round = (nr: number, side: "T" | "CT"): RoundBreakdown => ({
+  matchId: "m1",
+  round: nr,
+  side,
+  buy: "full",
+  won: false,
+  tick: nr * 1000,
+  positions: [],
+  utility: [],
+  thrown: [],
+  paths: [],
+  awp: [],
+  site: null,
+  pace: null,
+  hitS: null,
+  planted: false,
+  plantS: null,
+  plantAt: null,
+  plantSite: null,
+  playersOnSite: 0,
+  lurkers: [],
+  endS: 60,
+  endReason: "ELIMINATION",
+  duels: [],
+  score: [0, 0],
+  setup: null,
+  aggression: [],
+  retake: null,
+});
+
+const split: Play = { kind: "split", late: false, site: "A", lanes: [{ lane: "Con", ids: ["1", "2"] }, { lane: "Palace", ids: ["3"] }], rest: [] };
+
+const cell = (over: Partial<PrepCell>): PrepCell => ({ moment: "full", side: "T", of: 0, wins: 0, hits: 0, site: null, play: null, setup: null, buys: [], sample: null, nades: [], rounds: [], ...over });
+
+export function run(check: (label: string, ok: boolean) => void): void {
+  // ── What a cell says.
+  const head = (over: Partial<PrepCell>) => cellHead(cell(over));
+  check("cell: no round", head({}).kind === "empty");
+  check("cell: one round is an example", head({ of: 1, hits: 1, site: { site: "A", n: 1 } }).kind === "example");
+  const play = { play: split, n: 3, hitS: 45 };
+  const often = head({ of: 9, hits: 9, site: { site: "A", n: 6 }, play });
+  check("cell: a play they repeat, out of every round", often.kind === "play" && often.n === 3 && often.of === 9);
+  const rare = head({ of: 30, hits: 15, site: { site: "B", n: 9 }, play });
+  check("cell: a rare play gives way to the site, out of the hits", rare.kind === "site" && rare.n === 9 && rare.of === 15);
+  check("cell: never reached a site", head({ of: 3 }).kind === "noHit");
+  check("cell: nothing repeats", head({ of: 3, hits: 2 }).kind === "mixed" && head({ side: "CT", of: 3 }).kind === "mixed");
+  const setup = head({ side: "CT", of: 4, setup: { A: 2, mid: 1, B: 2, n: 3 } });
+  check("cell: a CT setup", setup.kind === "setup" && setup.n === 3 && setup.of === 4);
+
+  const t = createT("pl");
+  const small = cellView(t, MAP, cell({ of: 4, wins: 1, hits: 4, site: { site: "A", n: 4 }, play }));
+  check("cell text: play, lanes, clock, wins", small.title === "Split A: Con + Palace" && small.value === "3/4" && small.facts.includes("wejście 1:10") && small.facts.includes("wygrane 1/4"));
+  check("cell text: percent only from 8 rounds", cellView(t, MAP, cell({ of: 9, hits: 9, play })).value === "33%");
+  check("cell text: what they buy after a pistol", cellView(t, MAP, cell({ moment: "afterLoss", of: 3, buys: [{ buy: "eco", n: 3 }] })).facts[0] === "eco 3/3");
+
+  check("cell text: one round has no shares", JSON.stringify(cellView(t, MAP, cell({ moment: "afterWin", of: 1, wins: 1, buys: [{ buy: "full", n: 1 }] })).facts) === '["full","wygrana"]');
+
+  // ── Rounds to watch: typical ones once each, no eco without a hit.
+  const a = round(1, "T");
+  const b = round(2, "CT");
+  const eco = round(3, "T");
+  const watchOf = (w: Partial<Watch>): Watch => ({ kind: "retake", side: "CT", params: {}, n: 3, of: 6, effect: null, rounds: [], ...w });
+  const rounds = typicalRounds(
+    [cell({ of: 2, hits: 2, site: { site: "A", n: 2 }, sample: a }), cell({ side: "CT", of: 1, sample: b }), cell({ moment: "afterLoss", of: 2, sample: eco })],
+    [watchOf({ rounds: [b, a] })]
+  );
+  check("rounds to watch: in order, once each, no empty eco", rounds.length === 2 && rounds[0] === a && rounds[1] === b);
+
+  // ── Answers follow from the statement.
+  const answer = (w: Partial<Watch>) => watchAnswer(MAP, watchOf(w));
+  check("answer: smoke the AWP's mid spot", JSON.stringify(answer({ kind: "awp", params: { place: "Window" } })) === '{"key":"smoke","place":"Window"}');
+  check("answer: AWP on a site, go to the other", JSON.stringify(answer({ kind: "awp", params: { place: "A" } })) === '{"key":"goSite","site":"B"}' && JSON.stringify(watchAnswer("de_x", watchOf({ kind: "awp", params: { place: "Bombsite B" } }))) === '{"key":"goSite","site":"A"}');
+  const alone = answer({ kind: "alone", params: { site: "B" } });
+  check("answer: lone defender, fast hit through the map's lanes", alone.key === "fastSite" && alone.site === "B" && alone.via === "B Apps + Short");
+  const plain = watchAnswer("de_x", watchOf({ kind: "alone", params: { site: "A" } }));
+  check("answer: no lane names invented for a map without a table", plain.key === "fastSite" && plain.via === null);
+
+  // ── The plan: one change at a time.
+  const op = (raw: unknown): PlanOp | null => planOpSchema.safeParse(raw).data ?? null;
+  const add = (text: string, side: "CT" | "T" = "CT") => op({ op: "add", map: MAP, side, text })!;
+  const apply = (lines: PlanLine[], o: PlanOp, id = "x") => {
+    const r = applyPlanOp(lines, o, id);
+    return r.ok ? r.lines : lines;
+  };
+  let plan = apply([], add("  Trzech na B,\n Con pusty "), "1");
+  check("plan: a line is folded to one line", plan[0].text === "Trzech na B, Con pusty");
+  // Two people: both changes are applied to the current plan, whoever comes second.
+  plan = apply(apply(plan, add("Smoke Window", "T"), "2"), op({ op: "edit", id: "1", text: "Czterech na B" })!);
+  check("plan: an edit keeps a teammate's line", plan.length === 2 && plan[0].text === "Czterech na B" && plan[1].id === "2");
+  check("plan: the same line twice is one line", apply(plan, add("smoke window", "T"), "3").length === 2 && planHas(plan, { map: MAP, side: "T", text: "SMOKE Window" }) && !planHas(plan, { map: MAP, side: "CT", text: "Smoke Window" }));
+  const gone = applyPlanOp(plan, op({ op: "edit", id: "9", text: "x" })!, "4");
+  check("plan: editing a removed line says so", !gone.ok && gone.error === "gone");
+  check("plan: removing twice is fine", apply(apply(plan, { op: "remove", id: "1" }), { op: "remove", id: "1" }).length === 1);
+  let full: PlanLine[] = [];
+  for (let i = 0; i < PLAN_LINES_MAX; i++) full = apply(full, add(`l${i}`), `f${i}`);
+  const over = applyPlanOp(full, add("one more"), "z");
+  check("plan: a side is capped, the other is not", full.length === PLAN_LINES_MAX && !over.ok && over.error === "limit" && applyPlanOp(full, add("ok", "T"), "z").ok);
+  check("plan: bad changes refused", !op({ op: "add", map: MAP, side: "CT", text: "  " }) && !op({ op: "add", map: MAP, side: "CT", text: "x".repeat(PLAN_TEXT_MAX + 1) }) && !op({ op: "add", map: "../x", side: "CT", text: "x" }) && !op({ op: "set", lines: [] }));
+  check("plan: stored junk is dropped line by line", parsePlan(null).length === 0 && parsePlan("x").length === 0 && parsePlan({ lines: [plan[0], { id: 1 }, plan[1]] }).length === 2);
+}
