@@ -11,7 +11,7 @@ Karty: runda `konto-R02` na stronie ocen, zrzuty w `R02/img/`. Krytyk: ustawieni
 
 ## Następny krok
 1. Oceny z kolekcji `oceny` (runda `konto-R02`) → poprawki.
-2. Brakuje adresu do kontaktu dla gracza bez kodu zapasowego i bez zalogowanego urządzenia.
+2. Adres kontaktowy dla gracza bez kodu to `CONTACT_EMAIL` w `.env` właściciela (repo jest publiczne, więc nie w kodzie). Panel admina nie umie jeszcze wydać takiemu graczowi nowego kodu.
 3. Drobiazg od krytyka: na `/admin/users` plan w stałej kolumnie na 1280 px.
 
 ## Zrzuty

@@ -25,6 +25,7 @@ export const e2eEnv: Record<string, string> = {
   FACEIT_DOWNLOADS_API_KEY: "",
   STEAM_API_KEY: "",
   SENTRY_DSN: "",
+  CONTACT_EMAIL: "pomoc@example.com",
   // Payments (S30): no Stripe key (no calls to Stripe); webhooks are signed
   // with this secret by the billing flow.
   STRIPE_SECRET_KEY: "",
