@@ -4,7 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { rateLimit } from "@/lib/security/rate-limit-http";
 import { getTeamContext } from "@/lib/team/load";
-import { loadZones } from "@/lib/team/map-lanes-load";
+import { loadTeamZones, loadZones } from "@/lib/team/map-lanes-load";
 import { canManageContent, MAX_TEAM_ZONES } from "@/lib/team/roster";
 import { acceptedRows, acceptSchema, undoSchema, undoWhere } from "@/lib/team/zone-proposals";
 
@@ -36,8 +36,13 @@ export async function POST(req: Request, { params }: Props) {
   const parsed = acceptSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   const { map, id } = parsed.data;
-  const [zones, count] = await Promise.all([loadZones(prisma, map, teamId), prisma.teamMapZone.count({ where: { teamId, map } })]);
-  const rows = acceptedRows(map, zones, id);
+  const [zones, own, count] = await Promise.all([
+    loadZones(prisma, map, teamId),
+    loadTeamZones(prisma, map, teamId),
+    prisma.teamMapZone.count({ where: { teamId, map } }),
+  ]);
+  const hidden = own.filter((z) => z.hidden);
+  const rows = acceptedRows(map, zones, id, hidden);
   if (count + rows.length > MAX_TEAM_ZONES) return NextResponse.json({ error: "Zone limit", code: "limit", max: MAX_TEAM_ZONES }, { status: 409 });
   const at = new Date();
   const added = await prisma.teamMapZone.createManyAndReturn({ data: rows.map((r) => ({ ...r, teamId, updatedAt: at })), select: { id: true } });

@@ -91,16 +91,32 @@ type Shape = { points: Array<[number, number]>; level?: string };
 /** Neighbours drawn by hand always overlap a little; from this share it is the same ground. */
 export const MAX_OVERLAP = 0.1;
 
+type Bounds = [number, number, number, number];
+const boundsCache = new WeakMap<Pt[], Bounds>();
+
+/** [x0, y0, x1, y1] of a shape, worked out once: every proposal is compared with every zone. */
+function boundsOf(pts: Pt[]): Bounds {
+  let b = boundsCache.get(pts);
+  if (!b) {
+    const [xs, ys] = [pts.map((p) => p[0]), pts.map((p) => p[1])];
+    boundsCache.set(pts, (b = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]));
+  }
+  return b;
+}
+
+/** Can two zones share ground at all? The cheap question before the grid. */
+function mayShare(a: Shape, b: Shape): boolean {
+  if (!sameFloor(a.level, b.level)) return false;
+  const [p, q] = [boundsOf(a.points), boundsOf(b.points)];
+  return p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3];
+}
+
 /** Shared ground of two zones as a share (0–1) of the smaller one, sampled on a 48×48 grid over it. */
 export function overlapShare(a: Shape, b: Shape): number {
-  if (!sameFloor(a.level, b.level)) return 0;
+  if (!mayShare(a, b)) return 0;
   const [small, big] = zoneArea(a.points) <= zoneArea(b.points) ? [a, b] : [b, a];
-  const xs = small.points.map((p) => p[0]);
-  const ys = small.points.map((p) => p[1]);
-  const x0 = Math.min(...xs);
-  const y0 = Math.min(...ys);
-  const w = Math.max(...xs) - x0;
-  const h = Math.max(...ys) - y0;
+  const [x0, y0, x1, y1] = boundsOf(small.points);
+  const [w, h] = [x1 - x0, y1 - y0];
   const N = 48;
   let inside = 0;
   let shared = 0;
@@ -119,7 +135,7 @@ const samePoints = (a: Shape, b: Shape) => a.points.length === b.points.length &
 
 /** Do two zones share ground? A common border is not shared ground. */
 export function shareGround(a: Shape, b: Shape): boolean {
-  if (!sameFloor(a.level, b.level)) return false;
+  if (!mayShare(a, b)) return false;
   const edges = (pts: Pt[]) => pts.map((p, i): [Pt, Pt] => [p, pts[(i + 1) % pts.length]]);
   const [ea, eb] = [edges(a.points), edges(b.points)];
   const inside = (p: Pt, pts: Pt[], sides: Array<[Pt, Pt]>) => insidePolygon(p[0], p[1], pts) && sides.every(([u, v]) => segmentDistance(p, u, v) > 0.5);
@@ -179,8 +195,11 @@ export function splitProposals(proposals: ZoneProposal[], zones: Zone[]): Propos
     for (const p of proposals) {
       const namesakes = drawn.filter((zone) => placeKey(zone.name) === placeKey(p.name) && sameFloor(zone.level, p.level));
       if (accepted.has(p) || namesakes.length === 0) continue;
-      const cut = clipToZones(p, drawn.filter((zone) => !namesakes.includes(zone)));
-      const mine = namesakes.find((zone) => samePoints(zone, p) || (cut !== null && samePoints(zone, cut)));
+      let mine = namesakes.find((zone) => samePoints(zone, p));
+      if (!mine) {
+        const cut = clipToZones(p, drawn.filter((zone) => !namesakes.includes(zone)));
+        mine = cut ? namesakes.find((zone) => samePoints(zone, cut)) : undefined;
+      }
       if (!mine) continue;
       accepted.add(p);
       drawn = drawn.filter((zone) => zone !== mine);
@@ -200,6 +219,15 @@ export function splitProposals(proposals: ZoneProposal[], zones: Zone[]): Propos
   return out;
 }
 
+/**
+ * What a map still offers. A shared zone the team hid was a decision: the
+ * proposal of that name on that floor doesn't come back through "accept all".
+ */
+export function openProposals(map: string, zones: Zone[], hidden: Array<Pick<Zone, "name" | "level">> = []): ProposalSplit {
+  const kept = zoneProposals(map).filter((p) => !hidden.some((z) => placeKey(z.name) === placeKey(p.name) && sameFloor(z.level, p.level)));
+  return splitProposals(kept, zones);
+}
+
 /** Body of POST …/zones/proposals: a map, and one proposal or (without `id`) every ready one. */
 export const acceptSchema = z.object({ map: z.string().regex(/^[a-z0-9_]{1,40}$/), id: z.number().int().min(0).optional() }).strict();
 
@@ -207,8 +235,8 @@ export const acceptSchema = z.object({ map: z.string().regex(/^[a-z0-9_]{1,40}$/
  * The rows accepting would add, from the zones on the map right now. A name in
  * two pieces (Underpass on Mirage, Ramp on two floors of Nuke) comes whole.
  */
-export function acceptedRows(map: string, zones: Zone[], id?: number) {
-  const { ready } = splitProposals(zoneProposals(map), zones);
+export function acceptedRows(map: string, zones: Zone[], id?: number, hidden: Array<Pick<Zone, "name" | "level">> = []) {
+  const { ready } = openProposals(map, zones, hidden);
   const picked = ready.find((p) => p.id === id);
   if (id != null && !picked) return [];
   return ready

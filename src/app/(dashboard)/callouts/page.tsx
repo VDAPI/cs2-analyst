@@ -8,7 +8,7 @@ import { mapDisplayName } from "@/lib/utils/mapNames";
 import { lanesKey, mapLanes, placeKey, placeRole, shortPlace } from "@/lib/team/map-lanes";
 import { loadMapLanes, loadTeamZones } from "@/lib/team/map-lanes-load";
 import { zoneRadar } from "@/lib/canvas/zone-radar";
-import { splitProposals, zoneProposals } from "@/lib/team/zone-proposals";
+import { openProposals } from "@/lib/team/zone-proposals";
 import { onZoneLevel, sameFloor } from "@/lib/team/zones";
 import { canManageContent } from "@/lib/team/roster";
 import { currentUserIsAdmin } from "@/lib/admin/session";
@@ -88,6 +88,8 @@ export default async function CalloutsPage({ searchParams }: Props) {
       return { raw, human, short: shortPlace(key, human), ...role, edited: edited.has(placeKey(raw)) };
     });
 
+  const hiddenZones = teamRows.filter((z) => z.hidden);
+
   return (
     <CalloutMap
       key={`${map}|${level}|${teamId ?? ""}`}
@@ -104,8 +106,8 @@ export default async function CalloutsPage({ searchParams }: Props) {
       editable={editable}
       teams={memberships.map((m) => m.team)}
       teamId={teamId}
-      hiddenZones={teamRows.filter((z) => z.hidden)}
-      proposals={editable ? splitProposals(zoneProposals(map), zones) : { ready: [], skipped: [] }}
+      hiddenZones={hiddenZones}
+      proposals={editable ? openProposals(map, zones, hiddenZones) : { ready: [], skipped: [] }}
       options={{
         ctSpots: lanes?.ctSpots.map((c) => c.name) ?? [],
         laneA: lanes?.lanes.A.map((l) => l.name) ?? [],

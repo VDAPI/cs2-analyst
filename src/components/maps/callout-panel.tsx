@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Check, ChevronDown, X } from "lucide-react";
+import { Brush, Check, ChevronDown, X } from "lucide-react";
 import type { ProposalSplit, ZoneProposal } from "@/lib/team/zone-proposals";
 import { placeKey } from "@/lib/team/map-lanes";
 import type { Zone } from "@/lib/team/zones";
@@ -260,6 +260,8 @@ export function PlaceList({
   counted,
   selected,
   onPick,
+  fieldless,
+  onDraw,
   children,
 }: {
   rows: CalloutRow[];
@@ -267,6 +269,9 @@ export function PlaceList({
   counted: boolean;
   selected: CalloutPick;
   onPick: (pick: CalloutPick) => void;
+  /** Names of the game with no field on the map: a click opens an empty shape with the name filled in. */
+  fieldless: CalloutPlace[];
+  onDraw: (place: CalloutPlace) => void;
   /** Above the names. */
   children?: React.ReactNode;
 }) {
@@ -296,6 +301,23 @@ export function PlaceList({
           );
         })}
       </ul>
+      {fieldless.length > 0 && (
+        <div className="border-t border-[var(--divider)] px-3 sm:px-5">
+          <Fold title={t("calloutMap.fieldless")} count={fieldless.length}>
+            <ul className="-mx-2 divide-y divide-[var(--divider)]">
+              {fieldless.map((place) => (
+                <li key={place.raw}>
+                  <RowButton onClick={() => onDraw(place)}>
+                    <span className="min-w-0 flex-1 truncate font-semibold text-[var(--text-primary)]">{place.short}</span>
+                    <Brush className="h-4 w-4 shrink-0 text-[var(--text-tertiary)]" aria-hidden />
+                    <span className="sr-only">{t("calloutMap.paint")}</span>
+                  </RowButton>
+                </li>
+              ))}
+            </ul>
+          </Fold>
+        </div>
+      )}
     </Panel>
   );
 }

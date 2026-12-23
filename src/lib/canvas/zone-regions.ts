@@ -259,6 +259,38 @@ export function groupAnchors(regions: Regions, group: ReadonlySet<number>): Anch
   return out.filter((p, i) => i === 0 || (p.area > out[0].area * 0.4 && Math.hypot(p.x - out[0].x, p.y - out[0].y) > 75 * k));
 }
 
+const nearestCache = new WeakMap<Int16Array, Int16Array>();
+
+/** For every cell the owner whose ground is nearest (its own on an area), -1 when there is none. */
+export function nearestOwner({ n, own }: Regions): Int16Array {
+  const hit = nearestCache.get(own);
+  if (hit) return hit;
+  // Two passes over the raster, each cell learning from its neighbours which owned cell is closest.
+  const from = new Int32Array(n * n).fill(-1);
+  for (let i = 0; i < own.length; i++) if (own[i] >= 0) from[i] = i;
+  const far = (i: number, x: number, y: number) => (i < 0 ? Infinity : ((i % n) - x) ** 2 + (Math.floor(i / n) - y) ** 2);
+  const pass = (step: 1 | -1) => {
+    const start = step === 1 ? 0 : n - 1;
+    for (let y = start; y >= 0 && y < n; y += step) {
+      const learn = (x: number, dx: number, dy: number) => {
+        if (x + dx < 0 || x + dx >= n || y + dy < 0 || y + dy >= n) return;
+        const other = from[(y + dy) * n + x + dx];
+        if (far(other, x, y) < far(from[y * n + x], x, y)) from[y * n + x] = other;
+      };
+      for (let x = start; x >= 0 && x < n; x += step) {
+        learn(x, -step, 0);
+        for (const dx of [-1, 0, 1]) learn(x, dx, -step);
+      }
+      for (let x = n - 1 - start; x >= 0 && x < n; x -= step) learn(x, step, 0);
+    }
+  };
+  pass(1);
+  pass(-1);
+  const out = Int16Array.from(from, (i) => (i < 0 ? -1 : own[i]));
+  nearestCache.set(own, out);
+  return out;
+}
+
 export type Box = [number, number, number, number];
 
 export interface LabelRequest<T> {
@@ -278,6 +310,8 @@ export interface LabelRequest<T> {
   share?: number;
   /** Versions of one label (big, small, short) share a key: the first that fits is drawn. */
   once?: string;
+  /** Exact middles to try instead of the ones around the point, best first; worked out only when it comes to it. */
+  spots?: () => Pt[];
 }
 
 export interface PlacedLabel<T> {
@@ -286,6 +320,7 @@ export interface PlacedLabel<T> {
   x: number;
   y: number;
   box: Box;
+  once?: string;
 }
 
 const TRIES: Pt[] = [
@@ -299,19 +334,35 @@ const HOME_SHARE = 0.8;
 /** The same for a label that must be drawn. */
 const MUST_SHARE = 0.65;
 
-/** Share of a label's text on its own area, 0 when the middle is off it. */
-function homeShare(b: Box, home: (x: number, y: number) => boolean): number {
+/** Share of a label's text on its own area (0 when the middle is off it), and how far the rest sticks out on one side more than on the other. */
+function homeShare(b: Box, home: (x: number, y: number) => boolean): { share: number; lean: number } {
   const [w, h] = [b[2] - b[0], b[3] - b[1]];
-  if (!home(b[0] + w / 2, b[1] + h / 2)) return 0;
+  if (!home(b[0] + w / 2, b[1] + h / 2)) return { share: 0, lean: 0 };
   let on = 0;
-  for (let i = 0; i < 9; i++) for (const k of [0.3, 0.7]) if (home(b[0] + ((i + 0.5) / 9) * w, b[1] + k * h)) on++;
-  return on / 18;
+  let side = 0;
+  for (let i = 0; i < 9; i++)
+    for (const k of [0.3, 0.7])
+      if (home(b[0] + ((i + 0.5) / 9) * w, b[1] + k * h)) {
+        on++;
+        side += i - 4;
+      }
+  return { share: on / 18, lean: Math.abs(side) / on };
 }
 
 const onHome = (b: Box, home: (x: number, y: number) => boolean, share: number) => {
-  const on = homeShare(b, home);
+  const on = homeShare(b, home).share;
   return on > 0 && on >= share;
 };
+
+/** For a name longer than its area: the place where it sticks out the least, and evenly on both sides. */
+function sticksOut(boxes: Box[], home: (x: number, y: number) => boolean, least: number): Box | undefined {
+  let best: { b: Box; share: number; lean: number } | undefined;
+  for (const b of boxes) {
+    const { share, lean } = homeShare(b, home);
+    if (share > 0 && share >= least && (!best || share > best.share || (share === best.share && lean < best.lean - 0.01))) best = { b, share, lean };
+  }
+  return best?.b;
+}
 
 export const overlaps = (a: Box, b: Box) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
 
@@ -337,14 +388,15 @@ export function placeLabels<T>(requests: LabelRequest<T>[], width: number, heigh
     const { home } = q;
     const free = (b: Box) => !taken.some((t) => overlaps(b, t));
     const open = (b: Box) => free(b) && !blocked.some((t) => overlaps(b, t));
-    const boxes = home ? HOME_TRIES.map(([dx, dy]) => boxAt(dx / q.w, dy / q.h)) : TRIES.map(([dx, dy]) => boxAt(dx, dy));
+    const middleAt = ([x, y]: Pt): Box => [x - q.w / 2, y - q.h / 2, x + q.w / 2, y + q.h / 2];
+    const boxes = q.spots ? q.spots().map(middleAt) : home ? HOME_TRIES.map(([dx, dy]) => boxAt(dx / q.w, dy / q.h)) : TRIES.map(([dx, dy]) => boxAt(dx, dy));
     const box = home
-      ? (boxes.find((b) => open(b) && onHome(b, home, q.share ?? HOME_SHARE)) ?? (q.must ? boxes.find((b) => free(b) && onHome(b, home, Math.min(q.share ?? 1, MUST_SHARE))) : undefined))
+      ? (boxes.find((b) => open(b) && onHome(b, home, q.share ?? HOME_SHARE)) ?? (q.must ? sticksOut(boxes.filter(free), home, Math.min(q.share ?? 1, MUST_SHARE)) : undefined))
       : (boxes.find(open) ?? (q.must ? boxes.find(free) : undefined));
     if (!box) continue;
     taken.push(box);
     if (q.once !== undefined) done.add(q.once);
-    out.push({ item: q.item, x: (box[0] + box[2]) / 2, y: (box[1] + box[3]) / 2, box });
+    out.push({ item: q.item, x: (box[0] + box[2]) / 2, y: (box[1] + box[3]) / 2, box, once: q.once });
   }
   return out;
 }

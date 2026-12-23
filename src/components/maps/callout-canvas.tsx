@@ -6,12 +6,13 @@ import { radarConfigFor } from "@/lib/utils/maps";
 import { drawZoneRadar, type Plane } from "@/lib/canvas/zone-radar";
 import { CANVAS_COLORS } from "@/lib/canvas/palette";
 import { emptyMask, fillSlits, handleAt, isSimple, maskToPolygon, MAX_CORNERS, midpoint, polygonMask, stamp, stampLine, type Mask, type Pt } from "@/lib/canvas/zone-mask";
-import { overlaps, placeLabels, type Box, type LabelRequest } from "@/lib/canvas/zone-regions";
+import type { Box } from "@/lib/canvas/zone-regions";
 import type { ZoneProposal } from "@/lib/team/zone-proposals";
 import { zoneAt, zoneArea, insidePolygon, sameFloor, type Zone } from "@/lib/team/zones";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
-import { besideLabel, besideSpots, groupLabels, ownerAt, ownerIdAt, polygonPath, polygonSpot, SIZE, sitesOf, type Area, type FloorMasks, type GroupLabel, type Lit, type Scene, type Spot } from "./callout-scene";
+import { layoutLabels, type PlacedName } from "./callout-labels";
+import { ownerAt, polygonPath, polygonSpot, SIZE, type FloorMasks, type Lit, type Scene } from "./callout-scene";
 import { proposalZoneId, samePick, type CalloutPick, type CalloutSide } from "./callout-types";
 import type { ZoneDraft } from "./callout-draft";
 
@@ -73,11 +74,6 @@ type Gesture =
   | { kind: "corner"; id: number; index: number; points: Pt[]; moved: boolean; touch: boolean }
   | { kind: "pan"; id: number; moved: boolean; pick: boolean }
   | { kind: "pinch"; dist: number; mid: Pt };
-
-const byLabelRank = (a: Area, b: Area) => (b.anchors[0]?.area ?? 0) - (a.anchors[0]?.area ?? 0);
-const smallest = (a: Area) => Math.min(...a.anchors.map((p) => p.area));
-/** Where a name that fits nowhere on its own area looks for room, in screen pixels: on it, then around it. */
-const BESIDE: Pt[] = [[0, 0], ...[20, 34].flatMap((r) => Array.from({ length: 8 }, (_, i): Pt => [r * 1.6 * Math.cos((i * Math.PI) / 4), r * Math.sin((i * Math.PI) / 4)]))];
 
 /**
  * The callout map: areas coloured by CT position or T lane, names at a fixed
@@ -322,134 +318,62 @@ export function CalloutCanvas(props: Props) {
 
   const cornersOnCanvas = (points: Pt[]) => points.map((p) => plane.toCanvas(p, plane.floorsOf(draft?.level)[0]));
 
+  /** Names of drawn zones and of the suggestions shown. */
+  const zoneNames = useMemo(() => new Set([...zones.map((z) => z.name), ...proposals.filter((p) => p.ready).map((p) => p.proposal.name)]), [zones, proposals]);
+
+  const labels = useRef<{ key: unknown[]; names: PlacedName[] } | null>(null);
+
   const drawLabels = (g: CanvasRenderingContext2D, dpr: number, w: number, h: number, points: Pt[] | null) => {
+    const fontOf = (px: number, weight: number) => `${weight} ${px}px ${colours.font}`;
+    const outline = draft && points && points.length >= 3 ? cornersOnCanvas(points) : null;
+    const covered: Box[] = [[w - (zoomed ? 152 : 56), h - 56, w, h]];
+    if (hint) covered.push([0, 0, w, w < 640 ? 56 : 44]);
+    const picked = selected && !editing ? litOf(selected) : null;
+    const pointed = editing || !hover.current || samePick(hover.current, selected) ? null : litOf(hover.current);
+    // Finding room for every name takes a while: only again when something about it changed, not on every frame.
+    const { s, tx, ty } = view.current;
+    const key = [scene, s, tx, ty, w, h, zoneNames, picked, pointed, draft?.fields.name, points, tool, hint, zoomed, colours];
+    if (!labels.current || labels.current.key.some((v, i) => v !== key[i]))
+      labels.current = {
+        key,
+        names: layoutLabels({
+          scene,
+          view: view.current,
+          width: w,
+          height: h,
+          measure: (text, px, weight) => {
+            g.font = fontOf(px, weight);
+            return g.measureText(text).width;
+          },
+          floorOf: (p) => plane.toWorld(p).level,
+          zones: zoneNames,
+          sign: lowerSign && { text: `▼ ${t("calloutMap.lower")}`, at: lowerSign },
+          picked,
+          pointed,
+          edited: outline && draft && { name: draft.fields.name.trim(), spot: polygonSpot(outline), corners: tool === "corners" ? outline : [] },
+          covered,
+        }),
+      };
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.lineJoin = "round";
-    const v = view.current;
-    const small = w < 640;
-    const at = ([x, y]: Pt): Pt => [x * v.s + v.tx, y * v.s + v.ty];
-    /** `chip`: written next to its field, so on a plate of its own. */
-    type Label = { text: string; font: string; colour: string; sub?: string; chip?: boolean };
-    const requests: LabelRequest<Label>[] = [];
-    const add = (text: string, spots: Pt[], px: number, weight: number, colour: string, extra: { must?: boolean; sub?: string; home?: (x: number, y: number) => boolean; once?: string } = {}) => {
-      const { must, sub, home, once } = extra;
-      const font = `${weight} ${px}px ${colours.font}`;
-      g.font = font;
-      const width = g.measureText(sub ? `${text} ${sub}` : text).width + 8;
-      spots.forEach((s, i) => {
-        const [x, y] = at(s);
-        requests.push({
-          item: { text, font, colour, sub },
-          x,
-          y,
-          w: width,
-          h: px + 6,
-          must,
-          home: home && ((sx, sy) => home((sx - v.tx) / v.s, (sy - v.ty) / v.s)),
-          once: once && `${once}|${i}`,
-        });
-      });
-    };
-    const big = small ? 17 : 21;
-    const plain = 13;
-    const blocked: Box[] = [];
-    const covered: Box[] = [[w - (zoomed ? 152 : 56), h - 56, w, h]];
-    if (hint) covered.push([0, 0, w, small ? 56 : 44]);
-    if (lowerSign) {
-      // First, so no name lands on it.
-      const text = `▼ ${t("calloutMap.lower")}`;
-      g.font = `600 ${plain}px ${colours.font}`;
-      add(text, [[lowerSign[0] + (g.measureText(text).width / 2 + 6) / v.s, lowerSign[1]]], plain, 600, colours.textSecondary, { must: true });
-    }
-    /** The name of what is picked or pointed at: on its own ground, else next to it. */
-    const spotRequests = (name: string, spot: Spot, once: string, styles?: GroupLabel[]): LabelRequest<Label>[] => {
-      const parts = scene?.groups.filter((a) => a.label === name) ?? [];
-      const sites = scene && parts.length > 0 ? sitesOf(parts, ownerIdAt(scene.regions, spot.x, spot.y)) : "";
-      const from = requests.length;
-      for (const style of styles ?? (parts.length > 0 ? groupLabels(sites) : [besideLabel("")]))
-        add(name, [[spot.x, spot.y]], style.big ? big : plain, 700, colours.textPrimary, { must: style.must, sub: style.sub, home: spot.home, once });
-      const own = requests.splice(from);
-      const last = own[own.length - 1];
-      const [x0, y0] = at([spot.box[0], spot.box[1]]);
-      const [x1, y1] = at([spot.box[2], spot.box[3]]);
-      const chip = { ...last, must: true, item: { ...last.item, chip: true }, home: undefined, w: last.w + 6 };
-      return [...own, ...besideSpots([x0, y0, x1, y1], chip.w, chip.h).map(([x, y]) => ({ ...chip, x, y }))];
-    };
-    /** A name stays on its own area. */
-    const homeOf = (a: Area) => (x: number, y: number) => !!scene && a.ids.has(ownerIdAt(scene.regions, x, y));
-    const edited = points && points.length >= 3 ? cornersOnCanvas(points) : null;
-    // The edited name is large where it leaves the corners free, else beside the zone.
-    if (edited && draft && draft.fields.name.trim()) requests.unshift(...spotRequests(draft.fields.name.trim(), polygonSpot(edited), "edited", [{ big: true, sub: "" }, { big: false, sub: "" }]));
-    if (edited && tool === "corners") for (const p of edited.map(at)) blocked.push([p[0] - 9, p[1] - 9, p[0] + 9, p[1] + 9]);
-    const lit = selected && !editing ? litOf(selected) : null;
-    if (lit) requests.unshift(...lit.spots.flatMap((spot, i) => spotRequests(lit.name, spot, `picked:${i}`)));
-    /** The picked name is already written on this ground. */
-    const isLit = (label: string, p: { x: number; y: number }) => lit?.name === label && lit.spots.some((s) => p.x >= s.box[0] && p.x <= s.box[2] && p.y >= s.box[1] && p.y <= s.box[3]);
-    if (scene) {
-      const own = draft?.fields.name.trim();
-      const drawn = new Set(zones.map((z) => z.name));
-      const offered = new Set(draft ? [] : proposals.filter((p) => p.ready).map((p) => p.proposal.name));
-      const groups = new Set(scene.groups.map((n) => n.label));
-      // The small ones first: a big area has room to move its name out of their way.
-      for (const label of new Set([...scene.groups].sort((a, b) => smallest(a) - smallest(b)).map((a) => a.label))) {
-        if (label === own && edited) continue;
-        const parts = scene.groups.filter((a) => a.label === label);
-        // "Con" is written on Con itself, not on the Jungle that plays with it; with no room there ("Window"), on the biggest piece of the position.
-        const named = scene.names.find((n) => n.label === label && n.anchors.length > 0);
-        const area = named ?? parts[0];
-        const pieces = parts.flatMap((part) => part.anchors.map((at) => ({ at, part }))).sort((p, q) => q.at.area - p.at.area);
-        const floorOf = (p: { x: number; y: number }) => plane.toWorld([p.x, p.y]).level;
-        const write = (p: Pt, style: GroupLabel, once: string, home?: Area) => add(label, [p], style.big ? big : plain, 700, colours.textPrimary, { sub: style.sub, must: style.must, home: home && homeOf(home), once });
-        const sitesAt = (p: { x: number; y: number }) => sitesOf(parts, ownerIdAt(scene.regions, p.x, p.y));
-        area.anchors.forEach((p, i) => {
-          if (isLit(label, p)) return;
-          const once = `group:${label}:${i}`;
-          for (const style of groupLabels(sitesAt(p))) write([p.x, p.y], style, once, area);
-          // Always named once on each floor, more often only where there is room.
-          if (i > 0 && floorOf(p) === floorOf(area.anchors[0])) return;
-          const other = named && pieces.find(({ at }) => floorOf(at) === floorOf(p));
-          if (other) for (const style of groupLabels(sitesAt(other.at))) write([other.at.x, other.at.y], style, once, other.part);
-          for (const [dx, dy] of BESIDE) write([p.x + dx / v.s, p.y + dy / v.s], besideLabel(sitesAt(p)), once);
-        });
-      }
-      const rank = (a: Area) => (drawn.has(a.label) ? 2 : offered.has(a.label) ? 1 : 0);
-      for (const a of [...scene.names].sort((x, y) => rank(y) - rank(x) || byLabelRank(x, y))) {
-        if (groups.has(a.label) || (a.label === own && edited)) continue;
-        // Drawn zones come first. A name with no room on its own ground is left out: it shows when picked or pointed at.
-        const level = rank(a);
-        const colour = level > 0 ? colours.textPrimary : colours.textSecondary;
-        add(a.label, a.anchors.filter((p) => !isLit(a.label, p)).map((p) => [p.x, p.y]), plain, level === 2 ? 700 : 600, colour, { must: level === 2, home: homeOf(a) });
-      }
-    }
-    const placed = placeLabels(requests, w, h, blocked, covered);
-    // Pointed at and not named yet: the other names stay where they are.
-    const pointed = editing || !hover.current || samePick(hover.current, selected) ? null : litOf(hover.current);
-    pointed?.spots.forEach((spot, i) => {
-      const [x0, y0] = at([spot.box[0], spot.box[1]]);
-      const [x1, y1] = at([spot.box[2], spot.box[3]]);
-      if (placed.some((l) => l.item.text === pointed.name && overlaps(l.box, [x0 - 24, y0 - 24, x1 + 24, y1 + 24]))) return;
-      const wanted = spotRequests(pointed.name, spot, `pointed:${i}`);
-      const free = placeLabels(wanted, w, h, blocked, [...covered, ...placed.map((l) => l.box)]);
-      placed.push(...(free.length > 0 ? free : placeLabels(wanted, w, h, [], covered)));
-    });
-    for (const { item, x, y, box } of placed) {
-      g.font = item.font;
-      if (item.chip) {
+    for (const { item, x, y, box } of labels.current.names) {
+      if (item.plate) {
         g.beginPath();
         g.roundRect(box[0], box[1], box[2] - box[0], box[3] - box[1], 4);
         g.fillStyle = colours.canvas;
         g.fill();
-        g.lineWidth = 1;
-        g.strokeStyle = colours.accentHover;
+        g.lineWidth = item.plate === "picked" ? 1.5 : 1;
+        g.strokeStyle = item.plate === "picked" ? colours.accentHover : side === "CT" ? colours.ct : colours.t;
         g.stroke();
       }
+      g.font = fontOf(item.px, item.weight);
       g.lineWidth = 4;
       g.strokeStyle = "rgba(8, 7, 13, 0.85)";
       const text = item.sub ? `${item.text} ${item.sub}` : item.text;
-      g.strokeText(text, x, y);
-      g.fillStyle = item.colour;
+      if (!item.plate) g.strokeText(text, x, y);
+      g.fillStyle = item.quiet ? colours.textSecondary : colours.textPrimary;
       g.fillText(text, x, y);
       if (item.sub) {
         // The site in the side's colour, over the same text.
@@ -582,7 +506,7 @@ export function CalloutCanvas(props: Props) {
     const value = tool === "eraser" ? 0 : 1;
     if (value === 0 && draft.points.length < 3) return;
     const at = toMap(p);
-    const level = draft.points.length < 3 && draft.target.kind === "new" ? plane.toWorld(at).level : draft.level;
+    const level = draft.startPoints.length < 3 && draft.points.length < 3 ? plane.toWorld(at).level : draft.level;
     const { floor, half } = floors.of(level);
     const prior = draft.points.map((q) => plane.toCanvas(q, plane.floorsOf(level)[0]));
     const work = polygonMask(prior, SIZE);

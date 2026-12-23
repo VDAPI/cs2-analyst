@@ -12,10 +12,11 @@
  *    the table in map-lanes.ts.
  * 6. Areas and labels: no covered labels, a name stays in its own area, game
  *    names give way to zones.
- *    The list: one row per name, only names with ground; the picked name is
- *    always written, next to its field when it doesn't fit.
+ *    The list: one row per name, only names with ground.
  * 7. Roles: one name on two floors keeps both meanings, whatever order the rows
  *    come in; Nuke's own table; which lane a route took.
+ * 9. Names on the real maps (callout-tests/labels.ts): on their own field, or
+ *    on a plate nearest to it, the same before and after accepting proposals.
  *
  * No database, browser or demo needed.
  */
@@ -42,15 +43,16 @@ import {
 } from "@/lib/canvas/zone-mask";
 import { gameRegions, groupAnchors, groupLoops, overlaps, placeLabels, regionMask, withZoneRegions, type Box } from "@/lib/canvas/zone-regions";
 import { floorModeOf, makePlane, zoneRadar } from "@/lib/canvas/zone-radar";
-import { besideLabel, besideSpots, groundedOwners, groupLabels, makeFloors, ownerIdAt, SIZE, sitesOf, spotsOf } from "@/components/maps/callout-scene";
+import { groundedOwners, makeFloors, ownerIdAt, SIZE, sitesOf, spotsOf } from "@/components/maps/callout-scene";
 import { calloutRows, laneText } from "@/components/maps/callout-rows";
 import type { CalloutPlace } from "@/components/maps/callout-types";
 import { floorLabelAt, makeCanvasToWorld, makeWorldToCanvas } from "@/lib/canvas/radar";
 import { applyOverrides, ctSpotOf, laneOf, mapLanes, placeKey, placeRole, registerMapLanes, shortPlace, type ZoneOverride } from "@/lib/team/map-lanes";
-import { acceptedRows, acceptSchema, clipToZones, overlapShare, parseProposals, shareGround, splitProposals, undoSchema, undoWhere, zoneProposals, type ZoneProposal } from "@/lib/team/zone-proposals";
+import { acceptedRows, acceptSchema, clipToZones, openProposals, overlapShare, parseProposals, shareGround, splitProposals, undoSchema, undoWhere, zoneProposals, type ZoneProposal } from "@/lib/team/zone-proposals";
 import { insidePolygon, mergeTeamZones, withZones, zoneArea, zoneAt, zoneErrorCode, type Zone } from "@/lib/team/zones";
 import { zoneFields } from "@/lib/team/zone-schema";
 import { z } from "zod";
+import { checkLabels } from "./callout-tests/labels";
 import { pluralForm } from "@/lib/i18n/format";
 import { MAP_CONFIGS, radarConfigFor } from "@/lib/utils/maps";
 
@@ -260,6 +262,19 @@ const zone = (id: string, name: string, x: number, y: number, s: number, extra: 
   const under = zoneProposals("de_mirage").filter((p) => p.name === "Underpass");
   check("a name in two pieces is accepted whole, one with one piece alone", under.length === 2 && acceptedRows("de_mirage", [], under[1].id).length === 2 && acceptedRows("de_mirage", [], zoneProposals("de_mirage").find((p) => p.name === "Ladder")?.id ?? 0).length === 1);
   check("accepting an unknown or blocked one adds nothing", acceptedRows("de_mirage", [], 9999).length === 0 && acceptedRows("de_mirage", [zone("mine", under[0].name, 0, 0, 10)], under[0].id).length === 0);
+  {
+    // A team hid the shared Arches (or Ramp on one floor of Nuke): "accept all" doesn't undo the coach's decision.
+    const shared = acceptedRows("de_mirage", []).map((row, i): Zone => ({ ...row, id: `s${i}` }));
+    const arches = shared.find((s) => s.name === "Arches")!;
+    const left = mergeTeamZones(shared, [{ ...arches, id: "t1", replacesZoneId: arches.id, hidden: true }]);
+    const split = openProposals("de_mirage", left, [arches]);
+    check("a zone the team hid isn't offered again", openProposals("de_mirage", left).ready.some((p) => p.name === "Arches") && ![...split.ready, ...split.skipped.map((s) => s.proposal)].some((p) => p.name === "Arches"));
+    check("…and accepting everything, or just it, doesn't add it", acceptedRows("de_mirage", left, undefined, [arches]).length === 0 && acceptedRows("de_mirage", left, zoneProposals("de_mirage").find((p) => p.name === "Arches")!.id, [arches]).length === 0);
+    const floors = openProposals("de_nuke", [], [{ name: "ramp", level: "lower" }]).ready.filter((p) => p.name === "Ramp").map((p) => p.level);
+    check("hidden on one floor, the name is still offered on the other", floors.join() === "upper");
+    const apart = [shared[0], zone("far", "Far", 90000, 90000, 100)];
+    check("shapes far apart share nothing, whatever their floor", !shareGround(apart[0], apart[1]) && overlapShare(apart[0], apart[1]) === 0);
+  }
   check("no file = no proposals", zoneProposals("de_nowhere").length === 0);
   check("accept body is strict", acceptSchema.safeParse({ map: "de_mirage" }).success && !acceptSchema.safeParse({ map: "de_mirage", points: [] }).success && !acceptSchema.safeParse({ map: "../x" }).success);
   const at = "2026-12-23T18:00:00.123Z";
@@ -350,7 +365,6 @@ const zone = (id: string, name: string, x: number, y: number, s: number, extra: 
   const pushed = placeLabels([{ ...own, home: room(110, 100, 190, 200) }], 360, 360, [[110, 140, 190, 160]]);
   check("a name in the way moves inside its own area", pushed.length === 1 && Math.abs(pushed[0].x - 150) <= 40 && Math.abs(pushed[0].y - 150) >= 17 && room(110, 100, 190, 200)(pushed[0].x, pushed[0].y));
   check("a name that doesn't fit its area waits for a closer look", placeLabels([{ ...own, home: room(140, 145, 160, 155) }], 360, 360).length === 0);
-  check("a lane's label always names its bombsite, however small", [...groupLabels("A"), besideLabel("A")].every((l) => l.sub.endsWith("A")) && [...groupLabels(""), besideLabel("")].every((l) => l.sub === "") && besideLabel("").must === true);
   const ramp = [{ sites: "A+B", ids: new Set([1]) }, { sites: "B", ids: new Set([2]) }];
   check("two pieces of a lane each name their own bombsite", sitesOf(ramp, 1) === "A+B" && sitesOf(ramp, 2) === "B" && sitesOf(ramp, 9) === "A+B");
   check("the last way to write it needs no room of its own", placeLabels([{ ...own, must: true, home: room(145, 145, 150, 150), once: "con" }, { ...own, item: 1, must: true, once: "con" }], 360, 360)[0]?.item === 1);
@@ -377,10 +391,6 @@ const zone = (id: string, name: string, x: number, y: number, s: number, extra: 
   check("lanes are written as on the map", laneText([{ laneA: "Mid", laneB: "Mid" }]) === "Mid → A+B" && laneText([{ laneA: "", laneB: "B Apps" }]) === "B Apps → B" && laneText([{ laneA: "Con", laneB: "Short" }]) === "Con → A · Short → B" && laneText([{ laneA: "Ramp", laneB: "Ramp" }, { laneA: "", laneB: "Ramp" }]) === "Ramp → A+B" && laneText([{ laneA: "", laneB: "" }]) === "");
   const [spot] = spotsOf(whole, new Set([5]));
   check("a tiny zone still has a spot for its name, on its own ground", !!spot && ownerIdAt(whole, spot.x, spot.y) === 5 && spot.x > spot.box[0] && spot.x < spot.box[2] && spotsOf(whole, new Set([0])).length === 0);
-  const beside = besideSpots(spot.box, 60, 16);
-  check("next to a field means off it", beside.length === 4 && beside.every(([x, y]) => !overlaps([x - 30, y - 8, x + 30, y + 8], spot.box)));
-  const tiny = placeLabels([{ item: "on", x: spot.x, y: spot.y, w: 60, h: 16, must: true, home: spot.home, once: "p" }, ...beside.map(([x, y]) => ({ item: "beside", x, y, w: 60, h: 16, must: true, once: "p" })), { item: "other", x: spot.x, y: spot.y, w: 60, h: 16, must: true }], 1024, 1024);
-  check("the picked name is written before the others, beside a field too small for it", tiny[0]?.item === "beside" && !overlaps(tiny[0].box, spot.box));
 
   const form = (n: number) => pluralForm("pl", n);
   check("Polish plural: 1 strefę, 43 strefy, 38 stref", form(1) === "one" && form(43) === "few" && form(38) === "many" && form(12) === "many");
@@ -500,7 +510,7 @@ async function checkRadarBoxes() {
   }
 }
 
-checkRadarBoxes().then(() => {
+checkRadarBoxes().then(() => checkLabels(check)).then(() => {
   let failed = 0;
   for (const [label, ok] of checks) {
     console.log(`${ok ? "PASS" : "FAIL"}  ${label}`);

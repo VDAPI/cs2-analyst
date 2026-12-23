@@ -25,6 +25,14 @@ export interface CalloutRow {
   picks: NonNullable<CalloutPick>[];
 }
 
+/** The game's names that no row has: their whole ground lies under other places, so only the list can offer them. */
+export function namesWithoutField(rows: CalloutRow[], places: CalloutPlace[]): CalloutPlace[] {
+  const known = new Set(rows.map((r) => r.key));
+  return places
+    .filter((p) => !known.has(placeKey(p.short)) && known.add(placeKey(p.short)))
+    .sort((a, b) => a.short.localeCompare(b.short, "pl", { numeric: true }));
+}
+
 /** One alphabetical list of drawn zones and the game's names; pieces of one name share a row. */
 export function calloutRows(zones: Zone[], places: CalloutPlace[]): CalloutRow[] {
   const byName = new Map<string, { zones: Zone[]; places: CalloutPlace[] }>();

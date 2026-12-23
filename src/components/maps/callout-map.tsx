@@ -11,7 +11,7 @@ import { placeKey } from "@/lib/team/map-lanes";
 import type { ProposalSplit, ZoneProposal } from "@/lib/team/zone-proposals";
 import { insidePolygon, sameFloor, zoneArea, type Zone, type ZoneError } from "@/lib/team/zones";
 import { useT } from "@/lib/i18n/client";
-import { Button, InfoPopover, useToast } from "@/components/ui";
+import { Badge, Button, InfoPopover, useToast } from "@/components/ui";
 import { Panel, Studio, StudioColumns, StudioHeader, usePanel } from "@/components/studio";
 import { Segmented, ToolSelect } from "@/components/tools/segmented";
 import { cn } from "@/lib/utils/cn";
@@ -21,7 +21,7 @@ import { fieldsChanged, isDirty, newDraft, redo, shapeChanged, undo, withShape, 
 import { CalloutEditor, CalloutToolbar, type CalloutOptions } from "./callout-editor";
 import { CalloutConfirm, type CalloutQuestion } from "./callout-confirm";
 import { AcceptedBar, CALLOUT_PANELS, HiddenZones, PickPanel, PlaceList, ProposalsPanel, type Accepted } from "./callout-panel";
-import { calloutRows } from "./callout-rows";
+import { calloutRows, namesWithoutField } from "./callout-rows";
 import { groundedOwners, makeFloors, makeGameLayer, makeScene, ownerPath, polygonPath, polygonSpot, SIZE, spotsOf, zoneRegions, type GameLayer, type Lit, type Scene } from "./callout-scene";
 import { hasRole, proposalZoneId, type CalloutCell, type CalloutPick, type CalloutPlace, type CalloutSide } from "./callout-types";
 import { useLeaveGuard } from "./callout-leave-guard";
@@ -154,14 +154,15 @@ export function CalloutMap(props: Props) {
     return grounded ? places.filter((_, i) => grounded.has(i)) : places;
   }, [current, places]);
   const rows = useMemo(() => calloutRows(zones, named), [zones, named]);
-  /** The first shape of a game callout in the editor: its biggest piece. */
+  const fieldless = useMemo(() => (editable && current ? namesWithoutField(rows, places) : []), [editable, current, rows, places]);
+  /** The first shape of a game callout in the editor: its biggest piece; empty for one without a field. */
   const placeShape = useCallback(
     (place: CalloutPlace) => {
-      if (!current) return [];
+      if (!current || !named.includes(place)) return [];
       const mask = regionMask(current, places.indexOf(place), SIZE);
       return (maskToPolygon(withoutWhiskers(mask, 5), [], 25) ?? maskToPolygon(mask))?.corners.map((c) => c.p) ?? [];
     },
-    [current, places]
+    [current, named, places]
   );
   /** The ground "Popraw" or "Przyjmij" is about, and where its name goes; null for a name without ground. */
   const litOf = useMemo(() => {
@@ -380,7 +381,7 @@ export function CalloutMap(props: Props) {
         // Hiding has its way back in the list; the other two lose the drawn shape for good.
         if (hides) return run();
         setQuestion({
-          text: t(restores ? "calloutMap.toSharedConfirm" : "calloutMap.removeConfirm", { name: zone.name }),
+          text: t(restores ? "calloutMap.toSharedConfirm" : teamId ? "calloutMap.removeConfirm" : "calloutMap.removeSharedConfirm", { name: zone.name }),
           yes: t(restores ? "calloutMap.toShared" : "calloutMap.remove"),
           no: t("calloutMap.cancel"),
           run,
@@ -494,6 +495,8 @@ export function CalloutMap(props: Props) {
                 </option>
               ))}
             </ToolSelect>
+            {/* Without a team there is nothing to choose, only to know: a change here is everyone's. */}
+            {editable && teams.length === 0 && <Badge>{t("calloutMap.shared")}</Badge>}
             {teams.length > 0 && (
               <ToolSelect aria-label={t("calloutMap.whose")} className="!w-auto min-w-0 max-w-[132px] sm:max-w-[180px]" value={teamId ?? ""} onChange={(e) => go({ team: e.target.value })}>
                 <option value="">{t("calloutMap.shared")}</option>
@@ -545,7 +548,7 @@ export function CalloutMap(props: Props) {
                 key={targetKey}
                 draft={draft}
                 zones={zones}
-                places={named}
+                places={places}
                 options={allOptions}
                 busy={busy}
                 error={error}
@@ -584,7 +587,7 @@ export function CalloutMap(props: Props) {
                     onAccept={accept}
                   />
                 )}
-                <PlaceList rows={rows} counted={current !== null} selected={selected} onPick={show}>
+                <PlaceList rows={rows} counted={current !== null} selected={selected} onPick={show} fieldless={fieldless} onDraw={(place) => start({ kind: "place", place })}>
                   {editable && teamId && hiddenZones.length > 0 && (
                     <HiddenZones zones={hiddenZones} busy={busy} onRestore={(z) => apply(() => send(`${base}/${z.id}`, "DELETE"), () => t("calloutMap.restored", { name: z.name }))} />
                   )}
@@ -620,6 +623,7 @@ export function CalloutMap(props: Props) {
                       <InfoPopover label={t("calloutMap.infoButton")}>
                         <span className="block space-y-2">
                           <span className="block">{t("calloutMap.info")}</span>
+                          <span className="block">{t("calloutMap.infoLines")}</span>
                           {teams.length > 0 && <span className="block">{t("calloutMap.infoTeam", { team: teams[0].name })}</span>}
                           {editable && <span className="block">{t(teamId ? "calloutMap.infoTeamEdit" : "calloutMap.infoShared")}</span>}
                         </span>

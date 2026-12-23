@@ -245,7 +245,8 @@ export function CalloutEditor({ draft, zones, places, options, busy, error, hint
             aria-label={t("calloutMap.name")}
             aria-invalid={!!error && !fields.name.trim()}
             aria-describedby={error ? `${id}-error` : undefined}
-            className={cn(inputClass, "font-display text-lg font-semibold aria-invalid:border-[var(--mistake)]")}
+            // The known names come up while typing; without the browser's arrow, which would be a second list next to "Co malujesz".
+            className={cn(inputClass, "font-display text-lg font-semibold [&::-webkit-calendar-picker-indicator]:!hidden aria-invalid:border-[var(--mistake)]")}
             placeholder={t("calloutMap.namePlaceholder")}
             maxLength={40}
             value={fields.name}

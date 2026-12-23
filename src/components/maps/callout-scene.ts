@@ -5,7 +5,7 @@
  */
 import type { CalloutCell, CalloutPlace, CalloutSide } from "./callout-types";
 import { fillSmallGaps, labelPoint, type Mask, type Pt } from "@/lib/canvas/zone-mask";
-import { gameRegions, groupAnchors, groupLoops, withZoneRegions, type Anchor, type Box, type Regions } from "@/lib/canvas/zone-regions";
+import { gameRegions, groupAnchors, groupLoops, nearestOwner, withZoneRegions, type Anchor, type Box, type Regions } from "@/lib/canvas/zone-regions";
 import { TOOL_CANVAS_SIZE } from "@/lib/canvas/radar";
 import type { Plane } from "@/lib/canvas/zone-radar";
 import { insidePolygon, smallestFirst, type Zone } from "@/lib/team/zones";
@@ -26,8 +26,10 @@ export interface FloorMasks {
   box: [number, number, number, number];
 }
 
-export function makeFloors(radar: HTMLImageElement | null, plane: Plane): FloorMasks {
-  const all = radar ? alphaMask(radar) : null;
+export const makeFloors = (radar: HTMLImageElement | null, plane: Plane): FloorMasks => floorsOf(radar ? alphaMask(radar) : null, plane);
+
+/** The same from a ready mask of the walkable cells. */
+export function floorsOf(all: Mask | null, plane: Plane): FloorMasks {
   let box: FloorMasks["box"] = [0, 0, SIZE, SIZE];
   if (all) {
     let [x0, y0, x1, y1] = [SIZE, SIZE, 0, 0];
@@ -73,8 +75,11 @@ function alphaMask(radar: HTMLImageElement): Mask | null {
   const rgba = g.getImageData(0, 0, SIZE, SIZE).data;
   const data = new Uint8Array(SIZE * SIZE);
   for (let i = 0; i < data.length; i++) data[i] = rgba[i * 4 + 3] > 110 ? 1 : 0;
-  return fillSmallGaps({ n: SIZE, data }, MAX_PROP);
+  return walkable({ n: SIZE, data });
 }
+
+/** The radar's opaque cells with the props on it filled in. */
+export const walkable = (opaque: Mask): Mask => fillSmallGaps(opaque, MAX_PROP);
 
 const half = (m: Mask | null): Mask | null => {
   if (!m) return null;
@@ -226,6 +231,31 @@ export interface Spot {
   y: number;
   box: Box;
   home: (x: number, y: number) => boolean;
+  /** Where a plate can go when the name doesn't fit; without ground of its own there is no such place. */
+  field?: Field;
+}
+
+/** One field on the raster, as the search for a plate's place asks about it. Tool-canvas pixels. */
+export interface Field {
+  /** Its own ground. */
+  on: (x: number, y: number) => boolean;
+  /** Somebody else's ground. */
+  other: (x: number, y: number) => boolean;
+  /** Nearer to this field than to any other. */
+  near: (x: number, y: number) => boolean;
+}
+
+export function fieldOf(regions: Regions, ids: ReadonlySet<number>): Field {
+  let nearest: Regions | null = null;
+  return {
+    on: (x, y) => ids.has(ownerIdAt(regions, x, y)),
+    other: (x, y) => {
+      const id = ownerIdAt(regions, x, y);
+      return id >= 0 && !ids.has(id);
+    },
+    // Worked out once per map picture, and only when a name needs a plate.
+    near: (x, y) => ids.has(ownerIdAt((nearest ??= { n: regions.n, own: nearestOwner(regions) }), x, y)),
+  };
 }
 
 /** Name spots of a group's pieces: the biggest, and others of a similar size. */
@@ -244,7 +274,13 @@ export function spotsOf(regions: Regions, ids: ReadonlySet<number>): Spot[] {
       const own = new Set(cells);
       const at = anchors.find((a) => own.has(a.y * n + a.x)) ?? xs.map((x, i) => ({ x, y: ys[i] })).reduce((a, b) => (Math.hypot(b.x - mx, b.y - my) < Math.hypot(a.x - mx, a.y - my) ? b : a));
       const edge = (v: number[], pick: (a: number, b: number) => number) => v.reduce((a, b) => pick(a, b));
-      return { x: (at.x + 0.5) * K, y: (at.y + 0.5) * K, box: [edge(xs, Math.min) * K, edge(ys, Math.min) * K, (edge(xs, Math.max) + 1) * K, (edge(ys, Math.max) + 1) * K], home };
+      return {
+        x: (at.x + 0.5) * K,
+        y: (at.y + 0.5) * K,
+        box: [edge(xs, Math.min) * K, edge(ys, Math.min) * K, (edge(xs, Math.max) + 1) * K, (edge(ys, Math.max) + 1) * K],
+        home,
+        field: fieldOf(regions, ids),
+      };
     });
 }
 
@@ -254,14 +290,6 @@ export function polygonSpot(pts: Pt[]): Spot {
   const [xs, ys] = [pts.map((p) => p[0]), pts.map((p) => p[1])];
   return { x, y, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], home: (px, py) => insidePolygon(px, py, pts) };
 }
-
-/** Middle of a w × h name next to a field: above, below, right, left. Screen pixels. */
-export const besideSpots = ([x0, y0, x1, y1]: Box, w: number, h: number, gap = 4): Pt[] => [
-  [(x0 + x1) / 2, y0 - gap - h / 2],
-  [(x0 + x1) / 2, y1 + gap + h / 2],
-  [x1 + gap + w / 2, (y0 + y1) / 2],
-  [x0 - gap - w / 2, (y0 + y1) / 2],
-];
 
 /** What a pick lights up on the map, and its name. */
 export interface Lit {
@@ -333,26 +361,6 @@ export function makeScene(
     draft: draftId >= 0 ? ownerPath(regions, draftId, layer.floor) : null,
   };
 }
-
-export interface GroupLabel {
-  big: boolean;
-  /** The bombsite in the side's colour, "" for a CT position. */
-  sub: string;
-  must?: boolean;
-}
-
-/** Ways to write a CT position or a T lane, best first. A lane never loses its bombsite: "Con → A", then "Con A". */
-export const groupLabels = (sites: string): GroupLabel[] => {
-  const arrow = sites && `→ ${sites}`;
-  return [
-    { big: true, sub: arrow },
-    { big: false, sub: arrow },
-    { big: false, sub: sites, must: true },
-  ];
-};
-
-/** The last resort: the name next to its area is better than no name. */
-export const besideLabel = (sites: string): GroupLabel => ({ big: false, sub: sites, must: true });
 
 /**
  * Bombsites a lane's label names. Pieces of one name can lead to different ones

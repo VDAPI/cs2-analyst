@@ -1971,6 +1971,7 @@ export const pl = {
   calloutMap: {
     title: "Pozycje na mapach",
     info: "Tych nazw używa analiza. Strefa, którą ktoś narysował, wygrywa z nazwą zapisaną przez grę, a mniejsza strefa z większą. Kolor pokazuje pozycje CT albo wejścia T.",
+    infoLines: "Fioletowa linia: narysowana strefa. Przerywana: propozycja.",
     infoTeam: "Twoje analizy używają pozycji drużyny {team}.",
     infoTeamEdit: "Zmiany w pozycjach drużyny widzi tylko ta drużyna.",
     infoShared: "Zmiany we wspólnych pozycjach działają u wszystkich graczy.",
@@ -2014,6 +2015,7 @@ export const pl = {
     remove: "Usuń strefę",
     removed: "Usunięto: {name}",
     removeConfirm: "Usunąć strefę {name}?",
+    removeSharedConfirm: "Usunąć strefę {name} u wszystkich?",
     hide: "Ukryj w drużynie",
     hiddenDone: "Ukryto w drużynie: {name}",
     restored: "Przywrócono: {name}",
@@ -2067,6 +2069,7 @@ export const pl = {
     hidden: "Ukryte w drużynie",
     restore: "Przywróć",
     list: "Lista",
+    fieldless: "Bez własnego pola",
     noDemos: "Bez dem na tej mapie nie ma nazw z gry.",
   },
   heatmaps: {

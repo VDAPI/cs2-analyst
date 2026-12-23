@@ -1965,6 +1965,7 @@ export const en: Messages = {
   calloutMap: {
     title: "Map positions",
     info: "The analysis uses these names. A drawn zone beats the name saved by the game, and a smaller zone beats a bigger one. The colour shows CT positions or T lanes.",
+    infoLines: "Violet line: a drawn zone. Dashed: a suggestion.",
     infoTeam: "Your analyses use the positions of team {team}.",
     infoTeamEdit: "Changes to a team's positions stay in that team.",
     infoShared: "Changes to the shared positions apply to every player.",
@@ -2008,6 +2009,7 @@ export const en: Messages = {
     remove: "Delete zone",
     removed: "Deleted: {name}",
     removeConfirm: "Delete the zone {name}?",
+    removeSharedConfirm: "Delete the zone {name} for everyone?",
     hide: "Hide in the team",
     hiddenDone: "Hidden in the team: {name}",
     restored: "Restored: {name}",
@@ -2061,6 +2063,7 @@ export const en: Messages = {
     hidden: "Hidden in the team",
     restore: "Restore",
     list: "List",
+    fieldless: "Without a field of their own",
     noDemos: "No demos on this map yet, so no names from the game.",
   },
   heatmaps: {
