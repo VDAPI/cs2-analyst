@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import { getMapConfig } from "@/lib/utils/maps";
+import { radarConfigFor } from "@/lib/utils/maps";
 import { CrossMatchHeatmap } from "./cross-match-viewer";
 
 interface Props {
@@ -17,7 +17,7 @@ export default async function MapHeatmapPage({ params }: Props) {
 
   if (!userId) notFound();
 
-  const mapConfig = getMapConfig(mapName);
+  const mapConfig = radarConfigFor(mapName);
 
   // Get all user's matches on this map
   const matches = await prisma.match.findMany({
@@ -49,14 +49,7 @@ export default async function MapHeatmapPage({ params }: Props) {
     <CrossMatchHeatmap
       mapName={mapDisplayName(mapName)}
       mapRaw={mapName}
-      mapConfig={mapConfig ? {
-        posX: mapConfig.posX,
-        posY: mapConfig.posY,
-        scale: mapConfig.scale,
-        width: mapConfig.width,
-        height: mapConfig.height,
-        radarImage: mapConfig.radarImage,
-      } : null}
+      mapConfig={mapConfig}
       matches={matches.map((m) => ({
         id: m.id,
         date: m.date.toISOString(),

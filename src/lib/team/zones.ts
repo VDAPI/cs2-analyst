@@ -34,7 +34,7 @@ export function insidePolygon(x: number, y: number, pts: Array<[number, number]>
 }
 
 /** Polygon area, to prefer the smallest zone when zones overlap (a "Ninja" inside "A site"). */
-function area(pts: Array<[number, number]>): number {
+export function zoneArea(pts: Array<[number, number]>): number {
   let a = 0;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += (pts[j][0] + pts[i][0]) * (pts[j][1] - pts[i][1]);
   return Math.abs(a / 2);
@@ -46,10 +46,22 @@ export function onZoneLevel(level: string | undefined, z: number, lowerBelow: nu
   return level === "lower" ? z < lowerBelow : z >= lowerBelow;
 }
 
+/** Zones in the order they win a position: the smallest first. */
+export const smallestFirst = <Z extends Pick<Zone, "points">>(zones: Z[]): Z[] =>
+  [...zones].sort((a, b) => zoneArea(a.points) - zoneArea(b.points));
+
+/** Do two zones share a floor? "" = every floor. */
+export const sameFloor = (a: string | undefined, b: string | undefined) => !a || !b || a === b;
+
+/** The zone a click on the map means: the one the analysis uses there (`withZones`). */
+export function zoneAt(zones: Zone[], x: number, y: number, level: string): Zone | null {
+  return smallestFirst(zones).find((z) => sameFloor(z.level, level) && insidePolygon(x, y, z.points)) ?? null;
+}
+
 /** A callout lookup that answers with the smallest drawn zone around a position, else `base`. */
 export function withZones(zones: Zone[], base: (p: Point3) => string | null, map?: string): (p: Point3) => string | null {
   if (zones.length === 0) return base;
-  const sorted = [...zones].sort((a, b) => area(a.points) - area(b.points));
+  const sorted = smallestFirst(zones);
   const below = map ? MAP_CONFIGS[map]?.lower?.below : undefined;
   return (p) => sorted.find((z) => onZoneLevel(z.level, p.z, below) && insidePolygon(p.x, p.y, z.points))?.name ?? base(p);
 }
@@ -75,4 +87,14 @@ export function parseZones(
 export function mergeTeamZones(shared: Zone[], own: Array<Zone & { hidden?: boolean }>): Zone[] {
   const dropped = new Set(own.flatMap((z) => (z.replacesZoneId ? [z.replacesZoneId] : [])));
   return [...shared.filter((z) => !dropped.has(z.id)), ...own.filter((z) => !z.hidden).map((z) => ({ ...z, team: true }))];
+}
+
+/** Why the zones API refused a request, for a message a person can act on. */
+export type ZoneError = "corners" | "limit" | "name" | "invalid";
+
+/** Error code of a failed `zoneFields` check. Pure: takes the issues zod reports. */
+export function zoneErrorCode(issues: ReadonlyArray<{ path: ReadonlyArray<PropertyKey>; code?: string }>): ZoneError {
+  if (issues.some((i) => i.path[0] === "points" && i.path.length === 1)) return "corners";
+  if (issues.some((i) => i.path[0] === "name")) return "name";
+  return "invalid";
 }
