@@ -6,11 +6,15 @@
  * 2. roundKills(): numbers before and after every kill, 4v5, leavers, by SteamID (equal nicks).
  * 3. criticalMoments(): the "!" rule, on both sides, and everything it leaves out.
  * 4. buildRoundState(): player lines, plant, result, surrender in freeze time, no frames.
+ * 5. Timeline layout: scale, lanes, shared markers, hit test, ruler.
  */
 import type { FindingView } from "@/lib/findings/view";
 import {
   aliveAt, buildRoundState, criticalMoments, isGunKill, lastKillIndex, moments, roundKills, roundPlayers,
 } from "@/lib/replay/round-state";
+import {
+  deathGroups, hitDeath, lane, LINES_HEIGHT, MIDDLE, rulerMarks, timeScale,
+} from "@/components/replay/timeline/layout";
 import type { KillEvent, ReplayBombEvent, RoundData, Side, TickFrame } from "@/lib/replay/types";
 
 const checks: [string, boolean][] = [];
@@ -146,6 +150,30 @@ const vs = (a: { CT: number; T: number }) => `${a.CT}v${a.T}`;
   const gone = buildRoundState(round({ end: 60, leaves: { t2: 12 } }), [], []);
   check("a leaver's line ends without a death", gone.lines.T[0].steamId === "t2" && !gone.lines.T[0].kill && vs(aliveAt(gone, at(20))) === "5v4");
   check("somebody who never spawned has no line", buildRoundState(round({ end: 60, leaves: { t2: -99 } }), [], []).lines.T.length === 4);
+}
+
+// ─── layout ──────────────────────────────────────────────
+{
+  const s = buildRoundState(
+    round({ end: 60, kills: [kill(10, "t1", "c4"), kill(20, "t1", "c2"), kill(20.5, "t1", "c1"), kill(60, "c3", "t1")], bombs: [bomb(30, "PLANTED")] }),
+    [], []
+  );
+  const scale = timeScale(s.start, s.end, 600);
+  check("tick ↔ x round trip, clamped", scale.tickToX(at(30)) === 300 && scale.xToTick(300) === at(30) && scale.tickToX(0) === 0 && scale.xToTick(9999) === s.end);
+  const groups = deathGroups(s, scale);
+  check("close deaths of one side share a marker", groups.map((g) => g.marks.map((m) => m.slot).join("+")).join() === "4,2+1,1");
+  check("markers stay by the timeline's ends", groups.every((g) => g.x - g.width / 2 >= -8 && g.x + g.width / 2 <= 608));
+  check("a finger catches a marker 24 px away, a mouse doesn't", hitDeath(groups, 122, 20, true)?.slot === 4 && hitDeath(groups, 122, 20, false) === null);
+  check("a finger on the T half doesn't catch a CT death", hitDeath(groups, 100, MIDDLE + 5, true) === null);
+  const lanes = (["CT", "T"] as const).flatMap((side) => [4, 5, 7].flatMap((n) => Array.from({ length: n }, (_, i) => lane(side, i, n))));
+  check("every line fits, also 4 or 7 a side", lanes.every((l) => l.y >= 0 && l.y + l.height <= LINES_HEIGHT));
+  check("the last alive are next to the middle", lane("CT", 3, 4).y === lane("CT", 4, 5).y && lane("T", 3, 4).y === lane("T", 4, 5).y);
+  for (const [w, gap] of [[330, 60], [930, 100]] as const) {
+    const marks = rulerMarks(s, timeScale(s.start, s.end, w), gap).sort((a, b) => a.x - b.x);
+    check(`ruler at ${w} px: labels don't touch`, marks.every((m, i) => i === 0 || m.x - marks[i - 1].x >= 42) && marks.some((m) => m.label === "A 0:40"));
+  }
+  const early = buildRoundState(round({ end: 40, bombs: [bomb(1, "PLANTED")] }), [], []);
+  check("plant in the first seconds replaces 1:55", rulerMarks(early, timeScale(early.start, early.end, 330), 60)[0].kind === "plant");
 }
 
 console.log();

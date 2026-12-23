@@ -16,6 +16,8 @@ export interface PlayerSnapshot {
   health: number;
   isAlive: boolean;
   weapon: string;
+  /** Length in seconds of the flash blinding them, kept until sight is back; absent when they see. */
+  blind?: number;
 }
 
 export interface TickFrame {
@@ -75,6 +77,8 @@ export interface RoundData {
   bombEvents: ReplayBombEvent[];
   startTick: number;
   endTick: number;
+  /** End of freeze time, from the whole round even when `frames` hold a short window. */
+  freezeEnd?: number;
 }
 
 /** One round of the match as the replay page passes it to the client. */

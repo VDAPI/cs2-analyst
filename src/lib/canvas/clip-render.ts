@@ -6,7 +6,7 @@
  * Browser-only (Canvas 2D), no React.
  */
 import type { RoundData } from "@/lib/replay/fetch-round";
-import type { PlayerSnapshot, TickFrame } from "@/stores/replay-store";
+import type { PlayerSnapshot, TickFrame } from "@/lib/replay/types";
 import { TOOL_CANVAS_SIZE } from "./radar";
 import { CANVAS_COLORS } from "./palette";
 import {
