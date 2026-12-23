@@ -7,6 +7,7 @@ import { Copy, ExternalLink, Globe } from "lucide-react";
 import { Button, Input, buttonVariants, useToast } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { isValidSlug, normalizeSlug, profilePath } from "@/lib/sharing/share";
+import { useKeptState } from "./kept-state";
 import { SettingsRow, Switch } from "./settings-row";
 import { useCopyLink } from "./use-copy-link";
 
@@ -16,11 +17,11 @@ export function PublicProfileRow({ enabled, slug: savedSlug }: { enabled: boolea
   const toast = useToast();
   const router = useRouter();
   const copyLink = useCopyLink();
-  const [on, setOn] = useState(enabled);
-  const [saved, setSaved] = useState(savedSlug);
-  const [slug, setSlug] = useState(savedSlug);
+  const [on, setOn] = useKeptState("profile.on", enabled);
+  const [saved, setSaved] = useKeptState("profile.saved", savedSlug);
+  const [slug, setSlug] = useKeptState("profile.slug", savedSlug);
+  const [error, setError] = useKeptState<string | null>("profile.error", null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   async function save(nextOn: boolean) {
     const next = normalizeSlug(slug);

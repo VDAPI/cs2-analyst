@@ -52,7 +52,7 @@ export function DeleteAccount({ hasPassword }: { hasPassword: boolean }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="ml-auto inline-flex min-h-11 items-center gap-1.5 font-semibold text-[var(--mistake)] transition-opacity hover:opacity-80"
+        className="ml-auto inline-flex min-h-11 items-center gap-1.5 hover:text-[var(--mistake)]"
       >
         <Trash2 className="h-4 w-4" aria-hidden />
         {t("settings.deleteTitle")}

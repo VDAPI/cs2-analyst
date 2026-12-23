@@ -1,31 +1,11 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef } from "react";
 import { ChevronDown } from "lucide-react";
-import { Card, InfoPopover } from "@/components/ui";
+import { InfoPopover } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
-
-/** A titled block of rows, with an optional action next to the title. */
-export function SettingsGroup({
-  title,
-  action,
-  children,
-}: {
-  title: string;
-  action?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="min-w-0">
-      <div className="mb-2 flex min-h-5 items-center justify-between gap-3 px-1">
-        <h2 className="label-overline text-[var(--text-tertiary)]">{title}</h2>
-        {action}
-      </div>
-      <Card className="divide-y divide-[var(--border)] overflow-hidden p-0 md:p-0">{children}</Card>
-    </section>
-  );
-}
+import { useKeptState } from "./kept-state";
 
 const ICON_TONE = {
   neutral: "bg-[var(--surface-3)] text-[var(--text-secondary)]",
@@ -34,13 +14,14 @@ const ICON_TONE = {
 };
 
 interface SettingsRowProps {
+  /** Anchor for links from elsewhere (/settings#discord): arriving there unfolds the row. */
   id?: string;
   icon: React.ReactNode;
   tone?: keyof typeof ICON_TONE;
   title: string;
   status?: React.ReactNode;
-  /** One short explanation behind an (i) button. */
-  info?: string;
+  /** A short explanation behind an (i) button. */
+  info?: React.ReactNode;
   /** A line that is always visible under the row. */
   note?: React.ReactNode;
   /** Buttons or a switch on the right. */
@@ -67,24 +48,26 @@ export function SettingsRow({
   const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   const panelId = useId();
-  const [open, setOpen] = useState(openWhen);
+  const [open, setOpen] = useKeptState(`open.${title}`, openWhen);
 
+  const wasOpenWhen = useRef(openWhen);
   useEffect(() => {
-    if (openWhen) setOpen(true);
-  }, [openWhen]);
+    if (openWhen && !wasOpenWhen.current) setOpen(true);
+    wasOpenWhen.current = openWhen;
+  }, [openWhen, setOpen]);
 
-  // Links from other screens and from Discord (/settings#discord) point at
-  // something inside a closed row.
+  // The anchor is used up on arrival, so folding the section and opening it
+  // again doesn't jump back here.
   useEffect(() => {
-    const target = document.getElementById(window.location.hash.slice(1));
-    if (!target || !ref.current?.contains(target)) return;
+    if (!id || window.location.hash !== `#${id}`) return;
     setOpen(true);
-    ref.current.scrollIntoView({ block: "start" });
-  }, []);
+    ref.current?.scrollIntoView({ block: "start" });
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+  }, [id, setOpen]);
 
   return (
     <div id={id} ref={ref} className="scroll-mt-4">
-      <div className="relative flex min-h-[60px] items-center gap-3 px-4 py-2">
+      <div className="relative flex min-h-[60px] items-center gap-3 px-3 py-2 sm:px-5">
         <span className={cn("grid h-[38px] w-[38px] shrink-0 place-items-center rounded-[10px]", ICON_TONE[tone])} aria-hidden>
           {icon}
         </span>
@@ -116,10 +99,9 @@ export function SettingsRow({
           )}
         </div>
       </div>
-      {note && <div className="px-4 pb-3 text-[13px] text-[var(--text-secondary)] sm:pl-[66px]">{note}</div>}
-      {/* Stays mounted when closed: a half-typed address or a Discord code must survive folding. */}
+      {note && <div className="px-3 pb-3 text-[13px] text-[var(--text-secondary)] sm:pl-[70px] sm:pr-5">{note}</div>}
       {panel && (
-        <div id={panelId} hidden={!open} className="border-t border-[var(--border)] bg-[var(--surface-2)] px-4 py-3 sm:pl-[66px]">
+        <div id={panelId} hidden={!open} className="border-t border-[var(--border)] bg-[var(--surface-2)] px-3 py-3 sm:pl-[70px] sm:pr-5">
           {panel}
         </div>
       )}
@@ -127,18 +109,19 @@ export function SettingsRow({
   );
 }
 
-/** Dot and word: green when on, hollow when not. */
-export function StatusDot({ on = false, children }: { on?: boolean; children: React.ReactNode }) {
+const DOT_TONE = {
+  off: "text-[var(--text-tertiary)]",
+  on: "text-[var(--good)]",
+  warning: "text-[var(--warning)]",
+};
+
+/** Dot and word: green when on, hollow when not, orange when something is missing. */
+export function StatusDot({ tone = "off", children }: { tone?: keyof typeof DOT_TONE; children: React.ReactNode }) {
   return (
-    <span
-      className={cn(
-        "inline-flex min-w-0 items-center gap-1.5 text-[13px]",
-        on ? "text-[var(--good)]" : "text-[var(--text-tertiary)]"
-      )}
-    >
+    <span className={cn("inline-flex min-w-0 items-center gap-1.5 text-[13px]", DOT_TONE[tone])}>
       <span
         aria-hidden
-        className={cn("h-2 w-2 shrink-0 rounded-full border-[1.5px] border-current", on && "bg-current")}
+        className={cn("h-2 w-2 shrink-0 rounded-full border-[1.5px] border-current", tone === "on" && "bg-current")}
       />
       <span className="truncate">{children}</span>
     </span>

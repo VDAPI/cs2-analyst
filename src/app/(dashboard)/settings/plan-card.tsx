@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import type { Plan } from "@prisma/client";
-import { Card } from "@/components/ui";
 import { getT } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { formatLimit } from "@/lib/limits";
@@ -17,7 +16,7 @@ const PLAN_LABEL: Record<Plan, MessageKey> = {
 export async function PlanCard({ plan, used, limit }: { plan: Plan; used: number; limit: number }) {
   const { t } = await getT();
   return (
-    <Card className="md:p-4" data-testid="settings-plan">
+    <div className="flex flex-col justify-center px-3 py-4 sm:px-5" data-testid="settings-plan">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h2 className="font-display text-[15px] font-semibold text-[var(--text-primary)]">{t(PLAN_LABEL[plan])}</h2>
         <p className="text-[13px] text-[var(--text-secondary)] max-sm:order-last max-sm:w-full">
@@ -42,6 +41,6 @@ export async function PlanCard({ plan, used, limit }: { plan: Plan; used: number
           />
         </div>
       )}
-    </Card>
+    </div>
   );
 }

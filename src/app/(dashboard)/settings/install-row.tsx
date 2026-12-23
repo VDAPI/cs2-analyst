@@ -23,12 +23,12 @@ export function InstallRow() {
     <SettingsRow
       icon={<Smartphone className="h-[18px] w-[18px]" />}
       title={t("pwa.title")}
-      status={installed && <StatusDot on>{t("settings.appInstalled")}</StatusDot>}
+      status={installed && <StatusDot tone="on">{t("settings.appInstalled")}</StatusDot>}
       note={showSteps && !installed && <p role="status">{t(isIos ? "pwa.iosSteps" : "pwa.otherBrowsers")}</p>}
       action={
         !installed && (
           <Button variant="secondary" size="sm" onClick={install} aria-expanded={canInstall ? undefined : showSteps}>
-            {t("settings.install")}
+            {t(canInstall ? "settings.install" : "settings.installHow")}
           </Button>
         )
       }

@@ -3,7 +3,8 @@ import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { ChevronRight, Download, Gamepad2, KeyRound } from "lucide-react";
 import { RecoveryCodeDialog } from "@/components/auth/recovery-code-dialog";
-import { PageHeader, buttonVariants } from "@/components/ui";
+import { Studio, StudioColumns, StudioHeader } from "@/components/studio";
+import { buttonVariants } from "@/components/ui";
 import { authOptions, isSteamLoginEnabled } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { maskWebhookUrl } from "@/lib/discord/link";
@@ -14,16 +15,17 @@ import { checkMonthlyDemoLimit } from "@/lib/limits";
 import { suggestSlug } from "@/lib/sharing/share";
 import { slugSuffix } from "@/lib/sharing/token";
 import { steamHistoryAvailable } from "@/lib/steam/match-history";
+import { DataPanel } from "./data-panel";
 import { DeleteAccount } from "./delete-account";
 import { FaceitRow } from "./faceit-row";
-import { InstallRow } from "./install-row";
+import { KeptStateProvider } from "./kept-state";
 import { LinkNotice } from "./link-notice";
-import { NotificationsGroup } from "./notifications-group";
+import { NotificationsPanel } from "./notifications-panel";
+import { OthersPanel } from "./others-panel";
 import { PlanCard } from "./plan-card";
 import { ProfileCard } from "./profile-card";
-import { PublicProfileRow } from "./public-profile-row";
-import { SettingsGroup, SettingsRow, StatusDot } from "./settings-row";
-import { SharesRow } from "./shares-row";
+import { SettingsPanel } from "./settings-panel";
+import { SettingsRow, StatusDot } from "./settings-row";
 import { SteamRow } from "./steam-row";
 
 export default async function SettingsPage({
@@ -70,93 +72,121 @@ export default async function SettingsPage({
 
   const premierOn = Boolean(user.steamAuthCode) && steamHistoryAvailable();
 
+  const linkedAccounts = [user.faceitId, user.steamId, premierOn].filter(Boolean).length;
+  const hasCode = Boolean(user.recoveryCodeHash);
+
   return (
-    <div className="max-w-6xl space-y-5">
-      <PageHeader title={t("settings.title")} />
+    <Studio>
+      <StudioHeader title={t("settings.title")} />
       <LinkNotice linked={linked} error={error} />
-
-      <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
-        <div className="min-w-0 space-y-4 lg:space-y-5">
-          <ProfileCard name={user.name} email={user.email} image={user.image} />
-          <PlanCard plan={usage.plan} used={usage.used} limit={usage.limit} />
-          <SettingsGroup title={t("settings.accountsTitle")}>
-            <FaceitRow
-              account={user.faceitId && (user.faceitNickname ?? user.faceitId)}
-              available={isFaceitLinkConfigured()}
-              origin={faceitOrigin()}
-            />
-            <SteamRow steamId={user.steamId} available={isSteamLoginEnabled()} />
-            <SettingsRow
-              icon={<Gamepad2 className="h-[18px] w-[18px]" />}
-              tone="accent"
-              title="Premier"
-              info={t("settings.premierHint")}
-              status={<StatusDot on={premierOn}>{t(premierOn ? "settings.premierOn" : "settings.premierOff")}</StatusDot>}
-              action={
-                <Link href="/upload?tab=premier" className={buttonVariants({ variant: "secondary", size: "sm" })}>
-                  {t("settings.premierManage")}
-                  <ChevronRight className="-mr-1 h-3.5 w-3.5" aria-hidden />
-                </Link>
-              }
-            />
-            {user.password && (
-              <SettingsRow
-                icon={<KeyRound className="h-[18px] w-[18px]" />}
-                title={t("auth.codeLabel")}
-                action={<RecoveryCodeDialog hasCode={Boolean(user.recoveryCodeHash)} />}
-              />
-            )}
-          </SettingsGroup>
-        </div>
-
-        <div className="min-w-0 space-y-4 lg:space-y-5">
-          <NotificationsGroup
-            discord={{
-              username: user.discordId && (user.discordUsername ?? user.discordId),
-              notify: user.discordNotify,
-              webhook: user.discordWebhookUrl && maskWebhookUrl(user.discordWebhookUrl),
-              botConfigured: discordConfig().botToken != null,
-            }}
-          />
-          <SettingsGroup title={t("settings.othersTitle")}>
-            <PublicProfileRow
-              enabled={user.publicProfile}
-              slug={user.publicSlug ?? suggestSlug(user.name ?? user.faceitNickname, slugSuffix())}
-            />
-            <SharesRow
-              shares={shares.map((s) => ({
-                id: s.id,
-                token: s.token,
-                kind: s.kind,
-                map: s.match.map,
-                round: s.roundNumber,
-                views: s.views,
-                createdAt: s.createdAt.toISOString(),
-              }))}
-            />
-          </SettingsGroup>
-          <SettingsGroup title={t("settings.appTitle")}>
-            <InstallRow />
-            <SettingsRow
-              icon={<Download className="h-[18px] w-[18px]" />}
-              title={t("settings.exportTitle")}
-              info={t("settings.exportBody")}
-              action={
-                <a
-                  href="/api/user/export"
-                  download
-                  aria-label={t("settings.exportLabel")}
-                  className={buttonVariants({ variant: "secondary", size: "sm" })}
-                >
-                  {t("settings.exportButton")}
-                </a>
-              }
-            />
-          </SettingsGroup>
-        </div>
+      {/* Same split as the columns below, so the hairline runs straight down. */}
+      <div className="grid divide-y divide-[var(--border)] border-b border-[var(--border)] @[60rem]/studio:grid-cols-[minmax(0,0.842fr)_minmax(0,1fr)] @[60rem]/studio:divide-x @[60rem]/studio:divide-y-0">
+        <ProfileCard name={user.name} email={user.email} image={user.image} />
+        <PlanCard plan={usage.plan} used={usage.used} limit={usage.limit} />
       </div>
 
-      <footer className="flex flex-wrap items-center gap-x-5 text-[13px] text-[var(--text-tertiary)]">
+      <KeptStateProvider>
+        <StudioColumns
+          left={{
+            panels: ["settings.konta", "settings.powiadomienia"],
+            content: (
+              <>
+                <SettingsPanel
+                  id="settings.konta"
+                  title={t("settings.accountsTitle")}
+                  summary={<span>{t("settings.countOf", { n: linkedAccounts, total: 3 })}</span>}
+                >
+                  <FaceitRow
+                    account={user.faceitId && (user.faceitNickname ?? user.faceitId)}
+                    available={isFaceitLinkConfigured()}
+                    origin={faceitOrigin()}
+                  />
+                  <SteamRow steamId={user.steamId} available={isSteamLoginEnabled()} />
+                  <SettingsRow
+                    icon={<Gamepad2 className="h-[18px] w-[18px]" />}
+                    tone="accent"
+                    title="Premier"
+                    info={t("settings.premierHint")}
+                    status={
+                      <StatusDot tone={premierOn ? "on" : "off"}>
+                        {t(premierOn ? "settings.premierOn" : "settings.premierOff")}
+                      </StatusDot>
+                    }
+                    action={
+                      <Link href="/upload?tab=premier" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                        {t("settings.premierManage")}
+                        <ChevronRight className="-mr-1 h-3.5 w-3.5" aria-hidden />
+                      </Link>
+                    }
+                  />
+                  {user.password && (
+                    <SettingsRow
+                      icon={<KeyRound className="h-[18px] w-[18px]" />}
+                      title={t("auth.codeLabel")}
+                      info={t("auth.codeHint")}
+                      status={
+                        <StatusDot tone={hasCode ? "on" : "warning"}>
+                          {t(hasCode ? "settings.codeSet" : "settings.codeMissing")}
+                        </StatusDot>
+                      }
+                      action={<RecoveryCodeDialog hasCode={hasCode} />}
+                    />
+                  )}
+                </SettingsPanel>
+                <NotificationsPanel
+                  discord={{
+                    username: user.discordId && (user.discordUsername ?? user.discordId),
+                    notify: user.discordNotify,
+                    webhook: user.discordWebhookUrl && maskWebhookUrl(user.discordWebhookUrl),
+                    botConfigured: discordConfig().botToken != null,
+                  }}
+                />
+              </>
+            ),
+          }}
+          right={{
+            panels: ["settings.inni", "settings.dane"],
+            content: (
+              <>
+                <OthersPanel
+                  profile={{
+                    enabled: user.publicProfile,
+                    slug: user.publicSlug ?? suggestSlug(user.name ?? user.faceitNickname, slugSuffix()),
+                  }}
+                  shares={shares.map((s) => ({
+                    id: s.id,
+                    token: s.token,
+                    kind: s.kind,
+                    map: s.match.map,
+                    round: s.roundNumber,
+                    views: s.views,
+                    createdAt: s.createdAt.toISOString(),
+                  }))}
+                />
+                <DataPanel>
+                  <SettingsRow
+                    icon={<Download className="h-[18px] w-[18px]" />}
+                    title={t("settings.exportTitle")}
+                    info={t("settings.exportBody")}
+                    action={
+                      <a
+                        href="/api/user/export"
+                        download
+                        aria-label={t("settings.exportLabel")}
+                        className={buttonVariants({ variant: "secondary", size: "sm" })}
+                      >
+                        {t("settings.exportButton")}
+                      </a>
+                    }
+                  />
+                </DataPanel>
+              </>
+            ),
+          }}
+        />
+      </KeptStateProvider>
+
+      <footer className="flex flex-wrap items-center gap-x-5 border-t border-[var(--border)] px-3 text-[13px] text-[var(--text-tertiary)] sm:px-5">
         <Link href="/privacy" className="inline-flex min-h-11 items-center hover:text-[var(--text-primary)]">
           {t("legal.privacy")}
         </Link>
@@ -165,7 +195,7 @@ export default async function SettingsPage({
         </Link>
         <DeleteAccount hasPassword={Boolean(user.password)} />
       </footer>
-    </div>
+    </Studio>
   );
 }
 

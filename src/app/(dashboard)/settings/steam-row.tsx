@@ -32,7 +32,7 @@ export function SteamRow({ steamId, available }: { steamId: string | null; avail
       title="Steam"
       info={!steamId && available ? t("settings.steamHint") : undefined}
       status={
-        <StatusDot on={steamId !== null}>
+        <StatusDot tone={steamId ? "on" : "off"}>
           {t(steamId ? "common.connected" : available ? "common.notConnected" : "settings.unavailable")}
         </StatusDot>
       }
