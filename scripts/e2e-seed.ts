@@ -187,6 +187,7 @@ async function main() {
     proMatchId: pro.matchId,
     playerSteamId: own.steamId,
     teammateSteamId: players.find((p) => p.team === own.team && p.steamId !== own.steamId)!.steamId,
+    rosterSteamIds: players.filter((p) => p.team === own.team && p.steamId !== own.steamId).map((p) => p.steamId),
     opponentSteamId: players.find((p) => p.team !== own.team)!.steamId,
     teamId: team.id,
     rivalId: rival.id,
