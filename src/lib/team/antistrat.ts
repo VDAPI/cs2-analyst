@@ -14,7 +14,7 @@
  * Pure module (no DB), covered by `npm run test:team`.
  */
 import { createSideResolver, type Side } from "@/lib/utils/sideSplit";
-import { siteOfPlace } from "@/lib/analysis/sites";
+import { siteOfPlace, zoneOf as siteZone } from "@/lib/analysis/sites";
 import {
   ANCHOR_DELAY_S,
   FULL_BUY_EQUIP,
@@ -31,7 +31,7 @@ import { flatPoint } from "./play-map";
 import type { FinalSide } from "./roster";
 
 /** Bump when the analysis or its output shape changes: cached reports are rebuilt. */
-export const ANTISTRAT_VERSION = 13;
+export const ANTISTRAT_VERSION = 14;
 
 /** Routes of a T round without a site hit are followed this long. */
 export const PATH_NO_HIT_S = 45;
@@ -67,6 +67,8 @@ export const EARLY_UTILITY_S = 25;
 export const ECO_EQUIP = 1500;
 /** A T this far from every rival teammate at the default probe is lurking. */
 export const LURK_DISTANCE = 1500;
+/** Equipment that has to include an AWP: rifle, armour, kit and every grenade cost less. */
+export const AWP_EQUIP = 6400;
 /** Kill share with an AWP that makes a player the AWPer. */
 export const AWP_SHARE = 0.35;
 /** Smoke and fire are on the map this long after they land. */
@@ -132,6 +134,8 @@ export interface AntiStratMatch {
   grenades: AntiStratGrenade[];
   economy: TacticsEcon[];
   players: AntiStratPlayerLine[];
+  /** Every AWP shot and every death with an AWP on the back, whoever's. */
+  awpUse?: Array<{ roundNumber: number; steamId: string }>;
 }
 
 export interface AntiStratMapContext {
@@ -146,6 +150,8 @@ export interface AntiStratMapContext {
   demoPlace?: (p: Point3) => string | null;
   /** The team's CT position a callout belongs to ("Window"), null off the usual spots; absent without a table. */
   ctSpot?: (place: string) => string | null;
+  /** The bombsite a T at this callout is going for, null where both are open; absent = by distance to the sites. */
+  side?: (place: string) => "A" | "B" | null;
 }
 
 export interface AntiStratInput {
@@ -329,7 +335,16 @@ export interface RoundBreakdown {
    */
   paths: Array<{ steamId: string; path: string[]; onSite: boolean; /** The same route as points [x, y, seconds], ≥ ROUTE_STEP apart. */ points: Array<[number, number, number]> }>;
   /** Rival kills with an AWP this round: who, from where, seconds after freeze end. */
-  awp: Array<{ steamId: string; place: string; s: number }>;
+  awpKills: Array<{ steamId: string; place: string; s: number }>;
+  /** Who of them played the AWP: fired it, killed with it or died with it; else had the money of one on them. */
+  awp: string | null;
+  /**
+   * T: where the team was really going, planted or not: the last callout of
+   * each player on a site's side until death, plant or the round's end; at
+   * least two players and more than on the other side. The last one alive
+   * planting somewhere else doesn't change it.
+   */
+  aim: "A" | "B" | null;
   /** T: site hit, pace, seconds to the hit, plant, players on site, lurkers. */
   site: "A" | "B" | null;
   pace: Pace | null;
@@ -340,6 +355,8 @@ export interface RoundBreakdown {
   /** Where the bomb went down, world units. */
   plantAt: [number, number] | null;
   plantSite: "A" | "B" | null;
+  /** Players alive on both sides when the bomb went down. */
+  aliveAtPlant: { ours: number; theirs: number } | null;
   playersOnSite: number;
   lurkers: string[];
   /** Seconds from freeze end to the round's end, and how it ended (Round.winReason). */
@@ -500,6 +517,35 @@ function topSpot(byMap: Map<string, Counter<string>>): PlaceShare | null {
 
 const utilityKind = (type: string) =>
   type === "INCENDIARY" ? "MOLOTOV" : type;
+
+/** Where each T last stood on a site's side; the site more of them (≥ 2) went for. */
+function aimOf(frames: TacticsFrame[], span: { from: number; to: number }, team: Set<string>, ctx: AntiStratMapContext): "A" | "B" | null {
+  const last = new Map<string, "A" | "B">();
+  for (const f of frames) {
+    if (f.tick < span.from || f.tick > span.to) continue;
+    for (const q of f.players) {
+      if (!team.has(q.steamId) || !q.isAlive || q.team !== "T") continue;
+      const place = ctx.side ? ctx.place(q) : null;
+      const zone = place && ctx.side ? ctx.side(place) : siteZone(q, ctx.place(q), ctx.sites);
+      if (zone === "A" || zone === "B") last.set(q.steamId, zone);
+    }
+  }
+  const n = { A: 0, B: 0 };
+  for (const site of last.values()) n[site]++;
+  const site = n.A >= n.B ? "A" : "B";
+  return n[site] >= HIT_PLAYERS && n.A !== n.B ? site : null;
+}
+
+/** Who of `team` played the AWP in a round: used it most, else carried equipment only an AWP explains. */
+function awpOf(m: AntiStratMatch, round: number, team: Set<string>, kills: RoundBreakdown["awpKills"], econ: TacticsEcon[]): string | null {
+  const used = new Counter<string>();
+  for (const u of m.awpUse ?? []) if (u.roundNumber === round && team.has(u.steamId)) used.add(u.steamId);
+  for (const k of kills) used.add(k.steamId);
+  const top = used.top(1)[0];
+  if (top) return top[0];
+  const rich = econ.filter((e) => e.equipValue >= AWP_EQUIP).sort((a, b) => b.equipValue - a.equipValue);
+  return rich[0]?.steamId ?? null;
+}
 
 // ─── Per-round facts ─────────────────────────────────────
 
@@ -674,7 +720,7 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
       const kills = m.kills
         .filter((k) => k.roundNumber === round.number)
         .sort((a, b) => a.tick - b.tick);
-      const awp = kills
+      const awpKills = kills
         .filter((k) => inRival.has(k.attackerSteamId) && /awp/i.test(k.weapon ?? ""))
         .map((k) => ({
           steamId: k.attackerSteamId,
@@ -741,7 +787,12 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
           ? plant.site
           : nearSite({ x: plant.posX, y: plant.posY, z: plant.posZ }, ctx, Infinity)
         : null;
+      const enemies = m.players.filter((p) => p.team !== m.rivalSide);
+      const standing = (ids: Iterable<string>, tick: number) => Math.min(5, [...ids].filter((id) => (deathTick.get(id) ?? Infinity) > tick).length);
       const common = {
+        awpKills,
+        awp: awpOf(m, round.number, inRival, awpKills, econ),
+        aliveAtPlant: plant ? { ours: standing(inRival, plant.tick), theirs: standing(enemies.map((p) => p.steamId), plant.tick) } : null,
         plantS: plant ? r1(Math.max(0, sec(plant.tick))) : null,
         plantAt: plant ? flat(plant.posX, plant.posY, plant.posZ) : null,
         plantSite,
@@ -881,6 +932,8 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
         }
         const paths = [...routes].map(([steamId, r]) => ({ steamId, ...r }));
 
+        const aim = aimOf(round.frames, { from: freezeEnd, to: plant?.tick ?? round.endTick }, inRival, ctx) ?? (round.frames.length === 0 ? plantSite : null);
+
         const utility = new Set<string>();
         if (hitTick != null) {
           for (const g of grenades) {
@@ -920,8 +973,9 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
           if (lurkers.includes(id)) s.lurk++;
         }
         roundLog.push({
-          ...emptyBreakdown(ex(hitTick ?? probe), side, buy, won, stood, utility, thrown, awp, common),
+          ...emptyBreakdown(ex(hitTick ?? probe), side, buy, won, stood, utility, thrown, common),
           paths,
+          aim,
           site,
           pace: hitS != null ? paceOf(hitS) : null,
           hitS: hitS != null ? r1(hitS) : null,
@@ -994,7 +1048,7 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
           if (alive > 0) retake = { alive, result: won ? "won" : survivors > 0 && !fought ? "saved" : "lost" };
         }
         roundLog.push({
-          ...emptyBreakdown(ex(probe), side, buy, won, positions, utility, thrown, awp, common),
+          ...emptyBreakdown(ex(probe), side, buy, won, positions, utility, thrown, common),
           setup,
           aggression,
           retake,
@@ -1097,8 +1151,7 @@ function emptyBreakdown(
   positions: Map<string, Spot>,
   utility: Set<string>,
   thrown: RoundBreakdown["thrown"],
-  awp: RoundBreakdown["awp"],
-  common: Pick<RoundBreakdown, "plantS" | "plantAt" | "plantSite" | "endS" | "endReason" | "duels" | "score">,
+  common: Pick<RoundBreakdown, "awp" | "awpKills" | "aliveAtPlant" | "plantS" | "plantAt" | "plantSite" | "endS" | "endReason" | "duels" | "score">,
 ): RoundBreakdown {
   return {
     matchId: ex.matchId,
@@ -1113,7 +1166,7 @@ function emptyBreakdown(
       return { type, place };
     }),
     thrown,
-    awp,
+    aim: null,
     ...common,
     paths: [],
     site: null,

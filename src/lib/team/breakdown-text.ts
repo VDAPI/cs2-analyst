@@ -306,7 +306,7 @@ export function awpSummary(report: AntiStratReport): AwpSide[] {
   const nameOf = namesFromReport(report);
   const out: AwpSide[] = [];
   for (const side of ["T", "CT"] as const) {
-    const kills = report.rounds.filter((r) => r.side === side).flatMap((r) => r.awp ?? []);
+    const kills = report.rounds.filter((r) => r.side === side).flatMap((r) => r.awpKills ?? []);
     if (kills.length === 0) continue;
     const byPlayer = new Map<string, number>();
     const bySpot = new Map<string, number[]>();

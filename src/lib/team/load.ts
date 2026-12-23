@@ -297,7 +297,7 @@ export async function loadAntiStratMatch(
         rounds: {
           select: {
             number: true,
-            kills: { select: { tick: true, weapon: true, attackerSteamId: true, victimSteamId: true } },
+            kills: { select: { tick: true, weapon: true, attackerSteamId: true, victimSteamId: true, victimInventory: true } },
             grenades: {
               select: {
                 tick: true,
@@ -322,11 +322,18 @@ export async function loadAntiStratMatch(
   if (!input || !extra) return null;
   const weaponOf = new Map<string, string>();
   for (const r of extra.rounds) for (const k of r.kills) weaponOf.set(`${r.number}|${k.tick}|${k.attackerSteamId}|${k.victimSteamId}`, k.weapon);
+  const isAwp = (item: unknown) => typeof item === "string" && /awp/i.test(item);
   return {
     matchId: head.id,
     map: head.map,
     date: head.date.toISOString(),
     tickRate: input.tickRate,
+    awpUse: [
+      ...(input.shots ?? []).filter((s) => isAwp(s.weapon)).map((s) => ({ roundNumber: s.roundNumber, steamId: s.steamId })),
+      ...extra.rounds.flatMap((r) =>
+        r.kills.filter((k) => Array.isArray(k.victimInventory) && k.victimInventory.some(isAwp)).map((k) => ({ roundNumber: r.number, steamId: k.victimSteamId }))
+      ),
+    ],
     scoreCT: head.scoreCT,
     scoreT: head.scoreT,
     rivalSide: head.rivalSide,
