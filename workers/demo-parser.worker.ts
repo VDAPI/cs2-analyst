@@ -33,6 +33,7 @@ import { notifyUploadFinished } from "../src/lib/notifications/notify";
 import { refreshPlanAfterAnalysis } from "../src/lib/coach/persist";
 import { downloadReplayDemo, ReplayGoneError } from "../src/lib/steam/demo-download";
 import { demoParseQueue, type SteamDemoDownloadJobData } from "../src/lib/queue";
+import { backfillFindings } from "../src/lib/findings/persist";
 import { backfillNormSamples, refreshNorms, refreshNormsIfStale } from "../src/lib/norms/persist";
 import { backfillWinProb } from "../src/lib/winprob/persist";
 import { requestTraining } from "../src/lib/winprob/train-trigger";
@@ -306,6 +307,15 @@ function startParseWorker(first: boolean) {
     .catch((err) => {
       console.error("[replay-backfill] failed:", err);
       reportWorkerError(err, "replay-backfill");
+    })
+    // Then findings built by older detection rules.
+    .then(() => backfillFindings(prisma, { log: (line) => console.log(`[findings-backfill]${line}`) }))
+    .then((rebuilt) => {
+      if (rebuilt > 0) console.log(`[findings-backfill] rebuilt ${rebuilt} matches`);
+    })
+    .catch((err) => {
+      console.error("[findings-backfill] failed:", err);
+      reportWorkerError(err, "findings-backfill");
     })
     // Then norm samples (S13) for matches analysed before them, and the norms.
     .then(() => backfillNormSamples(prisma, { log: (line) => console.log(`[norms-backfill]${line}`) }))

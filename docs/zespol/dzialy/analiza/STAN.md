@@ -1,45 +1,33 @@
-# Dział 6: Silnik analizy (`analiza`) — stan 2026-12-22
+# Dział 6: Silnik analizy (`analiza`) — stan 2026-12-23
 
-**Audyt R01 zrobiony, 8 kart na stronie ocen (runda `analiza-R01`), czekamy na decyzje właściciela.**
-Kodu aplikacji nie zmieniano. Krytyk: 7 kart ≥ 4,0; `aim` dostała 3,8 z listą 4 poprawek „po nich 4,0 i na stronę”,
-poprawki wprowadzone, bez kolejnej oceny. Karta ról odpadła (3,2) i wraca w R02.
+**Warianty z audytu wdrożone (PR 81).** Właściciel 2026-12-23: brać to, co polecamy, i budować, bez czekania na karty.
 
-## Wynik
-6 prawdziwych dem, 5629 zgłoszeń, 724 ocenione pojedynczo: 123 prawdziwe, 166 wątpliwych, 435 fałszywych (60%).
-Druga ocena w ciemno na 58: 38 zgodnych, 2 odwrotne, 18 różni się o „wątpliwy” (kappa 0,48). Oceniali agenci, nie trener.
+## Co widzi gracz
+Ok. 2 zgłoszenia na gracza na mecz (24 rundy) zamiast ok. 90. Pokazujemy błąd dopiero, gdy gracz wiedział dość, żeby zagrać lepiej.
+- 18 typów i 7 metryk jest ukrytych w `src/lib/findings/hidden.ts`: nadal się liczą, ale nic ich nie pokazuje.
+- `crosshair` i `missed_trade` mają ukryte zgłoszenia, a widoczną metrykę: ścian i komunikacji nie ma w demie, więc pojedynczego momentu nie da się uczciwie ocenić.
+- „Ty vs pro” i role: mediana bez „lepiej / gorzej”, dopóki `canJudge()` (`src/lib/norms/norms.ts`) nie ma 80 próbek gracz-mecz (rola: 16).
+- Ustalenie właściciela: nieodegrane entry nadal jest błędem (`entry_death`).
 
-| Karta | Polecam | Na gracza na mecz |
-|---|---|---|
-| wiarygodnosc | A: ukryć 6 typów bez ani jednego prawdziwego | razem ok. 95 → 11–12 |
-| dzwiek | D: ukryć bieg i skok, reguła C do sprawdzenia | 39 → 0 |
-| strzelanie | B nowe mecze (niecelność z dema), C stare | 17 → 4,4 |
-| aim | C: bez reakcji i overflicku | 6,5 → 1,3 |
-| utility | C: flash w swoich, śmierć z granatami, granat raniący swoich | 18 → 3,2 |
-| taktyka | B: droga po mapie + czy kolega mógł pomóc | 11 → 2,4 |
-| normy | C: mediana pro bez oceny do 8 + 8 meczów | — |
-| ekonomia | C: ukryć zły force i śmierć z kasą | — |
+## Trafność (6 publicznych dem, ocena agentów, nie trenera)
+| Próba | Prawdziwe | Wątpliwe | Fałszywe |
+|---|---|---|---|
+| Audyt R01, stare reguły (724) | 123 | 166 | 435 |
+| Ślepa R02, pierwsza wersja (90, po równo na typ) | 16 | 23 | 51 |
+| Ślepa R03, obecna wersja (wszystkie 39 nieocenione, 2 oceniających) | 31 zgodnie | 5 zgodnie | 0 zgodnie, 3 rozbieżne |
 
-Reguły dobrano na tej samej próbie: przed wdrożeniem sprawdzić na nowych demach.
+- Reguły powstały na tych samych 6 meczach. **Następna ślepa próba musi być z nowych dem.** Publiczne dema z 2023 (`markus-wa/cs-demos-2`) się nie nadają: w trzech nie zapisują się zabójstwa, czwarte jest nagraniem POV.
+- Cena: z prawdziwych błędów z audytu zostaje 43 ze 123.
+- `mate_nade` (wyjście przed granatem kolegi) nie zadziałał jeszcze na żadnym prawdziwym meczu.
 
-## Błędy danych (naprawić przed progami)
-1. Prędkość w `RoundTicks` 4× za duża (`src/lib/parsers/replay-data.ts:123`) — karta Parsera. Nie stroić progów wcześniej.
-2. Trafienia M4A1-S / USP-S nie łączą się ze strzałami (gra zapisuje `m4a1`, `hkp2000`): 1,3% zamiast 18,1% i 4,7% zamiast 20,6%
-   (`movement.ts:236-250`, `aim.ts:477-493`) — nasze.
-3. Runda cofnięta liczona dwa razy i trener jako gracz — karta Parsera. Zakup czytany na końcu freeze time — zgłoszone Parserowi.
-4. `spottedBy` odświeża się co ok. 0,5 s, więc reakcja i „czas do obrażeń” są niemierzalne, a błąd celownika zaniżony.
-5. Jedna śmierć daje dwa sprzeczne błędy taktyczne; spray liczy kule po śmierci wroga; schody udają skok.
+## Dalej
+1. Nowe dema, najlepiej z meczów właściciela: `ocena.ts --sample`, dwóch oceniających, dopiero potem luzowanie reguł. Najpierw szukać brakujących prawdziwych błędów, bo dziś wolimy pominąć niż pomylić.
+2. Dwa takie same flashe w odstępie ok. 1 s to jeden błąd, dziś są dwa zgłoszenia (Raport skleja je w sytuację).
+3. Flash, który oślepił też wroga i dał zabójstwo: oceniający byli zgodni, że to wątpliwy błąd (3 przypadki). Reguły nie dokładano pod 3 przypadki.
+4. Role R02: potrzeba więcej dem pro (anchor psuje się na Nuke).
 
-## Kolejność po decyzjach
-1. Poczekać na poprawkę prędkości i rund u Parsera, naprawić łączenie trafień (pkt 2).
-2. Wdrożyć wybrane warianty, po jednym typie, z bumpem `*_VERSION`. Najwyżej jeden błąd na serię / rundę robi detektor, nie raport.
-3. Ukryte typy i metryki uzgodnić: `findings/` (Raport), Postępy i wyzwania (Trener), `/mechanics`.
-4. Nowe dema: ponowna próba na zgłoszeniach, których nie widziały reguły.
-5. R02: role (dziś 4 z 8 znanych ról pro; nowe reguły 8 z 8, ale na tych samych graczach; anchor psuje się na Nuke).
-
-## Jak odtworzyć dane
-Dema: publiczne `github.com/pnxenopoulos/awpy-fixtures` (`manifest.json`, pliki w release). Prawa do użycia w produkcie niesprawdzone, tylko testy.
-Postgres i redis lokalnie, `npm run db:push`, potem `npm run bench:parse -- <plik.dem> --keep`.
-Moment na mapie: `npx tsx --tsconfig tsconfig.json docs/zespol/dzialy/analiza/narzedzia/moment.ts <findingId> <plik.png>`.
-Karty: `R01/karty.py` → `karty.json`; obrazy `R01/panele/`; audyty specjalistów i werdykty `R01/specjalisci/`; skrypty jednorazowe `R01/skrypty/`
-(część czyta pliki robocze z `/tmp`, których już nie ma).
-Strona ocen: przed publikacją porównać `dane.json` na żywo ze wspólnym folderem, inne działy publikują równolegle.
+## Jak mierzyć
+`narzedzia/README.md`: `ocena.ts` (trafność i liczba zgłoszeń), `moment.ts` (moment na mapie), `werdykty.json` (944 oceny; `slepa-R03` = najświeższe).
+Dema: `github.com/pnxenopoulos/awpy-fixtures` (`manifest.json`). Prawa do użycia w produkcie niesprawdzone, tylko testy.
+Postgres i redis lokalnie, `npm run db:push`, potem `npm run bench:parse -- <plik.dem> --keep` (6 dem ok. 1,5 min).
+Audyt i werdykty: `R01/`; pomiary po zmianach: `R02/`.

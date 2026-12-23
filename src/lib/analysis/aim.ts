@@ -21,11 +21,25 @@
  * is taken at the first frame the player could see the enemy; running/jumping
  * near an enemy only counts as a mistake when the player's team had seen that
  * enemy recently (spotting data) or got hit by them soon after.
+ *
+ * A moment is a mistake the player could have avoided, so it is stricter than
+ * the measurement behind it (R01 audit and R02 blind review of 6 real demos): a
+ * dry peek is a walk into an expected enemy who was already set, with a flash unused
+ * or a teammate's grenade still flying; a bad crosshair stays off a known enemy
+ * the whole time around first sight; a reload counts only when someone used it;
+ * a spray only when most bullets went at an enemy the shooter could see. The
+ * counters (crosshairBad, dryPeeksLost, sprayHits…) stay wider than the moments.
+ *
+ * The game refreshes spotting about every 0.5 s, so an enemy is marked visible
+ * 0–0.5 s late. That is why movement before a fight is read from the path up to
+ * the first contact either way, not from the speed at first sight.
  */
-import { normalizeWeapon, WEAPON_MAX_SPEED } from "./movement";
+import { airborneAtFrame } from "./airborne";
+import { accurateSpeed, gunFamily, normalizeWeapon, WEAPON_MAX_SPEED } from "./movement";
+import { freezeEndTick } from "./tactics";
 
 /** Bump when the analysis changes, so stored stats are recomputed. */
-export const AIM_VERSION = 5;
+export const AIM_VERSION = 7;
 
 // ─── Tunables ────────────────────────────────────────────
 
@@ -43,6 +57,23 @@ export const VISIBLE_RANGE = 3000;
 const EYE_HEIGHT = 64;
 /** Crosshair further than this from the enemy's head at first sight is a moment. */
 export const CROSSHAIR_BAD_DEG = 15;
+/** Another enemy within this angle at first sight: the crosshair was on him, not misplaced. */
+const AIMED_AT_OTHER_DEG = 10;
+/**
+ * The crosshair has to stay off for this whole time around first sight: one
+ * frame of mouse movement away from the enemy is not bad placement.
+ */
+const CROSSHAIR_BEFORE_S = 0.4;
+const CROSSHAIR_AFTER_S = 0.15;
+/** Closer than this every step of the enemy is tens of degrees: not a placement question. */
+const CROSSHAIR_MIN_DIST = 250;
+/** An enemy on another level (ledge, box, stairs) isn't where "head height" would be. */
+const CROSSHAIR_MAX_DZ = 100;
+/** Another fight this long before (or just after) first sight explains where the crosshair was. */
+const OTHER_FIGHT_BEFORE_S = 2;
+const OTHER_FIGHT_AFTER_S = 0.25;
+/** The enemy must have been known at least this long before to prepare for him. */
+const KNOWN_LEAD_S = 0.5;
 /** Reaction: the aim must swing this much toward the enemy between two frames. */
 const REACT_MIN_DEG = 1.5;
 /** Ignore reactions / time to damage beyond these (player engaged someone else first). */
@@ -62,12 +93,55 @@ const FLICK_WINDOW_S = 0.3;
 export const OVERFLICK_DEG = 3;
 /** Sprays: shots per burst before "spray control" starts to matter. */
 export const SPRAY_FROM_BULLET = 4;
+/** Judged bullets (4th and later, at a visible enemy) a spray needs before it is a moment. */
+export const SPRAY_MIN_JUDGED = 6;
+/** At most this share of them may hit; pros land about a third. */
+const SPRAY_MAX_HIT_SHARE = 0.1;
+/** The enemy a bullet was meant for: the visible one closest to the crosshair, within this yaw. */
+const SPRAY_TARGET_DEG = 15;
+/** Radius (units) of the 30 cm plate the game itself uses for "accurate range": a wider cone is too far for a spray. */
+const PLATE_RADIUS = 8;
+/** Typical cone (radians) of a rifle standing still mid-spray, for matches without the game's own number. */
+const SPRAY_CONE_RAD = 0.014;
 /** Shots further apart than this start a new burst (as in movement.ts). */
 const BURST_GAP_S = 0.35;
 /** player_hurt may land a few ticks after weapon_fire (sub-tick). */
 const HIT_WINDOW_TICKS = 4;
-/** Peeker: moving at least this share of max speed when first seen. */
-export const PEEK_SPEED_FRACTION = 0.5;
+/** Peeker: covered ground at least this fast (u/s) in the last MOVE_WINDOW_S before contact; a slow walk counts. */
+export const PEEK_MIN_SPEED = 60;
+/** How far back movement before a fight is measured. */
+const MOVE_WINDOW_S = 0.5;
+/** Contact may precede first sight by this much (spotting lag). */
+const CONTACT_LAG_S = 0.5;
+/** An enemy who covered at most this share of the peeker's ground was holding; above it, both walked into each other. */
+export const HOLDER_PATH_SHARE = 0.5;
+/** Blind for longer than this = flashed. */
+const BLIND_S = 0.3;
+/** A death the team answers within this time is a trade (as in tactics.ts). */
+const TRADED_S = 3;
+/** Going for an enemy who killed a teammate this recently is a trade attempt, not a peek. */
+const REFRAG_S = 1.5;
+/** An enemy slower than this before contact was set and waiting. */
+const HOLDER_MAX_SPEED = 60;
+/** Damage taken this long before the contact: already under fire, not choosing to peek. */
+const UNDER_FIRE_S = 2;
+/** The team's information about a place counts this long… */
+const PEEK_KNOWN_S = 10;
+/** …for enemies seen this close to it (about one site). */
+const PEEK_KNOWN_RANGE = 1000;
+/** An enemy this close to where he was last seen hasn't moved. */
+const SAME_SPOT_RANGE = 200;
+/** Dealing this much before dying is a duel lost on aim, a flash was not what was missing. */
+const EVEN_DUEL_HP = 50;
+/** A teammate's flash or smoke landing this close to the enemy was meant for this peek. */
+const SUPPORT_NADE_RANGE = 800;
+/** Round and bomb clocks (competitive rules). */
+const ROUND_S = 115;
+const BOMB_S = 40;
+/** With less than this on the clock the side that has to act can't wait. */
+const NO_TIME_S = 20;
+/** Scoped rifles take picks alone and from far away; that is their job. */
+const PICK_WEAPONS = new Set(["awp", "ssg08"]);
 /** Wide peek: lateral distance covered around first sight. */
 export const WIDE_PEEK_UNITS = 90;
 /** Peek window around first sight. */
@@ -89,22 +163,14 @@ const IN_FIGHT_S = 2;
 export const COSTLY_AFTER_S = 4;
 /** The team saw the enemy this recently → the player knew someone was near. */
 const KNEW_S = 5;
-/**
- * Vertical speed of a jump take-off, averaged over one 4-tick sample (the
- * impulse is ~300 u/s, but the jump rarely starts right after a sample).
- * With JUMP_PREV_VZ: 89% precision, 69% recall against every tick of a demo.
- */
-const JUMP_VZ = 150;
-/** Vertical speed one sample earlier: still on the ground, or just leaving it. */
-const JUMP_PREV_VZ = 80;
-/** Vertical speed above which the player is airborne (as in movement.ts). */
+/** Vertical speed of a jump take-off (CS2 jump impulse is ~300 u/s); stairs stay well below. */
+const JUMP_VZ = 200;
+/** Vertical speed above which the player may be airborne (as in movement.ts). */
 const AIRBORNE_SPEED = 30;
 /** Reloading is risky this long after it starts (rifle reloads are ~2.5 s). */
 export const RELOAD_RISK_S = 2.5;
-/** Reloading with at least this share of the magazine while an enemy is near. */
-export const RELOAD_EARLY_FRACTION = 0.4;
-/** An enemy within this distance makes a reload dangerous. */
-const RELOAD_DANGER_RANGE = 1500;
+/** With less than this share of the magazine left the player had to reload. */
+export const RELOAD_EARLY_FRACTION = 0.3;
 /** Cap on stored moments per type per player, to bound the row size. */
 export const MAX_MOMENTS_PER_TYPE = 40;
 
@@ -125,6 +191,9 @@ const AUTOMATIC = new Set([
   "m249", "negev", "cz75a",
 ]);
 
+/** Accurate at the top of a jump: jump-scouting is a technique, not a mistake. */
+const JUMP_ACCURATE = new Set(["ssg08"]);
+
 // ─── Inputs ──────────────────────────────────────────────
 
 export interface AimFramePlayer {
@@ -140,6 +209,8 @@ export interface AimFramePlayer {
   yaw: number;
   isAlive: boolean;
   weapon: string;
+  /** Length of the last flash that blinded this player (s), 0 when not blind; absent = unknown. */
+  flashDuration?: number;
   /** Who can see this player; undefined when the round has no spotting data. */
   spottedBy?: string[];
 }
@@ -157,6 +228,11 @@ export interface AimShot {
   velX: number;
   velY: number;
   velZ: number;
+  /** The game's own ground flag, when the demo has it (null in older matches). */
+  airborne?: boolean | null;
+  /** The game's own cone for this shot (radians), when the demo has it. */
+  inaccuracy?: number | null;
+  spread?: number | null;
 }
 
 export interface AimDamage {
@@ -165,6 +241,8 @@ export interface AimDamage {
   attackerSteamId: string | null;
   victimSteamId: string;
   weapon: string;
+  /** Health taken; absent = unknown. */
+  dmgHealth?: number;
 }
 
 export interface AimKill {
@@ -172,6 +250,19 @@ export interface AimKill {
   roundNumber: number;
   attackerSteamId: string;
   victimSteamId: string;
+  /** What the victim still carried (item names); null or absent = unknown. */
+  victimInventory?: string[] | null;
+}
+
+/** A flash or smoke with its throw, to know what was already on the way. */
+export interface AimSupportNade {
+  roundNumber: number;
+  throwerSteamId: string;
+  throwTick: number;
+  /** Detonation / bloom. */
+  tick: number;
+  x: number;
+  y: number;
 }
 
 /** A flashbang detonation. */
@@ -191,12 +282,17 @@ export interface AimReload {
 
 export interface AimInput {
   tickRate: number;
-  rounds: Array<{ number: number; startTick: number; frames: AimFrame[] }>;
+  /** `endTick` = when the round was decided; without it nothing is excluded as "after the round". */
+  rounds: Array<{ number: number; startTick: number; endTick?: number; frames: AimFrame[] }>;
   shots: AimShot[];
   damages: AimDamage[];
   kills: AimKill[];
   flashes: AimFlash[];
   reloads: AimReload[];
+  /** Flashes and smokes with a known throw; absent = unknown. */
+  nades?: AimSupportNade[];
+  /** Bomb plants (for the clock); absent = unknown. */
+  plants?: Array<{ tick: number; roundNumber: number }>;
 }
 
 // ─── Outputs ─────────────────────────────────────────────
@@ -215,6 +311,16 @@ export type AimMomentType =
   | "air_shot"
   | "reload";
 
+/**
+ * What went wrong, where one type has different advice:
+ * spray — `range`: at that distance the cone is too wide for a long burst
+ * (shorter bursts); `moving`: the player moved while spraying; `control`: close
+ * enough to hit, the crosshair left the enemy.
+ * dry_peek — `own_flash`: died with a flash in the pocket; `mate_nade`: a
+ * teammate's flash or smoke for this enemy was already in the air.
+ */
+export type AimMomentCause = "range" | "moving" | "control" | "own_flash" | "mate_nade";
+
 export interface AimMoment {
   type: AimMomentType;
   roundNumber: number;
@@ -231,6 +337,10 @@ export interface AimMoment {
   enemy?: string;
   /** Gun, for moments about one shot (air_shot). */
   weapon?: string;
+  /** dry_peek: the player's team had more players alive, so waiting for a flash cost nothing. */
+  advantage?: boolean;
+  /** spray and dry_peek (v7): which mistake it was. */
+  cause?: AimMomentCause;
 }
 
 export interface PeekTally {
@@ -337,6 +447,7 @@ const maxSpeedOf = (weapon: string) => {
 interface RoundCtx {
   number: number;
   startTick: number;
+  endTick: number;
   frames: AimFrame[];
   hasSpotting: boolean;
   /** frame index → steamId → player */
@@ -388,6 +499,7 @@ export function analyzeAim(input: AimInput): PlayerAim[] {
     rounds.set(r.number, {
       number: r.number,
       startTick: r.startTick,
+      endTick: r.endTick ?? Infinity,
       frames,
       hasSpotting: frames.some((f) => f.players.some((p) => p.spottedBy !== undefined)),
       index: frames.map((f) => new Map(f.players.map((p) => [p.steamId, p]))),
@@ -477,13 +589,71 @@ export function analyzeAim(input: AimInput): PlayerAim[] {
     return false;
   };
 
+  /** Ground speed (u/s) from the path walked in the last MOVE_WINDOW_S before frame i. */
+  const pathSpeed = (r: RoundCtx, i: number, id: string): number => {
+    let path = 0;
+    let k = i;
+    for (; k > 0 && r.frames[k - 1].tick >= r.frames[i].tick - s2t(MOVE_WINDOW_S); k--) {
+      const cur = r.index[k].get(id);
+      const prev = r.index[k - 1].get(id);
+      if (cur && prev) path += Math.hypot(cur.x - prev.x, cur.y - prev.y);
+    }
+    const time = (r.frames[i].tick - r.frames[k].tick) / tickRate;
+    return time > 0 ? path / time : 0;
+  };
+
+  /** Seconds of blindness left on frame i (the stored duration stays constant while blind). */
+  const blindLeft = (r: RoundCtx, i: number, id: string): number => {
+    const cur = r.index[i].get(id)?.flashDuration ?? 0;
+    if (cur <= 0) return 0;
+    let k = i;
+    while (k > 0 && Math.abs((r.index[k - 1].get(id)?.flashDuration ?? 0) - cur) < 0.02) k--;
+    return cur - (r.frames[i].tick - r.frames[k].tick) / tickRate;
+  };
+
+  /** Players of `team` alive on frame i. */
+  const alive = (r: RoundCtx, i: number, team: "CT" | "T"): number => {
+    let n = 0;
+    for (const p of r.index[i].values()) if (p.isAlive && p.team === team) n++;
+    return n;
+  };
+
+  /** Did `killer` kill a teammate of `id` within `within` seconds before `tick`? */
+  const killedMate = (round: number, id: string, killer: string, tick: number, within: number) =>
+    input.kills.some(
+      (k) =>
+        k.roundNumber === round &&
+        k.attackerSteamId === killer &&
+        k.victimSteamId !== id &&
+        !isEnemy(round, k.victimSteamId, id) &&
+        k.tick >= tick - s2t(within) &&
+        k.tick <= tick
+    );
+
+  /** Was the death of `id` answered by a teammate within TRADED_S? */
+  const wasTraded = (round: number, id: string): boolean => {
+    const death = input.kills.find((k) => k.roundNumber === round && k.victimSteamId === id);
+    return (
+      !!death &&
+      input.kills.some(
+        (k) =>
+          k.roundNumber === round &&
+          k.victimSteamId === death.attackerSteamId &&
+          k.attackerSteamId !== id &&
+          isEnemy(round, k.attackerSteamId, k.victimSteamId) &&
+          k.tick > death.tick &&
+          k.tick <= death.tick + s2t(TRADED_S)
+      )
+    );
+  };
+
   // ── Hits: enemy damage → the attacker's latest shot with that gun ──
-  const shotsBy = new Map<string, Array<AimShot & { gun: string; hit: boolean }>>();
+  const shotsBy = new Map<string, Array<AimShot & { gun: string; hit: boolean; victims: string[] }>>();
   for (const s of [...input.shots].sort((a, b) => a.tick - b.tick)) {
     const gun = normalizeWeapon(s.weapon);
     if (!gun) continue;
     const list = shotsBy.get(s.steamId) ?? [];
-    list.push({ ...s, gun, hit: false });
+    list.push({ ...s, gun, hit: false, victims: [] });
     shotsBy.set(s.steamId, list);
   }
   const enemyDamage = input.damages
@@ -492,16 +662,20 @@ export function analyzeAim(input: AimInput): PlayerAim[] {
   for (const d of enemyDamage) {
     const gun = normalizeWeapon(d.weapon);
     const list = gun ? shotsBy.get(d.attackerSteamId) : undefined;
-    if (!list) continue;
+    if (!gun || !list) continue;
     for (let i = list.length - 1; i >= 0; i--) {
       if (list[i].tick > d.tick) continue;
       if (d.tick - list[i].tick > HIT_WINDOW_TICKS) break;
-      if (list[i].gun === gun) {
+      if (gunFamily(list[i].gun) === gunFamily(gun)) {
         list[i].hit = true;
+        list[i].victims.push(d.victimSteamId);
         break;
       }
     }
   }
+  // Duels are gunfights: grenade, molotov and knife damage neither opens nor
+  // extends one (it still counts as damage taken / a fight below).
+  const gunDamage = enemyDamage.filter((d) => normalizeWeapon(d.weapon) != null);
   const damageTakenTicks = new Map<string, number[]>();
   for (const d of enemyDamage) {
     const l = damageTakenTicks.get(d.victimSteamId) ?? [];
@@ -516,9 +690,6 @@ export function analyzeAim(input: AimInput): PlayerAim[] {
       fightTicks.set(id, l);
     }
   }
-  // Duels are gunfights: grenade, molotov and knife damage neither opens nor
-  // extends one (it still counts as damage taken / a fight above).
-  const gunDamage = enemyDamage.filter((d) => normalizeWeapon(d.weapon) != null);
   const anyIn = (ticks: number[] | undefined, from: number, to: number) =>
     !!ticks && ticks.some((t) => t >= from && t <= to);
 
@@ -550,6 +721,150 @@ export function analyzeAim(input: AimInput): PlayerAim[] {
   }
 
   const flashesBy = input.flashes;
+
+  /**
+   * Was the crosshair wrong and could P have had it ready for E at frame i?
+   * It has to be off the whole time around first sight, on an enemy the team
+   * knew about, away from where he was last seen. Not while blind, already shot
+   * at, busy with or aiming at someone else, point blank or on another level.
+   */
+  const couldPreaim = (r: RoundCtx, i: number, pId: string, eId: string): boolean => {
+    const tick = r.frames[i].tick;
+    const me = r.index[i].get(pId)!;
+    const foe = r.index[i].get(eId)!;
+    if (tick > r.endTick || blindLeft(r, i, pId) > BLIND_S) return false;
+    if (Math.hypot(me.x - foe.x, me.y - foe.y) < CROSSHAIR_MIN_DIST || Math.abs(me.z - foe.z) > CROSSHAIR_MAX_DZ) return false;
+    const until = tick + s2t(CROSSHAIR_AFTER_S);
+    for (let k = i; k >= 0 && r.frames[k].tick >= tick - s2t(CROSSHAIR_BEFORE_S); k--) if (!off(r, k, pId, eId)) return false;
+    for (let k = i; k < r.frames.length && r.frames[k].tick <= until; k++) if (!off(r, k, pId, eId)) return false;
+    // Shot at before he could answer: the enemy decided this, not the crosshair.
+    if (input.shots.some((s) => s.steamId === eId && s.roundNumber === r.number && s.tick >= tick - s2t(CONTACT_LAG_S) && s.tick <= tick)) return false;
+    const otherFight = gunDamage.some(
+      (d) =>
+        d.roundNumber === r.number &&
+        d.tick >= tick - s2t(OTHER_FIGHT_BEFORE_S) &&
+        d.tick <= tick + s2t(OTHER_FIGHT_AFTER_S) &&
+        ((d.attackerSteamId === pId && d.victimSteamId !== eId) || (d.victimSteamId === pId && d.attackerSteamId !== eId))
+    );
+    if (otherFight) return false;
+    for (const o of r.index[i].values()) {
+      if (o.steamId === eId || o.team === me.team) continue;
+      if (sees(r, i, pId, o.steamId) && aimError(me, o).total <= AIMED_AT_OTHER_DEG) return false;
+    }
+    const before = frameAt(r, tick - s2t(KNOWN_LEAD_S) - 1);
+    if (before < 0) return false;
+    // Aiming at the place he was last seen is right, even when he has moved.
+    const last = lastSeen(r, before, me.team, eId, KNEW_S);
+    if (last) return aimError(me, last).total > CROSSHAIR_BAD_DEG;
+    return killedMate(r.number, pId, eId, tick, KNEW_S);
+  };
+
+  const off = (r: RoundCtx, i: number, pId: string, eId: string): boolean => {
+    const a = r.index[i].get(pId);
+    const b = r.index[i].get(eId);
+    return !!a?.isAlive && !!b?.isAlive && aimError(a, b).total > CROSSHAIR_BAD_DEG;
+  };
+
+  /** Where `team` last saw `target`, within `within` seconds before frame i. */
+  const lastSeen = (r: RoundCtx, i: number, team: "CT" | "T", target: string, within: number): AimFramePlayer | null => {
+    const from = r.frames[i].tick - s2t(within);
+    for (let k = i; k >= 0 && r.frames[k].tick >= from; k--) {
+      const t = r.index[k].get(target);
+      if (t?.spottedBy?.some((id) => r.index[k].get(id)?.team === team)) return t;
+    }
+    return null;
+  };
+
+  /**
+   * Could P expect an enemy where `foe` stands, by what the team knew on frame i?
+   * Somebody was seen around there or killed a teammate lately, he hasn't left
+   * the place he was last seen in, or the bomb is down and T are guarding it.
+   */
+  const expected = (r: RoundCtx, i: number, team: "CT" | "T", pId: string, foe: AimFramePlayer): boolean => {
+    if (i < 0) return false;
+    const tick = r.frames[i].tick;
+    if (killedMate(r.number, pId, foe.steamId, tick, PEEK_KNOWN_S)) return true;
+    if (team === "CT" && input.plants?.some((b) => b.roundNumber === r.number && b.tick <= tick)) return true;
+    for (const id of r.index[i].keys()) {
+      if (teamOf(r.number, id) === team) continue;
+      const near = lastSeen(r, i, team, id, PEEK_KNOWN_S);
+      if (near && dist(near, foe) <= PEEK_KNOWN_RANGE) return true;
+    }
+    const last = lastSeen(r, i, team, foe.steamId, Infinity);
+    return !!last && dist(last, foe) <= SAME_SPOT_RANGE;
+  };
+
+  /** Is time running out for the side that has to act: T before the plant, CT after it? */
+  const clockPressure = (r: RoundCtx, tick: number, team: "CT" | "T"): boolean => {
+    const plant = input.plants?.find((b) => b.roundNumber === r.number && b.tick <= tick);
+    if (plant) return team === "CT" && BOMB_S - (tick - plant.tick) / tickRate < NO_TIME_S;
+    return team === "T" && ROUND_S - (tick - freezeEndTick(r, tickRate)) / tickRate < NO_TIME_S;
+  };
+
+  /**
+   * Was this lost dry peek a mistake the player could see at the time? The help
+   * has to be there and unused: a flash still in the pocket (from the inventory
+   * at death), or a teammate's flash or smoke for this enemy already flying.
+   */
+  const unusedHelp = (r: RoundCtx, first: number, contact: number, pId: string, eId: string): AimMomentCause | null => {
+    const tick = r.frames[first].tick;
+    const me = r.index[first].get(pId)!;
+    const foe = r.index[first].get(eId)!;
+    const team = me.team;
+    const inRound = (d: { roundNumber: number }) => d.roundNumber === r.number;
+    const death = input.kills.find((k) => inRound(k) && k.victimSteamId === pId);
+    if (!death || death.tick > r.endTick) return null;
+    if (pathSpeed(r, contact, eId) > HOLDER_MAX_SPEED) return null;
+    // Moving more away from the enemy than sideways: running for cover, not a peek.
+    const back = r.index[Math.max(0, frameAt(r, r.frames[contact].tick - s2t(MOVE_WINDOW_S)))]?.get(pId);
+    const now = r.index[contact].get(pId)!;
+    if (back && dist(now, foe) - dist(back, foe) > 0.7 * Math.hypot(now.x - back.x, now.y - back.y)) return null;
+    if (enemyDamage.some((d) => inRound(d) && d.victimSteamId === pId && d.tick < r.frames[contact].tick && d.tick >= r.frames[contact].tick - s2t(UNDER_FIRE_S))) return null;
+    if (alive(r, first, team === "CT" ? "T" : "CT") - alive(r, first, team) >= 2) return null;
+    if (clockPressure(r, tick, team)) return null;
+    const gun = normalizeWeapon(me.weapon);
+    if (gun && PICK_WEAPONS.has(gun)) return null;
+    const dealt = enemyDamage
+      .filter((d) => inRound(d) && d.attackerSteamId === pId && d.victimSteamId === eId && d.tick >= r.frames[contact].tick && d.tick <= death.tick)
+      .reduce((n, d) => n + (d.dmgHealth ?? 0), 0);
+    if (dealt >= EVEN_DUEL_HP) return null;
+    // A teammate fighting the same enemy was there with him.
+    const together = enemyDamage.some(
+      (d) =>
+        inRound(d) &&
+        d.tick >= tick - s2t(1) &&
+        d.tick <= death.tick + s2t(TRADED_S) &&
+        ((d.victimSteamId === eId && d.attackerSteamId !== pId) || (d.attackerSteamId === eId && d.victimSteamId !== pId && d.tick <= death.tick + s2t(1)))
+    );
+    if (together) return null;
+    // Nobody throws a flash at every corner: his own counts where he had to expect an enemy.
+    if (expected(r, frameAt(r, r.frames[contact].tick - s2t(KNOWN_LEAD_S)), team, pId, foe) && death.victimInventory?.some((i) => /flash/i.test(i))) return "own_flash";
+    const coming = input.nades?.some(
+      (n) =>
+        inRound(n) &&
+        n.throwerSteamId !== pId &&
+        teamOf(r.number, n.throwerSteamId) === team &&
+        n.throwTick <= r.frames[contact].tick &&
+        n.tick > tick &&
+        Math.hypot(n.x - foe.x, n.y - foe.y) <= SUPPORT_NADE_RANGE
+    );
+    return coming ? "mate_nade" : null;
+  };
+
+  /**
+   * First contact of a duel: the earliest of P seeing E, E seeing P and E
+   * shooting, up to CONTACT_LAG_S before first sight. Without spotting data the
+   * first damage is the only moment known for sure.
+   */
+  const contactFrame = (r: RoundCtx, first: number, duel: Duel, pId: string, eId: string): number => {
+    if (!r.hasSpotting) return Math.max(first, frameAt(r, duel.start));
+    const tick = r.frames[first].tick;
+    const from = tick - s2t(CONTACT_LAG_S);
+    let c = first;
+    for (let k = first; k >= 0 && r.frames[k].tick >= from; k--) if (sees(r, k, eId, pId)) c = k;
+    const shot = (shotsBy.get(eId) ?? []).find((s) => s.roundNumber === r.number && s.tick >= from && s.tick <= tick);
+    return shot ? Math.max(0, Math.min(c, frameAt(r, shot.tick))) : c;
+  };
 
   for (const duel of duels) {
     const r = rounds.get(duel.round);
@@ -589,8 +904,8 @@ export function analyzeAim(input: AimInput): PlayerAim[] {
       // Crosshair placement.
       const err0 = aimError(P0, E0);
       push(crosshairs, pId, err0.total);
-      if (err0.total > CROSSHAIR_BAD_DEG) {
-        p.crosshairBad++;
+      if (err0.total > CROSSHAIR_BAD_DEG) p.crosshairBad++;
+      if (err0.total > CROSSHAIR_BAD_DEG && lost && couldPreaim(r, first, pId, eId)) {
         addMoment(pId, {
           type: "crosshair",
           roundNumber: duel.round,
@@ -598,7 +913,7 @@ export function analyzeAim(input: AimInput): PlayerAim[] {
           roundTime: roundTime(duel.round, spotTick),
           value: Math.round(err0.total),
           detail: `${Math.round(Math.abs(err0.yaw))}° w poziomie od głowy wroga`,
-          costly: lost,
+          costly: true,
           enemy: eId,
         });
       }
@@ -716,10 +1031,10 @@ export function analyzeAim(input: AimInput): PlayerAim[] {
         }
       }
 
-      // Peeks: P was moving into the fight when first seen.
-      const pBefore = r.index[frameAt(r, spotTick - s2t(PEEK_BEFORE_S))]?.get(pId) ?? P0;
-      const peekSpeed = Math.max(speed2d(P0), speed2d(pBefore));
-      if (peekSpeed >= maxSpeedOf(P0.weapon) * PEEK_SPEED_FRACTION) {
+      // Peeks: P was moving into the fight before the first contact.
+      const contact = contactFrame(r, first, duel, pId, eId);
+      const peekSpeed = pathSpeed(r, contact, pId);
+      if (peekSpeed >= PEEK_MIN_SPEED) {
         // Lateral = perpendicular to the line P → E.
         const dx = E0.x - P0.x;
         const dy = E0.y - P0.y;
@@ -762,8 +1077,17 @@ export function analyzeAim(input: AimInput): PlayerAim[] {
         }
         if (lost) t.lost++;
 
-        if (type === "wide" || type === "tight") {
-          const team = P0.team;
+        // Dry peek: P walked out on an enemy who was set, and could have waited
+        // for help. Two players running into each other, a trade attempt, a
+        // flashed enemy or the last player alive are not a "peek without a flash".
+        const team = P0.team;
+        const mates = alive(r, first, team) - 1;
+        const avoidable =
+          pathSpeed(r, contact, eId) <= peekSpeed * HOLDER_PATH_SHARE &&
+          blindLeft(r, first, eId) <= BLIND_S &&
+          !killedMate(duel.round, pId, eId, spotTick, REFRAG_S) &&
+          mates > 0;
+        if ((type === "wide" || type === "tight") && avoidable) {
           const flashed = flashesBy.some(
             (f) =>
               f.roundNumber === duel.round &&
@@ -773,17 +1097,24 @@ export function analyzeAim(input: AimInput): PlayerAim[] {
           );
           if (!flashed) {
             p.dryPeeks++;
-            if (lost) {
+            // A traded death is the team play the advice asks for.
+            if (lost && !wasTraded(duel.round, pId)) {
               p.dryPeeksLost++;
-              addMoment(pId, {
+              const cause = unusedHelp(r, first, contact, pId, eId);
+              if (cause) addMoment(pId, {
                 type: "dry_peek",
                 roundNumber: duel.round,
                 tick: spotTick,
                 roundTime: roundTime(duel.round, spotTick),
                 value: Math.round(peekSpeed),
-                detail: `${type === "wide" ? "szeroki" : "ciasny"} peek bez flasha, przegrany`,
+                detail:
+                  cause === "own_flash"
+                    ? "wyjście bez flasha na ustawionego wroga, flash został w ekwipunku"
+                    : "wyjście na ustawionego wroga, zanim spadł granat kolegi",
                 costly: true,
                 enemy: eId,
+                advantage: mates + 1 > alive(r, first, team === "CT" ? "T" : "CT"),
+                cause,
               });
             }
           }
@@ -792,29 +1123,120 @@ export function analyzeAim(input: AimInput): PlayerAim[] {
     }
   }
 
+  type Shot = AimShot & { gun: string; hit: boolean; victims: string[] };
+  /** Tick at which the last enemy hit by this burst died; Infinity while one of them lives. */
+  const lastVictimDeath = (burst: Shot[]): number => {
+    let until = -Infinity;
+    for (const id of new Set(burst.flatMap((s) => s.victims))) {
+      const death = input.kills.find(
+        (k) =>
+          k.roundNumber === burst[0].roundNumber &&
+          k.victimSteamId === id &&
+          k.tick >= burst[0].tick &&
+          k.tick <= burst[burst.length - 1].tick + HIT_WINDOW_TICKS
+      );
+      if (!death) return Infinity;
+      until = Math.max(until, death.tick);
+    }
+    return until;
+  };
+
   // ── Sprays (bullets 4+ of engagement bursts with automatic guns) ──
   for (const [id, list] of shotsBy) {
     const p = out(id);
-    let burst: typeof list = [];
+    const inAir = (s: Shot) => {
+      if (s.airborne != null) return s.airborne;
+      if (Math.abs(s.velZ) <= AIRBORNE_SPEED) return false;
+      const r = rounds.get(s.roundNumber);
+      return !!r && airborneAtFrame(r.frames, frameAt(r, s.tick), id, tickRate);
+    };
+    // Shots in the air: one moment per burst, only in a fight and only when it
+    // missed. A burst that already opened in the air or on the run is the
+    // moving first shot of movement.ts, not a second mistake.
+    const flushAir = (shots: Shot[]) => {
+      const air = shots.filter(inAir);
+      p.airShots += air.length;
+      if (air.length === 0 || JUMP_ACCURATE.has(air[0].gun) || air.some((s) => s.hit)) return;
+      const opener = shots[0];
+      if (opener === air[0] || Math.hypot(opener.velX, opener.velY) > accurateSpeed(opener.gun)) return;
+      const fighting =
+        shots.some((s) => s.hit) ||
+        gunDamage.some(
+          (d) =>
+            d.victimSteamId === id &&
+            d.roundNumber === opener.roundNumber &&
+            d.tick >= opener.tick - s2t(IN_FIGHT_S) &&
+            d.tick <= shots[shots.length - 1].tick + HIT_WINDOW_TICKS
+        );
+      if (!fighting) return;
+      addMoment(id, {
+        type: "air_shot",
+        roundNumber: air[0].roundNumber,
+        tick: air[0].tick,
+        roundTime: roundTime(air[0].roundNumber, air[0].tick),
+        value: Math.round(Math.abs(air[0].velZ)),
+        detail: `strzał w powietrzu (${air[0].gun})`,
+        costly: false,
+        weapon: air[0].gun,
+      });
+    };
+    /**
+     * A spray is a mistake when enough bullets from the 4th on went at an enemy
+     * the shooter could see and (almost) none hit. Bullets through smoke or a
+     * wall, blind, or without anyone near the crosshair are not judged, and a
+     * burst that killed someone did its job.
+     */
+    const sprayMoment = (shots: Shot[]) => {
+      const r = rounds.get(shots[0].roundNumber);
+      if (!r?.hasSpotting || shots[0].tick > r.endTick) return;
+      const endTick = shots[shots.length - 1].tick + HIT_WINDOW_TICKS;
+      if (input.kills.some((k) => k.attackerSteamId === id && k.roundNumber === r.number && k.tick >= shots[0].tick && k.tick <= endTick)) return;
+      const tail = shots.slice(SPRAY_FROM_BULLET - 1);
+      const judged: Array<{ shot: Shot; target: string; distance: number }> = [];
+      for (const s of tail) {
+        const i = frameAt(r, s.tick);
+        const me = r.index[i]?.get(id);
+        if (!me || blindLeft(r, i, id) > BLIND_S) continue;
+        let best: { target: string; distance: number; yaw: number } | null = null;
+        for (const o of r.index[i].values()) {
+          if (o.team === me.team || !sees(r, i, id, o.steamId)) continue;
+          const yaw = Math.abs(aimError(me, o).yaw);
+          if (yaw <= SPRAY_TARGET_DEG && (!best || yaw < best.yaw)) best = { target: o.steamId, distance: dist(me, o), yaw };
+        }
+        if (best) judged.push({ shot: s, ...best });
+      }
+      const hits = tail.filter((s) => s.hit).length;
+      if (judged.length < SPRAY_MIN_JUDGED || judged.length * 2 < tail.length || hits > judged.length * SPRAY_MAX_HIT_SHARE) return;
+      const mean = (f: (j: (typeof judged)[number]) => number) => judged.reduce((n, j) => n + f(j), 0) / judged.length;
+      const cone = mean((j) => ((j.shot.inaccuracy ?? SPRAY_CONE_RAD) + (j.shot.spread ?? 0)) * j.distance);
+      const running = mean((j) => speed2d(j.shot)) > accurateSpeed(shots[0].gun);
+      const cause: AimMomentCause = running ? "moving" : cone >= PLATE_RADIUS ? "range" : "control";
+      const why = { moving: "seria w ruchu", range: "za daleko na długą serię", control: "z bliska celownik uciekł z wroga" }[cause];
+      addMoment(id, {
+        type: "spray",
+        roundNumber: r.number,
+        tick: shots[0].tick,
+        roundTime: roundTime(r.number, shots[0].tick),
+        value: shots.length,
+        detail: `${shots.length} kul do widocznego wroga, ${hits === 0 ? "żadne trafienie" : hits === 1 ? "1 trafienie" : `${hits} trafienia`} od ${SPRAY_FROM_BULLET}. kuli; ${why}`,
+        costly: false,
+        enemy: judged[0].target,
+        cause,
+      });
+    };
+    let burst: Shot[] = [];
     const flush = () => {
       if (burst.length >= SPRAY_FROM_BULLET && AUTOMATIC.has(burst[0].gun) && burst.some((s) => s.hit)) {
-        const tail = burst.slice(SPRAY_FROM_BULLET - 1);
+        // Bullets after the victim's death say nothing about spray control.
+        const until = lastVictimDeath(burst);
+        const tail = burst.slice(SPRAY_FROM_BULLET - 1).filter((s) => s.tick <= until);
         const hits = tail.filter((s) => s.hit).length;
-        p.sprays++;
+        if (tail.length > 0) p.sprays++;
         p.sprayBullets += tail.length;
         p.sprayHits += hits;
-        if (tail.length >= 4 && hits === 0) {
-          addMoment(id, {
-            type: "spray",
-            roundNumber: burst[0].roundNumber,
-            tick: burst[0].tick,
-            roundTime: roundTime(burst[0].roundNumber, burst[0].tick),
-            value: burst.length,
-            detail: `${burst.length} kul, żadne trafienie od ${SPRAY_FROM_BULLET}. kuli`,
-            costly: false,
-          });
-        }
       }
+      if (burst.length >= SPRAY_FROM_BULLET && AUTOMATIC.has(burst[0].gun)) sprayMoment(burst);
+      flushAir(burst);
       burst = [];
     };
     for (const s of list) {
@@ -823,22 +1245,6 @@ export function analyzeAim(input: AimInput): PlayerAim[] {
       burst.push(s);
     }
     flush();
-
-    // Shots in the air.
-    for (const s of list) {
-      if (Math.abs(s.velZ) <= AIRBORNE_SPEED) continue;
-      p.airShots++;
-      addMoment(id, {
-        type: "air_shot",
-        roundNumber: s.roundNumber,
-        tick: s.tick,
-        roundTime: roundTime(s.roundNumber, s.tick),
-        value: Math.round(Math.abs(s.velZ)),
-        detail: `strzał w powietrzu (${s.gun})`,
-        costly: false,
-        weapon: s.gun,
-      });
-    }
   }
 
   // ── Noise (running / jumping within earshot of an enemy) ──
@@ -902,9 +1308,12 @@ export function analyzeAim(input: AimInput): PlayerAim[] {
           if (runKnown === -1 && teamKnew(r, k, me!.team, runEnemy) === true) runKnown = k;
         } else flushRun(Math.max(0, k - 1));
 
-        // Jump take-off.
+        // Jump take-off. Frame velocity is an average since the previous frame, so
+        // a take-off between two frames reaches full speed only on the next one.
         const prev = k > 0 ? r.index[k - 1].get(id) : undefined;
-        if (me?.isAlive && prev?.isAlive && me.velZ >= JUMP_VZ && Math.abs(prev.velZ) <= JUMP_PREV_VZ) {
+        const next = r.index[k + 1]?.get(id);
+        const rising = me && me.velZ > AIRBORNE_SPEED && Math.max(me.velZ, next?.velZ ?? 0) >= JUMP_VZ;
+        if (me?.isAlive && prev?.isAlive && rising && Math.abs(prev.velZ) <= AIRBORNE_SPEED) {
           const p = out(id);
           p.jumps++;
           if (near) {
@@ -931,55 +1340,31 @@ export function analyzeAim(input: AimInput): PlayerAim[] {
   }
 
   // ── Reloads ──
-  const hasReloads = input.reloads.length > 0;
-  for (const rl of input.reloads) {
+  // ReloadEvent also holds grenade throws ("reloads" of a grenade): not reloads.
+  // A reload is a mistake only when it cost something: enough bullets left to go
+  // on fighting, and an enemy shot the player before it was done.
+  const reloads = input.reloads.filter((rl) => normalizeWeapon(rl.weapon) != null);
+  const hasReloads = reloads.length > 0;
+  for (const rl of reloads) {
     const p = out(rl.steamId);
     p.reloads++;
-    const r = rounds.get(rl.roundNumber);
-    const gun = normalizeWeapon(rl.weapon);
-    const hitDuring = anyIn(damageTakenTicks.get(rl.steamId), rl.tick, rl.tick + s2t(RELOAD_RISK_S));
-    const diedDuring = input.kills.some(
-      (k) => k.victimSteamId === rl.steamId && k.tick >= rl.tick && k.tick <= rl.tick + s2t(RELOAD_RISK_S)
-    );
-    let early = false;
-    let enemy: string | undefined;
-    if (r && gun && rl.clip != null && rl.clip >= (MAG_SIZE[gun] ?? 30) * RELOAD_EARLY_FRACTION) {
-      const i = frameAt(r, rl.tick);
-      const me = r.index[i]?.get(rl.steamId);
-      if (me) {
-        for (const o of r.index[i].values()) {
-          if (o.team === me.team || !o.isAlive || dist(me, o) > RELOAD_DANGER_RANGE) continue;
-          if (teamKnew(r, i, me.team, o.steamId)) {
-            early = true;
-            enemy = o.steamId;
-          }
-        }
-      }
-    }
-    if (hitDuring || diedDuring || early) {
-      p.badReloads++;
-      if (hitDuring || diedDuring) {
-        enemy =
-          enemyDamage.find(
-            (d) => d.victimSteamId === rl.steamId && d.tick >= rl.tick && d.tick <= rl.tick + s2t(RELOAD_RISK_S)
-          )?.attackerSteamId ?? enemy;
-      }
-      const mag = gun ? MAG_SIZE[gun] : undefined;
-      addMoment(rl.steamId, {
-        type: "reload",
-        roundNumber: rl.roundNumber,
-        tick: rl.tick,
-        roundTime: roundTime(rl.roundNumber, rl.tick),
-        value: rl.clip ?? -1,
-        detail: diedDuring
-          ? "śmierć w trakcie przeładowania"
-          : hitDuring
-            ? "trafiony w trakcie przeładowania"
-            : `przeładowanie przy wrogu z ${rl.clip}/${mag ?? "?"} w magazynku`,
-        costly: diedDuring || hitDuring,
-        enemy,
-      });
-    }
+    const mag = MAG_SIZE[normalizeWeapon(rl.weapon)!] ?? 30;
+    const until = Math.min(rl.tick + s2t(RELOAD_RISK_S), rounds.get(rl.roundNumber)?.endTick ?? Infinity);
+    if (rl.clip == null || rl.clip < mag * RELOAD_EARLY_FRACTION) continue;
+    const hit = gunDamage.find((d) => d.victimSteamId === rl.steamId && d.tick >= rl.tick && d.tick <= until);
+    if (!hit) continue;
+    const died = input.kills.some((k) => k.victimSteamId === rl.steamId && k.tick >= rl.tick && k.tick <= until);
+    p.badReloads++;
+    addMoment(rl.steamId, {
+      type: "reload",
+      roundNumber: rl.roundNumber,
+      tick: rl.tick,
+      roundTime: roundTime(rl.roundNumber, rl.tick),
+      value: rl.clip,
+      detail: `${died ? "śmierć" : "trafiony"} w trakcie przeładowania, w magazynku było ${rl.clip}/${mag}`,
+      costly: true,
+      enemy: hit.attackerSteamId,
+    });
   }
 
   // ── Summaries ──
@@ -1031,8 +1416,8 @@ const higher = (v: number | null, good: number, warn: number): MetricStatus =>
 const share = (part: number, total: number) => (total > 0 ? Math.round((part / total) * 100) : null);
 
 /**
- * Thresholds are starting points from public pro/FPL averages, to be replaced
- * by real pro norms in S13.
+ * Thresholds are starting points from public pro/FPL averages; spray, dry peek
+ * and reload follow the stricter v6 rules (pro medians on the audit demos).
  */
 export function aimMetrics(s: Omit<PlayerAim, "steamId" | "moments" | "peekTypes" | "visibility">): AimMetric[] {
   const sprayPct = share(s.sprayHits, s.sprayBullets);
@@ -1061,9 +1446,9 @@ export function aimMetrics(s: Omit<PlayerAim, "steamId" | "moments" | "peekTypes
     },
     {
       key: "spray", label: "Kontrola sprayu", value: sprayPct, unit: "%",
-      threshold: `≥ 30% dobrze, < 18% źle`, status: higher(sprayPct, 30, 18),
+      threshold: "≥ 35% dobrze, < 25% źle", status: higher(sprayPct, 35, 25),
       samples: s.sprayBullets, moments: "spray",
-      hint: `Trafienia kulami od ${SPRAY_FROM_BULLET}. w seriach, które trafiły wroga.`,
+      hint: `Trafienia kulami od ${SPRAY_FROM_BULLET}. w seriach, które trafiły wroga (do jego śmierci).`,
     },
     {
       key: "preaim", label: "Trafienia z pre-aimu", value: preaimPct, unit: "%",
@@ -1079,9 +1464,9 @@ export function aimMetrics(s: Omit<PlayerAim, "steamId" | "moments" | "peekTypes
     },
     {
       key: "dry_peek", label: "Przegrane suche peeki", value: dryLostPct, unit: "%",
-      threshold: "≤ 40% dobrze, > 60% źle", status: lower(dryLostPct, 40, 60),
+      threshold: "≤ 35% dobrze, > 55% źle", status: lower(dryLostPct, 35, 55),
       samples: s.dryPeeks, moments: "dry_peek",
-      hint: `Peek na wroga bez flasha kolegi w ostatnich ${FLASH_SUPPORT_S} s, zakończony twoją śmiercią.`,
+      hint: `Wyszedłeś bez flasha kolegi (ostatnie ${FLASH_SUPPORT_S} s) na ustawionego wroga i zginąłeś bez odegrania.`,
     },
     {
       key: "noise", label: "Bieg przy wrogu", value: s.noiseEpisodes, unit: "",
@@ -1097,10 +1482,10 @@ export function aimMetrics(s: Omit<PlayerAim, "steamId" | "moments" | "peekTypes
     },
     {
       key: "reload", label: "Reload w złym momencie", value: s.reloadData ? s.badReloads : null, unit: "",
-      threshold: "0–3 dobrze, > 6 źle", status: s.reloadData ? lower(s.badReloads, 3, 6) : "none",
+      threshold: "0 dobrze, > 3 źle", status: s.reloadData ? lower(s.badReloads, 0.5, 3) : "none",
       samples: s.reloads, moments: "reload",
       hint: s.reloadData
-        ? "Trafiony lub zabity w trakcie przeładowania albo przeładowanie z pełnym w połowie magazynkiem przy znanym wrogu."
+        ? "Trafiony lub zabity z broni w trakcie przeładowania, gdy w magazynku było jeszcze co najmniej 30% kul."
         : "Brak danych o przeładowaniach dla tego meczu (mecz analizowany przed S9).",
     },
   ];

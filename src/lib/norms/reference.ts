@@ -25,7 +25,7 @@ export const REFERENCE_NORMS: Record<string, ReferenceNorm> = {
   strafe: { p25: 45, p50: 55, p75: 68 },
   first_bullet: { p25: 42, p50: 48, p75: 55 },
   hs: { p25: 20, p50: 24, p75: 28 },
-  spray: { p25: 25, p50: 30, p75: 35 },
+  spray: { p25: 30, p50: 36, p75: 45 },
   // Celowanie. Reaction is read from 4-tick frames after game spotting, which
   // lags real visibility, so it reads below human reaction time.
   crosshair: { p25: 5, p50: 7, p75: 10 },
@@ -34,14 +34,14 @@ export const REFERENCE_NORMS: Record<string, ReferenceNorm> = {
   preaim: { p25: 33, p50: 42, p75: 52 },
   overflick: { p25: 15, p50: 25, p75: 35 },
   // Pojedynki, dźwięk (noise/jump/reload are counts per match; jump-throws count).
-  dry_peek: { p25: 30, p50: 42, p75: 55 },
+  dry_peek: { p25: 0, p50: 28, p75: 50 },
   opening: { p25: 36, p50: 50, p75: 64 },
   noise: { p25: 4, p50: 7, p75: 12 },
   jump: { p25: 1, p50: 3, p75: 5 },
-  reload: { p25: 1, p50: 3, p75: 5 },
+  reload: { p25: 0, p50: 0, p75: 1 },
   // Gra zespołowa, ekonomia, pozycje (3 s trade window, nearest teammate only).
   traded_deaths: { p25: 14, p50: 20, p75: 27 },
-  trades: { p25: 27, p50: 38, p75: 50 },
+  trades: { p25: 20, p50: 31, p75: 45 },
   same_spot: { p25: 45, p50: 60, p75: 75 },
   bad_force: { p25: 0, p50: 0, p75: 1 },
   // Utility (per grenade / per death; CS2 flashes blind shorter than CS:GO ones).
