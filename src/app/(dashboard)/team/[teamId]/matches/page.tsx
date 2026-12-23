@@ -1,0 +1,120 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { getServerSession } from "next-auth";
+import { Upload } from "lucide-react";
+import { authOptions } from "@/lib/auth";
+import { prisma } from "@/lib/db/prisma";
+import { getT } from "@/lib/i18n/server";
+import { findTeamMatches, getTeamContext } from "@/lib/team/load";
+import { mapCounts } from "@/lib/team/map-report";
+import { opponentOf } from "@/lib/team/overview";
+import { cn } from "@/lib/utils/cn";
+import { Pager, buttonVariants, pageSlice } from "@/components/ui";
+import { MapPicker } from "@/components/team/map-picker";
+import { MatchList } from "@/components/team/overview/match-list";
+import { TeamFrame } from "@/components/team/team-frame";
+
+interface Props {
+  params: Promise<{ teamId: string }>;
+  searchParams: Promise<{ map?: string; page?: string }>;
+}
+
+const PER_PAGE = 20;
+
+/** /team/[teamId]/matches — every match the team played together, by map. */
+export default async function TeamMatchesPage({ params, searchParams }: Props) {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) redirect("/login");
+  const [{ teamId }, query, { t }] = await Promise.all([params, searchParams, getT()]);
+  const ctx = await getTeamContext(prisma, session.user.id, teamId);
+  if (!ctx) notFound();
+
+  const heads = await findTeamMatches(prisma, ctx, Infinity);
+  const maps = mapCounts(heads);
+  const map = maps.find((m) => m.map === query.map)?.map;
+  const { items, page, pages } = pageSlice(map ? heads.filter((h) => h.map === map) : heads, Number(query.page), PER_PAGE);
+  const [details, rivals] = await Promise.all([
+    prisma.match.findMany({
+      where: { id: { in: items.map((h) => h.id) } },
+      select: { id: true, players: { select: { steamId: true, name: true, team: true } }, upload: { select: { user: { select: { id: true, name: true } } } } },
+    }),
+    prisma.teamRival.findMany({ where: { teamId }, select: { name: true, steamIds: true } }),
+  ]);
+  const detail = new Map(details.map((m) => [m.id, m]));
+  const base = `/team/${teamId}/matches`;
+  const href = (to: { map?: string; page?: number }) => {
+    const q = new URLSearchParams({ ...(to.map ? { map: to.map } : {}), ...(to.page && to.page > 1 ? { page: String(to.page) } : {}) });
+    return q.size > 0 ? `${base}?${q}` : base;
+  };
+
+  return (
+    <TeamFrame
+      team={ctx.team}
+      active="matches"
+      title={t("teamOverview.matches")}
+      actions={
+        <>
+          {heads.length > 0 && (
+            <Link href={`/team/${teamId}/map${map ? `?map=${map}` : ""}`} className={cn(buttonVariants({ variant: "secondary" }), "h-9 px-3 pointer-coarse:h-11")}>
+              {t("teamOverview.mapAnalysis")}
+            </Link>
+          )}
+          <Link href="/upload" aria-label={t("teamOverview.upload")} className={cn(buttonVariants({ variant: heads.length > 0 ? "secondary" : "cta" }), "h-9 px-3 pointer-coarse:h-11")}>
+            <Upload className="h-4 w-4" aria-hidden />
+            <span className="max-sm:hidden">{t("teamOverview.upload")}</span>
+          </Link>
+        </>
+      }
+    >
+      {heads.length === 0 ? (
+        <p className="px-3 py-8 text-sm text-[var(--text-secondary)] sm:px-5">{t("teamOverview.noMatches")}</p>
+      ) : (
+        <>
+          <div className="flex min-h-14 items-center gap-2 overflow-x-auto border-b border-[var(--border)] px-3 py-2 [scrollbar-width:none] sm:px-5">
+            {maps.length > 1 && (
+              <Link
+                href={href({})}
+                scroll={false}
+                aria-current={map ? undefined : "page"}
+                className={cn(
+                  "flex h-9 shrink-0 items-center gap-2 rounded-md border px-3 text-sm font-medium transition-colors focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11",
+                  map ? "border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]" : "border-[var(--accent)] bg-[var(--accent-muted)]"
+                )}
+              >
+                {t("teamOverview.allMaps")}
+                <span className="font-mono tabular-nums text-[var(--text-tertiary)]">{heads.length}</span>
+              </Link>
+            )}
+            <MapPicker
+              className="max-w-none overflow-visible"
+              label={t("teamOverview.mapFilter")}
+              items={maps.map((m) => ({ ...m, href: href({ map: m.map }), active: m.map === map || maps.length === 1 }))}
+            />
+          </div>
+          <MatchList
+            wide
+            t={t}
+            matches={items.map((h) => {
+              const m = detail.get(h.id);
+              const [own, opp] = h.teamSide === "CT" ? [h.scoreCT, h.scoreT] : [h.scoreT, h.scoreCT];
+              return {
+                matchId: h.id,
+                map: h.map,
+                date: h.date.toISOString(),
+                own,
+                opp,
+                opponent: opponentOf((m?.players ?? []).filter((p) => p.team !== h.teamSide), rivals),
+                uploader: ctx.members.length > 1 ? (m?.upload?.user.name ?? undefined) : undefined,
+              };
+            })}
+          />
+          {pages > 1 && (
+            <div className="border-t border-[var(--border)] py-3">
+              <Pager page={page} pages={pages} href={(n) => href({ map, page: n })} />
+            </div>
+          )}
+        </>
+      )}
+    </TeamFrame>
+  );
+}

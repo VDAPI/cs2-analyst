@@ -4,11 +4,12 @@ import type { MessageKey } from "@/lib/i18n/translate";
 import { LinkTabs } from "@/components/ui";
 import { Studio } from "@/components/studio";
 
-export type TeamFrameTab = "overview" | "rivals" | "tactics" | "squad";
+export type TeamFrameTab = "overview" | "matches" | "rivals" | "tactics" | "squad";
 
 /** Tabs of the one "Drużyna" entry, in the order a week goes: how we play, who is next, what we do about it, who we are. */
 const TABS: Array<{ key: TeamFrameTab; label: MessageKey; path: string }> = [
   { key: "overview", label: "teamOverview.title", path: "" },
+  { key: "matches", label: "teamOverview.matches", path: "/matches" },
   { key: "rivals", label: "teamRivals.title", path: "/rivals" },
   { key: "tactics", label: "teamTactics.title", path: "/boards" },
   { key: "squad", label: "teamSquad.title", path: "/settings" },
