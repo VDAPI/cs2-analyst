@@ -212,7 +212,7 @@ async function main() {
   // ─── 7. Navigation categories ──────────────────────────
   {
     const hrefs = navGroups.flatMap((g) => g.items.map((i) => i.href));
-    const screens = ["/matches", "/report", "/upload", "/queue", "/library", "/premier", "/progress", "/coach", "/training", "/clips", "/replay", "/heatmaps", "/grenades", "/lineups", "/economy", "/players", "/compare", "/friends", "/team", "/scouting", "/pro", "/play-like-pro", "/billing"];
+    const screens = ["/matches", "/report", "/upload", "/premier", "/progress", "/coach", "/training", "/clips", "/replay", "/heatmaps", "/grenades", "/lineups", "/economy", "/players", "/compare", "/friends", "/team", "/scouting", "/pro", "/play-like-pro", "/billing"];
     const missing = screens.filter((h) => !hrefs.includes(h));
     check(`every screen is in a nav category${missing.length ? `: missing ${missing.join(", ")}` : ""}`, missing.length === 0);
     check("no screen is in two nav categories", new Set(hrefs).size === hrefs.length);

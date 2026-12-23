@@ -37,8 +37,6 @@ export const en: Messages = {
     upload: "Upload demo",
     report: "Report",
     uploadShort: "Upload",
-    queue: "Analysis queue",
-    library: "Library",
     premier: "Premier",
     players: "Players",
     compare: "Compare",

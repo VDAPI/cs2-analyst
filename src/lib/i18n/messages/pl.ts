@@ -39,8 +39,6 @@ export const pl = {
     upload: "Wgraj demo",
     report: "Raport",
     uploadShort: "Wgraj",
-    queue: "Kolejka analiz",
-    library: "Biblioteka",
     premier: "Premier",
     players: "Gracze",
     compare: "Porównanie",
