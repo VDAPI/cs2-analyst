@@ -38,6 +38,12 @@ export interface PlayerSpot {
   kd: string;
 }
 
+/** Grenades thrown most often on one side. */
+export interface SideUtility {
+  side: Side;
+  top: Array<{ name: string; place: string; count: number }>;
+}
+
 export interface MatchScreenProps {
   matchId: string;
   map: string;
@@ -49,6 +55,7 @@ export interface MatchScreenProps {
   score: [number, number];
   view: MatchViewData;
   players: PlayerSpot[];
+  utility: SideUtility[];
   /** Round from the address, when the match has it. */
   round: number | null;
   callouts: PlayMapCallout[];
@@ -60,9 +67,10 @@ const FINDINGS = "team-match.findings";
 const ROUNDS = "team-match.rounds";
 const PREVIEW = "team-match.preview";
 const PLAYERS = "team-match.players";
+const UTILITY = "team-match.utility";
 
 /** One match of a team: why rounds were lost, what was played, and the selected round on the map. */
-export function MatchScreen({ matchId, map, date, teams, side, score, view, players, round: asked, callouts, boardTeams, filing }: MatchScreenProps) {
+export function MatchScreen({ matchId, map, date, teams, side, score, view, players, utility, round: asked, callouts, boardTeams, filing }: MatchScreenProps) {
   const t = useT();
   const [tab, setTab] = useState<"why" | "plays">(view.why.length ? "why" : "plays");
   const insights = tab === "why" ? view.why : view.plays;
@@ -232,6 +240,33 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
           ),
         }}
       />
+      {utility.length > 0 && (
+        <Panel
+          id={UTILITY}
+          title={t("teamMatch.utility")}
+          className="grow-0 border-t"
+          summary={
+            <span className="text-xs text-[var(--text-secondary)]">
+              {utility[0].side} {utility[0].top[0].name} {utility[0].top[0].place} <b className="font-mono">×{utility[0].top[0].count}</b>
+            </span>
+          }
+        >
+          <div className="grid gap-x-8 px-3 py-3 sm:grid-cols-2 sm:px-5">
+            {utility.map((u) => (
+              <ul key={u.side} aria-label={u.side}>
+                {u.top.map((g) => (
+                  <li key={`${g.name}|${g.place}`} className="flex min-h-8 items-center gap-2 text-sm">
+                    <b className={cn("w-6 shrink-0 font-mono text-xs", u.side === "CT" ? "text-[var(--ct-blue)]" : "text-[var(--t-gold)]")}>{u.side}</b>
+                    <span className="shrink-0 text-[var(--text-secondary)]">{g.name}</span>
+                    <span className="min-w-0 flex-1 truncate">{g.place}</span>
+                    <span className="font-mono tabular-nums">×{g.count}</span>
+                  </li>
+                ))}
+              </ul>
+            ))}
+          </div>
+        </Panel>
+      )}
     </Studio>
   );
 }

@@ -12,6 +12,7 @@ export const teamMatchEn: Messages["teamMatch"] = {
   playsTab: "Plays",
   rounds: "Rounds",
   players: "Who plays where",
+  utility: "Most thrown grenades",
   playLost: "Play lost rounds",
   noLost: "No lost rounds.",
   noPlays: "This match has no stored positions.",

@@ -10,6 +10,7 @@ export const teamMatchPl = {
   playsTab: "Zagrywki",
   rounds: "Rundy",
   players: "Kto gdzie gra",
+  utility: "Najczęstsze granaty",
   playLost: "Przegrane po kolei",
   noLost: "Bez przegranych rund.",
   noPlays: "Ten mecz nie ma zapisanych pozycji.",

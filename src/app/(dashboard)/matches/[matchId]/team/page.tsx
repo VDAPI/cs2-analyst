@@ -4,12 +4,12 @@ import { prisma } from "@/lib/db/prisma";
 import { getMapPlaces } from "@/lib/analysis/persist-utility";
 import { getT } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/translate";
-import { reportLanes } from "@/lib/team/breakdown-text";
+import { reportLanes, topUtility, utilName } from "@/lib/team/breakdown-text";
 import { ctSpotOf, shortPlace } from "@/lib/team/map-lanes";
 import { matchView } from "@/lib/team/match-view";
 import { formatDate } from "@/lib/utils/formatters";
 import { EmptyState, buttonVariants } from "@/components/ui";
-import { MatchScreen, type PlayerSpot } from "@/components/team/match/match-screen";
+import { MatchScreen, type PlayerSpot, type SideUtility } from "@/components/team/match/match-screen";
 import { Users } from "lucide-react";
 import { loadTeamMatch } from "./load";
 
@@ -19,6 +19,8 @@ interface Props {
   params: Promise<{ matchId: string }>;
   searchParams: Promise<{ side?: string; round?: string }>;
 }
+
+const UTILITY_ROWS = 6;
 
 const ROLE_KEY: Record<string, MessageKey> = {
   awp: "antistrat.roleAwp",
@@ -59,6 +61,16 @@ export default async function MatchTeamPage({ params, searchParams }: Props) {
     ct: spot(p.ctSpot, (place) => ctSpotOf(map, place) ?? shortPlace(map, place)),
     kd: `${p.kills}/${p.deaths}`,
   }));
+  const utility: SideUtility[] = (["T", "CT"] as const)
+    .map((side) => ({
+      side,
+      top: topUtility(
+        map,
+        report.rounds.filter((r) => r.side === side),
+        UTILITY_ROWS
+      ).map((u) => ({ name: utilName(t, u.type), place: u.place, count: u.count })),
+    }))
+    .filter((u) => u.top.length > 0);
   const asked = Number(query.round);
 
   return (
@@ -74,6 +86,7 @@ export default async function MatchTeamPage({ params, searchParams }: Props) {
       view={matchView(t, report, { tickRate: match.tickRate, whose: data.whose })}
       // Without stored positions there is no "where".
       players={report.players.some((p) => p.tSpot || p.ctSpot) ? players : []}
+      utility={utility}
       round={report.rounds.some((r) => r.round === asked) ? asked : null}
       callouts={(["A", "B"] as const).flatMap((s) => (sites[s] ? [{ text: s, x: sites[s].x, y: sites[s].y }] : []))}
       boardTeams={data.teams}
