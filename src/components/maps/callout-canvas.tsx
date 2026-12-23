@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { Maximize2, Minus, Plus } from "lucide-react";
+import { drawFloorLabel } from "@/lib/canvas/radar";
+import { radarConfigFor } from "@/lib/utils/maps";
 import { drawZoneRadar, type Plane } from "@/lib/canvas/zone-radar";
 import { CANVAS_COLORS } from "@/lib/canvas/palette";
 import { emptyMask, fillSlits, handleAt, isSimple, labelPoint, maskToPolygon, MAX_CORNERS, midpoint, polygonMask, stamp, stampLine, type Mask, type Pt } from "@/lib/canvas/zone-mask";
@@ -201,9 +203,12 @@ export function CalloutCanvas(props: Props) {
     const c = document.createElement("canvas");
     c.width = c.height = SIZE * 2;
     const g = c.getContext("2d");
-    if (g && radar) drawZoneRadar(g, radar, map);
+    if (g && radar) {
+      drawZoneRadar(g, radar, map);
+      drawFloorLabel(g, radarConfigFor(map), t("calloutMap.lower"));
+    }
     return c;
-  }, [radar, map]);
+  }, [radar, map, t]);
   const proposalPaths = useMemo(
     () =>
       typeof Path2D === "undefined"
