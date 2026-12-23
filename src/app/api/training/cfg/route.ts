@@ -7,7 +7,6 @@ import type { GrenadeKind } from "@/lib/analysis/utility";
 import { planContent } from "@/lib/coach/persist";
 import { weekStartOf } from "@/lib/coach/plan";
 import { getT } from "@/lib/i18n/server";
-import type { MessageKey } from "@/lib/i18n/translate";
 import { cfgFileName, cfgKeys, lineupPracticeCfg, MAX_CFG_LINEUPS, routineCfg } from "@/lib/training/cfg";
 import { loadLineupBase, loadWays } from "@/lib/lineups/base";
 import { lineupPlaces } from "@/lib/lineups/names";
@@ -15,7 +14,7 @@ import { loadMastered } from "@/lib/lineups/persist";
 import type { Way } from "@/lib/lineups/view";
 import { rateLimit } from "@/lib/security/rate-limit-http";
 import { loadRoutineLineups } from "@/lib/training/persist";
-import { buildRoutine, planDayOf } from "@/lib/training/routine";
+import { buildRoutine, planDayOf, weekdayName } from "@/lib/training/routine";
 import { formatDate } from "@/lib/utils/formatters";
 import { MAP_CONFIGS } from "@/lib/utils/maps";
 import { mapDisplayName } from "@/lib/utils/mapNames";
@@ -39,7 +38,7 @@ function file(name: string, body: string) {
  *   order and under those numbers (cs2a_3, cs2a_16),
  *   else the map's library (without the mastered ones). Only lineups one spot
  *   is enough for and the player may see, under the names the screen shows.
- * - `?kind=routine[&day=0-6]`: this week's plan day (default: today) as a config.
+ * - `?kind=routine[&day=0-6][&player=<steamId>]`: this week's plan day (default: today) as a config.
  */
 export async function GET(req: Request) {
   const session = await getServerSession(authOptions);
@@ -55,7 +54,12 @@ export async function GET(req: Request) {
     const now = new Date();
     const dayParam = Number(url.searchParams.get("day"));
     const day = Number.isInteger(dayParam) && dayParam >= 0 && dayParam <= 6 && url.searchParams.has("day") ? dayParam : planDayOf(now);
-    const row = await prisma.trainingPlan.findUnique({ where: { userId_weekStart: { userId, weekStart: weekStartOf(now) } } });
+    // A plan per player: the one on screen (?player=), else the latest.
+    const steamId = url.searchParams.get("player") || undefined;
+    const row = await prisma.trainingPlan.findFirst({
+      where: { userId, weekStart: weekStartOf(now), steamId },
+      orderBy: { updatedAt: "desc" },
+    });
     const plan = row ? planContent(row) : null;
     if (!plan) return NextResponse.json({ error: "No plan this week" }, { status: 404 });
     const mapName = plan.map ? mapDisplayName(plan.map) : null;
@@ -65,7 +69,7 @@ export async function GET(req: Request) {
     dayDate.setUTCDate(dayDate.getUTCDate() + day);
     return file(
       cfgFileName("routine"),
-      routineCfg({ routine, dayName: t(`coach.day${day}` as MessageKey), date: formatDate(dayDate), mapName, lineups, locale })
+      routineCfg({ routine, dayName: weekdayName(day, locale), date: formatDate(dayDate), mapName, lineups, locale })
     );
   }
 

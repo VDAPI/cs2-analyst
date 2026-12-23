@@ -1,0 +1,190 @@
+{
+  "id": "raport-R01",
+  "tytul": "Raport i ekrany meczu w aplikacji",
+  "obszar": "raport",
+  "data": "2026-12-23",
+  "opis": "Sześć ekranów działa już w aplikacji. Zrzuty są z prawdziwego meczu Mirage 2:8, nicki zmienione.",
+  "karty": [
+    {
+      "id": "raport.gora",
+      "dzial": "Raport gracza",
+      "tytul": "Raport meczu",
+      "autor": "raport.gora",
+      "etap": "W aplikacji",
+      "wersja": "v5",
+      "opis": "Raport zaczyna się od sytuacji, które coś kosztowały, każda z klipem i jedną radą. Na wierzchu ma ok. 160 słów zamiast ok. 1500.",
+      "gdzie": "/report/<mecz>",
+      "obrazy": [
+        "karty/raport-1280.jpg",
+        "karty/raport-bez-bledow-1280.jpg",
+        "karty/klip-1280.jpg",
+        "karty/raport-360.jpg"
+      ],
+      "sekcje": [
+        {
+          "tytul": "Co się zmieniło",
+          "punkty": [
+            "Liczą się sytuacje zakończone śmiercią albo trafieniem, a nie każdy drobny błąd.",
+            "Bez kosztownych błędów widać liczby na tle pro i miejsca śmierci.",
+            "Każda śmierć otwiera klip, a z niego replay w tym samym momencie.",
+            "Rola, Trener AI, Ty vs pro i lista wszystkich błędów są w zakładkach."
+          ]
+        },
+        {
+          "tytul": "Ocena krytyka",
+          "punkty": [
+            "4,0 na 5."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "raport.tablica",
+      "dzial": "Raport gracza",
+      "tytul": "Strona meczu",
+      "autor": "raport.tablica",
+      "etap": "W aplikacji",
+      "wersja": "v4",
+      "opis": "Wynik, przebieg rund i wybrana runda na jednym ekranie. Każde zabójstwo otwiera replay w tym momencie.",
+      "gdzie": "/matches/<mecz>",
+      "obrazy": [
+        "karty/mecz-1280.jpg",
+        "karty/mecz-360.jpg"
+      ],
+      "sekcje": [
+        {
+          "tytul": "Co się zmieniło",
+          "punkty": [
+            "Dogrywka i runda, której brakuje w demie, są pokazane osobno.",
+            "Tabela graczy ma najważniejsze kolumny, reszta jest pod „Więcej kolumn”."
+          ]
+        },
+        {
+          "tytul": "Ocena krytyka",
+          "punkty": [
+            "4,2 na 5."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "raport.mechanika",
+      "dzial": "Raport gracza",
+      "tytul": "Mechanika",
+      "autor": "raport.mechanika",
+      "etap": "W aplikacji",
+      "wersja": "v4",
+      "opis": "Każda miara ma jedną oś z zakresem pro, a najsłabsza jest na górze z radą.",
+      "gdzie": "/mechanics/<mecz>",
+      "obrazy": [
+        "karty/mechanika-1280.jpg",
+        "karty/mechanika-360.jpg"
+      ],
+      "sekcje": [
+        {
+          "tytul": "Dobrze wiedzieć",
+          "punkty": [
+            "Znak ≈ to szacunek. Ekran napisze „gorzej niż pro” dopiero, gdy będzie dość meczów pro do porównania."
+          ]
+        },
+        {
+          "tytul": "Ocena krytyka",
+          "punkty": [
+            "4,0 na 5."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "raport.ekonomia",
+      "dzial": "Raport gracza",
+      "tytul": "Ekonomia meczu",
+      "autor": "raport.ekonomia",
+      "etap": "W aplikacji",
+      "wersja": "v5",
+      "opis": "Odpowiada na pytanie, czy przegrywaliście sprzętem, i pokazuje rundę, w której zakup był do poprawy.",
+      "gdzie": "/economy/<mecz>",
+      "obrazy": [
+        "karty/ekonomia-1280.jpg",
+        "karty/ekonomia-360.jpg"
+      ],
+      "sekcje": [
+        {
+          "tytul": "Dobrze wiedzieć",
+          "punkty": [
+            "W meczach wgranych przed 23 grudnia kwoty mogą być sprzed końca zakupów. Pomaga ponowne wgranie dema."
+          ]
+        },
+        {
+          "tytul": "Ocena krytyka",
+          "punkty": [
+            "4,2 na 5. W poprzedniej rundzie miała 3,8 i nie przeszła."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "raport.gracz",
+      "dzial": "Raport gracza",
+      "tytul": "Profil gracza",
+      "autor": "raport.gracz",
+      "etap": "W aplikacji",
+      "wersja": "v5",
+      "opis": "Co najbardziej odstaje od pro i gdzie gracz zabija albo ginie. Kropka na mapie otwiera replay 3 sekundy wcześniej.",
+      "gdzie": "/players/<gracz>",
+      "obrazy": [
+        "karty/gracz-1280.jpg",
+        "karty/gracz-360.jpg"
+      ],
+      "sekcje": [
+        {
+          "tytul": "Dobrze wiedzieć",
+          "punkty": [
+            "Przy kilku meczach dochodzi tabela mecz po meczu z powtarzającymi się błędami."
+          ]
+        },
+        {
+          "tytul": "Do poprawy później",
+          "punkty": [
+            "Na telefonie kropki leżą blisko siebie i trudno trafić w konkretną.",
+            "Z liczby na tle pro nie da się jeszcze przejść do jej momentów."
+          ]
+        },
+        {
+          "tytul": "Ocena krytyka",
+          "punkty": [
+            "4,0 na 5, dokładnie na progu."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "raport.porownanie",
+      "dzial": "Raport gracza",
+      "tytul": "Porównanie graczy",
+      "autor": "raport.porownanie",
+      "etap": "W aplikacji",
+      "wersja": "v4",
+      "opis": "Bezpośrednie pojedynki dwóch graczy z wejściem w replay, a pod nimi tylko różnice, które nie są przypadkiem.",
+      "gdzie": "/compare/<gracz>/vs/<gracz>",
+      "obrazy": [
+        "karty/porownanie-1280.jpg",
+        "karty/porownanie-360.jpg"
+      ],
+      "sekcje": [
+        {
+          "tytul": "Dobrze wiedzieć",
+          "punkty": [
+            "Przy jednym wspólnym meczu ekran sam mówi, że różnice są niepewne."
+          ]
+        },
+        {
+          "tytul": "Ocena krytyka",
+          "punkty": [
+            "4,0 na 5. W poprzedniej rundzie miało 3,8 i nie przeszło."
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -50,15 +50,15 @@ export const ROLE_TIP_COUNT = 3;
 export const roleTipKeys = (role: Role): MessageKey[] =>
   Array.from({ length: ROLE_TIP_COUNT }, (_, i) => `roles.tip.${role}.${i + 1}` as MessageKey);
 
-/** Role colour token: lime for the AWP, violet for the rest, CT/T tones where they fit. */
+/** Role colour: the side it belongs to (T gold, CT blue); roles played on both sides are neutral. Red is for mistakes, lime for wins. */
 export const ROLE_TONE: Record<Role, string> = {
-  entry: "var(--mistake)",
-  awp: "var(--accent-2)",
+  entry: "var(--t-gold)",
   lurk: "var(--t-gold)",
   anchor: "var(--ct-blue)",
   rotator: "var(--ct-blue)",
-  mid: "var(--accent-2)",
-  support: "var(--accent)",
+  mid: "var(--ct-blue)",
+  awp: "var(--text-secondary)",
+  support: "var(--text-secondary)",
 };
 
 export interface RoleMetricComparison extends RoleMetric {
@@ -129,32 +129,18 @@ export function profileValues(p: SideProfile): Record<ProfileKey, number | null>
     deathTime: p.deathTimeS,
     teamDistance: p.teamDistance,
     awpShare: pct(p.awpKills, p.kills),
-    siteShare: pct(p.siteRounds, p.spotRounds),
+    // T never holds a bombsite: a zero there would drag the CT number down.
+    siteShare: p.side === "CT" ? pct(p.siteRounds, p.spotRounds) : null,
   };
 }
 
-const median = (xs: number[]): number | null => {
-  if (xs.length === 0) return null;
-  const s = [...xs].sort((a, b) => a - b);
-  const mid = s.length >> 1;
-  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
-};
+/** One game unit is an inch. */
+export const METERS_PER_UNIT = 0.0254;
 
-/** Median of each profile value over several matches (nulls skipped). */
-export function medianProfile(profiles: SideProfile[]): Record<ProfileKey, number | null> {
-  const values = profiles.map(profileValues);
-  const out = {} as Record<ProfileKey, number | null>;
-  for (const f of PROFILE_FIELDS) {
-    const xs = values.map((v) => v[f.key]).filter((x): x is number => x != null);
-    const med = median(xs);
-    out[f.key] = med == null ? null : f.unit === "s" ? Math.round(med * 10) / 10 : Math.round(med);
-  }
-  return out;
-}
-
+/** Profile values as shown: distances are stored in game units ("u") and read in metres. */
 export function formatProfileValue(value: number | null, unit: string): string {
   if (value == null) return "–";
-  if (unit === "u") return `${Math.round(value)} u`;
+  if (unit === "u") return `${(value * METERS_PER_UNIT).toFixed(1)} m`;
   if (unit === "s") return `${(Math.round(value * 10) / 10).toFixed(1)} s`;
   return `${Math.round(value)}${unit}`;
 }

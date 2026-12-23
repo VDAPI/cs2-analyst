@@ -1,0 +1,93 @@
+{
+ "id": "trener-R01",
+ "tytul": "Trener: gotowe ekrany",
+ "obszar": "trener",
+ "data": "2026-12-23",
+ "opis": "Polecane warianty z audytu, zbudowane w aplikacji. Zrzuty są z konta testowego: jeden sztuczny mecz powielony 10 razy, więc liczby są przykładowe.",
+ "karty": [
+  {
+   "id": "trener.dzis",
+   "dzial": "Trener",
+   "tytul": "Trening: „Dziś”",
+   "autor": "trener.plan",
+   "etap": "W aplikacji",
+   "wersja": "v5",
+   "opis": "Trener, Trening i Postęp to teraz jeden ekran „Trening”. „Dziś” mówi, co ćwiczyć, ile minut i do jakiej liczby, a obok stoją cele tygodnia.",
+   "gdzie": "/training",
+   "obrazy": ["img/dzis.jpg"],
+   "sekcje": [
+    { "tytul": "Co się zmieniło", "punkty": ["Cele ustawiają się w poniedziałek i stoją do niedzieli.", "Fioletowy trójkąt otwiera w replayu moment, z którego wzięło się ćwiczenie.", "Gdy meczów jest za mało, by ocenić zmianę, ekran mówi „za mało danych”."] }
+   ]
+  },
+  {
+   "id": "trener.porady",
+   "dzial": "Trener",
+   "tytul": "Trening: „Porady”",
+   "autor": "trener.ai",
+   "etap": "W aplikacji",
+   "wersja": "v5",
+   "opis": "Najwyżej trzy rady: moment z twojego meczu, jedno krótkie zdanie i liczba do osiągnięcia.",
+   "gdzie": "/training?tab=porady",
+   "obrazy": ["img/porady.jpg"],
+   "sekcje": [
+    { "tytul": "Co się zmieniło", "punkty": ["Rada ma najwyżej 10 słów, reszta jest po rozwinięciu.", "Typy błędów, które dział Analiza ukrył jako niepewne, nie trafiają do porad."] }
+   ]
+  },
+  {
+   "id": "trener.postep",
+   "dzial": "Trener",
+   "tytul": "Trening: „Postęp”",
+   "autor": "trener.postep",
+   "etap": "W aplikacji",
+   "wersja": "v5",
+   "opis": "Pokazuje, czy trening działa: skąd wyszedłeś, gdzie jesteś i gdzie jest cel. Resztę metryk, odznaki i mecze rozwijasz niżej.",
+   "gdzie": "/training?tab=postep",
+   "obrazy": ["img/postep.jpg"],
+   "sekcje": [
+    { "tytul": "Co się zmieniło", "punkty": ["„Bliżej” i „gorzej” pojawia się dopiero, gdy zmiana jest większa niż twoje zwykłe wahania.", "Cel zalicza się przy średniej na celu i większości meczów na celu, z co najmniej trzech.", "Możesz dodać własny cel obok celów tygodnia."] }
+   ]
+  },
+  {
+   "id": "trener.pro",
+   "dzial": "Trener",
+   "tytul": "Ty vs pro",
+   "autor": "trener.pro",
+   "etap": "W aplikacji",
+   "wersja": "v5",
+   "opis": "Jeden ekran zamiast „Graj jak pro” i „Normy pro”: największe różnice, przebieg rundy i mapa pozycji. Porównasz się z pro, z rangą albo z jednym zawodnikiem.",
+   "gdzie": "/play-like-pro",
+   "obrazy": ["img/ty-vs-pro.jpg", "img/ranga.jpg"],
+   "sekcje": [
+    { "tytul": "Do sprawdzenia", "punkty": ["Pełne oceny pojawią się przy większej puli dem pro. Przy około 30 występach ekran pisze „mała próba” i niczego nie nazywa błędem."] }
+   ]
+  },
+  {
+   "id": "trener.znajomi",
+   "dzial": "Trener",
+   "tytul": "Znajomi",
+   "autor": "trener.znajomi",
+   "etap": "W aplikacji",
+   "wersja": "v5",
+   "opis": "Twoje miejsce i ile brakuje do wyższego, ranking na jednej osi i trzy wyzwania tygodnia.",
+   "gdzie": "/friends",
+   "obrazy": ["img/znajomi.jpg"],
+   "sekcje": [
+    { "tytul": "Co się zmieniło", "punkty": ["Miejsce w metryce procentowej wymaga 20 prób, więc jeden udany flash nie wygrywa rankingu."] }
+   ]
+  },
+  {
+   "id": "trener.profil",
+   "dzial": "Trener",
+   "tytul": "Profil publiczny i karta na Discordzie",
+   "autor": "trener.profil",
+   "etap": "W aplikacji",
+   "wersja": "v6",
+   "opis": "Link do profilu pokazuje na Discordzie kartę gracza. Rolę, FACEIT, mapy i klipy włączasz osobno w Ustawieniach.",
+   "gdzie": "/u/<adres>, /settings",
+   "obrazy": ["img/profil.jpg", "img/profil-discord.jpg", "img/ustawienia.jpg"],
+   "sekcje": [
+    { "tytul": "Naprawiona prywatność", "punkty": ["Profil pokazuje tylko twoje połączone konto, nigdy innego gracza z twoich dem.", "Link do raportu wysłany jednej osobie nie trafia na profil."] }
+   ]
+  }
+ ]
+}

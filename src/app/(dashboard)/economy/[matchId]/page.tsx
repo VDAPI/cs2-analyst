@@ -1,148 +1,140 @@
-import { prisma } from "@/lib/db/prisma";
+import { ArrowLeft, DollarSign } from "lucide-react";
+import Link from "next/link";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { notFound } from "next/navigation";
+import { Studio } from "@/components/studio";
+import { EmptyState, LinkTabs } from "@/components/ui";
+import { authOptions } from "@/lib/auth";
+import { prisma } from "@/lib/db/prisma";
+import { getT } from "@/lib/i18n/server";
+import { buildEconomy, economyTotals, recordedBeforeBuyEnd, WEAPON_PRICE } from "@/lib/match/economy";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import { createSideResolver } from "@/lib/utils/sideSplit";
-import { teamBuySyncScore } from "@/lib/utils/buySync";
-import type { BuyTypeKey } from "@/lib/utils/buyType";
-import { EconomyChart } from "@/components/charts/lazy-charts";
-import {
-  BuyCoordinationGrid,
-  type PlayerRow,
-} from "@/components/charts/buy-coordination-grid";
+import type { Side } from "@/lib/utils/sideSplit";
+import { EconomyView } from "./economy-view";
 
 interface Props {
   params: Promise<{ matchId: string }>;
+  searchParams: Promise<{ player?: string }>;
 }
 
-export default async function EconomyPage({ params }: Props) {
-  const { matchId } = await params;
-  const session = await getServerSession(authOptions);
+export default async function EconomyPage({ params, searchParams }: Props) {
+  const [{ matchId }, { player }, session, { t }] = await Promise.all([
+    params,
+    searchParams,
+    getServerSession(authOptions),
+    getT(),
+  ]);
   if (!session?.user?.id) notFound();
 
-  const match = await prisma.match.findFirst({
-    where: { id: matchId, upload: { userId: session.user.id } },
-    select: {
-      id: true,
-      map: true,
-      scoreCT: true,
-      scoreT: true,
-      players: {
-        select: { steamId: true, name: true, team: true },
-      },
-      rounds: {
-        select: {
-          number: true,
-          winner: true,
-          winReason: true,
-          ctScore: true,
-          tScore: true,
-          ctEquipVal: true,
-          tEquipVal: true,
-          ctMoney: true,
-          tMoney: true,
-          buyType_CT: true,
-          buyType_T: true,
-          players: {
-            select: { steamId: true, buyType: true },
+  const [match, shots] = await Promise.all([
+    prisma.match.findFirst({
+      where: { id: matchId, upload: { userId: session.user.id } },
+      select: {
+        map: true,
+        scoreCT: true,
+        scoreT: true,
+        players: { select: { steamId: true, name: true, team: true }, orderBy: { kills: "desc" } },
+        rounds: {
+          select: {
+            id: true,
+            number: true,
+            winner: true,
+            ctScore: true,
+            tScore: true,
+            ctEquipVal: true,
+            tEquipVal: true,
+            ctMoney: true,
+            tMoney: true,
+            buyType_CT: true,
+            players: { select: { steamId: true, equipValue: true, money: true } },
+            kills: { select: { victimSteamId: true, tick: true } },
           },
+          orderBy: { number: "asc" },
         },
-        orderBy: { number: "asc" },
       },
-    },
-  });
-
+    }),
+    // Only to tell an old record (read before buying ended) from a final one.
+    prisma.shotEvent.groupBy({
+      by: ["roundId", "steamId", "weapon"],
+      where: {
+        round: { matchId, match: { upload: { userId: session.user.id } } },
+        weapon: { in: Object.keys(WEAPON_PRICE) },
+      },
+      _min: { tick: true },
+    }),
+  ]);
   if (!match) notFound();
 
-  const rounds = match.rounds.map((r) => ({
-    round: r.number,
-    winner: r.winner as "CT" | "T",
-    winReason: r.winReason,
-    ctScore: r.ctScore,
-    tScore: r.tScore,
-    ctEquipVal: r.ctEquipVal,
-    tEquipVal: r.tEquipVal,
-    ctMoney: r.ctMoney,
-    tMoney: r.tMoney,
-    buyTypeCT: r.buyType_CT,
-    buyTypeT: r.buyType_T,
-  }));
+  const me = match.players.find((p) => p.steamId === session.user.steamId);
+  const focus = match.players.find((p) => p.steamId === player) ?? me; // nobody: the match screen's first team
+  const team: Side = focus?.team === "T" ? "T" : "CT";
+  const own = me?.team === team;
 
-  // Build coordination grid data
-  const roundNumbers = match.rounds.map((r) => r.number);
-  const ctRows: PlayerRow[] = [];
-  const tRows: PlayerRow[] = [];
-  const ctSyncByRound: Record<number, number> = {};
-  const tSyncByRound: Record<number, number> = {};
-
-  for (const mp of match.players) {
-    const cells: { round: number; buyType: BuyTypeKey }[] = [];
-    for (const round of match.rounds) {
-      const rp = round.players.find((p) => p.steamId === mp.steamId);
-      cells.push({
-        round: round.number,
-        buyType: (rp?.buyType ?? "UNKNOWN") as BuyTypeKey,
-      });
-    }
-    // Determine the player's MAJORITY side across the match (for grid layout grouping).
-    // We split CT/T by MatchPlayer.team — second half side. Acceptable for visualization.
-    const row: PlayerRow = { steamId: mp.steamId, name: mp.name, cells };
-    if (mp.team === "CT") ctRows.push(row);
-    else tRows.push(row);
-  }
-
-  // Per-round per-side sync scores. Resolve each player's actual in-game side
-  // in that round (halves, overtime, short matches) from the stored rounds.
-  const sideAt = createSideResolver(match.rounds);
-  for (const round of match.rounds) {
-    const ctBuys: BuyTypeKey[] = [];
-    const tBuys: BuyTypeKey[] = [];
-    for (const rp of round.players) {
-      const mp = match.players.find((p) => p.steamId === rp.steamId);
-      if (!mp) continue;
-      const side = sideAt(mp.team as "CT" | "T", round.number);
-      const bt = (rp.buyType ?? "UNKNOWN") as BuyTypeKey;
-      if (side === "CT") ctBuys.push(bt);
-      else tBuys.push(bt);
-    }
-    ctSyncByRound[round.number] = teamBuySyncScore(ctBuys);
-    tSyncByRound[round.number] = teamBuySyncScore(tBuys);
-  }
-
-  const ctAvgSync =
-    roundNumbers.length > 0
-      ? Math.round(
-          roundNumbers.reduce((s, n) => s + (ctSyncByRound[n] ?? 0), 0) /
-            roundNumbers.length
-        )
-      : 0;
-  const tAvgSync =
-    roundNumbers.length > 0
-      ? Math.round(
-          roundNumbers.reduce((s, n) => s + (tSyncByRound[n] ?? 0), 0) /
-            roundNumbers.length
-        )
-      : 0;
+  const numberOf = new Map(match.rounds.map((r) => [r.id, r.number]));
+  const early = recordedBeforeBuyEnd(
+    shots.map((s) => ({ round: numberOf.get(s.roundId) ?? 0, steamId: s.steamId, weapon: s.weapon, tick: s._min.tick ?? 0 })),
+    match.rounds.map((r) => ({
+      number: r.number,
+      firstDeathTick: r.kills.length ? Math.min(...r.kills.map((k) => k.tick)) : null,
+      players: r.players,
+    }))
+  );
+  const economy = buildEconomy({
+    rounds: match.rounds.map((r) => ({ ...r, died: r.kills.map((k) => k.victimSteamId) })),
+    roster: match.players,
+    team,
+    early,
+  });
+  const score = team === "CT" ? [match.scoreCT, match.scoreT] : [match.scoreT, match.scoreCT];
+  const best = (side: Side) => match.players.find((p) => p.team === side);
+  // The same names as on the match screen; a player of the team in the tooltip tells which is which.
+  const nameOf = (side: Side) => t(side === "CT" ? "raport.mecz.teamA" : "raport.mecz.teamB");
 
   return (
-    <div className="space-y-6">
-      <EconomyChart
-        matchId={matchId}
-        mapName={mapDisplayName(match.map)}
-        scoreCT={match.scoreCT}
-        scoreT={match.scoreT}
-        rounds={rounds}
-      />
-      <BuyCoordinationGrid
-        rounds={roundNumbers}
-        ctRows={ctRows}
-        tRows={tRows}
-        ctSyncByRound={ctSyncByRound}
-        tSyncByRound={tSyncByRound}
-        ctAvgSync={ctAvgSync}
-        tAvgSync={tAvgSync}
-      />
-    </div>
+    <Studio>
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--border)] px-3 py-2 sm:px-5">
+        <Link
+          href={`/matches/${matchId}`}
+          aria-label={t("raport.ekonomia.back")}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-secondary)] transition-colors duration-150 hover:border-[var(--border-hover)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] max-md:h-11 max-md:w-11"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden />
+        </Link>
+        <h1 className="font-display text-2xl font-bold text-[var(--text-primary)] md:text-[26px]">{t("raport.ekonomia.title")}</h1>
+        <p className="font-display text-lg font-semibold text-[var(--text-secondary)]">
+          {mapDisplayName(match.map)} <span className="font-mono tabular-nums">{score.join(":")}</span>
+        </p>
+        {!me && match.players.length > 0 && (
+          <LinkTabs
+            label={t("raport.ekonomia.teamPick")}
+            className="max-md:mx-0 max-md:basis-full max-md:px-0 md:ml-auto"
+            items={(["CT", "T"] as const).flatMap((side) => {
+              const p = best(side);
+              return p ? [{ href: `/economy/${matchId}?player=${p.steamId}`, label: <span title={p.name}>{nameOf(side)}</span>, active: side === team }] : [];
+            })}
+          />
+        )}
+      </header>
+      {economy.rounds.some((r) => r.us) ? (
+        <EconomyView
+          key={team}
+          matchId={matchId}
+          economy={economy}
+          totals={economyTotals(economy.rounds)}
+          early={early}
+          me={me?.steamId ?? null}
+          names={
+            own
+              ? [t("raport.ekonomia.we"), t("raport.ekonomia.they")]
+              : me
+                ? [t("raport.ekonomia.they"), t("raport.ekonomia.we")]
+                : [nameOf(team), nameOf(team === "CT" ? "T" : "CT")]
+          }
+          own={own}
+        />
+      ) : (
+        <EmptyState icon={DollarSign} title={t("raport.ekonomia.noData")} description={t("raport.ekonomia.noDataText")} />
+      )}
+    </Studio>
   );
 }

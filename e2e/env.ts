@@ -33,6 +33,8 @@ export const e2eEnv: Record<string, string> = {
 
 /** Written by global-setup, read by the specs: ids of the seeded data. */
 export const SEED_STATE_FILE = "e2e/.state/seed.json";
+/** Held by the test that is changing the account's public profile (see `profileTurn`). */
+export const PROFILE_LOCK_DIR = "e2e/.state/profile.lock";
 export const AUTH_STATE_FILE = "e2e/.state/user.json";
 
 export interface SeedState {
@@ -45,6 +47,8 @@ export interface SeedState {
   playerSteamId: string;
   opponentSteamId: string;
   teammateSteamId: string;
+  /** Teammates of the first match without an account (the seeded team's roster). */
+  rosterSteamIds: string[];
   /** The account's team (S17), its scouted rival and a saved tactic board. */
   teamId: string;
   rivalId: string;

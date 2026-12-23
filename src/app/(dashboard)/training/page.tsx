@@ -1,38 +1,34 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
-import { Download, Dumbbell, ExternalLink, Eye, Gamepad2, GraduationCap, Target } from "lucide-react";
+import { Dumbbell, Undo2, Upload } from "lucide-react";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
-import type { MessageKey, TFunction } from "@/lib/i18n/translate";
-import { Badge, Card, EmptyState, PageHeader, SectionTitle, buttonVariants } from "@/components/ui";
-import { LineupCard } from "@/components/lineups/lineup-card";
+import type { MessageKey } from "@/lib/i18n/translate";
+import { EmptyState, LinkTabs, buttonVariants } from "@/components/ui";
+import { Studio, StudioHeader } from "@/components/studio";
+import { AdviceTab } from "@/components/training/advice-tab";
+import { TRAINING_TABS, trainingHref, type TrainingContext, type TrainingTab } from "@/components/training/context";
+import { ProgressTab } from "@/components/training/progress-tab";
+import { TodayPlayer } from "@/components/training/today-player";
+import { TodayTab } from "@/components/training/today-tab";
 import { PLAN_WINDOW } from "@/lib/coach/plan";
-import { upsertWeeklyPlan } from "@/lib/coach/persist";
 import { loadProgress } from "@/lib/progress/load";
-import { cfgFileName, execName } from "@/lib/training/cfg";
-import { loadRoutineLineups } from "@/lib/training/persist";
-import { buildRoutine, planDayOf, type RoutineItem } from "@/lib/training/routine";
-import { mapDisplayName } from "@/lib/utils/mapNames";
-import { cn } from "@/lib/utils/cn";
-import { DayDone } from "./day-done";
-import { StartActions } from "@/components/onboarding/getting-started";
 
 interface Props {
-  searchParams: Promise<{ day?: string; player?: string }>;
+  searchParams: Promise<Record<string, string | undefined>>;
 }
 
-const WHERE_KEY: Record<RoutineItem["where"], MessageKey> = {
-  workshop: "training.whereWorkshop",
-  server: "training.whereServer",
-  app: "training.whereApp",
-  match: "training.whereMatch",
-};
+const LINK =
+  "inline-flex min-h-8 items-center gap-1.5 font-semibold text-[var(--accent-hover)] hover:underline focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:min-h-11";
+
+const isTab = (v: string | undefined): v is TrainingTab => (TRAINING_TABS as readonly string[]).includes(v ?? "");
 
 /**
- * Daily routine (S22): one day of the weekly plan with the exact Workshop
- * maps, minutes and numbers to hit, the day's lineups and a .cfg to exec.
+ * Training: what to do today, the week's three pieces of advice, and whether it
+ * works. One screen in place of /coach, /training and /progress, whose
+ * addresses redirect here.
  */
 export default async function TrainingPage({ searchParams }: Props) {
   const session = await getServerSession(authOptions);
@@ -40,230 +36,125 @@ export default async function TrainingPage({ searchParams }: Props) {
   const userId = session.user.id;
   const query = await searchParams;
   const { t, locale } = await getT();
-
-  const header = (
-    <PageHeader
-      eyebrow={t("training.eyebrow")}
-      title={t("training.title")}
-      description={t("training.description")}
-      actions={
-        <Link href="/coach" className={buttonVariants({ variant: "secondary", size: "sm" })}>
-          <GraduationCap className="h-3.5 w-3.5" aria-hidden />
-          {t("training.openPlan")}
-        </Link>
-      }
-    />
-  );
+  const tab: TrainingTab = isTab(query.tab) ? query.tab : "dzis";
 
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { steamId: true, faceitNickname: true } });
-  const data = await loadProgress(prisma, {
-    userId,
-    requested: query.player,
-    sessionSteamId: user?.steamId,
-    faceitNickname: user?.faceitNickname,
-    limit: PLAN_WINDOW,
-  });
-  if (!data.steamId && data.candidates.length > 0) {
+  const who = { userId, sessionSteamId: user?.steamId, faceitNickname: user?.faceitNickname };
+  const data = await loadProgress(prisma, { ...who, requested: query.player, limit: PLAN_WINDOW });
+  const { steamId } = data;
+
+  if (data.totalMatches === 0) {
     return (
-      <div className="space-y-6">
-        {header}
-        <Card className="space-y-3">
-          <div>
-            <h2 className="font-display text-base font-semibold text-[var(--text-primary)]">{t("progress.pickPlayer")}</h2>
-            <p className="mt-1 text-sm text-[var(--text-tertiary)]">{t("progress.pickPlayerHint")}</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
+      <Studio>
+        <StudioHeader title={t("trening.title")} />
+        <div className="p-3 sm:p-5">
+          <EmptyState
+            className="border-0 shadow-none"
+            icon={Dumbbell}
+            title={t("trening.empty")}
+            action={
+              <div className="flex flex-col items-center gap-3">
+                <Link href="/upload" className={buttonVariants({ variant: "cta" })}>
+                  <Upload className="h-4 w-4" aria-hidden />
+                  {t("trening.addMatches")}
+                </Link>
+                <p className="flex flex-wrap justify-center gap-x-5 text-sm">
+                  <Link href="/settings" className={LINK}>
+                    {t("onboarding.start.faceit")}
+                  </Link>
+                  <Link href="/demo" className={LINK}>
+                    {t("onboarding.start.example")}
+                  </Link>
+                </p>
+              </div>
+            }
+          />
+        </div>
+      </Studio>
+    );
+  }
+  if (!steamId || data.matches.length === 0) {
+    return (
+      <Studio>
+        <StudioHeader title={t("trening.title")} />
+        <div className="space-y-4 p-3 sm:p-5">
+          <h2 className="font-display text-lg font-semibold">{t("trening.whoAreYou")}</h2>
+          <ul className="flex flex-wrap gap-2">
             {data.candidates.map((c) => (
-              <Link
-                key={c.steamId}
-                href={`/training?player=${c.steamId}`}
-                className="flex min-h-10 max-w-full items-center gap-2 rounded-lg border border-[var(--border)] px-3 text-sm text-[var(--text-secondary)] transition-colors hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]"
-              >
-                <span className="min-w-0 truncate">{c.name}</span>
-                <span className="shrink-0 font-mono text-xs text-[var(--text-tertiary)]">{t("progress.playerMatches", { n: c.matches })}</span>
-              </Link>
+              <li key={c.steamId}>
+                <a
+                  href={trainingHref(tab, { player: c.steamId, day: query.day })}
+                  className="flex min-h-11 items-center gap-2 rounded-md border border-[var(--border)] px-3 text-sm hover:border-[var(--border-hover)]"
+                >
+                  {c.name} <span className="font-mono text-xs text-[var(--text-tertiary)]">{c.matches}</span>
+                </a>
+              </li>
             ))}
-          </div>
-        </Card>
-      </div>
-    );
-  }
-  if (!data.steamId || data.matches.length === 0) {
-    return (
-      <div className="space-y-6">
-        {header}
-        <EmptyState
-          icon={Dumbbell}
-          title={t("coach.emptyTitle")}
-          description={t("coach.emptyBody")}
-          action={
-            data.totalMatches === 0 ? (
-              <StartActions />
-            ) : (
-              <Link href="/coach" className={buttonVariants({ variant: "primary" })}>
-                {t("training.openPlan")}
-              </Link>
-            )
-          }
-        />
-      </div>
+          </ul>
+          <Link href="/settings" className={`${LINK} text-sm`}>
+            {t("trening.linkSteam")}
+          </Link>
+        </div>
+      </Studio>
     );
   }
 
-  const { row, content } = await upsertWeeklyPlan(prisma, { userId, steamId: data.steamId, matches: data.matches });
-  const today = planDayOf(new Date());
-  const asked = Number(query.day);
-  const day = query.day != null && Number.isInteger(asked) && asked >= 0 && asked <= 6 ? asked : today;
-  const mapName = content.map ? mapDisplayName(content.map) : null;
-  const routine = buildRoutine(content, day, locale, mapName, t);
-  const lineups = await loadRoutineLineups(prisma, userId, content.map, routine);
-  const cfgFile = cfgFileName("routine");
-  const playerQ = query.player ? `&player=${encodeURIComponent(query.player)}` : "";
+  // Someone else's training, when we know whose account this is; otherwise the picked player is taken for the owner.
+  const other = !data.own && (await loadProgress(prisma, { ...who, limit: 1 })).steamId != null;
+  // Only a teammate picked by hand travels in the links; the own player is the default.
+  const player = data.how === "requested" && !data.own ? steamId : undefined;
+  const ctx: TrainingContext = {
+    userId,
+    data: { ...data, steamId },
+    t,
+    locale,
+    query,
+    href: (to, params) => trainingHref(to, { player, ...params }),
+  };
+  const name = data.matches[data.matches.length - 1].player.name;
+  const players = data.candidates.some((c) => c.steamId === steamId) ? data.candidates : [{ steamId, name, matches: 0 }, ...data.candidates];
 
   return (
-    <div className="min-w-0 space-y-6">
-      {header}
-
-      <nav aria-label={t("training.title")} className="-mx-4 md:mx-0">
-        <div className="flex gap-2 overflow-x-auto px-4 pb-1 md:flex-wrap md:overflow-visible md:px-0">
-          {content.days.map((d) => (
-            <Link
-              key={d.day}
-              href={`/training?day=${d.day}${playerQ}`}
-              scroll={false}
-              aria-current={d.day === day ? "true" : undefined}
-              className={cn(
-                "flex min-h-10 shrink-0 items-center gap-2 rounded-lg border px-3 text-sm transition-colors",
-                d.day === day
-                  ? "border-[var(--border-active)] bg-[var(--accent-muted)] text-[var(--text-primary)]"
-                  : "border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]"
-              )}
-            >
-              {t(`coach.day${d.day}` as MessageKey)}
-              {d.day === today && <Badge variant="lime">{t("training.today")}</Badge>}
-              {row.doneDays.includes(d.day) && <span className="text-[var(--good)]" aria-hidden>✓</span>}
-            </Link>
-          ))}
-        </div>
-      </nav>
-
-      <Card className="flex min-w-0 flex-col gap-4 border-[var(--border-active)] md:flex-row md:items-center">
-        <div className="min-w-0 flex-1 space-y-1">
-          <h2 className="font-display text-xl font-semibold text-[var(--text-primary)]">
-            {t(`coach.day${day}` as MessageKey)}
-            {day === today && <span className="text-[var(--accent-2)]"> · {t("training.today")}</span>}
-          </h2>
-          <p className="font-mono text-sm text-[var(--text-secondary)]">{t("training.total", { n: routine.minutes })}</p>
-          <DayDone key={`${row.id}-${day}`} planId={row.id} day={day} initial={row.doneDays.includes(day)} />
-        </div>
-        {routine.items.length > 0 && (
-          <div className="min-w-0 space-y-2 md:max-w-sm">
-            <a
-              href={`/api/training/cfg?kind=routine&day=${day}`}
-              download={cfgFile}
-              className={buttonVariants({ variant: "cta", className: "w-full md:w-auto" })}
-            >
-              <Download className="h-4 w-4" aria-hidden />
-              {t("training.downloadCfg")}
-            </a>
-            <p className="text-xs text-[var(--text-tertiary)]">{t("training.cfgHint", { exec: execName(cfgFile) })}</p>
-          </div>
-        )}
-      </Card>
-
-      {routine.items.length === 0 ? (
-        <Card>
-          <p className="text-sm text-[var(--text-secondary)]">{t("training.restDay")}</p>
-        </Card>
-      ) : (
-        <ol className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">
-          {routine.items.map((item, i) => (
-            <RoutineCard key={i} item={item} index={i} t={t} />
-          ))}
-        </ol>
-      )}
-
-      <section aria-labelledby="routine-lineups" className="min-w-0 space-y-3">
-        <SectionTitle
-          action={
-            <Link
-              href={content.map ? `/lineups?map=${content.map}&show=todo` : "/lineups"}
-              className={buttonVariants({ variant: "ghost", size: "sm" })}
-            >
-              <Target className="h-3.5 w-3.5" aria-hidden />
-              {t("training.openTrainer")}
-            </Link>
-          }
-        >
-          <span id="routine-lineups">{t("training.lineupsTitle")}</span>
-        </SectionTitle>
-        {lineups.length === 0 || !content.map ? (
-          <p className="text-sm text-[var(--text-tertiary)]">{t("training.lineupsEmpty")}</p>
-        ) : (
-          <>
-            <p className="text-sm text-[var(--text-tertiary)]">{t("training.lineupsHint", { map: mapName ?? "" })}</p>
-            <ol className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {lineups.map((l, i) => (
-                <LineupCard key={l.key} lineup={l} index={i} map={content.map!} mastered={false} t={t} />
-              ))}
-            </ol>
-          </>
-        )}
-      </section>
-    </div>
-  );
-}
-
-function RoutineCard({ item, index, t }: { item: RoutineItem; index: number; t: TFunction }) {
-  const Icon = item.kind === "match" ? Gamepad2 : item.kind === "review" ? Eye : Dumbbell;
-  return (
-    <li className="min-w-0">
-      <Card className="flex h-full min-w-0 flex-col gap-3 p-4 md:p-4">
-        <div className="flex items-start gap-3">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-muted)] font-mono text-sm font-bold text-[var(--accent-hover)]">
-            {index + 1}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="label-overline text-[var(--text-tertiary)]">
-              {item.warmup ? t("training.warmup") : item.focusTitle ?? t(WHERE_KEY[item.where])}
-            </p>
-            <h3 className="break-words font-display text-base font-semibold text-[var(--text-primary)]">{item.name}</h3>
-          </div>
-          <span className="shrink-0 font-mono text-sm text-[var(--text-secondary)]">{t("coach.minutes", { n: item.minutes })}</span>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          <Badge variant="neutral">
-            <Icon className="mr-1 h-3 w-3" aria-hidden />
-            {t(WHERE_KEY[item.where])}
-          </Badge>
-          {item.workshop && <Badge variant="default">{item.workshop}</Badge>}
-        </div>
-        <p className="text-sm text-[var(--text-secondary)]">{item.how}</p>
-        <p className="rounded-lg bg-[var(--accent-2-muted)] px-3 py-2 text-sm text-[var(--text-primary)]">
-          <span className="font-semibold text-[var(--accent-2)]">{t("training.target")}: </span>
-          {item.target}
-        </p>
-        {(item.workshopUrl || item.appPath) && (
-          <div className="mt-auto">
-            {item.workshopUrl ? (
-              <a
-                href={item.workshopUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={buttonVariants({ variant: "ghost", size: "sm", className: "-ml-2" })}
-              >
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-                {t("coach.findWorkshop")}
-              </a>
-            ) : (
-              <Link href={item.appPath!} className={buttonVariants({ variant: "ghost", size: "sm", className: "-ml-2" })}>
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-                {t("coach.openScreen")}
+    <Studio>
+      <StudioHeader
+        title={
+          other ? (
+            <>
+              {t("trening.title")}
+              {/* On a phone the picker right beside it names the player. */}
+              <span className="max-sm:sr-only">: {name}</span>
+            </>
+          ) : (
+            t("trening.title")
+          )
+        }
+        meta={
+          <div className="flex flex-col-reverse items-end gap-x-4 sm:flex-row sm:items-center">
+            {other && (
+              <Link href={trainingHref(tab)} className={LINK}>
+                <Undo2 className="h-4 w-4" aria-hidden />
+                {t("trening.backToSelf")}
               </Link>
             )}
+            {players.length > 1 ? (
+              <TodayPlayer
+                value={steamId}
+                players={players.map((c) => ({ steamId: c.steamId, name: c.name, href: trainingHref(tab, { player: c.steamId }) }))}
+              />
+            ) : (
+              !other && <span>{name}</span>
+            )}
           </div>
-        )}
-      </Card>
-    </li>
+        }
+      />
+      <LinkTabs
+        label={t("trening.title")}
+        className="px-1 sm:px-3"
+        items={TRAINING_TABS.map((k) => ({ href: ctx.href(k), label: t(`trening.tab.${k}` as MessageKey), active: k === tab }))}
+      />
+      {tab === "dzis" && <TodayTab ctx={ctx} other={other} />}
+      {tab === "porady" && <AdviceTab ctx={ctx} />}
+      {tab === "postep" && <ProgressTab ctx={ctx} />}
+    </Studio>
   );
 }

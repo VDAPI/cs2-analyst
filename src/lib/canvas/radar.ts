@@ -1,3 +1,4 @@
+import { pageFont } from "./page-font";
 import type { LowerFloor } from "@/types";
 import { CANVAS_COLORS } from "./palette";
 
@@ -117,7 +118,7 @@ export function drawRadarBackground(ctx: CanvasRenderingContext2D, radar: HTMLIm
       ctx.stroke();
     }
     ctx.fillStyle = "rgba(190, 160, 255, 0.08)";
-    ctx.font = `bold ${width * 0.06}px "Chakra Petch", sans-serif`;
+    ctx.font = `bold ${width * 0.06}px ${pageFont("display")}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(mapName.toUpperCase(), width / 2, height / 2);
@@ -127,7 +128,6 @@ export function drawRadarBackground(ctx: CanvasRenderingContext2D, radar: HTMLIm
 
 /** Smallest text on the screen, in CSS pixels. */
 const MIN_TEXT_PX = 12;
-let floorFont = "";
 
 /** CSS pixels per unit the context draws in; 0 while the canvas isn't on the page. */
 function cssPerUnit(ctx: CanvasRenderingContext2D): number {
@@ -166,13 +166,12 @@ export function drawFloorLabel(
   const k = units?.k ?? ctx.canvas.width / config.width;
   const css = units ? 0 : cssPerUnit(ctx);
   const size = units?.px ?? Math.max(14 * k * ui, css > 0 ? MIN_TEXT_PX / css : 0);
-  floorFont ||= getComputedStyle(document.documentElement).getPropertyValue("--font-chakra-petch").trim() || '"Chakra Petch"';
   const label = `▼ ${text}`;
   const x = start.x * k;
   const y = start.y * k - size;
   ctx.save();
   ctx.fillStyle = CANVAS_COLORS.textSecondary;
-  ctx.font = `600 ${size}px ${floorFont}, sans-serif`;
+  ctx.font = `600 ${size}px ${pageFont("display")}`;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   ctx.fillText(label, x, y);
@@ -186,7 +185,7 @@ export function drawEmptyHint(ctx: CanvasRenderingContext2D, text: string) {
   const { width, height } = ctx.canvas;
   ctx.save();
   ctx.fillStyle = "rgba(243, 240, 255, 0.35)";
-  ctx.font = '28px "Geist", sans-serif';
+  ctx.font = `28px ${pageFont("sans")}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(text, width / 2, height / 2);

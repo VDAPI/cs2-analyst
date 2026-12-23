@@ -28,3 +28,12 @@ chyba że dodasz `--project=setup --workers=1` (inaczej testy ruszają przed zal
 ## Jak zrobić zrzuty w chmurze
 Lokalny Postgres 16 i Redis, `.env` z `NEXTAUTH_URL=http://localhost:3000`, `npm ci`, `npm run setup:local`, `npm run build`,
 `npx next start -p 3000`, konto test@cs2analyst.local. Playwright globalny: `NODE_PATH=$(npm root -g)`.
+
+## Rzadki błąd hydratacji (React #418) i inne id z `useId`
+
+Zgłosiły Raport i Drużyna: 2 na ok. 2550 wejść, zapala E2E. Najpewniej to błędy Reacta wbudowanego w Next 15.5.31 (19.2.0-canary-0bdb9206), nie nasz kod. Gdy plik JS dochodzi w trakcie hydratacji, React powtarza element i:
+
+- `resetWorkInProgress` gubi flagę Forked, więc `useId` daje inne id niż serwer (powtórzone: 8 z 840 wejść przy losowo opóźnianych plikach JS, 0 z 84 bez opóźnień). Skutek: tylko ostrzeżenie w dev, przycisk i dymek trzymają to samo id z serwera.
+- `replayBeginWork` nie cofa wskaźnika hydratacji dla elementu HTML, co pasuje do #418 (tego błędu nie udało się wywołać: 0 z 840). Skutek dla gracza: strona rysuje się od nowa w przeglądarce.
+
+React w Next 16.5.3 ma obie poprawki (porównanie kodu, nie sprawdzone uruchomieniem). 15.5.31 to ostatnie 15.x, więc naprawa = przejście na Next 16: osobna praca agenta technicznego. Do tego czasu nie szukać przyczyny w ekranach.

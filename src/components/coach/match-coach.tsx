@@ -66,7 +66,7 @@ export function MatchCoach({
         </ol>
       )}
 
-      <Link href="/coach" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+      <Link href="/training?tab=porady" className={buttonVariants({ variant: "secondary", size: "sm" })}>
         {t("coach.matchPlan")}
         <ArrowRight className="h-3.5 w-3.5" aria-hidden />
       </Link>

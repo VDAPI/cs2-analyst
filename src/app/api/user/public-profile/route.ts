@@ -4,12 +4,16 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
+import { publicProfileShowSchema } from "@/lib/progress/public-profile";
 import { isValidSlug, normalizeSlug, profilePath } from "@/lib/sharing/share";
 import { rateLimit } from "@/lib/security/rate-limit-http";
 
-const schema = z.object({ enabled: z.boolean(), slug: z.string().max(60) });
+const schema = z.object({ enabled: z.boolean(), slug: z.string().max(60), show: publicProfileShowSchema.optional() });
 
-/** PATCH /api/user/public-profile — turn the /u/<slug> page on or off and set its address. */
+/**
+ * PATCH /api/user/public-profile — turn the /u/<slug> page on or off, set its
+ * address, and say what else it may show (`show`, unchanged when left out).
+ */
 export async function PATCH(req: Request) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -24,7 +28,7 @@ export async function PATCH(req: Request) {
   try {
     await prisma.user.update({
       where: { id: session.user.id },
-      data: { publicProfile: body.data.enabled, publicSlug: slug },
+      data: { publicProfile: body.data.enabled, publicSlug: slug, publicProfileShow: body.data.show },
     });
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {

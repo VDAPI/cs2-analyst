@@ -11,10 +11,11 @@ import * as z from "zod/v4";
 import { factNumbers, isGrounded } from "./grounding";
 import type { MatchFacts, PlanFacts } from "./facts";
 import type { CoachMatchText, CoachPlanText } from "./text";
+import { ADVICE_MAX_WORDS, MATCH_HEADLINE_MAX_WORDS, MATCH_SUMMARY_MAX_WORDS, WHY_MAX_WORDS, wordCount } from "./words";
 
 export const DEFAULT_COACH_MODEL = "claude-opus-5-5";
 /** Bump when prompts or schemas change; cached AI texts are rewritten. */
-export const COACH_PROMPT_VERSION = 1;
+export const COACH_PROMPT_VERSION = 2;
 const MAX_TOKENS = 16000;
 const TIMEOUT_MS = 120_000;
 
@@ -41,25 +42,33 @@ Hard rules:
 4. Mention drills only by the names given in the facts. Don't recommend other maps, tools, configs or videos.
 5. Tone: a direct, friendly coach talking to the player in the second person (informal "ty" in Polish). No hype, no emojis, no markdown, no lists inside strings.
 6. Write in the language named in the facts' "language" field. Facts may be in Polish; translate them faithfully if the language is English.
-7. Keep every issue "type" exactly as given, one entry per issue, in the given order.`;
+7. Keep every issue "type" exactly as given, one entry per issue, in the given order.
+8. Word limits are hard: a text over its limit is thrown away and replaced. Count the words. Write one plain, complete sentence; don't squeeze two thoughts into it.
+9. In Polish, call trading a teammate "refrag", never "odegrać" or "odgrywać".`;
+
+const LIMITS = {
+  summary: `at most ${MATCH_SUMMARY_MAX_WORDS} words`,
+  headline: `at most ${MATCH_HEADLINE_MAX_WORDS} words`,
+  why: `at most ${WHY_MAX_WORDS} words`,
+  action: `at most ${ADVICE_MAX_WORDS} words`,
+};
 
 const MATCH_TASK = `Write the coach's notes for this match.
-- summary: at most 2 sentences, what matters most in this match and where to start.
-- for each issue: headline (at most 8 words, the issue in plain words), explanation (at most 3 sentences: what happened, referring to specific example rounds and their numbers, and why it cost rounds), action (1–2 sentences: the one thing to do next match).`;
+- summary (${LIMITS.summary}): what matters most in this match and where to start.
+- for each issue: headline (${LIMITS.headline}): the issue in plain words; explanation (${LIMITS.why}): why it cost rounds, with a specific round or number where it helps; action (${LIMITS.action}): the one thing to do next match, as an instruction.`;
 
-const PLAN_TASK = `Write the coach's text for this week's training plan. The targets, drills and schedule are fixed by the app; don't change or add any.
-- intro: at most 3 sentences, what the week is about and why these focuses, mentioning the numbers that matter.
-- for each focus: why (at most 2 sentences, why this focus now, with its current number and this week's target), action (1–2 sentences: how to apply it in matches this week; you may refer to its drills by name).`;
+const PLAN_TASK = `Write the coach's text for this week's training plan. The targets, drills and schedule are fixed by the app and shown next to your text; don't repeat, change or add any.
+- for each focus: why (${LIMITS.why}): why this habit costs rounds; action (${LIMITS.action}): the one thing to do in matches this week, as an instruction. short_advice in the facts shows the length and tone.`;
 
 function matchSchema(types: string[]) {
   return z.object({
-    summary: z.string(),
+    summary: z.string().describe(LIMITS.summary),
     items: z.array(
       z.object({
         type: z.enum(types as [string, ...string[]]),
-        headline: z.string(),
-        explanation: z.string(),
-        action: z.string(),
+        headline: z.string().describe(LIMITS.headline),
+        explanation: z.string().describe(LIMITS.why),
+        action: z.string().describe(LIMITS.action),
       })
     ),
   });
@@ -67,8 +76,13 @@ function matchSchema(types: string[]) {
 
 function planSchema(types: string[]) {
   return z.object({
-    intro: z.string(),
-    focus: z.array(z.object({ type: z.enum(types as [string, ...string[]]), why: z.string(), action: z.string() })),
+    focus: z.array(
+      z.object({
+        type: z.enum(types as [string, ...string[]]),
+        why: z.string().describe(LIMITS.why),
+        action: z.string().describe(LIMITS.action),
+      })
+    ),
   });
 }
 
@@ -91,16 +105,19 @@ async function ask<T>(task: string, facts: unknown, format: ReturnType<typeof be
 export interface AiResult<T> {
   text: T;
   model: string;
-  /** Items dropped because they cited a number the facts don't have. */
+  /** Items dropped: a number the facts don't have, or over the word limit. */
   rejected: number;
 }
 
-const short = (s: string, max: number) => s.trim().slice(0, max);
-
 type RawMatch = { summary: string; items: Array<{ type: string; headline: string; explanation: string; action: string }> };
-type RawPlan = { intro: string; focus: Array<{ type: string; why: string; action: string }> };
+type RawPlan = { focus: Array<{ type: string; why: string; action: string }> };
 
-/** The model's match notes, keeping only items whose numbers the facts back (pure). */
+/** Non-empty, within its word limit, and every number backed by the facts. Never cut to fit. */
+function usable(text: string, maxWords: number, allowed: Set<string>): boolean {
+  return text.length > 0 && wordCount(text) <= maxWords && isGrounded([text], allowed);
+}
+
+/** The model's match notes, keeping only items that fit and whose numbers the facts back (pure). */
 export function groundMatchText(raw: RawMatch, facts: MatchFacts): { text: Partial<CoachMatchText>; rejected: number } {
   const allowed = factNumbers(facts);
   const types = new Set(facts.issues.map((i) => i.type));
@@ -110,24 +127,23 @@ export function groundMatchText(raw: RawMatch, facts: MatchFacts): { text: Parti
   for (const item of raw.items) {
     if (!types.has(item.type) || seen.has(item.type)) continue;
     seen.add(item.type);
-    const clean = {
-      type: item.type,
-      headline: short(item.headline, 120),
-      explanation: short(item.explanation, 900),
-      action: short(item.action, 500),
-    };
-    if (clean.headline && clean.explanation && clean.action && isGrounded([clean.headline, clean.explanation, clean.action], allowed)) {
+    const clean = { type: item.type, headline: item.headline.trim(), explanation: item.explanation.trim(), action: item.action.trim() };
+    if (
+      usable(clean.headline, MATCH_HEADLINE_MAX_WORDS, allowed) &&
+      usable(clean.explanation, WHY_MAX_WORDS, allowed) &&
+      usable(clean.action, ADVICE_MAX_WORDS, allowed)
+    ) {
       items.push(clean);
     } else rejected++;
   }
-  const summary = short(raw.summary, 500);
-  const summaryOk = summary.length > 0 && isGrounded([summary], allowed);
+  const summary = raw.summary.trim();
+  const summaryOk = usable(summary, MATCH_SUMMARY_MAX_WORDS, allowed);
   if (!summaryOk) rejected++;
   return { text: { summary: summaryOk ? summary : undefined, items }, rejected };
 }
 
-/** The model's plan text, keeping only parts whose numbers the facts back (pure). */
-export function groundPlanText(raw: RawPlan, facts: PlanFacts): { text: Partial<CoachPlanText>; rejected: number } {
+/** The model's plan text, keeping only focuses that fit and whose numbers the facts back (pure). */
+export function groundPlanText(raw: RawPlan, facts: PlanFacts): { text: CoachPlanText; rejected: number } {
   const allowed = factNumbers(facts);
   const types = new Set(facts.focuses.map((f) => f.type));
   const seen = new Set<string>();
@@ -136,14 +152,11 @@ export function groundPlanText(raw: RawPlan, facts: PlanFacts): { text: Partial<
   for (const f of raw.focus) {
     if (!types.has(f.type) || seen.has(f.type)) continue;
     seen.add(f.type);
-    const clean = { type: f.type, why: short(f.why, 600), action: short(f.action, 500) };
-    if (clean.why && clean.action && isGrounded([clean.why, clean.action], allowed)) focus.push(clean);
+    const clean = { type: f.type, why: f.why.trim(), action: f.action.trim() };
+    if (usable(clean.why, WHY_MAX_WORDS, allowed) && usable(clean.action, ADVICE_MAX_WORDS, allowed)) focus.push(clean);
     else rejected++;
   }
-  const intro = short(raw.intro, 700);
-  const introOk = intro.length > 0 && isGrounded([intro], allowed);
-  if (!introOk) rejected++;
-  return { text: { intro: introOk ? intro : undefined, focus }, rejected };
+  return { text: { focus }, rejected };
 }
 
 export async function writeMatchText(facts: MatchFacts): Promise<AiResult<Partial<CoachMatchText>> | null> {

@@ -10,10 +10,12 @@ import { isLocale, DEFAULT_LOCALE } from "@/lib/i18n/config";
 import { createT } from "@/lib/i18n/translate";
 import { loadProgress } from "@/lib/progress/load";
 import type { MatchInput } from "@/lib/progress/metrics";
+import { proMedians } from "@/lib/progress/targets";
+import { getNormTable } from "@/lib/norms/persist";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { COACH_PROMPT_VERSION, coachAiEnabled, coachModel, writeMatchText, writePlanText } from "./ai";
 import { matchFacts, planFacts, type MatchFactsInput } from "./facts";
-import { buildTrainingPlan, PLAN_VERSION, PLAN_WINDOW, weekStartOf, type TrainingPlanContent } from "./plan";
+import { buildTrainingPlan, planContext, PLAN_VERSION, PLAN_WINDOW, weekStartOf, type TrainingPlanContent } from "./plan";
 import { feedbackWeights, type FeedbackCount, type FeedbackWeights } from "./ranking";
 import { mergeMatchText, mergePlanText, rulesMatchText, rulesPlanText, type CoachMatchText, type CoachPlanText, type CoachStatus } from "./text";
 import { hitRateLimit } from "@/lib/security/rate-limit";
@@ -151,35 +153,45 @@ export async function matchCoachText(
 
 /**
  * This week's plan for the player, rebuilt when their matches, findings or
- * ratings changed. Ticked-off days are kept while the player stays the same.
+ * ratings changed; focuses and targets stay for the week (see plan.ts). One
+ * row per week and player, so looking at a teammate keeps the ticked-off days.
  */
 export async function upsertWeeklyPlan(
   prisma: PrismaClient,
-  o: { userId: string; steamId: string; matches: MatchInput[]; now?: Date }
+  o: { userId: string; steamId: string; matches: MatchInput[]; own: boolean; now?: Date }
 ): Promise<{ row: TrainingPlan; content: TrainingPlanContent }> {
   const weekStart = weekStartOf(o.now ?? new Date());
   const ids = o.matches.map((m) => m.matchId);
-  const [findings, weights, existing] = await Promise.all([
+  const where = { userId_weekStart_steamId: { userId: o.userId, weekStart, steamId: o.steamId } };
+  const [findings, weights, existing, goals, ratings, norms] = await Promise.all([
     prisma.finding.findMany({
       where: { matchId: { in: ids }, steamId: o.steamId },
       select: { id: true, matchId: true, steamId: true, type: true, severity: true, costly: true, roundNumber: true, tick: true },
     }),
     loadFeedbackWeights(prisma, o.userId),
-    prisma.trainingPlan.findUnique({ where: { userId_weekStart: { userId: o.userId, weekStart } } }),
+    prisma.trainingPlan.findUnique({ where }),
+    // The account's goals are the account's own player's, not a teammate's.
+    o.own ? prisma.goal.findMany({ where: { userId: o.userId }, select: { metric: true, target: true } }) : [],
+    loadRatings(prisma, o.userId, planContext(weekStart, o.steamId)),
+    getNormTable(prisma, { pools: ["pro"] }),
   ]);
-  const content = buildTrainingPlan({ weekStart, matches: o.matches, findings, weights });
+  const content = buildTrainingPlan({
+    weekStart,
+    matches: o.matches,
+    findings,
+    weights,
+    rejected: Object.keys(ratings).filter((type) => !ratings[type]),
+    stored: existing ? planContent(existing) : null,
+    goals: Object.fromEntries(goals.map((g) => [g.metric, g.target])),
+    pros: proMedians(norms),
+  });
   const factsHash = hash(content);
-  if (existing && existing.factsHash === factsHash && existing.steamId === o.steamId) return { row: existing, content };
+  if (existing && existing.factsHash === factsHash) return { row: existing, content };
   const json = content as unknown as Prisma.InputJsonValue;
   const row = await prisma.trainingPlan.upsert({
-    where: { userId_weekStart: { userId: o.userId, weekStart } },
+    where,
     create: { userId: o.userId, steamId: o.steamId, weekStart, factsHash, content: json },
-    update: {
-      steamId: o.steamId,
-      factsHash,
-      content: json,
-      ...(existing && existing.steamId !== o.steamId ? { doneDays: [] } : {}),
-    },
+    update: { factsHash, content: json },
   });
   return { row, content };
 }
@@ -193,7 +205,7 @@ export async function planCoachText(
   prisma: PrismaClient,
   o: { userId: string; row: TrainingPlan; content: TrainingPlanContent; locale: Locale; force?: boolean; cacheOnly?: boolean }
 ): Promise<{ text: CoachPlanText; status: CoachStatus }> {
-  const rules = rulesPlanText(o.content, o.locale, createT(o.locale));
+  const rules = rulesPlanText(o.content, o.locale);
   if (o.content.focuses.length === 0) return { text: rules, status: "none" };
   const ai = await cachedAi(prisma, {
     userId: o.userId,
@@ -232,7 +244,7 @@ export async function refreshPlanAfterAnalysis(prisma: PrismaClient, uploadId: s
       limit: PLAN_WINDOW,
     });
     if (!data.steamId || data.matches.length === 0) return;
-    const { row, content } = await upsertWeeklyPlan(prisma, { userId: user.id, steamId: data.steamId, matches: data.matches });
+    const { row, content } = await upsertWeeklyPlan(prisma, { userId: user.id, steamId: data.steamId, matches: data.matches, own: data.own });
     const locale = isLocale(user.locale) ? user.locale : DEFAULT_LOCALE;
     await planCoachText(prisma, { userId: user.id, row, content, locale });
   } catch (error) {

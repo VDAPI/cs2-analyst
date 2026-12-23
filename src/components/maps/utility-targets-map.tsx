@@ -12,6 +12,7 @@ import { drawFloorLabel, drawRadarBackground, floorOf, makeWorldToCanvas, type R
 import type { Point3 } from "@/lib/analysis/utility";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
+import { pageFont } from "@/lib/canvas/page-font";
 
 /** Drawn in 1024 units on a canvas twice as dense, so captions stay sharp on phones and when zoomed in. */
 const SIZE = 1024;
@@ -180,8 +181,7 @@ const smokesIn = (target: UtilityTarget) => target.events.filter((e) => e.type =
 
 type FontFamily = "display" | "mono";
 /** The one place that names the map's fonts. */
-const fontFamily = (family: FontFamily) => (family === "display" ? '"Chakra Petch", sans-serif' : '"Geist Mono", monospace');
-const font = (weight: number, px: number, family: FontFamily) => `${weight} ${px}px ${fontFamily(family)}`;
+const font = (weight: number, px: number, family: FontFamily) => `${weight} ${px}px ${pageFont(family)}`;
 
 interface Scene {
   nodes: TargetNode[];

@@ -8,8 +8,8 @@ import { rateLimit } from "@/lib/security/rate-limit-http";
 
 const schema = z.object({
   type: z.string().refine(isFindingType),
-  /** "match:<matchId>" or "plan:<YYYY-MM-DD>". */
-  context: z.string().regex(/^(match:[\w-]{1,64}|plan:\d{4}-\d{2}-\d{2})$/),
+  /** "match:<matchId>" or "plan:<YYYY-MM-DD>:<steamId>". */
+  context: z.string().regex(/^(match:[\w-]{1,64}|plan:\d{4}-\d{2}-\d{2}:\d{1,20})$/),
   /** null clears the rating. */
   helpful: z.boolean().nullable(),
 });

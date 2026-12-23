@@ -3,9 +3,9 @@
  * console error, so a screen that renders but throws in the browser is
  * still a failing test. `seed` holds the ids written by the seed script.
  */
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { expect, test as base, type Page } from "@playwright/test";
-import { SEED_STATE_FILE, type SeedState } from "./env";
+import { PROFILE_LOCK_DIR, SEED_STATE_FILE, type SeedState } from "./env";
 
 /** Console noise that is not an app error. */
 const IGNORED_CONSOLE = [
@@ -18,10 +18,30 @@ const IGNORED_CONSOLE = [
   /CLIENT_FETCH_ERROR[\s\S]*Failed to fetch/,
 ];
 
-export const test = base.extend<{ seed: SeedState; pageErrors: string[] }>({
+export const test = base.extend<{ seed: SeedState; pageErrors: string[]; profileTurn: void }>({
   seed: async ({}, use) => {
     await use(JSON.parse(readFileSync(SEED_STATE_FILE, "utf8")) as SeedState);
   },
+  /**
+   * One test at a time on the account's public profile: it has a single
+   * address, and the desktop and phone runs share the account.
+   */
+  profileTurn: [
+    async ({}, use) => {
+      const taken = () => {
+        try {
+          mkdirSync(PROFILE_LOCK_DIR);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      await expect.poll(taken, { timeout: 60_000, message: "another test holds the public profile" }).toBe(true);
+      await use();
+      rmSync(PROFILE_LOCK_DIR, { recursive: true, force: true });
+    },
+    { timeout: 65_000 },
+  ],
   pageErrors: [
     async ({ page }, use) => {
       const errors: string[] = [];

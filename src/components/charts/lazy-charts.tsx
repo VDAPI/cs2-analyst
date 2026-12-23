@@ -22,14 +22,8 @@ function lazyChart<P extends object>(load: () => Promise<ComponentType<P>>) {
 export const DailyAnalysesChart = lazyChart(() =>
   import("@/components/admin/daily-analyses-chart").then((m) => m.DailyAnalysesChart)
 );
-export const MetricTrendCard = lazyChart(() =>
-  import("@/components/progress/metric-trend-card").then((m) => m.MetricTrendCard)
-);
 export const WeaponBarChart = lazyChart(() =>
   import("@/components/charts/weapon-bar-chart").then((m) => m.WeaponBarChart)
-);
-export const EconomyChart = lazyChart(() =>
-  import("@/app/(dashboard)/economy/[matchId]/economy-chart").then((m) => m.EconomyChart)
 );
 export const RecentFormChart = lazyChart(() =>
   import("@/app/(dashboard)/compare/[steamId1]/vs/[steamId2]/recent-form-chart").then((m) => m.RecentFormChart)

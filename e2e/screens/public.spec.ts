@@ -76,6 +76,8 @@ test("cennik", async ({ page }) => {
   await expectNoHorizontalScroll(page);
   await limits.click();
   await expect(page.getByRole("table")).toBeHidden();
+  // Shutting the table leaves the page scrolled to wherever it stopped.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await settle(page);
   await expectNoHorizontalScroll(page);
   await expect(page).toHaveScreenshot("cennik.png");
@@ -118,19 +120,23 @@ test("przykładowa analiza bez logowania", async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem("cs2a-report-tour", "done"));
   await page.goto("/demo");
   await expectScreen(page, "Raport meczu bez zakładania konta");
-  await expect(page.getByText("Rada:").first()).toBeVisible();
-  await expect(page.getByText("Ćwiczenie:").first()).toBeVisible();
+  await expect(page.getByTestId("insight-advice").first()).toBeVisible();
   // Read-only: no way into the logged-in replay.
-  await expect(page.getByRole("link", { name: "Najgorszy moment w replayu" })).toHaveCount(0);
-  // The 2D clip of the worst moment loads without an account.
-  const clip = page.locator("canvas[aria-label^='Podgląd 2D']").first();
-  await clip.scrollIntoViewIfNeeded();
-  await expectCanvasPainted(page, "canvas[aria-label^='Podgląd 2D']");
+  await expect(page.locator("a[href*='/replay/']")).toHaveCount(0);
+  // The first clip loads without an account, and its window has no replay link either.
+  await expectCanvasPainted(page, "canvas[aria-label='Kadr z klipu 2D']");
+  await page.getByTestId("insight-clip").first().click();
+  await expectCanvasPainted(page, "[role=dialog] canvas");
+  await expect(page.getByRole("link", { name: "Replay" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   // Another player's report.
+  const picker = page.getByRole("button", { name: /^Wybierz gracza/ });
+  await picker.click();
   const other = page.getByRole("navigation", { name: "Raport gracza" }).getByRole("link").nth(1);
   await other.click();
   await expect(page).toHaveURL(/\/demo\?player=\d+/);
-  await expect(other).toHaveAttribute("aria-current", "true");
+  await picker.click();
+  await expect(page.getByRole("navigation", { name: "Raport gracza" }).locator("[aria-current=true]")).toHaveCount(1);
   await page.goto("/demo");
   await settle(page);
   await expectNoHorizontalScroll(page);
@@ -151,7 +157,7 @@ test("przewodnik po przykładowym raporcie", async ({ page }) => {
   await expect(tour).toHaveCount(0);
   // Remembered in this browser.
   await page.reload();
-  await expect(page.getByText("Rada:").first()).toBeVisible();
+  await expect(page.getByTestId("insight-advice").first()).toBeVisible();
   await page.waitForTimeout(600);
   await expect(tour).toHaveCount(0);
 });

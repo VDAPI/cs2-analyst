@@ -68,6 +68,10 @@ model User {
   // Public profile (S16): off until the player switches it on in Settings;
   // the slug is the /u/<slug> address.
   publicProfile      Boolean   @default(false)
+  // What the public profile may also show (role, FACEIT level, maps, clips):
+  // PublicProfileShow in src/lib/progress/public-profile.ts, checked with zod
+  // on write and read. null = nothing beyond the basics.
+  publicProfileShow  Json?
   // "Play like a pro" (S24): the pro player (steamId from the pro pool) the
   // player compares themselves with; null = the pool's busiest player.
   favoriteProSteamId String?
@@ -434,6 +438,8 @@ model Round {
   tMoney     Int       @default(0)
   buyType_CT BuyType   @default(UNKNOWN)
   buyType_T  BuyType   @default(UNKNOWN)
+  // Tick the round went live (freeze time over), read from the frames once; null until then.
+  liveTick   Int?
 
   match    Match          @relation(fields: [matchId], references: [id], onDelete: Cascade)
   kills    Kill[]
@@ -1456,7 +1462,7 @@ model TrainingPlan {
   user  User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   texts CoachText[]
 
-  @@unique([userId, weekStart])
+  @@unique([userId, weekStart, steamId])
 }
 
 // Text written by the AI coach for a match report or a plan, per language,

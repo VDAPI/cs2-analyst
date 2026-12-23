@@ -3,6 +3,7 @@
  * The replay, finding clips, highlights and exported files all draw through
  * this, so they look the same. Browser-only (Canvas 2D), no React.
  */
+import { pageFont } from "./page-font";
 import type { FindingSeverity } from "@/lib/findings/catalog";
 import { TICK_RATE, type PlayerSnapshot, type RoundData } from "@/lib/replay/types";
 import { playersAt } from "@/lib/replay/frames";
@@ -70,11 +71,6 @@ const BLIND_CONE = 0.4;
 /** Tokens this far outside the view still count (their edge shows). */
 const VIEW_MARGIN_PX = 9;
 
-function fontFamily(variable: string, fallback: string): string {
-  const v = getComputedStyle(document.documentElement).getPropertyValue(variable).trim();
-  return v ? `${v}, ${fallback}` : fallback;
-}
-
 /** Keeps label positions between frames, so make one per canvas. */
 export function createScene(options: SceneOptions): Scene {
   // `z` is ignored by one-level maps.
@@ -119,11 +115,11 @@ export function createScene(options: SceneOptions): Scene {
 
   function setUp(): { text: LabelType; fonts: Paint["fonts"] } {
     if (!fonts || !text) {
-      fonts = { sans: fontFamily("--font-geist-sans", "sans-serif"), mono: fontFamily("--font-geist-mono", "monospace") };
+      fonts = { sans: pageFont("sans"), mono: pageFont("mono") };
       const type = new LabelType(fonts);
       text = type;
       lower = document.documentElement.lang === "en" ? "Lower" : "Dół";
-      display = fontFamily("--font-chakra-petch", "sans-serif");
+      display = pageFont("display");
       if (document.fonts.status !== "loaded") void document.fonts.ready.then(() => type.clear());
     }
     return { text, fonts };
@@ -374,7 +370,7 @@ function drawGrid(ctx: CanvasRenderingContext2D, mapName: string) {
   }
   ctx.stroke();
   ctx.fillStyle = C.surface4;
-  ctx.font = `700 60px ${fontFamily("--font-chakra-petch", "sans-serif")}`;
+  ctx.font = `700 60px ${pageFont("display")}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(mapName.toUpperCase(), STAGE_SIZE / 2, STAGE_SIZE / 2);

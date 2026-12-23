@@ -154,7 +154,7 @@ export default async function AdminProPage() {
         </div>
       )}
       <p className="text-xs text-[var(--text-tertiary)]">
-        <Link href="/pro" className="text-[var(--accent-hover)] underline-offset-2 hover:underline">
+        <Link href="/play-like-pro?tab=normy" className="text-[var(--accent-hover)] underline-offset-2 hover:underline">
           {t("norms.title")}
         </Link>
       </p>

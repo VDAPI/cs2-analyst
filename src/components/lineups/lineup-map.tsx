@@ -14,6 +14,7 @@ import { useT } from "@/lib/i18n/client";
 import { ThrowIcon } from "./lineup-mark";
 import { collide, CSS_PX, hasChange, isGroup, layoutNodes, NARROW_UI, openGroup, openingCamera, SIZE, through, type Node } from "./map-layout";
 import { VERDICT_KEY, type LineupItem, type Px } from "./types";
+import { pageFont } from "@/lib/canvas/page-font";
 
 /** The canvas is twice as dense as the radar's units, like the /grenades map. */
 const DENSITY = 2;
@@ -291,7 +292,7 @@ function group(ctx: CanvasRenderingContext2D, n: Node, px: number) {
   ctx.lineWidth = px;
   ctx.strokeStyle = CANVAS_COLORS.canvas;
   ctx.stroke();
-  ctx.font = `700 ${Math.max(12 * px, n.r * 0.95)}px geistMono, "Geist Mono", monospace`;
+  ctx.font = `700 ${Math.max(12 * px, n.r * 0.95)}px ${pageFont("mono")}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = CANVAS_COLORS.canvas;
@@ -379,7 +380,7 @@ function circle(ctx: CanvasRenderingContext2D, n: Node, on: boolean, px: number)
   ctx.fillStyle = CANVAS_COLORS.accent;
   ctx.fill(path, "evenodd");
   ctx.restore();
-  ctx.font = `600 ${Math.max(12 * px, n.r * 0.95)}px geistMono, "Geist Mono", monospace`;
+  ctx.font = `600 ${Math.max(12 * px, n.r * 0.95)}px ${pageFont("mono")}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   // The dark edge keeps the number readable on the shape, and the shape around it.
@@ -406,7 +407,7 @@ function cross(ctx: CanvasRenderingContext2D, [x, y]: Px, px: number) {
 
 function name(ctx: CanvasRenderingContext2D, own: Circle, text: string | null, others: Circle[], taken: Box[], size: number, strong: boolean): Box | null {
   if (!text) return null;
-  ctx.font = `600 ${size}px "Chakra Petch", sans-serif`;
+  ctx.font = `600 ${size}px ${pageFont("display")}`;
   const w = ctx.measureText(text).width + size * 0.6;
   const h = size * 1.3;
   const box = placeCaption(own, w, h, others, taken, SIZE, size * 4);

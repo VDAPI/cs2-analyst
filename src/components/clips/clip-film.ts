@@ -3,6 +3,7 @@
  * kills. The page, the replay's preview, public links and files all draw
  * through this. Browser-only, no React.
  */
+import { pageFont } from "@/lib/canvas/page-font";
 import { EXPORT_INSET, clipClock, drawClipFrame, drawExportOverlay, followCamera, type ClipCamera, type ClipScene } from "@/lib/canvas/clip-render";
 import { STAGE_SIZE, createScene, type Scene } from "@/lib/canvas/scene";
 import { noteAlpha } from "@/lib/replay/sketch";
@@ -36,20 +37,15 @@ const MAP_MARGIN = 10;
 /** One line of a note's sentence, layout px. */
 const CAPTION_ROOM = 28;
 
-function fontVar(name: string, fallback: string) {
-  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return v ? `${v}, ${fallback}` : fallback;
-}
-
 /** The words and fonts burned into a film. `weapon`: short name of a kill's weapon. */
 export function filmOverlay(text: { title: string; subtitle: string }, weapon: (key: string) => string) {
   return {
     ...text,
     weapon,
     brand: "CS2 ANALYST",
-    displayFont: fontVar("--font-chakra-petch", "sans-serif"),
-    sansFont: fontVar("--font-geist-sans", "sans-serif"),
-    monoFont: fontVar("--font-geist-mono", "monospace"),
+    displayFont: pageFont("display"),
+    sansFont: pageFont("sans"),
+    monoFont: pageFont("mono"),
   };
 }
 

@@ -272,9 +272,10 @@ Zaznaczaj po kolei, na komputerze i na telefonie. Jeśli coś wygląda źle, zr�
 
 **Rozwój i trening**
 
-- [ ] Postęp: trendy, cele, odznaki
-- [ ] Trener AI: plan tygodnia (z `ANTHROPIC_API_KEY` teksty pisze AI), ocena rad kciukiem
-- [ ] Normy pro (`/pro`) z filtrami mapy, strony i rangi
+- [ ] Trening (menu „Rozwój”), zakładka „Dziś”: ćwiczenia z celem liczbowym, „Dzień zrobiony”, cele tygodnia
+- [ ] Trening, zakładka „Postęp”: cele, wszystkie metryki, odznaki, własny cel
+- [ ] Trening, zakładka „Porady”: moment z meczu, jedna rada, cel (z `ANTHROPIC_API_KEY` teksty pisze AI), ocena rad kciukiem
+- [ ] „Ty vs pro”: Porównanie, Normy i Role z filtrami mapy, strony i rangi
 - [ ] Udostępnianie raportu linkiem i otwarcie linku w oknie prywatnym (bez logowania), profil publiczny
 
 **Klipy i znajomi**
