@@ -37,6 +37,10 @@ export interface FaceitMatchDetail {
       faction2: number;
     };
   };
+  /** One entry per map played, with rounds won; `results.score` can count maps ("1-0"). */
+  detailed_results?: {
+    factions?: Partial<Record<"faction1" | "faction2", { score?: number }>>;
+  }[];
   teams: {
     faction1: FaceitTeam;
     faction2: FaceitTeam;

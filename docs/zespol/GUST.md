@@ -16,12 +16,17 @@ Czyta każdy agent przed pracą (`docs/ZESPOL.md` §9). Nowsza reguła wygrywa z
 - Nie usuwamy istniejących funkcji bez decyzji właściciela; przebudowa = przeprojektować i uprościć (CLAUDE.md).
 
 ## Funkcje
+- Integracje R01 (2026-12-23, właściciel, głosowo): sześć napraw tak; Discord **B** (jedna wiadomość na kanale drużyny
+  po każdym jej meczu); dodawanie meczów **B** (jeden ekran „Dodaj mecze”: FACEIT, Premier, Plik); scouting **B** (co grają
+  rywale, jeden ban od 5 pp, „Zapisz rywala”; osobny ekran zostaje i służy do banowania w jednym lobby).
 - Mniej funkcji. Każdy filtr, opcja czy przełącznik musi mieć realną potrzebę użytkownika, mało kodu i zero wpływu
   na płynność. Wątpliwe → nie dodawaj albo zapytaj (2026-12-15, szablon §7).
 
 ## Tekst i UI
 - Za dużo „gadania”: zero lania wody, zero zbędnych opisów i akapitów na ekranach (2026-12-15, właściciel: „za dużo shit talku”).
 - Mało tekstu na wierzchu: jedna krótka linia na blok, szczegóły pod (i) albo „Więcej ▸” (2026-12-15, szablon §7).
+- Filtr, który może dotyczyć jednego albo wszystkich: przy elemencie zmienia tylko ten element, u góry ekranu zmienia
+  wszystkie naraz; domyślnie nic nie jest odfiltrowane (2026-12-23, właściciel, filtr map we wtyczce FACEIT).
 - Liczby mówią same: pokazujemy wartość + porównanie, nie zdanie, które ją opisuje (2026-12-15, wniosek z krytyki właściciela).
 - Paleta Violet Lime, dark mode, mobile od 360 px (CLAUDE.md, decyzje z 2026-10-12).
 

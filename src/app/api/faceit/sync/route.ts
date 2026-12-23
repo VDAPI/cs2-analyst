@@ -38,8 +38,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const result = await syncFaceitMatches(session.user.id, force);
-    console.log("[FACEIT Sync Route] Result:", result);
-    return NextResponse.json(result);
+    return NextResponse.json(result, { status: result.error ? 502 : 200 });
   } catch (err) {
     console.error("[FACEIT Sync Route] Error:", err);
     return NextResponse.json(
