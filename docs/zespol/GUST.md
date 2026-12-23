@@ -19,6 +19,8 @@ Czyta każdy agent przed pracą (`docs/ZESPOL.md` §9). Nowsza reguła wygrywa z
 - Integracje R01 (2026-12-23, właściciel, głosowo): sześć napraw tak; Discord **B** (jedna wiadomość na kanale drużyny
   po każdym jej meczu); dodawanie meczów **B** (jeden ekran „Dodaj mecze”: FACEIT, Premier, Plik); scouting **B** (co grają
   rywale, jeden ban od 5 pp, „Zapisz rywala”; osobny ekran zostaje i służy do banowania w jednym lobby).
+- Scouting ma dawać konkrety, które zwiększają szansę na wygraną w bieżącym lobby, **także gdy mapa jest już przypisana**
+  i nic się nie banuje (2026-12-23, właściciel). Szczytowego ELO na razie nie dodajemy (2026-12-23, właściciel).
 - Mniej funkcji. Każdy filtr, opcja czy przełącznik musi mieć realną potrzebę użytkownika, mało kodu i zero wpływu
   na płynność. Wątpliwe → nie dodawaj albo zapytaj (2026-12-15, szablon §7).
 

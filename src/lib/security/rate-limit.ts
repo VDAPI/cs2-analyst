@@ -29,8 +29,8 @@ export const RATE_RULES = {
   analyze: { max: 40, windowMs: 10 * MIN },
   /** FACEIT / Steam history sync (each one calls external APIs). */
   sync: { max: 20, windowMs: 10 * MIN },
-  /** Opponent scouting: up to ~40 FACEIT API calls per request. */
-  scouting: { max: 20, windowMs: 10 * MIN },
+  /** Opponent scouting: up to 31 FACEIT API calls, mostly one while the page waits for the veto (every 20 s). */
+  scouting: { max: 40, windowMs: 10 * MIN },
   /** AI coach text (Claude API calls; AI_DAILY_LIMIT caps the cost per day). */
   coach: { max: 30, windowMs: 10 * MIN },
   /**

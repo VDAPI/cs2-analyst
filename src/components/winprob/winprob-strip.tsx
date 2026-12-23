@@ -2,91 +2,99 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useReplayPlayer } from "@/stores/replay-player";
+import { clockAt } from "@/lib/replay/clock";
 import { useT } from "@/lib/i18n/client";
-import type { RoundSeries } from "@/lib/winprob/series";
-import { cn } from "@/lib/utils/cn";
-
-interface Payload {
-  model: { id: string; kind: string; trained: boolean };
-  series: RoundSeries | null;
-}
+import { turningPoint, type RoundSeries } from "@/lib/winprob/series";
 
 const W = 1000;
 const H = 48;
 
+/** The replay's state this strip needs, and how it jumps: the only place that knows the store. */
+function useReplayAxis() {
+  const loaded = useReplayPlayer((s) => s.round);
+  const now = useReplayPlayer((s) => s.tick);
+  const seek = useReplayPlayer((s) => s.seek);
+  const from = loaded?.freezeEnd ?? 0;
+  return {
+    round: loaded?.number ?? null,
+    from,
+    to: loaded?.endTick ?? 0,
+    now,
+    seek,
+    clock: (tick: number) => (loaded ? clockAt(loaded, tick) : ""),
+  };
+}
+
+/** Seconds of lead-in when jumping to the turning point. */
+const LEAD_IN_S = 3;
+
 /**
- * Round win probability under the replay scrubber (S14): CT's chance as the
- * blue area, T's as the gold one, the jump at every kill and the plant, and
- * the value at the current frame. Aligned with the scrubber (same tick span).
+ * How the round's balance moved (S14), aligned with the scrubber: CT's part
+ * from the top in blue, T's from the bottom in gold. A shape, not numbers: the model
+ * is not checked on CS2 yet. One event that clearly outweighs the rest is
+ * marked as the turning point; tapping it plays that moment.
  */
 export function WinProbStrip({ matchId }: { matchId: string }) {
   const t = useT();
-  const round = useReplayPlayer((s) => s.round);
-  const currentTick = useReplayPlayer((s) => s.tick);
-  const frames = round?.frames ?? [];
-  const currentRound = round?.number ?? 1;
-  const [data, setData] = useState<{ round: number; payload: Payload | null } | null>(null);
+  const { round, from, to, now, seek, clock } = useReplayAxis();
+  const [data, setData] = useState<{ round: number; series: RoundSeries | null } | null>(null);
 
   useEffect(() => {
+    if (round == null) return;
     let alive = true;
-    fetch(`/api/matches/${matchId}/winprob?round=${currentRound}`)
-      .then((r) => (r.ok ? (r.json() as Promise<Payload>) : null))
-      .then((payload) => alive && setData({ round: currentRound, payload }))
-      .catch(() => alive && setData({ round: currentRound, payload: null }));
+    fetch(`/api/matches/${matchId}/winprob?round=${round}`)
+      .then((r) => (r.ok ? (r.json() as Promise<{ series: RoundSeries | null }>) : null))
+      .then((body) => alive && setData({ round, series: body?.series ?? null }))
+      .catch(() => alive && setData({ round, series: null }));
     return () => {
       alive = false;
     };
-  }, [matchId, currentRound]);
+  }, [matchId, round]);
 
-  const firstTick = frames[0]?.tick ?? 0;
-  const lastTick = frames[frames.length - 1]?.tick ?? 0;
-  const span = Math.max(1, lastTick - firstTick);
-  const series = data?.round === currentRound ? (data.payload?.series ?? null) : null;
+  const series = data?.round === round ? data.series : null;
+  const span = Math.max(1, to - from);
+  const x = (tick: number) => ((tick - from) / span) * W;
 
   const path = useMemo(() => {
     if (!series || series.points.length === 0) return null;
-    const x = (tick: number) => ((tick - firstTick) / span) * W;
-    const y = (ct: number) => (1 - ct) * H;
-    // Flat at the start value during freeze time, then the series, then flat at the result.
+    const px = (tick: number) => ((tick - from) / span) * W;
+    // Flat before the round goes live and after it is decided.
     const pts = [
-      { tick: firstTick, ct: series.points[0].ct },
+      { tick: from, ct: series.points[0].ct },
       ...series.points,
-      { tick: lastTick, ct: series.points[series.points.length - 1].ct },
-    ].filter((p) => p.tick >= firstTick && p.tick <= lastTick);
-    const line = pts.map((p, i) => `${i === 0 ? "M" : "L"}${x(p.tick).toFixed(1)},${y(p.ct).toFixed(1)}`).join(" ");
-    return { line, area: `${line} L${W},${H} L0,${H} Z` };
-  }, [series, firstTick, lastTick, span]);
+      { tick: to, ct: series.points[series.points.length - 1].ct },
+    ].filter((p) => p.tick >= from && p.tick <= to);
+    const line = pts.map((p, i) => `${i === 0 ? "M" : "L"}${px(p.tick).toFixed(1)},${(p.ct * H).toFixed(1)}`).join(" ");
+    return { line, ct: `${line} L${W},0 L0,0 Z`, t: `${line} L${W},${H} L0,${H} Z` };
+  }, [series, from, to, span]);
 
-  const ctNow = useMemo(() => {
-    if (!series) return null;
-    let v = series.points[0]?.ct ?? null;
-    for (const p of series.points) {
-      if (p.tick > currentTick) break;
-      v = p.ct;
-    }
-    return v;
-  }, [series, currentTick]);
+  const turn = useMemo(() => (series ? turningPoint(series.events) : null), [series]);
 
-  // Hidden until this round's answer is in (no "no data" flash on every round change).
-  if (!data || data.round !== currentRound || frames.length === 0) return null;
-  if (!series || !path) {
-    return <p className="text-xs text-[var(--text-tertiary)]">{t("winprob.stripNone")}</p>;
-  }
+  // Nothing to say about a round without replay data; the replay itself already shows that.
+  if (!series || !path || to <= from) return null;
 
-  const ctPct = ctNow != null ? Math.round(ctNow * 100) : null;
+  const tickRate = 64;
+  const turnSide = turn && (turn.after > turn.before ? "CT" : "T");
   return (
     <div className="space-y-1">
-      <div className="flex items-baseline justify-between gap-2 text-xs">
-        <span className="label-overline text-[var(--text-tertiary)]">
-          {t("winprob.strip")}
-          {!data.payload?.model.trained && <span className="normal-case"> · {t("winprob.approx")}</span>}
+      <div className="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-tertiary)]">
+        <span title={t("winprob.stripHint")}>{t("winprob.strip")}</span>
+        <span className="flex items-center gap-1">
+          <span className="h-2 w-2 rounded-sm bg-[var(--ct-blue)]" aria-hidden />
+          CT
         </span>
-        {ctPct != null && (
-          <span className="font-mono tabular-nums">
-            <span className="text-[var(--ct-blue)]">CT {ctPct}%</span>
-            <span className="text-[var(--text-tertiary)]"> · </span>
-            <span className="text-[var(--t-gold)]">T {100 - ctPct}%</span>
-          </span>
+        <span className="flex items-center gap-1">
+          <span className="h-2 w-2 rounded-sm bg-[var(--t-gold)]" aria-hidden />T
+        </span>
+        {turn && (
+          <button
+            type="button"
+            onClick={() => seek(turn.tick - LEAD_IN_S * tickRate)}
+            className="ml-auto min-h-6 whitespace-nowrap pointer-coarse:min-h-11 rounded-md px-1.5 font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-3)]"
+          >
+            {t("winprob.turningPoint", { side: turnSide ?? "" })}{" "}
+            <span className="font-mono">{clock(turn.tick)}</span> ▸
+          </button>
         )}
       </div>
       <svg
@@ -94,38 +102,24 @@ export function WinProbStrip({ matchId }: { matchId: string }) {
         preserveAspectRatio="none"
         className="block h-12 w-full overflow-hidden rounded-md"
         role="img"
-        aria-label={ctPct != null ? `${t("winprob.strip")}: CT ${ctPct}%, T ${100 - ctPct}%` : t("winprob.strip")}
+        aria-label={t("winprob.stripHint")}
       >
-        <rect x={0} y={0} width={W} height={H} fill="var(--t-gold-muted)" />
-        <path d={path.area} fill="var(--ct-blue-muted)" />
+        <path d={path.ct} fill="var(--ct-blue)" fillOpacity={0.35} />
+        <path d={path.t} fill="var(--t-gold)" fillOpacity={0.35} />
         <line x1={0} x2={W} y1={H / 2} y2={H / 2} stroke="var(--border)" strokeDasharray="4 6" vectorEffect="non-scaling-stroke" />
-        <path d={path.line} fill="none" stroke="var(--ct-blue)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
-        {series.events.map((e, i) => {
-          const x = ((e.tick - firstTick) / span) * W;
-          if (x < 0 || x > W) return null;
-          return (
-            <line
-              key={`${e.tick}-${i}`}
-              x1={x}
-              x2={x}
-              y1={(1 - e.before) * H}
-              y2={(1 - e.after) * H}
-              stroke={e.kind === "plant" ? "var(--t-gold)" : e.side === "CT" ? "var(--ct-blue)" : "var(--t-gold)"}
-              strokeWidth={2.5}
-              vectorEffect="non-scaling-stroke"
-            />
-          );
-        })}
-        <line
-          x1={((currentTick - firstTick) / span) * W}
-          x2={((currentTick - firstTick) / span) * W}
-          y1={0}
-          y2={H}
-          stroke="var(--text-primary)"
-          strokeWidth={1}
-          vectorEffect="non-scaling-stroke"
-          className={cn("transition-none")}
-        />
+        <path d={path.line} fill="none" stroke="var(--text-primary)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+        {turn && (
+          <line
+            x1={x(turn.tick)}
+            x2={x(turn.tick)}
+            y1={0}
+            y2={H}
+            stroke={turnSide === "CT" ? "var(--ct-blue)" : "var(--t-gold)"}
+            strokeWidth={3}
+            vectorEffect="non-scaling-stroke"
+          />
+        )}
+        <line x1={x(now)} x2={x(now)} y1={0} y2={H} stroke="var(--text-primary)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
       </svg>
     </div>
   );

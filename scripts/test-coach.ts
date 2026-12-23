@@ -132,10 +132,10 @@ check("target: no value → the goal", weeklyTarget(moving, null) === 15);
 check("target: met goal at the edge still moves", weeklyTarget(progressMetric("crosshair")!, 8) === 7.2);
 const firstBullet = progressMetric("first_bullet")!; // higher, goal 30
 check("target: higher-is-better halfway", weeklyTarget(firstBullet, 12) === 21);
-const overflick = progressMetric("overflick")!; // lower, no goal
+const overflick = { direction: "lower", unit: "%", decimals: 0 } as const; // no goal
 check("target without a goal: 15% better", weeklyTarget(overflick, 40) === 34);
 check("target without a goal and no value: none", weeklyTarget(overflick, null) === null);
-const jump = progressMetric("jump")!; // lower, 1 decimal, no goal
+const jump = progressMetric("reload")!; // lower, 1 decimal, no goal
 check("target is always at least one unit better", weeklyTarget(jump, 0.1) === 0);
 check("percent target never above 100", weeklyTarget({ direction: "higher", decimals: 0, unit: "%" }, 95) === 100);
 check("week of a Wednesday starts Monday", weekStartOf(new Date("2026-10-14T12:00:00Z")) === "2026-10-12");
@@ -286,6 +286,7 @@ const views: FindingView[] = findings
     roundNumber: f.roundNumber, tick: f.tick, roundTime: 83, costly: f.costly,
     values: [{ label: "Prędkość", value: 180, unit: "u/s", ref: 73 }],
     detail: `Strzał przy 180 u/s w rundzie ${f.roundNumber}.`, advice: "",
+    proReady: false,
   }));
 const report = buildReport(views, []);
 const mf = matchFacts({

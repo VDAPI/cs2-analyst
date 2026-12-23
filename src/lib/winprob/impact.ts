@@ -20,8 +20,8 @@
  * Pure module, covered by `npm run test:winprob`.
  */
 import { FINDING_TYPES, type FindingType } from "@/lib/findings/catalog";
-import { otherSide, stateAt, type Counterfactual, type RoundContext, type Side } from "./features";
-import { predictSide, type WinProbModelSpec } from "./model";
+import { otherSide, stateAt, type Counterfactual, type WpFeatures, type RoundContext, type Side } from "./features";
+import { sideChance, type WinProbModelSpec } from "./model";
 
 /** Bump when how a cost is measured changes: stored findings are rebuilt. */
 export const IMPACT_VERSION = 2;
@@ -86,6 +86,8 @@ export interface Impact {
   after: number;
   /** Tick the impact is measured at. */
   tick: number;
+  /** The two states compared: the counterfactual and the actual one. */
+  states: [WpFeatures, WpFeatures];
 }
 
 /** after − before in percentage points, one decimal. */
@@ -101,7 +103,12 @@ export function findingImpact(
   const side = ctx.sideOf.get(f.steamId);
   if (!side) return null;
   const tr = ctx.tickRate;
-  const wp = (tick: number, cf?: Counterfactual) => predictSide(model, stateAt(ctx, tick, cf), side);
+  /** The impact of what happened at `tick` against the same tick with `cf`; a loss never reads as a gain. */
+  const against = (k: ImpactKind, tick: number, cf: Counterfactual): Impact => {
+    const states: Impact["states"] = [stateAt(ctx, tick, cf), stateAt(ctx, tick)];
+    const [before, after] = states.map((f) => sideChance(model, f, side));
+    return { kind: k, before, after: Math.min(before, after), tick, states };
+  };
   const clip = FINDING_TYPES[f.type as FindingType]?.clip ?? { before: 3, after: 1.5 };
 
   /**
@@ -111,8 +118,7 @@ export function findingImpact(
    */
   const acrossDeath = (k: ImpactKind, victim: string, deathTick: number): Impact | null => {
     if (deathTick <= ctx.freezeEnd || deathTick > ctx.decided) return null;
-    const alive = wp(deathTick, { revive: [victim] });
-    return { kind: k, before: alive, after: Math.min(alive, wp(deathTick)), tick: deathTick };
+    return against(k, deathTick, { revive: [victim] });
   };
 
   switch (kind) {
@@ -146,9 +152,7 @@ export function findingImpact(
       const laterVictims = ctx.round.kills
         .filter((k) => k.attackerSteamId === killer && k.tick > f.tick && k.tick <= at)
         .map((k) => k.victimSteamId);
-      const actual = wp(at);
-      const traded = wp(at, { kill: [killer], revive: laterVictims });
-      return { kind, before: traded, after: Math.min(traded, actual), tick: at };
+      return against(kind, at, { kill: [killer], revive: laterVictims });
     }
     case "drop": {
       const mates = [...ctx.sideOf.entries()]
@@ -157,10 +161,7 @@ export function findingImpact(
         .sort((a, b) => a.equip - b.equip);
       const mate = mates[0];
       if (!mate || mate.equip >= 2000) return null;
-      const at = ctx.freezeEnd;
-      const actual = wp(at);
-      const dropped = wp(at, { addEquip: { [mate.id]: DROP_VALUE[side] }, addRifle: [mate.id] });
-      return { kind, before: dropped, after: Math.min(dropped, actual), tick: at };
+      return against(kind, ctx.freezeEnd, { addEquip: { [mate.id]: DROP_VALUE[side] }, addRifle: [mate.id] });
     }
   }
 }
