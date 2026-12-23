@@ -5,7 +5,7 @@
  */
 import { canTrain, LAND_TOL } from "@/lib/analysis/lineups";
 import type { GrenadeKind, Point3, ThrowTechnique } from "@/lib/analysis/utility";
-import { isJudged, type ThrowVerdict } from "@/lib/analysis/utility-verdict";
+import { isJudged, needsChange, type ThrowVerdict } from "@/lib/analysis/utility-verdict";
 
 /** So many throws of one way make it repeated, and are the least for a player who "can throw it". */
 export const KNOWS_FROM = 3;
@@ -60,8 +60,8 @@ export interface WayInMatches extends Way {
   total: { throws: number; matches: number };
   /** Who throws it, over the same matches, most first. */
   players: PlayerCount[];
-  /** Repeated with nothing to show for it: see `needsChange`. */
-  change: boolean;
+  /** Judged so many times in all those matches and never worked: worth changing. 0 = no such thing to say. */
+  change: number;
 }
 
 /** One player's throws at one spot from one place, no two of them the same way. */
@@ -75,7 +75,8 @@ export interface MixedThrows {
   land: Point3;
   techniques: Array<{ technique: ThrowTechnique; n: number }>;
   throws: SeenThrow[];
-  change: boolean;
+  /** As in WayInMatches. */
+  change: number;
 }
 
 export interface MatchLineups {
@@ -103,16 +104,12 @@ export function countPlayers(throws: readonly SeenThrow[]): PlayerCount[] {
 /** At least half of the judged throws worked; nothing judged is not a yes. */
 const worksWell = (e: Effect | null) => e !== null && e.judged > 0 && e.worked * 2 >= e.judged;
 
-/** "Can throw it": often enough, and it works. Smokes are never judged, so there only the count speaks. */
-export const knowsIt = (p: PlayerCount) => p.n >= KNOWS_FROM && worksWell(p);
+/** "Can throw it": the same throw often enough, of any grenade (a group lands on one spot). Whether it works is another number. */
+export const knowsIt = (p: Pick<PlayerCount, "n">) => p.n >= KNOWS_FROM;
 
-/** Smokes and decoys get no verdict, so nobody can be said to throw them well. */
-export const isRated = (type: GrenadeKind) => type !== "SMOKE" && type !== "DECOY";
-
-/** Judged KNOWS_FROM times or more and never worked: repeating it is the mistake (the same rule as the "for nothing" list on /grenades). */
-function needsChange(throws: readonly SeenThrow[], players: readonly PlayerCount[]): boolean {
-  const e = effectOf(throws);
-  return e !== null && e.judged >= KNOWS_FROM && e.worked === 0 && !players.some(knowsIt);
+/** How many judged throws say the way needs a change (none of them worked); 0 = nothing to say. */
+function changeOf(throws: readonly SeenThrow[]): number {
+  return needsChange(throws.map((t) => t.verdict)) ? (effectOf(throws)?.judged ?? 0) : 0;
 }
 
 /** Worth putting into the team's set: repeatable from one spot, and at least half of the judged throws worked. */
@@ -157,7 +154,7 @@ export function matchLineups(
       throws: here,
       total: { throws: list.length, matches: new Set(list.map((t) => t.matchId)).size },
       players,
-      change: needsChange(here, players),
+      change: changeOf(list),
     });
   }
   const order = (a: WayInMatches, b: WayInMatches) =>
@@ -199,7 +196,7 @@ export function matchLineups(
         land: s.land,
         techniques: [...n].map(([technique, c]) => ({ technique, n: c })).sort((a, b) => b.n - a.n),
         throws: s.throws,
-        change: needsChange(s.throws, []),
+        change: changeOf(s.throws),
       };
     })
     .sort((a, b) => b.throws.length - a.throws.length || a.key.localeCompare(b.key));
@@ -225,7 +222,7 @@ export function teamSet(ways: readonly Way[], throws: readonly SeenThrow[], rost
       throws: list,
       total: { throws: list.length, matches: new Set(list.map((t) => t.matchId)).size },
       players,
-      change: needsChange(list, players),
+      change: changeOf(list),
       known: players.filter(knowsIt).length,
     };
   });

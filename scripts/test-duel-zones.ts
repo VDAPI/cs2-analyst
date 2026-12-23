@@ -9,7 +9,9 @@
  * 4. balance, order of the list, one opened position,
  * 5. points view and the scale of its legend,
  * 6. whose duels: our team, two unknown lineups, the most frequent lineup,
- * 7. parts of the map: every position in exactly one, sums, the same verdict rule.
+ * 7. parts of the map: every position in exactly one, sums, colour only from
+ *    MIN_REGION_DUELS duels,
+ * 8. names on a small map: the busiest ones, only where they fit.
  *
  * No demo file or database required — everything here is pure.
  */
@@ -17,9 +19,11 @@ import {
   heatEvents,
   heatPoints,
   MIN_DUELS,
+  MIN_REGION_DUELS,
   outcomeOf,
   rankZones,
   regionBalance,
+  regionVerdict,
   zoneBalance,
   zoneDetail,
   zoneVerdict,
@@ -28,10 +32,10 @@ import {
   type KillRow,
   type Side,
 } from "../src/lib/analysis/duel-zones";
-import { resolveFocus, type LineupMatch } from "../src/lib/analysis/duel-zones-focus";
+import { lastMatches, resolveFocus, type LineupMatch } from "../src/lib/analysis/duel-zones-focus";
 import { placeRegions, type RegionPlace } from "../src/lib/analysis/duel-zones-regions";
 import { density } from "../src/lib/canvas/heatmap-layer";
-import { balanceText } from "../src/lib/canvas/zone-balance";
+import { balanceText, nameSome, SMALL_MAP_NAMES } from "../src/lib/canvas/zone-balance";
 import { spotVerdict } from "../src/lib/team/spot-stats";
 import { zoneProposals } from "../src/lib/team/zone-proposals";
 import { createSideResolver } from "../src/lib/utils/sideSplit";
@@ -184,6 +188,14 @@ checks.push(
   ["ours where we played, nothing where we did not", mine.mode === "ours" && mine.names === null && same(mine.side, { m1: "T", m2: null })],
   ["a match without us: two lineups under their names, the winners first", stranger.mode === "lineups" && same(stranger.names, ["Y +1", "B +1"]) && stranger.side.m1 === "T"],
   ["several matches without us: the most frequent lineup", strangers.mode === "lineups" && same(strangers.names, ["S +1", null]) && same(strangers.side, { m1: null, m2: "T" })],
+  [
+    "Last n: matches with a followed side, at most 10, nothing when only this match is left",
+    (() => {
+      const list = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `m${i}`, players: i }));
+      const odd = (i: number): Side | null => (i % 2 ? "CT" : null);
+      return lastMatches(list(6), odd, "m0") === 3 && lastMatches(list(40), odd, "m1") === 10 && lastMatches(list(2), odd, "m1") === 0 && lastMatches(list(2), odd, "m0") === 1 && lastMatches([], odd, "m0") === 0;
+    })(),
+  ],
   ["no common lineup: nobody is followed", same(resolveFocus([m1, m2], () => null, () => null).side, { m1: null, m2: null })]
 );
 
@@ -231,7 +243,27 @@ checks.push(
   ["regions add up to the total, duels off every position included", summed.reduce((n, r) => n + r.wins, 0) === 10 && summed.reduce((n, r) => n + r.losses, 0) === 20],
   ["every position is in exactly one region", summed.flatMap((r) => r.zones).length === wide.zones.length],
   ["an unknown name is the rest; a region without duels is not shown", same(summed.map((r) => [r.region, r.wins, r.losses]), [["A", 6, 6], ["B", 2, 9], ["rest", 2, 5]])],
-  ["a region is judged like a position", summed.every((r) => r.verdict === zoneVerdict(r.wins, r.losses, wide.mean))]
+  ["a region has no colour under 20 duels, whatever the result", MIN_REGION_DUELS === 20 && regionVerdict(19, 0, 0.5) === null && regionVerdict(0, 19, 0.5) === null && regionVerdict(12, 3, 0.5) === null],
+  ["from 20 it is judged like a position", regionVerdict(17, 3, 0.5) === "good" && regionVerdict(3, 17, 0.5) === "bad" && regionVerdict(11, 9, 0.5) === null],
+  ["the sums use the region's rule, a position keeps its colour from 10", (() => {
+    const mirror: Balance = { zones: [z("Site", 15, 0), z("Kitchen", 12, 0), z("Window", 0, 25)], wins: 27, losses: 25, mean: 27 / 52 };
+    return zoneVerdict(15, 0, mirror.mean) === "good" && same(regionBalance(mirror, parts).map((r) => [r.region, r.verdict]), [["A", null], ["B", null], ["mid", "bad"]]);
+  })()],
+  ["a region's share still shows from 10 duels", balanceText(12, 3) === "80%"]
+);
+
+// ─── 8. Names on a small map ─────────────────────────────
+const label = (name: string, x: number, y: number) => ({ name, x, y });
+const named = (items: Array<ReturnType<typeof label> & { must?: boolean; may?: boolean }>) =>
+  nameSome(items.map((i) => ({ item: i, must: i.must ?? false, may: i.may ?? true })), (item, big) => ({ item, x: item.x, y: item.y, w: big ? 120 : 40, h: big ? 32 : 18 }), 1024, 1024);
+const apart = Array.from({ length: 8 }, (_, i) => label(`p${i}`, 100 + (i % 4) * 250, 200 + Math.floor(i / 4) * 300));
+const crowd = Array.from({ length: 30 }, (_, i) => label(`c${i}`, 400 + (i % 6) * 45, 400 + Math.floor(i / 6) * 22));
+const crowded = named(crowd);
+checks.push(
+  ["with room for all, the five busiest get a name", SMALL_MAP_NAMES === 5 && same(named(apart).filter((l) => l.named).map((l) => l.item.name), ["p0", "p1", "p2", "p3", "p4"])],
+  ["a name never pushes a number off the map", crowded.length === nameSome(crowd.map((item) => ({ item, must: false, may: false })), (item) => ({ item, x: item.x, y: item.y, w: 40, h: 18 }), 1024, 1024).length],
+  ["labels never cover each other", crowded.every((a, i) => crowded.every((b, j) => i >= j || Math.abs(a.x - b.x) >= (a.named ? 60 : 20) + (b.named ? 60 : 20) || Math.abs(a.y - b.y) >= (a.named ? 16 : 9) + (b.named ? 16 : 9)))],
+  ["a coloured one keeps its name, one with hardly any duels goes without", same(named([{ ...apart[0], may: false }, apart[1], { ...apart[7], must: true, may: false }]).filter((l) => l.named).map((l) => l.item.name), ["p1", "p7"])]
 );
 
 let failed = 0;

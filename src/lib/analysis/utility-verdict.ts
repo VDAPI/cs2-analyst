@@ -7,9 +7,10 @@
  * - HE: works from HE_MIN_HP taken from enemies, or with a kill.
  * - Flash: works when an enemy was blind for 1 s or longer. Matches parsed by
  *   older rules counted shorter blinds too; the replay frames (`rounds`) sort them out.
- * - Molotov: works when it hurt an enemy, or one stayed at the fire. Gave nothing
- *   when the analysis says so (`molotov_no_effect`). Everything between, such as a
- *   fire the team had a reason for but nobody met, has no verdict.
+ * - Molotov: works from FIRE_MIN_HP taken from enemies, with a kill, or when an
+ *   enemy stood or walked slowly at the fire. Gave nothing when the analysis says so
+ *   (`molotov_no_effect`). Everything between has no verdict: an enemy who ran
+ *   through it, a few HP, a fire the team had a reason for but nobody met.
  * - Smoke, decoy: no verdict. What a smoke blocked can't be read from a demo.
  *
  * Everything unknown gives `none`, never a guess. Pure module, covered by
@@ -19,18 +20,22 @@
  * wherever they are at hand (without them fewer grenades get a verdict), then
  * `throwVerdict(effects.get(effectKey(steamId, { roundNumber, tick: t.detTick, type: t.type })))`.
  */
-import { BLIND_MIN_S, GRENADE_PRICE, type GrenadeKind, type UtilityFrame, type UtilityMoment } from "./utility";
+import { BLIND_MIN_S, GRENADE_PRICE, type GrenadeKind, type UtilityFrame, type UtilityFramePlayer, type UtilityMoment } from "./utility";
 
 export type ThrowVerdict = "worked" | "wasted" | "team" | "none";
 
 /** Damage to enemies from which an HE counts as thrown at someone. */
 export const HE_MIN_HP = 20;
+/** Damage to enemies from which a molotov counts as one that hurt; less is a step on its edge. */
+export const FIRE_MIN_HP = 10;
 /** An enemy this close to where a molotov broke is at the fire (flames spread to about 180 u)… */
 export const FIRE_REACH = 300;
 /** …on the same level… */
 const FIRE_REACH_Z = 128;
-/** …when he stays there this long: running past is not enough. */
+/** …when he stays there this long without a break… */
 export const FIRE_STAY_S = 0.5;
+/** …no faster than this (u/s): a run is 220–250, so running through is not enough. */
+export const FIRE_SLOW = 100;
 /** Longest burn of a molotov. */
 const FIRE_LIFE_S = 7;
 /** Frame blinds and the stored sum are the same blinds when they differ by no more. */
@@ -52,7 +57,7 @@ export interface ThrowEffect {
   teamBlindSec?: number;
   /** Molotov: the analysis found nobody hurt, nobody near and no reason to expect anyone. */
   noEffect?: boolean;
-  /** Molotov: an enemy stayed at the fire; absent = not seen, or no frames to look at. */
+  /** Molotov: an enemy stood or walked slowly at the fire; absent = not seen, or no frames to look at. */
   enemyAtFire?: boolean;
 }
 
@@ -70,8 +75,8 @@ export function throwVerdict(t: ThrowEffect | null | undefined): ThrowVerdict {
       return t.damage == null ? "none" : "wasted";
     case "MOLOTOV":
       if (hurtOwnMore(t)) return "team";
-      if (kills > 0 || damage > 0 || t.enemyAtFire) return "worked";
-      return t.noEffect ? "wasted" : "none";
+      if (kills > 0 || damage >= FIRE_MIN_HP || t.enemyAtFire) return "worked";
+      return t.noEffect && damage === 0 ? "wasted" : "none";
     default:
       return "none";
   }
@@ -85,6 +90,19 @@ export const isWaste = (v: ThrowVerdict) => v === "wasted" || v === "team";
 
 /** Is the grenade part of "n of m worked"? */
 export const isJudged = (v: ThrowVerdict) => v !== "none";
+
+/** From so many judged throws of one way, none of which worked, the way is worth changing. */
+export const CHANGE_FROM = 8;
+
+/**
+ * Should throws of one way be done differently? The one rule for /grenades and
+ * /lineups. Two of three flashes blind nobody, so three empty ones in a row are
+ * mostly chance: below CHANGE_FROM show the plain result ("0/3"), no colour and
+ * no word that suggests a mistake. Unjudged throws count for nothing.
+ */
+export function needsChange(verdicts: readonly ThrowVerdict[]): boolean {
+  return verdicts.filter(isJudged).length >= CHANGE_FROM && !verdicts.includes("worked");
+}
 
 /** Buy price; CTs buy the incendiary, Ts the molotov. */
 export function throwPrice(type: GrenadeKind, side: "CT" | "T"): number {
@@ -217,22 +235,29 @@ function enemyBlinds(g: GrenadeRow, { frames }: VerdictRound): number[] {
   );
 }
 
-/** Did a living enemy spend FIRE_STAY_S at the fire while it burned and the round was on? */
+/** Did a living enemy stand or walk slowly at the fire for FIRE_STAY_S while it burned and the round was on? */
 function enemyAtFire(g: GrenadeRow, { frames, endTick }: VerdictRound, tickRate: number): boolean {
   const { landPosX: x, landPosY: y, landPosZ: z } = g;
   const side = sideOf(frames, g.throwerSteamId);
   if (x == null || y == null || z == null || !side) return false;
   const burn = Math.min(FIRE_LIFE_S, g.duration ? g.duration / 1000 : FIRE_LIFE_S);
   const to = Math.min(endTick, g.tick + burn * tickRate);
-  const stayed = new Map<string, number>();
+  const near = (p: UtilityFramePlayer) => p.isAlive && p.team !== side && Math.abs(p.z - z) <= FIRE_REACH_Z && Math.hypot(p.x - x, p.y - y) <= FIRE_REACH;
+  let stayed = new Map<string, number>();
   for (let i = 0; i + 1 < frames.length && frames[i].tick < to; i++) {
     if (frames[i].tick < g.tick) continue;
+    const ticks = frames[i + 1].tick - frames[i].tick;
+    const next = new Map(frames[i + 1].players.map((p) => [p.steamId, p]));
+    const now = new Map<string, number>();
     for (const p of frames[i].players) {
-      if (!p.isAlive || p.team === side || Math.abs(p.z - z) > FIRE_REACH_Z || Math.hypot(p.x - x, p.y - y) > FIRE_REACH) continue;
-      const ticks = (stayed.get(p.steamId) ?? 0) + frames[i + 1].tick - frames[i].tick;
-      if (ticks >= FIRE_STAY_S * tickRate) return true;
-      stayed.set(p.steamId, ticks);
+      const then = near(p) ? next.get(p.steamId) : undefined;
+      // Speed from the positions: a round's first stored velocities are missing.
+      if (!then || (Math.hypot(then.x - p.x, then.y - p.y) / ticks) * tickRate >= FIRE_SLOW) continue;
+      const total = (stayed.get(p.steamId) ?? 0) + ticks;
+      if (total >= FIRE_STAY_S * tickRate) return true;
+      now.set(p.steamId, total);
     }
+    stayed = now;
   }
   return false;
 }

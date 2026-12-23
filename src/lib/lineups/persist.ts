@@ -30,7 +30,7 @@ import { decodeRoundTicksCached } from "@/lib/replay/decode-cache";
 import { nearestLegacyGroup } from "./legacy";
 
 /** Bump when grouping, verdicts or the stored columns change: matches are put into groups again. */
-export const LINEUPS_STAMP = "2";
+export const LINEUPS_STAMP = "3";
 
 interface NewThrow extends UtilityThrow {
   steamId: string;
@@ -104,7 +104,7 @@ async function loadThrows(prisma: PrismaClient, matchId: string): Promise<{ map:
   return { map: match.map, throws };
 }
 
-/** What the typical throw of a group keeps: LineupGroup.best. */
+/** LineupGroup.best, the typical throw over every account: for grouping only, screens take theirs from `wayOf` (shared.ts). */
 interface BestThrow {
   x: number;
   y: number;
@@ -266,7 +266,7 @@ export async function trySyncMatchLineups(prisma: PrismaClient, matchId: string)
 
 // ─── Reading ─────────────────────────────────────────────
 
-/** A stored group as a lineup, without counts. */
+/** A stored group as a lineup by its last known spot: only for one with no throws left. */
 export function lineupOf(
   g: { id: string; type: string; technique: string; x: number; y: number; z: number; pitch: number; yaw: number; landX: number; landY: number; landZ: number; best: Prisma.JsonValue | null },
   placeOf: (p: Point3) => string | null

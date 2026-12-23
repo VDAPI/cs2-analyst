@@ -3,7 +3,7 @@
 import { Check, ChevronDown, ListChecks } from "lucide-react";
 import { GrenadeIcon } from "@/components/maps/utility-icons";
 import { useT } from "@/lib/i18n/client";
-import { isRated, KNOWS_FROM } from "@/lib/lineups/view";
+import { KNOWS_FROM } from "@/lib/lineups/view";
 import { cn } from "@/lib/utils/cn";
 import { LineupDetail, type DetailContext } from "./lineup-detail";
 import { wayKey } from "./stand-tile";
@@ -42,7 +42,13 @@ export function LineupRow({ id, item, open, onToggle, ctx, roster }: { id: strin
               {from && <span className="font-normal text-[var(--text-secondary)] max-sm:hidden"> {from}</span>}
             </span>
             <span className="block truncate text-[13px] leading-snug text-[var(--text-tertiary)]">
-              {item.change && <span className="font-semibold text-[var(--warning)]">{t("lineups.toChange")} · </span>}
+              {item.change > 0 && (
+                <span className="font-semibold text-[var(--warning)]">
+                  {t("lineups.toChange")}
+                  {/* Counted over every match, so the row's own "0/3" may be a part of it. */}
+                  {item.change !== item.effect?.judged && <span className="font-mono"> 0/{item.change}</span>} ·{" "}
+                </span>
+              )}
               {from && <span className="sm:hidden">{from} · </span>}
               {facts.join(" · ")}
             </span>
@@ -57,7 +63,7 @@ export function LineupRow({ id, item, open, onToggle, ctx, roster }: { id: strin
             </span>
           )}
           {item.effect && (
-            <span className={cn("w-8 shrink-0 text-right font-mono text-[15px] font-semibold tabular-nums", item.change && "text-[var(--warning)]")} aria-label={t("lineups.effect", item.effect)}>
+            <span className={cn("w-8 shrink-0 text-right font-mono text-[15px] font-semibold tabular-nums", item.change > 0 && "text-[var(--warning)]")} aria-label={t("lineups.effect", item.effect)}>
               {item.effect.worked}/{item.effect.judged}
             </span>
           )}
@@ -73,8 +79,10 @@ export function LineupRow({ id, item, open, onToggle, ctx, roster }: { id: strin
   );
 }
 
-/** How many times each player threw it; green when they can: three throws or more, and it works. */
+/** Who can throw it: the same throw three times or more, a tick. Whether it works is the "2/3" below, never the colour of the cell. */
 function RosterCells({ item, roster }: { item: LineupItem; roster: Array<{ steamId: string; name: string }> }) {
+  const t = useT();
+  const rated = roster.some((p) => item.players.some((x) => x.steamId === p.steamId && x.effect));
   return (
     <span className="mt-1.5 grid grid-cols-[repeat(auto-fit,minmax(52px,1fr))] gap-1">
       {roster.map((p) => {
@@ -82,19 +90,25 @@ function RosterCells({ item, roster }: { item: LineupItem; roster: Array<{ steam
         const n = player?.n ?? 0;
         const known = player?.knows ?? false;
         return (
-          <span key={p.steamId} className={cn("grid min-w-0 justify-items-center gap-1 rounded-md px-1 py-1.5", known ? "bg-[var(--good)]/10" : "bg-[var(--surface-2)]")}>
-            <span className="max-w-full truncate text-xs text-[var(--text-secondary)]">{p.name}</span>
+          <span key={p.steamId} className={cn("grid min-w-0 justify-items-center gap-1 rounded-md px-1 py-1.5", known ? "bg-[var(--surface-4)]" : "bg-[var(--surface-2)]")}>
+            <span className={cn("max-w-full truncate text-xs", known ? "text-[var(--text-primary)]" : "text-[var(--text-secondary)]")}>{p.name}</span>
             <span className="flex items-center gap-1.5">
-              <b className={cn("font-mono text-sm font-semibold leading-none", known ? "text-[var(--good)]" : n === 0 && "text-[var(--text-tertiary)]")}>{n > 0 ? `${n}×` : "–"}</b>
-              {/* The way to "can throw it"; a smoke has none, it is never judged. */}
-              {isRated(item.type) && (
+              <b className={cn("font-mono text-sm font-semibold leading-none", n === 0 && "text-[var(--text-tertiary)]")}>{n > 0 ? `${n}×` : "–"}</b>
+              {known ? (
+                <Check className="h-3.5 w-3.5" role="img" aria-label={t("lineups.knows")} />
+              ) : (
                 <span aria-hidden className="flex gap-0.5 max-sm:hidden">
                   {Array.from({ length: KNOWS_FROM }, (_, i) => (
-                    <i key={i} className={cn("h-1 w-2 rounded-full", i < n ? (known ? "bg-[var(--good)]" : "bg-[var(--text-secondary)]") : "bg-[var(--surface-4)]")} />
+                    <i key={i} className={cn("h-1 w-2 rounded-full", i < n ? "bg-[var(--text-secondary)]" : "bg-[var(--surface-4)]")} />
                   ))}
                 </span>
               )}
             </span>
+            {rated && (
+              <span className="font-mono text-xs leading-none text-[var(--text-tertiary)]" aria-label={player?.effect ? t("lineups.effect", player.effect) : undefined}>
+                {player?.effect ? `${player.effect.worked}/${player.effect.judged}` : "\u00a0"}
+              </span>
+            )}
           </span>
         );
       })}

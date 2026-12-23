@@ -11,6 +11,8 @@ export type Side = "CT" | "T";
 
 /** Duels a position needs before it is called better or worse than the average. */
 export const MIN_DUELS = 10;
+/** A whole region needs more: several are judged at once, so one always stands out by chance. */
+export const MIN_REGION_DUELS = 20;
 /** Matches a map's screen starts with. */
 export const DEFAULT_MATCHES = 10;
 
@@ -207,13 +209,17 @@ export interface RegionBalance extends Omit<ZoneBalance, "place"> {
   zones: ZoneBalance[];
 }
 
-/** The same duels summed per part of the map, by the same rule; every position is in exactly one. */
+/** The same rule as for a position, from MIN_REGION_DUELS duels. */
+export const regionVerdict = (wins: number, losses: number, mean: number): ZoneVerdict =>
+  wins + losses < MIN_REGION_DUELS ? null : zoneVerdict(wins, losses, mean);
+
+/** The same duels summed per part of the map; every position is in exactly one. */
 export function regionBalance({ zones, mean }: Balance, regions: Readonly<Record<string, Region>>): RegionBalance[] {
   return REGIONS.flatMap((region) => {
     const own = zones.filter((z) => ((z.place !== null && regions[z.place]) || "rest") === region);
     const wins = own.reduce((n, z) => n + z.wins, 0);
     const losses = own.reduce((n, z) => n + z.losses, 0);
-    return own.length > 0 ? [{ region, zones: own, wins, losses, verdict: zoneVerdict(wins, losses, mean) }] : [];
+    return own.length > 0 ? [{ region, zones: own, wins, losses, verdict: regionVerdict(wins, losses, mean) }] : [];
   });
 }
 

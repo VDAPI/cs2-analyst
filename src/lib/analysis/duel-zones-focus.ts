@@ -4,7 +4,7 @@
  * and covered by `npm run test:heatmaps`.
  */
 import { defaultLineup, lineupName } from "@/lib/team/viewer-side";
-import type { Side } from "./duel-zones";
+import { DEFAULT_MATCHES, type Side } from "./duel-zones";
 
 export interface LineupMatch {
   id: string;
@@ -24,6 +24,12 @@ export interface Focus {
   side: Record<string, Side | null>;
   /** Names of the followed lineup and, for a single match, of the other one ("lineups" only). */
   names: [string, string | null] | null;
+}
+
+/** How many of these matches "Last n" shows: those with a followed side, 0 when only `matchId` itself is there. */
+export function lastMatches<P>(matches: ReadonlyArray<{ id: string; players: P }>, sideOf: (players: P, id: string) => Side | null, matchId: string): number {
+  const usable = matches.filter((m) => sideOf(m.players, m.id) !== null);
+  return usable.some((m) => m.id !== matchId) ? Math.min(usable.length, DEFAULT_MATCHES) : 0;
 }
 
 /**

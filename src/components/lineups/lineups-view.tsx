@@ -51,6 +51,8 @@ interface Props {
   result?: { score: [number, number]; won: boolean };
   /** Matches whose throws are not counted yet. */
   pending?: number;
+  /** Lineups of the set nobody here may see: thrown only in other people's matches. */
+  hidden?: number;
   map: Picker;
   tabs: LinkTab[];
   /** Match, team: whatever narrows the open tab. */
@@ -202,6 +204,7 @@ export function LineupsView(p: Props) {
         </div>
       </div>
       {!!p.pending && <p className="border-b border-[var(--border)] px-3 py-2 text-[13px] text-[var(--text-secondary)] sm:px-5">{t("lineups.pending", { n: p.pending })}</p>}
+      {!!p.hidden && <p className="border-b border-[var(--border)] px-3 py-2 text-[13px] text-[var(--text-secondary)] sm:px-5">{t("lineups.hiddenInSet", { n: p.hidden })}</p>}
       {p.back && (
         <div className="border-b border-[var(--border)] px-3 py-1.5 sm:px-5">
           <Link href={p.back.href} className={buttonVariants({ variant: "ghost", size: "sm", className: "-ml-2" })}>

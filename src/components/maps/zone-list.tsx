@@ -6,9 +6,9 @@ import { balanceText } from "@/lib/canvas/zone-balance";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 
-const VERDICT_TEXT = { good: "text-[var(--good)]", bad: "text-[var(--mistake)]" } as const;
+export const VERDICT_TEXT = { good: "text-[var(--good)]", bad: "text-[var(--mistake)]" } as const;
 const VERDICT_FILL = { good: "bg-[var(--good)]", bad: "bg-[var(--mistake)]" } as const;
-const REGION_NAME = { A: "heatmaps.regionA", B: "heatmaps.regionB", mid: "heatmaps.regionMid", rest: "heatmaps.regionRest" } as const;
+export const REGION_NAME = { A: "heatmaps.regionA", B: "heatmaps.regionB", mid: "heatmaps.regionMid", rest: "heatmaps.regionRest" } as const;
 
 /** Gap to the average that fills half of the bar, the same on every screen: 4 pp has to look like 4 pp. */
 export const BAR_GAP = 0.3;

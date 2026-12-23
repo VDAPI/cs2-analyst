@@ -175,7 +175,7 @@ export function ThrowChip({ event: e, active, onFocus }: { event: UtilityEvent; 
 
 export const VERDICT_KEY = { worked: "worked", wasted: "wasted", team: "team", none: "neutral" } as const;
 
-/** The same grenade thrown again and again for nothing: the first thing worth talking about. */
+/** The same grenade thrown again and again: the plain result, and "to change" only when there are enough throws to say it. */
 export function RepeatList({ repeats, selected, onSelect }: { repeats: Repeat[]; selected: string | null; onSelect: (r: Repeat) => void }) {
   const t = useT();
   return (
@@ -191,8 +191,11 @@ export function RepeatList({ repeats, selected, onSelect }: { repeats: Repeat[];
               r.key === selected && "relative bg-[var(--surface-2)] before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-[var(--accent)] before:content-['']"
             )}
           >
-            <span className="flex w-14 shrink-0 items-center gap-1.5 font-mono text-2xl font-semibold tabular-nums text-[var(--warning)]">
-              {r.events.length}
+            <span className="flex w-[4.5rem] shrink-0 items-center justify-between font-mono text-2xl font-semibold tabular-nums">
+              <span>
+                {r.worked}
+                <span className="text-[var(--text-tertiary)]">/{r.events.length}</span>
+              </span>
               <GrenadeIcon type={r.type} />
               <span className="sr-only">{GRENADE_STYLE[r.type].label}</span>
             </span>
@@ -203,8 +206,9 @@ export function RepeatList({ repeats, selected, onSelect }: { repeats: Repeat[];
               <span className="block truncate text-[13px] text-[var(--text-secondary)]">{r.players.join(", ")}</span>
             </span>
             <span className="shrink-0 text-right font-mono text-[13px] tabular-nums">
-              <span className="block text-[var(--text-primary)]">{[...new Set(r.events.map((e) => `R${e.round}`))].join(" ")}</span>
-              <span className="block text-[var(--text-secondary)]">{money(r.cost)}</span>
+              <span className="block">{[...new Set(r.events.map((e) => `R${e.round}`))].join(" ")}</span>
+              {r.total && <span className="block text-[var(--text-secondary)]">{t("grenadesView.inMatches", { result: `${r.total.worked}/${r.total.judged}`, n: r.total.matches })}</span>}
+              {r.change && <span className="block font-sans font-semibold text-[var(--warning)]">{t("grenadesView.toChange")}</span>}
             </span>
           </button>
         </li>

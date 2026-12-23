@@ -39,12 +39,12 @@ export interface LineupItem {
   pros?: number;
   /** Base only: counted on the viewer's and their team's matches, nobody else sees it. */
   own?: boolean;
-  /** `knows`: throws it often enough and it works. */
-  players: Array<{ steamId: string; name: string; n: number; knows: boolean }>;
+  /** `knows`: threw it the same way often enough; whether it works is `effect`. */
+  players: Array<{ steamId: string; name: string; n: number; knows: boolean; effect: { worked: number; judged: number } | null }>;
   /** Worth adding to the set. */
   keep: boolean;
-  /** Repeated and never worked. */
-  change: boolean;
+  /** So many judged throws and none worked; 0 = no advice. */
+  change: number;
   /** Why it is suggested (practice after a mistake). */
   note?: string;
   inSet: boolean;

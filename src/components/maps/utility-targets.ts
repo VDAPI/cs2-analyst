@@ -5,7 +5,7 @@
  * screens too. Covered by `npm run test:utility-verdict`.
  */
 import type { GrenadeKind, Point3, ThrowTechnique } from "@/lib/analysis/utility";
-import { isJudged, isWaste, type ThrowVerdict } from "@/lib/analysis/utility-verdict";
+import { isJudged, isWaste, needsChange, type ThrowVerdict } from "@/lib/analysis/utility-verdict";
 import { matchLineups, type SeenThrow, type Way } from "@/lib/lineups/view";
 
 /** One thrown grenade, ready to show: names, verdict and price already worked out. */
@@ -167,6 +167,17 @@ export function sourceBeams(events: readonly UtilityEvent[]): SourceBeam[] {
   return groups.map((g) => ({ key: g.key, name: g.name, at: g.at, count: g.events.length }));
 }
 
+/** So many judged throws of one kind make it "repeated". */
+const REPEATED_FROM = 3;
+
+/** A throw of the same way in another match the viewer may open. */
+export interface ThrowElsewhere {
+  wayId: string;
+  matchId: string;
+  steamId: string;
+  verdict: ThrowVerdict;
+}
+
 export interface Repeat {
   key: string;
   /** Who threw it, most throws first. */
@@ -174,17 +185,21 @@ export interface Repeat {
   type: GrenadeKind;
   fromPlace: string | null;
   place: string | null;
-  /** The throws that gave nothing. */
+  /** The judged throws in this match. */
   events: UtilityEvent[];
-  cost: number;
+  worked: number;
+  /** The same players' judged throws of this way in all of the viewer's matches; null = only this one. */
+  total: { worked: number; judged: number; matches: number } | null;
+  /** Enough throws for nothing to say so (`needsChange`). */
+  change: boolean;
 }
 
 /**
- * Repeated throws that never worked. What counts as repeated is decided by the
- * same function as on /lineups: thrown the same way, or by one player from one
- * place at one spot in different ways.
+ * Repeated throws with their plain result ("2/3"). What counts as repeated is
+ * decided by the same function as on /lineups: thrown the same way, or by one
+ * player from one place at one spot in different ways.
  */
-export function repeatedWaste(events: readonly UtilityEvent[], min = 3): Repeat[] {
+export function repeatedThrows(events: readonly UtilityEvent[], elsewhere: readonly ThrowElsewhere[] = []): Repeat[] {
   const eventOf = new Map<Point3, UtilityEvent>();
   const ways = new Map<string, Way>();
   const seen = events.flatMap((e): SeenThrow[] => {
@@ -197,24 +212,29 @@ export function repeatedWaste(events: readonly UtilityEvent[], min = 3): Repeat[
     return [t];
   });
   const { repeated, mixed } = matchLineups(seen, ways, new Set(events.map((e) => e.matchId)), (p) => eventOf.get(p)?.fromPlace ?? null);
-  return [...repeated, ...mixed]
-    .flatMap(({ key, throws }): Repeat[] => {
-      const all = throws.flatMap((t) => eventOf.get(t) ?? []);
-      const wasted = all.filter((e) => isWaste(e.verdict));
-      if (wasted.length < min || all.some((e) => e.verdict === "worked")) return [];
+  const worked = (list: ReadonlyArray<{ verdict: ThrowVerdict }>) => list.filter((t) => t.verdict === "worked").length;
+  return [...repeated.map((w) => ({ ...w, sameWay: true })), ...mixed.map((w) => ({ ...w, sameWay: false }))]
+    .flatMap(({ key, throws, sameWay }): Repeat[] => {
+      const judged = throws.flatMap((t) => eventOf.get(t) ?? []).filter((e) => isJudged(e.verdict));
+      if (judged.length < REPEATED_FROM) return [];
+      const who = new Set(judged.map((e) => e.steamId));
+      const others = sameWay ? elsewhere.filter((t) => t.wayId === key && who.has(t.steamId) && isJudged(t.verdict)) : [];
+      const all = [...judged, ...others];
       return [
         {
           key,
-          players: byCount(wasted.map((e) => e.player)),
-          type: wasted[0].type,
-          fromPlace: byCount(wasted.map((e) => e.fromPlace))[0],
-          place: byCount(wasted.map((e) => e.place))[0],
-          events: wasted,
-          cost: wasted.reduce((s, e) => s + e.cost, 0),
+          players: byCount(judged.map((e) => e.player)),
+          type: judged[0].type,
+          fromPlace: byCount(judged.map((e) => e.fromPlace))[0],
+          place: byCount(judged.map((e) => e.place))[0],
+          events: judged,
+          worked: worked(judged),
+          total: others.length > 0 ? { worked: worked(all), judged: all.length, matches: new Set(all.map((t) => t.matchId)).size } : null,
+          change: needsChange(all.map((t) => t.verdict)),
         },
       ];
     })
-    .sort((a, b) => b.events.length - a.events.length || b.cost - a.cost);
+    .sort((a, b) => Number(b.change) - Number(a.change) || b.events.length - a.events.length || a.events[0].round - b.events[0].round);
 }
 
 /** Different values, the most frequent first. */

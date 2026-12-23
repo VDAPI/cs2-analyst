@@ -78,9 +78,14 @@ export function LineupDetail({ item, ctx, hidePlayers }: { item: LineupItem; ctx
               <span className="max-w-40 truncate text-[var(--text-secondary)]">{p.name}</span>
               <span className="font-mono font-semibold">{p.n}×</span>
               {item.way && p.knows && (
-                <span className="inline-flex items-center gap-0.5 text-[var(--good)]">
+                <span className="inline-flex items-center gap-0.5">
                   <Check aria-hidden className="h-3.5 w-3.5" />
                   {t("lineups.knows")}
+                </span>
+              )}
+              {p.effect && (
+                <span className="font-mono text-[var(--text-tertiary)]" aria-label={t("lineups.effect", p.effect)}>
+                  {p.effect.worked}/{p.effect.judged}
                 </span>
               )}
             </li>

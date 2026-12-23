@@ -17,7 +17,7 @@ export function effectText(e: UtilityEvent, t: TFunction, locale: string): strin
       : t("grenadesView.teamBlind", { s: one(e.teamBlindSec, locale) });
   }
   // A smoke never gets a verdict; any other grenade without one says so.
-  if (e.verdict === "none") return e.type === "SMOKE" || e.type === "DECOY" ? "" : t("grenadesView.neutral");
+  if (e.verdict === "none" && e.damage === 0) return e.type === "SMOKE" || e.type === "DECOY" ? "" : t("grenadesView.neutral");
   if (e.type === "FLASH") {
     if (e.flashed === 0) return "";
     const s = one(e.blindSec, locale);

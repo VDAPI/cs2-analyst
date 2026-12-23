@@ -6,7 +6,7 @@
 import type { Side, ZoneBalance } from "@/lib/analysis/duel-zones";
 import { MIN_DUELS, winShare } from "@/lib/analysis/duel-zones";
 import { CANVAS_COLORS } from "./palette";
-import { placeLabels, type Anchor, type LabelRequest } from "./zone-regions";
+import { placeLabels, type Anchor, type LabelRequest, type PlacedLabel } from "./zone-regions";
 
 /** A position as /callouts prepares it (`Scene.names`). */
 export interface ZoneArea {
@@ -69,31 +69,58 @@ export interface ZoneLabel {
   quiet?: boolean;
 }
 
+/** Names on a map too small for all of them, busiest positions first. */
+export const SMALL_MAP_NAMES = 5;
+
+/**
+ * Numbers first, then names while there is room: a name is added only when it
+ * finds a free spot and pushes no other label off the map. `items` come
+ * busiest first; `must` = always with its name.
+ */
+export function nameSome<T>(
+  items: ReadonlyArray<{ item: T; must: boolean; may: boolean }>,
+  request: (item: T, named: boolean) => LabelRequest<T>,
+  width: number,
+  height: number
+): Array<PlacedLabel<T> & { named: boolean }> {
+  const named = new Set(items.filter((i) => i.must).map((i) => i.item));
+  const place = (names: ReadonlySet<T>) => placeLabels(items.map((i) => request(i.item, names.has(i.item))), width, height);
+  let best = place(named);
+  for (const { item, may } of items) {
+    if (named.size >= SMALL_MAP_NAMES) break;
+    if (!may || named.has(item)) continue;
+    const next = place(new Set([...named, item]));
+    const shown = new Set(next.map((l) => l.item));
+    if (!shown.has(item) || best.some((l) => !shown.has(l.item))) continue;
+    named.add(item);
+    best = next;
+  }
+  return best.map((l) => ({ ...l, named: named.has(l.item) }));
+}
+
 /** Name over number, first label first; one that finds no free spot is left out (the list has it). */
 export function drawZoneLabels(ctx: CanvasRenderingContext2D, areas: readonly ZoneArea[], labels: readonly ZoneLabel[], ui: number, families: { names: string; numbers: string }) {
   const { width, height } = ctx.canvas;
-  // Under about 450 px the names would cover the map: numbers only, the list has the names.
+  // Under about 450 px all the names would cover the map: only the busiest get theirs, the list has the rest.
   const small = ui > 1.6;
   const byKey = new Map(areas.map((a) => [a.key, a]));
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.lineJoin = "round";
-  type Item = ZoneLabel & { nameFont: string; valueFont: string; name: string; gap: number };
-  const requests: LabelRequest<Item>[] = [];
-  for (const l of labels) {
-    const spot = byKey.get(l.key)?.anchors[0];
-    if (!spot) continue;
-    const named = !small || l.strong;
+  const style = (l: ZoneLabel) => {
     const px = l.strong ? 19 : 15;
-    const nameFont = `600 ${(l.strong ? 15 : 13) * ui}px ${families.names}`;
-    const valueFont = `700 ${px * ui}px ${families.numbers}`;
+    return { px, nameFont: `600 ${(l.strong ? 15 : 13) * ui}px ${families.names}`, valueFont: `700 ${px * ui}px ${families.numbers}` };
+  };
+  const request = (l: ZoneLabel, named: boolean): LabelRequest<ZoneLabel> => {
+    const { px, nameFont, valueFont } = style(l);
+    const spot = byKey.get(l.key)!.anchors[0];
     ctx.font = nameFont;
     const nameWidth = named ? ctx.measureText(l.key).width : 0;
     ctx.font = valueFont;
-    const w = Math.max(nameWidth, ctx.measureText(l.value).width) + 6 * ui;
-    requests.push({ item: { ...l, nameFont, valueFont, name: named ? l.key : "", gap: px * 0.55 * ui }, x: spot.x, y: spot.y, w, h: (named ? px + 17 : px + 3) * ui });
-  }
+    return { item: l, x: spot.x, y: spot.y, w: Math.max(nameWidth, ctx.measureText(l.value).width) + 6 * ui, h: (named ? px + 17 : px + 3) * ui };
+  };
+  const drawn = labels.filter((l) => byKey.get(l.key)?.anchors[0]).map((l) => ({ item: l, must: !small || l.strong, may: !l.quiet }));
   const write = (text: string, x: number, y: number, font: string, fill: string) => {
     ctx.font = font;
     ctx.lineWidth = 4 * ui;
@@ -102,10 +129,11 @@ export function drawZoneLabels(ctx: CanvasRenderingContext2D, areas: readonly Zo
     ctx.fillStyle = fill;
     ctx.fillText(text, x, y);
   };
-  for (const { item, x, y } of placeLabels(requests, width, height)) {
+  for (const { item, named, x, y } of nameSome(drawn, request, width, height)) {
+    const { px, nameFont, valueFont } = style(item);
     const fill = item.quiet ? CANVAS_COLORS.textSecondary : CANVAS_COLORS.textPrimary;
-    if (item.name) write(item.name, x, item.value ? y - item.gap : y, item.nameFont, fill);
-    if (item.value) write(item.value, x, item.name ? y + 8 * ui : y, item.valueFont, fill);
+    if (named) write(item.key, x, item.value ? y - px * 0.55 * ui : y, nameFont, fill);
+    if (item.value) write(item.value, x, named ? y + 8 * ui : y, valueFont, fill);
   }
   ctx.restore();
 }

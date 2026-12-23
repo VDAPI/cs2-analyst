@@ -11,6 +11,7 @@ import {
   DEFAULT_MATCHES,
   heatPoints,
   MIN_DUELS,
+  MIN_REGION_DUELS,
   winShare,
   zoneBalance,
   zoneDetail,
@@ -29,6 +30,7 @@ import { HeatmapPoints, POINTS_PANEL, type PointType } from "./heatmap-points";
 import { DETAIL_PANELS, ZoneDetail } from "./zone-detail";
 import { ZoneList } from "./zone-list";
 import { ZoneMap, type ZoneMapLayer } from "./zone-map";
+import { ZoneRegionStrip } from "./zone-region-strip";
 import { useMapRadar, useZoneScene } from "./zone-scene";
 
 const ZONES_PANEL = "heatmapy.strefy";
@@ -258,7 +260,7 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
           summary={total > 0 && `${balance.wins}–${balance.losses}`}
           actions={
             <>
-              <InfoPopover label={t("heatmaps.info")}>{t("heatmaps.balanceInfo", { n: MIN_DUELS })}</InfoPopover>
+              <InfoPopover label={t("heatmaps.info")}>{t("heatmaps.balanceInfo", { n: MIN_DUELS, r: MIN_REGION_DUELS })}</InfoPopover>
               {total > 0 && (
                 <span className="ml-auto text-[13px] text-[var(--text-secondary)]">
                   {t("heatmaps.average")} <span className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">{Math.round(balance.mean * 100)}%</span>
@@ -408,6 +410,8 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
                 </div>
               }
             >
+              {/* One column only: next to the list it would say the same twice. */}
+              {view === "zones" && shapes.regions && <ZoneRegionStrip balance={balance} regions={shapes.regions} className="@[60rem]/studio:hidden" />}
               <ZoneMap
                 mapName={mapName}
                 radar={radar}

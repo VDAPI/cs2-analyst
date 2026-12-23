@@ -112,7 +112,7 @@ export function ProposalsCard({
       bodyClassName="gap-3 px-3 py-3 sm:px-4"
     >
       <ToggleRow label={t("calloutMap.showProposals")} checked={shown} onChange={onShown} />
-      {ready.length > 0 && (
+      {shown && ready.length > 0 && (
         <Button type="button" className="w-full" disabled={busy} onClick={onAcceptAll}>
           {t("calloutMap.acceptAll")} <span className="font-mono">({ready.length})</span>
         </Button>

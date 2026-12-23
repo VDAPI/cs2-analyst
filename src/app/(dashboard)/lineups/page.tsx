@@ -6,15 +6,16 @@ import { LineupsView, type Hero, type ListSection, type Picker } from "@/compone
 import type { DetailContext } from "@/components/lineups/lineup-detail";
 import type { LineupItem, Px } from "@/components/lineups/types";
 import { canTrain, LINEUP_MIN_MATCHES, LINEUP_MIN_SAMPLES } from "@/lib/analysis/lineups";
+import { CHANGE_FROM } from "@/lib/analysis/utility-verdict";
 import { findingCopy } from "@/lib/coach/copy";
 import { getT } from "@/lib/i18n/server";
 import { pluralForm, type MessageKey } from "@/lib/i18n/translate";
 import { ensureMatchLineups } from "@/lib/lineups/backfill";
-import { loadLineupBase } from "@/lib/lineups/base";
-import { loadChosenThrows, loadSeenMatches, loadSeenThrows, loadWays, type SeenMatch } from "@/lib/lineups/load";
+import { loadLineupBase, loadWays } from "@/lib/lineups/base";
+import { loadChosenThrows, loadSeenMatches, loadSeenThrows, type SeenMatch } from "@/lib/lineups/load";
 import { lineupPlaces } from "@/lib/lineups/names";
 import { loadMastered } from "@/lib/lineups/persist";
-import { isRated, matchLineups, teamSet } from "@/lib/lineups/view";
+import { matchLineups, teamSet } from "@/lib/lineups/view";
 import { getTeamContext, type TeamContext } from "@/lib/team/load";
 import { canManageContent } from "@/lib/team/roster";
 import { cfgFileName, execName, MAX_CFG_LINEUPS } from "@/lib/training/cfg";
@@ -138,6 +139,7 @@ export default async function LineupsPage({ searchParams }: Props) {
       hero={data.hero ?? null}
       result={data.result}
       pending={data.pending}
+      hidden={data.hidden}
       pickers={data.pickers}
       choices={data.choices}
       sections={data.sections}
@@ -216,19 +218,18 @@ export default async function LineupsPage({ searchParams }: Props) {
       if (!team) return { ...common, sections: [], empty: { title: t("lineups.setNoTeam"), text: t("lineups.setNoTeamText"), href: "/team", cta: t("lineups.setCreateTeam") } };
       const ours = matches.filter((m) => m.team);
       const kept = set.map((x) => x.groupId);
-      const [throws, ways] = await Promise.all([loadSeenThrows(prisma, ours.map((m) => m.id), kept), loadWays(prisma, kept, placeOf, map)]);
+      const [throws, ways] = await Promise.all([loadSeenThrows(prisma, ours.map((m) => m.id), kept), loadWays(prisma, userId, map, kept, placeOf)]);
       const entries = teamSet(kept.flatMap((id) => ways.get(id) ?? []), throws, team.roster);
       const items = entries.map((e): LineupItem => ({ ...wayItem(e, itemCtx), side: e.throws.length > 0 ? wayItem(e, itemCtx).side : "both" }));
-      // Smokes get no verdict, so nobody can be said to have learned them: they are only counted.
-      const rated = entries.filter((e) => isRated(e.type));
-      const known = rated.filter((e) => e.known > 0).length;
+      const known = entries.filter((e) => e.known > 0).length;
       return {
         ...common,
         dates,
         pending: ours.filter((m) => !m.ready).length,
+        hidden: kept.length - entries.length,
         pickers: teamPicker,
         roster: rosterNames(team, names),
-        hero: rated.length > 0 ? { value: String(known), of: rated.length, unit: t("lineups.someoneKnows"), who: team.team.name } : null,
+        hero: kept.length > 0 ? { value: String(known), of: kept.length, unit: t("lineups.someoneKnows"), who: team.team.name } : null,
         sections: items.length > 0 ? [{ id: "lineups.set", title: t("lineups.tabSet"), items, info: t("lineups.setInfo") }] : [],
         empty: { title: t("lineups.setEmpty"), text: t(editTeamId ? "lineups.setEmptyText" : "lineups.setEmptyPlayer"), href: href({ tab: null }), cta: t("lineups.tabMatches") },
       };
@@ -244,12 +245,12 @@ export default async function LineupsPage({ searchParams }: Props) {
     itemCtx.rivals = side.rivals;
     const chosenIds = new Set(chosen.map((m) => m.id));
     const throws = await loadChosenThrows(prisma, [...chosenIds], matches.filter((m) => !chosenIds.has(m.id)).map((m) => m.id), side.keep);
-    const ways = await loadWays(prisma, [...new Set(throws.map((x) => x.groupId))], placeOf);
+    const ways = await loadWays(prisma, userId, map, [...new Set(throws.map((x) => x.groupId))], placeOf);
     const found = matchLineups(throws, ways, chosenIds, placeOf);
     const link = (next: { match?: string; who?: string }) => href({ match: params.match, who: params.who, ...next });
     const score = (m: SeenMatch) => matchResult(m).score.join(":");
     const sections: ListSection[] = [
-      { id: "lineups.repeated", title: t("lineups.repeated"), items: found.repeated.map((w) => wayItem(w, itemCtx)), info: t("lineups.repeatedInfo") },
+      { id: "lineups.repeated", title: t("lineups.repeated"), items: found.repeated.map((w) => wayItem(w, itemCtx)), info: t("lineups.repeatedInfo", { n: CHANGE_FROM }) },
       { id: "lineups.mixed", title: t("lineups.mixed"), items: found.mixed.map((m) => mixedItem(m, itemCtx)), info: t(side.rivals ? "lineups.mixedInfoRivals" : "lineups.mixedInfo") },
     ];
     const allMatches = { value: "all", label: t("lineups.allMatches", { n: withUs.length }), href: link({ match: "all", who: undefined }) };
@@ -284,6 +285,8 @@ interface Loaded {
   result?: { score: [number, number]; won: boolean };
   /** Matches the parse worker has not put into groups yet. */
   pending?: number;
+  /** Of the set: thrown only in matches the team can't open, so not shown. */
+  hidden?: number;
   pickers: Picker[];
   choices: Array<{ label: string; href: string; active: boolean }>;
   sections: ListSection[];

@@ -9,10 +9,11 @@ import { weekStartOf } from "@/lib/coach/plan";
 import { getT } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { cfgFileName, lineupPracticeCfg, MAX_CFG_LINEUPS, routineCfg } from "@/lib/training/cfg";
-import { loadLineupBase, readableLineups } from "@/lib/lineups/base";
-import { loadTrainable } from "@/lib/lineups/load";
+import { loadLineupBase, loadWays } from "@/lib/lineups/base";
 import { lineupPlaces } from "@/lib/lineups/names";
 import { loadMastered } from "@/lib/lineups/persist";
+import type { Way } from "@/lib/lineups/view";
+import { rateLimit } from "@/lib/security/rate-limit-http";
 import { loadRoutineLineups } from "@/lib/training/persist";
 import { buildRoutine, planDayOf } from "@/lib/training/routine";
 import { formatDate } from "@/lib/utils/formatters";
@@ -43,6 +44,8 @@ export async function GET(req: Request) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const userId = session.user.id;
+  const limited = await rateLimit("write", userId);
+  if (limited) return limited;
   const url = new URL(req.url);
   const { t, locale } = await getT();
   const today = formatDate(new Date().toISOString());
@@ -70,11 +73,11 @@ export async function GET(req: Request) {
   const type = url.searchParams.get("type") as GrenadeKind | null;
   const keys = url.searchParams.get("keys")?.split(",").filter(Boolean) ?? null;
   const placeOf = await lineupPlaces(prisma, userId, map);
-  let lineups: Awaited<ReturnType<typeof loadTrainable>>;
+  let lineups: Way[];
   if (keys) {
     const picked = keys.slice(0, MAX_CFG_LINEUPS);
-    const readable = await readableLineups(prisma, userId, map, picked);
-    lineups = await loadTrainable(prisma, map, picked.filter((k) => readable.has(k)), placeOf);
+    const ways = await loadWays(prisma, userId, map, picked, placeOf);
+    lineups = picked.flatMap((k) => ways.get(k) ?? []).filter(canTrain);
   } else {
     const base = await loadLineupBase(prisma, map, placeOf, userId);
     const mastered = url.searchParams.get("all") === "1" ? null : await loadMastered(prisma, userId, map);

@@ -3,19 +3,19 @@
  * whose, the kills as events, and the shapes the positions are drawn from.
  * Rules live in the pure `duel-zones.ts`.
  */
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import { ownScore } from "@/lib/match-score";
 import { detectTeams } from "@/lib/team/detect";
-import { findTeamMatches, getTeamContext, uniqueDemos } from "@/lib/team/load";
+import { getTeamContext, uniqueDemos, type MatchHead } from "@/lib/team/load";
 import { ctSpotOf, lanesKey, placeKey, shortPlace } from "@/lib/team/map-lanes";
 import { loadMapLanes, positionsTeamId } from "@/lib/team/map-lanes-load";
-import { rivalSideInMatch } from "@/lib/team/roster";
+import { rivalSideInMatch, teamSideInMatch } from "@/lib/team/roster";
 import { lineupName, loadViewerSide } from "@/lib/team/viewer-side";
 import { onZoneLevel, withZones, type Zone } from "@/lib/team/zones";
 import { MAP_CONFIGS } from "@/lib/utils/maps";
 import { createSideResolver } from "@/lib/utils/sideSplit";
 import { DEFAULT_MATCHES, heatEvents, type HeatEvent, type Region, type Side } from "./duel-zones";
-import { resolveFocus, type Focus } from "./duel-zones-focus";
+import { lastMatches, resolveFocus, type Focus, type LineupMatch } from "./duel-zones-focus";
 import { placeRegions, type RegionPlace } from "./duel-zones-regions";
 import { getPlaceLookup } from "./persist-utility";
 import { humanizePlace, PLACE_CELL } from "./places";
@@ -24,6 +24,9 @@ import { TRADE_WINDOW_S } from "./tactics";
 
 /** Newest matches offered on a map. */
 const MAP_MATCH_LIMIT = 100;
+/** Newest library rows looked at for the screens, and per step for the "Last n" count. */
+const MAX_SCAN = 1000;
+const RECENT_PAGE = 2 * DEFAULT_MATCHES;
 
 export interface HeatMatch {
   id: string;
@@ -77,30 +80,57 @@ async function viewerTeams(prisma: PrismaClient, userId: string) {
 
 type Teams = Awaited<ReturnType<typeof viewerTeams>>;
 
-/** The viewer's own matches and their teams' matches, one row per demo, newest first. */
-async function readableMatchIds(prisma: PrismaClient, userId: string, teams: Teams, map?: string): Promise<string[]> {
-  const [own, ...shared] = await Promise.all([
-    prisma.match.findMany({
-      where: { ...(map && { map }), upload: { kind: "PLAYER", userId, deletedAt: null } },
-      select: MATCH_SELECT,
-      orderBy: { date: "desc" },
-    }),
-    ...teams.map((t) => findTeamMatches(prisma, t.ctx)),
-  ]);
-  // The viewer's copy of a demo comes first, so it is the one kept.
-  return uniqueDemos([...own, ...shared.flat().filter((m) => !map || m.map === map)])
-    .sort((a, b) => b.date.getTime() - a.date.getTime())
-    .map((m) => m.id);
+/** Who is looking: their teams and which side is "ours". Loaded once per request. */
+export interface HeatViewer {
+  userId: string;
+  teams: Teams;
+  sideOf: Awaited<ReturnType<typeof loadViewerSide>>;
 }
 
-/** Matches with the side of the lineup the screen follows; `ids` must already be readable by the viewer. */
-export async function heatScope(prisma: PrismaClient, userId: string, ids: string[], knownTeams?: Teams): Promise<HeatScope> {
-  const [teams, viewerSide, rows] = await Promise.all([
-    knownTeams ?? viewerTeams(prisma, userId),
-    loadViewerSide(prisma, userId),
-    prisma.match.findMany({ where: { id: { in: ids } }, select: MATCH_SELECT, orderBy: { date: "desc" } }),
-  ]);
-  const focus = resolveFocus(rows, (m) => viewerSide(m.players), (matches) => {
+export async function loadViewer(prisma: PrismaClient, userId: string): Promise<HeatViewer> {
+  const [teams, sideOf] = await Promise.all([viewerTeams(prisma, userId), loadViewerSide(prisma, userId)]);
+  return { userId, teams, sideOf };
+}
+
+/** The viewer's own matches and those their teams played, newest first, `skip`/`take` of the libraries' rows. */
+async function readableRows(prisma: PrismaClient, { userId, teams }: Omit<HeatViewer, "sideOf">, map: string | null, take = MAX_SCAN, skip = 0) {
+  const rows = await prisma.match.findMany({
+    where: {
+      ...(map && { map }),
+      OR: [
+        { upload: { kind: "PLAYER", userId, deletedAt: null } },
+        ...teams.map(({ ctx }): Prisma.MatchWhereInput => ({
+          upload: { userId: { in: ctx.memberUserIds }, deletedAt: null, pro: false, status: "COMPLETED" },
+          players: { some: { steamId: { in: ctx.roster } } },
+        })),
+      ],
+    },
+    select: { ...MATCH_SELECT, upload: { select: { userId: true, kind: true } } },
+    orderBy: [{ date: "desc" }, { id: "desc" }],
+    skip,
+    take,
+  });
+  return {
+    end: rows.length < take,
+    // A teammate's library is private apart from the team's own matches.
+    readable: rows.flatMap(({ upload, ...m }) => {
+      const own = upload?.userId === userId && upload.kind === "PLAYER";
+      return own || teams.some((t) => teamSideInMatch(m.players, t.ctx.roster)) ? [{ ...m, own }] : [];
+    }),
+  };
+}
+
+/** One row per demo, the viewer's copy when there is one, newest first. */
+const oncePerDemo = <M extends MatchHead & { own: boolean }>(rows: M[]) =>
+  uniqueDemos([...rows].sort((a, b) => Number(b.own) - Number(a.own))).sort((a, b) => b.date.getTime() - a.date.getTime());
+
+async function readableMatchIds(prisma: PrismaClient, viewer: Omit<HeatViewer, "sideOf">, map: string | null): Promise<string[]> {
+  return oncePerDemo((await readableRows(prisma, viewer, map)).readable).map((m) => m.id);
+}
+
+/** Whose side each match is seen from. */
+function followed<M extends LineupMatch>(rows: M[], { sideOf }: Pick<HeatViewer, "sideOf">): Focus {
+  return resolveFocus(rows, (m) => sideOf(m.players), (matches) => {
     const main = detectTeams(
       matches.flatMap((m) =>
         (["CT", "T"] as const).map((side) => ({ matchId: m.id, map: "", date: "", side, players: m.players.filter((p) => p.team === side) }))
@@ -114,6 +144,13 @@ export async function heatScope(prisma: PrismaClient, userId: string, ids: strin
       name: lineupName(main.core.map((p) => ({ name: p.name, kills: frags(p.steamId) }))),
     };
   });
+}
+
+/** Matches with the side of the lineup the screen follows; `ids` must already be readable by the viewer. */
+export async function heatScope(prisma: PrismaClient, viewer: HeatViewer, ids: string[]): Promise<HeatScope> {
+  const { teams } = viewer;
+  const rows = await prisma.match.findMany({ where: { id: { in: ids } }, select: MATCH_SELECT, orderBy: { date: "desc" } });
+  const focus = followed(rows, viewer);
 
   const rivals = teams.flatMap((t) => t.rivals);
   const players = new Map<string, HeatPlayer>();
@@ -141,27 +178,41 @@ export async function heatScope(prisma: PrismaClient, userId: string, ids: strin
 
 /** Everything the viewer may put on one map's screen; null when they have no match there. */
 export async function mapScope(prisma: PrismaClient, userId: string, map: string): Promise<HeatScope | null> {
-  const teams = await viewerTeams(prisma, userId);
-  const ids = (await readableMatchIds(prisma, userId, teams, map)).slice(0, MAP_MATCH_LIMIT);
-  return ids.length > 0 ? heatScope(prisma, userId, ids, teams) : null;
+  const viewer = await loadViewer(prisma, userId);
+  const ids = (await readableMatchIds(prisma, viewer, map)).slice(0, MAP_MATCH_LIMIT);
+  return ids.length > 0 ? heatScope(prisma, viewer, ids) : null;
 }
 
-/** How many matches "Last n" on this map would show, 0 when that is no more than this match. */
-export async function recentMatches(prisma: PrismaClient, userId: string, map: string, matchId: string): Promise<number> {
-  const usable = (await mapScope(prisma, userId, map))?.matches.filter((m) => m.side !== null) ?? [];
-  return usable.some((m) => m.id !== matchId) ? Math.min(usable.length, DEFAULT_MATCHES) : 0;
+/**
+ * How many matches "Last n" on this map would show, 0 when that is no more
+ * than this match. Reads only as many of the newest ones as the answer needs.
+ */
+export async function recentMatches(prisma: PrismaClient, viewer: HeatViewer, map: string, matchId: string): Promise<number> {
+  const rows: Awaited<ReturnType<typeof readableRows>>["readable"] = [];
+  for (let page = 0; ; page++) {
+    const { readable, end } = await readableRows(prisma, viewer, map, RECENT_PAGE, page * RECENT_PAGE);
+    rows.push(...readable);
+    const newest = oncePerDemo(rows).slice(0, MAP_MATCH_LIMIT);
+    const n = lastMatches(newest, viewer.sideOf, matchId);
+    if (n === DEFAULT_MATCHES) return n;
+    if (end || newest.length === MAP_MATCH_LIMIT) {
+      // None of ours on this map: the most frequent lineup is followed, which takes all of them to tell.
+      const { mode, side } = followed(newest, viewer);
+      return mode === "ours" ? n : lastMatches(newest, (_, id) => side[id], matchId);
+    }
+  }
 }
 
 /** Every match with a heatmap for the viewer (the list screen). */
 export async function allHeatMatches(prisma: PrismaClient, userId: string): Promise<HeatMatch[]> {
-  const teams = await viewerTeams(prisma, userId);
-  const ids = await readableMatchIds(prisma, userId, teams);
-  return ids.length > 0 ? (await heatScope(prisma, userId, ids, teams)).matches : [];
+  const viewer = await loadViewer(prisma, userId);
+  const ids = await readableMatchIds(prisma, viewer, null);
+  return ids.length > 0 ? (await heatScope(prisma, viewer, ids)).matches : [];
 }
 
 /** The ids among `wanted` that the viewer may read on `map` (own matches and their teams'). */
 export async function readableOnMap(prisma: PrismaClient, userId: string, map: string, wanted: string[]): Promise<string[]> {
-  const allowed = await readableMatchIds(prisma, userId, await viewerTeams(prisma, userId), map);
+  const allowed = await readableMatchIds(prisma, { userId, teams: await viewerTeams(prisma, userId) }, map);
   const asked = new Set(wanted);
   return allowed.filter((id) => asked.has(id)).slice(0, MAP_MATCH_LIMIT);
 }

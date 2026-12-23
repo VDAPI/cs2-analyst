@@ -1,32 +1,33 @@
 import { getServerSession } from "next-auth";
 import { Crosshair } from "lucide-react";
-import { ToolEmptyState, ToolMatchGrid } from "@/components/tools/tool-match-grid";
-import { PageHeader } from "@/components/ui";
+import { MatchRows } from "@/components/maps/utility-matches";
+import { Panel, Studio, StudioHeader } from "@/components/studio";
+import { ToolEmptyState } from "@/components/tools/tool-match-grid";
+import { allHeatMatches } from "@/lib/analysis/duel-zones-load";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 
+/** The viewer's own and their team's matches, the same list as on /heatmaps. */
 export default async function GrenadesListPage() {
-  const session = await getServerSession(authOptions);
-  const { t } = await getT();
+  const [session, { t }] = await Promise.all([getServerSession(authOptions), getT()]);
   const userId = session?.user?.id;
+  const matches = userId ? await allHeatMatches(prisma, userId) : [];
 
-  const matches = userId
-    ? await prisma.match.findMany({
-        where: { upload: { kind: "PLAYER", userId, deletedAt: null } },
-        select: { id: true, map: true, date: true, scoreCT: true, scoreT: true },
-        orderBy: { date: "desc" },
-      })
-    : [];
-
-  return (
-    <div className="space-y-6">
-      <PageHeader title={t("grenadesView.listTitle")} />
-      {matches.length === 0 ? (
+  if (matches.length === 0) {
+    return (
+      <div className="space-y-6">
+        <h1 className="font-display text-2xl font-bold">{t("grenadesView.listTitle")}</h1>
         <ToolEmptyState icon={Crosshair} title={t("grenadesView.noMatches")} text={t("grenadesView.listEmpty")} />
-      ) : (
-        <ToolMatchGrid matches={matches} hrefBase="/grenades" icon={Crosshair} actionLabel={t("grenadesView.open")} />
-      )}
-    </div>
+      </div>
+    );
+  }
+  return (
+    <Studio>
+      <StudioHeader title={t("grenadesView.listTitle")} />
+      <Panel id="granaty.lista" title={t("grenadesView.matches")} summary={matches.length}>
+        <MatchRows matches={matches} href={(id) => `/grenades/${id}`} />
+      </Panel>
+    </Studio>
   );
 }

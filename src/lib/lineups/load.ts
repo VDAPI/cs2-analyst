@@ -3,14 +3,12 @@
  * their team's matches, never anybody else's. Player names come only from there.
  */
 import type { PrismaClient } from "@prisma/client";
-import { canTrain } from "@/lib/analysis/lineups";
-import type { Point3 } from "@/lib/analysis/utility";
 import type { ThrowVerdict } from "@/lib/analysis/utility-verdict";
 import { findTeamMatches, uniqueDemos, type TeamContext } from "@/lib/team/load";
 import type { FinalSide } from "@/lib/team/roster";
 import { lineupName, loadViewerSide } from "@/lib/team/viewer-side";
-import { LINEUPS_STAMP, lineupOf } from "./persist";
-import type { SeenThrow, Way } from "./view";
+import { LINEUPS_STAMP } from "./persist";
+import type { SeenThrow } from "./view";
 
 /** Newest matches of a map the screen offers. */
 const MATCH_LIMIT = 60;
@@ -98,18 +96,4 @@ export async function loadChosenThrows(prisma: PrismaClient, chosen: string[], o
   for (const t of here) times.set(t.groupId, (times.get(t.groupId) ?? 0) + 1);
   const repeated = [...times].flatMap(([id, n]) => (n > 1 ? [id] : []));
   return [...here, ...(await loadSeenThrows(prisma, others, repeated)).filter(keep)];
-}
-
-export async function loadWays(prisma: PrismaClient, ids: string[], placeOf: (p: Point3) => string | null, map?: string): Promise<Map<string, Way>> {
-  const groups = ids.length > 0 ? await prisma.lineupGroup.findMany({ where: { id: { in: ids }, ...(map && { map }) } }) : [];
-  return new Map(groups.map((g) => [g.id, lineupOf(g, placeOf)]));
-}
-
-/** Lineups by id, in that order, for a practice config: only those one spot is enough for. */
-export async function loadTrainable(prisma: PrismaClient, map: string, ids: string[], placeOf: (p: Point3) => string | null): Promise<Way[]> {
-  const ways = await loadWays(prisma, ids, placeOf, map);
-  return ids.flatMap((id) => {
-    const way = ways.get(id);
-    return way && canTrain(way) ? [way] : [];
-  });
 }

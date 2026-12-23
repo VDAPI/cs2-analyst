@@ -5,10 +5,11 @@
  * viewer's team before the shared ones), then from the demo's callouts.
  */
 import type { PrismaClient } from "@prisma/client";
-import type { UtilityEvent } from "@/components/maps/utility-targets";
+import type { ThrowElsewhere, UtilityEvent } from "@/components/maps/utility-targets";
+import { readableOnMap } from "@/lib/analysis/duel-zones-load";
 import { getPlaceLookup, getUtilityStats } from "@/lib/analysis/persist-utility";
 import { freezeEndTick, ROUND_CLOCK_S, type Point3, type ThrowTechnique, type UtilityFrame, type UtilityMoment, type UtilityThrow } from "@/lib/analysis/utility";
-import { asKind, effectKey, throwEffects, throwPrice, throwVerdict } from "@/lib/analysis/utility-verdict";
+import { asKind, effectKey, isJudged, throwEffects, throwPrice, throwVerdict, type ThrowVerdict } from "@/lib/analysis/utility-verdict";
 import { placeUnder } from "@/lib/analysis/utility-place";
 import { decodeRoundTicksCached } from "@/lib/replay/decode-cache";
 import { lanesKey, shortPlace } from "@/lib/team/map-lanes";
@@ -18,6 +19,8 @@ import { createSideResolver } from "@/lib/utils/sideSplit";
 
 export interface UtilityTargetsData {
   events: UtilityEvent[];
+  /** Throws of the ways repeated here in the viewer's other matches of the map. */
+  elsewhere: ThrowElsewhere[];
   /** $ of grenades left at death over the whole match, per player; null when the demo has no inventories. */
   pocket: Record<string, number | null>;
 }
@@ -160,7 +163,28 @@ export async function loadUtilityTargets(
 
   return {
     events,
+    elsewhere: opts.viewerId && opts.round == null ? await loadElsewhere(prisma, opts.viewerId, match.map, matchId, events) : [],
     // A link to one moment must not tell about the rest of the match.
     pocket: opts.round != null ? {} : Object.fromEntries(stats.map((s) => [s.steamId, s.inventoryData ? s.unusedUtilityValue : null])),
   };
+}
+
+/** The same ways, thrown by the same players, in the other matches the viewer may open. Reads the verdicts stored with the lineup groups. */
+async function loadElsewhere(prisma: PrismaClient, viewerId: string, map: string, matchId: string, events: readonly UtilityEvent[]): Promise<ThrowElsewhere[]> {
+  const times = new Map<string, number>();
+  for (const e of events) if (e.way && isJudged(e.verdict)) times.set(e.way.id, (times.get(e.way.id) ?? 0) + 1);
+  const ways = [...times].flatMap(([id, n]) => (n > 1 ? [id] : []));
+  if (ways.length === 0) return [];
+  const players = [...new Set(events.map((e) => e.steamId))];
+  const rows = await prisma.lineupGroupThrow.findMany({
+    where: { groupId: { in: ways }, steamId: { in: players }, matchId: { not: matchId }, verdict: { not: null } },
+    select: { groupId: true, matchId: true, steamId: true, roundNumber: true, detTick: true, verdict: true },
+  });
+  if (rows.length === 0) return [];
+  const mayRead = new Set(await readableOnMap(prisma, viewerId, map, [...new Set(rows.map((r) => r.matchId))]));
+  // Another upload of this very demo holds the same throws.
+  const here = new Set(events.map((e) => `${e.steamId}|${e.round}|${e.tick}`));
+  return rows
+    .filter((r) => mayRead.has(r.matchId) && !here.has(`${r.steamId}|${r.roundNumber}|${r.detTick}`))
+    .map((r) => ({ wayId: r.groupId, matchId: r.matchId, steamId: r.steamId, verdict: r.verdict as ThrowVerdict }));
 }
