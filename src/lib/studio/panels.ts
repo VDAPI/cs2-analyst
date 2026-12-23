@@ -10,9 +10,13 @@ const PANEL_ID = /^[a-z0-9-]+(\.[a-z0-9-]+)*$/;
 /** Keeps the cookie well under the 4 KB browser limit; the oldest entries go first. */
 const MAX_SHUT = 80;
 
+export function isPanelId(id: string): boolean {
+  return id.length <= 48 && PANEL_ID.test(id);
+}
+
 export function parsePanels(cookie: string | undefined | null): string[] {
   if (!cookie) return [];
-  const ids = cookie.split("~").filter((id) => id.length <= 48 && PANEL_ID.test(id));
+  const ids = cookie.split("~").filter(isPanelId);
   return [...new Set(ids)].slice(-MAX_SHUT);
 }
 

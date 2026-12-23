@@ -58,7 +58,7 @@ function InsightRow({
     <li
       style={toneStyle(insight.tone)}
       className={cn(
-        "relative grid min-h-[clamp(84px,11vh,132px)] grid-cols-[80px_minmax(0,1fr)_44px] content-center items-center gap-x-2 gap-y-1.5 py-3 pl-3 sm:grid-cols-[84px_minmax(0,1fr)_auto_44px] @[72rem]/studio:grid-cols-[100px_minmax(0,1fr)_auto_44px] sm:gap-x-2.5 @[72rem]/studio:gap-x-3.5 sm:gap-y-2 sm:py-2.5 sm:pl-5 sm:pr-3",
+        "relative grid min-h-[clamp(84px,11vh,132px)] grid-cols-[80px_minmax(0,1fr)_44px] content-center items-center gap-x-2 gap-y-1.5 py-3 pl-3 sm:grid-cols-[84px_minmax(0,1fr)_auto_44px] @[72rem]/studio:grid-cols-[100px_minmax(0,24rem)_minmax(auto,1fr)_44px] sm:gap-x-2.5 @[72rem]/studio:gap-x-3.5 sm:gap-y-2 sm:py-2.5 sm:pl-5 sm:pr-3",
         open ? "bg-[var(--surface-2)]" : "hover:bg-[rgba(190,160,255,0.03)]"
       )}
     >
@@ -108,7 +108,7 @@ function InsightRow({
         <span className="truncate">{insight.who}</span>
       </p>
 
-      <div className="relative z-[1] col-span-2 col-start-2 mt-1 flex flex-wrap gap-1 sm:col-span-1 sm:col-start-3 sm:mt-0 @[72rem]/studio:grid @[72rem]/studio:grid-cols-[repeat(5,28px)]">
+      <div className="relative z-[1] col-span-2 col-start-2 mt-1 flex flex-wrap gap-1 sm:col-span-1 sm:col-start-3 sm:mt-0 pointer-fine:@[72rem]/studio:grid pointer-fine:@[72rem]/studio:grid-cols-[repeat(5,28px)]">
         {insight.rounds.map((nr) => (
           <button
             key={nr}
@@ -117,7 +117,7 @@ function InsightRow({
             aria-label={t(won.get(nr) ? "studio.roundWon" : "studio.roundLost", { nr })}
             aria-current={nr === currentRound || undefined}
             className={cn(
-              "relative grid h-[34px] w-11 place-items-center rounded font-mono text-sm tabular-nums after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] sm:h-[26px] sm:w-7 sm:text-[13px]",
+              "relative grid h-[34px] w-11 place-items-center rounded font-mono text-sm tabular-nums after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] sm:h-[26px] sm:w-7 sm:text-[13px] pointer-coarse:h-[34px] pointer-coarse:w-11",
               won.get(nr)
                 ? "bg-[var(--accent-2)] font-semibold text-[var(--on-accent)]"
                 : "bg-[var(--surface-3)] text-[var(--text-secondary)] ring-1 ring-inset ring-[var(--border-hover)]",

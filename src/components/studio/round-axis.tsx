@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/utils/cn";
 import { useT } from "@/lib/i18n/client";
-import { insightsOfRound, splitHalves, type AxisRound, type Insight } from "@/lib/studio/rounds";
+import { insightsOfRound, splitHalves, type AxisRound, type BuyType, type Insight } from "@/lib/studio/rounds";
 import { KeyBadge } from "./key-badge";
 import { SIDE_VAR, toneStyle } from "./tones";
 
@@ -19,6 +19,12 @@ interface RoundAxisProps {
 export function RoundAxis({ rounds, insights = [], openNr = null, currentRound, onRound }: RoundAxisProps) {
   const t = useT();
   const open = insights.find((i) => i.nr === openNr);
+  const buyName: Record<BuyType, string> = {
+    P: t("studio.buyPistol"),
+    E: t("studio.buyEco"),
+    S: t("studio.buyForce"),
+    F: t("studio.buyFull"),
+  };
 
   return (
     <div className="grid grow auto-rows-fr divide-y divide-[var(--border)]">
@@ -29,7 +35,7 @@ export function RoundAxis({ rounds, insights = [], openNr = null, currentRound, 
         >
           <div className="col-span-full mb-1 flex items-baseline gap-2 font-mono font-semibold leading-none tabular-nums sm:col-span-1 sm:mb-0 sm:flex-col sm:items-start sm:justify-center sm:gap-2">
             <b className="text-sm" style={half.side ? { color: SIDE_VAR[half.side] } : undefined}>
-              {half.side ?? "OT"}
+              {half.side ?? half.key.toUpperCase()}
             </b>
             <span className="text-base tracking-[-0.04em] sm:text-[22px]">
               {half.won}:{half.lost}
@@ -45,7 +51,13 @@ export function RoundAxis({ rounds, insights = [], openNr = null, currentRound, 
                 key={round.nr}
                 type="button"
                 onClick={() => onRound(round.nr)}
-                aria-label={t(round.won ? "studio.roundWon" : "studio.roundLost", { nr: round.nr })}
+                aria-label={[
+                  t(round.won ? "studio.roundWon" : "studio.roundLost", { nr: round.nr }),
+                  round.buy && buyName[round.buy],
+                  own.length > 0 && t("studio.roundInsights", { list: own.map((i) => i.nr).join(", ") }),
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
                 aria-current={current || undefined}
                 style={tone ? toneStyle(tone) : undefined}
                 className="group/rd grid max-h-[156px] min-w-0 grid-rows-[20px_minmax(44px,1fr)_16px] gap-1 self-stretch focus-visible:outline-none sm:gap-[5px]"
@@ -128,9 +140,10 @@ export function RoundSummary({ rounds, stacked }: { rounds: AxisRound[]; stacked
     ));
   }
   return (
-    <span aria-hidden className="flex gap-1.5">
+    <span className="flex gap-1.5">
+      <span className="sr-only">{halves.map((h) => `${h.won}:${h.lost}`).join(", ")}</span>
       {halves.map((h) => (
-        <span key={h.key} className="flex gap-px sm:gap-0.5">
+        <span key={h.key} aria-hidden className="flex gap-px sm:gap-0.5">
           {h.rounds.map((r) => (
             <i
               key={r.nr}

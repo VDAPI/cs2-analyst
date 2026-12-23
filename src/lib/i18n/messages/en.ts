@@ -74,6 +74,8 @@ export const en: Messages = {
     round: "Round {nr}",
     roundWon: "Round {nr}, won",
     roundLost: "Round {nr}, lost",
+    roundInsights: "insights: {list}",
+    noPreview: "This round has no preview.",
     prevRound: "Previous round",
     nextRound: "Next round",
     replay: "2D replay",

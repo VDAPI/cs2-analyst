@@ -75,6 +75,8 @@ export const pl = {
     round: "Runda {nr}",
     roundWon: "Runda {nr}, wygrana",
     roundLost: "Runda {nr}, przegrana",
+    roundInsights: "wnioski: {list}",
+    noPreview: "Ta runda nie ma podglądu.",
     prevRound: "Poprzednia runda",
     nextRound: "Następna runda",
     replay: "Replay 2D",

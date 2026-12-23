@@ -24,7 +24,7 @@ export function LinkTabs({ items, label, className }: { items: LinkTab[]; label:
           scroll={false}
           aria-current={item.active ? "page" : undefined}
           className={cn(
-            "inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 text-sm font-semibold transition-colors duration-150 focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)] focus-visible:outline-none md:min-h-10",
+            "inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 text-sm font-semibold transition-colors duration-150 focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)] focus-visible:outline-none md:min-h-10 pointer-coarse:min-h-11",
             item.active
               ? "border-[var(--accent)] text-[var(--text-primary)]"
               : "border-transparent text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]"

@@ -20,15 +20,16 @@ interface RoundPreviewProps {
   round: number;
   /** Every round number of the match, for the arrows. */
   rounds: number[];
-  /** Round clock of the shown moment, "0:43". */
-  time: string;
-  us: PreviewTeam;
-  them: PreviewTeam;
+  /** Round clock of the shown moment, "0:43"; none when the round has no stored positions. */
+  time?: string;
+  us?: PreviewTeam;
+  them?: PreviewTeam;
   insight?: Pick<Insight, "nr" | "tone">;
-  replay: ReplayTarget;
+  /** Leave out where the viewer may not open the replay (example analysis, shared links). */
+  replay?: ReplayTarget;
   onRound: (round: number) => void;
-  /** Usually a `MomentMap`. */
-  children: React.ReactNode;
+  /** Usually a `MomentMap`; nothing shows the "no preview" line. */
+  children?: React.ReactNode;
 }
 
 /** Panel with one frozen moment of the selected round and the way into the 2D replay. */
@@ -47,7 +48,7 @@ export function RoundPreview({ id, round, rounds, time, us, them, insight, repla
       <Icon aria-hidden className="h-4 w-4" />
     </button>
   );
-  const replayIcon = <ReplayLink target={replay} time={time} size="icon" />;
+  const replayIcon = replay && <ReplayLink target={replay} time={time} size="icon" />;
 
   return (
     <Panel
@@ -64,7 +65,7 @@ export function RoundPreview({ id, round, rounds, time, us, them, insight, repla
       stripSummary={
         <>
           <span>R{round}</span>
-          <span>{time}</span>
+          {time && <span>{time}</span>}
           {replayIcon}
         </>
       }
@@ -72,25 +73,37 @@ export function RoundPreview({ id, round, rounds, time, us, them, insight, repla
         <>
           <div className="flex items-center font-mono text-sm font-semibold tabular-nums max-sm:ml-auto sm:text-[15px]">
             {step(-1, t("studio.prevRound"), ChevronLeft)}
-            <span aria-hidden className="@[72rem]/studio:hidden">R{round}</span>
+            <span aria-hidden className="@[72rem]/studio:hidden">
+              R{round}
+            </span>
             <span className="sr-only whitespace-nowrap @[72rem]/studio:not-sr-only">{t("studio.round", { nr: round })}</span>
             {step(1, t("studio.nextRound"), ChevronRight)}
           </div>
           {badge}
           <span className="font-mono text-[15px] tabular-nums text-[var(--text-secondary)] max-sm:hidden">{time}</span>
-          <div className="flex items-center gap-1.5 whitespace-nowrap font-mono text-[15px] font-semibold tabular-nums">
-            <TeamCount team={us} />
-            <span aria-hidden className="font-normal text-[var(--text-tertiary)]">v</span>
-            <TeamCount team={them} reverse />
-          </div>
-          <ReplayLink target={replay} time={time} className="ml-auto max-sm:hidden" />
+          {us && them && (
+            <div className="flex items-center gap-1.5 whitespace-nowrap font-mono text-[15px] font-semibold tabular-nums">
+              <TeamCount team={us} />
+              <span aria-hidden className="font-normal text-[var(--text-tertiary)]">
+                v
+              </span>
+              <TeamCount team={them} reverse />
+            </div>
+          )}
+          {replay && <ReplayLink target={replay} time={time} className="ml-auto max-sm:hidden" />}
         </>
       }
     >
-      <div className="bg-[var(--canvas)] px-3 pt-2 sm:hidden">
-        <ReplayLink target={replay} time={time} size="block" />
-      </div>
-      {children}
+      {replay && (
+        <div className="bg-[var(--canvas)] px-3 pt-2 sm:hidden">
+          <ReplayLink target={replay} time={time} size="block" />
+        </div>
+      )}
+      {children ?? (
+        <p className="grid min-h-40 grow place-items-center bg-[var(--canvas)] p-6 text-center text-sm text-[var(--text-secondary)]">
+          {t("studio.noPreview")}
+        </p>
+      )}
     </Panel>
   );
 }

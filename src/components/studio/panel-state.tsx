@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
-import { PANELS_COOKIE, serializePanels, togglePanel } from "@/lib/studio/panels";
+import { isPanelId, PANELS_COOKIE, serializePanels, togglePanel } from "@/lib/studio/panels";
 
 interface PanelState {
   shut: readonly string[];
@@ -45,6 +45,9 @@ export const ColumnsContext = createContext<{ columns: readonly (readonly string
 export function usePanel(id: string) {
   const { shut, toggle } = usePanelState();
   const { columns } = useContext(ColumnsContext);
+  if (process.env.NODE_ENV !== "production" && !isPanelId(id)) {
+    throw new Error(`Panel id "${id}" can't be remembered: use lower case "<screen>.<section>", at most 48 characters`);
+  }
   const open = !shut.includes(id);
   return {
     open,

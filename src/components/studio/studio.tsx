@@ -7,13 +7,16 @@ import { ColumnsContext, usePanelState } from "./panel-state";
 /**
  * Frame of a "studio" screen: one surface divided by hairlines, edge to edge in
  * the app shell. Columns inside react to the width of this frame, not of the
- * window, so the sidebar can be open or collapsed.
+ * window, so the sidebar can be open or collapsed. Outside `AppShell` (public
+ * pages, other paddings) pass `inset`: a bordered frame without the negative
+ * margins that cancel the shell's padding.
  */
-export function Studio({ children, className }: { children: React.ReactNode; className?: string }) {
+export function Studio({ children, inset, className }: { children: React.ReactNode; inset?: boolean; className?: string }) {
   return (
     <div
       className={cn(
-        "@container/studio -mx-4 -mt-4 min-w-0 border-b border-[var(--border)] bg-[var(--surface-1)] md:-mx-6 md:-mt-6 lg:-mx-8",
+        "@container/studio min-w-0 border-[var(--border)] bg-[var(--surface-1)]",
+        inset ? "overflow-hidden rounded-lg border" : "-mx-4 -mt-4 border-b md:-mx-6 md:-mt-6 lg:-mx-8",
         className
       )}
     >

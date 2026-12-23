@@ -21,7 +21,10 @@ export function useRoundSelection(insights: Insight[], initialRound: number, pre
       const el = document.getElementById(`panel-${previewId.replaceAll(".", "-")}`)?.parentElement;
       if (!el) return;
       const { top, bottom } = el.getBoundingClientRect();
-      if (top > window.innerHeight - 240 || bottom < 160) el.scrollIntoView({ block: "start", behavior: "smooth" });
+      if (top > window.innerHeight - 240 || bottom < 160) {
+        const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        el.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
+      };
     });
   };
   /** The preview's own arrows: no scrolling, the viewer is already looking at it. */

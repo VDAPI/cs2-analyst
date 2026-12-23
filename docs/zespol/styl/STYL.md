@@ -29,22 +29,22 @@ Klocki: `src/components/studio/` i `src/components/ui/`. Nie buduj własnych odp
 
 ## 5. Kolory i litery
 - Kolory tylko przez tokeny. CT niebieski, T żółty, błąd czerwony, ostrzeżenie pomarańczowy, dobrze zielony.
-- Limonka = wygrana, najlepsza wartość, jeden główny przycisk ekranu. Fiolet = zaznaczenie i wejście do replayu.
+- Limonka = wygrana, najlepsza wartość, jeden główny przycisk ekranu. Fiolet = przełącznik i wejście do replayu. Aktualna runda ma białą ramkę, rundy otwartego wniosku ramkę w jego kolorze.
 - Przegrana runda jest neutralna, nie czerwona. Czerwień należy do błędów.
 - Nagłówki Chakra Petch, tekst Geist 14 px, liczby Geist Mono. Najmniejszy tekst 12 px.
 
 ## 6. Telefon i dostępność
-- Od 360 px, bez przewijania strony w bok. Cele dotyku 44 px (`pointer-coarse:`).
+- Od 360 px, bez przewijania strony w bok. Cele dotyku 44 px (`pointer-coarse:`). Jedyny wyjątek: kafle osi 12 rund na 360 px (wąskie, ale wysokie na 84 px); te same rundy są też w strzałkach podglądu.
 - Nic ważnego tylko po najechaniu. Każda ikona bez tekstu ma `aria-label`. Widoczny fokus.
 
 ## 7. Klocki
 | Klocek | Do czego |
 |---|---|
-| `Studio`, `StudioHeader`, `MatchScore`, `StudioColumns` | rama ekranu |
+| `Studio` (poza `AppShell` z `inset`), `StudioHeader`, `MatchScore`, `StudioColumns` | rama ekranu |
 | `Panel` | zwijana sekcja |
 | `InsightList`, `InsightSummary`, `KeyBadge` | wnioski |
 | `RoundAxis`, `RoundAxisLegend`, `RoundSummary` | rundy, także dogrywki |
-| `RoundPreview`, `MomentMap`, `ReplayLink` | podgląd chwili i wejście do replayu |
+| `RoundPreview`, `MomentMap`, `ReplayLink` | podgląd chwili i wejście do replayu; bez `replay` tam, gdzie widz go nie otworzy |
 | `useRoundSelection`, `usePanel` | wspólny stan |
 | `InfoPopover`, `LinkTabs` (`@/components/ui`) | dymek (i), zakładki jako linki |
 

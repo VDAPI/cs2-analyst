@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/utils/cn";
 
 const MARGIN = 12;
@@ -25,19 +25,35 @@ export function InfoPopover({
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
 
-  function place() {
-    const anchor = button.current?.getBoundingClientRect();
-    const el = panel.current;
-    if (!anchor || !el) return;
-    const { offsetWidth: w, offsetHeight: h } = el;
-    const { innerWidth, innerHeight } = window;
-    const left = Math.min(Math.max(anchor.left + anchor.width / 2 - w / 2, MARGIN), innerWidth - w - MARGIN);
-    const below = anchor.bottom + GAP;
-    const top = below + h <= innerHeight - MARGIN ? below : Math.max(MARGIN, anchor.top - GAP - h);
-    el.style.left = `${left}px`;
-    el.style.top = `${top}px`;
-  }
+  useEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const anchor = button.current?.getBoundingClientRect();
+      const el = panel.current;
+      if (!anchor || !el) return;
+      const { offsetWidth: w, offsetHeight: h } = el;
+      const { innerWidth, innerHeight } = window;
+      if (anchor.bottom < 0 || anchor.top > innerHeight) {
+        el.hidePopover();
+        return;
+      }
+      const left = Math.min(Math.max(anchor.left + anchor.width / 2 - w / 2, MARGIN), innerWidth - w - MARGIN);
+      const below = anchor.bottom + GAP;
+      const top = below + h <= innerHeight - MARGIN ? below : anchor.top - GAP - h;
+      el.style.left = `${left}px`;
+      el.style.top = `${top}px`;
+    };
+    place();
+    // Capture: scrolling inside a table or a panel moves the button too.
+    window.addEventListener("scroll", place, { capture: true, passive: true });
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", place, { capture: true });
+      window.removeEventListener("resize", place);
+    };
+  }, [open]);
 
   return (
     <>
@@ -63,10 +79,8 @@ export function InfoPopover({
         id={id}
         popover="auto"
         role="note"
-        onToggle={(e) => {
-          if (e.newState === "open") place();
-        }}
-        className="fixed inset-auto m-0 w-max max-w-[min(320px,calc(100vw-24px))] rounded-lg border border-[var(--border-hover)] bg-[var(--surface-2)] px-3 py-2 text-left font-sans text-[13px] font-normal normal-case leading-snug tracking-normal text-[var(--text-primary)] shadow-[var(--shadow-md)]"
+        onToggle={(e) => setOpen(e.newState === "open")}
+        className="fixed inset-auto m-0 w-max max-w-[min(320px,calc(100vw-24px))] rounded-lg border border-[var(--border-hover)] bg-[var(--surface-2)] whitespace-normal px-3 py-2 text-left font-sans text-[13px] font-normal normal-case leading-snug tracking-normal text-[var(--text-primary)] shadow-[var(--shadow-md)]"
       >
         {children}
       </div>
