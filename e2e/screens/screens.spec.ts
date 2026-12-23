@@ -69,7 +69,8 @@ const SCREENS: Screen[] = [
   { name: "druzyna-tablica", path: (s) => `/team/${s.teamId}/boards/${s.boardId}` },
   { name: "druzyna-ustawienia", path: (s) => `/team/${s.teamId}/settings`, volatile: (page) => [page.getByLabel("Link zaproszenia")] },
   { name: "admin", path: () => "/admin", noScreenshot: true },
-  { name: "admin-analizy", path: () => "/admin/analyses" },
+  // The folded 30-day line counts from today.
+  { name: "admin-analizy", path: () => "/admin/analyses", volatile: (page) => [page.getByTestId("analyses-stats")] },
   { name: "admin-uzytkownicy", path: () => "/admin/users", noScreenshot: true },
   { name: "admin-pro", path: () => "/admin/pro", volatile: lastRefresh },
 ];

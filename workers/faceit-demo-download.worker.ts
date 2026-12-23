@@ -32,6 +32,7 @@ import type { FaceitDemoDownloadJobData } from "../src/lib/queue";
 import { notifyUploadFinished } from "../src/lib/notifications/notify";
 import { refreshPlanAfterAnalysis } from "../src/lib/coach/persist";
 import { initWorkerSentry, reportJobFailure } from "../src/lib/monitoring/worker-sentry";
+import { startHeartbeat } from "../src/lib/monitoring/heartbeat";
 import { checkDemoFile } from "../src/lib/security/demo-file";
 
 initWorkerSentry("worker-faceit");
@@ -211,6 +212,8 @@ const worker = new Worker("faceit-demo-download", processDownload, {
   concurrency: 1, // sequential — never exchange signed URLs in parallel
   lockDuration: JOB_TIMEOUT_MS,
 });
+
+worker.on("closed", startHeartbeat("faceit-demo-download"));
 
 worker.on("completed", (job) => {
   void notifyUploadFinished(prisma, job.data.uploadId);

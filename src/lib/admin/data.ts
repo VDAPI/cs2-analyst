@@ -4,6 +4,12 @@
 import type { ParseStatus, Plan, Prisma, UploadSource, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { countedThisMonth, effectiveMonthlyLimit, formatLimit, PLAN_LIMITS } from "@/lib/limits";
+import { stripeConfig } from "@/lib/billing/stripe";
+import { GRANTING_STATUSES } from "@/lib/billing/state";
+import { isPaidPlan, priceAmount, type PaidPlan } from "@/lib/billing/prices";
+import { billingSummary, OVERDUE_STATUSES, paidThisMonth, type BillingSummary, type MoneyAmount } from "./billing-summary";
+import { buildIssues, FAILED_ISSUE_DAYS, type AnalysisIssue, type IssueList } from "./issues";
+import type { QueueStats } from "./queue-stats";
 import { dailyCounts, dayKey, isStuck, parseTimeSummary, STUCK_AFTER_MS, type DailyCount, type ParseTimeSummary } from "./metrics";
 
 const DAY_MS = 86_400_000;
@@ -16,6 +22,14 @@ function stuckWhere(now: Date): Prisma.DemoUploadWhereInput {
     deletedAt: null,
     status: { in: IN_FLIGHT },
     updatedAt: { lt: new Date(now.getTime() - STUCK_AFTER_MS) },
+  };
+}
+
+function recentFailedWhere(now: Date): Prisma.DemoUploadWhereInput {
+  return {
+    deletedAt: null,
+    status: "FAILED",
+    updatedAt: { gte: new Date(now.getTime() - FAILED_ISSUE_DAYS * DAY_MS) },
   };
 }
 
@@ -72,7 +86,8 @@ export async function getAdminOverview(now: Date = new Date()): Promise<AdminOve
   };
 }
 
-export type AdminUploadFilter = "failed" | "stuck" | "all";
+/** recentFailed: only failures that still count as something to do. */
+export type AdminUploadFilter = "failed" | "recentFailed" | "stuck" | "all";
 
 export interface AdminUploadRow {
   id: string;
@@ -100,9 +115,11 @@ export async function getAdminUploads(
   const where: Prisma.DemoUploadWhereInput =
     filter === "failed"
       ? { deletedAt: null, status: "FAILED" }
-      : filter === "stuck"
-        ? stuckWhere(now)
-        : { deletedAt: null };
+      : filter === "recentFailed"
+        ? recentFailedWhere(now)
+        : filter === "stuck"
+          ? stuckWhere(now)
+          : { deletedAt: null };
 
   const rows = await prisma.demoUpload.findMany({
     where,
@@ -136,17 +153,127 @@ export async function getAdminUploads(
     updatedAt: u.updatedAt.toISOString(),
     user: {
       id: u.user.id,
-      label: u.user.email ?? u.user.faceitNickname ?? u.user.name ?? u.user.id,
+      label: userLabel(u.user),
     },
   }));
 }
 
+function userLabel(u: { id: string; email: string | null; name: string | null; faceitNickname: string | null }): string {
+  return u.email ?? u.faceitNickname ?? u.name ?? u.id;
+}
+
+/**
+ * `failed` is the badge in the panel's navigation: analyses waiting for the
+ * admin (recent failures + stuck), the same ones the overview lists.
+ */
 export async function countAdminUploads(now: Date = new Date()) {
-  const [failed, stuck] = await Promise.all([
+  const [recentFailed, failedAll, stuck] = await Promise.all([
+    prisma.demoUpload.count({ where: recentFailedWhere(now) }),
     prisma.demoUpload.count({ where: { deletedAt: null, status: "FAILED" } }),
     prisma.demoUpload.count({ where: stuckWhere(now) }),
   ]);
-  return { failed, stuck };
+  return { failed: recentFailed + stuck, failedAll, stuck };
+}
+
+/** Failed and stuck analyses listed, each; the rest is one link away. */
+const ISSUE_ROWS = 5;
+const OVERDUE_ROWS = 20;
+
+/** Everything the overview asks the admin to look at. */
+export async function getAdminIssues(queue: QueueStats, now: Date = new Date()): Promise<IssueList> {
+  const hourAgo = new Date(now.getTime() - 3_600_000);
+  const overdueWhere: Prisma.BillingSubscriptionWhereInput = { status: { in: OVERDUE_STATUSES }, plan: { not: "FREE" } };
+  const span = (where: Prisma.DemoUploadWhereInput) =>
+    prisma.demoUpload.aggregate({ where, _count: { _all: true }, _min: { updatedAt: true } });
+
+  const [failed, failedSpan, stuck, stuckSpan, overdue, overdueSpan, added, finished] = await Promise.all([
+    getAdminUploads("recentFailed", ISSUE_ROWS, now),
+    span(recentFailedWhere(now)),
+    getAdminUploads("stuck", ISSUE_ROWS, now),
+    span(stuckWhere(now)),
+    prisma.billingSubscription.findMany({
+      where: overdueWhere,
+      orderBy: { updatedAt: "desc" },
+      take: OVERDUE_ROWS,
+      include: { user: { select: { id: true, email: true, name: true, faceitNickname: true } } },
+    }),
+    prisma.billingSubscription.aggregate({ where: overdueWhere, _count: { _all: true }, _min: { updatedAt: true } }),
+    prisma.demoUpload.count({ where: { createdAt: { gte: hourAgo }, deletedAt: null } }),
+    prisma.demoUpload.count({ where: { updatedAt: { gte: hourAgo }, status: { in: ["COMPLETED", "FAILED"] } } }),
+  ]);
+
+  const toIssue = (r: AdminUploadRow): AnalysisIssue => ({
+    id: r.id,
+    fileName: r.fileName,
+    user: r.user.label,
+    at: new Date(r.updatedAt),
+    retryable: r.retryable,
+    error: r.error,
+  });
+  return buildIssues({
+    redisOk: queue.ok,
+    deadWorkers: [
+      ...(queue.workers["demo-parse"] === "down" ? (["demo-parse"] as const) : []),
+      // Without the Downloads API key nothing is ever queued for this worker.
+      ...(queue.workers["faceit-demo-download"] === "down" && process.env.FACEIT_DOWNLOADS_API_KEY
+        ? (["faceit-demo-download"] as const)
+        : []),
+    ],
+    queue: queue.ok ? { waiting: queue.queues.reduce((s, q) => s + q.waiting, 0), added, finished } : null,
+    failed: { rows: failed.map(toIssue), total: failedSpan._count._all, oldest: failedSpan._min.updatedAt },
+    stuck: { rows: stuck.map(toIssue), total: stuckSpan._count._all, oldest: stuckSpan._min.updatedAt },
+    overdue: {
+      rows: overdue.flatMap((s) =>
+        isPaidPlan(s.plan)
+          ? [
+              {
+                id: s.id,
+                plan: s.plan,
+                cents: priceAmount(s.plan, s.interval === "year" ? "year" : "month"),
+                user: userLabel(s.user),
+                at: s.updatedAt,
+              },
+            ]
+          : []
+      ),
+      total: overdueSpan._count._all,
+      oldest: overdueSpan._min.updatedAt,
+    },
+  });
+}
+
+export interface AdminBilling extends BillingSummary {
+  /** From the key: test and live payments look the same in the database. */
+  mode: "off" | "test" | "live";
+  paid: MoneyAmount[];
+  /** Paid plans set by hand on /admin/users: no running subscription, so no income. */
+  manual: Record<PaidPlan, number>;
+}
+
+export async function getAdminBilling(now: Date = new Date()): Promise<AdminBilling> {
+  const [subs, invoices, manual] = await Promise.all([
+    prisma.billingSubscription.findMany({
+      where: { status: { in: ["active", ...OVERDUE_STATUSES] } },
+      select: { plan: true, interval: true, status: true, cancelAtPeriodEnd: true, currentPeriodEnd: true, createdAt: true },
+    }),
+    prisma.billingInvoice.findMany({
+      where: { created: { gte: new Date(now.getTime() - 32 * DAY_MS) }, amountPaid: { gt: 0 } },
+      select: { created: true, amountPaid: true, currency: true },
+    }),
+    prisma.user.groupBy({
+      by: ["plan"],
+      where: { plan: { not: "FREE" }, subscriptions: { none: { status: { in: [...GRANTING_STATUSES] } } } },
+      _count: { _all: true },
+    }),
+  ]);
+  const stripe = stripeConfig();
+  const manualOf = (plan: PaidPlan) => manual.find((m) => m.plan === plan)?._count._all ?? 0;
+  return {
+    ...billingSummary(subs, now),
+    mode: !stripe ? "off" : stripe.live ? "live" : "test",
+    paid: paidThisMonth(invoices, now),
+    manual: { TEAM: manualOf("TEAM"), PRO: manualOf("PRO") },
+  };
 }
 
 export interface AdminUserRow {
@@ -233,7 +360,7 @@ export async function getAdminUsers(query: string, take = 200): Promise<AdminUse
 
   return users.map((u) => ({
     id: u.id,
-    label: u.email ?? u.faceitNickname ?? u.name ?? u.id,
+    label: userLabel(u),
     email: u.email,
     faceitNickname: u.faceitNickname,
     steamLinked: Boolean(u.steamId),
