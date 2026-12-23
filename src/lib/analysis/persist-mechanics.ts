@@ -4,6 +4,7 @@
  * the parse pipeline, and lazily by the mechanics page for matches analysed
  * before this existed or with an older MECHANICS_VERSION.
  */
+import { ANALYSIS_TX } from "./tx";
 import type { PrismaClient } from "@prisma/client";
 import { decodeRoundTicksCached } from "@/lib/replay/decode-cache";
 import { analyzeMovement, MECHANICS_VERSION, type FrameInput, type MovementInput } from "./movement";
@@ -74,7 +75,7 @@ export async function computeAndPersistMechanics(
         moments: moments as unknown as object,
       })),
     });
-  });
+  }, ANALYSIS_TX);
   return results.length;
 }
 
