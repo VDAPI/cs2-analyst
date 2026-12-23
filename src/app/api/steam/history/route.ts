@@ -7,6 +7,8 @@ import { extractShareCode } from "@/lib/steam/share-code";
 import {
   addSteamMatch,
   AUTH_CODE_RE,
+  forgetSteamHistory,
+  steamHistoryAvailable,
   SteamHistoryError,
   syncSteamHistory,
 } from "@/lib/steam/match-history";
@@ -41,6 +43,11 @@ export async function PUT(req: Request) {
     return NextResponse.json({ error: "Link Steam first", code: "no_steam" }, { status: 409 });
   }
 
+  // Nothing is saved while the sync can't run.
+  if (!steamHistoryAvailable()) {
+    return NextResponse.json({ error: "Steam history is unavailable", code: "no_api_key" }, { status: 503 });
+  }
+
   await addSteamMatch(prisma, userId, shareCode);
   await prisma.user.update({
     where: { id: userId },
@@ -54,10 +61,7 @@ export async function PUT(req: Request) {
     if (err instanceof SteamHistoryError) {
       if (err.code === "invalid_auth") {
         // Don't keep a code Steam refuses.
-        await prisma.user.update({
-          where: { id: userId },
-          data: { steamAuthCode: null, steamLastShareCode: null },
-        });
+        await forgetSteamHistory(prisma, userId);
       }
       return NextResponse.json({ error: err.message, code: err.code }, { status: 400 });
     }
@@ -69,9 +73,6 @@ export async function PUT(req: Request) {
 export async function DELETE() {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  await prisma.user.update({
-    where: { id: session.user.id },
-    data: { steamAuthCode: null, steamLastShareCode: null, lastSteamSync: null },
-  });
+  await forgetSteamHistory(prisma, session.user.id);
   return NextResponse.json({ ok: true });
 }

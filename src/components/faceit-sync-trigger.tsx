@@ -2,8 +2,11 @@
 
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { RefreshCw } from "lucide-react";
+import { AlertCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui";
+import { cn } from "@/lib/utils/cn";
+import { useT } from "@/lib/i18n/client";
+import type { SyncResult } from "@/lib/faceit/sync";
 
 interface FaceitSyncTriggerProps {
   hasFaceit: boolean;
@@ -11,42 +14,41 @@ interface FaceitSyncTriggerProps {
 
 export function FaceitSyncTrigger({ hasFaceit }: FaceitSyncTriggerProps) {
   const router = useRouter();
+  const t = useT();
   const [syncing, setSyncing] = useState(false);
-  const [result, setResult] = useState<{
-    synced: number;
-    skipped: number;
-    errors: string[];
-  } | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   const runSync = useCallback(async () => {
     if (syncing) return;
     setSyncing(true);
-    setResult(null);
+    setMessage(null);
     try {
       const res = await fetch("/api/faceit/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ force: true }),
       });
-      if (!res.ok) return;
-
-      const data = await res.json();
-      setResult(data);
-
-      if (data.synced > 0) {
-        router.refresh();
+      const data = (await res.json().catch(() => null)) as Partial<SyncResult> | null;
+      if (!res.ok || !data) {
+        const limited = res.status === 429 || data?.error === "rate_limited";
+        setMessage({ ok: false, text: t(limited ? "faceitSync.rateLimited" : "faceitSync.unavailable") });
+        return;
       }
+      const { synced = 0, failed = 0 } = data;
+      const text = [
+        (synced > 0 || failed === 0) && (synced > 0 ? t("faceitSync.added", { n: synced }) : t("faceitSync.none")),
+        failed > 0 && t("faceitSync.failed", { n: failed }),
+      ].filter(Boolean);
+      setMessage({ ok: failed === 0, text: text.join(" ") });
+      router.refresh();
     } catch {
-      // Silently fail — sync is best-effort
+      setMessage({ ok: false, text: t("faceitSync.offline") });
     } finally {
       setSyncing(false);
     }
-  }, [syncing, router]);
+  }, [syncing, router, t]);
 
   if (!hasFaceit) return null;
-
-  const matchWord = (n: number) =>
-    n === 1 ? "nowy mecz" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "nowe mecze" : "nowych meczów";
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -56,27 +58,20 @@ export function FaceitSyncTrigger({ hasFaceit }: FaceitSyncTriggerProps) {
           className="flex items-center gap-2 rounded-lg bg-[var(--faceit-muted)] px-3 py-2 text-xs text-[var(--faceit)]"
         >
           <RefreshCw className="h-3 w-3 animate-spin" aria-hidden />
-          Synchronizacja meczów FACEIT…
+          {t("faceitSync.syncing")}
         </div>
-      ) : result ? (
+      ) : message ? (
         <div
-          role="status"
-          className="flex items-center gap-2 rounded-lg bg-[var(--good-muted)] px-3 py-2 text-xs text-[var(--good)]"
+          role={message.ok ? "status" : "alert"}
+          className={cn(
+            "flex items-center gap-2 rounded-lg px-3 py-2 text-xs",
+            message.ok
+              ? "bg-[var(--good-muted)] text-[var(--good)]"
+              : "bg-[var(--mistake-muted)] text-[var(--mistake)]"
+          )}
         >
-          {result.synced > 0 ? (
-            <span>
-              Zsynchronizowano{" "}
-              <span className="font-mono tabular-nums">{result.synced}</span>{" "}
-              {matchWord(result.synced)}
-            </span>
-          ) : (
-            "Brak nowych meczów"
-          )}
-          {result.errors.length > 0 && (
-            <span className="text-[var(--warning)]">
-              (błędy: <span className="font-mono tabular-nums">{result.errors.length}</span>)
-            </span>
-          )}
+          {!message.ok && <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden />}
+          {message.text}
         </div>
       ) : null}
 
@@ -88,7 +83,7 @@ export function FaceitSyncTrigger({ hasFaceit }: FaceitSyncTriggerProps) {
         className="border-[var(--faceit)] text-[var(--faceit)] hover:border-[var(--faceit)] hover:bg-[var(--faceit-muted)] hover:text-[var(--faceit)]"
       >
         <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} aria-hidden />
-        Synchronizuj FACEIT
+        {t("faceitSync.button")}
       </Button>
     </div>
   );

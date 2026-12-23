@@ -1,3 +1,4 @@
+import { steamHistoryAvailable } from "@/lib/steam/match-history";
 import { Suspense } from "react";
 import { getServerSession } from "next-auth";
 import { authOptions, isSteamLoginEnabled } from "@/lib/auth";
@@ -77,7 +78,7 @@ export default async function SettingsPage() {
           webhook: dbUser.discordWebhookUrl ? maskWebhookUrl(dbUser.discordWebhookUrl) : null,
           botConfigured: discordConfig().botToken != null,
         }}
-        premierHistory={Boolean(dbUser.steamAuthCode)}
+        premierHistory={Boolean(dbUser.steamAuthCode) && steamHistoryAvailable()}
         publicProfile={{
           enabled: dbUser.publicProfile,
           slug: dbUser.publicSlug ?? suggestSlug(dbUser.name ?? dbUser.faceitNickname, slugSuffix()),

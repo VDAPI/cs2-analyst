@@ -26,7 +26,18 @@ export class SteamHistoryError extends Error {
   }
 }
 
-export type FetchFn = (url: string) => Promise<{ status: number; json(): Promise<unknown> }>;
+export type FetchFn = (url: string) => Promise<{ status: number; json(): Promise<unknown>; text?(): Promise<string> }>;
+
+/** The history needs the server's Steam Web API key. */
+export const steamHistoryAvailable = () => Boolean(process.env.STEAM_API_KEY);
+
+/** Forgets the player's code (opt-out, or Steam refuses it). Added matches stay. */
+export async function forgetSteamHistory(prisma: PrismaClient, userId: string): Promise<void> {
+  await prisma.user.update({
+    where: { id: userId },
+    data: { steamAuthCode: null, steamLastShareCode: null, lastSteamSync: null },
+  });
+}
 
 /**
  * The share code after `knownCode`, or null when the player has no newer
@@ -44,6 +55,10 @@ export async function fetchNextShareCode(
   });
   const res = await fetchFn(`${ENDPOINT}?${qs}`);
   if (res.status === 202) return null;
+  // A refused server key is also a 403 ("verify your key="): not the player's fault.
+  if (res.status === 403 && /key=/.test((await res.text?.()) ?? "")) {
+    throw new SteamHistoryError("Steam refused the server's API key", "no_api_key");
+  }
   if (res.status === 403 || res.status === 412) {
     throw new SteamHistoryError(
       "Steam rejected the authentication code or share code",

@@ -39,7 +39,7 @@ export function ScoutingView({ initialRoom }: { initialRoom: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [report, setReport] = useState<ScoutReport | null>(null);
-  const [mine, setMine] = useState<Faction>("faction1");
+  const [mine, setMine] = useState<Faction | null>(null);
   const [weStart, setWeStart] = useState(true);
   const started = useRef(false);
 
@@ -60,7 +60,7 @@ export function ScoutingView({ initialRoom }: { initialRoom: string }) {
           return;
         }
         setReport(data);
-        setMine(data.myFaction ?? "faction1");
+        setMine(data.myFaction);
         router.replace(`${pathname}?room=${encodeURIComponent(data.matchId)}`, { scroll: false });
       } catch {
         setError("Brak połączenia. Spróbuj ponownie.");
@@ -149,7 +149,7 @@ function Segmented<T extends string | boolean>({
   onChange,
 }: {
   label: string;
-  value: T;
+  value: T | null;
   options: { value: T; label: string }[];
   onChange: (v: T) => void;
 }) {
@@ -188,16 +188,13 @@ function Report({
   refreshing,
 }: {
   report: ScoutReport;
-  mine: Faction;
+  /** Null until the player picks a side: the veto depends on it. */
+  mine: Faction | null;
   onMine: (f: Faction) => void;
   weStart: boolean;
   onWeStart: (v: boolean) => void;
   refreshing: boolean;
 }) {
-  const us = report.teams.find((t) => t.faction === mine)!;
-  const them = report.teams.find((t) => t.faction !== mine)!;
-  const veto = useMemo(() => suggestVeto(us, them, weStart), [us, them, weStart]);
-  const opp = useMemo(() => teamExtremes(them), [them]);
   const missingStats = report.teams.flatMap((t) => t.players).filter((p) => !p.hasStats);
 
   return (
@@ -238,19 +235,21 @@ function Report({
             onChange={onMine}
             options={report.teams.map((t) => ({ value: t.faction, label: t.name }))}
           />
-          <Segmented
-            label="Kto banuje pierwszy"
-            value={weStart}
-            onChange={onWeStart}
-            options={[
-              { value: true, label: "My" },
-              { value: false, label: "Rywale" },
-            ]}
-          />
+          {mine && (
+            <Segmented
+              label="Kto banuje pierwszy"
+              value={weStart}
+              onChange={onWeStart}
+              options={[
+                { value: true, label: "My" },
+                { value: false, label: "Rywale" },
+              ]}
+            />
+          )}
         </div>
         {!report.myFaction && (
           <p className="mt-3 text-xs text-[var(--text-tertiary)]">
-            Nie ma Cię w tym pokoju (albo konto FACEIT nie jest połączone), więc wybierz stronę ręcznie.
+            Nie ma Cię w tym pokoju (albo konto FACEIT nie jest połączone), więc wybierz stronę.
           </p>
         )}
         {missingStats.length > 0 && (
@@ -260,6 +259,20 @@ function Report({
         )}
       </Card>
 
+      {mine && <SideReport report={report} mine={mine} weStart={weStart} />}
+    </div>
+  );
+}
+
+/** Everything that depends on which team is ours. */
+function SideReport({ report, mine, weStart }: { report: ScoutReport; mine: Faction; weStart: boolean }) {
+  const us = report.teams.find((t) => t.faction === mine)!;
+  const them = report.teams.find((t) => t.faction !== mine)!;
+  const veto = useMemo(() => suggestVeto(us, them, weStart), [us, them, weStart]);
+  const opp = useMemo(() => teamExtremes(them), [them]);
+
+  return (
+    <>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <VetoCard veto={veto} pickedMap={report.pickedMap} />
         <OpponentCard team={them} strongest={opp.strongest} weakest={opp.weakest} />
@@ -277,7 +290,7 @@ function Report({
         z większą wagą ostatnich 20 meczów i karą za mapy, których drużyna prawie nie gra. Sugestia zakłada, że rywale
         banują mapę najlepszą dla Was.
       </p>
-    </div>
+    </>
   );
 }
 
