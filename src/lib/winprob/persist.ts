@@ -215,10 +215,9 @@ export async function computeAndPersistWinProb(
 }
 
 async function persistSituations(prisma: PrismaClient, matchId: string, match: WpMatch & { map: string }) {
-  const model = await getActiveModel(prisma);
   const rows = match.rounds.flatMap((r) => {
     const ctx = buildRoundContext(r, match.tickRate, match.sites);
-    return ctx.frames.length > 0 ? roundSituations(ctx, model.spec) : [];
+    return ctx.frames.length > 0 ? roundSituations(ctx) : [];
   });
   await prisma.$transaction([
     prisma.proSituation.deleteMany({ where: { matchId } }),
@@ -242,9 +241,6 @@ async function persistSituations(prisma: PrismaClient, matchId: string, match: W
         action: s.action,
         kill: s.kill,
         died: s.died,
-        wpBefore: s.wpBefore,
-        wpAfter: s.wpAfter,
-        modelId: model.id,
       })),
     }),
   ]);
@@ -252,15 +248,13 @@ async function persistSituations(prisma: PrismaClient, matchId: string, match: W
 
 /**
  * Snapshots for analysed matches that have none of the current version, and
- * situations for pro demos that have none (or older ones, or ones scored by
- * another model). The parse worker
+ * situations for pro demos that have none (or older ones). The parse worker
  * runs this on startup. Returns how many matches were processed.
  */
 export async function backfillWinProb(
   prisma: PrismaClient,
   { limit = 500, log }: { limit?: number; log?: (line: string) => void } = {}
 ): Promise<number> {
-  const model = await getActiveModel(prisma);
   const matches = await prisma.match.findMany({
     where: {
       upload: { status: "COMPLETED", deletedAt: null },
@@ -270,8 +264,6 @@ export async function backfillWinProb(
         { winProbData: { version: { not: WP_FEATURES_VERSION } } },
         { upload: { pro: true }, situations: { none: {} } },
         { upload: { pro: true }, situations: { some: { version: { not: SITUATIONS_VERSION } } } },
-        // Pro situations scored by an older model: rescored so they compare with the player's numbers.
-        { upload: { pro: true }, situations: { some: { modelId: { not: model.id } } } },
       ],
     },
     select: { id: true },

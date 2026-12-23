@@ -335,6 +335,16 @@ check("findings stamp covers the impact rules, not the model", findingsStamp().i
 
 // ─── 5. Series ───────────────────────────────────────────
 const series = roundSeries(ctx, PRIOR_MODEL);
+{
+  // C1 taps the bomb at 55 s and lets go before the defuse that counts.
+  const tapped = buildRoundContext(
+    { ...round1, bombs: [...round1.bombs, { ...round1.bombs.find((b) => b.type === "DEFUSE_BEGIN")!, tick: S(55) }] },
+    TR,
+    SITES
+  );
+  const starts = roundSeries(tapped, PRIOR_MODEL)?.events.filter((e) => e.kind === "defuse").map((e) => e.tick);
+  check("series: every defuse start is an event", starts?.length === 2 && starts[0] === S(55));
+}
 check("series: points over the live round", series != null && series.points[0].tick === FREEZE_END && series.points.at(-1)!.tick === ctx.decided);
 check("series: ends at the result", series?.points.at(-1)?.ct === 1);
 check(

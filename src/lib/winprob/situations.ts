@@ -20,7 +20,6 @@
  * Pure module, covered by `npm run test:winprob`.
  */
 import { BOMB_TIME_S, otherSide, playersAt, stateAt, type RoundContext, type Side, type Vec3 } from "./features";
-import { predictSide, type WinProbModelSpec } from "./model";
 
 export const SITUATIONS_VERSION = 2;
 export const SITUATION_STEP_S = 2;
@@ -61,9 +60,6 @@ export interface SituationRow extends Situation, ActionResult {
   roundNumber: number;
   tick: number;
   steamId: string;
-  /** Team win probability at the moment and ACTION_HORIZON_S later (0–1). */
-  wpBefore: number;
-  wpAfter: number;
 }
 
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -149,15 +145,13 @@ export function actionAfter(ctx: RoundContext, steamId: string, tick: number): A
 }
 
 /** Situation rows of one round of a pro demo (every alive player every SITUATION_STEP_S s). */
-export function roundSituations(ctx: RoundContext, model: WinProbModelSpec): SituationRow[] {
+export function roundSituations(ctx: RoundContext): SituationRow[] {
   const out: SituationRow[] = [];
   const tr = ctx.tickRate;
   const step = Math.round(SITUATION_STEP_S * tr);
   // Leave out the last seconds: nothing that follows them is a decision any more.
   const last = ctx.decided - ACTION_HORIZON_S * tr;
   for (let tick = ctx.freezeEnd + step; tick <= last; tick += step) {
-    const feats = stateAt(ctx, tick);
-    const featsLater = stateAt(ctx, Math.min(tick + ACTION_HORIZON_S * tr, ctx.decided - 1));
     for (const [steamId] of ctx.sideOf) {
       const s = situationAt(ctx, steamId, tick);
       if (!s) continue;
@@ -171,8 +165,6 @@ export function roundSituations(ctx: RoundContext, model: WinProbModelSpec): Sit
         roundNumber: ctx.round.number,
         tick,
         steamId,
-        wpBefore: predictSide(model, feats, s.side),
-        wpAfter: predictSide(model, featsLater, s.side),
       });
     }
   }

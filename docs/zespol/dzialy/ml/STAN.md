@@ -16,7 +16,7 @@ Właściciel 2026-12-23: budować polecane warianty bez czekania na oceny kart. 
 | wszystkie rundy | 0,437 → 0,428 | 1,1 → 1,2 pp |
 | 1 na 1 | 0,639 → 0,617 | 10,6 → 6,9 pp |
 | 5 na 5 | 0,577 → 0,563 | 2,0 → 1,3 pp |
-| eco | 0,275 → 0,257 | 2,0 → 1,2 pp |
+| eco | 0,284 → 0,265 | 2,0 → 1,3 pp |
 | po plancie | 0,208 → 0,197 | 0,8 → 1,1 pp |
 
 - 1 na 1 nadal najsłabsze: poprawa mniejsza niż w próbie z audytu (4,8 pp na 150 meczach). Dlatego 1 na 1 ma osobną bramkę.

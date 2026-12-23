@@ -99,7 +99,8 @@ def situations(ds: Dataset) -> dict[str, np.ndarray]:
     """The situations the app checks apart (src/lib/winprob/reliability.ts), as row masks."""
     c = {f: ds.X[:, i] for i, f in enumerate(ds.features)}
     t, ct = c["t_alive"], c["ct_alive"]
-    te, ce = c["t_equip"] / np.maximum(t, 1), c["ct_equip"] / np.maximum(ct, 1)
+    # A side with nobody alive has no equipment to compare (NaN: never an eco).
+    te, ce = c["t_equip"] / np.where(t > 0, t, np.nan), c["ct_equip"] / np.where(ct > 0, ct, np.nan)
     planted = c["planted"] == 1
     return {
         "1v1": (t == 1) & (ct == 1),

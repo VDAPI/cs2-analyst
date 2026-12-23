@@ -66,8 +66,9 @@ export function roundSeries(ctx: RoundContext, model: WinProbModelSpec, stepS = 
       after: round3(ct(ctx.plant.tick)),
     });
   }
-  const defuse = ctx.round.bombs.find((b) => b.type === "DEFUSE_BEGIN" && b.tick <= ctx.decided);
-  if (defuse) {
+  // Every start: a tap on the bomb first is not the defuse that decides the round.
+  for (const defuse of ctx.round.bombs) {
+    if (defuse.type !== "DEFUSE_BEGIN" || defuse.tick > ctx.decided) continue;
     events.push({
       tick: defuse.tick,
       kind: "defuse",
