@@ -2,7 +2,6 @@
 export const replayLivePl = {
   title: "Na żywo",
   start: "Prowadź na żywo",
-  startShort: "Na żywo",
   end: "Zakończ",
   join: "Dołącz",
   leads: "{name} prowadzi",

@@ -2,7 +2,6 @@
 export const replayLiveEn = {
   title: "Live",
   start: "Go live",
-  startShort: "Live",
   end: "End",
   join: "Join",
   leads: "{name} is leading",

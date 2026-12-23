@@ -18,12 +18,15 @@ export function LiveControl() {
   if (!view.session) {
     if (!canLead(viewer.team?.role)) return null;
     return (
-      <Button variant="cta" className="h-10 shrink-0 px-3.5" disabled={view.busy} onClick={() => void controller.lead()}>
-        <Radio className="h-[18px] w-[18px]" aria-hidden />
-        <span className="max-xl:sr-only">{t("replay2d.live.start")}</span>
-        <span className="xl:hidden" aria-hidden>
-          {t("replay2d.live.startShort")}
-        </span>
+      <Button
+        variant="secondary"
+        className="h-10 shrink-0 bg-[var(--surface-2)] px-3.5 max-lg:h-11 max-lg:w-11 max-lg:px-0"
+        disabled={view.busy}
+        title={t("replay2d.live.start")}
+        onClick={() => void controller.lead()}
+      >
+        <Radio className="h-[18px] w-[18px] text-[var(--accent-2)]" aria-hidden />
+        <span className="max-lg:sr-only">{t("replay2d.live.start")}</span>
       </Button>
     );
   }
