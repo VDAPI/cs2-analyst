@@ -106,7 +106,7 @@ export function RivalList({ teamId, rows, groups, canManage }: { teamId: string;
             <span>{t("teamRivals.colLast")}</span>
             <span>{t("teamRivals.colMet")}</span>
           </div>
-          <span className={cn("shrink-0", canManage ? "w-14" : "w-5")} />
+          <span className={cn("shrink-0", canManage && groups.length > 0 ? "w-14" : "w-5")} />
         </div>
       )}
       {rows.length === 0 && groups.length === 0 && <p className="px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{t("teamRivals.empty")}</p>}
@@ -296,7 +296,7 @@ function Row({
           </Fact>
         </span>
       </Link>
-      {canManage && (
+      {canManage && groups.length > 0 && (
         <span className={cn(rowIcon, "z-10 focus-within:shadow-[0_0_0_3px_var(--accent-glow)]")}>
           <Folder className="h-4 w-4" aria-hidden />
           <select

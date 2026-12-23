@@ -37,6 +37,9 @@ export function cellView(t: TFunction, map: string, c: PrepCell): CellView {
   }[head.kind]();
 
   const facts: string[] = [];
+  // Right under the statement, so it counts the rounds the statement is about.
+  if (c.of === 1) facts.push(head.won ? t("teamRival.wonOne") : t("teamRival.lostOne"));
+  else if (c.of > 1) facts.push(t("teamRival.won", { n: head.won, of: head.kind === "mixed" ? head.of : head.n }));
   if (head.kind === "mixed" && example) facts.push(t("teamRival.forExample", { name: example }));
   if (head.kind === "site" && c.play) facts.push(t("teamRival.often", { name: fullName(t, c.play.play), n: c.play.n, of: c.hits }));
   if (head.kind === "site" && !c.play && example) facts.push(t("teamRival.forExample", { name: example }));
@@ -49,8 +52,6 @@ export function cellView(t: TFunction, map: string, c: PrepCell): CellView {
   if (hitS != null) facts.push(t("teamRival.hitAt", { clock: roundClock(hitS) }));
   const noHit = c.of - c.hits;
   if (c.side === "T" && c.hits > 0 && noHit >= 2 && noHit * 3 >= c.of) facts.push(t("teamRival.noHitShare", { n: noHit, of: c.of }));
-  if (c.of > 1) facts.push(t("teamRival.won", { n: c.wins, of: c.of }));
-  else if (c.of === 1) facts.push(c.wins ? t("teamRival.wonOne") : t("teamRival.lostOne"));
 
   const percent = head.of >= PERCENT_FROM;
   const share = `${head.n}/${head.of}`;

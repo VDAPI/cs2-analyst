@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ArrowRight, CheckCircle2, CircleDashed, Loader2, Pencil, RotateCw, X } from "lucide-react";
+import { AlertCircle, ArrowRight, CheckCircle2, CircleDashed, Loader2, Pencil, RotateCw, Trash2, X } from "lucide-react";
 import { Button, Input, buttonVariants, useToast } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import type { RivalDemo, RivalDemosState } from "@/lib/team/rival-demos";
@@ -143,13 +143,11 @@ export function RivalQueue({
     else toast({ title: t("common.error"), variant: "error" });
   }
 
-  async function close() {
-    if (state && state.players.length === 0) {
-      if (total > 0 && !window.confirm(t("rivals.deleteConfirm"))) return;
-      dropUploads(rivalId);
-      await fetch(`/api/teams/${teamId}/rivals/${rivalId}`, { method: "DELETE" }).catch(() => null);
-      router.refresh();
-    }
+  async function remove() {
+    if (total > 0 && !window.confirm(t("rivals.deleteConfirm"))) return;
+    dropUploads(rivalId);
+    await fetch(`/api/teams/${teamId}/rivals/${rivalId}`, { method: "DELETE" }).catch(() => null);
+    router.refresh();
     onClosed();
   }
 
@@ -159,9 +157,10 @@ export function RivalQueue({
         <header className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 px-3 pt-3 sm:px-5", settled ? "pb-3" : "pb-2")}>
           <div className="min-w-0 flex-1 basis-40">
             <RivalName key={state.name} teamId={teamId} rivalId={rivalId} name={state.name} onSaved={(name) => setState({ ...state, name })} />
-            <p className="truncate text-[13px] text-[var(--text-secondary)]">
-              {state.players.length > 0 ? state.players.join(", ") : t("teamRivals.finding")}
-            </p>
+            {/* While we ask who it is, the question says it all. */}
+            {(state.players.length > 0 || state.ask.length === 0) && (
+              <p className="truncate text-[13px] text-[var(--text-secondary)]">{state.players.length > 0 ? state.players.join(", ") : t("teamRivals.finding")}</p>
+            )}
           </div>
           <div className="order-3 flex items-center gap-4 max-sm:w-full max-sm:justify-between sm:order-2">
             <p className="text-sm text-[var(--text-secondary)]" aria-live="polite">
@@ -177,21 +176,24 @@ export function RivalQueue({
               </Link>
             )}
           </div>
-          {(state.players.length === 0 || (waiting.length === 0 && !state.demos.some(inFlight))) && (
-            <button
-              type="button"
-              onClick={() => void close()}
-              aria-label={state.players.length === 0 ? t("teamRivals.cancel") : t("teamRivals.close")}
-              className={cn(iconButton, "order-2 -mr-2 sm:order-3")}
-            >
-              <X className="h-4 w-4" aria-hidden />
+          {/* Nobody in it yet: the bin deletes the rival. A known one is only put away, it stays in the list. */}
+          {state.players.length === 0 ? (
+            <button type="button" onClick={() => void remove()} aria-label={t("teamRivals.cancel")} title={t("teamRivals.cancel")} className={cn(iconButton, "order-2 -mr-2 hover:text-[var(--mistake)] sm:order-3")}>
+              <Trash2 className="h-4 w-4" aria-hidden />
             </button>
+          ) : (
+            waiting.length === 0 &&
+            !state.demos.some(inFlight) && (
+              <button type="button" onClick={onClosed} aria-label={t("teamRivals.close")} title={t("teamRivals.close")} className={cn(iconButton, "order-2 -mr-2 sm:order-3")}>
+                <X className="h-4 w-4" aria-hidden />
+              </button>
+            )
           )}
         </header>
       )}
 
       {state.ask.length > 0 && (
-        <div className="px-3 pb-3 sm:px-5" role="group" aria-label={t("teamRivals.who")}>
+        <div className={cn("px-3 pb-3 sm:px-5", !header && "pt-3")} role="group" aria-label={t("teamRivals.who")}>
           <p className="mb-2 text-sm font-semibold text-[var(--warning)]">{t("teamRivals.who")}</p>
           <div className="grid gap-2 sm:grid-cols-2">
             {state.ask.map((o) => (

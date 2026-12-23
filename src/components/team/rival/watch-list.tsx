@@ -1,3 +1,4 @@
+import { ArrowRight } from "lucide-react";
 import { ReplayLink } from "@/components/studio";
 import { SIDE_VAR } from "@/components/studio/tones";
 import { PlayMap, type PlayMapLine, type PlayMapPlayer } from "@/components/team/play-map";
@@ -5,7 +6,7 @@ import type { MessageKey, TFunction } from "@/lib/i18n/translate";
 import type { AntiStratReport, RoundBreakdown } from "@/lib/team/antistrat";
 import { EARLY_S, typicalSetup, watchAnswer, type Watch } from "@/lib/team/prep";
 import { ctSpotOf, shortPlace } from "@/lib/team/map-lanes";
-import { cn } from "@/lib/utils/cn";
+import { Fold, FoldBody, FoldCover, MapToggle } from "./fold";
 import { AddToPlan } from "./plan";
 import type { SheetContext } from "./prep-grid";
 
@@ -104,48 +105,57 @@ function watchPicture({ lanes, names }: SheetContext, w: Watch): Picture {
 /** At most three things a captain says out loud before the match, each with an answer. */
 export function WatchList({ ctx, watch }: { ctx: SheetContext; watch: Watch[] }) {
   return (
-    <ol
-      className={cn(
-        "grid min-w-0 divide-y divide-[var(--border)] @[60rem]/studio:divide-x @[60rem]/studio:divide-y-0",
-        watch.length === 2 && "@[60rem]/studio:grid-cols-2",
-        watch.length === 3 && "@[60rem]/studio:grid-cols-3"
-      )}
-    >
+    <ol className="flex min-w-0 grow flex-col divide-y divide-[var(--border)]">
       {watch.map((w) => (
-        <WatchItem key={w.kind} ctx={ctx} w={w} wide={watch.length === 1} />
+        <WatchItem key={w.kind} ctx={ctx} w={w} />
       ))}
     </ol>
   );
 }
 
-function WatchItem({ ctx, w, wide }: { ctx: SheetContext; w: Watch; wide: boolean }) {
+function WatchItem({ ctx, w }: { ctx: SheetContext; w: Watch }) {
   const { t } = ctx;
   const view = watchView(t, ctx.lanes, ctx.names, w);
   const { round, players, lines, bomb } = watchPicture(ctx, w);
   return (
-    <li className={cn("flex min-w-0 flex-col", wide && "sm:grid sm:grid-cols-2")}>
-      <div className="flex min-w-0 grow flex-col gap-3 px-3 py-3 sm:px-5">
-        <div className="flex items-start gap-3">
-          <div>
-            <b className="block font-mono text-[28px] font-semibold leading-none tracking-[-0.05em] tabular-nums" style={{ color: SIDE_VAR[w.side] }}>
-              {view.value}
-            </b>
-            <span className="mt-1.5 block font-mono text-[13px] leading-none text-[var(--text-secondary)]">{view.unit}</span>
+    <Fold>
+      <li className="flex min-w-0 grow flex-col">
+        <div className="flex min-w-0 grow flex-col justify-center gap-2 px-3 py-2.5 sm:px-5">
+          <div className="relative -mx-3 -my-2.5 grid min-w-0 grid-cols-[84px_minmax(0,1fr)] gap-x-2 px-3 py-2.5 @[40rem]/studio:m-0 @[40rem]/studio:p-0">
+            <div>
+              <b className="block font-mono text-[28px] font-semibold leading-none tracking-[-0.05em] tabular-nums" style={{ color: SIDE_VAR[w.side] }}>
+                {view.value}
+              </b>
+              <span className="mt-1 block whitespace-nowrap font-mono text-xs leading-none text-[var(--text-secondary)]">{view.unit}</span>
+            </div>
+            <div className="min-w-0">
+              <h3 className="pr-5 font-display text-[17px] font-semibold leading-tight @[40rem]/studio:pr-0">{view.title}</h3>
+              {view.effect && (
+                <FoldBody wide className="mt-0.5 text-sm leading-snug text-[var(--text-secondary)]">
+                  {view.effect}
+                </FoldBody>
+              )}
+              <b className="mt-1 flex items-start gap-1.5 text-[15px] font-semibold leading-tight">
+                <ArrowRight aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
+                {view.answer}
+              </b>
+            </div>
+            <FoldCover title={`${view.title}: ${view.answer}`} />
           </div>
-          <ReplayLink target={{ matchId: round.matchId, round: round.round, tick: round.tick }} className="ml-auto" />
+          <FoldBody wide className="relative max-[40rem]:mt-2.5">
+            <div className="flex items-center justify-end gap-2">
+              {players.length > 0 && <MapToggle title={view.title} />}
+              <ReplayLink target={{ matchId: round.matchId, round: round.round, tick: round.tick }} />
+              <AddToPlan map={ctx.map} side={w.side === "CT" ? "T" : "CT"} text={view.answer} />
+            </div>
+          </FoldBody>
         </div>
-        <div>
-          <h3 className="font-display text-lg font-semibold leading-tight">{view.title}</h3>
-          {view.effect && <p className="mt-1 text-sm text-[var(--text-secondary)]">{view.effect}</p>}
-        </div>
-        <div className="mt-auto flex min-h-[60px] items-center gap-3 border-t border-[var(--border)] pt-3">
-          <b className="min-w-0 flex-1 text-[15px] font-semibold leading-tight">{view.answer}</b>
-          <AddToPlan map={ctx.map} side={w.side === "CT" ? "T" : "CT"} text={view.answer} />
-        </div>
-      </div>
-      {players.length > 0 && (
-        <PlayMap map={ctx.map} label={view.title} size="sm" focus="marks" aspect={1.3} callouts={ctx.callouts} players={players} lines={lines} bomb={bomb} />
-      )}
-    </li>
+        {players.length > 0 && (
+          <FoldBody>
+            <PlayMap map={ctx.map} label={view.title} size="sm" focus="marks" aspect={1.3} callouts={ctx.callouts} players={players} lines={lines} bomb={bomb} />
+          </FoldBody>
+        )}
+      </li>
+    </Fold>
   );
 }
