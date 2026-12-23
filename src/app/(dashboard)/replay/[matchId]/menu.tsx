@@ -31,7 +31,7 @@ export function Menu({
       if (e.key !== "Escape") return;
       e.preventDefault();
       setOpen(false);
-      button.current?.focus();
+      if (root.current?.contains(document.activeElement)) button.current?.focus();
     };
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
