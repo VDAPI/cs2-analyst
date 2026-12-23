@@ -12,7 +12,8 @@ import { cn } from "@/lib/utils/cn";
 import type { ItemTone, KillLine, Marks, Moment, NadeMark, ViewData, ViewGroup, ViewItem } from "@/lib/team/map-view";
 import { PlayMap, type PlayMapCallout } from "../play-map";
 import { MapOverlay } from "./map-overlay";
-import { drawMarks, NADE_VAR, nadeBadge } from "./marks";
+import { NADE_VAR } from "../play-map";
+import { drawMarks, nadeBadge } from "./marks";
 import { ToBoard } from "./to-board";
 
 /** The whole map stays in view on a wide, low window. */

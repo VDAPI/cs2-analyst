@@ -273,9 +273,6 @@ const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
 const wins = (rounds: RoundBreakdown[]) => rounds.filter((r) => r.won).length;
 const nadeType = (type: string) => (type === "INCENDIARY" ? "MOLOTOV" : type);
 
-/** "A site" is the report's own name for a spot without a callout: the same place as the callout "A". */
-const shortName = (map: string, place: string) => shortPlace(map, place).replace(/^([AB]) site$/, "$1");
-
 const BUY_LABEL: Record<BuyKind, MessageKey> = { pistol: "teamMap.buyPistol", eco: "teamMap.buyEco", force: "teamMap.buyForce", full: "teamMap.buyFull" };
 
 /** Collects the names, places, matches and rounds the entries point at. */
@@ -304,7 +301,7 @@ class Builder {
     return this.index(this.names, this.nameOf(steamId));
   }
   short(place: string) {
-    return shortName(this.map, place);
+    return shortPlace(this.map, place);
   }
   place(place: string) {
     return this.index(this.places, this.short(place));
@@ -446,7 +443,7 @@ const SETUP_FROM_S = 5;
 export function setupTitle(map: string, r: RoundBreakdown): string | null {
   if (r.positions.length < 3) return null;
   const spots = mapLanes(map)?.ctSpots.length
-    ? setupSpots(map, r).map((s) => [shortName(map, s.spot), s.ids.length] as const)
+    ? setupSpots(map, r).map((s) => [shortPlace(map, s.spot), s.ids.length] as const)
     : r.setup
       ? ([["A", r.setup.A], ["Mid", r.setup.mid], ["B", r.setup.B]] as const).filter(([, n]) => n > 0)
       : [];
@@ -812,7 +809,7 @@ const PEOPLE_COLS = 5;
 export function peopleTable(report: AntiStratReport, rounds: RoundBreakdown[], side: Side, other: string): PeopleTable {
   const map = reportLanes(report);
   const nameOf = namesFromReport(report);
-  const spotOf = (place: string) => (side === "CT" ? ctSpotOf(map, place) : null) ?? shortName(map, place);
+  const spotOf = (place: string) => (side === "CT" ? ctSpotOf(map, place) : null) ?? shortPlace(map, place);
   const seen = rounds.flatMap((r) => r.positions.map((p) => ({ id: p.steamId, spot: spotOf(p.place) })));
   const spots = groupBy(seen, (s) => s.spot).map(([spot]) => spot);
   const order = side === "CT" ? (mapLanes(map)?.ctSpots.map((s) => s.name) ?? []) : [];

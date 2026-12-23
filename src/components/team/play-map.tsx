@@ -74,7 +74,7 @@ export interface PlayMapProps {
   className?: string;
 }
 
-const NADE_VAR: Record<string, string> = {
+export const NADE_VAR: Record<string, string> = {
   SMOKE: "var(--smoke)",
   MOLOTOV: "var(--molotov)",
   INCENDIARY: "var(--molotov)",

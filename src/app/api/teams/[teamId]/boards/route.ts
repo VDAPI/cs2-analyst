@@ -41,17 +41,15 @@ export async function POST(req: Request, { params }: Props) {
 
   let data: BoardData = emptyBoard();
   let side = body.data.side ?? null;
-  let rivalId: string | null = null;
+  const rival = fromRival
+    ? await prisma.teamRival.findFirst({ where: { id: fromRival.rivalId, teamId }, select: { id: true, steamIds: true } })
+    : null;
+  if (fromRival && !rival) return NextResponse.json({ error: "Rival not found" }, { status: 404 });
   if (body.data.data !== undefined) {
     const parsed = parseBoardData(body.data.data);
     if (!parsed) return NextResponse.json({ error: "Invalid board" }, { status: 400 });
     data = parsed;
-  } else if (fromRival) {
-    const rival = await prisma.teamRival.findFirst({
-      where: { id: fromRival.rivalId, teamId },
-      select: { id: true, steamIds: true },
-    });
-    if (!rival) return NextResponse.json({ error: "Rival not found" }, { status: 404 });
+  } else if (fromRival && rival) {
     const { report } = await getRivalMapReport(prisma, ctx, rival, map);
     const mapReport = report?.maps.find((m) => m.map === map);
     const tokens = mapReport ? (fromRival.side === "CT" ? mapReport.ct.board : mapReport.t.board) : [];
@@ -59,7 +57,6 @@ export async function POST(req: Request, { params }: Props) {
     data = boardFromTokens(config, fromRival.side, tokens);
     // The board is our plan against them: we play the other side.
     side = fromRival.side === "CT" ? "T" : "CT";
-    rivalId = rival.id;
   }
 
   // Re-count under the team lock: parallel creates could all pass the early check.
@@ -67,7 +64,7 @@ export async function POST(req: Request, { params }: Props) {
   const board = await withTeamLock(prisma, teamId, async (tx) => {
     if ((await tx.tacticBoard.count({ where: { teamId } })) >= MAX_BOARDS) return null;
     return tx.tacticBoard.create({
-      data: { teamId, name, map, side, data, rivalId, createdById: userId },
+      data: { teamId, name, map, side, data, rivalId: rival?.id ?? null, createdById: userId },
       select: { id: true },
     });
   });

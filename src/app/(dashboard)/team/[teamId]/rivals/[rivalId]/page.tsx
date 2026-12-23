@@ -10,6 +10,8 @@ import { pluralForm } from "@/lib/i18n/translate";
 import { playlistHref } from "@/lib/replay/playlist";
 import type { AntiStratReport } from "@/lib/team/antistrat";
 import { reportLanes } from "@/lib/team/breakdown-text";
+import { checkMonthlyDemoLimit } from "@/lib/limits";
+import { loadRivalDemos } from "@/lib/team/rival-demos";
 import { getTeamContext } from "@/lib/team/load";
 import { getRivalMapReport } from "@/lib/team/map-report";
 import { parsePlan } from "@/lib/team/plan";
@@ -21,6 +23,7 @@ import { mapDisplayName } from "@/lib/utils/mapNames";
 import { Panel, PanelGroup } from "@/components/studio";
 import { SIDE_VAR } from "@/components/studio/tones";
 import { MapPicker } from "@/components/team/map-picker";
+import { RivalDrop } from "@/components/team/rivals/rival-drop";
 import { TeamFrame } from "@/components/team/team-frame";
 import { cellView } from "@/components/team/rival/cell-view";
 import { RivalDemoList, RivalPlayers } from "@/components/team/rival/details";
@@ -60,6 +63,10 @@ export default async function RivalPage({ params, searchParams }: Props) {
   const { t, locale } = await getT();
   const ctx = await getTeamContext(prisma, session.user.id, teamId);
   if (!ctx) notFound();
+  // Reading the queue settles who the rival is, and may find out the team already has them.
+  const canManage = canManageRivals(ctx.role);
+  const queue = canManage ? await loadRivalDemos(prisma, ctx, rivalId, session.user.id) : null;
+  if (queue && queue.rivalId !== rivalId) redirect(`/team/${teamId}/rivals/${queue.rivalId}`);
   const rival = await prisma.teamRival.findFirst({
     where: { id: rivalId, teamId },
     select: { id: true, name: true, steamIds: true, notes: true, plan: true },
@@ -75,6 +82,8 @@ export default async function RivalPage({ params, searchParams }: Props) {
       select: { steamId: true, name: true },
     }),
   ]);
+  const limit = canManage ? await checkMonthlyDemoLimit(session.user.id) : null;
+  const left = limit && Number.isFinite(limit.remaining) ? limit.remaining : null;
   const nameOf = new Map(known.map((p) => [p.steamId, p.name]));
   const base = `/team/${teamId}/rivals/${rival.id}`;
   const api = `/api/teams/${teamId}/rivals/${rival.id}`;
@@ -84,10 +93,12 @@ export default async function RivalPage({ params, searchParams }: Props) {
     <RivalMenu
       teamId={teamId}
       rival={{ id: rival.id, name: rival.name, players: rival.steamIds.map((steamId) => ({ steamId, name: nameOf.get(steamId) ?? null })) }}
-      canManage={canManageRivals(ctx.role)}
+      canManage={canManage}
       canPrint={canPrint}
     />
   );
+  const drop = canManage && <RivalDrop teamId={teamId} rivalId={rival.id} queue={queue ? [queue] : []} left={left} big={!report} />;
+  const running = queue?.demos.some((d) => d.stage !== "done" || d.wrongTeam) || (queue?.ask.length ?? 0) > 0;
   const notes = (
     <RareSection title={t("teamRival.notesTitle")} summary={rival.notes || "—"}>
       <RivalNotes url={api} initial={rival.notes} />
@@ -97,12 +108,7 @@ export default async function RivalPage({ params, searchParams }: Props) {
   if (!report || !map) {
     return (
       <TeamFrame {...frame} actions={menu(false)}>
-        <div className="flex flex-col items-start gap-4 px-3 py-10 sm:px-5">
-          <p className="text-base">{t(rival.steamIds.length === 0 ? "teamRival.noPlayers" : "teamRival.noDemos")}</p>
-          <Link href={`/team/${teamId}/rivals`} className={buttonVariants({ variant: "cta" })}>
-            {t("teamRival.addDemos")}
-          </Link>
-        </div>
+        {drop || <p className="px-3 py-10 sm:px-5">{t(rival.steamIds.length === 0 ? "teamRival.noPlayers" : "teamRival.noDemos")}</p>}
         {notes}
       </TeamFrame>
     );
@@ -151,6 +157,7 @@ export default async function RivalPage({ params, searchParams }: Props) {
           </>
         }
       >
+        {running && drop}
         <PanelGroup panels={["rival.prep", "rival.watch", "rival.plan", "rival.map"]}>
           <Panel
             id="rival.prep"
@@ -195,6 +202,7 @@ export default async function RivalPage({ params, searchParams }: Props) {
           <RivalPlayers t={t} report={report} />
         </RareSection>
         <RareSection title={t("teamRival.demosTitle")} summary={report.matches.length}>
+          {!running && drop}
           <RivalDemoList t={t} matches={report.matches} />
         </RareSection>
         {notes}

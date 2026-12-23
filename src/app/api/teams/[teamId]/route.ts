@@ -79,6 +79,7 @@ export async function DELETE(_req: Request, { params }: Props) {
   const ctx = await getTeamContext(prisma, session.user.id, teamId);
   if (!ctx) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (!canManageTeam(ctx.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  await prisma.team.delete({ where: { id: teamId } });
+  // Rival groups go with the team; left behind they would turn into private folders of whoever made them.
+  await prisma.$transaction([prisma.teamFolder.deleteMany({ where: { teamId } }), prisma.team.delete({ where: { id: teamId } })]);
   return NextResponse.json({ ok: true });
 }

@@ -27,9 +27,10 @@ test("tablica taktyczna zapisuje kroki", async ({ page, seed }, testInfo) => {
 
 test("scouting rywala z meczu drużyny", async ({ page, seed }) => {
   await page.goto(`/team/${seed.teamId}/rivals`);
+  await page.getByText("Dodaj inaczej").click();
   await page.getByRole("button", { name: "Scoutuj tę drużynę" }).first().click();
   await page.waitForURL(/\/rivals\/[\w-]+$/);
   await expectScreen(page);
-  await expect(page.getByText("Strona T").first()).toBeVisible();
-  await expect(page.getByText("Strona CT").first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Przed meczem" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Plan meczu" })).toBeVisible();
 });

@@ -15,6 +15,10 @@
  *
  * No demo file or database required — everything here is pure.
  */
+import { run as runRival } from "./team-tests/rival";
+import { run as runRivals } from "./team-tests/rivals";
+import { run as runMatch } from "./team-tests/match";
+import { run as runMap } from "./team-tests/map";
 import { MIN_FOCUS, focusCrop, laneRoutes, placeLabels, radarPoint, routeMark } from "../src/lib/team/play-map";
 import { readFileSync } from "node:fs";
 import {
@@ -569,6 +573,9 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
   const team = navGroups.flatMap((g) => g.items).find((i) => i.href === "/team");
   check("Drużyna is in the menu and no longer 'soon'", !!team && !team.soon);
 }
+
+// ─── 6. One file per screen ──────────────────────────────
+for (const run of [runRival, runRivals, runMatch, runMap]) run(check);
 
 let failed = 0;
 for (const [label, ok] of checks) {

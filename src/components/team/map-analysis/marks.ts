@@ -3,8 +3,6 @@ import type { PlayMapProps } from "../play-map";
 
 type Drawn = Pick<PlayMapProps, "players" | "routes" | "nades" | "lines" | "bomb">;
 
-export const NADE_VAR: Record<string, string> = { SMOKE: "var(--smoke)", MOLOTOV: "var(--molotov)", FLASH: "var(--flash)", HE: "var(--he)" };
-
 /** Number on a grenade's mark and in the list under the map: rounds seen, or its order in one round. */
 export const nadeBadge = (marks: Marks, i: number) => marks.g?.[i].share ?? String(i + 1);
 
