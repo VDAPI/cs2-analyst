@@ -209,6 +209,8 @@ export interface ZoneLabel {
   /** Bigger text. */
   strong: boolean;
   rank: LabelRank;
+  /** Never left out: over the shots when there is no other room. */
+  sure?: boolean;
   /** Colours the number of a position with no area to fill. */
   verdict?: ZoneVerdict;
 }
@@ -271,6 +273,9 @@ function labelStyle(l: ZoneLabel, { px, names, numbers }: TextStyle) {
   return { name: name * px, value: l.value ? value * px : 0, nameFont: `600 ${name * px}px ${names}`, valueFont: `700 ${value * px}px ${numbers}` };
 }
 
+/** How much of a label lies on its own area: as much as there is room for, a spot further off before a neighbour's colour. */
+const OWN_SHARES = [0.8, 0.65, 0.5, 0];
+
 export type LaidLabel = PlacedLabel<ZoneLabel>;
 
 /** Name over number: where each goes. Taps read the boxes too: a position under another one has only its label. */
@@ -283,7 +288,8 @@ export function layZoneLabels(
   areaAt: (x: number, y: number) => string | null,
   /** How many times closer the map is. */
   reach: number,
-  room: { blocked?: Box[]; covered?: Box[] } = {}
+  /** `coloured`: areas with a verdict; a label that strays onto one would read as its number. */
+  { coloured, ...room }: { blocked?: Box[]; covered?: Box[]; coloured?: (key: string) => boolean } = {}
 ): LaidLabel[] {
   const request = (l: ZoneLabel) => {
     const { name, value, nameFont, valueFont } = labelStyle(l, text);
@@ -292,9 +298,22 @@ export function layZoneLabels(
     // Off its own place a label would read as the neighbour's: better none, the list has it.
     const own = areaAt(x, y) === l.key;
     const home = (hx: number, hy: number) => (own ? areaAt(hx, hy) === l.key : Math.hypot(hx - x, hy - y) <= RING * reach);
-    return [...(own ? [{ ...box, home }] : []), { ...box, home, share: 0 }, ...(l.rank === "must" ? [box] : [])];
+    return [...(own ? OWN_SHARES : [0]).map((share) => ({ ...box, home, share })), ...(l.rank === "must" ? [{ ...box, must: l.sure }] : [])];
   };
-  return layLabels(labels.filter((l) => spots.has(l.key)), request, { width: size, height: size }, room);
+  const lay = (some: readonly ZoneLabel[]) => layLabels(some, request, { width: size, height: size }, room);
+  const known = labels.filter((l) => spots.has(l.key));
+  const laid = lay(known);
+  const lost = new Set(coloured && laid.filter((l) => strays(l, spots.get(l.item.key)!, areaAt, coloured)).map((l) => l.item));
+  return lost.size > 0 ? lay(known.filter((l) => !lost.has(l))) : laid;
+}
+
+/** More than half of the label off its own area, and a good part on another one's colour. One with no area of its own (Hut under its roof) belongs there. */
+function strays({ item, box }: LaidLabel, spot: Point, areaAt: (x: number, y: number) => string | null, coloured: (key: string) => boolean): boolean {
+  if (areaAt(spot.x, spot.y) !== item.key) return false;
+  const [w, h] = [box[2] - box[0], box[3] - box[1]];
+  const under = Array.from({ length: 45 }, (_, i) => areaAt(box[0] + (((i % 9) + 0.5) / 9) * w, box[1] + ((Math.floor(i / 9) + 0.5) / 5) * h));
+  const share = (of: (key: string) => boolean) => under.filter((key) => key !== null && of(key)).length / under.length;
+  return share((key) => key === item.key) < 0.5 && share((key) => key !== item.key && coloured(key)) > 0.25;
 }
 
 /** `at`: where a point of the laid out canvas is now, while the camera still moves. `plate`: on a dark plate, over other labels. */

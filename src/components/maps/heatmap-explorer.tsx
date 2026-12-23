@@ -28,7 +28,7 @@ import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 import { formatShortDate } from "@/lib/utils/formatters";
 import { HeatmapMatches, MATCHES_PANEL } from "./heatmap-matches";
-import { HeatmapPoints, POINTS_PANEL, PointTypes, type PointType } from "./heatmap-points";
+import { HeatmapPoints, PickedPoint, POINTS_PANEL, PointTypes, type PointType } from "./heatmap-points";
 import { DETAIL_PANELS, ZoneDetail } from "./zone-detail";
 import { VERDICT_TEXT, ZoneList } from "./zone-list";
 import { ZoneMap, type ZoneMapLayer } from "./zone-map";
@@ -454,8 +454,10 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
                 view === "zones" && regions && <ZoneRegionStrip regions={regions} className="@[60rem]/studio:hidden" />
               )}
               {view === "points" && (
-                <div className="border-b border-[var(--border)] px-3 py-2 sm:px-5 @[60rem]/studio:hidden">
-                  <PointTypes type={type} onType={onType} counts={counts} />
+                // A tap is answered here, over the switch: the map stays still.
+                <div className="relative border-b border-[var(--border)] px-3 py-2 sm:px-5 @[60rem]/studio:hidden">
+                  <PointTypes type={type} onType={onType} counts={counts} className={cn(point && "invisible")} />
+                  {point && <PickedPoint event={point} type={type} nameOf={nameOf} onClose={() => setPoint(null)} className="absolute inset-0 bg-[var(--accent-muted)] pl-3 sm:pl-5" />}
                 </div>
               )}
               <ZoneMap

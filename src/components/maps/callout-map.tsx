@@ -21,7 +21,8 @@ import { fieldsChanged, isDirty, newDraft, redo, shapeChanged, undo, withShape, 
 import { CalloutEditor, CalloutToolbar, type CalloutOptions } from "./callout-editor";
 import { CalloutConfirm, type CalloutQuestion } from "./callout-confirm";
 import { AcceptedBar, CALLOUT_PANELS, HiddenZones, PickPanel, PlaceList, ProposalsPanel, type Accepted } from "./callout-panel";
-import { makeFloors, makeGameLayer, makeScene, ownerPath, polygonPath, SIZE, zoneRegions, type GameLayer, type Scene } from "./callout-scene";
+import { calloutRows } from "./callout-rows";
+import { groundedOwners, makeFloors, makeGameLayer, makeScene, ownerPath, polygonPath, polygonSpot, SIZE, spotsOf, zoneRegions, type GameLayer, type Lit, type Scene } from "./callout-scene";
 import { hasRole, proposalZoneId, type CalloutCell, type CalloutPick, type CalloutPlace, type CalloutSide } from "./callout-types";
 import { useLeaveGuard } from "./callout-leave-guard";
 
@@ -147,42 +148,69 @@ export function CalloutMap(props: Props) {
 
   /** The game's names as the analysis reads them now: without the drawn zones on top. */
   const current = useMemo((): Regions | null => layer && zoneRegions(layer, zones.map((z, i) => ({ ...z, id: places.length + i })), plane), [layer, zones, places, plane]);
+  /** Game names that still have ground of their own; the zones took the rest whole. */
+  const named = useMemo(() => {
+    const grounded = current && groundedOwners(current);
+    return grounded ? places.filter((_, i) => grounded.has(i)) : places;
+  }, [current, places]);
+  const rows = useMemo(() => calloutRows(zones, named), [zones, named]);
   /** The first shape of a game callout in the editor: its biggest piece. */
   const placeShape = useCallback(
-    (place: CalloutPlace) => (current ? (maskToPolygon(withoutWhiskers(regionMask(current, places.indexOf(place), SIZE), 5), [], 25)?.corners.map((c) => c.p) ?? []) : []),
+    (place: CalloutPlace) => {
+      if (!current) return [];
+      const mask = regionMask(current, places.indexOf(place), SIZE);
+      return (maskToPolygon(withoutWhiskers(mask, 5), [], 25) ?? maskToPolygon(mask))?.corners.map((c) => c.p) ?? [];
+    },
     [current, places]
   );
-  /** The ground "Popraw" or "Przyjmij" is about. */
-  const outlineOf = useMemo(() => {
-    const cache = new Map<string, Path2D[]>();
-    const polygon = (points: Pt[], floor: string | undefined) => plane.floorsOf(floor).map((f) => polygonPath(points.map((p) => plane.toCanvas(p, f))));
-    const make = (pick: NonNullable<CalloutPick>): Path2D[] => {
+  /** The ground "Popraw" or "Przyjmij" is about, and where its name goes; null for a name without ground. */
+  const litOf = useMemo(() => {
+    const cache = new Map<string, Lit | null>();
+    const shapes = (z: Pick<Zone, "points" | "level">) => plane.floorsOf(z.level).map((f) => z.points.map((p) => plane.toCanvas(p, f)));
+    /** The ground inside the walls that smaller zones leave to it; a shape that gets none is shown as drawn. */
+    const ground = (regions: Regions | null, id: number, z: Pick<Zone, "points" | "level">): Pick<Lit, "paths" | "spots"> => {
+      const spots = regions && layer ? spotsOf(regions, new Set([id])) : [];
+      return spots.length > 0 ? { paths: [ownerPath(regions!, id, layer!.floor)], spots } : { paths: shapes(z).map(polygonPath), spots: shapes(z).map(polygonSpot) };
+    };
+    const zoneGround = (z: Zone) => ground(current, places.length + zones.indexOf(z), z);
+    /** Other pieces of a name: they share its row in the list. */
+    const restOf = (name: string, picked: Zone | CalloutPlace): Path2D[] => {
+      const same = (n: string, item: Zone | CalloutPlace) => item !== picked && placeKey(n) === placeKey(name);
+      return [
+        ...zones.filter((z) => same(z.name, z)).flatMap((z) => zoneGround(z).paths),
+        ...(current && layer ? named.filter((p) => same(p.short, p)).map((p) => ownerPath(current, places.indexOf(p), layer.floor)) : []),
+      ];
+    };
+    const make = (pick: NonNullable<CalloutPick>): Lit | null => {
       if (pick.kind === "zone") {
-        const i = zones.findIndex((z) => z.id === pick.id);
-        if (i < 0) return [];
-        // The ground the analysis gives it, inside the walls; a zone that gets none still shows its shape.
-        const ground = current && layer && current.own.includes(places.length + i) ? ownerPath(current, places.length + i, layer.floor) : null;
-        return ground ? [ground] : polygon(zones[i].points, zones[i].level);
+        const zone = zones.find((z) => z.id === pick.id);
+        if (!zone) return null;
+        return { name: zone.name, ...zoneGround(zone), rest: restOf(zone.name, zone) };
       }
       if (pick.kind === "proposal") {
+        const { ready, skipped } = proposals;
+        const proposal = [...ready, ...skipped.map((s) => s.proposal)].find((p) => p.id === pick.id);
+        if (!proposal) return null;
         // A suggestion is accepted by name, with every piece of it.
-        const ready = proposals.ready.find((p) => p.id === pick.id);
-        const pieces = ready ? proposals.ready.filter((p) => placeKey(p.name) === placeKey(ready.name)) : proposals.skipped.map((s) => s.proposal).filter((p) => p.id === pick.id);
-        return pieces.flatMap((p) => polygon(p.points, p.level));
+        const pieces = ready.includes(proposal) ? ready.filter((p) => placeKey(p.name) === placeKey(proposal.name)) : [proposal];
+        const lit = pieces.map((p) => ground(scene?.regions ?? null, scene?.owners.findIndex((o) => o.kind === "zone" && o.zone.id === proposalZoneId(p.id)) ?? -1, p));
+        return { name: proposal.name, paths: lit.flatMap((l) => l.paths), rest: [], spots: lit.flatMap((l) => l.spots) };
       }
-      const place = places.find((p) => p.raw === pick.raw);
-      if (!place || !current || !layer) return [];
+      const place = named.find((p) => p.raw === pick.raw);
+      if (!place || !current || !layer) return null;
+      const id = places.indexOf(place);
       // A team gets a zone of its own in this shape; an admin renames every piece of the callout.
-      const shape = teamId ? placeShape(place) : [];
-      return teamId ? (shape.length >= 3 ? [polygonPath(shape)] : []) : [ownerPath(current, places.indexOf(place), layer.floor)];
+      return { name: place.short, paths: [teamId ? polygonPath(placeShape(place)) : ownerPath(current, id, layer.floor)], rest: restOf(place.short, place), spots: spotsOf(current, new Set([id])) };
     };
     return (pick: NonNullable<CalloutPick>) => {
       const key = JSON.stringify(pick);
-      const hit = cache.get(key) ?? make(pick);
-      cache.set(key, hit);
-      return hit;
+      const hit = cache.get(key);
+      if (hit !== undefined) return hit;
+      const lit = make(pick);
+      cache.set(key, lit);
+      return lit;
     };
-  }, [zones, places, proposals, plane, current, layer, teamId, placeShape]);
+  }, [zones, places, named, proposals, plane, current, scene, layer, teamId, placeShape]);
 
   // ─── Editing ────────────────────────────────────────────
   const start = (target: DraftTarget) => guard(() => openDraft(target));
@@ -502,7 +530,8 @@ export function CalloutMap(props: Props) {
           )
         }
       />
-      <div ref={frame}>
+      {/* Room for the floating "Cofnij" bar, so it never covers the last name. */}
+      <div ref={frame} className={cn(accepted && !draft && "max-lg:pb-20")}>
         <StudioColumns
           // On a phone the map comes first. Beside the list it takes all the room that is left.
           className={cn(
@@ -516,7 +545,7 @@ export function CalloutMap(props: Props) {
                 key={targetKey}
                 draft={draft}
                 zones={zones}
-                places={places}
+                places={named}
                 options={allOptions}
                 busy={busy}
                 error={error}
@@ -555,7 +584,7 @@ export function CalloutMap(props: Props) {
                     onAccept={accept}
                   />
                 )}
-                <PlaceList zones={zones} places={places} selected={selected} onPick={show}>
+                <PlaceList rows={rows} counted={current !== null} selected={selected} onPick={show}>
                   {editable && teamId && hiddenZones.length > 0 && (
                     <HiddenZones zones={hiddenZones} busy={busy} onRestore={(z) => apply(() => send(`${base}/${z.id}`, "DELETE"), () => t("calloutMap.restored", { name: z.name }))} />
                   )}
@@ -613,7 +642,7 @@ export function CalloutMap(props: Props) {
                     selected={selected}
                     onPick={choose}
                     proposals={layerProposals}
-                    outlineOf={outlineOf}
+                    litOf={litOf}
                     draft={draft}
                     tool={tool}
                     brush={brush}

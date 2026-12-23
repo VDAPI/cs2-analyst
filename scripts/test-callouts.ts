@@ -12,6 +12,8 @@
  *    the table in map-lanes.ts.
  * 6. Areas and labels: no covered labels, a name stays in its own area, game
  *    names give way to zones.
+ *    The list: one row per name, only names with ground; the picked name is
+ *    always written, next to its field when it doesn't fit.
  * 7. Roles: one name on two floors keeps both meanings, whatever order the rows
  *    come in; Nuke's own table; which lane a route took.
  *
@@ -40,7 +42,9 @@ import {
 } from "@/lib/canvas/zone-mask";
 import { gameRegions, groupAnchors, groupLoops, overlaps, placeLabels, regionMask, withZoneRegions, type Box } from "@/lib/canvas/zone-regions";
 import { floorModeOf, makePlane, zoneRadar } from "@/lib/canvas/zone-radar";
-import { besideLabel, groupLabels, makeFloors, SIZE, sitesOf } from "@/components/maps/callout-scene";
+import { besideLabel, besideSpots, groundedOwners, groupLabels, makeFloors, ownerIdAt, SIZE, sitesOf, spotsOf } from "@/components/maps/callout-scene";
+import { calloutRows, laneText } from "@/components/maps/callout-rows";
+import type { CalloutPlace } from "@/components/maps/callout-types";
 import { floorLabelAt, makeCanvasToWorld, makeWorldToCanvas } from "@/lib/canvas/radar";
 import { applyOverrides, ctSpotOf, laneOf, mapLanes, placeKey, placeRole, registerMapLanes, shortPlace, type ZoneOverride } from "@/lib/team/map-lanes";
 import { acceptedRows, acceptSchema, clipToZones, overlapShare, parseProposals, shareGround, splitProposals, undoSchema, undoWhere, zoneProposals, type ZoneProposal } from "@/lib/team/zone-proposals";
@@ -352,6 +356,32 @@ const zone = (id: string, name: string, x: number, y: number, s: number, extra: 
   check("the last way to write it needs no room of its own", placeLabels([{ ...own, must: true, home: room(145, 145, 150, 150), once: "con" }, { ...own, item: 1, must: true, once: "con" }], 360, 360)[0]?.item === 1);
   check("the same name is written once", placeLabels([{ ...own, once: "ramp" }, { ...own, item: 1, y: 250, once: "ramp" }], 360, 360).length === 1);
   check("bombsites are A and B on every map", shortPlace("de_nuke", "Bombsite A") === "A" && shortPlace("de_ancient", "BombsiteB") === "B" && shortPlace("de_mirage", "Bombsite A") === "A" && shortPlace("de_nuke", "Ramp") === "Ramp");
+
+  // The list after "accept all": a game name whose ground the zones took whole is not a second row.
+  const place = (raw: string, short = raw, extra: Partial<CalloutPlace> = {}): CalloutPlace => ({ raw, human: raw, short, ctSpot: "", laneA: "", laneB: "", edited: false, ...extra });
+  const M = 512;
+  const grid = (x0: number, x1: number, id: number) => Array.from({ length: Math.ceil((x1 - x0) / 13) * 10 }, (_, i) => ({ x: x0 + (i % Math.ceil((x1 - x0) / 13)) * 13, y: 100 + Math.floor(i / Math.ceil((x1 - x0) / 13)) * 13, place: id, count: 50 }));
+  const game = gameRegions([...grid(60, 180, 0), ...grid(200, 320, 1), ...grid(340, 460, 2)], 3, M, 13, null);
+  const rect = (x0: number, y0: number, x1: number, y1: number): Pt[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  const whole = withZoneRegions(game, [{ id: 3, polygons: [rect(20, 60, 190, 280)] }, { id: 4, polygons: [rect(190, 60, 318, 280)] }, { id: 5, polygons: [rect(400, 110, 412, 118)] }], null);
+  const grounded = groundedOwners(whole);
+  check("a game name under zones has no ground, one beside them does", groundedOwners(game).size === 3 && !grounded.has(0) && grounded.has(2) && grounded.has(3) && grounded.has(5));
+  const strip = withZoneRegions(game, [{ id: 3, polygons: [rect(20, 60, 190, 280)] }, { id: 4, polygons: [rect(190, 60, 326, 280)] }], null);
+  strip.own.forEach((v, i) => v === 1 && (strip.own[i] = -1));
+  for (let i = 0; i < 30; i++) strip.own[(300 + 2 * i) * M + 250] = 1;
+  check("crumbs between zones are not ground", !groundedOwners(strip).has(1));
+  const zonesNow = [zone("u1", "Underpass", 0, 0, 10), zone("s", "Short", 0, 0, 10), zone("u2", "Underpass", 90, 0, 10, { ctSpot: "Window", laneB: "Mid" })];
+  const rows = calloutRows(zonesNow, [place("SnipersNest", "Window"), place("Catwalk", "short"), place("Łącznik"), place("Alley")]);
+  check("one alphabetical list, each name once", rows.map((r) => r.name).join() === "Alley,Łącznik,Short,Underpass,Window");
+  check("pieces of a name share its row, zones first", rows[3].picks.length === 2 && rows[3].ctSpot === "Window" && rows[3].lanes === "Mid → B" && rows[2].picks.map((p) => p.kind).join() === "zone,place" && rows[4].human === "SnipersNest" && rows[2].human === "");
+  check("lanes are written as on the map", laneText([{ laneA: "Mid", laneB: "Mid" }]) === "Mid → A+B" && laneText([{ laneA: "", laneB: "B Apps" }]) === "B Apps → B" && laneText([{ laneA: "Con", laneB: "Short" }]) === "Con → A · Short → B" && laneText([{ laneA: "Ramp", laneB: "Ramp" }, { laneA: "", laneB: "Ramp" }]) === "Ramp → A+B" && laneText([{ laneA: "", laneB: "" }]) === "");
+  const [spot] = spotsOf(whole, new Set([5]));
+  check("a tiny zone still has a spot for its name, on its own ground", !!spot && ownerIdAt(whole, spot.x, spot.y) === 5 && spot.x > spot.box[0] && spot.x < spot.box[2] && spotsOf(whole, new Set([0])).length === 0);
+  const beside = besideSpots(spot.box, 60, 16);
+  check("next to a field means off it", beside.length === 4 && beside.every(([x, y]) => !overlaps([x - 30, y - 8, x + 30, y + 8], spot.box)));
+  const tiny = placeLabels([{ item: "on", x: spot.x, y: spot.y, w: 60, h: 16, must: true, home: spot.home, once: "p" }, ...beside.map(([x, y]) => ({ item: "beside", x, y, w: 60, h: 16, must: true, once: "p" })), { item: "other", x: spot.x, y: spot.y, w: 60, h: 16, must: true }], 1024, 1024);
+  check("the picked name is written before the others, beside a field too small for it", tiny[0]?.item === "beside" && !overlaps(tiny[0].box, spot.box));
+
   const form = (n: number) => pluralForm("pl", n);
   check("Polish plural: 1 strefę, 43 strefy, 38 stref", form(1) === "one" && form(43) === "few" && form(38) === "many" && form(12) === "many");
 }

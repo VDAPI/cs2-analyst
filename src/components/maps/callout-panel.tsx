@@ -11,12 +11,12 @@ import { Panel } from "@/components/studio";
 import { ToggleRow } from "@/components/tools/segmented";
 import { cn } from "@/lib/utils/cn";
 import type { DraftTarget } from "./callout-draft";
-import type { CalloutPick, CalloutPlace } from "./callout-types";
+import { laneText, type CalloutRow } from "./callout-rows";
+import { samePick, type CalloutPick, type CalloutPlace } from "./callout-types";
 
 export const CALLOUT_PANELS = { map: "callouts.map", pick: "callouts.pick", proposals: "callouts.proposals", list: "callouts.list" };
 
 const note = "text-[13px] text-[var(--text-tertiary)]";
-const laneText = (p: { laneA: string; laneB: string }) => [p.laneA && `A: ${p.laneA}`, p.laneB && `B: ${p.laneB}`].filter(Boolean).join(" · ");
 
 /** The name picked on the map: what the analysis makes of it, and the way to change it. Stays in view above a long list. */
 export function PickPanel({
@@ -48,6 +48,7 @@ export function PickPanel({
   if (!item) return null;
   const target: DraftTarget = zone ? { kind: "zone", zone } : proposal ? { kind: "proposal", proposal } : { kind: "place", place: place! };
   const name = place ? place.short : zone ? zone.name : proposal!.name;
+  const lanes = laneText([item]);
   const kind = zone ? t(zone.team ? "calloutMap.drawnTeam" : "calloutMap.drawn") : proposal ? t("calloutMap.suggested") : place!.human === place!.short ? "" : t("calloutMap.fromGame", { name: place!.human });
   return (
     <Panel
@@ -62,7 +63,7 @@ export function PickPanel({
         <dt className="text-[var(--text-tertiary)]">{t("calloutMap.ct")}</dt>
         <dd className={item.ctSpot ? "font-semibold text-[var(--ct-blue)]" : "text-[var(--text-tertiary)]"}>{item.ctSpot || t("calloutMap.none")}</dd>
         <dt className="text-[var(--text-tertiary)]">{t("calloutMap.t")}</dt>
-        <dd className={laneText(item) ? "font-semibold text-[var(--t-gold)]" : "text-[var(--text-tertiary)]"}>{laneText(item) || t("calloutMap.none")}</dd>
+        <dd className={lanes ? "font-semibold text-[var(--t-gold)]" : "text-[var(--text-tertiary)]"}>{lanes || t("calloutMap.none")}</dd>
       </dl>
       {skipped && <p className="text-[13px] text-[var(--warning)]">{t(skipped.reason === "name" ? "calloutMap.skippedName" : "calloutMap.skippedOverlap", { zone: skipped.zone })}</p>}
       {editable && (
@@ -168,7 +169,8 @@ export function ProposalsPanel({
     >
       {ready.length > 0 && <ToggleRow label={t("calloutMap.showProposals")} checked={shown} onChange={onShown} />}
       {shown && ready.length > 0 && (
-        <Button type="button" className="w-full" disabled={busy} onClick={() => onAccept()}>
+        // One main button at a time: with a name picked it is the one on its card.
+        <Button type="button" variant={selected ? "secondary" : "primary"} className="w-full" disabled={busy} onClick={() => onAccept()}>
           {t("calloutMap.acceptAll")}
         </Button>
       )}
@@ -254,49 +256,45 @@ export function HiddenZones({ zones, busy, onRestore }: { zones: Zone[]; busy: b
 
 /** Every name on the map as text: for the keyboard and screen readers, and to find one by name. */
 export function PlaceList({
-  zones,
-  places,
+  rows,
+  counted,
   selected,
   onPick,
   children,
 }: {
-  zones: Zone[];
-  places: CalloutPlace[];
+  rows: CalloutRow[];
+  /** The map is loaded, so names without ground are already left out. */
+  counted: boolean;
   selected: CalloutPick;
   onPick: (pick: CalloutPick) => void;
   /** Above the names. */
   children?: React.ReactNode;
 }) {
   const t = useT();
-  const row = (key: string, name: string, note: string, item: { ctSpot: string; laneA: string; laneB: string }, pick: CalloutPick, on: boolean) => (
-    <li key={key}>
-      <RowButton pressed={on} onClick={() => onPick(on ? null : pick)}>
-        <span className="min-w-0 truncate">
-          <span className="font-semibold text-[var(--text-primary)]">{name}</span>
-          {note && <span className="ml-1.5 text-[13px] text-[var(--text-tertiary)]">{note}</span>}
-        </span>
-        <span className="ml-auto shrink-0 pl-2 text-right text-[13px]">
-          {item.ctSpot && <span className="text-[var(--ct-blue)]">{item.ctSpot}</span>}
-          {laneText(item) && <span className="ml-2 text-[var(--t-gold)]">{laneText(item)}</span>}
-        </span>
-      </RowButton>
-    </li>
-  );
+  const count = counted ? rows.length : undefined;
   return (
-    <Panel
-      id={CALLOUT_PANELS.list}
-      title={t("calloutMap.list")}
-      summary={zones.length + places.length}
-      actions={<span className="ml-auto font-mono text-sm text-[var(--text-secondary)]">{zones.length + places.length}</span>}
-      className="!grow-0"
-    >
+    <Panel id={CALLOUT_PANELS.list} title={t("calloutMap.list")} summary={count} actions={<span className="ml-auto font-mono text-sm text-[var(--text-secondary)]">{count}</span>} className="!grow-0">
       {children}
-      {zones.length + places.length === 0 && <p className="px-3 py-3 text-sm text-[var(--text-tertiary)] sm:px-5">{t("calloutMap.noDemos")}</p>}
+      {rows.length === 0 && <p className="px-3 py-3 text-sm text-[var(--text-tertiary)] sm:px-5">{t("calloutMap.noDemos")}</p>}
       <ul className="divide-y divide-[var(--divider)] px-1 sm:px-3">
-        {[...zones]
-          .sort((a, b) => a.name.localeCompare(b.name))
-          .map((z) => row(z.id, z.name, z.team ? t("calloutMap.drawnTeam") : "", z, { kind: "zone", id: z.id }, selected?.kind === "zone" && selected.id === z.id))}
-        {places.map((p) => row(p.raw, p.short, p.short === p.human ? "" : p.human, p, { kind: "place", raw: p.raw }, selected?.kind === "place" && selected.raw === p.raw))}
+        {rows.map(({ key, name, human, team, ctSpot, lanes, picks }) => {
+          const at = picks.findIndex((p) => samePick(p, selected));
+          const extra = team ? t("calloutMap.drawnTeam") : human;
+          return (
+            <li key={key}>
+              <RowButton pressed={at >= 0} onClick={() => onPick(picks[at + 1] ?? null)}>
+                <span className="min-w-0 truncate">
+                  <span className="font-semibold text-[var(--text-primary)]">{name}</span>
+                  {extra && <span className="ml-1.5 text-[13px] text-[var(--text-tertiary)]">{extra}</span>}
+                </span>
+                <span className="ml-auto shrink-0 pl-2 text-right text-[13px]">
+                  {ctSpot && <span className="text-[var(--ct-blue)]">{ctSpot}</span>}
+                  {lanes && <span className="ml-2 text-[var(--t-gold)]">{lanes}</span>}
+                </span>
+              </RowButton>
+            </li>
+          );
+        })}
       </ul>
     </Panel>
   );

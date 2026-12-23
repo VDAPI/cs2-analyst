@@ -221,6 +221,10 @@ check("one name: told apart by who, else by the next fact nobody shares", apart.
 check("no such fact: two of them together", apart.get("a") === "drop +2 · 18" && apart.get("g") === "38 · 5" && apart.get("h") === "9" && apart.get("i") === "40");
 check("alike in everything, or alone with the name = no tag", ["d", "e", "f"].every((k) => !apart.has(k)));
 
+const facing = (key: string, yaw: number) => listed(key, null, { meters: 41, clock: null, way: { technique: "stand", pitch: -12, yaw } });
+const turned = tellApart([facing("a", 82.03), facing("b", 79.99)].map((i) => rowFacts(i, tr, false)));
+check("the base: from one spot as far and as high, the direction of the setang tells them apart", turned.get("a") === "kierunek 82°" && turned.get("b") === "kierunek 80°");
+
 /** The rows of two real matches, both fives of each: what they say on the screen. Type, landing, start, meters, who, technique, pitch, setpos, ways, clock, px. */
 type Row = [LineupItem["type"], string, string | null, number | null, string[], ThrowTechnique | null, number, boolean, number, number | null, Px, Px];
 const REAL = realRows as unknown as Array<{ map: string; list: Row[]; twice: Row[] }>;

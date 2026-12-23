@@ -4,11 +4,11 @@
  * and their label spots. Browser only (Path2D, canvas).
  */
 import type { CalloutCell, CalloutPlace, CalloutSide } from "./callout-types";
-import { fillSmallGaps, type Mask, type Pt } from "@/lib/canvas/zone-mask";
-import { gameRegions, groupAnchors, groupLoops, withZoneRegions, type Anchor, type Regions } from "@/lib/canvas/zone-regions";
+import { fillSmallGaps, labelPoint, type Mask, type Pt } from "@/lib/canvas/zone-mask";
+import { gameRegions, groupAnchors, groupLoops, withZoneRegions, type Anchor, type Box, type Regions } from "@/lib/canvas/zone-regions";
 import { TOOL_CANVAS_SIZE } from "@/lib/canvas/radar";
 import type { Plane } from "@/lib/canvas/zone-radar";
-import { smallestFirst, type Zone } from "@/lib/team/zones";
+import { insidePolygon, smallestFirst, type Zone } from "@/lib/team/zones";
 
 export const SIZE = TOOL_CANVAS_SIZE;
 /** Props on the radar up to this many cells don't count as walls. */
@@ -191,6 +191,86 @@ function groundOf({ n, own }: Regions, plane: Plane): Map<number, Ground[]> {
   }
   for (const list of out.values()) for (const g of list) [g.x, g.y] = [g.x / g.cells, g.y / g.cells];
   return out;
+}
+
+/** Connected pieces of ground, the biggest first; `group` = only these owners. Raster cells. */
+function piecesOf({ n, own }: Regions, group?: ReadonlySet<number>): Array<{ id: number; cells: number[] }> {
+  const seen = new Uint8Array(own.length);
+  const out: Array<{ id: number; cells: number[] }> = [];
+  const same = group ? (i: number) => group.has(own[i]) : (i: number, id: number) => own[i] === id;
+  for (let start = 0; start < own.length; start++) {
+    const id = own[start];
+    if (seen[start] || id < 0 || !same(start, id)) continue;
+    const cells = [start];
+    seen[start] = 1;
+    for (let q = 0; q < cells.length; q++) {
+      const j = cells[q];
+      const x = j % n;
+      for (const i of [x > 0 ? j - 1 : -1, x < n - 1 ? j + 1 : -1, j - n, j + n]) {
+        if (i < 0 || i >= own.length || seen[i] || !same(i, id)) continue;
+        seen[i] = 1;
+        cells.push(i);
+      }
+    }
+    if (cells.length >= MIN_GROUND) out.push({ id, cells });
+  }
+  return out.sort((a, b) => b.cells.length - a.cells.length);
+}
+
+/** Owners with a piece big enough to light up, name and open in the editor. */
+export const groundedOwners = (regions: Regions): Set<number> => new Set(piecesOf(regions).map((p) => p.id));
+
+/** A piece of what is lit, tool-canvas pixels: where its name goes and what counts as its own ground. */
+export interface Spot {
+  x: number;
+  y: number;
+  box: Box;
+  home: (x: number, y: number) => boolean;
+}
+
+/** Name spots of a group's pieces: the biggest, and others of a similar size. */
+export function spotsOf(regions: Regions, ids: ReadonlySet<number>): Spot[] {
+  const { n } = regions;
+  const anchors = groupAnchors(regions, ids);
+  const home = (x: number, y: number) => ids.has(ownerIdAt(regions, x, y));
+  return piecesOf(regions, ids)
+    .filter((p, _, all) => p.cells.length > all[0].cells.length * 0.4)
+    .map(({ cells }) => {
+      const xs = cells.map((c) => c % n);
+      const ys = cells.map((c) => Math.floor(c / n));
+      const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+      const [mx, my] = [mean(xs), mean(ys)];
+      // The usual place of the name, or in a small piece the cell nearest its middle.
+      const own = new Set(cells);
+      const at = anchors.find((a) => own.has(a.y * n + a.x)) ?? xs.map((x, i) => ({ x, y: ys[i] })).reduce((a, b) => (Math.hypot(b.x - mx, b.y - my) < Math.hypot(a.x - mx, a.y - my) ? b : a));
+      const edge = (v: number[], pick: (a: number, b: number) => number) => v.reduce((a, b) => pick(a, b));
+      return { x: (at.x + 0.5) * K, y: (at.y + 0.5) * K, box: [edge(xs, Math.min) * K, edge(ys, Math.min) * K, (edge(xs, Math.max) + 1) * K, (edge(ys, Math.max) + 1) * K], home };
+    });
+}
+
+/** The same for a shape that has no ground of its own (skipped, or all of it under smaller zones). */
+export function polygonSpot(pts: Pt[]): Spot {
+  const [x, y] = labelPoint(pts);
+  const [xs, ys] = [pts.map((p) => p[0]), pts.map((p) => p[1])];
+  return { x, y, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], home: (px, py) => insidePolygon(px, py, pts) };
+}
+
+/** Middle of a w × h name next to a field: above, below, right, left. Screen pixels. */
+export const besideSpots = ([x0, y0, x1, y1]: Box, w: number, h: number, gap = 4): Pt[] => [
+  [(x0 + x1) / 2, y0 - gap - h / 2],
+  [(x0 + x1) / 2, y1 + gap + h / 2],
+  [x1 + gap + w / 2, (y0 + y1) / 2],
+  [x0 - gap - w / 2, (y0 + y1) / 2],
+];
+
+/** What a pick lights up on the map, and its name. */
+export interface Lit {
+  name: string;
+  /** What "Popraw" would change. */
+  paths: Path2D[];
+  /** Other pieces of the same name, lit weaker. */
+  rest: Path2D[];
+  spots: Spot[];
 }
 
 /** `draft`: the zone being edited, with the fields typed so far; the stored one it stands for is left out. */

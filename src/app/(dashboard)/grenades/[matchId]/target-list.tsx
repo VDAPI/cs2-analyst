@@ -354,7 +354,7 @@ export function RepeatList({
                 href={lineupsHref(r)}
                 className="inline-flex h-8 items-center gap-1 rounded-md border border-[var(--border)] pl-3 pr-1.5 text-sm text-[var(--text-primary)] hover:border-[var(--border-hover)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11"
               >
-                {t("grenadesView.practise")}
+                {t("grenadesView.see")}
                 <ChevronRight aria-hidden className="h-4 w-4 text-[var(--text-secondary)]" />
               </Link>
             </span>

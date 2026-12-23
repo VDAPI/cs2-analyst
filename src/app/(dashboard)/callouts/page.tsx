@@ -35,9 +35,15 @@ export default async function CalloutsPage({ searchParams }: Props) {
   if (!session?.user?.id) redirect("/login?callbackUrl=/callouts");
   const query = await searchParams;
 
-  const [cellMaps, zoneMaps] = await Promise.all([
+  const [cellMaps, zoneMaps, memberships, isAdmin] = await Promise.all([
     prisma.mapPlaceCell.groupBy({ by: ["map"] }),
     prisma.mapZone.groupBy({ by: ["map"] }),
+    prisma.teamMember.findMany({
+      where: { userId: session.user.id },
+      orderBy: { joinedAt: "asc" },
+      select: { role: true, team: { select: { id: true, name: true } } },
+    }),
+    currentUserIsAdmin(),
   ]);
   // The pool first, then maps out of it that already have data (Train, Overpass…).
   const others = [...cellMaps, ...zoneMaps].map((c) => c.map).filter((m) => MAP_CONFIGS[m] && !ACTIVE_DUTY_MAPS.includes(m));
@@ -47,7 +53,13 @@ export default async function CalloutsPage({ searchParams }: Props) {
   // Two floors that overlap on the picture show one at a time.
   const level = floorMode === "switch" ? (query.level === "lower" ? "lower" : "upper") : "";
 
-  const rows = await prisma.mapPlaceCell.findMany({ where: { map }, select: { cx: true, cy: true, cz: true, place: true, count: true }, orderBy: [{ cz: "asc" }, { count: "desc" }, { place: "asc" }] });
+  const member = memberships.find((m) => m.team.id === query.team);
+  const teamId = member?.team.id;
+  const [rows, { overrides, zones }, teamRows] = await Promise.all([
+    prisma.mapPlaceCell.findMany({ where: { map }, select: { cx: true, cy: true, cz: true, place: true, count: true }, orderBy: [{ cz: "asc" }, { count: "desc" }, { place: "asc" }] }),
+    loadMapLanes(prisma, map, teamId),
+    teamId ? loadTeamZones(prisma, map, teamId) : Promise.resolve([]),
+  ]);
   // One name per 2D cell and floor: the most sampled across heights, from the ground up.
   const best = new Map<string, CalloutCell>();
   const samples = new Map<string, { count: number; floors: Set<string> }>();
@@ -63,18 +75,6 @@ export default async function CalloutsPage({ searchParams }: Props) {
     seen.count += r.count;
     seen.floors.add(floor);
   }
-  const memberships = await prisma.teamMember.findMany({
-    where: { userId: session.user.id },
-    orderBy: { joinedAt: "asc" },
-    select: { role: true, team: { select: { id: true, name: true } } },
-  });
-  const member = memberships.find((m) => m.team.id === query.team);
-  const teamId = member?.team.id;
-  const [{ overrides, zones }, isAdmin, teamRows] = await Promise.all([
-    loadMapLanes(prisma, map, teamId),
-    currentUserIsAdmin(),
-    teamId ? loadTeamZones(prisma, map, teamId) : Promise.resolve([]),
-  ]);
   const editable = member ? canManageContent(member.role) : isAdmin;
   const edited = new Set(overrides.map((o) => o.place));
   const key = lanesKey(map, teamId);

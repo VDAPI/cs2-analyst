@@ -109,6 +109,7 @@ export function LineupsView(p: Props) {
   // The rows one can see now, so the numbers match the list and the map.
   const onList = pairOpen ? every : p.sections.flatMap((s) => s.items);
 
+  /** From the list and from the map alike; shutting a row leaves the page where it is. */
   const select = (key: string | null) => {
     setPicked(key);
     if (key) requestAnimationFrame(() => document.getElementById(`lineup-${key}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
@@ -124,7 +125,7 @@ export function LineupsView(p: Props) {
     return new Map([...all, ...tellApart(list)]);
   }, [every, t, p.roster, p.pairs]);
   const row = (i: LineupItem) => (
-    <LineupRow key={i.key} id={`lineup-${i.key}`} no={no.get(i.key)!} tag={tags.get(i.key)} item={i} open={i.key === selected} shutOnPhone={auto} onToggle={() => setPicked(i.key === selected ? null : i.key)} ctx={p.ctx} roster={p.roster} />
+    <LineupRow key={i.key} id={`lineup-${i.key}`} no={no.get(i.key)!} tag={tags.get(i.key)} item={i} open={i.key === selected} shutOnPhone={auto} onToggle={() => select(i.key === selected ? null : i.key)} ctx={p.ctx} roster={p.roster} />
   );
 
   const typeFilter = (

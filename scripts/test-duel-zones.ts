@@ -39,6 +39,8 @@ import {
 import { lastMatches, resolveFocus, type LineupMatch } from "../src/lib/analysis/duel-zones-focus";
 import { placeRegions, type RegionPlace } from "../src/lib/analysis/duel-zones-regions";
 import { regionOpen, regionToggleId, startsOpen } from "../src/components/maps/zone-open";
+import { layZone } from "../src/components/maps/zone-layout";
+import type { ZoneScene } from "../src/components/maps/zone-scene";
 import { density } from "../src/lib/canvas/heatmap-layer";
 import { balanceText, cameraOn, clearSpots, labelRank, layLabels, layZoneLabels, tagBox, WHOLE_MAP, type LabelRank, type TextStyle, type ZoneLabel } from "../src/lib/canvas/zone-balance";
 import { overlaps } from "../src/lib/canvas/zone-regions";
@@ -296,6 +298,32 @@ const zoneLabel = (key: string, rank: LabelRank, value = "4–1"): ZoneLabel => 
 // Nuke on a phone: Rafters is a sliver on the edge of A, narrower than its name.
 const inA = (x: number, y: number) => (y > 395 && y < 412 && x > 480 && x < 520 ? "Rafters" : x > 300 && x < 700 && y > 300 && y < 700 ? "A" : null);
 const phone = layZoneLabels(new Map([["A", { x: 500, y: 440 }], ["Rafters", { x: 500, y: 405 }]]), [zoneLabel("Rafters", "may"), zoneLabel("A", "must", "39%")], 1024, text, inA, 1);
+// Rafters inside a red A, narrower than its label or about as wide as it.
+const strip = (wide: number) => (x: number, y: number) => (y < 300 || y > 500 ? null : x >= 500 && x < 500 + wide ? "Rafters" : "A");
+const beside = (wide: number, coloured: string[]) =>
+  layZoneLabels(new Map([["Rafters", { x: 500 + wide / 2, y: 400 }]]), [zoneLabel("Rafters", "may")], 1024, text, strip(wide), 1, { coloured: (k) => coloured.includes(k) });
+// Kills into A: 11 from A, 3 + 2 from Hut Roof and Crane right over it, 2 from Mini; `busy` = shot ends all over A.
+const overA = {
+  areas: ["A", "Mini"].map((key) => ({ key, path: null as unknown as Path2D, anchors: [] })),
+  spots: new Map([["A", { x: 400, y: 400 }], ["Hut Roof", { x: 420, y: 420 }], ["Crane", { x: 440, y: 380 }], ["Mini", { x: 800, y: 800 }]]),
+  placeAt: (x: number, y: number) => (x > 300 && x < 500 && y > 300 && y < 500 ? "A" : x > 700 && y > 700 ? "Mini" : null),
+} as unknown as ZoneScene;
+const opened = (busy: boolean, from: Array<[string, number]>) => {
+  const shotEnds = busy ? Array.from({ length: 256 }, (_, i) => ({ x: 270 + (i % 16) * 17, y: 270 + Math.floor(i / 16) * 17 })) : [];
+  const { labels, over } = layZone({ scene: overA, camera: WHOLE_MAP, size: 1024, text: { ...text, px: 1.6 }, covered: [] }, { place: "A", from: from.map(([place, here]) => ({ place, here, everywhere: here })), shotEnds, reach: 8 });
+  return { said: labels.map((l) => `${l.item.key} ${l.item.value}`).sort(), over };
+};
+const INTO_A: Array<[string, number]> = [["A", 11], ["Hut Roof", 3], ["Crane", 2], ["Mini", 2]];
+checks.push(
+  ["a label mostly on a neighbour's colour is left out, on a quiet neighbour it stays", beside(20, ["A"]).length === 0 && beside(20, []).length === 1],
+  ["with an area of its own wide enough it moves there", (() => {
+    const [l] = beside(70, ["A"]);
+    return l !== undefined && (l.box[0] + l.box[2]) / 2 > 500;
+  })()],
+  ["no room for Hut Roof and Crane: A says the five kills from over it, none is lost", same(opened(true, INTO_A), { said: ["A 11+5", "Mini 2"], over: true })],
+  ["also when A itself has none", same(opened(true, INTO_A.slice(1)).said, ["A +5", "Mini 2"])],
+  ["with room they have their own", same(opened(false, INTO_A), { said: ["A 11", "Crane 2", "Hut Roof 3", "Mini 2"], over: false })]
+);
 checks.push(
   ["from 10 duels: first; 4–9: then; 1–3: last", same([10, 35, 9, 4, 3, 1].map(labelRank), ["must", "must", "may", "may", "last", "last"])],
   ["with room for all, everybody has a label", lay([label("a", 100, 100, "must"), label("b", 400, 100, "may"), label("c", 700, 100, "last")]).length === 3],

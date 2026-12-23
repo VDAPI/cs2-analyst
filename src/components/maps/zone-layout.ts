@@ -17,9 +17,11 @@ export interface MapLayout {
   labels: LaidLabel[];
   tags: RegionTag[];
   tagBoxes: Box[];
+  /** Some number has a "+3": kills from positions over or under that one. */
+  over: boolean;
 }
 
-export const NO_LAYOUT: MapLayout = { labels: [], tags: [], tagBoxes: [] };
+export const NO_LAYOUT: MapLayout = { labels: [], tags: [], tagBoxes: [], over: false };
 
 export const canvasOf = (camera: Camera) => (p: Point): Point => ({ x: (p.x - camera.x) * camera.k, y: (p.y - camera.y) * camera.k });
 export const mapOf = (camera: Camera) => (p: Point): Point => ({ x: p.x / camera.k + camera.x, y: p.y / camera.k + camera.y });
@@ -55,7 +57,9 @@ export function layBalance(
     return area && r.verdict && regionAdds(r) ? [{ area, verdict: r.verdict, text: `${regionName(r)} ${balanceText(r.wins, r.losses)}` }] : [];
   });
   const tagBoxes = layTags(tags, labels.flatMap((l) => spots.get(l.key) ?? []), covered, size, text, scene.regionAt);
-  return { tags, tagBoxes, labels: layZoneLabels(spots, labels, size, text, scene.placeAt, 1, { covered: [...covered, ...tagBoxes] }) };
+  const verdicts = new Map(balance.zones.map((z) => [z.place, z.verdict]));
+  const coloured = (key: string) => !!verdicts.get(key);
+  return { ...NO_LAYOUT, tags, tagBoxes, labels: layZoneLabels(spots, labels, size, text, scene.placeAt, 1, { covered: [...covered, ...tagBoxes], coloured }) };
 }
 
 /** An opened position and where it is hit from. `shotEnds`: kept clear, `reach` around each. */
@@ -75,14 +79,30 @@ export function layZone({ scene, camera, size, text, covered }: Frame, { place, 
     spots.set(place, { x: own.x, y: own.y - r - 14 * text.px });
   }
   // One unit on this map: kills from there. The share of duels won is in the column.
-  const inside = from.find((f) => f.place === place)?.here;
-  const labels: ZoneLabel[] = [
-    { key: place, value: inside ? String(inside) : "", strong: true, rank: "must" },
-    ...from.flatMap((f): ZoneLabel[] => (f.place === null || f.place === place ? [] : [{ key: f.place, value: String(f.here), strong: false, rank: f.here >= MIN_SHOTS ? "must" : "last" }])),
-  ];
+  const here = new Map(from.flatMap((f) => (f.place === null ? [] : [[f.place, f.here] as const])));
+  const lay = (over: ReadonlyMap<string, number>) => {
+    const keys = [...new Set([place, ...here.keys(), ...over.keys()])].filter((key) => key === place || !hidden.has(key));
+    const labels = keys.map((key): ZoneLabel => {
+      const [n, more] = [here.get(key) ?? 0, over.get(key) ?? 0];
+      return { key, value: [n > 0 && n, more > 0 && `+${more}`].filter(Boolean).join(""), strong: key === place, sure: key === place || more > 0, rank: key === place || more > 0 || n >= MIN_SHOTS ? "must" : "last" };
+    });
+    return layZoneLabels(spots, labels, size, text, areaAt, camera.k, { blocked, covered });
+  };
+  const hidden = new Set<string>();
   const areaAt = (x: number, y: number) => {
     const p = back({ x, y });
     return scene.placeAt(p.x, p.y);
   };
-  return { ...NO_LAYOUT, labels: layZoneLabels(spots, labels, size, text, areaAt, camera.k, { blocked, covered }) };
+  // A position with no area of its own (Hut Roof over A) and no room for its label counts in the one it is over: "11+5".
+  const over = new Map<string, number>();
+  let labels = lay(over);
+  for (const key of here.keys()) {
+    const spot = scene.spots.get(key);
+    const cover = spot && scene.placeAt(spot.x, spot.y);
+    if (key === place || !cover || cover === key || labels.some((l) => l.item.key === key)) continue;
+    hidden.add(key);
+    over.set(cover, (over.get(cover) ?? 0) + here.get(key)!);
+  }
+  if (over.size > 0) labels = lay(over);
+  return { ...NO_LAYOUT, labels, over: over.size > 0 };
 }

@@ -5,13 +5,13 @@ import { Maximize2, Minus, Plus } from "lucide-react";
 import { radarConfigFor } from "@/lib/utils/maps";
 import { drawZoneRadar, type Plane } from "@/lib/canvas/zone-radar";
 import { CANVAS_COLORS } from "@/lib/canvas/palette";
-import { emptyMask, fillSlits, handleAt, isSimple, labelPoint, maskToPolygon, MAX_CORNERS, midpoint, polygonMask, stamp, stampLine, type Mask, type Pt } from "@/lib/canvas/zone-mask";
-import { placeLabels, type Box, type LabelRequest } from "@/lib/canvas/zone-regions";
+import { emptyMask, fillSlits, handleAt, isSimple, maskToPolygon, MAX_CORNERS, midpoint, polygonMask, stamp, stampLine, type Mask, type Pt } from "@/lib/canvas/zone-mask";
+import { overlaps, placeLabels, type Box, type LabelRequest } from "@/lib/canvas/zone-regions";
 import type { ZoneProposal } from "@/lib/team/zone-proposals";
 import { zoneAt, zoneArea, insidePolygon, sameFloor, type Zone } from "@/lib/team/zones";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
-import { besideLabel, groupLabels, ownerAt, ownerIdAt, polygonPath, SIZE, sitesOf, type Area, type FloorMasks, type GroupLabel, type Scene } from "./callout-scene";
+import { besideLabel, besideSpots, groupLabels, ownerAt, ownerIdAt, polygonPath, polygonSpot, SIZE, sitesOf, type Area, type FloorMasks, type GroupLabel, type Lit, type Scene, type Spot } from "./callout-scene";
 import { proposalZoneId, samePick, type CalloutPick, type CalloutSide } from "./callout-types";
 import type { ZoneDraft } from "./callout-draft";
 
@@ -39,8 +39,8 @@ interface Props {
   onPick: (pick: CalloutPick) => void;
   /** Suggested zones, drawn dashed; `ready` ones can be accepted and are already in `scene`. */
   proposals: Array<{ proposal: ZoneProposal; ready: boolean }>;
-  /** What "Popraw" would change for a pick, in tool-canvas pixels: lit up when picked or pointed at. */
-  outlineOf: (pick: NonNullable<CalloutPick>) => Path2D[];
+  /** What a pick lights up when picked or pointed at, and its name; null = nothing there to pick. */
+  litOf: (pick: NonNullable<CalloutPick>) => Lit | null;
   draft: ZoneDraft | null;
   tool: CalloutTool;
   /** Brush radius in screen pixels, so zooming in paints finer. */
@@ -86,7 +86,7 @@ const BESIDE: Pt[] = [[0, 0], ...[20, 34].flatMap((r) => Array.from({ length: 8 
  * scrolls the page until the map is zoomed in.
  */
 export function CalloutCanvas(props: Props) {
-  const { ref, label, map, radar, plane, floors, scene, side, zones, selected, onPick, proposals, outlineOf, draft, tool, brush, corner, hint, className } = props;
+  const { ref, label, map, radar, plane, floors, scene, side, zones, selected, onPick, proposals, litOf, draft, tool, brush, corner, hint, className } = props;
   const t = useT();
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -271,15 +271,18 @@ export function CalloutCanvas(props: Props) {
       [samePick(hover.current, selected) || editing ? null : hover.current, 0.16],
     ] as const) {
       if (!pick || editing) continue;
-      for (const path of outlineOf(pick)) {
-        g.globalAlpha = alpha;
+      const lit = litOf(pick);
+      const light = (path: Path2D, strength: number) => {
+        g.globalAlpha = strength;
         g.fillStyle = colours.accent;
         g.fill(path, "evenodd");
-        g.globalAlpha = alpha * 2.4;
+        g.globalAlpha = strength * 2.4;
         g.strokeStyle = colours.accentHover;
         g.lineWidth = 2.5 * px;
         g.stroke(path);
-      }
+      };
+      for (const path of lit?.rest ?? []) light(path, alpha / 2);
+      for (const path of lit?.paths ?? []) light(path, alpha);
     }
     g.globalAlpha = 1;
     if (!draft)
@@ -327,7 +330,8 @@ export function CalloutCanvas(props: Props) {
     const v = view.current;
     const small = w < 640;
     const at = ([x, y]: Pt): Pt => [x * v.s + v.tx, y * v.s + v.ty];
-    type Label = { text: string; font: string; colour: string; sub?: string };
+    /** `chip`: written next to its field, so on a plate of its own. */
+    type Label = { text: string; font: string; colour: string; sub?: string; chip?: boolean };
     const requests: LabelRequest<Label>[] = [];
     const add = (text: string, spots: Pt[], px: number, weight: number, colour: string, extra: { must?: boolean; sub?: string; home?: (x: number, y: number) => boolean; once?: string } = {}) => {
       const { must, sub, home, once } = extra;
@@ -359,13 +363,30 @@ export function CalloutCanvas(props: Props) {
       g.font = `600 ${plain}px ${colours.font}`;
       add(text, [[lowerSign[0] + (g.measureText(text).width / 2 + 6) / v.s, lowerSign[1]]], plain, 600, colours.textSecondary, { must: true });
     }
+    /** The name of what is picked or pointed at: on its own ground, else next to it. */
+    const spotRequests = (name: string, spot: Spot, once: string, styles?: GroupLabel[]): LabelRequest<Label>[] => {
+      const parts = scene?.groups.filter((a) => a.label === name) ?? [];
+      const sites = scene && parts.length > 0 ? sitesOf(parts, ownerIdAt(scene.regions, spot.x, spot.y)) : "";
+      const from = requests.length;
+      for (const style of styles ?? (parts.length > 0 ? groupLabels(sites) : [besideLabel("")]))
+        add(name, [[spot.x, spot.y]], style.big ? big : plain, 700, colours.textPrimary, { must: style.must, sub: style.sub, home: spot.home, once });
+      const own = requests.splice(from);
+      const last = own[own.length - 1];
+      const [x0, y0] = at([spot.box[0], spot.box[1]]);
+      const [x1, y1] = at([spot.box[2], spot.box[3]]);
+      const chip = { ...last, must: true, item: { ...last.item, chip: true }, home: undefined, w: last.w + 6 };
+      return [...own, ...besideSpots([x0, y0, x1, y1], chip.w, chip.h).map(([x, y]) => ({ ...chip, x, y }))];
+    };
     /** A name stays on its own area. */
     const homeOf = (a: Area) => (x: number, y: number) => !!scene && a.ids.has(ownerIdAt(scene.regions, x, y));
     const edited = points && points.length >= 3 ? cornersOnCanvas(points) : null;
-    if (edited && draft && draft.fields.name.trim()) add(draft.fields.name.trim(), [labelPoint(edited)], big, 700, colours.textPrimary, { must: true });
+    // The edited name is large where it leaves the corners free, else beside the zone.
+    if (edited && draft && draft.fields.name.trim()) requests.unshift(...spotRequests(draft.fields.name.trim(), polygonSpot(edited), "edited", [{ big: true, sub: "" }, { big: false, sub: "" }]));
     if (edited && tool === "corners") for (const p of edited.map(at)) blocked.push([p[0] - 9, p[1] - 9, p[0] + 9, p[1] + 9]);
-    const refused = selected?.kind === "proposal" ? proposalPaths.find((p) => p.proposal.id === selected.id && !p.ready) : undefined;
-    if (refused) add(refused.proposal.name, [labelPoint(refused.proposal.points.map((p) => plane.toCanvas(p, plane.floorsOf(refused.proposal.level)[0])))], plain, 700, colours.textPrimary, { must: true });
+    const lit = selected && !editing ? litOf(selected) : null;
+    if (lit) requests.unshift(...lit.spots.flatMap((spot, i) => spotRequests(lit.name, spot, `picked:${i}`)));
+    /** The picked name is already written on this ground. */
+    const isLit = (label: string, p: { x: number; y: number }) => lit?.name === label && lit.spots.some((s) => p.x >= s.box[0] && p.x <= s.box[2] && p.y >= s.box[1] && p.y <= s.box[3]);
     if (scene) {
       const own = draft?.fields.name.trim();
       const drawn = new Set(zones.map((z) => z.name));
@@ -383,6 +404,7 @@ export function CalloutCanvas(props: Props) {
         const write = (p: Pt, style: GroupLabel, once: string, home?: Area) => add(label, [p], style.big ? big : plain, 700, colours.textPrimary, { sub: style.sub, must: style.must, home: home && homeOf(home), once });
         const sitesAt = (p: { x: number; y: number }) => sitesOf(parts, ownerIdAt(scene.regions, p.x, p.y));
         area.anchors.forEach((p, i) => {
+          if (isLit(label, p)) return;
           const once = `group:${label}:${i}`;
           for (const style of groupLabels(sitesAt(p))) write([p.x, p.y], style, once, area);
           // Always named once on each floor, more often only where there is room.
@@ -395,14 +417,34 @@ export function CalloutCanvas(props: Props) {
       const rank = (a: Area) => (drawn.has(a.label) ? 2 : offered.has(a.label) ? 1 : 0);
       for (const a of [...scene.names].sort((x, y) => rank(y) - rank(x) || byLabelRank(x, y))) {
         if (groups.has(a.label) || (a.label === own && edited)) continue;
-        // Drawn zones are always named; the other names only where there is room.
+        // Drawn zones come first. A name with no room on its own ground is left out: it shows when picked or pointed at.
         const level = rank(a);
         const colour = level > 0 ? colours.textPrimary : colours.textSecondary;
-        add(a.label, a.anchors.map((p) => [p.x, p.y]), plain, level === 2 ? 700 : 600, colour, { must: level === 2, home: homeOf(a) });
+        add(a.label, a.anchors.filter((p) => !isLit(a.label, p)).map((p) => [p.x, p.y]), plain, level === 2 ? 700 : 600, colour, { must: level === 2, home: homeOf(a) });
       }
     }
-    for (const { item, x, y } of placeLabels(requests, w, h, blocked, covered)) {
+    const placed = placeLabels(requests, w, h, blocked, covered);
+    // Pointed at and not named yet: the other names stay where they are.
+    const pointed = editing || !hover.current || samePick(hover.current, selected) ? null : litOf(hover.current);
+    pointed?.spots.forEach((spot, i) => {
+      const [x0, y0] = at([spot.box[0], spot.box[1]]);
+      const [x1, y1] = at([spot.box[2], spot.box[3]]);
+      if (placed.some((l) => l.item.text === pointed.name && overlaps(l.box, [x0 - 24, y0 - 24, x1 + 24, y1 + 24]))) return;
+      const wanted = spotRequests(pointed.name, spot, `pointed:${i}`);
+      const free = placeLabels(wanted, w, h, blocked, [...covered, ...placed.map((l) => l.box)]);
+      placed.push(...(free.length > 0 ? free : placeLabels(wanted, w, h, [], covered)));
+    });
+    for (const { item, x, y, box } of placed) {
       g.font = item.font;
+      if (item.chip) {
+        g.beginPath();
+        g.roundRect(box[0], box[1], box[2] - box[0], box[3] - box[1], 4);
+        g.fillStyle = colours.canvas;
+        g.fill();
+        g.lineWidth = 1;
+        g.strokeStyle = colours.accentHover;
+        g.stroke();
+      }
       g.lineWidth = 4;
       g.strokeStyle = "rgba(8, 7, 13, 0.85)";
       const text = item.sub ? `${item.text} ${item.sub}` : item.text;
@@ -587,7 +629,8 @@ export function CalloutCanvas(props: Props) {
       .sort((a, b) => zoneArea(a.proposal.points) - zoneArea(b.proposal.points))[0];
     if (hit) return { kind: "proposal", id: hit.proposal.id };
     const owner = scene && ownerAt(scene, at);
-    return owner?.kind === "place" ? { kind: "place", raw: owner.place.raw } : null;
+    const place: CalloutPick = owner?.kind === "place" ? { kind: "place", raw: owner.place.raw } : null;
+    return place && litOf(place) ? place : null;
   };
 
   // ─── Pointers ───────────────────────────────────────────

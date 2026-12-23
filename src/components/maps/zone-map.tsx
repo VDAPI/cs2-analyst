@@ -300,13 +300,13 @@ export function ZoneMap({ mapName, radar, level, scene, layer, hover, onHover, o
           </MapViewport>
         </div>
       </div>
-      <Legend layer={layer} top={heat.top} drawn={scene?.spots} />
+      <Legend layer={layer} top={heat.top} drawn={scene?.spots} over={layout.over} />
     </>
   );
 }
 
 /** Only what is on the map right now. */
-function Legend({ layer, top, drawn }: { layer: ZoneMapLayer; top: number; drawn: ReadonlyMap<string, unknown> | undefined }) {
+function Legend({ layer, top, drawn, over }: { layer: ZoneMapLayer; top: number; drawn: ReadonlyMap<string, unknown> | undefined; over: boolean }) {
   const t = useT();
   const box = (className: string) => <span aria-hidden className={cn("h-3 w-3 shrink-0 rounded-[3px]", className)} />;
   const item = "flex items-center gap-1.5";
@@ -334,6 +334,7 @@ function Legend({ layer, top, drawn }: { layer: ZoneMapLayer; top: number; drawn
           <span className={item}>{box("bg-[var(--ct-blue)]")}CT</span>
           <span className={item}>{box("bg-[var(--t-gold)]")}T</span>
           <span className={item}>{box("bg-[var(--text-secondary)] opacity-60")}{t("heatmaps.killsFrom")}</span>
+          {over && <span>{t("heatmaps.killsOver")}</span>}
         </>
       )}
       {layer.kind === "points" && (

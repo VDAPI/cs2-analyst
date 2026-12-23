@@ -49,6 +49,37 @@ interface HeatmapPointsProps extends Omit<PointTypesProps, "className"> {
   nameOf: (steamId: string) => string;
 }
 
+/** "R5 nick → nick AWP ▶ ✕": the picked point. */
+export function PickedPoint({ event, type, nameOf, onClose, className }: { event: HeatEvent; type: PointType; nameOf: (steamId: string) => string; onClose: () => void; className?: string }) {
+  const t = useT();
+  return (
+    <div role="status" className={cn("flex min-w-0 items-center gap-2 text-sm", className)}>
+      <span className="shrink-0 font-mono font-semibold tabular-nums">R{event.round}</span>
+      <span className="flex min-w-0 flex-1 gap-1">
+        <span className="truncate">{nameOf(event.by.id)}</span>
+        <span className="text-[var(--text-tertiary)]">→</span>
+        <span className="truncate">{nameOf(event.victim.id)}</span>
+        <span className="shrink-0 text-[var(--text-secondary)]">
+          {weaponLabel(event.weapon)}
+          {event.hs && " HS"}
+        </span>
+      </span>
+      <ReplayLink
+        size="icon"
+        target={{ matchId: event.match, round: event.round, tick: Math.max(1, event.tick - LEAD_TICKS), player: type === "kills" ? event.by.id : event.victim.id }}
+      />
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label={t("heatmaps.close")}
+        className="grid h-9 w-9 shrink-0 place-items-center rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none pointer-coarse:h-11 pointer-coarse:w-11"
+      >
+        <X className="h-4 w-4" aria-hidden />
+      </button>
+    </div>
+  );
+}
+
 /** Density of kills or deaths: what is counted, how many, and the picked point with its way into the replay. */
 export function HeatmapPoints({ type, onType, counts, points, single, onSingle, picked, onPick, nameOf }: HeatmapPointsProps) {
   const t = useT();
@@ -68,31 +99,12 @@ export function HeatmapPoints({ type, onType, counts, points, single, onSingle, 
         </dl>
         <ToggleRow label={t("heatmaps.single")} checked={single} onChange={onSingle} />
       </div>
-      <div className="flex min-h-14 items-center gap-3 border-t border-[var(--border)] px-3 py-1.5 text-sm sm:px-5">
-        {picked ? (
-          <>
-            <span className="font-mono font-semibold tabular-nums">R{picked.round}</span>
-            <span className="min-w-0 flex-1 truncate">
-              {nameOf(picked.by.id)} <span className="text-[var(--text-tertiary)]">→</span> {nameOf(picked.victim.id)}{" "}
-              <span className="text-[var(--text-tertiary)]">{weaponLabel(picked.weapon)}{picked.hs && " HS"}</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => onPick(null)}
-              aria-label={t("heatmaps.close")}
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-md text-[var(--text-tertiary)] hover:text-[var(--text-primary)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11 pointer-coarse:w-11"
-            >
-              <X className="h-4 w-4" />
-            </button>
-            <ReplayLink
-              size="icon"
-              target={{ matchId: picked.match, round: picked.round, tick: Math.max(1, picked.tick - LEAD_TICKS), player: type === "kills" ? picked.by.id : picked.victim.id }}
-            />
-          </>
-        ) : (
-          <p className="text-[var(--text-tertiary)]">{t("heatmaps.tapPoint")}</p>
-        )}
-      </div>
+      {picked ? (
+        // One column: it is over the map, where the tap was.
+        <PickedPoint event={picked} type={type} nameOf={nameOf} onClose={() => onPick(null)} className="hidden min-h-14 border-t border-[var(--border)] px-5 py-1.5 @[60rem]/studio:flex" />
+      ) : (
+        <p className="flex min-h-14 items-center border-t border-[var(--border)] px-3 text-sm text-[var(--text-tertiary)] sm:px-5">{t("heatmaps.tapPoint")}</p>
+      )}
     </Panel>
   );
 }

@@ -18,6 +18,9 @@ export const degrees = (pitch: number) => -Math.round(pitch) || 0;
 /** "18° w górę". */
 export const aimOf = (pitch: number, t: TFunction) => `${Math.abs(degrees(pitch))}° ${t(degrees(pitch) >= 0 ? "lineups.up" : "lineups.down")}`;
 
+/** "kierunek 82°": the second number of its setang, which the game shows too. */
+const directionOf = (yaw: number, t: TFunction) => t("lineups.direction", { n: Math.round(yaw) || 0 });
+
 const who = (item: LineupItem) => (item.players.length > 1 ? `${item.players[0].name} +${item.players.length - 1}` : (item.players[0]?.name ?? ""));
 const how = (item: LineupItem, t: TFunction) => (item.way ? t(wayKey(item.way.technique, item.setpos != null)) : item.techniques.length > 1 ? t("lineups.ways", { n: item.techniques.length }) : t("lineups.otherStart"));
 const flight = (item: LineupItem, t: TFunction) => (item.meters ? t("lineups.flight", { n: item.meters }) : "");
@@ -31,7 +34,7 @@ export function rowLabel(item: LineupItem, t: TFunction, roster: boolean): { nam
 /** For `tellApart`: rows that say the same get the first of these that differs. */
 export function rowFacts(item: LineupItem, t: TFunction, roster: boolean) {
   const { name, from, second } = rowLabel(item, t, roster);
-  return { key: item.key, name: [name, from, ...second].join("|"), facts: [flight(item, t), item.way ? aimOf(item.way.pitch, t) : "", item.clock ? fmtClock(item.clock.from) : ""] };
+  return { key: item.key, name: [name, from, ...second].join("|"), facts: [flight(item, t), item.way ? aimOf(item.way.pitch, t) : "", item.clock ? fmtClock(item.clock.from) : "", item.way ? directionOf(item.way.yaw, t) : ""] };
 }
 
 /**

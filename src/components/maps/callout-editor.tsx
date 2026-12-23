@@ -10,6 +10,7 @@ import { ToggleRow, ToolSelect } from "@/components/tools/segmented";
 import { cn } from "@/lib/utils/cn";
 import type { CalloutTool } from "./callout-canvas";
 import type { ZoneDraft, ZoneFields } from "./callout-draft";
+import { laneText } from "./callout-rows";
 import type { CalloutPlace } from "./callout-types";
 
 export interface CalloutOptions {
@@ -202,7 +203,7 @@ export function CalloutEditor({ draft, zones, places, options, busy, error, hint
   const name = useRef<HTMLInputElement>(null);
   const { fields, target } = draft;
   const [lanesOpen, setLanesOpen] = useState(false);
-  const lanes = [fields.laneA && `A: ${fields.laneA}`, fields.laneB && `B: ${fields.laneB}`].filter(Boolean).join(" · ");
+  const lanes = laneText([fields]);
   const value = target.kind === "zone" ? `zone:${target.zone.id}` : target.kind === "place" ? `place:${target.place.raw}` : "new";
   return (
     <form
