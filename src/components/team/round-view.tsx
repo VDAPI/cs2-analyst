@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Play } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { useT } from "@/lib/i18n/client";
 import { radarCrop } from "@/lib/studio/radar-crop";
@@ -81,9 +82,10 @@ export function RoundView({
               <Link
                 href={replayHref({ matchId: round.matchId, round: round.round, tick: s.tick })}
                 aria-label={t("teamMatch.openStep", { clock: s.clock, text: s.text })}
-                className={cn(ROW, "hover:bg-[var(--surface-2)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none")}
+                className={cn(ROW, "group/step grid-cols-[64px_minmax(0,1fr)_auto_14px] hover:bg-[var(--surface-2)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none")}
               >
                 <Step step={s} />
+                <Play aria-hidden className="h-3.5 w-3.5 fill-current text-[var(--accent)] group-hover/step:text-[var(--accent-hover)]" />
               </Link>
             ) : (
               <div className={ROW}>

@@ -11,7 +11,7 @@ import type { AntiStratReport, BuyKind, RoundBreakdown, RoundDuel } from "./anti
 import { DEFAULT_PROBE_S, EARLY_UTILITY_S, EXECUTE_UTILITY_S, SETUP_PROBE_S } from "./antistrat";
 import { namesFromReport, reportLanes, roundClock, utilName } from "./breakdown-text";
 import { aliveAt, bestLead, keyMoment, lossGroups, lossReason, untradedOpening, type LossGroup, type LossReason } from "./loss-reason";
-import { ctSpotOf, shortPlace } from "./map-lanes";
+import { ctSpotOf, laneOf, shortPlace } from "./map-lanes";
 import { laneRoutes, type LaneRoute } from "./play-map";
 import { nadeSpots, playLanes, playName, playOf, setupSpots } from "./plays";
 
@@ -253,12 +253,37 @@ export function roundView(
 
 // ─── Who plays where ─────────────────────────────────────
 
-/** A player's most repeated position on one side, counted by the names the team uses, as the map analysis does. */
-export function usualSpot(report: AntiStratReport, steamId: string, side: Side): { place: string; n: number; of: number } | null {
+export interface UsualSpot {
+  /** Null: nothing in half of the rounds, the player goes everywhere. */
+  place: string | null;
+  n: number;
+  of: number;
+}
+
+/** The way a T took: the lane into the site the team went for, else where the route ended. */
+function wayOf(map: string, r: RoundBreakdown, p: RoundBreakdown["paths"][number]): string | null {
+  const lane = r.site && laneOf(map, r.site, p.path);
+  if (lane) return lane;
+  const end = p.path.filter((x) => !/spawn/i.test(x)).at(-1);
+  return end ? shortPlace(map, end) : null;
+}
+
+/** Where a player usually is on one side, by the names the team uses: the way in on T, the position on CT. */
+export function usualSpot(report: AntiStratReport, steamId: string, side: Side): UsualSpot | null {
   const map = reportLanes(report);
-  const seen = report.rounds.flatMap((r) => (r.side === side ? r.positions.filter((p) => p.steamId === steamId) : []));
-  const [top] = counted(seen.map((p) => (side === "CT" ? ctSpotOf(map, p.place) : null) ?? shortPlace(map, p.place)));
-  return top ? { place: top[0], n: top[1], of: seen.length } : null;
+  const seen = report.rounds.flatMap((r) => {
+    if (r.side !== side) return [];
+    if (side === "T") return r.paths.filter((p) => p.steamId === steamId).flatMap((p) => wayOf(map, r, p) ?? []);
+    return r.positions.filter((p) => p.steamId === steamId).map((p) => ctSpotOf(map, p.place) ?? shortPlace(map, p.place));
+  });
+  const [top] = counted(seen);
+  return top ? { place: top[1] * 2 >= seen.length ? top[0] : null, n: top[1], of: seen.length } : null;
+}
+
+/** Opening duels of the round the player was in: won and lost. */
+export function openingsOf(rounds: RoundBreakdown[], steamId: string): [won: number, lost: number] {
+  const first = rounds.flatMap((r) => r.duels.find((d) => d.killer != null) ?? []);
+  return [first.filter((d) => d.killer === steamId).length, first.filter((d) => d.victim === steamId).length];
 }
 
 // ─── Why the lost rounds were lost ───────────────────────
@@ -284,22 +309,48 @@ export function whyGroups(rounds: RoundBreakdown[]): { top: LossGroup[]; rest: L
 const sideOf = (rounds: RoundBreakdown[]): Pick<Insight, "side"> =>
   rounds.every((r) => r.side === rounds[0].side) ? { side: rounds[0].side } : {};
 
+/** Facts of one row at most: the line has to fit next to the rounds. */
+const MAX_FACTS = 2;
+
+/**
+ * What the lost rounds of one reason have in common, most repeated first:
+ * the numbers, the place, who died, who killed. With several rounds only what
+ * came back at least twice; a single round just says what happened.
+ */
+export function sharedFacts(t: TFunction, { reason, rounds }: LossGroup, nameOf: (id: string) => string, place: (p: string) => string): string[] {
+  const after = reason === "postPlant" || reason === "retake";
+  const states = rounds.flatMap((r) => (reason === "advantage" ? (bestLead(r) ?? []) : after ? aliveAt(r, r.plantS!) : [])).map(versus);
+  const deaths = rounds.flatMap((r) => {
+    const d = reason === "opening" ? untradedOpening(r) : keyMoment(r, reason).duel;
+    return d?.ours ? [d] : [];
+  });
+  const sites = rounds.flatMap((r) => (after && r.plantSite ? [r.plantSite] : []));
+  if (rounds.length === 1) {
+    const [d] = deaths;
+    const story = d?.killer ? t("teamMatch.kills", { name: nameOf(d.killer), victim: nameOf(d.victim) }) : d ? t("teamMatch.dies", { name: nameOf(d.victim) }) : "";
+    return [...states, ...(after ? sites : d ? [place(d.vPlace)] : []), story].filter(Boolean).slice(0, MAX_FACTS + 1);
+  }
+  const times = (keys: string[], text = (k: string) => k) => counted(keys).slice(0, 1).flatMap(([k, n]) => (n > 1 ? [{ n, text: `${text(k)} ×${n}` }] : []));
+  const facts = [
+    ...times(states),
+    ...times(after ? sites : deaths.map((d) => place(d.vPlace))),
+    ...times(deaths.map((d) => nameOf(d.victim)), (name) => t("teamMatch.dies", { name })),
+    ...times(deaths.flatMap((d) => (d.killer ? [nameOf(d.killer)] : [])), (name) => t("teamMatch.killsMost", { name })),
+  ].sort((a, b) => b.n - a.n);
+  if (facts.length) return facts.slice(0, MAX_FACTS).map((f) => f.text);
+  // Nothing came back: say the different numbers or victims rather than pick one of them.
+  return [(states.length ? states : [...new Set(deaths.map((d) => nameOf(d.victim)))]).slice(0, 3).join(", ")].filter(Boolean);
+}
+
 /** `whose`: the team is ours (what to do about it), a rival's (how to use it), or a stranger's (no advice). */
 export function whyInsights(t: TFunction, report: AntiStratReport, whose: "ours" | "rival" | "other"): Insight[] {
   const nameOf = namesFromReport(report);
   const place = (p: string) => shortPlace(reportLanes(report), p);
   const lost = report.rounds.filter((r) => !r.won).length;
   const { top, rest } = whyGroups(report.rounds);
-  const who = ({ reason, rounds }: LossGroup): string => {
-    if (reason === "advantage") return countStates(rounds.flatMap((r) => bestLead(r) ?? []));
-    if (reason === "postPlant" || reason === "retake") return countStates(rounds.map((r) => aliveAt(r, r.plantS!)));
-    if (reason === "opening") {
-      const deaths = rounds.flatMap((r) => untradedOpening(r) ?? []);
-      const often = [...counted(deaths.map((d) => place(d.vPlace))).slice(0, 1), ...counted(deaths.map((d) => nameOf(d.victim))).slice(0, 1)];
-      return often.map(([k, n]) => (n > 1 ? `${k} ${n}` : k)).join(" · ");
-    }
-    if (reason === "pistol") return rounds.map((r) => t(BUY_NAME[BUY_LETTER[r.buy]])).join(" · ");
-    return "";
+  const who = (g: LossGroup): string => {
+    if (g.reason === "pistol") return g.rounds.map((r) => t(BUY_NAME[BUY_LETTER[r.buy]])).join(" · ");
+    return sharedFacts(t, g, nameOf, place).join(" · ");
   };
   const title = ({ reason, rounds }: LossGroup) => t(`teamMatch.why.${reason === "pistol" && rounds.length > 1 ? "pistolAfter" : reason}`);
   const rows = top.map(
@@ -330,11 +381,6 @@ export function whyInsights(t: TFunction, report: AntiStratReport, whose: "ours"
     });
   return rows;
 }
-
-const countStates = (states: Array<{ us: number; them: number }>) =>
-  counted(states.map(versus))
-    .map(([k, n]) => (n > 1 ? `${k} ×${n}` : k))
-    .join(" · ");
 
 // ─── What the team played ────────────────────────────────
 
