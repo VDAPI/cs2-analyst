@@ -48,6 +48,15 @@ export function LiveControl() {
           {t("replay2d.live.title")}
         </span>
       )}
+      {view.role === "following" && (
+        <span className="flex h-10 items-center gap-3 rounded-lg border border-[var(--border-active)] bg-[var(--surface-2)] pl-3.5 text-sm max-lg:hidden">
+          <LiveDot />
+          <span className="max-w-40 truncate">{t("replay2d.live.leads", { name: view.session.leader.name })}</span>
+          <Button variant="secondary" className="-my-px -mr-px h-10 px-3.5" onClick={() => controller.alone()}>
+            {t("replay2d.live.watchAlone")}
+          </Button>
+        </span>
+      )}
       <LivePeople key={view.role === "leading" ? "lead" : "watch"} />
       {view.role === "leading" && (
         <Button variant="secondary" className="h-10 bg-[var(--surface-2)] px-3.5" onClick={() => void controller.end()}>

@@ -7,6 +7,7 @@ import type { LiveState } from "@/lib/replay/live";
 import { TICK_RATE } from "@/lib/replay/types";
 import { playhead, useReplayPlayer } from "@/stores/replay-player";
 import type { Stage } from "../stage/stage-context";
+import { afterFrame } from "./after-frame";
 
 /** A round that failed to load is tried again after this. */
 const RELOAD_MS = 3_000;
@@ -14,7 +15,7 @@ const RELOAD_MS = 3_000;
 export class Follower {
   private state: LiveState | null = null;
   private at = 0;
-  private raf = 0;
+  private cancelFrame: (() => void) | null = null;
   private last = 0;
   private active = false;
   private stopStore: (() => void) | null = null;
@@ -63,8 +64,8 @@ export class Follower {
     this.stopStore?.();
     this.stopStore = null;
     document.removeEventListener("visibilitychange", this.onVisible);
-    cancelAnimationFrame(this.raf);
-    this.raf = 0;
+    this.cancelFrame?.();
+    this.cancelFrame = null;
   }
 
   /** Runs `fn` as ours. */
@@ -83,9 +84,10 @@ export class Follower {
     if (!document.hidden) this.settle();
   };
 
-  private target(): number | null {
+  /** `ago`: ms before now. */
+  private target(ago = 0): number | null {
     const { round } = useReplayPlayer.getState();
-    return this.state && round ? leaderTick(this.state, this.at, this.now(), round) : null;
+    return this.state && round ? leaderTick(this.state, this.at, this.now() - ago, round) : null;
   }
 
   private settle() {
@@ -119,24 +121,24 @@ export class Follower {
   }
 
   private run() {
-    if (this.raf) return;
+    if (this.cancelFrame) return;
     this.last = performance.now();
-    this.raf = requestAnimationFrame(this.frame);
+    this.cancelFrame = afterFrame(this.frame);
   }
 
   private frame = (time: number) => {
-    this.raf = 0;
+    this.cancelFrame = null;
     const s = useReplayPlayer.getState();
     if (!this.active || !s.playing || !this.state?.playing) return;
     const dt = Math.min(0.25, Math.max(0, time - this.last) / 1000);
     this.last = time;
-    const target = this.target();
+    const target = this.target(performance.now() - time);
     if (target != null) {
       const fix = correction(target - playhead(), s.speed, dt);
-      if (fix.type === "jump") this.own(() => s.seek(target));
+      if (fix.type === "jump") this.own(() => s.seek(this.target() ?? target));
       else if (fix.type === "nudge") s.advance((fix.ticks / (TICK_RATE * s.speed)) * 1000);
     }
-    this.raf = requestAnimationFrame(this.frame);
+    this.cancelFrame = afterFrame(this.frame);
   };
 
   private showView() {

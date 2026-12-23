@@ -9,6 +9,7 @@ import type { NoteShape } from "@/lib/replay/notes";
 import { TICK_RATE } from "@/lib/replay/types";
 import { playhead, useReplayPlayer } from "@/stores/replay-player";
 import type { Stage } from "../stage/stage-context";
+import { afterFrame } from "./after-frame";
 import type { LiveConnection, PostResult } from "./connection";
 
 const FAST_MS = 100;
@@ -98,6 +99,19 @@ export class Leader {
     this.timer = setTimeout(() => void this.send(), due - Date.now());
   }
 
+  /** Now, on the server clock, with the playhead up to date. */
+  private moment(): Promise<number> {
+    if (!useReplayPlayer.getState().playing || document.hidden) return Promise.resolve(this.link.now());
+    return new Promise((resolve) => {
+      // A frame that never comes (the tab got hidden) must not stop the beat.
+      const timer = setTimeout(() => resolve(this.link.now()), 250);
+      afterFrame((ts) => {
+        clearTimeout(timer);
+        resolve(this.link.now() - (performance.now() - ts));
+      });
+    });
+  }
+
   private read(): LiveState {
     const s = useReplayPlayer.getState();
     const loading = s.status !== "ready";
@@ -122,7 +136,9 @@ export class Leader {
       this.again = true;
       return;
     }
-    const at = this.link.now();
+    this.flying++;
+    const at = await this.moment();
+    if (!this.active) return void this.flying--;
     const state = this.read();
     this.seq = nextSeq(this.seq, at);
     const withShapes = this.shapesDirty;
@@ -130,7 +146,6 @@ export class Leader {
     this.shapesDirty = false;
     this.sent = { state, at };
     this.lastSent = Date.now();
-    this.flying++;
     this.flyingShapes = withShapes;
     const result = await this.link.post("/state", { key: this.key, at, seq: this.seq, state: withShapes ? { ...state, shapes } : state });
     this.flying--;

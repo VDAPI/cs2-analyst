@@ -41,12 +41,19 @@ function Strip({ view, controller }: { view: LiveView; controller: LiveControlle
   return (
     <div
       role="status"
-      data-live-strip
+      // Over the map: the note's sentence makes room for it.
+      data-live-strip={trouble || role === "solo" ? "" : undefined}
       className={cn(
         "absolute left-1/2 z-10 flex min-h-12 w-max max-w-[calc(100%-16px)] -translate-x-1/2 items-center gap-3 rounded-xl border bg-[var(--surface-2)] p-1 pl-4 text-sm shadow-[var(--shadow-md)]",
         // The drawing tools lie at the bottom.
         drawing ? "top-2" : "bottom-2",
-        role === "solo" ? "border-[var(--border-hover)]" : "border-[var(--border-active)]"
+        role === "solo" ? "border-[var(--border-hover)]" : "border-[var(--border-active)]",
+        // On a wide screen the top bar says it.
+        role === "following" && !trouble && "lg:hidden",
+        // On a phone it takes the place of the controls (they are the leader's
+        // now) and leaves the clock and the map alone.
+        role === "following" && !drawing &&
+          "max-lg:fixed max-lg:bottom-0 max-lg:left-[5.25rem] max-lg:right-0 max-lg:z-30 max-lg:min-h-[calc(3.75rem+env(safe-area-inset-bottom))] max-lg:w-auto max-lg:max-w-none max-lg:translate-x-0 max-lg:justify-between max-lg:rounded-none max-lg:border-0 max-lg:bg-[var(--surface-1)] max-lg:pb-[env(safe-area-inset-bottom)] max-lg:pr-2 max-lg:shadow-none"
       )}
     >
       {(trouble || role === "following") && <LiveDot off={trouble !== null} />}
