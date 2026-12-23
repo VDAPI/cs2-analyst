@@ -5,7 +5,7 @@
  * Pure module, covered by `npm run test:winprob`.
  */
 import { stateAt, usableRound, type RoundContext, type Side } from "./features";
-import { predictT, type WinProbModelSpec } from "./model";
+import { sideChance, type WinProbModelSpec } from "./model";
 
 export interface WpPoint {
   tick: number;
@@ -37,7 +37,7 @@ export interface RoundSeries {
 /** P(CT) every `stepS` seconds of live round time plus across every kill, the plant and the defuse start. */
 export function roundSeries(ctx: RoundContext, model: WinProbModelSpec, stepS = 0.5): RoundSeries | null {
   if (!usableRound(ctx)) return null;
-  const ct = (tick: number) => 1 - predictT(model, stateAt(ctx, tick));
+  const ct = (tick: number) => sideChance(model, stateAt(ctx, tick), "CT");
   const step = Math.max(1, Math.round(stepS * ctx.tickRate));
   const points: WpPoint[] = [];
   for (let t = ctx.freezeEnd; t < ctx.decided; t += step) points.push({ tick: t, ct: round3(ct(t)) });

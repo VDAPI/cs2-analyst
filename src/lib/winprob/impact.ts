@@ -21,7 +21,7 @@
  */
 import { FINDING_TYPES, type FindingType } from "@/lib/findings/catalog";
 import { otherSide, stateAt, type Counterfactual, type WpFeatures, type RoundContext, type Side } from "./features";
-import { predictSide, type WinProbModelSpec } from "./model";
+import { sideChance, type WinProbModelSpec } from "./model";
 
 /** Bump when how a cost is measured changes: stored findings are rebuilt. */
 export const IMPACT_VERSION = 2;
@@ -92,16 +92,6 @@ export interface Impact {
 
 /** after − before in percentage points, one decimal. */
 export const impactPp = (i: Pick<Impact, "before" | "after">) => Math.round((i.after - i.before) * 1000) / 10;
-
-/**
- * A team with nobody alive has lost, except T with the bomb down. The model
- * never saw such states (snapshots end when the round is decided), so it isn't asked.
- */
-function sideChance(model: WinProbModelSpec, f: WpFeatures, side: Side): number {
-  if (f.ct_alive === 0) return side === "T" ? 1 : 0;
-  if (f.t_alive === 0 && !f.planted) return side === "CT" ? 1 : 0;
-  return predictSide(model, f, side);
-}
 
 export function findingImpact(
   f: ImpactTarget,

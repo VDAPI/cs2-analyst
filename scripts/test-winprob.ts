@@ -317,6 +317,7 @@ check("missed trade: actual worse than traded", trade?.kind === "trade" && trade
   );
   const last = findingImpact({ type: "untraded_death", steamId: T2, roundNumber: 1, tick: S(20), targetSteamId: C1 }, lastCtx, PRIOR_MODEL);
   check("death of the last T before the plant: the round is lost, not estimated", last?.after === 0 && last.before > 0);
+  check("series: the kill that ends the round jumps to the result", roundSeries(lastCtx, PRIOR_MODEL)?.events.at(-1)?.after === 1);
 }
 const drop = findingImpact({ type: "no_drop", steamId: T1, roundNumber: 1, tick: FREEZE_END, targetSteamId: null }, ctx, PRIOR_MODEL);
 check(
@@ -435,6 +436,7 @@ let failed = 0;
 // ─── 8. When numbers may be shown ────────────────────────
 {
   check("slices: 1v1 after the plant is both", slicesOf({ t_alive: 1, ct_alive: 1, planted: 1, t_equip: 4, ct_equip: 5 }).join() === "1v1,post_plant");
+  check("slices: a dead side is not an eco", slicesOf({ t_alive: 0, ct_alive: 4, planted: 0, t_equip: 0, ct_equip: 18 }).length === 0);
   check("slices: eco needs a poor and a rich side", slicesOf({ t_alive: 5, ct_alive: 4, planted: 0, t_equip: 5, ct_equip: 18 }).join() === "eco");
   // 200 rounds, each one snapshot: a model at 30% where 30% win has no error left, at 60% it has.
   const pts = (p: number) => Array.from({ length: 200 }, (_, i) => ({ p, y: (i % 10 < 3 ? 1 : 0) as 0 | 1, w: 1, round: String(i) }));

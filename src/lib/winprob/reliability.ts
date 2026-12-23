@@ -41,8 +41,9 @@ export function slicesOf(f: Partial<WpFeatures> | Record<string, number>): Slice
   const out: Slice[] = [];
   if (v.t_alive === 1 && v.ct_alive === 1) out.push("1v1");
   if (v.t_alive === 5 && v.ct_alive === 5) out.push("5v5");
-  const t = v.t_alive > 0 ? v.t_equip / v.t_alive : 0;
-  const ct = v.ct_alive > 0 ? v.ct_equip / v.ct_alive : 0;
+  // A side with nobody alive has no equipment to compare (NaN: never an eco).
+  const t = v.t_equip / (v.t_alive || NaN);
+  const ct = v.ct_equip / (v.ct_alive || NaN);
   if (Math.min(t, ct) < ECO && Math.max(t, ct) >= FULL_BUY) out.push("eco");
   if (v.planted === 1) out.push("post_plant");
   return out;
