@@ -186,6 +186,8 @@ export interface Candidate extends Situation, ActionResult {
   id: string;
   matchId: string;
   roundNumber: number;
+  tick: number;
+  steamId: string;
 }
 
 /** A pro moment farther than this (units) or this many seconds away is another situation. */
@@ -222,14 +224,16 @@ export function similarSituations(query: Situation, candidates: Candidate[]): Pr
   const ranked = candidates
     .map((c) => ({ c, d: situationDistance(query, c) }))
     .filter((x) => Number.isFinite(x.d))
-    .sort((a, b) => a.d - b.d);
+    .sort((a, b) => a.d - b.d || a.c.matchId.localeCompare(b.c.matchId));
   // One pro round is one decision, however many of its moments are close.
+  // The same player at the same tick in two matches is one demo added twice.
   const seen = new Set<string>();
   const picked: Candidate[] = [];
   for (const { c } of ranked) {
-    const key = `${c.matchId}:${c.roundNumber}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const round = `${c.matchId}:${c.roundNumber}`;
+    const moment = `${c.steamId}@${c.tick}`;
+    if (seen.has(round) || seen.has(moment)) continue;
+    seen.add(round).add(moment);
     picked.push(c);
     if (picked.length === MAX_PRO_ROUNDS) break;
   }

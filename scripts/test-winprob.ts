@@ -9,7 +9,7 @@
  *    scorer matches LightGBM on the committed fixture (ml/make_fixture.py),
  * 4. impact: "kosztowało team X pp" for a death, a team flash, a missed trade
  *    and a missing drop; no number for types without a rule,
- * 5. WPA and the replay series,
+ * 5. the replay series,
  * 6. "co zrobiłby pro": actions, similarity search and its summary.
  *
  * No demo file, database or Python required — everything here is pure.
@@ -42,7 +42,7 @@ import {
   type Reliability,
 } from "@/lib/winprob/reliability";
 import { findingImpact, IMPACT_RULE, impactPp } from "@/lib/winprob/impact";
-import { matchWpa, roundSeries, turningPoint, type WpEvent } from "@/lib/winprob/series";
+import { roundSeries, turningPoint, type WpEvent } from "@/lib/winprob/series";
 import { calibrationReport, snapshotPoints } from "@/lib/winprob/calibration";
 import { actionAfter, similarSituations, situationAt, situationDistance, type Candidate } from "@/lib/winprob/situations";
 import { FINDING_TYPES } from "@/lib/findings/catalog";
@@ -300,6 +300,10 @@ check(
 const trade = findingImpact({ type: "missed_trade", steamId: T1, roundNumber: 1, tick: S(20), targetSteamId: C1 }, ctx, PRIOR_MODEL);
 check("missed trade: actual worse than traded", trade?.kind === "trade" && trade.after < trade.before);
 const drop = findingImpact({ type: "no_drop", steamId: T1, roundNumber: 1, tick: FREEZE_END, targetSteamId: null }, ctx, PRIOR_MODEL);
+check(
+  "impact: carries both compared states",
+  trade?.states[0].ct_alive === trade!.states[1].ct_alive - 1 && death?.states[0].t_alive === 2 && death.states[1].t_alive === 1
+);
 check("no drop: actual worse than with the drop", drop?.kind === "drop" && drop.after < drop.before);
 check(
   "no rule → no number",
@@ -309,12 +313,7 @@ check("no frames → no number", findingImpact({ type: "untraded_death", steamId
 check("impactPp rounds to one decimal", impactPp({ before: 0.5, after: 0.3567 }) === -14.3);
 check("findings stamp covers the impact rules, not the model", findingsStamp().includes(".w") && findingsStamp().includes(".i"));
 
-// ─── 5. WPA and series ───────────────────────────────────
-const wpa = matchWpa({ tickRate: TR, sites: SITES, rounds: [round1] }, PRIOR_MODEL);
-const w = (id: string) => wpa.find((p) => p.steamId === id)!;
-check("WPA: killers gain, victims lose", w(C1).total > 0 && w(C2).total > 0 && w(T2).total < 0 && w(T1).total < 0);
-check("WPA: a kill moves both sides equally", near(w(C1).fromKills, -w(T2).fromDeaths, 1e-9));
-check("WPA: rounds counted", w(T1).rounds === 1);
+// ─── 5. Series ───────────────────────────────────────────
 const series = roundSeries(ctx, PRIOR_MODEL);
 check("series: points over the live round", series != null && series.points[0].tick === FREEZE_END && series.points.at(-1)!.tick === ctx.decided);
 check("series: ends at the result", series?.points.at(-1)?.ct === 1);
@@ -350,6 +349,8 @@ const cand = (i: number, over: Partial<Candidate>): Candidate => ({
   id: `c${i}`,
   matchId: `m${i % 4}`,
   roundNumber: i,
+  tick: 1000 + i,
+  steamId: "p",
   action: "hold",
   kill: false,
   died: false,
@@ -367,14 +368,19 @@ check(
   "search: many moments of one pro round count once",
   similarSituations(q, [...similar, ...Array.from({ length: 20 }, (_, i) => cand(100 + i, { matchId: "m0", roundNumber: 0, x: 5 }))])?.rounds === 6
 );
+check(
+  "search: the same demo added again changes nothing",
+  similarSituations(q, [...similar, ...similar.map((c) => ({ ...c, id: `again-${c.id}`, matchId: `again-${c.matchId}` }))])?.rounds === 6
+);
 check("search: under 5 rounds → no answer", similarSituations(q, similar.slice(0, 4)) == null);
 check("search: under 3 matches → no answer", similarSituations(q, similar.map((c, i) => ({ ...c, matchId: `m${i % 2}` }))) == null);
-check("search: at most 10 rounds", similarSituations(q, Array.from({ length: 30 }, (_, i) => cand(i, {})))?.rounds === 10);
+check("search: at most 10 rounds", similarSituations(q, Array.from({ length: 30 }, (_, i) => cand(i, { x: i * 5 })))?.rounds === 10);
 
 // Turning point of a round: only a jump that clearly outweighs the rest.
 const jump = (tick: number, before: number, after: number): WpEvent => ({ tick, kind: "kill", steamId: "x", side: "CT", before, after });
 check("turning point: the jump 10 pp above the second", turningPoint([jump(1, 0.5, 0.6), jump(2, 0.6, 0.3), jump(3, 0.3, 0.5)])?.tick === 2);
 check("turning point: two similar jumps → none", turningPoint([jump(1, 0.5, 0.75), jump(2, 0.75, 0.45)]) == null);
+check("turning point: a double kill on one tick is one jump", turningPoint([jump(1, 0.5, 0.8), jump(1, 0.5, 0.8), jump(2, 0.8, 0.85)])?.tick === 1);
 check("turning point: no events → none", turningPoint([]) == null);
 
 let failed = 0;
@@ -418,6 +424,12 @@ let failed = 0;
   const good = checkPool(sets(MIN_TEST_MATCHES), constant(0));
   check("check: a right model passes, slices without rounds do not", good.overall.verdict === "ok" && good.slices["1v1"].verdict === "ok" && good.slices.eco.verdict === "few");
   check("check: a wrong model fails", checkPool(sets(MIN_TEST_MATCHES), constant(1)).overall.verdict === "off");
+  // A 3.5 pp error is over the limit, but not enough to close a check that had passed.
+  const slightly = constant(Math.log(0.535 / 0.465));
+  check(
+    "check: a passed model is not closed by a hair",
+    checkPool(sets(MIN_TEST_MATCHES), slightly).overall.verdict === "off" && checkPool(sets(MIN_TEST_MATCHES), slightly, good).overall.verdict === "ok"
+  );
   const few = checkPool(sets(MIN_TEST_MATCHES - 1), constant(0));
   check("check: too few matches", few.overall.verdict === "few" && few.matches === MIN_TEST_MATCHES - 1);
 

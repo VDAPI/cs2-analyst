@@ -5,6 +5,7 @@
  * findings. The parse pipeline calls computeAndPersistWinProb() after the
  * findings; the parse worker backfills older matches on startup.
  */
+import { createHash } from "crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { decodeRoundTicksCached } from "@/lib/replay/decode-cache";
 import { PLACE_CELL } from "@/lib/analysis/places";
@@ -12,7 +13,6 @@ import {
   buildRoundContext,
   matchSnapshots,
   siteCenters,
-  stateAt,
   WP_FEATURES,
   WP_FEATURES_VERSION,
   type RoundContext,
@@ -36,7 +36,6 @@ import {
   type Slice,
 } from "./reliability";
 import type { StoredSnapshots } from "./calibration";
-import { matchWpa, type PlayerWpa } from "./series";
 import {
   actionAfter,
   MAX_DISTANCE,
@@ -335,16 +334,25 @@ export async function refreshReliability(prisma: PrismaClient): Promise<Reliabil
   const pools = {} as Reliability["pools"];
   for (const pool of POOLS) {
     const sets: StoredSnapshots[] = [];
+    const seen = new Set<string>();
     if (ids[pool].length >= MIN_TEST_MATCHES) {
       for (let i = 0; i < ids[pool].length; i += TEST_BATCH) {
         const rows = await prisma.winProbData.findMany({
           where: { id: { in: ids[pool].slice(i, i + TEST_BATCH) } },
           select: { features: true, rows: true },
         });
-        sets.push(...rows.map((r) => ({ features: r.features as string[], rows: r.rows as StoredSnapshots["rows"] })));
+        for (const r of rows) {
+          // One demo uploaded by several teammates is one match.
+          const key = createHash("sha1").update(JSON.stringify(r.rows)).digest("hex");
+          if (seen.has(key)) continue;
+          seen.add(key);
+          sets.push({ features: r.features as string[], rows: r.rows as StoredSnapshots["rows"] });
+        }
       }
     }
-    pools[pool] = { ...checkPool(sets, model.spec), matches: ids[pool].length };
+    const before = stored?.modelId === model.id ? stored.pools[pool] : undefined;
+    pools[pool] = checkPool(sets, model.spec, before);
+    if (sets.length === 0) pools[pool].matches = ids[pool].length;
   }
   const value = { modelId: model.id, data, pools };
   const json = JSON.stringify(value);
@@ -380,7 +388,7 @@ export const MIN_PRO_POOL = 50;
 /** Older reports are searched again whenever the pro pool grew by this many matches. */
 const PRO_POOL_STEP = 10;
 
-/** Everything a match's stored costs and pro answers depend on. */
+/** Everything the stored costs and pro answers of player (or pro) matches depend on. */
 export interface WpState {
   model: ActiveModel;
   open: Set<Slice> | null;
@@ -390,14 +398,13 @@ export interface WpState {
   stamp: string;
 }
 
-export async function getWpState(prisma: PrismaClient, matchId: string): Promise<WpState> {
-  const [model, reliability, upload, proMatches] = await Promise.all([
+export async function getWpState(prisma: PrismaClient, pro: boolean): Promise<WpState> {
+  const [model, reliability, proMatches] = await Promise.all([
     getActiveModel(prisma),
     getReliability(prisma),
-    prisma.demoUpload.findFirst({ where: { matchId }, select: { pro: true } }),
     prisma.winProbData.count({ where: { pro: true } }),
   ]);
-  const open = openSlices(reliability, upload?.pro ? "pro" : "player", model.id);
+  const open = openSlices(reliability, pro ? "pro" : "player", model.id);
   const proOpen = proMatches >= MIN_PRO_POOL;
   const gate = open ? ["open", ...open].join("+") : "closed";
   return {
@@ -406,24 +413,6 @@ export async function getWpState(prisma: PrismaClient, matchId: string): Promise
     proOpen,
     stamp: `${model.id}|${gate}|pro${proOpen ? Math.floor(proMatches / PRO_POOL_STEP) : 0}`,
   };
-}
-
-// ─── WPA ─────────────────────────────────────────────────
-
-const WPA_TTL_MS = 10 * 60_000;
-const wpaCache = new Map<string, { at: number; rows: PlayerWpa[] }>();
-
-/** Win probability added per player over the match (cached per match and model for a few minutes). */
-export async function getMatchWpa(prisma: PrismaClient, matchId: string): Promise<PlayerWpa[]> {
-  const model = await getActiveModel(prisma);
-  const key = `${matchId}:${model.id}`;
-  const hit = wpaCache.get(key);
-  if (hit && Date.now() - hit.at < WPA_TTL_MS) return hit.rows;
-  const match = await loadWinProbMatch(prisma, matchId);
-  const rows = match ? matchWpa(match, model.spec) : [];
-  if (wpaCache.size > 200) wpaCache.clear();
-  wpaCache.set(key, { at: Date.now(), rows });
-  return rows;
 }
 
 // ─── Findings: cost and pro answer ───────────────────────
@@ -470,9 +459,8 @@ export async function findingWp(
 /** The cost, when its situation passed the CS2 check and a second model agrees with it. */
 function verifiedImpact(t: ImpactTarget, ctx: RoundContext, state: WpState): Impact | null {
   const impact = findingImpact(t, ctx, state.model.spec);
-  if (!impact || !numberAllowed(state.open, stateAt(ctx, impact.tick))) return null;
-  // A death is measured against the state before it: that one must have passed too.
-  if (!numberAllowed(state.open, stateAt(ctx, impact.tick - 1))) return null;
+  // Both the state that happened and the one it is compared with must have passed.
+  if (!impact || !impact.states.every((f) => numberAllowed(state.open, f))) return null;
   const second = findingImpact(t, ctx, CHECK_MODEL);
   if (!second) return null;
   const gap = Math.abs(impact.after - impact.before - (second.after - second.before));

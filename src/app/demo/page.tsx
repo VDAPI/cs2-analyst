@@ -13,7 +13,6 @@ import { toFindingView } from "@/lib/findings/view";
 import { getDemoMatchId } from "@/lib/demo/demo-match";
 import { loadReportNorms } from "@/lib/norms/report-norms";
 import { loadReportRole } from "@/lib/roles/report-role";
-import { loadReportWinProb } from "@/lib/winprob/report";
 import { cn } from "@/lib/utils/cn";
 import { ReportBody } from "@/app/(dashboard)/report/[matchId]/report-body";
 
@@ -39,7 +38,7 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function DemoPage({ searchParams }: Props) {
   const { player } = await searchParams;
-  const { t, locale } = await getT();
+  const { t } = await getT();
   const matchId = await getDemoMatchId(prisma);
   const match = matchId
     ? await prisma.match.findUnique({
@@ -82,7 +81,7 @@ export default async function DemoPage({ searchParams }: Props) {
 
   const loaded = selected ? await loadPlayerReport(prisma, match.id, selected.steamId, all) : null;
   const hasData = Boolean(selected && loaded?.hasData);
-  const [norms, role, winprob] =
+  const [norms, role] =
     selected && loaded && hasData
       ? await Promise.all([
           loadReportNorms(prisma, {
@@ -94,9 +93,8 @@ export default async function DemoPage({ searchParams }: Props) {
             t,
           }),
           loadReportRole(prisma, { matchId: match.id, steamId: selected.steamId, map: match.map }),
-          loadReportWinProb(prisma, match.id, selected.steamId, t, locale),
         ])
-      : [null, null, null];
+      : [null, null];
   const ctx = reportClipContext(match.id, match.map, null, true);
   const score = `${match.scoreCT}:${match.scoreT}`;
 
@@ -159,7 +157,7 @@ export default async function DemoPage({ searchParams }: Props) {
       {hasData && loaded ? (
         <div className="min-w-0 space-y-8">
           {role && <RoleCard data={role} mapName={ctx.mapName} compareHref={null} t={t} />}
-          <ReportBody report={loaded.report} ctx={ctx} nameOf={nameOf} norms={norms} winprob={winprob} />
+          <ReportBody report={loaded.report} ctx={ctx} nameOf={nameOf} norms={norms} />
         </div>
       ) : (
         <EmptyState

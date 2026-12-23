@@ -31,8 +31,11 @@ Właściciel 2026-12-23: budować polecane warianty bez czekania na oceny kart. 
 - Parser: powtórzone rundy, trener w składzie, ekonomia po zakupach. Do tego czasu bez importu dem pro. Prędkość już poprawiona, cech modelu nie zmienia.
 - Właściciel: ok. 50 dem pro z CS2 (nie z HLTV).
 - Replay: podepnie `WinProbStrip` pod nowy store (`useReplayAxis` to jedyne miejsce, które go czyta); pasek domyślnie wyłączony.
-- Raport: usunie prop `winprob` i `totalCostPp` ze swoich plików; wtedy skasować je w `src/lib/winprob/report.ts`.
 - UI: gdy wejdzie `InfoPopover`, przenieść do niego „61% → 43%” z karty błędu (dziś pod najechaniem).
+
+## Do zrobienia, zanim bramka się otworzy
+- Sprawdzian mierzy poziom szansy, a karta pokazuje różnicę dwóch stanów. Porównać skoki po zabójstwach z wynikami rund.
+- Po treningu na demach pro pula pro liczy się od nowa (tylko dema nowsze niż model). Dać stały zestaw odłożony.
 
 ## Do policzenia, gdy będą dane CS2
 W ilu rundach z przełomem wygrywa strona, która zyskała; ile błędów dostaje odpowiedź pro i czy odpowiedzi mają sens.

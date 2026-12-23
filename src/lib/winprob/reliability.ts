@@ -21,6 +21,8 @@ export const MIN_TEST_MATCHES = 50;
 export const MAX_ECE = 0.03;
 export const MIN_SLICE_ROUNDS = 200;
 export const MAX_SLICE_ERROR = 0.05;
+/** A situation that has passed stays passed up to this much above its limit, so numbers do not flicker. */
+const KEEP_FACTOR = 1.3;
 /** Two models disagreeing by more than this on a cost: no number. */
 export const MAX_MODEL_GAP = 0.05;
 
@@ -94,8 +96,14 @@ export function debiasedError(points: Array<CalibrationPoint & { round: string }
 
 const emptyCheck = (): SliceCheck => ({ rounds: 0, error: null, verdict: "few" });
 
-/** Check a model on one pool's stored snapshots. Below MIN_TEST_MATCHES nothing is scored. */
-export function checkPool(sets: StoredSnapshots[], model: WinProbModelSpec): PoolCheck {
+const verdict = (error: number, limit: number, before?: SliceCheck): Verdict =>
+  error <= limit * (before?.verdict === "ok" ? KEEP_FACTOR : 1) ? "ok" : "off";
+
+/**
+ * Check a model on one pool's stored snapshots (each match once). Below
+ * MIN_TEST_MATCHES nothing is scored. `before` is the same model's last check.
+ */
+export function checkPool(sets: StoredSnapshots[], model: WinProbModelSpec, before?: PoolCheck): PoolCheck {
   const slices = Object.fromEntries(SLICES.map((s) => [s, emptyCheck()])) as Record<Slice, SliceCheck>;
   if (sets.length < MIN_TEST_MATCHES) return { matches: sets.length, overall: emptyCheck(), slices };
 
@@ -120,10 +128,11 @@ export function checkPool(sets: StoredSnapshots[], model: WinProbModelSpec): Poo
     slices[s] = {
       rounds: n,
       error,
-      verdict: n < MIN_SLICE_ROUNDS || error == null ? "few" : error <= MAX_SLICE_ERROR ? "ok" : "off",
+      verdict: n < MIN_SLICE_ROUNDS || error == null ? "few" : verdict(error, MAX_SLICE_ERROR, before?.slices[s]),
     };
   }
-  return { matches: sets.length, overall: { rounds, error: ece, verdict: ece <= MAX_ECE ? "ok" : "off" }, slices };
+  const overall = { rounds, error: ece, verdict: verdict(ece, MAX_ECE, before?.overall) };
+  return { matches: sets.length, overall, slices };
 }
 
 /** The situations with numbers, or null when the pool shows none at all. */

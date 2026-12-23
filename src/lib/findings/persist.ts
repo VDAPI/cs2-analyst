@@ -36,17 +36,21 @@ export const FINDINGS_STAMP = `f${FINDINGS_VERSION}.m${MECHANICS_VERSION}.a${AIM
  */
 export const findingsStamp = () => `${FINDINGS_STAMP}.w${WP_FEATURES_VERSION}.i${IMPACT_VERSION}`;
 
-/** Bring the newest matches' stored costs and pro answers up to date, so opening a report never waits for them. */
+/** Bring up to `limit` outdated matches' stored costs and pro answers up to date, newest first. */
 export async function refreshFindingsWp(prisma: PrismaClient, limit: number): Promise<void> {
-  const matches = await prisma.match.findMany({
-    where: { findingsVersion: findingsStamp(), upload: { status: "COMPLETED", deletedAt: null } },
-    orderBy: { date: "desc" },
-    take: limit,
-    select: { id: true, findingsWpModel: true },
-  });
-  for (const m of matches) {
-    const state = await getWpState(prisma, m.id);
-    if (m.findingsWpModel !== state.stamp) await rescoreFindings(prisma, m.id, state);
+  for (const pro of [false, true]) {
+    const state = await getWpState(prisma, pro);
+    const matches = await prisma.match.findMany({
+      where: {
+        findingsVersion: findingsStamp(),
+        OR: [{ findingsWpModel: null }, { findingsWpModel: { not: state.stamp } }],
+        upload: { status: "COMPLETED", deletedAt: null, pro },
+      },
+      orderBy: { date: "desc" },
+      take: limit,
+      select: { id: true },
+    });
+    for (const m of matches) await rescoreFindings(prisma, m.id, state);
   }
 }
 
@@ -57,7 +61,7 @@ export async function computeAndPersistFindings(prisma: PrismaClient, matchId: s
     getAimStats(prisma, matchId),
     getTacticsStats(prisma, matchId),
     getUtilityStats(prisma, matchId),
-    prisma.match.findUnique({ where: { id: matchId }, select: { map: true } }),
+    prisma.match.findUnique({ where: { id: matchId }, select: { map: true, upload: { select: { pro: true } } } }),
   ]);
   // Callouts and the lineup base are map-wide; a failure only loses names/hints.
   let utilityContext = {};
@@ -92,7 +96,7 @@ export async function computeAndPersistFindings(prisma: PrismaClient, matchId: s
   });
 
   // What each mistake cost the team, and whether pros answer it (S14). A failure only loses these.
-  const wpState = await getWpState(prisma, matchId);
+  const wpState = await getWpState(prisma, match?.upload?.pro ?? false);
   const wp = await findingWp(prisma, matchId, drafts, wpState);
 
   // Serialised per match: the report and the replay can both trigger a
@@ -127,18 +131,20 @@ export async function computeAndPersistFindings(prisma: PrismaClient, matchId: s
 export async function getFindings(prisma: PrismaClient, matchId: string, steamId?: string) {
   const match = await prisma.match.findUnique({
     where: { id: matchId },
-    select: { findingsVersion: true, findingsWpModel: true },
+    select: { findingsVersion: true, findingsWpModel: true, upload: { select: { pro: true } } },
   });
   if (!match) return [];
   let changed = false;
+  let stale = false;
   if (match.findingsVersion !== findingsStamp()) {
     await computeAndPersistFindings(prisma, matchId);
     changed = true;
   } else {
-    const wpState = await getWpState(prisma, matchId);
+    const wpState = await getWpState(prisma, match.upload?.pro ?? false);
     if (match.findingsWpModel !== wpState.stamp) {
-      await rescoreFindings(prisma, matchId, wpState);
-      changed = true;
+      // Computed in the background: the report opens at once, without numbers from an older check.
+      rescoreInBackground(prisma, matchId, wpState);
+      stale = true;
     }
   }
   // S28: a match's findings only change when they are rebuilt or rescored, so
@@ -165,7 +171,8 @@ export async function getFindings(prisma: PrismaClient, matchId: string, steamId
     if (oldest === undefined) break;
     findingsCache.delete(oldest);
   }
-  return steamId ? rows.filter((f) => f.steamId === steamId) : [...rows];
+  const out = steamId ? rows.filter((f) => f.steamId === steamId) : [...rows];
+  return stale ? out.map((f) => ({ ...f, ...wpColumns({ impact: null, proReady: false }) })) : out;
 }
 
 type FindingRow = Awaited<ReturnType<PrismaClient["finding"]["findMany"]>>[number];
@@ -180,6 +187,16 @@ const wpColumns = ({ impact, proReady }: FindingWp) => ({
   wpKind: impact?.kind ?? null,
   proReady,
 });
+
+const rescoring = new Set<string>();
+
+function rescoreInBackground(prisma: PrismaClient, matchId: string, state: WpState): void {
+  if (rescoring.has(matchId)) return;
+  rescoring.add(matchId);
+  void rescoreFindings(prisma, matchId, state)
+    .catch((error) => console.error(`[findings] rescoring failed match=${matchId}:`, error))
+    .finally(() => rescoring.delete(matchId));
+}
 
 /** Compute the stored findings' costs and pro answers again, keeping the rows. */
 async function rescoreFindings(prisma: PrismaClient, matchId: string, state: WpState): Promise<void> {

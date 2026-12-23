@@ -149,6 +149,22 @@ export default async function AdminMlPage() {
         <h2 id="ml-check" className="font-display text-lg font-semibold text-[var(--text-primary)]">
           {t("winprob.admin.check.title")}
         </h2>
+        {checked && (
+          <p className="text-sm">
+            {POOLS.map((pool, i) => {
+              const open = openSlices(checked, pool, activeModel.id) != null;
+              return (
+                <span key={pool}>
+                  {i > 0 && " · "}
+                  {t(`winprob.admin.check.${pool}`)}:{" "}
+                  <span className={cn("font-semibold", open && "text-[var(--good)]")}>
+                    {t(open ? "winprob.admin.check.open" : "winprob.admin.check.closed").toLowerCase()}
+                  </span>
+                </span>
+              );
+            })}
+          </p>
+        )}
         {!checked ? (
           <p className="rounded-xl border border-dashed border-[var(--border)] px-3 py-2.5 text-sm text-[var(--text-tertiary)]">
             {t("winprob.admin.check.none")}
@@ -196,17 +212,6 @@ export default async function AdminMlPage() {
                     ))}
                   </tr>
                 ))}
-                <tr>
-                  <td />
-                  {POOLS.map((pool) => {
-                    const open = openSlices(checked, pool, activeModel.id) != null;
-                    return (
-                      <td key={pool} className={cn("text-right font-semibold", open ? "text-[var(--good)]" : "text-[var(--text-primary)]")}>
-                        {t(open ? "winprob.admin.check.open" : "winprob.admin.check.closed")}
-                      </td>
-                    );
-                  })}
-                </tr>
               </tbody>
             </table>
           </div>
