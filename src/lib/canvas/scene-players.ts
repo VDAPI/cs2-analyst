@@ -69,6 +69,9 @@ export type LabelMode = "full" | "small" | "nick";
 /** A label's text and size. */
 export interface LabelText {
   mode: LabelMode;
+  /** The player's number, and the room it takes. */
+  slot: string;
+  slotW: number;
   name: string;
   weapon: string;
   /** Empty when the number isn't shown. */
@@ -78,7 +81,7 @@ export interface LabelText {
   h: number;
 }
 
-const MAX_NICK_PX = { full: 104, small: 76, nick: 92 };
+const MAX_NICK_PX = { full: 104, small: 72, nick: 92 };
 
 /** Measures label texts; widths are cached, because measuring is the slow part. */
 export class LabelType {
@@ -106,24 +109,26 @@ export class LabelType {
 
   nickFont = (size: number) => `600 ${size}px ${this.fonts.sans}`;
   hpFont = (size: number) => `700 ${size}px ${this.fonts.mono}`;
-  weaponFont = (size: number) => `500 ${size * 0.9}px ${this.fonts.mono}`;
+  weaponFont = (size: number) => `500 ${size}px ${this.fonts.mono}`;
 
-  layout(ctx: CanvasRenderingContext2D, name: string, health: number, weapon: string, mode: LabelMode, small: boolean): LabelText {
-    const size = small ? 10 : 12;
+  layout(ctx: CanvasRenderingContext2D, player: { slot: string; name: string; health: number; weapon: string }, mode: LabelMode, small: boolean): LabelText {
+    const { slot, name, health, weapon } = player;
+    const size = 12;
     const nick = this.nickFont(size);
-    const key = `${mode}|${size}|${name}`;
+    const key = `${mode}|${small}|${name}`;
     let cut = this.names.get(key);
     if (cut === undefined) {
-      cut = ellipsize(name, MAX_NICK_PX[mode], (s) => this.width(ctx, nick, s));
+      cut = ellipsize(name, small ? MAX_NICK_PX.small : MAX_NICK_PX[mode], (s) => this.width(ctx, nick, s));
       this.names.set(key, cut);
     }
-    const nameW = this.width(ctx, nick, cut);
-    const base = { mode, name: cut, size };
+    const slotW = slot ? this.width(ctx, this.hpFont(size), slot) + 5 : 0;
+    const nameW = slotW + this.width(ctx, nick, cut);
+    const base = { mode, slot, slotW, name: cut, size };
     if (mode === "nick") return { ...base, weapon: "", hp: "", w: nameW + 10, h: size + 8 };
     const hpW = this.width(ctx, this.hpFont(size), "100");
     if (mode === "full") {
       const w = Math.max(nameW + 8 + hpW, this.width(ctx, this.weaponFont(size), weapon)) + 10;
-      return { ...base, weapon, hp: String(health), w, h: size * 2 + 11 };
+      return { ...base, weapon, hp: String(health), w, h: weapon ? size * 2 + 11 : size + 8 };
     }
     // Small: the bar is enough until the player is hurt badly.
     const hp = health <= 50 ? String(health) : "";
@@ -160,9 +165,14 @@ export function drawLabel(paint: Paint, type: LabelType, text: LabelText, box: R
   const line1 = mode === "nick" ? y + h / 2 : y + 3 + size / 2;
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
+  if (text.slot) {
+    ctx.font = type.hpFont(size);
+    ctx.fillStyle = selected ? C.canvas : color;
+    ctx.fillText(text.slot, x + 5, line1 + 0.5);
+  }
   ctx.font = type.nickFont(size);
   ctx.fillStyle = mode === "nick" && !selected ? C.textSecondary : ink;
-  ctx.fillText(text.name, x + 5, line1 + 0.5);
+  ctx.fillText(text.name, x + 5 + text.slotW, line1 + 0.5);
   if (mode === "nick") return;
 
   if (text.weapon) {

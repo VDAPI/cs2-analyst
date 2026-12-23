@@ -43,7 +43,7 @@ export function KillsSection() {
 export function KillList() {
   const t = useT();
   const kills = useVisibleKills();
-  const { state, locked } = useReplayScreen();
+  const { state } = useReplayScreen();
   const list = useRef<HTMLOListElement>(null);
   // The newest one stays in sight.
   useEffect(() => {
@@ -52,7 +52,7 @@ export function KillList() {
 
   if (kills.length === 0) return <p className="px-1.5 py-2 text-[13px] text-[var(--text-tertiary)]">{t("replay2d.player.noKills")}</p>;
   return (
-    <ol ref={list} inert={locked} className="min-h-0 flex-1 overflow-y-auto">
+    <ol ref={list} className="min-h-0 flex-1 overflow-y-auto">
       {kills.map((k, i) => (
         <li key={`${k.tick}-${k.victimSteamId}`}>
           <KillRow kill={k} last={i === kills.length - 1} mistake={state?.critical.get(k.victimSteamId)?.label ?? null} />

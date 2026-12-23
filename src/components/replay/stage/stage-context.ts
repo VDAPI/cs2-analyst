@@ -40,6 +40,8 @@ export interface StagePoint {
 }
 
 export interface StageLayer {
+  /** While registered, the mistake's marks stay off the map (the film being cut doesn't have them). */
+  hidesMistake?: boolean;
   draw?: (frame: LayerFrame) => void;
   /**
    * While set, one-finger / left-button drags go to the tool instead of

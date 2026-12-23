@@ -20,7 +20,7 @@ const startsHalf = (rounds: ReplayRoundInfo[], i: number) => i > 0 && halfIndex(
 /** One row for the top bar: number, how it was won and by which side, a gap at every half. */
 export function RoundStrip() {
   const t = useT();
-  const { rounds, goToRound, locked } = useReplayScreen();
+  const { rounds, goToRound } = useReplayScreen();
   const label = useRoundLabel();
   const current = useReplayPlayer((s) => s.roundNumber);
   const strip = useRef<HTMLElement>(null);
@@ -33,7 +33,7 @@ export function RoundStrip() {
   }, [current]);
 
   return (
-    <nav ref={strip} aria-label={t("replay2d.player.rounds")} inert={locked} className="relative flex min-w-0 flex-1 gap-[3px] overflow-x-auto py-1.5 [scrollbar-width:none]">
+    <nav ref={strip} aria-label={t("replay2d.player.rounds")} className="relative flex min-w-0 flex-1 gap-[3px] overflow-x-auto py-1.5 [scrollbar-width:none]">
       {rounds.map((r, i) => {
         const { Icon } = reasonOf(r.winReason);
         const on = r.number === current;
@@ -47,7 +47,7 @@ export function RoundStrip() {
               title={label(r)}
               aria-current={on ? "true" : undefined}
               className={cn(
-                "relative flex h-11 min-w-6 max-w-9 flex-1 flex-col items-center justify-center gap-[3px] overflow-hidden rounded-md pb-[3px] font-mono text-[13px] leading-none transition-colors first:ml-auto last:mr-auto",
+                "relative flex h-11 min-w-6 w-9 shrink flex-col items-center justify-center gap-[3px] overflow-hidden rounded-md pb-[3px] font-mono text-[13px] leading-none transition-colors",
                 focusRing,
                 on ? "bg-[var(--accent)] font-bold text-[var(--on-accent)]" : "bg-[var(--surface-2)] text-[var(--text-secondary)] hover:bg-[var(--surface-3)]"
               )}

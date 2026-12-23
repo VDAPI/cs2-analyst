@@ -28,8 +28,8 @@ function WideBar() {
   const fullscreen = useFullscreen();
   const fullLabel = t(fullscreen ? "replay2d.player.exitFullscreen" : "replay2d.player.fullscreen");
   return (
-    <header className="flex h-14 items-center gap-3 px-2">
-      <Link href={BACK} title={t("replay2d.player.back")} className={cn("flex h-10 shrink-0 items-center gap-2 rounded-lg px-2 hover:bg-[var(--surface-2)]", focusRing)}>
+    <header className="grid h-14 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-3 px-2">
+      <Link href={BACK} title={t("replay2d.player.back")} className={cn("flex h-10 shrink-0 items-center gap-2 justify-self-start rounded-lg px-2 hover:bg-[var(--surface-2)]", focusRing)}>
         <ArrowLeft className="h-[18px] w-[18px]" aria-hidden />
         <span className="sr-only">{t("replay2d.player.back")}: </span>
         <h1 className="font-display text-[17px] font-semibold">{mapName}</h1>
@@ -38,7 +38,7 @@ function WideBar() {
         </span>
       </Link>
       <RoundStrip />
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="flex shrink-0 items-center gap-1 justify-self-end">
         <LiveControl />
         <Menu icon={<Link2 className="h-[18px] w-[18px]" aria-hidden />} label={t("replay2d.player.link")}>
           {(close) => <LinkItems onDone={close} />}
@@ -55,7 +55,7 @@ function WideBar() {
 
 function PhoneBar() {
   const t = useT();
-  const { mapName, score, roundScore, rounds, stepRound, locked } = useReplayScreen();
+  const { mapName, score, roundScore, rounds, stepRound } = useReplayScreen();
   const round = useReplayPlayer((s) => s.roundNumber);
   const fullscreen = useFullscreen();
   const [picking, setPicking] = useState(false);
@@ -65,12 +65,12 @@ function PhoneBar() {
       <Link href={BACK} aria-label={t("replay2d.player.back")} className={iconButton}>
         <ArrowLeft className="h-[18px] w-[18px]" aria-hidden />
       </Link>
-      <div inert={locked} className="flex items-center gap-0.5">
+      <div className="flex items-center gap-0.5">
         <button type="button" className={iconButton} aria-label={t("replay2d.player.prevRound")} disabled={round <= (rounds[0]?.number ?? 1)} onClick={() => stepRound(-1)}>
           <ChevronLeft className="h-5 w-5" aria-hidden />
         </button>
         <Dialog.Root open={picking} onOpenChange={setPicking}>
-          <Dialog.Trigger className={cn("flex h-10 items-center gap-2 rounded-lg bg-[var(--surface-2)] pl-3 pr-2.5 text-left", focusRing)}>
+          <Dialog.Trigger className={cn("flex h-11 items-center gap-2 rounded-lg bg-[var(--surface-2)] pl-3 pr-2.5 text-left", focusRing)}>
             <span className="leading-[17px]">
               <span className="block text-[15px]">
                 {t("replay2d.player.round")} <span className="font-mono">{round}</span>

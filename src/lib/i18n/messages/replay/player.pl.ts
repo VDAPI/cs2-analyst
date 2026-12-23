@@ -32,6 +32,7 @@ export const replayPlayerPl = {
   exitFullscreen: "Zamknij pełny ekran",
   more: "Więcej",
   players: "Gracze",
+  rivals: "Rywale",
   mistakes: "Błędy",
   notes: "Notatki",
   kills: "Zabójstwa",

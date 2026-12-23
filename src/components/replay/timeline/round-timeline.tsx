@@ -30,6 +30,7 @@ export interface RoundTimelineProps {
 /** Arrow keys on the focused timeline, same step as the player's own shortcuts. */
 const STEP_S = 5;
 const PAGE_S = 15;
+const FRESH_KILL_S = 3;
 /** A shorter pointer move is still a click. */
 const DRAG_PX = 5;
 
@@ -80,8 +81,11 @@ function Track({ round, state, scale, compact, onFinding }: TrackProps) {
   const now = useReplayPlayer.getState().tick;
   const alive = aliveAt(state, now);
 
+  // Phones have no hover: the kill's line shows by itself, but only while it's news.
+  const fresh = useReplayPlayer((s) => compact && last >= 0 && s.tick - (state.kills[last]?.tick ?? -Infinity) < FRESH_KILL_S * TICK_RATE);
+
   const [hover, setHover] = useState<{ x: number; mark: DeathMark | null } | null>(null);
-  const hot = hover?.mark ?? (compact ? (marks.find((m) => m.index === last) ?? null) : null);
+  const hot = hover?.mark ?? (fresh ? (marks.find((m) => m.index === last) ?? null) : null);
   const pointer = usePointer(scale, {
     hit: useCallback((x, y, touch) => hitDeath(groups, x, y, touch), [groups]),
     pick: useCallback(

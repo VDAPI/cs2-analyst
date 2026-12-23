@@ -6,8 +6,10 @@
 import type { FindingSeverity } from "@/lib/findings/catalog";
 import { TICK_RATE, type PlayerSnapshot, type RoundData } from "@/lib/replay/types";
 import { playersAt } from "@/lib/replay/frames";
+import { roundPlayers } from "@/lib/replay/round-state";
+import type { SiteCentres } from "@/lib/analysis/sites";
 import { makeWorldToCanvas, type RadarConfig } from "./radar";
-import { CANVAS_COLORS as C, sideColor } from "./palette";
+import { CANVAS_COLORS as C, alpha, sideColor } from "./palette";
 import { LabelLayout, type LabelItem } from "./labels";
 import { prepareRadar, type PreparedRadar } from "./radar-image";
 import { drawBomb, drawDeaths, drawMistakeLine, drawMistakeRing, drawShotOrigins, mistakeStrength, type Body } from "./scene-events";
@@ -38,6 +40,8 @@ export interface SceneFrame {
   mistake?: { steamId: string; targetSteamId: string | null; severity: FindingSeverity; tick: number } | null;
   /** Off for prefers-reduced-motion. */
   pulse?: boolean;
+  /** Buttons lying over the map: labels keep off them. CSS pixels from the view's corner. */
+  covers?: Circle[];
 }
 
 export interface Scene {
@@ -52,6 +56,8 @@ export interface SceneOptions {
   /** Null until loaded: draws a grid and the map's name. */
   radar: HTMLImageElement | null;
   mapName: string;
+  /** Centres of the bombsites, for their letters. */
+  sites?: SiteCentres;
 }
 
 /** A longer step than this (or any step back) is a jump: labels are laid out afresh. */
@@ -84,10 +90,13 @@ export function createScene(options: SceneOptions): Scene {
   const background = createBackground(options);
   let text: LabelType | null = null;
   let fonts: Paint["fonts"] | null = null;
-  /** The scene has no translations: these two are its only words that aren't names. */
-  let words = { knife: "", lower: "" };
+  /** The scene has no translations: its only word that isn't a name. */
+  let lower = "";
+  let display = "";
 
   let data: RoundData | null = null;
+  /** Numbers of the players, as on the rosters and the timeline. */
+  let slots = new Map<string, string>();
   let facts: RoundFacts | null = null;
   let lastTick = 0;
   let shown: { tokens: Token[]; labels: Array<{ id: string; x: number; y: number; w: number; h: number }>; ui: number } | null = null;
@@ -99,6 +108,7 @@ export function createScene(options: SceneOptions): Scene {
     if (frame.data !== data) {
       data = frame.data;
       facts = roundFacts(data);
+      slots = new Map(roundPlayers(data.frames).map((p) => [p.steamId, String(p.slot)]));
     }
     lastTick = frame.tick;
     if (!jump) return moved / TICK_RATE;
@@ -113,7 +123,8 @@ export function createScene(options: SceneOptions): Scene {
       fonts = { sans: fontFamily("--font-geist-sans", "sans-serif"), mono: fontFamily("--font-geist-mono", "monospace") };
       const type = new LabelType(fonts);
       text = type;
-      words = document.documentElement.lang === "en" ? { knife: "knife", lower: "Lower" } : { knife: "nóż", lower: "Dół" };
+      lower = document.documentElement.lang === "en" ? "Lower" : "Dół";
+      display = fontFamily("--font-chakra-petch", "sans-serif");
       if (document.fonts.status !== "loaded") void document.fonts.ready.then(() => type.clear());
     }
     return { text, fonts };
@@ -152,7 +163,16 @@ export function createScene(options: SceneOptions): Scene {
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
       ctx.fillStyle = C.textSecondary;
-      ctx.fillText(`▼ ${words.lower}`, (below.x + below.w * 0.62) * k, (below.y + 4) * k);
+      ctx.fillText(`▼ ${lower}`, (below.x + below.w * 0.62) * k, (below.y + 4) * k);
+    }
+
+    for (const [letter, c] of Object.entries(options.sites ?? {})) {
+      const p = at(c.x, c.y, c.z);
+      ctx.font = `700 ${small ? 26 : 36}px ${display}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = alpha(C.textPrimary, 0.22);
+      ctx.fillText(letter, p.x, p.y);
     }
 
     // Under the players.
@@ -209,12 +229,13 @@ export function createScene(options: SceneOptions): Scene {
       const lying = bodies.filter((b) => b.fresh && inView(b));
       for (const b of lying) {
         const name = round.nameOf.get(b.kill.victimSteamId) ?? b.kill.victimName;
-        add(b.kill.victimSteamId, b, kit.text.layout(ctx, name, 0, "", "nick", small));
+        add(b.kill.victimSteamId, b, kit.text.layout(ctx, { slot: slots.get(b.kill.victimSteamId) ?? "", name, health: 0, weapon: "" }, "nick", small));
       }
       for (const t of tokens) {
         const mode = small && !(frame.selectedInFull && t.p.steamId === selected) ? "small" : "full";
-        add(t.p.steamId, { x: t.x, y: t.y, r: r + ringWidth(t.p.steamId) }, kit.text.layout(ctx, t.p.name, t.p.health, shortWeapon(t.p.weapon, words.knife), mode, small));
+        add(t.p.steamId, { x: t.x, y: t.y, r: r + ringWidth(t.p.steamId) }, kit.text.layout(ctx, { slot: slots.get(t.p.steamId) ?? "", name: t.p.name, health: t.p.health, weapon: shortWeapon(t.p.weapon) }, mode, small));
       }
+      for (const c of frame.covers ?? []) blocks.push({ x: view.x + c.x, y: view.y + c.y, r: c.r });
       const spots = labels.place(
         {
           items,

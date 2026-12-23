@@ -21,7 +21,7 @@ function useDrawings(round: number, range: ClipRange): ClipDrawing[] {
   const sketch = useNotes((s) => s.sketch);
   const last = useRef<ClipDrawing[]>([]);
   return useMemo(() => {
-    const saved = notes.filter((n) => n.roundNumber === round).map((n) => ({ tick: n.tick, shapes: noteShapes(n) }));
+    const saved = notes.filter((n) => n.roundNumber === round).map((n) => ({ tick: n.tick, shapes: noteShapes(n), ...(n.text && { text: n.text }) }));
     const own = sketch && sketch.round === round ? [{ tick: sketch.tick, shapes: sketch.shapes }] : [];
     const next = drawingsIn([...own, ...saved], range);
     if (JSON.stringify(next) !== JSON.stringify(last.current)) last.current = next;

@@ -21,6 +21,13 @@ function rowLabel(h: ClipHighlight): string {
   return h.kind === "ace" ? "Ace" : h.kind.toUpperCase();
 }
 
+/** What a folded match holds: "Retake 2v2 · 2× 2K". */
+function summary(all: ClipHighlight[]): string {
+  const count = new Map<string, number>();
+  for (const h of all) count.set(rowLabel(h), (count.get(rowLabel(h)) ?? 0) + 1);
+  return [...count].map(([label, n]) => (n > 1 ? `${n}× ${label}` : label)).join(" · ");
+}
+
 /** Kills without a gun have no entry among the weapons. */
 const OTHER: Record<string, string> = { hegrenade: "HE", inferno: "Molotov", knife: "Knife" };
 const weapons = (h: ClipHighlight) => [...new Set(h.weapons.map((w) => (w.startsWith("knife") ? OTHER.knife : OTHER[w] ?? weaponLabel(w))))].join(", ");
@@ -38,12 +45,12 @@ export function ClipList({ matches, selected, onSelect }: { matches: ClipMatch[]
     });
 
   return (
-    <div className="min-w-0 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-1)]">
+    <div className="min-w-0">
       {matches.map((m) => {
         const isOpen = open.has(m.id);
         const n = m.highlights.length;
         return (
-          <section key={m.id} className="border-t border-[var(--border)] first:border-t-0">
+          <section key={m.id} className="border-b border-[var(--border)]">
             <h2>
               <button
                 type="button"
@@ -55,8 +62,14 @@ export function ClipList({ matches, selected, onSelect }: { matches: ClipMatch[]
                 <span className="truncate font-semibold text-[var(--text-primary)]">{mapDisplayName(m.map)}</span>
                 <span className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">{m.score.join(":")}</span>
                 <span className="whitespace-nowrap text-[13px] text-[var(--text-tertiary)]">{formatShortDate(m.date)}</span>
-                <span className="ml-auto whitespace-nowrap text-[13px] text-[var(--text-secondary)]">
-                  <span className="font-mono">{n}</span> {t(`replay2d.moments.count.${pluralForm(locale, n)}`)}
+                <span className="ml-auto min-w-0 truncate text-[13px] text-[var(--text-secondary)]">
+                  {isOpen ? (
+                    <>
+                      <span className="font-mono">{n}</span> {t(`replay2d.moments.count.${pluralForm(locale, n)}`)}
+                    </>
+                  ) : (
+                    summary(m.highlights)
+                  )}
                 </span>
                 <ChevronDown aria-hidden className={cn("h-4 w-4 shrink-0 text-[var(--text-tertiary)] transition-transform", isOpen && "rotate-180")} />
               </button>
@@ -87,7 +100,7 @@ export function ClipList({ matches, selected, onSelect }: { matches: ClipMatch[]
                           <span className="truncate text-sm text-[var(--text-primary)]">{h.names.join(", ")}</span>
                         </span>
                         <span className="max-w-28 truncate text-xs text-[var(--text-tertiary)]">
-                          {h.kind !== "retake" && weapons(h)}
+                          {weapons(h)}
                         </span>
                         <span className="text-right font-mono text-[13px] tabular-nums text-[var(--text-tertiary)]">R{h.round}</span>
                       </button>

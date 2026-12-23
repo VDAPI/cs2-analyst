@@ -67,7 +67,7 @@ export function ReportLink() {
 
 export function MistakeList({ withReport }: { withReport?: boolean }) {
   const t = useT();
-  const { roster, goToFinding, locked } = useReplayScreen();
+  const { roster, goToFinding } = useReplayScreen();
   const [all, setAll] = useState(false);
   const { rows, total } = useMistakeRows(all);
   const selected = useReplayPlayer((s) => s.selected);
@@ -146,7 +146,6 @@ export function MistakeList({ withReport }: { withReport?: boolean }) {
                 <div className="flex items-center">
                   <button
                     type="button"
-                    disabled={locked}
                     onClick={() => goToFinding(m.top)}
                     className={cn("flex min-h-9 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-1.5 py-1 text-left text-[13px] max-lg:min-h-11 max-lg:text-sm", focusRing, !now && "hover:bg-[var(--surface-2)]")}
                   >

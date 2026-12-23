@@ -17,7 +17,6 @@ function Row({
   clock,
   round,
   current,
-  disabled,
   onOpen,
   children,
   side,
@@ -27,7 +26,6 @@ function Row({
   clock: string;
   round: number;
   current: boolean;
-  disabled?: boolean;
   onOpen: () => void;
   children: ReactNode;
   side?: ReactNode;
@@ -39,11 +37,11 @@ function Row({
       aria-current={current || undefined}
       className={cn(
         "border-t border-[var(--divider)] transition-colors",
-        current ? "bg-[var(--accent-2-muted)] shadow-[inset_3px_0_0_var(--accent-2)]" : !disabled && "hover:bg-[var(--surface-2)]"
+        current ? "bg-[var(--accent-2-muted)] shadow-[inset_3px_0_0_var(--accent-2)]" : "hover:bg-[var(--surface-2)]"
       )}
     >
       <div className="flex items-start">
-        <button type="button" onClick={onOpen} disabled={disabled} className={cn("flex min-h-12 min-w-0 flex-1 gap-3 py-2.5 pl-3 pr-1 text-left", focusRing)}>
+        <button type="button" onClick={onOpen} className={cn("flex min-h-12 min-w-0 flex-1 gap-3 py-2.5 pl-3 pr-1 text-left", focusRing)}>
           <span className="w-10 shrink-0 font-mono text-xs leading-5 text-[var(--text-tertiary)]">
             <span className="block text-sm font-semibold text-[var(--text-primary)]">{clock}</span>R{round}
           </span>
@@ -88,7 +86,7 @@ function shortNames(names: string[], fallback: string): string {
   return names.length > 3 ? `${shown.join(", ")} +${names.length - 3}` : shown.join(", ");
 }
 
-export function NoteRow({ note, current, disabled }: { note: ReplayNote; current: boolean; disabled: boolean }) {
+export function NoteRow({ note, current }: { note: ReplayNote; current: boolean }) {
   const t = useT();
   const toast = useToast();
   const store = useNotesApi();
@@ -109,7 +107,6 @@ export function NoteRow({ note, current, disabled }: { note: ReplayNote; current
       clock={fmtClock(note.clock)}
       round={note.roundNumber}
       current={current}
-      disabled={disabled}
       onOpen={() => store.getState().open(note)}
       side={
         current && note.canDelete ? (

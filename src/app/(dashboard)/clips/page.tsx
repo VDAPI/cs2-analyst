@@ -1,15 +1,15 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
-import { Clapperboard, Upload } from "lucide-react";
+import { ChevronRight, Clapperboard, Upload } from "lucide-react";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
+import { Studio, StudioHeader } from "@/components/studio";
 import { EmptyState, PageHeader, buttonVariants } from "@/components/ui";
 import { ClipsView } from "@/components/clips/clips-view";
 import { CLIP_SCOPES, loadClips, type ClipScope } from "@/lib/clips/load";
 import { reportClipContext } from "@/lib/findings/player-report";
-import { formatShortDate } from "@/lib/utils/formatters";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { cn } from "@/lib/utils/cn";
 
@@ -67,37 +67,38 @@ export default async function ClipsPage({ searchParams }: Props) {
   const one = inMatch ? data.matches[0] : null;
 
   return (
-    <div className="space-y-3 md:space-y-3.5">
-      <PageHeader
+    // The strip of the scrolled-away player is `fixed`; a size container would hold it in.
+    <Studio className="[container-type:normal]!">
+      <StudioHeader
         title={t("replay2d.moments.title")}
-        back={one?.uploaded ? { href: `/matches/${one.id}`, label: t("replay2d.moments.back") } : undefined}
-        description={
-          one ? (
-            <>
-              {mapDisplayName(one.map)} <span className="font-mono">{one.score.join(":")}</span> · {formatShortDate(one.date)}
-            </>
-          ) : undefined
-        }
-        actions={
-          data.scopes.length > 1 && (
-            <nav aria-label={t("replay2d.moments.scopeLabel")} className="flex gap-0.5 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-0.5">
-              {data.scopes.map((s) => (
-                <Link
-                  key={s}
-                  href={clipsHref(s, inMatch ? query.match : undefined)}
-                  aria-current={s === data.scope ? "page" : undefined}
-                  className={cn(
-                    "flex h-10 items-center rounded-lg px-2.5 text-[13px] font-semibold transition-colors md:px-4 md:text-sm",
-                    s === data.scope
-                      ? "bg-[var(--accent-muted)] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-active)]"
-                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                  )}
-                >
-                  {t(`replay2d.moments.scope.${s}`)}
-                </Link>
-              ))}
-            </nav>
-          )
+        meta={
+          <>
+            {one?.uploaded && (
+              <Link href={`/matches/${one.id}`} className="flex min-h-10 items-center hover:text-[var(--text-primary)]">
+                {mapDisplayName(one.map)} <span className="ml-1.5 font-mono">{one.score.join(":")}</span>
+                <ChevronRight className="h-4 w-4" aria-hidden />
+              </Link>
+            )}
+            {data.scopes.length > 1 && (
+              <nav aria-label={t("replay2d.moments.scopeLabel")} className="flex">
+                {data.scopes.map((s) => (
+                  <Link
+                    key={s}
+                    href={clipsHref(s, inMatch ? query.match : undefined)}
+                    aria-current={s === data.scope ? "page" : undefined}
+                    className={cn(
+                      "flex h-11 items-center border-b-2 px-2.5 text-sm transition-colors md:px-3.5",
+                      s === data.scope
+                        ? "border-[var(--accent)] text-[var(--text-primary)]"
+                        : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    )}
+                  >
+                    {t(`replay2d.moments.scope.${s}`)}
+                  </Link>
+                ))}
+              </nav>
+            )}
+          </>
         }
       />
       {matches.length === 0 ? (
@@ -105,6 +106,6 @@ export default async function ClipsPage({ searchParams }: Props) {
       ) : (
         <ClipsView key={`${data.scope}-${one?.id ?? ""}`} matches={matches} maps={maps} />
       )}
-    </div>
+    </Studio>
   );
 }

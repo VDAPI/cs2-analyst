@@ -18,7 +18,7 @@ export const replayDrawEn = {
   noteForTeam: "Note for the team",
   noteForYou: "Note for yourself",
   save: "Save",
-  saved: "Moment saved",
+  saved: "Note saved",
   saveFailed: "Not saved. Your sketch is still here.",
   full: "The drawing is full",
   waiting: "Unsaved sketch from R{round}",

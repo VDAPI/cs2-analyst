@@ -17,7 +17,7 @@ function Tab({ value, count, dot, children }: { value: string; count?: number; d
     <TabsPrimitive.Trigger
       value={value}
       className={cn(
-        "relative flex h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-t-lg border-b-2 border-transparent px-1.5 text-sm text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] data-[state=active]:border-[var(--accent)] data-[state=active]:text-[var(--text-primary)] lg:px-2",
+        "relative flex h-10 shrink-0 max-lg:h-11 items-center gap-1 whitespace-nowrap rounded-t-lg border-b-2 border-transparent px-1.5 text-sm text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] data-[state=active]:border-[var(--accent)] data-[state=active]:text-[var(--text-primary)] lg:px-2",
         focusRing
       )}
     >

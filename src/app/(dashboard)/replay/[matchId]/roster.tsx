@@ -31,6 +31,7 @@ function useSideRows(side: Side) {
 
 /** Side panel: header with the score, folds to a row of numbers. */
 export function Roster({ side }: { side: Side }) {
+  const t = useT();
   const { roundScore, ownSide, viewer } = useReplayScreen();
   const [open, toggle] = usePanel(side === "CT" ? "ct" : "t");
   const rows = useSideRows(side);
@@ -38,7 +39,7 @@ export function Roster({ side }: { side: Side }) {
     <section>
       <button type="button" onClick={toggle} aria-expanded={open} className={cn("group flex h-10 w-full items-center gap-2 rounded-lg px-1.5 text-left", focusRing)}>
         <span className={cn("font-display text-[15px] font-semibold", sideText[side])}>{side}</span>
-        {ownSide === side && viewer.team && <span className="min-w-0 truncate text-[13px] text-[var(--text-tertiary)]">{viewer.team.name}</span>}
+        {ownSide && viewer.team && <span className="min-w-0 truncate text-[13px] text-[var(--text-tertiary)]">{ownSide === side ? viewer.team.name : t("replay2d.player.rivals")}</span>}
         <ChevronDown className={cn("h-4 w-4 shrink-0 text-[var(--text-tertiary)] opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100", !open && "-rotate-90 opacity-100")} aria-hidden />
         {!open && (
           <span className="flex gap-1">
@@ -59,7 +60,7 @@ export function RosterPair() {
   const ct = useSideRows("CT");
   const t = useSideRows("T");
   return (
-    <div className="grid grid-cols-2 gap-2 pt-1.5">
+    <div className="grid grid-cols-2 gap-2">
       <Rows rows={ct} stacked />
       <Rows rows={t} stacked />
     </div>
@@ -111,7 +112,7 @@ const PlayerRow = memo(function PlayerRow({
       title={name}
       className={cn(
         "relative flex w-full items-center gap-1.5 rounded-lg px-1.5 text-left transition-colors",
-        stacked ? "h-[41px]" : "h-10",
+        stacked ? "h-11" : "h-10",
         focusRing,
         selected ? "bg-[var(--accent-muted)] shadow-[inset_0_0_0_1px_var(--border-active)]" : "hover:bg-[var(--surface-2)]"
       )}

@@ -1,8 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
-import { useLiveFollowing } from "@/components/replay/live/live";
 import type { FindingView } from "@/lib/findings/view";
+import type { SiteCentres } from "@/lib/analysis/sites";
 import type { RadarConfig } from "@/lib/canvas/radar";
 import { buildRoundState, roundPlayers, type RoundPlayer, type RoundState } from "@/lib/replay/round-state";
 import { TICK_RATE, type ReplayRoundInfo, type ReplayViewer, type Side } from "@/lib/replay/types";
@@ -17,6 +17,7 @@ export interface ReplayMatch {
   matchId: string;
   mapName: string;
   mapConfig: RadarConfig | null;
+  sites: SiteCentres;
   rounds: ReplayRoundInfo[];
   /** `team` = the side they finished the match on. */
   players: { steamId: string; name: string; team: Side }[];
@@ -39,8 +40,6 @@ interface ReplayScreen extends ReplayMatch {
   /** Everyone in the round, by SteamID, numbered as on the map. */
   roster: Map<string, RoundPlayer>;
   roundFindings: FindingView[];
-  /** Somebody else leads: playback isn't ours. */
-  locked: boolean;
   chance: boolean;
   setChance: (on: boolean) => void;
   goToRound: (round: number) => void;
@@ -60,7 +59,6 @@ export function useReplayScreen(): ReplayScreen {
 /** Match facts, the loaded round's state and the jumps shared by every panel. */
 export function ReplayScreenProvider({ match, children }: { match: ReplayMatch; children: ReactNode }) {
   const { matchId, rounds, players, scoreCT, scoreT, viewer } = match;
-  const locked = useLiveFollowing();
   const [chance, setChance] = useState(false);
   const round = useReplayPlayer((s) => s.round);
   const roundNumber = useReplayPlayer((s) => s.roundNumber);
@@ -128,7 +126,6 @@ export function ReplayScreenProvider({ match, children }: { match: ReplayMatch; 
     state,
     roster,
     roundFindings,
-    locked,
     chance,
     setChance,
     goToRound,

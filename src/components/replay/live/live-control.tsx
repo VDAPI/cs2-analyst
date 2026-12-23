@@ -8,6 +8,20 @@ import { LiveDot } from "./live-dot";
 import { LivePeople } from "./live-people";
 import { useLive } from "./live-provider";
 
+/**
+ * Phones: the session gets its own row over the map. Without one there is only
+ * the start button (on the map); somebody watching along has the strip at the
+ * bottom, so no row either.
+ */
+export function useLiveRow(): "start" | "row" | null {
+  const live = useLive();
+  if (!live) return null;
+  const { session, role } = live.view;
+  if (!session) return "start";
+  // Their own session led from another device: the way to take over is in the row.
+  return role === "following" && session.leader.userId !== live.viewer.userId ? null : "row";
+}
+
 /** Top bar: start (owner, coach) / join / the session's people. */
 export function LiveControl() {
   const t = useT();

@@ -15,6 +15,9 @@ import { useClipScene, type PlayableClip } from "./use-clip-scene";
 /** Sharpness cap of the canvas: more costs frames and shows nothing. */
 const MAX_DPR = 2;
 
+/** On a picture this small the burned-in words are too small to read; the file still has them. */
+const BARE_PX = 320;
+
 /** Bordered button on a computer; one cell of the column beside the picture on a phone. */
 const SIDE_TOOL = cn(
   TOOL,
@@ -27,9 +30,10 @@ const MINI_TOOL = "max-md:border-0 max-md:[&_.label]:sr-only";
  * GIF under the arrow), send it from a phone, copy a public link, open the
  * moment in the replay. `mini` (phones) is the strip under the top bar while
  * the list is scrolled. Behind a public link (`clip.share`) there is no link
- * to make and no replay to open.
+ * to make and no replay to open. `flat`: a part of a studio screen, no frame of
+ * its own; the list beside it already says the title.
  */
-export function ClipPlayer({ clip: c, replayHref, mini = false }: { clip: PlayableClip; replayHref?: string; mini?: boolean }) {
+export function ClipPlayer({ clip: c, replayHref, mini = false, flat = false }: { clip: PlayableClip; replayHref?: string; mini?: boolean; flat?: boolean }) {
   const t = useT();
   const locale = useLocale();
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -58,9 +62,9 @@ export function ClipPlayer({ clip: c, replayHref, mini = false }: { clip: Playab
       const ctx = el?.getContext("2d");
       if (!el || !ctx || !render || size === 0) return;
       if (el.width !== size) el.width = el.height = size;
-      render(ctx, size, tickAtTime(segments, seconds), { layout: width, bare: mini, pulse: !reducedMotion });
+      render(ctx, size, tickAtTime(segments, seconds), { layout: width, bare: mini || (flat && width < BARE_PX), pulse: !reducedMotion });
     },
-    [render, segments, size, width, mini, reducedMotion]
+    [render, segments, size, width, mini, flat, reducedMotion]
   );
   const { duration, playing, toggle, seek } = useClipPlayback(segments, { ready: status === "ready", autoPlay: !reducedMotion }, show);
 
@@ -72,11 +76,13 @@ export function ClipPlayer({ clip: c, replayHref, mini = false }: { clip: Playab
     <section
       aria-label={c.title}
       className={cn(
-        "grid overflow-hidden border-[var(--border)] bg-[var(--surface-1)] md:rounded-xl md:border",
+        "grid overflow-hidden border-[var(--border)] bg-[var(--surface-1)]",
+        !flat && "md:rounded-xl md:border",
         "md:w-auto md:grid-cols-[auto_1fr_auto_auto] md:grid-rows-none md:gap-x-2 md:[grid-template-areas:'scr_scr_scr_scr'_'ctl_ctl_ctl_ctl'_'rp_._dl_ln']",
         mini
           ? "max-md:grid-cols-[128px_minmax(0,1fr)_44px_44px] max-md:grid-rows-[1fr_auto_auto] max-md:border-b max-md:shadow-[var(--shadow-lg)] max-md:[grid-template-areas:'scr_ttl_ttl_ttl'_'scr_snd_dl_ln'_'ctl_ctl_ctl_rp']"
-          : "max-md:grid-cols-[var(--side)_minmax(0,1fr)] max-md:grid-rows-[1fr_1fr_1fr_auto_auto] max-md:rounded-xl max-md:border max-md:[--side:clamp(200px,calc(100svh-512px),260px)] max-md:[grid-template-areas:'scr_rp'_'scr_dl'_'scr_ln'_'ctl_ctl'_'snd_snd']"
+          : "max-md:grid-cols-[var(--side)_minmax(0,1fr)] max-md:grid-rows-[1fr_1fr_1fr_auto_auto] max-md:[--side:clamp(200px,calc(100svh-512px),260px)] max-md:[grid-template-areas:'scr_rp'_'scr_dl'_'scr_ln'_'ctl_ctl'_'snd_snd']",
+        !flat && !mini && "max-md:rounded-xl max-md:border"
       )}
     >
       <div className="relative aspect-square bg-[var(--canvas)] [grid-area:scr]">

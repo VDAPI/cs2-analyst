@@ -96,7 +96,7 @@ export function SpeedControl({ single }: { single?: boolean }) {
         type="button"
         onClick={() => setSpeed(next)}
         aria-label={t("replay2d.player.speedNow", { speed: fmt(speed) })}
-        className={cn("h-10 min-w-11 shrink-0 rounded-lg bg-[var(--surface-2)] px-1.5 font-mono text-sm text-[var(--text-primary)]", focusRing)}
+        className={cn("h-11 min-w-11 shrink-0 rounded-lg bg-[var(--surface-2)] px-1.5 font-mono text-sm text-[var(--text-primary)]", focusRing)}
       >
         {fmt(speed)}
       </button>

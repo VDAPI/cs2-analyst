@@ -63,11 +63,12 @@ export function ClipsView({ matches, maps }: { matches: ClipMatch[]; maps: Recor
   }, [place, past]);
 
   return (
-    <div className="grid gap-2.5 md:grid-cols-[minmax(0,min(592px,calc(100dvh-270px)))_minmax(320px,1fr)] md:items-start md:gap-4">
-      <div ref={place} style={past ? { height } : undefined} className="min-w-0 md:sticky md:top-4 md:!h-auto">
-        <div className={cn(past && "max-md:fixed max-md:inset-x-0 max-md:top-[var(--topbar-height)] max-md:z-30")}>
+    <div className="grid md:grid-cols-[minmax(0,min(592px,calc(100dvh-240px)))_minmax(320px,1fr)]">
+      <div ref={place} style={past ? { height } : undefined} className="min-w-0 border-b border-[var(--border)] md:!h-auto md:border-b-0 md:border-r">
+        <div className={cn("md:sticky md:top-0", past && "max-md:fixed max-md:inset-x-0 max-md:top-[var(--topbar-height)] max-md:z-30")}>
           <ClipPlayer
             clip={clip}
+            flat
             mini={past}
             replayHref={momentReplayPath(match.id, { round: highlight.round, tick: highlight.from, player: highlight.steamId })}
           />

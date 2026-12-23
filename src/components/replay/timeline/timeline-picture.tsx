@@ -115,7 +115,7 @@ export const Ruler = memo(function Ruler({ state, scale, compact }: { state: Rou
       {rulerMarks(state, scale, compact ? 60 : 100).map((m) => (
         <span
           key={`${m.kind}${m.label}`}
-          className={`absolute whitespace-nowrap font-mono text-[11px] leading-[14px] ${m.kind === "start" ? "" : "-translate-x-1/2"} ${
+          className={`absolute whitespace-nowrap font-mono text-xs leading-[14px] ${m.kind === "start" ? "" : "-translate-x-1/2"} ${
             m.kind === "plant" ? "font-semibold text-[var(--t-gold)]" : "text-[var(--text-tertiary)]"
           }`}
           style={{ left: m.x }}

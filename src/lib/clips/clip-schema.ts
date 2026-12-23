@@ -1,7 +1,7 @@
 /** Validation of shared clips, apart from `clip.ts` so that the browser doesn't download zod. */
 import { z } from "zod";
 import { noteShapeSchema } from "@/lib/replay/note-schema";
-import { MAX_SHAPES } from "@/lib/replay/notes";
+import { MAX_NOTE_TEXT, MAX_SHAPES } from "@/lib/replay/notes";
 import { CLIP_KINDS, MAX_CLIP_SECONDS, clipDuration, drawingsFit } from "./clip";
 
 const tick = z.number().int().min(0).max(10_000_000);
@@ -34,7 +34,7 @@ export const clipShareSchema = z
     /** false: the whole map ("replay" without a player). */
     follow: z.boolean().default(false),
     drawings: z
-      .array(z.object({ tick, shapes: z.array(noteShapeSchema).min(1).max(MAX_SHAPES) }))
+      .array(z.object({ tick, shapes: z.array(noteShapeSchema).min(1).max(MAX_SHAPES), text: z.string().max(MAX_NOTE_TEXT).optional() }))
       .refine(drawingsFit, "Drawings too large")
       .optional(),
   })

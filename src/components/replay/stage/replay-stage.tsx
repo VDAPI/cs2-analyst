@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Maximize2, Minus, Plus } from "lucide-react";
 import { useRadarImage } from "@/components/maps/use-canvas";
+import type { SiteCentres } from "@/lib/analysis/sites";
 import type { RadarConfig } from "@/lib/canvas/radar";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
@@ -30,6 +31,7 @@ function useController(): StageController {
 export interface ReplayStageProps {
   mapName: string;
   mapConfig: RadarConfig | null;
+  sites?: SiteCentres;
   /** What the map shows, for screen readers. */
   label: string;
   className?: string;
@@ -38,12 +40,12 @@ export interface ReplayStageProps {
 }
 
 /** The map: fills its parent and plays the replay-player store's round. One per page. */
-export function ReplayStage({ mapName, mapConfig, label, className, children }: ReplayStageProps) {
+export function ReplayStage({ mapName, mapConfig, sites, label, className, children }: ReplayStageProps) {
   const controller = useController();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const radar = useRadarImage(mapConfig?.radarImage);
 
-  useEffect(() => controller.setMap(mapConfig, radar, mapName), [controller, mapConfig, radar, mapName]);
+  useEffect(() => controller.setMap(mapConfig, radar, mapName, sites), [controller, mapConfig, radar, mapName, sites]);
   useEffect(() => (canvasRef.current ? controller.attach(canvasRef.current) : undefined), [controller]);
 
   return (
@@ -59,7 +61,7 @@ function ZoomButtons({ controller }: { controller: StageController }) {
   const t = useT();
   const zoomed = useSyncExternalStore(controller.onZoom, controller.isZoomed, () => false);
   const btn =
-    "flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--glass-bg)] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none";
+    "flex h-10 w-10 items-center justify-center max-lg:h-11 max-lg:w-11 rounded-lg border border-[var(--border)] bg-[var(--glass-bg)] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none";
   return (
     <div className="absolute right-2 top-2 flex flex-col gap-1">
       <button type="button" className={btn} aria-label={t("replay2d.player.zoomIn")} title={t("replay2d.player.zoomIn")} onClick={() => controller.zoomBy(1.6)}>

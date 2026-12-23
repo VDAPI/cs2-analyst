@@ -36,7 +36,7 @@ function useToastsAbove() {
 /** Always on screen: transport, clock, timeline, speed and the tools. */
 export function BottomBar({ wide }: { wide: boolean }) {
   const t = useT();
-  const { matchId, viewer, goToFinding, locked, chance } = useReplayScreen();
+  const { matchId, viewer, goToFinding, chance } = useReplayScreen();
   const bar = useToastsAbove();
   const timeline = (
     <RoundTimeline ownSteamIds={viewer.ownSteamIds} onFinding={goToFinding} compact={!wide}>
@@ -57,11 +57,11 @@ export function BottomBar({ wide }: { wide: boolean }) {
         {strip}
         {/* Portrait phone: timeline on top. Wider: everything in one row. */}
         <div className="flex flex-wrap items-center justify-between gap-1 px-2 pb-2 pt-1.5 sm:flex-nowrap sm:gap-3 sm:pb-1">
-          <div inert={locked} className="w-full min-w-0 px-1 sm:order-3 sm:w-auto sm:flex-1">
+          <div className="w-full min-w-0 px-1 sm:order-3 sm:w-auto sm:flex-1">
             {timeline}
           </div>
           <RoundClock className="sm:order-2" />
-          <div inert={locked} className="flex items-center gap-1 sm:order-1">
+          <div className="flex items-center gap-1 sm:order-1">
             <Transport />
             <SpeedControl single />
           </div>
@@ -77,16 +77,12 @@ export function BottomBar({ wide }: { wide: boolean }) {
     <div ref={bar} className={shell}>
       {strip}
       <div className="flex min-h-16 items-center gap-3 px-3 py-[3px]">
-        <div inert={locked}>
-          <Transport />
-        </div>
+        <Transport />
         <RoundClock />
-        <div inert={locked} className="min-w-0 flex-1">
+        <div className="mr-2.5 min-w-0 flex-1">
           {timeline}
         </div>
-        <div inert={locked}>
-          <SpeedControl />
-        </div>
+        <SpeedControl />
         <div className="flex items-center gap-1">
           <DrawButton />
           <ClipButton />

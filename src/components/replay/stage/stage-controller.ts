@@ -7,7 +7,9 @@
 import { CANVAS_COLORS } from "@/lib/canvas/palette";
 import { makeCanvasToWorld, makeWorldToCanvas, type CanvasToWorld, type RadarConfig } from "@/lib/canvas/radar";
 import { STAGE_SIZE, createScene, type Scene } from "@/lib/canvas/scene";
+import type { SiteCentres } from "@/lib/analysis/sites";
 import type { FindingView } from "@/lib/findings/view";
+import type { Circle } from "@/lib/canvas/spread";
 import type { RoundData } from "@/lib/replay/types";
 import { playhead, useReplayPlayer } from "@/stores/replay-player";
 import { FULL_MAP, cameraOf, clampView, contentBounds, panBy, wholeMap, zoomAt, type Box, type Size } from "./camera";
@@ -20,6 +22,13 @@ const SMALL_STAGE = 560;
 /** Time constant of the eased camera, ms. */
 const EASE_MS = 110;
 const NO_ROUND: RoundData = { frames: [], kills: [], grenadeEvents: [], bombEvents: [], startTick: 0, endTick: 0 };
+
+/** Where the zoom button, the live button (phones) and the panel handles lie. */
+function coversOf({ w, h }: Size): Circle[] {
+  const zoom = { x: w - 28, y: 28, r: 22 };
+  if (w < SMALL_STAGE) return [zoom, { x: 30, y: 30, r: 24 }];
+  return [zoom, ...[2, w - 2].flatMap((x) => [h / 2 - 16, h / 2 + 16].map((y) => ({ x, y, r: 20 })))];
+}
 
 export class StageController implements Stage {
   private canvas: HTMLCanvasElement | null = null;
@@ -103,9 +112,9 @@ export class StageController implements Stage {
 
   // ── Mounting ─────────────────────────────────────────────────────────────
 
-  setMap(map: RadarConfig | null, radar: HTMLImageElement | null, mapName: string) {
+  setMap(map: RadarConfig | null, radar: HTMLImageElement | null, mapName: string, sites?: SiteCentres) {
     const wasWhole = !this.isZoomed();
-    this.scene = createScene({ map, radar, mapName });
+    this.scene = createScene({ map, radar, mapName, sites });
     this.project = makeWorldToCanvas(map, STAGE_SIZE);
     this.toWorld = makeCanvasToWorld(map, STAGE_SIZE);
     this.lowerBelow = map?.lower?.posX != null ? map.lower.below : null;
@@ -227,7 +236,8 @@ export class StageController implements Stage {
     ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     ctx.setTransform(scale * dpr, 0, 0, scale * dpr, tx * dpr, ty * dpr);
 
-    const mistake = s.round ? mistakeAt(this.findingsOf(s.findings, s.round.number), tick, s.selected, s.activeFindingId) : null;
+    const marks = s.round && ![...this.layers.values()].some((l) => l.hidesMistake);
+    const mistake = s.round && marks ? mistakeAt(this.findingsOf(s.findings, s.round.number), tick, s.selected, s.activeFindingId) : null;
     ctx.save();
     scene.draw(ctx, {
       data: s.round ?? NO_ROUND,
@@ -239,6 +249,7 @@ export class StageController implements Stage {
       selected: s.selected,
       mistake,
       pulse: !this.reducedMotion,
+      covers: coversOf(size),
     });
     ctx.restore();
     if (!s.round) return;

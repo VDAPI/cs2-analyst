@@ -105,6 +105,8 @@ export interface ClipDrawing {
   /** The moment it was drawn at; on the film for NOTE_WINDOW_S around it. */
   tick: number;
   shapes: NoteShape[];
+  /** The note's sentence, shown under the picture for the same time. */
+  text?: string;
 }
 export const MAX_CLIP_DRAWINGS = 10;
 /** Points and shapes of all drawings of one clip: the link's body stays under 64 KB. */

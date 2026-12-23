@@ -133,8 +133,8 @@ export default async function SharedPage({ params }: Props) {
           title={title}
           description={
             <>
-              {where} · {scoreline} · <span className="font-mono">{formatDate(match.date)}</span>
-              {names && <> · {t("shared.player", { name: names })}</>} · {sharedBy}
+              {cut ? ctx.mapName : where} · {scoreline}
+              {names && <> · {names}</>} · {sharedBy}
             </>
           }
         />

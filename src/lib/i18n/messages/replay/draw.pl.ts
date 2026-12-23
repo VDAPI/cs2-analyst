@@ -18,7 +18,7 @@ export const replayDrawPl = {
   noteForTeam: "Notatka dla drużyny",
   noteForYou: "Notatka dla siebie",
   save: "Zapisz",
-  saved: "Moment zapisany",
+  saved: "Notatka zapisana",
   saveFailed: "Nie zapisano. Szkic został.",
   full: "Rysunek jest pełny",
   waiting: "Niezapisany szkic z R{round}",

@@ -4,7 +4,6 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ListVideo, Pencil } from "lucide-react";
 import { Button } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
-import { useLiveFollowing } from "../live/live";
 import { useCurrentNote } from "./notes-provider";
 import { sketchEmpty, useNotes, useNotesApi } from "./notes-store";
 import { NoteRow, SketchRow } from "./note-row";
@@ -19,7 +18,6 @@ export function NotesList() {
   const canWrite = useNotes((s) => s.canWrite);
   const sketch = useNotes((s) => s.sketch);
   const current = useCurrentNote();
-  const following = useLiveFollowing();
   const list = useRef<HTMLOListElement>(null);
 
   useEffect(() => {
@@ -62,14 +60,14 @@ export function NotesList() {
           {notes.map((n, i) => (
             <Fragment key={n.id}>
               {draft && draftAt === i && <SketchRow sketch={draft} />}
-              <NoteRow note={n} current={!draft && n.id === currentId} disabled={following} />
+              <NoteRow note={n} current={!draft && n.id === currentId} />
             </Fragment>
           ))}
           {draft && draftAt < 0 && <SketchRow sketch={draft} />}
         </ol>
       )}
 
-      {notes.length > 1 && !following && <Stepper />}
+      {notes.length > 1 && <Stepper />}
     </div>
   );
 }

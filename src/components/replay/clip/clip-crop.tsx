@@ -19,6 +19,7 @@ export function useClipCrop(film: ClipFilm | null, follows: boolean) {
   const layer = useMemo<StageLayer | null>(
     () =>
       film && {
+        hidesMistake: true,
         draw: ({ ctx, tick, project, ui }) => {
           const { sketch, drawing } = notes.getState();
           const { playing, round } = useReplayPlayer.getState();

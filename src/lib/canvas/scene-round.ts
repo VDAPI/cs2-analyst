@@ -93,6 +93,6 @@ const SHORT_NAMES: Record<string, string> = {
 const KNIFE = /knife|bayonet|karambit|dagger/i;
 
 /** Weapon as it fits on a label ("Deagle", "smoke"). `knife`: the reader's word for any knife. */
-export function shortWeapon(weapon: string, knife: string): string {
+export function shortWeapon(weapon: string, knife = ""): string {
   return KNIFE.test(weapon) ? knife : (SHORT_NAMES[weapon] ?? weapon);
 }

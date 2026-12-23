@@ -60,7 +60,7 @@ export function ClipButton() {
       aria-keyshortcuts="C"
       title={`${t("replay2d.clips.button")} (C)`}
       className={cn(
-        "flex h-10 min-w-10 shrink-0 items-center justify-center gap-2 rounded-lg border text-sm font-semibold transition-colors focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none disabled:opacity-40 lg:px-3",
+        "flex h-10 min-w-10 max-lg:h-11 shrink-0 items-center justify-center gap-2 rounded-lg border text-sm font-semibold transition-colors focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none disabled:opacity-40 lg:px-3",
         open
           ? "border-[var(--border-active)] bg-[var(--accent-muted)] text-[var(--text-primary)]"
           : "border-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)]"

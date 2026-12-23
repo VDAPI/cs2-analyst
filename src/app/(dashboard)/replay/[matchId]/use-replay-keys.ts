@@ -6,7 +6,7 @@ import { SEEK_S } from "./transport";
 import { toggleFullscreen } from "./use-fullscreen";
 
 /** Space play, ←/→ 5 s, Shift+←/→ round, F full screen, Esc deselects. */
-export function useReplayKeys(stepRound: (dir: 1 | -1) => void, locked: boolean) {
+export function useReplayKeys(stepRound: (dir: 1 | -1) => void) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target;
@@ -17,8 +17,6 @@ export function useReplayKeys(stepRound: (dir: 1 | -1) => void, locked: boolean)
         toggleFullscreen();
       } else if (e.key === "Escape") {
         s.setSelected(null);
-      } else if (locked) {
-        return;
       } else if (e.code === "Space") {
         // Space on a focused button presses that button.
         if (target instanceof HTMLElement && target.closest("button, a, [role=tab]")) return;
@@ -35,5 +33,5 @@ export function useReplayKeys(stepRound: (dir: 1 | -1) => void, locked: boolean)
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [stepRound, locked]);
+  }, [stepRound]);
 }

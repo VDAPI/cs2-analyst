@@ -33,6 +33,8 @@ export interface ClipFilm {
 const LAYOUT = 360;
 /** Free space at the sides of the whole map, layout px. */
 const MAP_MARGIN = 10;
+/** One line of a note's sentence, layout px. */
+const CAPTION_ROOM = 28;
 
 function fontVar(name: string, fallback: string) {
   const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -59,10 +61,9 @@ function mapBox(radar: HTMLImageElement): Box {
 }
 
 /** The map without the radar's empty margins, between the title and the bottom line. */
-function wholeMapCamera(radar: HTMLImageElement | null): ClipCamera {
+function wholeMapCamera(radar: HTMLImageElement | null, { top, bottom }: typeof EXPORT_INSET): ClipCamera {
   if (!radar) return { cx: STAGE_SIZE / 2, cy: STAGE_SIZE / 2, zoom: 1 };
   const box = mapBox(radar);
-  const { top, bottom } = EXPORT_INSET;
   const perPx = Math.max(box.w / (LAYOUT - 2 * MAP_MARGIN), box.h / (LAYOUT - top - bottom));
   return { cx: box.x + box.w / 2, cy: box.y + box.h / 2 - ((top - bottom) / 2) * perPx, zoom: STAGE_SIZE / (perPx * LAYOUT) };
 }
@@ -112,10 +113,13 @@ export function createClipFilm(
     ),
   };
   const overlay = filmOverlay({ title: c.title, subtitle: c.subtitle }, weapon);
-  const map = heroes ? null : wholeMapCamera(radar);
+  // Notes speak in the film: the map stays above their sentence.
+  const said = clip.drawings?.some((d) => d.text);
+  const inset = said ? { ...EXPORT_INSET, bottom: EXPORT_INSET.bottom + CAPTION_ROOM } : EXPORT_INSET;
+  const map = heroes ? null : wholeMapCamera(radar, inset);
   // A team play: halfway between everyone in it.
   const camera = (tick: number): ClipCamera => {
-    if (map || !heroes) return map ?? wholeMapCamera(radar);
+    if (map || !heroes) return map ?? wholeMapCamera(radar, inset);
     const cams = heroes.map((steamId) => followCamera({ ...scene, steamId }, tick));
     const mean = (f: "cx" | "cy" | "zoom") => cams.reduce((s, x) => s + x[f], 0) / cams.length;
     return onMap({ cx: mean("cx"), cy: mean("cy"), zoom: mean("zoom") }, radar);
@@ -129,12 +133,16 @@ export function createClipFilm(
           camera: camera(tick),
           px: size / Math.min(LAYOUT, layout),
           pulse,
-          inset: bare ? undefined : EXPORT_INSET,
+          inset: bare ? undefined : inset,
           over: (on, ui) => {
             for (const d of clip.drawings ?? []) drawNoteShapes(on, d.shapes, worldToCanvas, ui, noteAlpha(d.tick, tick));
           },
         });
-        if (!bare) drawExportOverlay(ctx, size, { ...overlay, clock: clipClock(data, tick, clip.focus) }, own, tick);
+        if (bare) return;
+        // Two notes close together: the nearer one speaks.
+        const said = (clip.drawings ?? []).filter((d) => d.text).sort((a, b) => Math.abs(a.tick - tick) - Math.abs(b.tick - tick))[0];
+        const caption = said?.text ? { text: said.text, alpha: noteAlpha(said.tick, tick) } : null;
+        drawExportOverlay(ctx, size, { ...overlay, clock: clipClock(data, tick, clip.focus), caption }, own, tick);
       },
   };
 }

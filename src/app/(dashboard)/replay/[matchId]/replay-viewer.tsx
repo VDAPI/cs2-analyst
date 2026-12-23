@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { ChevronLeft, ChevronRight, Loader2, RotateCcw } from "lucide-react";
 import { ClipEditor, useClipOpen } from "@/components/replay/clip/clip-editor";
-import { LiveBanner, LiveControl, LiveProvider } from "@/components/replay/live/live";
+import { LiveBanner, LiveControl, LiveProvider, useLiveRow } from "@/components/replay/live/live";
 import { DrawOverlay, NotesProvider } from "@/components/replay/notes/notes";
 import { ReplayStage, StageProvider } from "@/components/replay/stage/replay-stage";
 import { Button } from "@/components/ui";
@@ -59,14 +59,15 @@ export function ReplayViewer({ match, start }: { match: ReplayMatch; start: Repl
 }
 
 function Screen() {
-  const { stepRound, locked } = useReplayScreen();
+  const { stepRound } = useReplayScreen();
   const wide = useWide();
+  const liveRow = useLiveRow() === "row";
   const [left] = usePanel("left");
   const clip = useClipOpen();
   // The clip panel stands in their place, folded or not.
   const right = usePanel("right")[0] || clip;
   const lists = usePanel("lists")[0] || clip;
-  useReplayKeys(stepRound, locked);
+  useReplayKeys(stepRound);
 
   const columns = `${left ? "clamp(236px,20.5vw,340px)" : "0px"} minmax(0,1fr) ${right ? "clamp(236px,20.5vw,340px)" : "0px"}`;
   return (
@@ -77,7 +78,7 @@ function Screen() {
       }}
       className={cn(
         "grid h-full overflow-hidden bg-[var(--canvas)] text-[var(--text-primary)]",
-        "grid-cols-[minmax(0,1fr)] grid-rows-[auto_min(46dvh,88vw)_minmax(0,1fr)_auto] [grid-template-areas:'top'_'map'_'side'_'bottom']",
+        "grid-cols-[minmax(0,1fr)] grid-rows-[auto_min(46dvh,84vw)_minmax(0,1fr)_auto] [grid-template-areas:'top'_'map'_'side'_'bottom']",
         // Phone on its side: the lists stand next to the map.
         lists &&
           "max-lg:[@media(max-height:520px)]:grid-cols-[minmax(0,1fr)_minmax(0,340px)] max-lg:[@media(max-height:520px)]:grid-rows-[auto_minmax(0,1fr)_auto] max-lg:[@media(max-height:520px)]:[grid-template-areas:'top_top'_'map_side'_'bottom_bottom']",
@@ -86,7 +87,14 @@ function Screen() {
       )}
       style={{ ["--replay-columns" as string]: columns }}
     >
-      <div className="[grid-area:top]">{wide !== null && <TopBar wide={wide} />}</div>
+      <div className="[grid-area:top]">
+        {wide !== null && <TopBar wide={wide} />}
+        {wide === false && liveRow && (
+          <div className="flex justify-center pb-1.5">
+            <LiveControl />
+          </div>
+        )}
+      </div>
       {wide && left && (
         <aside className="flex min-h-0 flex-col gap-3 pb-2 pl-2 [grid-area:left]">
           <Roster side="CT" />
@@ -113,14 +121,15 @@ function Screen() {
 
 function MapArea({ wide }: { wide: boolean | null }) {
   const t = useT();
-  const { mapName, mapConfig, playlist } = useReplayScreen();
+  const { mapName, mapConfig, sites, playlist } = useReplayScreen();
+  const live = useLiveRow();
   const round = useReplayPlayer((s) => s.roundNumber);
   return (
     <main className="relative min-h-0 min-w-0 [grid-area:map]">
-      <ReplayStage mapName={mapName} mapConfig={mapConfig} label={t("replay2d.player.mapLabel", { map: mapName, round })}>
+      <ReplayStage mapName={mapName} mapConfig={mapConfig} sites={sites} label={t("replay2d.player.mapLabel", { map: mapName, round })}>
         <div className="pointer-events-none absolute left-2 top-2 flex max-w-[calc(100%-64px)] flex-wrap items-start gap-2 *:pointer-events-auto">
           {playlist && <PlaylistBar playlist={playlist} />}
-          {wide === false && <LiveControl />}
+          {wide === false && live === "start" && <LiveControl />}
         </div>
         <LiveBanner />
         <LoadState />

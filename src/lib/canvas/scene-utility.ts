@@ -63,9 +63,10 @@ export function drawClouds(p: Paint, clouds: Cloud[], facts: RoundFacts) {
 
 /** Seconds left on every cloud; adds the badges to `taken`. */
 export function drawTimers(p: Paint, clouds: Cloud[], taken: Circle[], layout: TimerLayout, dt: number) {
-  const size = p.small ? 10 : 12;
+  const size = p.small ? 11 : 12;
   for (const c of clouds) {
-    const label = String(c.seconds);
+    // With the unit: a bare number would read as a player's.
+    const label = `${c.seconds}s`;
     const w = size * 0.62 * label.length + 6;
     const h = size + 3;
     const at = layout.place(c.id, c, w, h, taken, dt);

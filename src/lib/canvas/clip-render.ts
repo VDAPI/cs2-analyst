@@ -163,6 +163,8 @@ export interface ClipOverlay {
   subtitle: string;
   /** From `clipClock`. */
   clock: string;
+  /** A note's sentence, over the bottom line. */
+  caption?: { text: string; alpha: number } | null;
   /** Bottom-right wordmark. */
   brand: string;
   displayFont: string;
@@ -191,6 +193,20 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, max: number): stri
   let s = text;
   while (s.length > 1 && ctx.measureText(`${s}…`).width > max) s = s.slice(0, -1);
   return `${s}…`;
+}
+
+/** Whole words on at most `max` lines; the last one is cut when there is more. */
+function wrapText(ctx: CanvasRenderingContext2D, text: string, width: number, max: number): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.split(" ")) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && lines.length < max - 1 && ctx.measureText(next).width > width) {
+      lines.push(line);
+      line = word;
+    } else line = next;
+  }
+  return [...lines, line].map((l) => fitText(ctx, l, width));
 }
 
 /**
@@ -282,6 +298,25 @@ export function drawExportOverlay(
     ctx.fillStyle = sideColor(sides.get(k.victimSteamId));
     ctx.fillText(victim, x, mid);
     y += rowH + 3 * u;
+  }
+
+  if (overlay.caption && overlay.caption.alpha > 0) {
+    ctx.save();
+    ctx.globalAlpha = overlay.caption.alpha;
+    ctx.font = `600 ${13 * u}px ${overlay.sansFont ?? overlay.displayFont}`;
+    ctx.textAlign = "center";
+    const lines = wrapText(ctx, overlay.caption.text, size - 2 * pad - 20 * u, 3);
+    const lineH = 17 * u;
+    const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 20 * u;
+    const h = lines.length * lineH + 9 * u;
+    const top = size - pad - 24 * u - h;
+    ctx.fillStyle = CANVAS_COLORS.surface1;
+    ctx.beginPath();
+    ctx.roundRect((size - w) / 2, top, w, h, 6 * u);
+    ctx.fill();
+    ctx.fillStyle = CANVAS_COLORS.textPrimary;
+    lines.forEach((l, i) => ctx.fillText(l, size / 2, top + 4.5 * u + (i + 0.5) * lineH));
+    ctx.restore();
   }
 
   // Timer (bottom-left) and wordmark (bottom-right).
