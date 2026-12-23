@@ -6,8 +6,9 @@ import { MapThumb } from "@/components/match/map-thumb";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { pluralForm } from "@/lib/i18n/format";
 import type { ClipHighlight, ClipMatch } from "@/lib/clips/load";
-import { formatShortDate, weaponDisplayName } from "@/lib/utils/formatters";
+import { formatShortDate } from "@/lib/utils/formatters";
 import { mapDisplayName } from "@/lib/utils/mapNames";
+import { weaponLabel } from "@/lib/utils/weapons";
 import { cn } from "@/lib/utils/cn";
 
 /** Identifies a highlight across matches. */
@@ -19,6 +20,10 @@ function rowLabel(h: ClipHighlight): string {
   if (h.kind === "clutch") return `1v${h.clutch ?? 1}`;
   return h.kind === "ace" ? "Ace" : h.kind.toUpperCase();
 }
+
+/** Kills without a gun have no entry among the weapons. */
+const OTHER: Record<string, string> = { hegrenade: "HE", inferno: "Molotov", knife: "Knife" };
+const weapons = (h: ClipHighlight) => [...new Set(h.weapons.map((w) => (w.startsWith("knife") ? OTHER.knife : OTHER[w] ?? weaponLabel(w))))].join(", ");
 
 /** Matches, newest first, each folding out its highlights. The first is open. */
 export function ClipList({ matches, selected, onSelect }: { matches: ClipMatch[]; selected: string; onSelect: (m: ClipMatch, h: ClipHighlight) => void }) {
@@ -82,7 +87,7 @@ export function ClipList({ matches, selected, onSelect }: { matches: ClipMatch[]
                           <span className="truncate text-sm text-[var(--text-primary)]">{h.names.join(", ")}</span>
                         </span>
                         <span className="max-w-28 truncate text-xs text-[var(--text-tertiary)]">
-                          {h.kind !== "retake" && [...new Set(h.weapons)].map(weaponDisplayName).join(", ")}
+                          {h.kind !== "retake" && weapons(h)}
                         </span>
                         <span className="text-right font-mono text-[13px] tabular-nums text-[var(--text-tertiary)]">R{h.round}</span>
                       </button>
