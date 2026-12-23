@@ -43,6 +43,7 @@ import { queueSteamDownload } from "../src/lib/steam/premier";
 import { isTransient } from "../src/lib/uploads/failure";
 import { claimAnalysis, recoverAnalyses, redisAliveStore, type RedisCommands } from "../src/lib/uploads/queue-watch";
 import { sweepPartialUploads } from "../src/lib/uploads/receive-demo";
+import { backfillFindings } from "../src/lib/findings/persist";
 import { backfillNormSamples, refreshNorms, refreshNormsIfStale } from "../src/lib/norms/persist";
 import { backfillWinProb } from "../src/lib/winprob/persist";
 import { requestTraining } from "../src/lib/winprob/train-trigger";
@@ -374,6 +375,15 @@ function startParseWorker(first: boolean) {
     .catch((err) => {
       console.error("[replay-backfill] failed:", err);
       reportWorkerError(err, "replay-backfill");
+    })
+    // Then findings built by older detection rules.
+    .then(() => backfillFindings(prisma, { log: (line) => console.log(`[findings-backfill]${line}`) }))
+    .then((rebuilt) => {
+      if (rebuilt > 0) console.log(`[findings-backfill] rebuilt ${rebuilt} matches`);
+    })
+    .catch((err) => {
+      console.error("[findings-backfill] failed:", err);
+      reportWorkerError(err, "findings-backfill");
     })
     // Then norm samples (S13) for matches analysed before them, and the norms.
     .then(() => backfillNormSamples(prisma, { log: (line) => console.log(`[norms-backfill]${line}`) }))

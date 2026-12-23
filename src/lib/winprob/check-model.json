@@ -1,0 +1,130 @@
+{
+  "kind": "logistic",
+  "features": [
+    "alive_diff",
+    "alive_log_ratio",
+    "ct_alive",
+    "ct_hp",
+    "defuse_margin",
+    "defuse_short",
+    "defusing",
+    "equip_avg_diff",
+    "planted",
+    "t_alive",
+    "t_hp",
+    "time_left",
+    "time_pressure"
+  ],
+  "intercept": 0.31758,
+  "terms": [
+    {
+      "f": [
+        "alive_log_ratio"
+      ],
+      "w": 3.68907
+    },
+    {
+      "f": [
+        "alive_diff"
+      ],
+      "w": -0.08258
+    },
+    {
+      "f": [
+        "t_hp"
+      ],
+      "w": 0.00406
+    },
+    {
+      "f": [
+        "ct_hp"
+      ],
+      "w": -0.00527
+    },
+    {
+      "f": [
+        "t_alive"
+      ],
+      "w": -0.01633
+    },
+    {
+      "f": [
+        "ct_alive"
+      ],
+      "w": 0.06391
+    },
+    {
+      "f": [
+        "equip_avg_diff"
+      ],
+      "w": 0.11315
+    },
+    {
+      "f": [
+        "equip_avg_diff",
+        "time_left"
+      ],
+      "w": 0.00312
+    },
+    {
+      "f": [
+        "planted"
+      ],
+      "w": 2.76103
+    },
+    {
+      "f": [
+        "planted",
+        "alive_log_ratio"
+      ],
+      "w": 0.24135
+    },
+    {
+      "f": [
+        "defuse_margin"
+      ],
+      "w": -0.17114
+    },
+    {
+      "f": [
+        "defuse_short"
+      ],
+      "w": 0.48326
+    },
+    {
+      "f": [
+        "defusing"
+      ],
+      "w": -1.21763
+    },
+    {
+      "f": [
+        "time_pressure"
+      ],
+      "w": 0.52735
+    },
+    {
+      "f": [
+        "time_pressure",
+        "time_pressure"
+      ],
+      "w": -3.22213
+    },
+    {
+      "f": [
+        "time_pressure",
+        "alive_log_ratio"
+      ],
+      "w": 0.49694
+    }
+  ],
+  "fill": {
+    "defuse_margin": 0
+  },
+  "sources": [
+    "Fitted on ESTA (Esports Trajectories and Actions): 1558 pro CS:GO matches, 41016 rounds, 2021-22 (P. Xenopoulos, C. Silva et al., github.com/pnxenopoulos/esta, CC BY-SA 4.0); same round rules as CS2",
+    "Held-out check (308 matches): log loss 0.43742, AUC 0.86899, calibration error 0.01137; 1v1 calibration error 0.10645",
+    "Replaced by a model trained on CS2 pro demos once one beats it on them",
+    "Model form and validation: Xenopoulos, Doraiswamy, Silva, 'Valuing Player Actions in CS:GO' (arXiv 2011.01324)"
+  ]
+}

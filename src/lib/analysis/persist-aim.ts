@@ -9,6 +9,9 @@ import type { PrismaClient } from "@prisma/client";
 import { decodeRoundTicksCached } from "@/lib/replay/decode-cache";
 import { analyzeAim, AIM_VERSION, type AimFrame, type AimInput } from "./aim";
 
+/** Kill.victimInventory (JSON) as item names, null when unknown. */
+const itemNames = (json: unknown): string[] | null => (Array.isArray(json) ? json.filter((x): x is string => typeof x === "string") : null);
+
 /** The analysis input for one match from the DB, or null when there is nothing to analyse. */
 export async function loadAimInput(prisma: PrismaClient, matchId: string): Promise<AimInput | null> {
   const match = await prisma.match.findUnique({
@@ -20,11 +23,16 @@ export async function loadAimInput(prisma: PrismaClient, matchId: string): Promi
         select: {
           number: true,
           startTick: true,
+          endTick: true,
           ticks: true,
-          shots: { select: { tick: true, steamId: true, weapon: true, velX: true, velY: true, velZ: true } },
-          damages: { select: { tick: true, attackerSteamId: true, victimSteamId: true, weapon: true } },
-          kills: { select: { tick: true, attackerSteamId: true, victimSteamId: true } },
-          grenades: { where: { grenadeType: "FLASH" }, select: { tick: true, throwerSteamId: true } },
+          shots: { select: { tick: true, steamId: true, weapon: true, velX: true, velY: true, velZ: true, airborne: true, inaccuracy: true, spread: true } },
+          damages: { select: { tick: true, attackerSteamId: true, victimSteamId: true, weapon: true, dmgHealth: true } },
+          kills: { select: { tick: true, attackerSteamId: true, victimSteamId: true, victimInventory: true } },
+          grenades: {
+            where: { grenadeType: { in: ["FLASH", "SMOKE"] } },
+            select: { tick: true, throwerSteamId: true, grenadeType: true, throwTick: true, landPosX: true, landPosY: true },
+          },
+          bombs: { where: { type: "PLANTED" }, select: { tick: true } },
           reloads: { select: { tick: true, steamId: true, weapon: true, clip: true } },
         },
       },
@@ -37,12 +45,23 @@ export async function loadAimInput(prisma: PrismaClient, matchId: string): Promi
     rounds: match.rounds.map((r) => ({
       number: r.number,
       startTick: r.startTick,
+      endTick: r.endTick,
       frames: r.ticks ? (decodeRoundTicksCached(r.ticks) as AimFrame[]) : [],
     })),
     shots: match.rounds.flatMap((r) => r.shots.map((s) => ({ ...s, roundNumber: r.number }))),
     damages: match.rounds.flatMap((r) => r.damages.map((d) => ({ ...d, roundNumber: r.number }))),
-    kills: match.rounds.flatMap((r) => r.kills.map((k) => ({ ...k, roundNumber: r.number }))),
-    flashes: match.rounds.flatMap((r) => r.grenades.map((g) => ({ ...g, roundNumber: r.number }))),
+    kills: match.rounds.flatMap((r) => r.kills.map((k) => ({ ...k, victimInventory: itemNames(k.victimInventory), roundNumber: r.number }))),
+    flashes: match.rounds.flatMap((r) =>
+      r.grenades.filter((g) => g.grenadeType === "FLASH").map((g) => ({ tick: g.tick, throwerSteamId: g.throwerSteamId, roundNumber: r.number }))
+    ),
+    nades: match.rounds.flatMap((r) =>
+      r.grenades.flatMap((g) =>
+        g.throwTick == null
+          ? []
+          : [{ roundNumber: r.number, throwerSteamId: g.throwerSteamId, throwTick: g.throwTick, tick: g.tick, x: g.landPosX, y: g.landPosY }]
+      )
+    ),
+    plants: match.rounds.flatMap((r) => r.bombs.map((b) => ({ tick: b.tick, roundNumber: r.number }))),
     reloads: match.rounds.flatMap((r) => r.reloads.map((l) => ({ ...l, roundNumber: r.number }))),
   };
 }

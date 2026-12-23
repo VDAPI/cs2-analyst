@@ -24,7 +24,7 @@ import {
   type BadgeProps,
 } from "@/components/ui";
 import { MapThumb, SourceBadge } from "@/components/match";
-import { formatDateTime } from "@/lib/utils/formatters";
+import { formatDateTime, formatShortDate } from "@/lib/utils/formatters";
 import type { QueueItem, QueueStage } from "@/lib/library";
 import { useT } from "@/lib/i18n/client";
 import { mapDisplayName } from "@/lib/utils/mapNames";
@@ -130,9 +130,19 @@ export function QueueList({ initialItems }: { initialItems: QueueItem[] }) {
 
   // Several demos dropped at once (e.g. a rival's before a match): when can they all be read?
   const waits = items.filter((i) => ACTIVE.includes(i.stage)).map((i) => i.readyInS);
-  const allReadyInS = waits.length > 1 && waits.every((w) => w !== null) ? Math.max(...(waits as number[])) : null;
+  const known = waits.filter((w) => w !== null);
+  const readyLine =
+    waits.length < 2 || known.length === 0
+      ? null
+      : known.length < waits.length
+        ? t("queue.someReadyIn", { n: known.length, all: waits.length })
+        : t(counts.failed > 0 ? "queue.restReadyIn" : "queue.allReadyIn");
   const inTime = (s: number) => {
-    const text = s <= 55 ? t("queue.seconds", { n: Math.max(5, Math.ceil(s / 5) * 5) }) : t("queue.minutes", { n: Math.ceil(s / 60) });
+    const step = s <= 60 ? 5 : 10;
+    const text =
+      s <= 120
+        ? t("queue.seconds", { n: Math.max(step, Math.ceil(s / step) * step) })
+        : t("queue.minutes", { n: Math.round(s / 60) });
     return text.split(/(\d+)/).map((part, i) =>
       i % 2 === 1 ? (
         <span key={i} className="font-mono tabular-nums">
@@ -168,15 +178,16 @@ export function QueueList({ initialItems }: { initialItems: QueueItem[] }) {
           <AlertCircle className="h-4 w-4 flex-shrink-0" aria-hidden /> {error}
         </p>
       )}
-      {allReadyInS !== null && (
+      {readyLine && (
         <p className="text-base text-[var(--text-primary)]" role="status">
-          {t("queue.allReadyIn", { n: counts.active })}{" "}
-          {inTime(allReadyInS)}
+          {readyLine} {inTime(Math.max(...known))}
         </p>
       )}
       <Card className="divide-y divide-[var(--border)] overflow-hidden p-0 md:p-0">
         {inReadingOrder(items).map((it) => {
           const active = ACTIVE.includes(it.stage);
+          // The title is the map or the file; this tells two on one map apart.
+          const detail = it.matchDate ? formatShortDate(it.matchDate) : it.map ? it.label : null;
           return (
             <div key={it.id} className="relative flex items-start gap-3 px-3 py-2.5 sm:items-center sm:px-4">
               <span aria-hidden className="absolute inset-y-0 left-0 w-[3px]" style={{ background: STAGE_COLOR[it.stage] }} />
@@ -206,25 +217,28 @@ export function QueueList({ initialItems }: { initialItems: QueueItem[] }) {
                   {it.failure && (
                     <p className="mt-0.5 text-sm text-[var(--mistake)]">{t(`queue.failure.${it.failure}`)}</p>
                   )}
-                  {active && it.readyInS !== null ? (
-                    <p className="mt-0.5 text-sm text-[var(--text-secondary)]">
-                      {t("queue.readyIn")}{" "}
-                      <span className="text-[var(--text-primary)]">{inTime(it.readyInS)}</span>
+                  {(active || detail || !it.failure) && (
+                    <p className="mt-0.5 truncate text-sm text-[var(--text-secondary)]">
+                      {detail && (
+                        <span className="text-[var(--text-tertiary)]">
+                          {detail}
+                          {!it.failure && <span aria-hidden> · </span>}
+                        </span>
+                      )}
+                      {active && it.readyInS !== null ? (
+                        <>
+                          {t("queue.readyIn")} <span className="text-[var(--text-primary)]">{inTime(it.readyInS)}</span>
+                        </>
+                      ) : active && it.ahead ? (
+                        t("queue.ahead", { n: it.ahead })
+                      ) : (
+                        !it.failure && (
+                          <span className="font-mono text-xs tabular-nums text-[var(--text-tertiary)]">
+                            {formatDateTime(it.createdAt)}
+                          </span>
+                        )
+                      )}
                     </p>
-                  ) : active && it.ahead ? (
-                    <p className="mt-0.5 text-sm text-[var(--text-secondary)]">{t("queue.ahead", { n: it.ahead })}</p>
-                  ) : (
-                    !it.failure && (
-                      <p className="mt-0.5 truncate text-xs text-[var(--text-tertiary)]">
-                        {it.map && (
-                          <>
-                            {it.label}
-                            <span aria-hidden> · </span>
-                          </>
-                        )}
-                        <span className="font-mono tabular-nums">{formatDateTime(it.createdAt)}</span>
-                      </p>
-                    )
                   )}
                 </div>
                 {it.stage === "parsing" && (
@@ -234,7 +248,7 @@ export function QueueList({ initialItems }: { initialItems: QueueItem[] }) {
                   </div>
                 )}
                 {it.stage === "failed" && it.needsNewFile && (
-                  <Link href="/upload" className={buttonVariants({ variant: "secondary", size: "sm", className: "self-start sm:self-auto" })}>
+                  <Link href={it.uploadHref} className={buttonVariants({ variant: "secondary", size: "sm", className: "self-start sm:self-auto" })}>
                     <Upload className="h-3.5 w-3.5" aria-hidden />
                     {t("queue.upload")}
                   </Link>

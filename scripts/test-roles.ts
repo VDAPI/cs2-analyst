@@ -222,16 +222,17 @@ check("side samples carry the side role and profile", sample("a1", "T")?.role ==
 check("stored profile reads back", asProfile(JSON.parse(JSON.stringify(sample("a1", "T")!.profile))) !== null && asProfile({ side: "X" }) === null);
 
 const pool: NormSampleInput[] = [];
-for (let i = 0; i < 10; i++) {
-  pool.push({ map: "de_mirage", side: "all", pro: true, rank: null, role: "entry", metrics: { "opening@all": [60 + i, 20] } });
-  pool.push({ map: "de_mirage", side: "all", pro: true, rank: null, role: "support", metrics: { "opening@all": [30 + i, 20] } });
+for (let i = 0; i < 80; i++) {
+  const n = i % 10;
+  pool.push({ map: "de_mirage", side: "all", pro: true, rank: null, role: "entry", metrics: { "opening@all": [60 + n, 20] } });
+  pool.push({ map: "de_mirage", side: "all", pro: true, rank: null, role: "support", metrics: { "opening@all": [30 + n, 20] } });
   pool.push({ map: "de_mirage", side: "all", pro: false, rank: null, role: "entry", metrics: { "opening@all": [40, 20] } });
 }
 const rows = aggregateNorms(pool);
 const cell = (p: string) => rows.find((r) => r.pool === p && r.map === "de_mirage" && r.metric === "opening");
-check("pro samples feed the role pool", cell(rolePool("entry"))?.n === 10 && cell(rolePool("entry"))?.p50 === 64.5);
-check("…and still the whole pro pool", cell("pro")?.n === 20);
-check("players' roles make no role pool", !rows.some((r) => r.pool === "all/entry") && cell("all")?.n === 10);
+check("pro samples feed the role pool", cell(rolePool("entry"))?.n === 80 && cell(rolePool("entry"))?.p50 === 64.5);
+check("…and still the whole pro pool", cell("pro")?.n === 160);
+check("players' roles make no role pool", !rows.some((r) => r.pool === "all/entry") && cell("all")?.n === 80);
 check("role pools are recognisable", isRolePool(rolePool("awp")) && !isRolePool("pro") && !isRolePool("faceit:7"));
 
 // ─── 5. Role norms and comparisons ───────────────────────

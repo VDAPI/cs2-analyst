@@ -87,8 +87,13 @@ export async function replayDataComplete(prisma: PrismaClient, matchId: string):
 
 export interface QueueItem {
   id: string;
+  /** The file's name, or the service the match comes from. */
   label: string;
   map: string | null;
+  /** Date of the FACEIT / Premier match, to tell two on one map apart. */
+  matchDate: string | null;
+  /** Where to send another file for the same match. */
+  uploadHref: string;
   source: "MANUAL" | "FACEIT" | "STEAM";
   stage: QueueStage;
   progress: number;
@@ -181,19 +186,17 @@ export async function getQueueItems(prisma: PrismaClient, userId: string): Promi
       matchId: true,
       createdAt: true,
       match: { select: { map: true } },
-      faceitMatch: { select: { map: true, date: true } },
-      steamMatch: { select: { createdAt: true } },
+      faceitMatch: { select: { id: true, map: true, date: true } },
+      steamMatch: { select: { id: true, createdAt: true } },
     },
   });
   const active = uploads.some((u) => u.status === "QUEUED" || u.status === "PARSING");
   const forecast = active ? await currentForecast(prisma) : null;
   return uploads.map((u) => ({
     id: u.id,
-    label: u.faceitMatch
-      ? `FACEIT · ${u.faceitMatch.date.toISOString().slice(0, 10)}`
-      : u.steamMatch
-        ? `Premier · ${u.steamMatch.createdAt.toISOString().slice(0, 10)}`
-        : u.fileName,
+    label: u.faceitMatch ? "FACEIT" : u.steamMatch ? "Premier" : u.fileName,
+    matchDate: (u.faceitMatch?.date ?? u.steamMatch?.createdAt)?.toISOString() ?? null,
+    uploadHref: `/upload?tab=file${u.faceitMatch ? `&faceit=${u.faceitMatch.id}` : u.steamMatch ? `&steam=${u.steamMatch.id}` : ""}`,
     map: u.match?.map ?? u.faceitMatch?.map ?? null,
     source: u.source,
     stage: queueStage(u.status),

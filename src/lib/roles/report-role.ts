@@ -57,7 +57,7 @@ export async function loadReportRole(
     const eff = resolve(steamId, { T: samples.T?.role ?? null, CT: samples.CT?.role ?? null }, corrections, defaults);
     // A side without its own sample keeps the stored match role.
     const role = eff.source.T || eff.source.CT ? eff.role : (all?.role ?? eff.role);
-    const table = role ? await getNormTable(prisma, { pools: ["pro", rolePool(role)], map }) : null;
+    const table = role ? await getNormTable(prisma, { pools: ["pro", "all", rolePool(role)], map }) : null;
     const comparisons = role && all ? compareRoleMetrics(role, all.metrics, table, { map }) : [];
     const positions: ReportRole["positions"] = {};
     const activity: ReportRole["activity"] = {};

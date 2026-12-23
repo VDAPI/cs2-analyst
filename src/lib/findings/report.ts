@@ -21,6 +21,7 @@ import {
   type FindingType,
   type FindingTypeDef,
 } from "./catalog";
+import { isHiddenMetric, UNJUDGED_METRICS } from "./hidden";
 
 /** Fewer samples than this → a percentage/median metric is not judged. */
 export const MIN_METRIC_SAMPLES = 5;
@@ -132,8 +133,8 @@ export function utilityMetrics(u: UtilitySummary): ReportMetric[] {
   return out;
 }
 
-/** Every judged number of the match for one player, each tied to a finding type. */
-export function playerMetrics(
+/** Every number of the match we can compute for one player, hidden ones (hidden.ts) included. */
+export function allPlayerMetrics(
   mech: MechanicsSummary | null,
   aim: AimSummary | null,
   tactics: TacticsSummary | null = null,
@@ -191,7 +192,7 @@ export function playerMetrics(
       {
         key: "trades", type: "missed_trade", label: "Wykorzystane trade'y", value: trades, unit: "%",
         threshold: "≥ 45% dobrze, < 20% źle", status: higher(trades, 45, 20), samples: tactics.tradeChances,
-        hint: `${tactics.tradesMade} z ${tactics.tradeChances} sytuacji, w których byłeś najbliżej ginącego kolegi.`,
+        hint: `${tactics.tradesMade} z ${tactics.tradeChances} sytuacji, w których mogłeś odegrać kolegę.`,
       },
       {
         key: "opening", type: "entry_death", label: "Wygrane otwarcia rundy", value: opening, unit: "%",
@@ -214,8 +215,15 @@ export function playerMetrics(
   if (utility) out.push(...utilityMetrics(utility));
   // Rates and medians over a handful of samples say nothing yet.
   return out.map((m) =>
-    m.unit !== "" && m.samples < MIN_METRIC_SAMPLES ? { ...m, status: "none" as MetricStatus } : m
+    UNJUDGED_METRICS.has(m.key) || (m.unit !== "" && m.samples < MIN_METRIC_SAMPLES)
+      ? { ...m, status: "none" as MetricStatus }
+      : m
   );
+}
+
+/** The numbers shown to the player, each tied to a finding type. */
+export function playerMetrics(...summaries: Parameters<typeof allPlayerMetrics>): ReportMetric[] {
+  return allPlayerMetrics(...summaries).filter((m) => !isHiddenMetric(m.key));
 }
 
 export function formatMetric(m: Pick<ReportMetric, "value" | "unit">): string {
