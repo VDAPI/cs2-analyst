@@ -15,7 +15,7 @@ export const SITUATION_GAP_S = 5;
 const DEATH_AFTER_S = 3;
 const DEATH_BEFORE_S = 0.5;
 /** Dying this soon after starting a reload: the reload is what killed you. */
-const RELOAD_DEATH_S = 2.5;
+export const RELOAD_DEATH_S = 2.5;
 export const TOP_INSIGHTS = 3;
 /** Decisions of a whole round: no moment to watch, so they stay on the economy screen and the full list. */
 const NOT_A_MOMENT = new Set(["bad_force", "no_drop", "predictable_position"]);
@@ -169,6 +169,37 @@ export function buildSituations<F extends SituationFinding>(
   }));
   const covered = new Set(insights.flatMap((i) => i.situations.map((s) => s.key)));
   return { all, costly, insights, rest: costly.filter((s) => !covered.has(s.key)) };
+}
+
+/** Longest clip of a situation, seconds; a longer one keeps its end. */
+export const SITUATION_CLIP_S = 12;
+const CLIP_LEAD_S = 2;
+const CLIP_TAIL_S = 1.5;
+
+/** Ticks of a situation's 2D clip: shortly before the first mistake until just after the death (or the last mistake). */
+export function situationClip(s: Pick<Situation<SituationFinding>, "from" | "to">, tickRate: number): { from: number; to: number } {
+  const to = Math.round(s.to + CLIP_TAIL_S * tickRate);
+  return { from: Math.max(0, Math.round(s.from - CLIP_LEAD_S * tickRate), to - SITUATION_CLIP_S * tickRate), to };
+}
+
+/**
+ * The situation each insight card opens on: the plainest example of its cause
+ * (filed under it, fewest other mistakes, a death), and not one another card
+ * already shows, when there is a choice.
+ */
+export function shownSituations<F extends SituationFinding>(insights: Insight<F>[]): string[] {
+  const used = new Set<string>();
+  return insights.map(({ cause, situations }) => {
+    const best = [...situations].sort(
+      (a, b) =>
+        Number(used.has(a.key)) - Number(used.has(b.key)) ||
+        Number(b.main === cause) - Number(a.main === cause) ||
+        a.causes.length - b.causes.length ||
+        Number(b.death != null) - Number(a.death != null)
+    )[0];
+    used.add(best.key);
+    return best.key;
+  });
 }
 
 /** Costly situations per player, for the player picker. */

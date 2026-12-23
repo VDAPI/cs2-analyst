@@ -43,7 +43,7 @@ test("upload → analiza → raport → replay → usunięcie analizy", async ({
 
   // Report and replay come from the DB …
   await page.goto(`/report/${matchId}`);
-  await expect(page.getByText("Rada:").first()).toBeVisible();
+  await expect(page.getByTestId("insight-advice").first()).toBeVisible();
   await page.goto(`/replay/${matchId}`);
   await expectCanvasPainted(page);
 

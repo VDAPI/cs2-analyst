@@ -74,7 +74,7 @@ export const mecz = {
     adr: "ADR",
     adrTitle: "Średnie obrażenia na rundę",
     rating: "Rating",
-    ratingTitle: "Rating HLTV",
+    ratingTitle: "Rating z zabójstw, śmierci, asyst, obrażeń i KAST",
     first: "Pierwsze K:D",
     firstTitle: "Pierwsze zabójstwa i pierwsze śmierci w rundzie",
     traded: "Odegrane",

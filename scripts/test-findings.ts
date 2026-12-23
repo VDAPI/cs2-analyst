@@ -12,9 +12,9 @@
  * 6. the report: ranking, top 3, metric-only issues, strengths, categories, totals,
  * 7. costly situations: grouping, the death that ends one, main cause, insights, game clock,
  * 8. the mechanics screen: furthest metric, small samples, scale, moments,
- * 9. comparing two players: the 99% test, the three groups, who won the matches they shared.
- * 7. costly situations: grouping, the death that ends one, main cause, insights, game clock.
- * 8. a player over several matches: causes per match, map choice, positions, rates against pros, form.
+ * 9. comparing two players: the 99% test, the three groups, who won the matches they shared,
+ * 10. a player over several matches: causes per match, map choice, positions, rates against pros, form,
+ * 11. the report's cards and clip window: clip range, facts, timeline, the one number.
  *
  * No demo file or database required — everything here is pure.
  */
@@ -31,7 +31,6 @@ import { buildReport, formatMetric, allPlayerMetrics,
 import { isHiddenMetric } from "@/lib/findings/hidden";
 import { fmtRoundTime } from "@/lib/findings/clock";
 import { CAUSES, causeAdvice, causeName, causeOf } from "@/lib/findings/causes";
-import { buildSituations, costlyCounts, type Situation, type SituationKill } from "@/lib/findings/situations";
 import { buildMechanicsView, mechanicsMoments, PRO_BAND, scalePos } from "@/lib/findings/mechanics-view";
 import { compareStats, COMPARE_STATS, summarizeShared, Z_CERTAIN, type CompareMatch, type SharedMatch } from "@/lib/match/compare";
 import {
@@ -39,7 +38,13 @@ import {
   type HistoryMatchInput, type RateInput,
 } from "@/lib/findings/player-history";
 import { proNorm } from "@/lib/norms/norms";
-import { createT } from "@/lib/i18n/translate";
+import { SITUATION_CLIP_S, buildSituations, costlyCounts, shownSituations, situationClip, type Situation, type SituationKill } from "@/lib/findings/situations";
+import type { FindingView } from "@/lib/findings/view";
+import { findingFact, toSituationView } from "@/components/match/situation-view";
+import { insightNumber, metricOfCause } from "@/components/match/situation-metric";
+import { clipShareSchema } from "@/lib/clips/clip";
+import { METRIC_UNIT } from "@/lib/norms/view";
+import { createT, type MessageKey } from "@/lib/i18n/translate";
 import type { MovementMoment } from "@/lib/analysis/movement";
 import type { AimMoment } from "@/lib/analysis/aim";
 
@@ -262,12 +267,12 @@ const mechOf = (over: Partial<MechanicsSummary>): MechanicsSummary => ({ firstSh
 const norms: Record<string, ReturnType<typeof pro>> = { moving_first: pro(8, 12, 17), first_bullet: pro(42, 48, 55), hs: pro(20, 24, 28), strafe: pro(45, 55, 68) };
 const mechView = (mine: Partial<MechanicsSummary>, normOf: (k: string) => ReturnType<typeof pro> | null = (k) => norms[k] ?? null, aim: AimSummary | null = null) =>
   buildMechanicsView([{ steamId: E, mech: mechOf({ firstShots: 9, firstShotsMoving: 2 }), aim: null }, { steamId: P, mech: mechOf(mine), aim }], P, { rounds: 10, normOf, costly: sit.costly as unknown as Situation[] });
-const v1 = mechView({});
-check("mechanics: furthest from pro is first, with its costly situations", v1.farthest === "moving_first" && v1.main[0].metric.key === "moving_first" && v1.main[0].situations.length === 2 && !v1.allSmall);
-check("mechanics: tries behind each rate, small samples flagged", v1.main[0].me.part === 5 && v1.main[0].me.samples === 14 && !v1.main[0].me.small && v1.main[0].mates[0].small);
-check("mechanics: estimated norms give a place but no verdict", v1.main.every((r) => r.verdict === null && r.me.pos !== null));
+const mechV1 = mechView({});
+check("mechanics: furthest from pro is first, with its costly situations", mechV1.farthest === "moving_first" && mechV1.main[0].metric.key === "moving_first" && mechV1.main[0].situations.length === 2 && !mechV1.allSmall);
+check("mechanics: tries behind each rate, small samples flagged", mechV1.main[0].me.part === 5 && mechV1.main[0].me.samples === 14 && !mechV1.main[0].me.small && mechV1.main[0].mates[0].small);
+check("mechanics: estimated norms give a place but no verdict", mechV1.main.every((r) => r.verdict === null && r.me.pos !== null));
 check("mechanics: measured norms give a verdict", mechView({}, () => pro(8, 12, 17, "pro")).main.find((r) => r.metric.key === "moving_first")!.verdict === "worse");
-check("mechanics: a metric that isn't reported has no row", !v1.main.some((r) => r.metric.key === "spray" || r.metric.key === "crosshair") && v1.other.length === 0);
+check("mechanics: a metric that isn't reported has no row", !mechV1.main.some((r) => r.metric.key === "spray" || r.metric.key === "crosshair") && mechV1.other.length === 0);
 const tiny = mechView({ firstShots: 4, firstShotsMoving: 4, firstShotHits: 0, hits: 3, headHits: 0, counterStrafes: 1 });
 check("mechanics: a tiny sample is never singled out", tiny.farthest === null && tiny.allSmall);
 check("mechanics: no norms → rows without a scale", mechView({}, () => null).main.every((r) => r.pro === null && r.me.pos === null) && mechView({}, () => null).farthest === null);
@@ -336,7 +341,7 @@ check("teammates: no duels; better in 1 of 3 matches is not a winner, 2 of 3 is"
   const twice = summarizeShared([shared({ opponents: false }), shared({ opponents: false }), even]);
   return !once.opponents && once.duels.a === 0 && once.winner === null && once.better.b === 1 && twice.winner === "b";
 })());
-// ─── 8. A player over several matches ────────────────────
+// ─── 10. A player over several matches ────────────────────
 
 const spot = (x: number) => ({ x, y: 0, z: 0 });
 const histKill = (k: SituationKill, victimX: number, attackerX = 0) => ({ ...k, victimPos: spot(victimX), attackerPos: spot(attackerX) });
@@ -380,7 +385,7 @@ const utilSum = {
   hes: 3, heDamage: 20, molotovs: 2, molotovDamage: 9, nadeTeamDamage: 0, nadesNoEffect: 1, deaths: 14, deathsWithUtility: 3, unusedUtilityValue: 900, inventoryData: true,
 };
 const rateInput: RateInput = { mech: mechSum, aim: null, tactics: tacSum, utility: utilSum };
-const reportValues = new Map(playerMetrics(mechSum, null, tacSum, utilSum).map((m) => [m.key, m]));
+const reportValues = new Map(allPlayerMetrics(mechSum, null, tacSum, utilSum).map((m) => [m.key, m]));
 check("rates are the report's own percentages", (Object.keys(RATE_PARTS) as Array<keyof typeof RATE_PARTS>).every((k) => {
   const parts = RATE_PARTS[k](rateInput);
   const m = reportValues.get(k);
@@ -396,6 +401,57 @@ check("too few attempts are not compared", !rateList.some((r) => r.key === "open
 check("weak: shooting on the move and untraded deaths; strong: trades", weak[0].key === "moving_first" && weak.some((r) => r.key === "traded_deaths") && strong.some((r) => r.key === "trades"));
 check("a rate is on one list only, estimates are marked", !strong.some((s) => weak.includes(s)) && rateList.every((r) => !r.measured));
 check("form: last three against the ones before", form([1, 1, 1, 1.3, 1.3, 1.3])!.toFixed(2) === "0.30" && form([1, 1, 1, 1.5, 1.5]) === null);
+// ─── 11. Cards and clip window of the report ──────────────
+
+const clipOf = situationClip(sit.costly[0], 64);
+check("clip: 2 s before the first mistake, ends 1.5 s after the death", clipOf.from === 10_000 + 24 * 64 && clipOf.to === 10_000 + 31.5 * 64);
+const longClip = situationClip({ from: 10_000, to: 10_000 + 30 * 64 }, 64);
+check("a long situation keeps the end of its clip", longClip.to - longClip.from === SITUATION_CLIP_S * 64 && longClip.to > 10_000 + 30 * 64);
+const shown = shownSituations(sit.insights);
+check("cards open on different situations when they can", shown.length === 3 && new Set(shown).size === 3 &&
+  shown.every((k, i) => sit.insights[i].situations.some((s) => s.key === k)));
+
+const view = (type: string, roundNumber: number, second: number, costly: boolean, rest: Partial<FindingView> = {}): FindingView => ({
+  ...at(type, roundNumber, second, costly), label: type, category: "x", severity: costly ? "high" : "low", targetSteamId: E,
+  values: [], detail: "", advice: "", proReady: false, ...rest,
+});
+const viewFindings = [
+  view("noise", 1, 26, true, { values: [{ label: "Bieg", value: 1.5, unit: "s" }] }),
+  view("noise", 1, 28, false, { values: [{ label: "Bieg", value: 0.4, unit: "s" }] }),
+  view("untraded_death", 1, 30, true, { values: [{ label: "Najbliższy kolega", value: 2686, unit: "u" }] }),
+  view("reload", 2, 20, true),
+];
+const viewSit = buildSituations(viewFindings, sitMatch, P);
+const viewCtx = (l: "pl" | "en") => ({
+  t: createT(l), locale: l, matchId: "m", match: sitMatch, nameOf: new Map([[P, "Ja"], [E, "s1mple"]]),
+  hits: [{ roundNumber: 1, tick: 10_000 + 27 * 64, attackerSteamId: E }],
+});
+const v1 = toSituationView(viewSit.costly[0], viewCtx("pl"));
+const row = (cause: string) => v1.rows.find((r) => r.cause === cause);
+check("facts: distance as running time with a comma, who hit you by name", row("alone")?.fact === "kolega 10,7 s dalej" &&
+  row("noise")?.fact === "trafił cię \u2068s1mple\u2069" && row("noise")?.count === 2);
+check("facts in English use a dot", toSituationView(viewSit.costly[0], viewCtx("en")).rows.some((r) => r.fact === "teammate 10.7 s away"));
+check("one time per situation, the main cause first", v1.time === "1:25" && v1.rows[0].cause === v1.main);
+check("timeline: one dot a second, in order, the death last", v1.points.map((p) => p.time).join() === "1:29,1:27,1:25" && v1.points.at(-1)?.death === true);
+check("a reload right before the death says so", toSituationView(viewSit.costly[1], viewCtx("pl")).rows[0].fact === "tuż przed śmiercią");
+check("a shared clip is valid", [...viewSit.costly].every((s) => clipShareSchema.safeParse(toSituationView(s, viewCtx("pl")).share).success));
+check("every finding type has a fact or stays silent, never a raw key", FINDING_TYPE_KEYS.every((type) => {
+  const f = view(type, 1, 26, true, { detail: "x: smoke, HE (600 $)", values: [{ label: "Najbliższy kolega", value: 500, unit: "u" }, { label: "Wrogów", value: 2, unit: "" }] });
+  return !findingFact(f, { death: null }, viewCtx("pl")).includes("raport.");
+}));
+
+const rate = (samples: number, value = 36, unit = "%") => ({ key: "moving_first", type: "moving_shot" as const, label: "x", value, unit, threshold: "", status: "bad" as const, samples, hint: "" });
+const pro12 = { metric: "moving_first", p10: null, p25: 8, p50: 12, p75: 17, p90: null, n: 0, source: "reference" as const, map: "all" };
+const number = (cause: (typeof CAUSES)[number], metrics: ReturnType<typeof rate>[]) =>
+  insightNumber(createT("pl"), "pl", cause, { metrics, times: 16, costly: 9, proOf: () => pro12 });
+check("card number: a small sample as a fraction, pro on the same scale", number("movingShot", [rate(14)]).value === "5/14" && number("movingShot", [rate(14)]).beside?.value === "≈2/14");
+check("card number: a big sample in percent", number("movingShot", [rate(80)]).value === "36%" && number("movingShot", [rate(80)]).beside?.value === "≈12%");
+check("card number: too few samples get no pro median", number("movingShot", [rate(3)]).beside === null);
+check("card number: a cause without a rate counts", number("noise", []).value === "16" && number("noise", []).beside?.value === "9");
+check("every cause's metric exists and has a short name", CAUSES.every((c) => {
+  const key = metricOfCause(c);
+  return key == null || (key in METRIC_UNIT && createT("pl")(`raport.gora.metric.${key}` as MessageKey) !== `raport.gora.metric.${key}`);
+}));
 
 // ─── Report ──────────────────────────────────────────────
 

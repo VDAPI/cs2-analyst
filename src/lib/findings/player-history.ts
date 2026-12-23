@@ -9,6 +9,7 @@
 import type { Side } from "@/lib/utils/sideSplit";
 import { METRIC_DIRECTION, type ProNorm } from "@/lib/norms/norms";
 import type { AimSummary, MechanicsSummary, TacticsSummary, UtilitySummary } from "./report";
+import { isHiddenMetric, UNJUDGED_METRICS } from "./hidden";
 import { causeWeight, CAUSES, type Cause } from "./causes";
 import { buildSituations, type SituationKill, type SituationMatch } from "./situations";
 import type { FindingView } from "./view";
@@ -282,6 +283,8 @@ export const RATES_SHOWN = 3;
 
 export function rateRows(input: RateInput, normOf: (key: RateKey) => ProNorm | null): RateRow[] {
   return (Object.keys(RATE_PARTS) as RateKey[]).flatMap((key): RateRow[] => {
+    // Unreliable measurements, and facts that are neither good nor bad, are not compared.
+    if (isHiddenMetric(key) || UNJUDGED_METRICS.has(key)) return [];
     const parts = RATE_PARTS[key](input);
     const norm = normOf(key);
     if (!parts || !norm || parts[1] < MIN_RATE_SAMPLES) return [];

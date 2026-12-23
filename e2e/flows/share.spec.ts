@@ -14,8 +14,8 @@ test("udostępniony raport działa bez logowania", async ({ page, browser, seed 
   const visitor = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   const guest = await visitor.newPage();
   await guest.goto(path);
-  await expect(guest.getByText("Udostępniony raport")).toBeVisible();
-  await expect(guest.getByText("Rada:").first()).toBeVisible();
+  await expect(guest.getByText("Udostępniony raport").first()).toBeVisible();
+  await expect(guest.getByTestId("insight-advice").first()).toBeVisible();
   await visitor.close();
 });
 

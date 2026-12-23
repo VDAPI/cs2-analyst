@@ -74,7 +74,7 @@ export const mecz = {
     adr: "ADR",
     adrTitle: "Average damage per round",
     rating: "Rating",
-    ratingTitle: "HLTV rating",
+    ratingTitle: "Rating from kills, deaths, assists, damage and KAST",
     first: "First K:D",
     firstTitle: "First kills and first deaths of a round",
     traded: "Traded",

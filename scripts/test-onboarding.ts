@@ -14,7 +14,7 @@
  *
  * No database, demo file or network needed.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { PrismaClient } from "@prisma/client";
 import { DEMO_MATCH_KEY, getDemoMatchId, isMatchId, setDemoMatchId } from "@/lib/demo/demo-match";
@@ -123,11 +123,12 @@ async function main() {
       check(`guide step ${key}.${part} has PL and EN copy`, plText !== k && enText !== k && plText !== enText);
     }
   }
-  const report = readFileSync(join(process.cwd(), "src/app/(dashboard)/report/[matchId]/report-body.tsx"), "utf8");
-  const page = readFileSync(join(process.cwd(), "src/app/(dashboard)/report/[matchId]/page.tsx"), "utf8");
+  const report = ["src/app/(dashboard)/report/[matchId]", "src/components/match"]
+    .flatMap((dir) => readdirSync(join(process.cwd(), dir)).map((f) => readFileSync(join(process.cwd(), dir, f), "utf8")))
+    .join("");
   const demoPage = readFileSync(join(process.cwd(), "src/app/demo/page.tsx"), "utf8");
   const shell = readFileSync(join(process.cwd(), "src/components/share/public-shell.tsx"), "utf8");
-  const anchors = report + page + demoPage + shell;
+  const anchors = report + demoPage + shell;
   const missing = [...new Set([...app, ...demo])].filter(
     (k) => !anchors.includes(`data-tour="${k}"`) && !anchors.includes(`"${k}" : undefined`)
   );

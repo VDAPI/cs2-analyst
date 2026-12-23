@@ -1,45 +1,78 @@
-/** The coach report of a seeded match: top issues, a 2D clip of a mistake, the jump into the replay. */
-import { expect, expectCanvasPainted, test } from "../fixtures";
+/** The report of a seeded match: costly situations, their clip window, the tabs, the jump into the replay. */
+import { expect, expectCanvasPainted, expectNoHorizontalScroll, test } from "../fixtures";
 
-test("raport pokazuje błędy z radą, ćwiczeniem i podglądem 2D", async ({ page, seed }) => {
-  const matchId = seed.matchIds[0];
-  await page.goto(`/report/${matchId}`);
+const PREVIEW = "canvas[aria-label='Kadr z klipu 2D']";
+
+test("raport pokazuje trzy wnioski z klipem i radą", async ({ page, seed }) => {
+  await page.goto(`/report/${seed.matchIds[0]}`);
   await expect(page.locator("h1").first()).toBeVisible();
-
-  // Top issues: each has one piece of advice and a drill.
-  await expect(page.getByText("Rada:").first()).toBeVisible();
-  await expect(page.getByText("Ćwiczenie:").first()).toBeVisible();
-
-  // The worst moment of a top issue loads its 2D clip from the DB as soon as it is on screen.
-  const topClip = page.locator("canvas[aria-label^='Podgląd 2D']").first();
-  // The lazy clip swaps its canvas once when it loads, so scrolling can hit a detached one.
-  await expect(async () => topClip.scrollIntoViewIfNeeded({ timeout: 2000 })).toPass({ timeout: 15000 });
-  await expectCanvasPainted(page, "canvas[aria-label^='Podgląd 2D']");
-
-  // Every issue lists its moments (one that rests on its metric alone says 0×); each one opens its own clip.
-  const issue = page.locator("details[id^='issue-']").filter({ hasText: /[1-9]\d*×/ }).first();
-  await issue.locator("summary").click();
-  const ticks = page.waitForResponse((r) => r.url().includes(`/api/matches/${matchId}/ticks`) && r.ok());
-  await issue.getByRole("button", { name: "Podgląd 2D" }).first().click();
-  await ticks;
-  await expect(issue.locator("canvas").first()).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: /^\d+ kosztown/ })).toBeVisible();
+  await expect(page.getByTestId("insight-advice").first()).toBeVisible();
+  // The still frame is drawn from the stored replay data, without a click.
+  await expectCanvasPainted(page, PREVIEW);
+  await expectNoHorizontalScroll(page);
 });
 
-test("z raportu do najgorszego momentu w replayu", async ({ page, seed }) => {
+test("okno klipu: klawiatura, adres i przejście do replayu", async ({ page, seed }) => {
   const matchId = seed.matchIds[0];
   await page.goto(`/report/${matchId}`);
-  await page.getByRole("link", { name: "Najgorszy moment w replayu" }).first().click();
+  await expectCanvasPainted(page, PREVIEW);
+  await page.getByRole("button", { name: /Obejrzyj/ }).click();
+  const clip = page.getByRole("dialog");
+  await expect(clip).toBeVisible();
+  await expectCanvasPainted(page, "[role=dialog] canvas");
+  await expect(page).toHaveURL(/[?&]s=R\d+-\d+/);
+
+  const first = page.url();
+  await page.keyboard.press("ArrowRight");
+  await expect(page).not.toHaveURL(first);
+  await page.keyboard.press("ArrowLeft");
+  await expect(page).toHaveURL(first);
+
+  await page.keyboard.press("Escape");
+  await expect(clip).toHaveCount(0);
+  await expect(page).not.toHaveURL(/[?&]s=/);
+  await expect(page.getByRole("button", { name: /Obejrzyj/ })).toBeFocused();
+
+  // The address alone opens the same clip; from there the replay starts at that round.
+  await page.goto(first);
+  await clip.getByRole("link", { name: "W replayu" }).click();
   await expect(page).toHaveURL(new RegExp(`/replay/${matchId}\\?.*round=\\d+`));
   const round = new URL(page.url()).searchParams.get("round");
   await expect(page.getByRole("button", { name: new RegExp(`^Runda ${round},`) })).toHaveAttribute("aria-current", "true");
   await expectCanvasPainted(page);
 });
 
+test("wszystkie błędy: rada, ćwiczenie i podgląd 2D przy każdym", async ({ page, seed }) => {
+  const matchId = seed.matchIds[0];
+  await page.goto(`/report/${matchId}`);
+  await page.getByRole("link", { name: /^Wszystkie błędy/ }).click();
+  await expect(page).toHaveURL(/[?&]tab=all/);
+  // A type with moments ("4×"); some rows are only a number below the threshold.
+  const issue = page.locator("details[id^='issue-']").filter({ hasText: /\d+×/ }).first();
+  await issue.locator("summary").click();
+  await expect(issue.getByText("Rada:").first()).toBeVisible();
+  await expect(issue.getByText("Ćwiczenie:").first()).toBeVisible();
+  const ticks = page.waitForResponse((r) => r.url().includes(`/api/matches/${matchId}/ticks`) && r.ok());
+  await issue.getByRole("button", { name: "Podgląd 2D" }).first().click();
+  await ticks;
+  await expect(issue.locator("canvas").first()).toBeVisible();
+});
+
+test("zakładki raportu mieszczą się na ekranie", async ({ page, seed }) => {
+  for (const tab of ["role", "coach", "pro", "good", "all"]) {
+    await page.goto(`/report/${seed.matchIds[0]}?tab=${tab}`);
+    await expect(page.locator("nav[aria-label='Raport'] [aria-current=page]")).toBeInViewport();
+    await expectNoHorizontalScroll(page);
+  }
+});
+
 test("przewodnik po raporcie otwiera się z przycisku", async ({ page, seed }) => {
   await page.goto(`/report/${seed.matchIds[0]}`);
   // The seeded account has finished the guide: it doesn't open by itself.
-  await expect(page.getByRole("link", { name: "Najgorszy moment w replayu" }).first()).toBeVisible();
+  await expect(page.getByTestId("insight-advice").first()).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Wybierz gracza" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Jak czytać", exact: true }).click();
   await page.getByRole("button", { name: "Jak czytać raport" }).click();
   const tour = page.getByTestId("report-tour");
   await expect(tour).toBeVisible();
