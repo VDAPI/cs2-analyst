@@ -256,8 +256,8 @@ check(
   predictT(PRIOR_MODEL, { ...withAlive(2, 2), time_left: 0, time_pressure: 1 }) < 0.15
 );
 // ESTA round starts with T ≥ $3k better equipped per player: T win ≈ 89%.
-check("prior: full buy vs eco", predictT(PRIOR_MODEL, { ...withAlive(5, 5), equip_avg_diff: 4.2, t_equip: 25, ct_equip: 4 }) > 0.8);
-check("prior: eco vs full buy", predictT(PRIOR_MODEL, { ...withAlive(5, 5), equip_avg_diff: -4.2, t_equip: 4, ct_equip: 25 }) < 0.2);
+check("prior: full buy vs eco", predictT(PRIOR_MODEL, { ...withAlive(5, 5), equip_avg_diff: 4.2, t_equip: 25, ct_equip: 4, t_armor: 500, ct_armor: 0 }) > 0.8);
+check("prior: eco vs full buy", predictT(PRIOR_MODEL, { ...withAlive(5, 5), equip_avg_diff: -4.2, t_equip: 4, ct_equip: 25, t_armor: 0, ct_armor: 500 }) < 0.2);
 
 const fixture = JSON.parse(readFileSync(path.join(process.cwd(), "scripts/fixtures/winprob-gbdt.json"), "utf8")) as {
   model: GbdtModel;
