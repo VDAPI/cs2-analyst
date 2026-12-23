@@ -95,14 +95,14 @@ export function NoteRow({ note, current, disabled }: { note: ReplayNote; current
   const inTeam = store.getState().forTeam;
   const mine = store.getState().viewerId === note.author.id;
 
-  const run = async (work: Promise<boolean>, done: string) => {
-    const ok = await work;
-    toast(ok ? { title: done, variant: "success", duration: 2500 } : { title: t("replay2d.draw.failed"), variant: "error" });
+  /** The list shows what worked; only a failure needs words. */
+  const run = async (work: Promise<boolean>) => {
+    if (!(await work)) toast({ title: t("replay2d.draw.failed"), variant: "error" });
   };
 
   const { unseenBy } = note;
   /** A coach's check = the whole team watched it; a player's = they did. */
-  const watched = !note.shared ? null : unseenBy ? (unseenBy.length === 0 ? t("replay2d.draw.allSeen") : null) : mine ? null : t("replay2d.draw.seen");
+  const watched = !note.shared || !note.seen ? null : unseenBy ? (unseenBy.length === 0 ? t("replay2d.draw.allSeen") : null) : mine ? null : t("replay2d.draw.seen");
   return (
     <Row
       id={note.id}
@@ -113,12 +113,7 @@ export function NoteRow({ note, current, disabled }: { note: ReplayNote; current
       onOpen={() => store.getState().open(note)}
       side={
         current && note.canDelete ? (
-          <RemoveButton onRemove={() => void run(store.getState().remove(note.id), t("replay2d.draw.removed"))} />
-        ) : !note.seen ? (
-          <span className="mr-3 mt-3 flex shrink-0 items-center gap-1.5 text-xs font-semibold text-[var(--accent-2)]">
-            <span aria-hidden className="h-2 w-2 rounded-full bg-[var(--accent-2)]" />
-            {t("replay2d.draw.isNew")}
-          </span>
+          <RemoveButton onRemove={() => void run(store.getState().remove(note.id))} />
         ) : watched ? (
           <span role="img" aria-label={watched} title={watched} className="mr-3 mt-3 shrink-0 text-[var(--good)]">
             <Check className="h-4 w-4" aria-hidden />
@@ -129,7 +124,7 @@ export function NoteRow({ note, current, disabled }: { note: ReplayNote; current
         current && inTeam && !note.shared ? (
           <button
             type="button"
-            onClick={() => void run(store.getState().share(note.id), t("replay2d.draw.shared"))}
+            onClick={() => void run(store.getState().share(note.id))}
             className={cn("mb-2 ml-[52px] flex h-10 items-center gap-2 rounded-lg border border-[var(--border-hover)] px-3 text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]", focusRing)}
           >
             <Users className="h-4 w-4" aria-hidden />
@@ -149,6 +144,12 @@ export function NoteRow({ note, current, disabled }: { note: ReplayNote; current
           </>
         ) : (
           inTeam && <span className="truncate">{note.author.name || t("replay2d.draw.member")}</span>
+        )}
+        {!note.seen && (
+          <span className="flex shrink-0 items-center gap-1 font-semibold text-[var(--accent-2)]">
+            <span aria-hidden className="ml-1 h-1.5 w-1.5 rounded-full bg-[var(--accent-2)]" />
+            {t("replay2d.draw.isNew")}
+          </span>
         )}
       </span>
       {unseenBy && unseenBy.length > 0 && (
@@ -173,6 +174,7 @@ export function SketchRow({ sketch }: { sketch: Sketch }) {
   if (clock && clock !== known) setKnown(clock);
   return (
     <Row
+      id="sketch"
       clock={clock ?? known ?? "–:––"}
       round={sketch.round}
       current

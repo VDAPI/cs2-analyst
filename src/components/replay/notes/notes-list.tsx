@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, ListVideo, Lock, Pencil, Users } from "lucide-react";
+import { ChevronLeft, ChevronRight, ListVideo, Pencil } from "lucide-react";
 import { Button } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { useLiveFollowing } from "../live/live";
@@ -17,7 +17,6 @@ export function NotesList() {
   const notes = useNotes((s) => s.notes);
   const status = useNotes((s) => s.status);
   const canWrite = useNotes((s) => s.canWrite);
-  const forTeam = useNotes((s) => s.forTeam);
   const sketch = useNotes((s) => s.sketch);
   const current = useCurrentNote();
   const following = useLiveFollowing();
@@ -28,14 +27,15 @@ export function NotesList() {
     return () => store.getState().setListOpen(false);
   }, [store]);
 
-  // The open moment stays in view while stepping or following playback.
-  const currentId = current?.id;
-  useEffect(() => {
-    if (currentId) list.current?.querySelector(`[data-note="${currentId}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [currentId]);
-
   const draft = sketch && !sketchEmpty(sketch) ? sketch : null;
   const draftAt = draft ? notes.findIndex((n) => n.roundNumber > draft.round || (n.roundNumber === draft.round && n.tick > draft.tick)) : -1;
+
+  // The open moment (or the sketch) stays in view while stepping, playing or drawing.
+  const currentId = current?.id;
+  const inView = draft ? "sketch" : currentId;
+  useEffect(() => {
+    if (inView) list.current?.querySelector(`[data-note="${inView}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [inView]);
 
   if (status === "error") {
     return (
@@ -49,18 +49,7 @@ export function NotesList() {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-10 shrink-0 items-center gap-2 px-3">
-        <h2 className="label-overline text-[var(--text-secondary)]">{t("replay2d.draw.moments")}</h2>
-        <span className="font-mono text-xs text-[var(--text-tertiary)]">{notes.length}</span>
-        {canWrite && (
-          <span className="ml-auto flex items-center gap-1.5 text-xs text-[var(--text-tertiary)]">
-            {forTeam ? <Users className="h-4 w-4" aria-hidden /> : <Lock className="h-3.5 w-3.5" aria-hidden />}
-            {t(forTeam ? "replay2d.draw.team" : "replay2d.draw.onlyYou")}
-          </span>
-        )}
-      </div>
-
+    <div className="flex min-h-0 flex-1 flex-col">
       {notes.length === 0 && !draft ? (
         status === "ready" && (
           <p className="flex items-start gap-2 px-3 py-2 text-sm text-[var(--text-tertiary)]">
@@ -69,7 +58,7 @@ export function NotesList() {
           </p>
         )
       ) : (
-        <ol ref={list} className="min-h-0 flex-1 overflow-y-auto">
+        <ol ref={list} className="min-h-0 flex-1 overflow-y-auto [&>li:first-child]:border-t-0">
           {notes.map((n, i) => (
             <Fragment key={n.id}>
               {draft && draftAt === i && <SketchRow sketch={draft} />}
