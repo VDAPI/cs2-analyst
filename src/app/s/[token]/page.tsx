@@ -20,7 +20,7 @@ import { formatDate } from "@/lib/utils/formatters";
 import { loadReportNorms } from "@/lib/norms/report-norms";
 import { ReportBody } from "@/app/(dashboard)/report/[matchId]/report-body";
 import { loadReportWinProb } from "@/lib/winprob/report";
-import { highlightTitle, parseClipShare, type ClipShare } from "@/lib/clips/clip";
+import { highlightTitle, parseClipShare, replayClipText, type ClipShare } from "@/lib/clips/clip";
 import { findingDef, isFindingType } from "@/lib/findings/catalog";
 import { FINDING_TYPES_EN } from "@/lib/coach/catalog-en";
 import type { Locale } from "@/lib/i18n/config";
@@ -38,6 +38,19 @@ function clipTitle(t: TFunction, locale: Locale, clip: ClipShare): string {
     return locale === "en" ? FINDING_TYPES_EN[clip.findingType].label : findingDef(clip.findingType).label;
   }
   return highlightTitle(t, clip);
+}
+
+/** Title and second line of a clip cut out of the replay, as in its file. */
+async function replayText(t: TFunction, share: NonNullable<Awaited<ReturnType<typeof loadShare>>>, clip: ClipShare) {
+  const round = share.roundNumber ?? 1;
+  const clocks = await clockByNote(prisma, share.match.id, [{ id: "clip", roundNumber: round, tick: clip.from }]);
+  return replayClipText(t, {
+    round,
+    clock: fmtClock(clocks.get("clip") ?? 0),
+    map: mapDisplayName(share.match.map),
+    player: share.match.players.find((p) => p.steamId === share.steamId)?.name ?? null,
+    kills: clip.kills ?? 0,
+  });
 }
 
 async function loadShare(token: string) {
@@ -72,7 +85,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { t, locale } = await getT();
   const map = mapDisplayName(share.match.map);
   const clip = share.kind === "clip" ? parseClipShare(share.clip) : null;
-  const title = clip
+  const title = clip?.kind === "replay"
+    ? `${(await replayText(t, share, clip)).title} · ${map} — CS2 Analyst`
+    : clip
     ? `${clipTitle(t, locale, clip)} · ${t("shared.momentTitle", { map, round: share.roundNumber ?? 1 })} — CS2 Analyst`
     : share.kind === "moment"
       ? `${t("shared.momentTitle", { map, round: share.roundNumber ?? 1 })} — CS2 Analyst`
@@ -103,7 +118,8 @@ export default async function SharedPage({ params }: Props) {
   if (share.kind === "clip") {
     if (!clip || share.roundNumber == null) notFound();
     const round = share.roundNumber;
-    const title = clipTitle(t, locale, clip);
+    const cut = clip.kind === "replay" ? await replayText(t, share, clip) : null;
+    const title = cut?.title ?? clipTitle(t, locale, clip);
     const startTick = match.rounds.find((r) => r.number === round)?.startTick ?? 0;
     const at = Math.max(0, (clip.focus - startTick) / TICK_RATE);
     const where = t("shared.momentTitle", { map: ctx.mapName, round });
@@ -155,8 +171,9 @@ export default async function SharedPage({ params }: Props) {
                 mapConfig: ctx.mapConfig,
                 round,
                 title,
-                subtitle: [names, ctx.mapName, `R${round}`].filter(Boolean).join(" · "),
-                steamId: share.steamId ?? "",
+                subtitle: cut?.subtitle ?? [names, ctx.mapName, `R${round}`].filter(Boolean).join(" · "),
+                steamId: share.steamId,
+                fileLabel: cut?.file,
                 clip,
                 share: share.token,
               }}

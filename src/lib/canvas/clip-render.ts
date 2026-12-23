@@ -113,6 +113,8 @@ export interface ClipFrame {
   pulse?: boolean;
   /** CSS pixels at the top and bottom that labels leave to the overlay. */
   inset?: { top: number; bottom: number };
+  /** Draws over the scene, in stage units (`ui` = one CSS pixel). */
+  over?: (ctx: CanvasRenderingContext2D, ui: number) => void;
 }
 
 /** Draws the clip on a `size`×`size` canvas. `scene` must be this canvas's own (it remembers label spots). */
@@ -140,6 +142,7 @@ export function drawClipFrame(ctx: CanvasRenderingContext2D, size: number, scene
     const pos = worldToCanvas(n.x, n.y);
     drawNotePin(ctx, pos.x, pos.y, n.label, Math.abs(at - n.tick) <= 3 * TICK_RATE, ui);
   }
+  frame.over?.(ctx, ui);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 

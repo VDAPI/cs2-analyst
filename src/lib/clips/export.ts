@@ -6,11 +6,11 @@
  * - MP4: WebCodecs through Mediabunny, H.264 first (plays everywhere), then
  *   VP9 / AV1 / HEVC in MP4. Browsers without WebCodecs fall back to
  *   MediaRecorder in real time (MP4 where supported, else WebM).
- * - GIF: gifenc, a palette per frame.
+ * - GIF: gifenc, a palette per frame, smaller settings until it fits a chat.
  *
  * The encoders are imported on demand, so they never weigh on page loads.
  */
-import { EXPORT_SETTINGS, exportTicks, type ClipFormat, type ClipSegment } from "./clip";
+import { EXPORT_SETTINGS, GIF_MAX_BYTES, clipDuration, exportTicks, gifSettings, type ClipFormat, type ClipSegment, type GifSettings } from "./clip";
 
 export interface ExportJob {
   format: ClipFormat;
@@ -45,23 +45,35 @@ function makeCanvas(size: number) {
 }
 
 async function exportGif(job: ExportJob): Promise<ExportResult> {
-  const { size, fps } = EXPORT_SETTINGS.gif;
+  const steps = gifSettings(clipDuration(job.segments));
+  for (const [i, settings] of steps.entries()) {
+    const bytes = await encodeGif(job, settings, i === steps.length - 1 ? Infinity : GIF_MAX_BYTES);
+    if (bytes) return { blob: new Blob([bytes as BlobPart], { type: "image/gif" }), ext: "gif" };
+  }
+  throw new Error("Empty GIF");
+}
+
+/** Null when the file is heading past `maxBytes`: noticed early, so little is drawn twice. */
+async function encodeGif(job: ExportJob, { size, fps, colors }: GifSettings, maxBytes: number): Promise<Uint8Array | null> {
   const { GIFEncoder, quantize, applyPalette } = await import("gifenc");
   const { ctx } = makeCanvas(size);
   const ticks = exportTicks(job.segments, fps);
   const gif = GIFEncoder();
   const delay = Math.round(1000 / fps);
+  const probe = Math.ceil(ticks.length / 6);
   for (let i = 0; i < ticks.length; i++) {
     if (job.signal?.aborted) throw abortError();
     job.render(ctx, size, ticks[i]);
     const { data } = ctx.getImageData(0, 0, size, size);
-    const palette = quantize(data, 256);
+    const palette = quantize(data, colors);
     gif.writeFrame(applyPalette(data, palette), size, size, { palette, delay });
+    const written = gif.bytesView().length;
+    if (i + 1 >= probe && (written / (i + 1)) * ticks.length > maxBytes) return null;
     job.onProgress?.((i + 1) / ticks.length);
     if (i % 3 === 0) await breathe();
   }
   gif.finish();
-  return { blob: new Blob([gif.bytes() as BlobPart], { type: "image/gif" }), ext: "gif" };
+  return gif.bytes();
 }
 
 async function exportWebCodecs(job: ExportJob): Promise<ExportResult | null> {

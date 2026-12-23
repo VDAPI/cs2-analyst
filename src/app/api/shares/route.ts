@@ -22,7 +22,8 @@ const schema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("clip"),
     matchId: z.string().min(1),
-    steamId: z.string().min(1),
+    /** Null: a clip of the whole map, cut out of the replay. */
+    steamId: z.string().min(1).nullable(),
     round: z.number().int().min(1),
     clip: clipShareSchema,
   }),
@@ -33,8 +34,8 @@ const CLIP_SLACK_TICKS = 5 * 64;
 
 /**
  * POST /api/shares: a public link to one player's report of the user's match,
- * to one moment of its replay, or to a 2D clip (a highlight or a mistake,
- * S25). Moments and clips of a team match can be shared by everyone in the
+ * to one moment of its replay, or to a 2D clip (a highlight, a mistake or a
+ * cut out of the replay, S25). Moments and clips of a team match can be shared by everyone in the
  * team (`canShareMatch`); the link belongs to whoever made it. Sharing the
  * same report or clip twice returns the live link instead of a new one.
  */
@@ -84,6 +85,7 @@ export async function POST(req: Request) {
     if (c.from < round.startTick - CLIP_SLACK_TICKS || c.to > round.endTick + CLIP_SLACK_TICKS) {
       return NextResponse.json({ error: "Clip outside round" }, { status: 400 });
     }
+    if (steamId == null && c.kind !== "replay") return NextResponse.json({ error: "Invalid request" }, { status: 400 });
     if (c.kind === "finding" && (!c.findingType || !isFindingType(c.findingType))) {
       return NextResponse.json({ error: "Unknown finding type" }, { status: 400 });
     }

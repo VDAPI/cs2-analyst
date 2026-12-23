@@ -3,23 +3,36 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/ui";
 import { clipFileName, type ClipFormat } from "@/lib/clips/clip";
-import { useT } from "@/lib/i18n/client";
-import type { PlayableClip, RenderClip } from "./use-clip-scene";
+import { useLocale, useT } from "@/lib/i18n/client";
+import type { RenderClip } from "./clip-film";
+import type { PlayableClip } from "./use-clip-scene";
 
 const isAbort = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
+
+/** "MP4 · 2,1 MB". */
+const fileFacts = (ext: string, bytes: number, locale: string) => {
+  const mb = Math.max(0.1, bytes / 1_000_000).toFixed(1);
+  return `${ext.toUpperCase()} · ${locale === "pl" ? mb.replace(".", ",") : mb} MB`;
+};
+
+export type ClipFile = ReturnType<typeof useClipFile>;
 
 /** Records the clip to a file, then saves it or hands it to the phone's share sheet. */
 export function useClipFile(c: PlayableClip, makeRender: (() => RenderClip) | null) {
   const t = useT();
+  const locale = useLocale();
   const toast = useToast();
   /** Whole percent while recording. */
   const [progress, setProgress] = useState<number | null>(null);
   /** Recorded, waiting for the tap the share sheet asks for. */
   const [ready, setReady] = useState<File | null>(null);
+  /** The last file saved or ready to send, e.g. "MP4 · 2,1 MB". */
+  const [done, setDone] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
 
   useEffect(() => {
     setReady(null);
+    setDone(null);
     return () => abort.current?.abort();
   }, [c]);
 
@@ -29,6 +42,7 @@ export function useClipFile(c: PlayableClip, makeRender: (() => RenderClip) | nu
       const ctrl = new AbortController();
       abort.current = ctrl;
       setProgress(0);
+      setDone(null);
       try {
         const { exportClip } = await import("@/lib/clips/export");
         const { blob, ext } = await exportClip({
@@ -38,7 +52,8 @@ export function useClipFile(c: PlayableClip, makeRender: (() => RenderClip) | nu
           signal: ctrl.signal,
           onProgress: (p) => setProgress(Math.floor(p * 100)),
         });
-        return new File([blob], clipFileName({ map: c.mapName, round: c.round, label: c.title }, ext), { type: blob.type });
+        setDone(fileFacts(ext, blob.size, locale));
+        return new File([blob], clipFileName({ map: c.mapName, round: c.round, label: c.fileLabel ?? c.title }, ext), { type: blob.type });
       } catch (err) {
         if (!isAbort(err)) {
           console.warn("[clip export]", err);
@@ -50,7 +65,7 @@ export function useClipFile(c: PlayableClip, makeRender: (() => RenderClip) | nu
         setProgress(null);
       }
     },
-    [c, makeRender, t, toast]
+    [c, makeRender, t, toast, locale]
   );
 
   const save = useCallback(
@@ -59,11 +74,11 @@ export function useClipFile(c: PlayableClip, makeRender: (() => RenderClip) | nu
       downloadBlob(file, file.name);
       toast({
         title: t("replay2d.moments.downloaded"),
-        description: file.name.endsWith(".webm") ? t("replay2d.moments.webm") : undefined,
+        description: file.name.endsWith(".webm") ? t("replay2d.moments.webm") : fileFacts(file.name.split(".").pop() ?? "", file.size, locale),
         variant: "success",
       });
     },
-    [t, toast]
+    [t, toast, locale]
   );
 
   const download = useCallback(
@@ -90,5 +105,5 @@ export function useClipFile(c: PlayableClip, makeRender: (() => RenderClip) | nu
   }, [ready, record, save]);
 
   const cancel = useCallback(() => abort.current?.abort(), []);
-  return { progress, ready: ready != null, download, send, cancel };
+  return { progress, done, ready: ready != null, download, send, cancel };
 }

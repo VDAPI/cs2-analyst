@@ -13,6 +13,7 @@
  */
 import { z } from "zod";
 import type { TFunction } from "@/lib/i18n/translate";
+import { MAX_SHAPES, countPoints, noteShapeSchema, type NoteShape } from "@/lib/replay/notes";
 import type { Highlight } from "./highlights";
 
 /** Longest clip, seconds of film (export and shared links). */
@@ -27,11 +28,33 @@ export interface ClipSegment {
 
 export type ClipFormat = "mp4" | "gif";
 
-/** Output size (square, px) and frame rate per format. GIFs stay small enough for a chat. */
+/** Output size (square, px) and frame rate per format. */
 export const EXPORT_SETTINGS: Record<ClipFormat, { size: number; fps: number }> = {
   mp4: { size: 720, fps: 30 },
   gif: { size: 420, fps: 12 },
 };
+
+export interface GifSettings {
+  size: number;
+  fps: number;
+  colors: number;
+}
+/** Discord without Nitro takes 10 MB; the rest is a margin. */
+export const GIF_MAX_BYTES = 9_000_000;
+/** From the best picture to the smallest file. */
+const GIF_STEPS: GifSettings[] = [
+  { ...EXPORT_SETTINGS.gif, colors: 256 },
+  { size: 400, fps: 10, colors: 128 },
+  { size: 360, fps: 8, colors: 64 },
+  { size: 300, fps: 6, colors: 32 },
+];
+/** A clip up to this long (s) starts with that step. */
+const GIF_STEP_UP_TO_S = [12, 20, Infinity];
+
+/** Settings to try for a GIF of this length, in order: the next one when the file grows past GIF_MAX_BYTES. */
+export function gifSettings(seconds: number): GifSettings[] {
+  return GIF_STEPS.slice(GIF_STEP_UP_TO_S.findIndex((s) => seconds <= s));
+}
 /** The last frame is held this long at the end of an exported clip. */
 export const EXPORT_HOLD_S = 0.8;
 
@@ -72,11 +95,30 @@ export function exportTicks(segments: ClipSegment[], fps: number, tickRate = CLI
 
 // ─── Shared clips ──────────────────────────────────────────
 
-export const CLIP_KINDS = ["clutch", "retake", "ace", "4k", "3k", "2k", "finding"] as const;
+export const CLIP_KINDS = ["clutch", "retake", "ace", "4k", "3k", "2k", "finding", "replay"] as const;
 export type ClipKind = (typeof CLIP_KINDS)[number];
 
 const tick = z.number().int().min(0).max(10_000_000);
 const side5 = z.number().int().min(1).max(5);
+
+/** A drawing on the film: a note's or the unsaved sketch. */
+export interface ClipDrawing {
+  /** The moment it was drawn at; on the film for NOTE_WINDOW_S around it. */
+  tick: number;
+  shapes: NoteShape[];
+}
+export const MAX_CLIP_DRAWINGS = 10;
+/** Points and shapes of all drawings of one clip: the link's body stays under 64 KB. */
+export const MAX_CLIP_POINTS = 2000;
+export const MAX_CLIP_SHAPES = 80;
+
+export function drawingsFit(all: readonly ClipDrawing[]): boolean {
+  return (
+    all.length <= MAX_CLIP_DRAWINGS &&
+    all.reduce((n, d) => n + d.shapes.length, 0) <= MAX_CLIP_SHAPES &&
+    all.reduce((n, d) => n + countPoints(d.shapes), 0) <= MAX_CLIP_POINTS
+  );
+}
 
 /**
  * `Share.clip` of a clip link: what to draw, validated on write and read.
@@ -102,7 +144,12 @@ export const clipShareSchema = z
     marks: z.array(tick).max(10).default([]),
     /** The mark that is a defuse, not a kill. */
     defuse: tick.nullable().optional(),
+    /** false: the whole map ("replay" without a player). */
     follow: z.boolean().default(false),
+    drawings: z
+      .array(z.object({ tick, shapes: z.array(noteShapeSchema).min(1).max(MAX_SHAPES) }))
+      .refine(drawingsFit, "Drawings too large")
+      .optional(),
   })
   .transform((c) => ({ ...c, segments: c.segments ?? [{ from: c.from, to: c.to }] }))
   .refine(
@@ -125,6 +172,7 @@ export function sameClip(a: ClipShare, b: ClipShare): boolean {
   return (
     a.kind === b.kind &&
     a.segments.length === b.segments.length &&
+    JSON.stringify(a.drawings ?? []) === JSON.stringify(b.drawings ?? []) &&
     a.segments.every((s, i) => s.from === b.segments[i].from && s.to === b.segments[i].to)
   );
 }
@@ -157,8 +205,22 @@ export function highlightTitle(
     return kills >= 3 ? `${base} · ${kills >= 5 ? t("clips.kind.ace") : `${kills}K`}` : base;
   }
   if (h.kind === "ace") return t("clips.kind.ace");
+  if (h.kind === "replay") return t("replay2d.clips.title");
   if (h.kind === "4k" || h.kind === "3k" || h.kind === "2k") return h.kind.toUpperCase();
   return t("clips.kind.finding");
+}
+
+/** Title, second line and file label of a clip cut out of the replay: "2K" of its player, else "Runda 3, 1:02". */
+export function replayClipText(
+  t: TFunction,
+  c: { round: number; clock: string; map: string; player: string | null; kills: number }
+): { title: string; subtitle: string; file: string } {
+  const multi = c.player && c.kills >= 2 ? (c.kills >= 5 ? t("clips.kind.ace") : `${c.kills}K`) : null;
+  return {
+    title: multi ?? t("replay2d.clips.moment", { round: c.round, clock: c.clock }),
+    subtitle: [c.player, c.map, multi && `R${c.round}`].filter(Boolean).join(" · "),
+    file: `${c.clock} ${multi ?? ""}`,
+  };
 }
 
 /** The shared form of a finding's 2D clip (the same window as on the report). */

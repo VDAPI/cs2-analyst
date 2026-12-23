@@ -69,6 +69,7 @@ export class LiveController {
   private autoJoin: boolean;
   private waited = false;
   private sketch: NoteShape[] = NO_SHAPES;
+  private held = false;
   private stops: (() => void)[] = [];
 
   constructor(private readonly options: ControllerOptions) {
@@ -160,6 +161,12 @@ export class LiveController {
     this.set({ role: "solo" });
     void this.announce();
     this.options.stage.invalidate();
+  }
+
+  /** While we play something only for ourselves (a clip's loop) the team we lead sees a pause. */
+  hold(on: boolean) {
+    this.held = on;
+    this.leader?.hold(on);
   }
 
   /** Our drawing in progress (leader). */
@@ -256,6 +263,7 @@ export class LiveController {
     this.set({ role: "leading" });
     void this.announce();
     this.leader.start(this.seq, this.sketch);
+    this.leader.hold(this.held);
   }
 
   private refused = (reason: "taken" | "ended") => {

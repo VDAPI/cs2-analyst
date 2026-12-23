@@ -36,6 +36,8 @@ export class Leader {
   private shapesDirty = true;
   private stops: (() => void)[] = [];
   private active = false;
+  /** What the team sees while the leader does something of their own. */
+  private held: LiveState | null = null;
 
   constructor(
     private readonly key: string,
@@ -50,6 +52,7 @@ export class Leader {
     this.shapes = shapes;
     this.stops = [
       useReplayPlayer.subscribe((s, prev) => {
+        if (this.held) return;
         if (s.playing !== prev.playing || s.speed !== prev.speed || s.selected !== prev.selected || s.roundNumber !== prev.roundNumber || s.status !== prev.status) {
           this.schedule(0);
         } else if (s.tick !== prev.tick && this.jumped()) this.schedule(FAST_MS);
@@ -72,6 +75,13 @@ export class Leader {
     this.shapes = shapes;
     this.shapesDirty = true;
     if (this.active) this.schedule(FAST_MS);
+  }
+
+  /** The team stands paused at this moment until `hold(false)`; the beat goes on. */
+  hold(on: boolean) {
+    if (on === (this.held !== null)) return;
+    this.held = on ? { ...this.read(), playing: false } : null;
+    if (this.active) this.schedule(0);
   }
 
   /** The connection came back: say everything again. */
@@ -113,6 +123,7 @@ export class Leader {
   }
 
   private read(): LiveState {
+    if (this.held) return this.held;
     const s = useReplayPlayer.getState();
     const loading = s.status !== "ready";
     return {
@@ -141,9 +152,10 @@ export class Leader {
     if (!this.active) return void this.flying--;
     const state = this.read();
     this.seq = nextSeq(this.seq, at);
-    const withShapes = this.shapesDirty;
+    // A drawing of another moment would lie on the held one.
+    const withShapes = this.shapesDirty && !this.held;
     const shapes = this.shapes;
-    this.shapesDirty = false;
+    if (withShapes) this.shapesDirty = false;
     this.sent = { state, at };
     this.lastSent = Date.now();
     this.flyingShapes = withShapes;

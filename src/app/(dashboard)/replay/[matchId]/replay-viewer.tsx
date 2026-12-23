@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { ChevronLeft, ChevronRight, Loader2, RotateCcw } from "lucide-react";
-import { ClipEditor } from "@/components/replay/clip/clip-editor";
+import { ClipEditor, useClipOpen } from "@/components/replay/clip/clip-editor";
 import { LiveBanner, LiveControl, LiveProvider } from "@/components/replay/live/live";
 import { DrawOverlay, NotesProvider } from "@/components/replay/notes/notes";
 import { ReplayStage, StageProvider } from "@/components/replay/stage/replay-stage";
@@ -62,8 +62,10 @@ function Screen() {
   const { stepRound, locked } = useReplayScreen();
   const wide = useWide();
   const [left] = usePanel("left");
-  const [right] = usePanel("right");
-  const [lists] = usePanel("lists");
+  const clip = useClipOpen();
+  // The clip panel stands in their place, folded or not.
+  const right = usePanel("right")[0] || clip;
+  const lists = usePanel("lists")[0] || clip;
   useReplayKeys(stepRound, locked);
 
   const columns = `${left ? "clamp(236px,20.5vw,340px)" : "0px"} minmax(0,1fr) ${right ? "clamp(236px,20.5vw,340px)" : "0px"}`;
@@ -93,13 +95,13 @@ function Screen() {
       )}
       <MapArea wide={wide} />
       {wide && right && (
-        <aside className="flex min-h-0 flex-col gap-3 pb-2 pr-2 [grid-area:side]">
+        <aside inert={clip} className="flex min-h-0 flex-col gap-3 pb-2 pr-2 [grid-area:side]">
           <Roster side="T" />
           <SideLists />
         </aside>
       )}
       {wide === false && (
-        <div className="flex min-h-0 flex-col [grid-area:side]">
+        <div inert={clip} className="flex min-h-0 flex-col [grid-area:side]">
           <PhoneLists />
         </div>
       )}
@@ -194,10 +196,10 @@ function LoadState() {
 
 /** The clip editor lies over the lists while it's open. */
 function ClipSlot() {
-  const { matchId, mapName, mapConfig } = useReplayScreen();
+  const { matchId, mapName, mapConfig, viewer } = useReplayScreen();
   return (
     <div className="z-10 min-h-0 bg-[var(--canvas)] [grid-area:side] empty:hidden">
-      <ClipEditor matchId={matchId} mapName={mapName} mapConfig={mapConfig} />
+      <ClipEditor matchId={matchId} mapName={mapName} mapConfig={mapConfig} canShare={viewer.isUploader || viewer.team !== null} />
     </div>
   );
 }

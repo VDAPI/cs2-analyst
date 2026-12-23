@@ -1,14 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import * as Menu from "@radix-ui/react-dropdown-menu";
-import { ChevronDown, Download, Link2, Loader2, Pause, Play, RotateCcw, Send, SquarePlay, X } from "lucide-react";
-import { useToast } from "@/components/ui";
-import { createShareLink, shareOrCopy } from "@/components/share/share-button";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, Download, Link2, Loader2, Pause, Play, RotateCcw, SquarePlay } from "lucide-react";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { tickAtTime } from "@/lib/clips/clip";
 import { cn } from "@/lib/utils/cn";
+import { DownloadButton, FormatMenu, SendButton, TOOL, useClipLink } from "./clip-actions";
 import { ClipTrack, clipSeconds, type ClipTrackHandle } from "./clip-track";
 import { useClipFile } from "./use-clip-file";
 import { useClipPlayback, useReducedMotion } from "./use-clip-playback";
@@ -17,40 +15,12 @@ import { useClipScene, type PlayableClip } from "./use-clip-scene";
 /** Sharpness cap of the canvas: more costs frames and shows nothing. */
 const MAX_DPR = 2;
 
-const TOOL =
-  "flex items-center justify-center gap-2 text-sm font-semibold text-[var(--text-primary)] transition-colors focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] disabled:pointer-events-none disabled:opacity-40";
 /** Bordered button on a computer; one cell of the column beside the picture on a phone. */
 const SIDE_TOOL = cn(
   TOOL,
   "max-md:flex-col max-md:gap-1 max-md:text-xs max-md:text-[var(--text-secondary)] md:mb-2.5 md:h-10 md:rounded-lg md:border md:border-[var(--border-hover)] md:bg-[var(--surface-2)] md:px-3.5 md:hover:bg-[var(--surface-3)]"
 );
 const MINI_TOOL = "max-md:border-0 max-md:[&_.label]:sr-only";
-const LIME = "bg-[var(--accent-2)] text-[var(--on-accent)] hover:bg-[var(--accent-2-hover)]";
-const MENU_ITEM =
-  "flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 text-sm text-[var(--text-primary)] outline-none data-[highlighted]:bg-[var(--surface-4)]";
-
-function FormatMenu({ children, formats, onPick }: { children: ReactNode; formats: Array<"mp4" | "gif">; onPick: (f: "mp4" | "gif") => void }) {
-  const t = useT();
-  return (
-    <Menu.Root modal={false}>
-      <Menu.Trigger asChild>{children}</Menu.Trigger>
-      <Menu.Portal>
-        <Menu.Content
-          align="end"
-          sideOffset={6}
-          className="z-50 min-w-40 rounded-xl border border-[var(--border-hover)] bg-[var(--surface-2)] p-1 shadow-[var(--shadow-md)]"
-        >
-          {formats.map((f) => (
-            <Menu.Item key={f} onSelect={() => onPick(f)} className={MENU_ITEM}>
-              <Download className="h-4 w-4 text-[var(--text-tertiary)]" aria-hidden />
-              {t(f === "mp4" ? "replay2d.moments.mp4" : "replay2d.moments.gif")}
-            </Menu.Item>
-          ))}
-        </Menu.Content>
-      </Menu.Portal>
-    </Menu.Root>
-  );
-}
 
 /**
  * The 2D clip with everything one does with it: play, scrub, download (MP4,
@@ -62,11 +32,10 @@ function FormatMenu({ children, formats, onPick }: { children: ReactNode; format
 export function ClipPlayer({ clip: c, replayHref, mini = false }: { clip: PlayableClip; replayHref?: string; mini?: boolean }) {
   const t = useT();
   const locale = useLocale();
-  const toast = useToast();
   const canvas = useRef<HTMLCanvasElement>(null);
   const track = useRef<ClipTrackHandle>(null);
   const [width, setWidth] = useState(0);
-  const [linking, setLinking] = useState(false);
+  const { linking, copyLink } = useClipLink(c);
   const { status, makeRender, side, retry } = useClipScene(c);
   const render = useMemo(() => makeRender?.() ?? null, [makeRender]);
   const file = useClipFile(c, makeRender);
@@ -95,33 +64,9 @@ export function ClipPlayer({ clip: c, replayHref, mini = false }: { clip: Playab
   );
   const { duration, playing, toggle, seek } = useClipPlayback(segments, { ready: status === "ready", autoPlay: !reducedMotion }, show);
 
-  async function copyLink() {
-    setLinking(true);
-    try {
-      const url = await createShareLink({ kind: "clip", matchId: c.matchId, steamId: c.steamId, round: c.round, clip: c.clip });
-      const ok = await shareOrCopy(url, c.title);
-      toast(
-        ok
-          ? { title: t("replay2d.moments.linkCopied"), description: t("replay2d.moments.linkBody"), variant: "success" }
-          : { title: url, variant: "info", duration: 15000 }
-      );
-    } catch {
-      toast({ title: t("replay2d.moments.linkFailed"), variant: "error" });
-    } finally {
-      setLinking(false);
-    }
-  }
-
   const ready = status === "ready";
   const recording = file.progress != null;
   const LinkIcon = linking ? Loader2 : Link2;
-  const stop = (
-    <>
-      <X className="h-4 w-4 shrink-0" aria-hidden />
-      {!mini && t("replay2d.moments.recording")}
-      <span className="font-mono tabular-nums">{file.progress}%</span>
-    </>
-  );
 
   return (
     <section
@@ -190,30 +135,7 @@ export function ClipPlayer({ clip: c, replayHref, mini = false }: { clip: Playab
       )}
 
       {/* Computer: save the file. */}
-      <div className={cn("mb-2.5 flex [grid-area:dl] max-md:hidden", !!c.share && "mr-2.5")}>
-        {recording ? (
-          <button type="button" onClick={file.cancel} aria-label={t("replay2d.moments.cancel")} className={cn(TOOL, "h-10 rounded-lg bg-[var(--surface-3)] px-4")}>
-            {stop}
-          </button>
-        ) : (
-          <>
-            <button type="button" disabled={!ready} onClick={() => void file.download("mp4")} className={cn(TOOL, LIME, "h-10 rounded-l-lg px-4 text-[var(--on-accent)]")}>
-              <Download className="h-[18px] w-[18px]" aria-hidden />
-              {t("replay2d.moments.mp4")}
-            </button>
-            <FormatMenu formats={["gif"]} onPick={(f) => void file.download(f)}>
-              <button
-                type="button"
-                disabled={!ready}
-                aria-label={t("replay2d.moments.more")}
-                className={cn(TOOL, LIME, "h-10 w-10 rounded-r-lg border-l border-[var(--on-accent)] text-[var(--on-accent)]")}
-              >
-                <ChevronDown className="h-[18px] w-[18px]" aria-hidden />
-              </button>
-            </FormatMenu>
-          </>
-        )}
-      </div>
+      <DownloadButton file={file} ready={ready} className={cn("mb-2.5 [grid-area:dl] max-md:hidden", !!c.share && "mr-2.5")} />
 
       {/* Phone: send it; saving is the second choice. */}
       <FormatMenu formats={["mp4", "gif"]} onPick={(f) => void file.download(f)}>
@@ -230,27 +152,7 @@ export function ClipPlayer({ clip: c, replayHref, mini = false }: { clip: Playab
           </span>
         </button>
       </FormatMenu>
-      <button
-        type="button"
-        disabled={!ready}
-        onClick={recording ? file.cancel : () => void file.send()}
-        aria-label={recording ? t("replay2d.moments.cancel") : undefined}
-        className={cn(
-          TOOL,
-          "h-11 rounded-lg [grid-area:snd] md:hidden",
-          recording ? "bg-[var(--surface-3)]" : cn(LIME, "text-[var(--on-accent)]"),
-          mini ? "mb-2.5 ml-3 mr-1 min-w-0 px-2" : "mx-2.5 mb-2.5"
-        )}
-      >
-        {recording ? (
-          stop
-        ) : (
-          <>
-            {!mini && <Send className="h-[18px] w-[18px]" aria-hidden />}
-            <span className="truncate">{t(file.ready ? "replay2d.moments.sendReady" : "replay2d.moments.send")}</span>
-          </>
-        )}
-      </button>
+      <SendButton file={file} ready={ready} short={mini} className={cn("[grid-area:snd] md:hidden", mini ? "mb-2.5 ml-3 mr-1 min-w-0 px-2" : "mx-2.5 mb-2.5")} />
 
       {!c.share && (
         <button

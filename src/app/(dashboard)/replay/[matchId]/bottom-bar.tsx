@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { Layers } from "lucide-react";
-import { ClipButton } from "@/components/replay/clip/clip-editor";
+import { ClipButton, ClipRange } from "@/components/replay/clip/clip-editor";
 import { DrawButton, NoteMarks } from "@/components/replay/notes/notes";
 import { RoundTimeline } from "@/components/replay/timeline/round-timeline";
 import { WinProbStrip } from "@/components/winprob/winprob-strip";
@@ -41,6 +41,7 @@ export function BottomBar({ wide }: { wide: boolean }) {
   const timeline = (
     <RoundTimeline ownSteamIds={viewer.ownSteamIds} onFinding={goToFinding} compact={!wide}>
       <NoteMarks />
+      <ClipRange />
     </RoundTimeline>
   );
   const strip = chance && (
