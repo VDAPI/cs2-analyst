@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { hitBoardItem, moveBoardItem } from "@/lib/canvas/board-draw";
+import { hitBoardItem, moveBoardItem, spreadTokens, tokenGap } from "@/lib/canvas/board-draw";
 import {
   MAX_ITEMS,
   addPlayer,
@@ -45,13 +45,14 @@ type Gesture =
   | { kind: "throw"; by?: BoardPlayer; start: XY; moved: boolean };
 
 const at = ([x, y]: XY): XY => [q(x), q(y)];
-const colorOf = (side: BoardSide): BoardColor => (side === "CT" ? "ct" : "t");
+const wayColor = (side: BoardSide | null): BoardColor => (side === "CT" ? "ct" : side === "T" ? "t" : "white");
 
 /** The drawing tools: turns pointer gestures on the stage into changes of the open step. */
 export function useTools({ step, current, change, preview, unitNorm, newText, onFull }: ToolsOptions) {
   const [tool, setTool] = useState<Tool>("select");
   const [nade, setNade] = useState<BoardUtility>("SMOKE");
   const [playerSide, setPlayerSide] = useState<BoardSide | null>(null);
+  /** Of drawings and texts; a way has its side's color. */
   const [color, setColor] = useState<BoardColor>("lime");
   const [dashed, setDashed] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -72,9 +73,12 @@ export function useTools({ step, current, change, preview, unitNorm, newText, on
     const patch = (steps: BoardStep[], opts?: { key?: string; before?: BoardDoc }) => change({ data: { ...current().data, steps } }, opts);
     const freshId = () => newItemId(current().data.steps.flatMap((s) => s.items.map((i) => i.id)));
     const append = (item: BoardItem) => patch(current().data.steps.map((s, i) => (i === step ? { ...s, items: [...s.items, item] } : s)));
-    const playerAt = ([x, y]: XY, tol: number) => {
-      const hit = hitBoardItem(items().filter((i) => i.kind === "player"), x, y, tol, unitNorm);
-      return hit?.kind === "player" ? hit : undefined;
+    /** What is under the finger as it is drawn: crowded tokens stand apart. `tol` is 20 px. */
+    const itemAt = ([x, y]: XY, tol: number, kind?: BoardItem["kind"]) =>
+      hitBoardItem(spreadTokens(items(), tokenGap(20 / tol)).filter((i) => !kind || i.kind === kind), x, y, tol, unitNorm);
+    const playerAt = (p: XY, tol: number) => {
+      const hit = itemAt(p, tol, "player");
+      return hit ? playerIn(current().data.steps[step], hit.id) : undefined;
     };
     const full = () => {
       if (items().length < MAX_ITEMS) return false;
@@ -83,15 +87,15 @@ export function useTools({ step, current, change, preview, unitNorm, newText, on
     };
 
     const stroke = (g: Extract<Gesture, { kind: "stroke" }>, points: XY[], id: string): BoardItem =>
-      tool === "draw" ? { id, kind: "line", color, points } : { id, kind: "arrow", points, color: g.side ? colorOf(g.side) : color, ...(dashed ? { dashed: true } : {}), ...(g.by ? { by: g.by } : {}) };
+      tool === "draw" ? { id, kind: "line", color, points } : { id, kind: "arrow", points, color: wayColor(g.side ?? current().side), ...(dashed ? { dashed: true } : {}), ...(g.by ? { by: g.by } : {}) };
     const nadeAt = (p: XY, by?: string): BoardNade => ({ id: "draft", kind: "util", type: nade, x: p[0], y: p[1], ...(by ? { by } : {}) });
 
     return {
-      grabs: ([x, y], tol) => tool !== "select" || !!hitBoardItem(items(), x, y, tol, unitNorm),
+      grabs: (p, tol) => tool !== "select" || !!itemAt(p, tol),
       down: (raw, tol) => {
         const p = at(raw);
         if (tool === "select") {
-          const hit = hitBoardItem(items(), p[0], p[1], tol, unitNorm);
+          const hit = itemAt(p, tol);
           select(hit?.id ?? null);
           if (!hit) return false;
           gesture.current = { kind: "move", id: hit.id, start: p, before: current(), moved: false };
@@ -169,7 +173,11 @@ export function useTools({ step, current, change, preview, unitNorm, newText, on
           if (g.by && !g.moved) return;
           if (full()) return;
           const chosen = selectedId ? playerIn(current().data.steps[step], selectedId)?.id : undefined;
-          append({ ...nadeAt(p, g.by?.id ?? chosen), id: freshId() });
+          const by = g.by?.id ?? chosen;
+          const id = freshId();
+          append({ ...nadeAt(p, by), id });
+          // Nobody throws it yet: the bar next to it asks who.
+          if (!by) select(id);
           return;
         }
         const points = simplifyStroke([...g.points, p]);
@@ -201,7 +209,9 @@ export function useTools({ step, current, change, preview, unitNorm, newText, on
     tool,
     pick: (next: Tool) => {
       setTool(next);
-      if (next !== "nade" && next !== "way") select(null);
+      // With these two the selected player is who throws or goes.
+      const player = selectedId && playerIn(current().data.steps[step], selectedId);
+      if (!player || (next !== "nade" && next !== "way")) select(null);
     },
     nade,
     pickNade: (type: BoardUtility) => {

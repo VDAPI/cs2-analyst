@@ -109,9 +109,12 @@ export function Present({
               <ChevronRight className="h-6 w-6" aria-hidden />
             </button>
             <p aria-live="polite" className="ml-1 flex min-w-0 flex-1 items-baseline gap-x-4 max-sm:flex-col sm:ml-3">
-              <span className="flex max-w-full items-baseline gap-3">
+              <span className="flex max-w-full items-baseline gap-x-3 max-sm:flex-wrap">
+                <span className="font-mono text-sm tabular-nums text-[var(--text-tertiary)] sm:hidden">
+                  {step + 1}/{steps.length}
+                </span>
                 {s.clock != null && <span className="font-mono text-lg font-semibold tabular-nums sm:text-2xl">{clockText(s.clock)}</span>}
-                <span className="truncate font-display text-base font-semibold sm:text-2xl">{stepName(s) || t("teamTactics.stepN", { n: step + 1 })}</span>
+                <span className="truncate font-display text-base font-semibold leading-tight max-sm:basis-full sm:text-2xl">{stepName(s) || t("teamTactics.stepN", { n: step + 1 })}</span>
               </span>
               {s.note && <span className="line-clamp-2 min-w-0 text-sm text-[var(--text-secondary)] sm:text-lg">{s.note}</span>}
             </p>

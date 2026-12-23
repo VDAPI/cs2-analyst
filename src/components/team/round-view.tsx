@@ -35,23 +35,26 @@ export function RoundView({
   return (
     <>
       <div className="flex min-h-11 flex-wrap items-center gap-x-2.5 gap-y-0.5 border-b border-[var(--border)] px-3 py-1.5 sm:px-5">
-        <b className="font-mono text-sm" style={{ color: SIDE_VAR[round.side] }}>
-          {round.side}
-        </b>
-        {round.name && <span className="font-display text-base font-semibold leading-tight">{round.name}</span>}
-        {round.who.length > 0 && (
-          <InfoPopover label={t("teamMatch.who")}>
-            <ul className="space-y-0.5">
-              {round.who.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          </InfoPopover>
-        )}
-        <span className="ml-auto flex items-baseline gap-2.5 text-sm">
-          <span className={round.won ? "text-[var(--accent-2)]" : "text-[var(--text-secondary)]"}>{round.won ? t("studio.won") : round.why}</span>
-          <b className="font-mono text-[15px] font-semibold tabular-nums">{round.score.join(":")}</b>
+        {/* The match score belongs to the round's number: next to "lost retake" it reads as the retake's result. */}
+        <span className="mr-1.5 whitespace-nowrap font-mono text-sm tabular-nums text-[var(--text-secondary)]">
+          R{round.round} · <b className="font-semibold text-[var(--text-primary)]">{round.score.join(":")}</b>
         </span>
+        <span className="flex min-w-0 items-center gap-2.5 max-sm:order-last max-sm:w-full">
+          <b className="font-mono text-sm" style={{ color: SIDE_VAR[round.side] }}>
+            {round.side}
+          </b>
+          {round.name && <span className="font-display text-base font-semibold leading-tight">{round.name}</span>}
+          {round.who.length > 0 && (
+            <InfoPopover label={t("teamMatch.who")}>
+              <ul className="space-y-0.5">
+                {round.who.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </InfoPopover>
+          )}
+        </span>
+        <span className={cn("ml-auto text-sm", round.won ? "text-[var(--accent-2)]" : "text-[var(--text-secondary)]")}>{round.won ? t("studio.won") : round.why}</span>
       </div>
       {drawn ? (
         <div className="grid justify-items-center bg-[var(--canvas)]">
@@ -104,7 +107,16 @@ function Step({ step }: { step: RoundStep }) {
         <b className="mr-2 font-semibold" style={step.tone ? { color: TONE_VAR[step.tone] } : undefined}>
           {step.text}
         </b>
-        <span className="text-[var(--text-secondary)]">{step.detail}</span>
+        {step.deaths ? (
+          step.deaths.map((d, i) => (
+            <span key={i}>
+              {i > 0 && ", "}
+              <span style={{ color: SIDE_VAR[d.side] }}>{d.name}</span>
+            </span>
+          ))
+        ) : (
+          <span className="text-[var(--text-secondary)]">{step.detail}</span>
+        )}
       </span>
       <span
         className={cn(

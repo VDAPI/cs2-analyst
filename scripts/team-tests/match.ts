@@ -4,7 +4,7 @@ import { createT } from "../../src/lib/i18n/translate";
 import { teamMatchEn } from "../../src/lib/i18n/messages/team/match.en";
 import { teamMatchPl } from "../../src/lib/i18n/messages/team/match.pl";
 import { bestLead, keyMoment, lossReason, untradedOpening } from "../../src/lib/team/loss-reason";
-import { REPLAY_LEAD_S, matchView, playInsights, roundView, tickAt, usualSpot, whyGroups, whyInsights } from "../../src/lib/team/match-view";
+import { REPLAY_LEAD_S, matchNades, matchView, playInsights, roundView, tickAt, usualSpot, whyGroups, whyInsights } from "../../src/lib/team/match-view";
 import { peopleTable } from "../../src/lib/team/map-view";
 
 const US = ["u1", "u2", "u3", "u4", "u5"];
@@ -100,6 +100,14 @@ export function run(check: (label: string, ok: boolean) => void): void {
   check("plays: name, won of played, usual lanes", played[0].title === "Split A" && played[0].value === "1/2" && played[0].who === "Con + Rampa 2");
   check("plays: CT setups after, one-offs in one row", played[1].side === "CT" && played[1].value === "1/2" && played[2].title === teamMatchPl.once && played[2].rounds.join() === "14,15");
 
+  check("plays: a setup names only where somebody stands", played[1].title === "A 2 · mid 1 · B 2" && playInsights(t, report([1, 2].map((n) => round(n, { side: "CT", setup: { A: 4, mid: 0, B: 1 } }))))[0].title === "A 4 · B 1");
+
+  // ── Grenades: rounds, not throws.
+  const nade = (s: number, x: number, by = "u1") => ({ type: "SMOKE", place: "Top of Mid", s, by, from: null, x, y: 0 });
+  const nades = matchNades(t, report([round(1, { side: "CT" }), round(13, { thrown: [nade(10, 0), nade(30, 40)] }), round(14, { thrown: [nade(12, 20)] }), round(15, { thrown: [nade(5, 2000, "u2")] })]), { tickRate: TICK, rows: 5 });
+  check("nades: two in one round count once, out of the side's rounds; thrown in one round only is left out", nades.length === 1 && nades[0].side === "T" && nades[0].of === 3 && nades[0].top.map((g) => `${g.name} ${g.place} ${g.by} ${g.n}`).join() === "Smoke Top Mid ala 2");
+  check("nades: opens its first round before that throw", nades[0].top[0].first.round === 13 && nades[0].top[0].first.player === "u1" && nades[0].top[0].first.tick === tickAt(round(13), 4, TICK));
+
   // ── One round.
   const where = (steamId: string, x: number) => ({ steamId, x, y: 0, ours: steamId.startsWith("u") });
   const noHit = roundView(t, report([]), round(4, { moment: { s: 12, alive: [where("u3", 300), where("e1", 10)], nades: [{ type: "SMOKE", x: 5, y: 5 }] }, duels: [duel(12, true), duel(20, true, { victim: "u3" })], paths: [path("u2", ["Top of Mid"], false), path("u3", ["Top of Mid"], false)] }), { tickRate: TICK, reason: "opening" });
@@ -116,7 +124,7 @@ export function run(check: (label: string, ok: boolean) => void): void {
   check("round: the shown state follows the kills", hit.steps[0].them === 4 && hit.steps.at(-1)!.us === 3);
   const wiped = [duel(12, true), duel(14, false), duel(15, true, { victim: "u3" }), duel(16, false), duel(17, false), duel(18, false), duel(30, true, { victim: "u4" }), duel(40, true, { victim: "u5" }), duel(90, true, { victim: "u1" })];
   const long = roundView(t, report([]), round(6, { duels: wiped }), { tickRate: TICK, reason: "other" });
-  check("round: deaths left out of the story share a line, so the count never jumps silently", long.steps.map((s) => `${s.text} ${s.us}v${s.them}`).join("|") === "bob ginie 4v5|+4 zgony 3v2|ala zabija foe 3v1|dan ginie 2v1|ewa ginie 1v1|ala ginie 0v1|Drużyna wybita 0v1" && long.steps[1].detail === "foe, cez, foe, foe");
+  check("round: deaths left out of the story share a line, so the count never jumps silently", long.steps.map((s) => `${s.text} ${s.us}v${s.them}`).join("|") === "bob ginie 4v5|1 za 3 3v2|ala zabija foe 3v1|dan ginie 2v1|ewa ginie 1v1|ala ginie 0v1|Drużyna wybita 0v1" && long.steps[1].deaths!.map((d) => `${d.side} ${d.name}`).join() === "T cez,CT foe,CT foe,CT foe");
   const drops = (steps: typeof long.steps) => steps.map((s, i) => (i ? steps[i - 1].us + steps[i - 1].them : 10) - s.us - s.them);
   check("round: one left out is told like any other", drops(roundView(t, report([]), round(6, { duels: wiped.filter((d) => d.s !== 14 && d.s !== 15 && d.s !== 16) }), { tickRate: TICK, reason: "other" }).steps).every((n) => n <= 1));
   const old = roundView(t, report([]), round(6, { duels: [duel(12, true)] }), { tickRate: TICK, reason: "opening" });

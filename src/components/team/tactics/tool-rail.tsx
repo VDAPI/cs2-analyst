@@ -119,7 +119,7 @@ export function ToolOptions({ tools, className }: { tools: Tools; className?: st
             {side}
           </button>
         ))}
-      {(tool === "draw" || tool === "way" || tool === "text") &&
+      {(tool === "draw" || tool === "text") &&
         BOARD_COLORS.map((c) => (
           <button
             key={c}
@@ -137,13 +137,12 @@ export function ToolOptions({ tools, className }: { tools: Tools; className?: st
           type="button"
           onClick={() => tools.setDashed(!tools.dashed)}
           aria-pressed={tools.dashed}
-          aria-label={t("teamBoard.dashed")}
-          title={t("teamBoard.dashed")}
-          className={cn(option, tools.dashed ? "bg-[var(--accent-muted)] text-[var(--text-primary)]" : "text-[var(--text-secondary)]")}
+          className={cn(option, "flex items-center gap-2 whitespace-nowrap", tools.dashed ? "bg-[var(--accent-muted)] text-[var(--text-primary)]" : "text-[var(--text-secondary)]")}
         >
           <svg aria-hidden viewBox="0 0 20 4" className="h-1 w-5" fill="none">
             <path d="M0 2h20" stroke="currentColor" strokeWidth={2.5} strokeDasharray="4.5 3" />
           </svg>
+          {t("teamBoard.dashed")}
         </button>
       )}
     </div>

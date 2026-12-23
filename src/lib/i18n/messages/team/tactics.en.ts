@@ -4,7 +4,8 @@ import type { Messages } from "../../translate";
 export const teamTacticsEn: Messages["teamTactics"] = {
   title: "Tactics",
   new: "New tactic",
-  empty: "Draw your first tactic, or start from a round you already played.",
+  empty: "Draw your first tactic.",
+  emptyPlayed: "Start from a round you already played, or from an empty map.",
   maps: "Maps",
   rivals: "Against",
   vs: "vs {name}",
@@ -54,7 +55,7 @@ export const teamTacticsEn: Messages["teamTactics"] = {
   clock: "Round clock",
   who: "Who does what",
   moves: "moves",
-  nobody: "No thrower yet:",
+  thrower: "Who throws?",
   play: "Play",
   pause: "Pause",
   undo: "Undo",

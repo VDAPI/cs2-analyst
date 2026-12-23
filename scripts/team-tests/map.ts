@@ -98,7 +98,7 @@ export function run(check: (label: string, ok: boolean) => void) {
   ];
   const setups = items(report(ct), { view: "setups" });
   const [[main], [stack], [push]] = setups.data.groups.map((g) => g.items);
-  check("map view: setups by A / mid / B with who is between, one-offs apart", main.title === "A 1 · mid 2 · B 2" && main.cells.join() === "11/12,5/11" && main.sub === "Window 11 · Con 11" && setups.data.groups[1].title === "Zagrane raz" && stack.title === "A 5 · mid 0 · B 0" && stack.cells.join() === "1/12,1/1");
+  check("map view: setups by A / mid / B with who is between, one-offs apart", main.title === "A 1 · mid 2 · B 2" && main.cells.join() === "11/12,5/11" && main.sub === "Window 11 · Con 11" && setups.data.groups[1].title === "Zagrane raz" && stack.title === "A 5" && stack.cells.join() === "1/12,1/1");
   check("map view: a setup seen once has no typical picture, only its round", !stack.typical && stack.moments.length === 1 && !!main.typical);
   check("map view: early pushes apart, with who fought", push.title === "Top Mid" && push.cells.join() === "1/12,1:0" && push.sub === "p1 1");
   check("map view: every round points at its demo", setups.data.matches.length === 2 && setups.data.rounds.every(([m]) => m < 2) && setups.data.matches.some((m) => m.label === "13:5 · 11.12"));

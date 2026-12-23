@@ -422,6 +422,12 @@ export function removeItem(steps: BoardStep[], at: number, id: string): BoardSte
   });
 }
 
+/** Who throws a grenade; null = nobody yet. The spot of the played throw goes: it was another player's. */
+export const setThrower = (step: BoardStep, nadeId: string, by: string | null): BoardStep => ({
+  ...step,
+  items: step.items.map((i) => (i.kind === "util" && i.id === nadeId ? { id: i.id, kind: i.kind, type: i.type, x: i.x, y: i.y, ...(by ? { by } : {}) } : i)),
+});
+
 /** A player has one name on the whole board. */
 export const renamePlayer = (steps: BoardStep[], id: string, label: string): BoardStep[] =>
   steps.map((s) => ({ ...s, items: s.items.map((i) => (i.kind === "player" && i.id === id ? { ...i, label: label.slice(0, 16) } : i)) }));

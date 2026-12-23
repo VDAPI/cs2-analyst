@@ -6,7 +6,6 @@
  * tokens via CANVAS_COLORS / GRENADE_STYLE.
  */
 import { endOf, type BoardColor, type BoardItem, type BoardNade, type BoardPlayer, type BoardSide, type BoardStep, type XY } from "@/lib/team/board";
-import { placeLabels, type LabelSide } from "@/lib/team/play-map";
 import { CANVAS_COLORS, grenadeStyle } from "./palette";
 
 export const BOARD_PLAYER_RADIUS = 11;
@@ -156,67 +155,199 @@ export function tokenNumbers(items: BoardItem[]): Map<string, string> {
 const nadeRadius = (type: BoardNade["type"], ui: number, unitPx: number) => Math.max(10 * ui, unitPx * (type === "SMOKE" ? SMOKE_UNITS : type === "MOLOTOV" ? MOLOTOV_UNITS : 0));
 
 export interface BoardLabels {
-  /** Side of the token a player's name goes to, and how far it moves to stay on the screen; no entry = no room for it. */
-  names: Map<string, { side: LabelSide; dx: number }>;
+  /** Where a player's name goes: its middle, in pixels from the token; no entry = no room for it. */
+  names: Map<string, XY>;
   /** Grenades whose callout has room. */
   callouts: Set<string>;
+  /** Grenades on top of each other share one mark ("F+HE") at this point; the others of the pile have an empty one. */
+  marks: Map<string, { text: string; at: XY }>;
 }
 
 /** Below this width of the visible map (in marker sizes) a name without room is left out: the number is on the token, the name in the list. */
 const CROWDED_W = 560;
+/** Letters of grenades closer than this can't be told apart. */
+const PILE_PX = 20;
+/** Room one token takes, edge included. */
+const TOKEN_PX = 2 * BOARD_PLAYER_RADIUS + 4;
 
-/** Where names and callouts go so they can be read. Worked out per step, so they don't jump while it is played. */
-export function planLabels(items: BoardItem[], places: Map<string, string>, o: { size: number; ui: number; unitPx: number; visible: { x: number; y: number; w: number; h: number } }): BoardLabels {
-  const { size, ui, unitPx, visible } = o;
-  const r = (BOARD_PLAYER_RADIUS + 2) * ui;
-  const px = (i: { x: number; y: number }): XY => [i.x * size, i.y * size];
-  const players = items.filter((i) => i.kind === "player");
-  const nades = items.filter((i) => i.kind === "util");
-  const named = players.filter((p) => p.label.length > 2);
-  const sides = placeLabels(
-    named.map((p) => ({ at: px(p), w: p.label.length * 7.4 * ui, h: 15 * ui, r })),
-    visible,
-    [...players.filter((p) => p.label.length <= 2).map((p) => ({ at: px(p), r })), ...nades.map((n) => ({ at: px(n), r: 11 * ui }))]
+/**
+ * Tokens standing on each other, moved apart just enough to read every number;
+ * the start of a player's arrow goes with him. Only for the picture and for
+ * picking: the board keeps the real spots. `gap` = one token, in board units.
+ */
+export function spreadTokens(items: BoardItem[], gap: number): BoardItem[] {
+  const spots = items.flatMap((i, n) => (i.kind === "player" ? [{ id: i.id, x: i.x, y: i.y, turn: n * 2.4 }] : []));
+  let moved = false;
+  for (let round = 0; round < 24; round++) {
+    let busy = false;
+    spots.forEach((a, i) =>
+      spots.slice(i + 1).forEach((b) => {
+        const d = Math.hypot(b.x - a.x, b.y - a.y);
+        if (d >= gap * 0.98) return;
+        // Exactly on one spot there is no direction: every token has its own.
+        const [ux, uy] = d > gap * 0.01 ? [(b.x - a.x) / d, (b.y - a.y) / d] : [Math.cos(b.turn), Math.sin(b.turn)];
+        const push = (gap - d) / 2;
+        a.x -= ux * push;
+        a.y -= uy * push;
+        b.x += ux * push;
+        b.y += uy * push;
+        busy = moved = true;
+      })
+    );
+    if (!busy) break;
+  }
+  if (!moved) return items;
+  const at = new Map(spots.map((p) => [p.id, p]));
+  return items.map((i) => {
+    const p = i.kind === "player" ? at.get(i.id) : i.kind === "arrow" && i.by ? at.get(i.by) : undefined;
+    if (!p) return i;
+    return "points" in i ? { ...i, points: [[p.x, p.y], ...i.points.slice(1)] } : { ...i, x: p.x, y: p.y };
+  });
+}
+/** The gap for `spreadTokens` on a radar drawn `size` pixels wide. */
+export const tokenGap = (size: number, ui = 1) => (TOKEN_PX * ui) / size;
+
+type Box = { x: number; y: number; w: number; h: number };
+const boxDist = (b: Box, [x, y]: XY) => Math.hypot(x - Math.min(b.x + b.w, Math.max(b.x, x)), y - Math.min(b.y + b.h, Math.max(b.y, y)));
+const overlapOf = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+
+/** Pixels of the line from p to q that run through the box. */
+function lengthIn(b: Box, p: XY, q: XY): number {
+  const [dx, dy] = [q[0] - p[0], q[1] - p[1]];
+  let [from, to] = [0, 1];
+  for (const [d, near, far] of [[dx, b.x - p[0], b.x + b.w - p[0]], [dy, b.y - p[1], b.y + b.h - p[1]]]) {
+    if (d === 0) {
+      if (near > 0 || far < 0) return 0;
+      continue;
+    }
+    from = Math.max(from, Math.min(near / d, far / d));
+    to = Math.min(to, Math.max(near / d, far / d));
+  }
+  return to > from ? (to - from) * Math.hypot(dx, dy) : 0;
+}
+
+/** Width of a label in marker pixels, from the kind of its letters: the plan is made without a canvas. */
+const textWidth = (text: string, font: number) => [...text].reduce((w, c) => w + (/[MW@]/.test(c) ? 0.92 : /[mw]/.test(c) ? 0.86 : /[A-Z0-9_]/.test(c) ? 0.68 : /[ilIjtfr.,\- ]/.test(c) ? 0.38 : 0.6), 0) * font;
+
+/** Same letters of a pile counted: "F+HE", "S×3". */
+function pileText(types: BoardNade["type"][]): string {
+  const count = new Map<string, number>();
+  for (const type of types) count.set(nadeLetter(type), (count.get(nadeLetter(type)) ?? 0) + 1);
+  return [...count].map(([letter, n]) => (n > 1 ? `${letter}×${n}` : letter)).join("+");
+}
+const nadeLetter = (type: BoardNade["type"]) => (type === "HE" ? "HE" : type[0]);
+
+/** What is written under each grenade: its callout and the seconds left; nothing under one that is gone. */
+export const nadeCallouts = (nades: BoardNade[], places: Map<string, string>, left: Map<string, number>) =>
+  new Map(
+    nades.flatMap((n) => {
+      const s = left.get(n.id);
+      const text = s === 0 ? "" : [places.get(n.id), s && `${s} s`].filter(Boolean).join(" ");
+      return text ? [[n.id, text] as const] : [];
+    })
   );
 
-  type Box = { x: number; y: number; w: number; h: number };
-  const taken: Box[] = [];
-  const free = (b: Box) => taken.every((t) => b.x >= t.x + t.w || t.x >= b.x + b.w || b.y >= t.y + t.h || t.y >= b.y + b.h);
-  const discs = players.map((p) => ({ id: p.id, at: px(p) }));
-  const boxDist = (b: Box, [x, y]: XY) => Math.hypot(x - Math.min(b.x + b.w, Math.max(b.x, x)), y - Math.min(b.y + b.h, Math.max(b.y, y)));
-  const offDiscs = (b: Box, id?: string) =>
-    discs.every((d) => d.id === id || boxDist(b, d.at) >= r - 3 * ui);
+/** Where names and callouts go so they can be read: off other tokens, off each other and off the arrows. Worked out per step, so they don't jump while it is played. */
+export function planLabels(items: BoardItem[], texts: Map<string, string>, o: { size: number; ui: number; unitPx: number; visible: Box }): BoardLabels {
+  const { size, ui, unitPx, visible } = o;
+  const r = (BOARD_PLAYER_RADIUS + 2) * ui;
+  const px = ([x, y]: XY): XY => [x * size, y * size];
+  const of = (i: { x: number; y: number }) => px([i.x, i.y]);
+  const players = items.filter((i) => i.kind === "player");
+  const nades = items.filter((i) => i.kind === "util");
+
+  const marks: BoardLabels["marks"] = new Map();
+  const piles: BoardNade[][] = [];
+  for (const n of nades) {
+    const [x, y] = of(n);
+    const pile = piles.find((p) => p.some((m) => Math.hypot(of(m)[0] - x, of(m)[1] - y) < PILE_PX * ui));
+    if (pile) pile.push(n);
+    else piles.push([n]);
+  }
+  for (const pile of piles) {
+    if (pile.length < 2) continue;
+    const mean = (k: 0 | 1) => pile.reduce((sum, n) => sum + of(n)[k], 0) / pile.length;
+    pile.forEach((n, i) => marks.set(n.id, { text: i === 0 ? pileText(pile.map((m) => m.type)) : "", at: [mean(0), mean(1)] }));
+  }
+
+  // Everything a label should not cover: arrows by their length, thrown arcs hardly.
+  const lines: Array<{ a: XY; b: XY; weight: number }> = [];
+  for (const i of items) {
+    if ("points" in i) i.points.slice(1).forEach((p, k) => lines.push({ a: px(i.points[k]), b: px(p), weight: 9 * ui }));
+    else if (i.kind === "util") {
+      const spot = throwSpot(items, i);
+      const at = (k: number) => px(alongArc(spot!, [i.x, i.y], k / 8));
+      if (spot) for (let k = 0; k < 8; k++) lines.push({ a: at(k), b: at(k + 1), weight: 2 * ui });
+    }
+  }
+  const letters = nades.map((n) => ({ id: n.id, at: marks.get(n.id)?.at ?? of(n) }));
+  const discs = players.map((p) => ({ id: p.id, at: of(p) }));
+  const onLines = (b: Box) => lines.reduce((sum, l) => sum + lengthIn(b, l.a, l.b) * l.weight, 0);
+  const onDiscs = (b: Box, id?: string) => discs.some((d) => d.id !== id && boxDist(b, d.at) < r - 3 * ui);
 
   const names: BoardLabels["names"] = new Map();
+  const taken = new Map<string, Box>();
+  for (const i of items) {
+    if (i.kind !== "text") continue;
+    const w = textWidth(i.text, 15 * ui);
+    taken.set(i.id, { x: of(i)[0] - w / 2, y: of(i)[1] - 9 * ui, w, h: 18 * ui });
+  }
   const crowded = visible.w < CROWDED_W * ui;
-  named.forEach((p, i) => {
-    const [x, y] = px(p);
-    if (x < visible.x || y < visible.y || x > visible.x + visible.w || y > visible.y + visible.h) return;
-    const [w, h, side] = [p.label.length * 7 * ui, 13 * ui, sides[i]];
-    const dx = side === "top" || side === "bottom" ? Math.max(visible.x + 4 - (x - w / 2), 0) + Math.min(visible.x + visible.w - 4 - (x + w / 2), 0) : 0;
-    const box = { x: side === "right" ? x + r : side === "left" ? x - r - w : x - w / 2 + dx, y: side === "top" ? y - r - h : side === "bottom" ? y + r : y - h / 2, w, h };
-    if (crowded && !(free(box) && offDiscs(box, p.id))) return;
-    names.set(p.id, { side, dx });
-    taken.push(box);
-  });
-  // A callout never lies on a grenade or an arrow's tip, or a second time next to itself: three smokes on Stairs say it once.
+  const seen = players.filter((p) => p.label.length > 2 && boxDist(visible, of(p)) === 0);
+  // Twice: the first one placed did not know about the rest yet.
+  for (const last of [false, true]) {
+    for (const p of seen) {
+      const [x, y] = of(p);
+      const [w, h] = [textWidth(p.label, 13 * ui), 15 * ui];
+      const [side, over] = [r + 4 * ui + w / 2, r + h / 2];
+      const inside = (dx: number) => Math.min(visible.x + visible.w - 4 - x - w / 2, Math.max(visible.x + 4 - x + w / 2, dx));
+      const options: XY[] = [
+        [side, 0], [-side, 0], [inside(0), over], [inside(0), -over],
+        [side - 5 * ui, h * 0.8], [side - 5 * ui, -h * 0.8], [-side + 5 * ui, h * 0.8], [-side + 5 * ui, -h * 0.8],
+        [inside(w * 0.4), over], [inside(w * 0.4), -over], [inside(-w * 0.4), over], [inside(-w * 0.4), -over],
+      ];
+      let best: { at: XY; box: Box; cost: number; blocked: boolean } | null = null;
+      options.forEach((at, i) => {
+        const box = { x: x + at[0] - w / 2, y: y + at[1] - h / 2, w, h };
+        const others = [...taken].reduce((sum, [id, t]) => sum + (id === p.id ? 0 : overlapOf(box, t)), 0);
+        const hit = onDiscs(box, p.id);
+        const outside = w * h - overlapOf(box, visible);
+        const cost = i + others * 6 + outside * 20 + (hit ? 4000 : 0) + letters.filter((n) => boxDist(box, n.at) < 7 * ui).length * 400 + onLines(box);
+        if (!best || cost < best.cost) best = { at, box, cost, blocked: hit || others > 0 || outside > 1 };
+      });
+      const { at, box, blocked } = best!;
+      if (last && crowded && blocked) {
+        names.delete(p.id);
+        taken.delete(p.id);
+        continue;
+      }
+      names.set(p.id, at);
+      taken.set(p.id, box);
+    }
+  }
+
+  // A callout never lies on a grenade, a token or an arrow, or a second time next to itself: three smokes on Stairs say it once.
   const callouts = new Set<string>();
   const said: Array<{ text: string; at: XY }> = [];
-  const tips = items.flatMap((i): XY[] => { if (i.kind !== "arrow") return []; const [x, y] = i.points[i.points.length - 1]; return [px({ x, y })]; });
-  const offNades = (b: Box, id: string) => nades.every((n) => n.id === id || boxDist(b, px(n)) >= 9 * ui) && tips.every((t) => boxDist(b, t) >= 6 * ui);
   for (const n of nades) {
-    const [x, y] = px(n);
-    const text = places.get(n.id) ?? "";
+    const [x, y] = of(n);
+    const text = texts.get(n.id);
+    if (!text) continue;
     if (said.some((s) => s.text === text && Math.hypot(s.at[0] - x, s.at[1] - y) < 90 * ui)) continue;
-    const w = (text || "18 s").length * 6.6 * ui;
+    const w = textWidth(text, 12 * ui);
     const box = { x: x - w / 2, y: y + nadeRadius(n.type, ui, unitPx) + 2 * ui, w, h: 13 * ui };
-    const inside = box.x >= visible.x && box.x + w <= visible.x + visible.w && box.y + box.h <= visible.y + visible.h;
-    if (!inside || !free(box) || !offDiscs(box) || !offNades(box, n.id)) continue;
+    const free =
+      overlapOf(box, visible) >= w * box.h - 1 &&
+      [...taken.values()].every((t) => overlapOf(box, t) === 0) &&
+      !onDiscs(box) &&
+      letters.every((l) => l.id === n.id || boxDist(box, l.at) >= 9 * ui) &&
+      lines.every((l) => l.weight < 9 * ui || lengthIn(box, l.a, l.b) < 6 * ui);
+    if (!free) continue;
     callouts.add(n.id);
-    if (text) said.push({ text, at: [x, y] });
-    taken.push(box);
+    said.push({ text, at: [x, y] });
+    taken.set(n.id, box);
   }
-  return { names, callouts };
+  return { names, callouts, marks };
 }
 
 // ─── Drawing ─────────────────────────────────────────────
@@ -236,8 +367,8 @@ export interface BoardDrawOpts {
   flying?: Set<string>;
   /** Seconds left of older smokes and fires; 0 = gone, drawn as a trace. */
   left?: Map<string, number>;
-  /** Callouts of the landing spots. */
-  places?: Map<string, string>;
+  /** What is written under the grenades, from `nadeCallouts`. */
+  callouts?: Map<string, string>;
   labels?: BoardLabels;
   /** Arrows step back while the players walk them. */
   playing?: boolean;
@@ -265,9 +396,9 @@ function arrowHead(ctx: CanvasRenderingContext2D, pts: XY[], size: number, len: 
   ctx.fill();
 }
 
-function outlinedText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, fill: string, px: number, align: CanvasTextAlign = "center") {
+function outlinedText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, fill: string, px: number) {
   ctx.font = `600 ${px}px ${pageFont("sans")}`;
-  ctx.textAlign = align;
+  ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.lineWidth = Math.max(3, px / 3.2);
   ctx.strokeStyle = CANVAS_COLORS.canvas;
@@ -360,9 +491,21 @@ function drawNade(ctx: CanvasRenderingContext2D, item: BoardNade, items: BoardIt
     ctx.lineWidth = 2 * ui;
     ctx.stroke();
   }
-  outlinedText(ctx, item.type === "HE" ? "HE" : item.type[0], x, y, style.line, 12 * ui);
-  const text = [o.places?.get(item.id), left ? `${left} s` : null].filter(Boolean).join(" ");
-  if (text && left !== 0 && (selected || !o.labels || o.labels.callouts.has(item.id))) outlinedText(ctx, text, x, y + r + 9 * ui, CANVAS_COLORS.textSecondary, 12 * ui);
+}
+
+function nadeMark(ctx: CanvasRenderingContext2D, item: BoardNade, o: BoardDrawOpts) {
+  // In the air it is a dot, and a pile is one only when all of it has landed.
+  if (o.flying?.has(item.id)) return;
+  const mark = o.flying?.size ? undefined : o.labels?.marks.get(item.id);
+  if (o.left?.get(item.id) === 0) ctx.globalAlpha = 0.25;
+  if (!mark) outlinedText(ctx, nadeLetter(item.type), item.x * o.size, item.y * o.size, grenadeStyle(item.type).line, 12 * o.ui);
+  else if (mark.text) outlinedText(ctx, mark.text, ...mark.at, CANVAS_COLORS.textPrimary, 12 * o.ui);
+}
+
+function nadeCallout(ctx: CanvasRenderingContext2D, item: BoardNade, o: BoardDrawOpts) {
+  const text = o.callouts?.get(item.id);
+  if (!text || o.flying?.has(item.id) || (o.labels && !o.labels.callouts.has(item.id))) return;
+  outlinedText(ctx, text, item.x * o.size, item.y * o.size + nadeRadius(item.type, o.ui, o.unitPx) + 9 * o.ui, CANVAS_COLORS.textSecondary, 12 * o.ui);
 }
 
 function drawPlayer(ctx: CanvasRenderingContext2D, item: BoardPlayer, number: string, o: BoardDrawOpts, selected: boolean) {
@@ -398,31 +541,44 @@ function drawPlayer(ctx: CanvasRenderingContext2D, item: BoardPlayer, number: st
   ctx.textBaseline = "middle";
   ctx.fillStyle = rival ? color : CANVAS_COLORS.canvas;
   ctx.fillText(number, x, y + 0.5 * ui);
+}
+
+function playerName(ctx: CanvasRenderingContext2D, item: BoardPlayer, o: BoardDrawOpts, selected: boolean) {
   if (item.label.length <= 2) return;
   const placed = o.labels?.names.get(item.id);
   if (o.labels && !placed && !selected) return;
-  const { side, dx } = placed ?? { side: "bottom", dx: 0 };
-  const gap = r + 6 * ui;
-  const fill = rival ? color : CANVAS_COLORS.textPrimary;
-  if (side === "right") outlinedText(ctx, item.label, x + gap, y, fill, 13 * ui, "left");
-  else if (side === "left") outlinedText(ctx, item.label, x - gap, y, fill, 13 * ui, "right");
-  else outlinedText(ctx, item.label, x + dx, side === "top" ? y - gap - 5 * ui : y + gap + 5 * ui, fill, 13 * ui);
+  const [dx, dy] = placed ?? [0, (BOARD_PLAYER_RADIUS + 11) * o.ui];
+  const rival = !!o.ours && item.side !== o.ours;
+  outlinedText(ctx, item.label, item.x * o.size + dx, item.y * o.size + dy, rival ? sideColor(item.side) : CANVAS_COLORS.textPrimary, 13 * o.ui);
 }
 
-/** Draw order: utility and drawings under the players, text on top. */
+/** Draw order: utility and drawings under the players; names and callouts on top of all of them. */
 const LAYER: Record<BoardItem["kind"], number> = { util: 0, line: 1, arrow: 2, player: 3, text: 4 };
 
 export function drawBoardItems(ctx: CanvasRenderingContext2D, items: BoardItem[], o: BoardDrawOpts) {
   const numbers = tokenNumbers(items);
-  for (const item of [...items].sort((a, b) => LAYER[a.kind] - LAYER[b.kind])) {
-    const selected = o.selectedId === item.id;
-    ctx.save();
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
+  const sorted = [...items].sort((a, b) => LAYER[a.kind] - LAYER[b.kind]);
+  const each = (draw: (item: BoardItem, selected: boolean) => void) => {
+    for (const item of sorted) {
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      draw(item, o.selectedId === item.id);
+      ctx.restore();
+    }
+  };
+  each((item, selected) => {
     if (item.kind === "line" || item.kind === "arrow") drawStroke(ctx, item, o, selected);
     else if (item.kind === "util") drawNade(ctx, item, items, o, selected);
+  });
+  each((item, selected) => {
+    if (item.kind === "util") nadeMark(ctx, item, o);
     else if (item.kind === "player") drawPlayer(ctx, item, numbers.get(item.id) ?? "", o, selected);
-    else {
+  });
+  each((item, selected) => {
+    if (item.kind === "util") nadeCallout(ctx, item, o);
+    else if (item.kind === "player") playerName(ctx, item, o, selected);
+    else if (item.kind === "text") {
       const [x, y] = [item.x * o.size, item.y * o.size];
       outlinedText(ctx, item.text, x, y, COLOR[item.color], 15 * o.ui);
       if (selected) {
@@ -432,8 +588,7 @@ export function drawBoardItems(ctx: CanvasRenderingContext2D, items: BoardItem[]
         ctx.strokeRect(x - w / 2 - 6 * o.ui, y - 13 * o.ui, w + 12 * o.ui, 26 * o.ui);
       }
     }
-    ctx.restore();
-  }
+  });
 }
 
 // ─── Picking and moving ──────────────────────────────────

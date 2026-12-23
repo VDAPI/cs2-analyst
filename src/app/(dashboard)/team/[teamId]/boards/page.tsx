@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { X } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -7,16 +8,16 @@ import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import { pluralForm } from "@/lib/i18n/translate";
 import { parseBoardData, type BoardSide, type BoardStep } from "@/lib/team/board";
-import { getTeamContext } from "@/lib/team/load";
+import { findTeamMatches, getTeamContext } from "@/lib/team/load";
 import { boardMaps } from "@/lib/team/maps";
 import { canEditItem } from "@/lib/team/roster";
 import { formatShortDate } from "@/lib/utils/formatters";
 import { mapDisplayName } from "@/lib/utils/mapNames";
+import { mapThumbUrl } from "@/lib/utils/maps";
 import { cn } from "@/lib/utils/cn";
 import { UpgradeHint } from "@/components/billing/upgrade-hint";
 import { Panel, PanelGroup } from "@/components/studio";
 import { SIDE_VAR } from "@/components/studio/tones";
-import { MapPicker } from "@/components/team/map-picker";
 import { TeamFrame } from "@/components/team/team-frame";
 import { BoardThumb } from "@/components/team/tactics/board-thumb";
 import { NewTactic } from "@/components/team/tactics/new-tactic";
@@ -49,13 +50,14 @@ export default async function TacticsPage({ params, searchParams }: Props) {
   const ctx = await getTeamContext(prisma, userId, teamId);
   if (!ctx) notFound();
 
-  const [rows, { paid, limits }] = await Promise.all([
+  const [rows, { paid, limits }, played] = await Promise.all([
     prisma.tacticBoard.findMany({
       where: { teamId },
       orderBy: { updatedAt: "desc" },
       select: { id: true, name: true, map: true, side: true, data: true, updatedAt: true, createdById: true, rival: { select: { id: true, name: true } } },
     }),
     loadTeamAccess(prisma, teamId),
+    findTeamMatches(prisma, ctx, 1),
   ]);
   const full = rows.length >= limits.boards;
   const all = rows.map(
@@ -79,13 +81,13 @@ export default async function TacticsPage({ params, searchParams }: Props) {
   };
   const shownMaps = maps.filter((m) => count(shown, m) > 0);
   const stepsKey = { one: "teamTactics.stepsOne", few: "teamTactics.stepsFew", many: "teamTactics.stepsMany" } as const;
-  const create = <NewTactic teamId={teamId} maps={boardMaps().map((m) => m.name)} />;
+  const create = <NewTactic teamId={teamId} maps={boardMaps().map((m) => m.name)} played={played.length > 0} />;
 
   if (all.length === 0) {
     return (
       <TeamFrame team={ctx.team} active="tactics" title={t("teamTactics.title")}>
         <div className="grid justify-items-center gap-5 px-4 py-20 text-center">
-          <p className="max-w-sm text-[var(--text-secondary)]">{t("teamTactics.empty")}</p>
+          <p className="max-w-sm text-[var(--text-secondary)]">{t(played.length > 0 ? "teamTactics.emptyPlayed" : "teamTactics.empty")}</p>
           {create}
         </div>
       </TeamFrame>
@@ -97,25 +99,14 @@ export default async function TacticsPage({ params, searchParams }: Props) {
       {full && !paid && <UpgradeHint text={t("teamTactics.limitFree", { n: limits.boards })} action={t("teamOverview.plan")} className="rounded-none border-0 border-b border-solid border-[var(--border)] sm:px-5" />}
       {(maps.length > 1 || rivals.length > 0) && (
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-[var(--border)] px-3 py-2.5 sm:px-5">
-          {maps.length > 1 && <MapPicker label={t("teamTactics.maps")} items={maps.map((m) => ({ map: m, matches: count(all, m), active: m === map, href: href({ map: m === map ? undefined : m, rival: rival?.id }) }))} />}
+          {maps.length > 1 && (
+            <Filter
+              label={t("teamTactics.maps")}
+              items={maps.map((m) => ({ key: m, active: m === map, href: href({ map: m === map ? undefined : m, rival: rival?.id }), text: mapDisplayName(m), image: mapThumbUrl(m), n: count(all, m) }))}
+            />
+          )}
           {rivals.length > 0 && (
-            <nav aria-label={t("teamTactics.rivals")} className="flex max-w-full items-center gap-2 overflow-x-auto text-sm [scrollbar-width:none]">
-              <span className="text-[var(--text-tertiary)]">{t("teamTactics.rivals")}</span>
-              {rivals.map((r) => (
-                <Link
-                  key={r.id}
-                  href={href({ map, rival: r === rival ? undefined : r.id })}
-                  scroll={false}
-                  aria-current={r === rival ? "page" : undefined}
-                  className={cn(
-                    "flex h-9 shrink-0 items-center rounded-md border px-2.5 font-medium transition-colors focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11",
-                    r === rival ? "border-[var(--accent)] bg-[var(--accent-muted)] text-[var(--text-primary)]" : "border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]"
-                  )}
-                >
-                  {r.name}
-                </Link>
-              ))}
-            </nav>
+            <Filter label={t("teamTactics.rivals")} caption items={rivals.map((r) => ({ key: r.id, active: r === rival, href: href({ map, rival: r === rival ? undefined : r.id }), text: r.name }))} />
           )}
         </div>
       )}
@@ -171,3 +162,30 @@ export default async function TacticsPage({ params, searchParams }: Props) {
 }
 
 const panelId = (map: string) => `taktyki.${map.toLowerCase().replace(/[^a-z0-9]/g, "-")}`;
+
+/** Links that narrow the list to one map or rival; the chosen one has an × that takes it off again. */
+function Filter({ label, caption, items }: { label: string; caption?: boolean; items: Array<{ key: string; active: boolean; href: string; text: string; image?: string; n?: number }> }) {
+  return (
+    <nav aria-label={label} className="flex max-w-full items-center gap-2 overflow-x-auto text-sm [scrollbar-width:none]">
+      {caption && <span className="text-[var(--text-tertiary)]">{label}</span>}
+      {items.map((i) => (
+        <Link
+          key={i.key}
+          href={i.href}
+          scroll={false}
+          aria-current={i.active ? "page" : undefined}
+          className={cn(
+            "flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-md border px-2.5 font-medium transition-colors focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none pointer-coarse:h-11",
+            i.active ? "border-[var(--accent)] bg-[var(--accent-muted)] text-[var(--text-primary)]" : "border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]"
+          )}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {i.image && <img src={i.image} alt="" className="h-6 w-6 object-contain" />}
+          {i.text}
+          {i.n != null && <span className="font-mono tabular-nums text-[var(--text-tertiary)]">{i.n}</span>}
+          {i.active && <X className="-mr-1 h-4 w-4" aria-hidden />}
+        </Link>
+      ))}
+    </nav>
+  );
+}

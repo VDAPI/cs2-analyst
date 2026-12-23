@@ -3,7 +3,8 @@ export const teamTacticsPl = {
   title: "Taktyki",
   // List
   new: "Nowa taktyka",
-  empty: "Rozrysuj pierwszą taktykę albo zacznij od rundy, którą już zagraliście.",
+  empty: "Rozrysuj pierwszą taktykę.",
+  emptyPlayed: "Zacznij od rundy, którą już zagraliście, albo od pustej mapy.",
   maps: "Mapy",
   rivals: "Przeciw",
   vs: "vs {name}",
@@ -56,7 +57,7 @@ export const teamTacticsPl = {
   clock: "Czas na zegarze",
   who: "Kto co robi",
   moves: "idzie",
-  nobody: "Bez rzucającego:",
+  thrower: "Kto rzuca?",
   play: "Odtwórz",
   pause: "Pauza",
   undo: "Cofnij",
