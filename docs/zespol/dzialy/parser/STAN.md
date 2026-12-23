@@ -1,21 +1,22 @@
-# Dział Parser i wydajność: stan (2026-12-22)
+# Dział Parser i wydajność: stan (2026-12-23)
 
-Audyt R01 zrobiony, kod aplikacji nietknięty. Na stronie ocen 7 kart w rundzie `parser-R01`, czekają na ocenę właściciela.
-Wyniki i liczby: `R01/audyt.md`. Karty: `R01/karty.json`, obrazy generuje `R01/makiety/build.py` + `zrzuty.cjs`.
+Właściciel kazał budować polecane warianty. Wszystkie 7 kart z audytu R01 jest zrobionych.
 
-| Karta | Wersja | Krytyk | Polecane |
-|---|---|---|---|
-| `parser.predkosc` | v3 | 4,4 (v2) | poprawka, też stare mecze |
-| `parser.runda` | v3 | 4,2 (v2) | poprawka |
-| `parser.rating` | v3 | 4,2 (v2) | prawdziwy KAST |
-| `parser.granaty` | v3 | 4,4 (v2) | poprawka, też stare mecze |
-| `parser.wgrywanie` | v5 | 4,0 | A (spakowane + limit 60 min) |
-| `parser.tryb` | v5 | 4,2 | A (szybciej, próbka jak dziś) |
-| `parser.kolejka` | v3 | 4,0 | poprawka |
+| Karta | Co jest | PR |
+|---|---|---|
+| `parser.predkosc` | dobra prędkość, też w starych meczach | 77 |
+| `parser.granaty` | miejsce i chwila rzutu, data meczu, celność, też stare mecze | 80 |
+| `parser.runda`, `parser.rating`, `parser.tryb` | runda raz, bez trenera, ekonomia po zakupach, KAST, analiza 21 → 13 s | 82 |
+| `parser.wgrywanie`, `parser.kolejka` | spakowane pliki, wgrywanie do 60 min, przerwana analiza rusza sama, czas do końca, powód błędu | ten, w którym zmienił się ten plik |
 
-Po ocenie krytyka naniesione drobne uwagi. `parser.wgrywanie` i `parser.tryb` potrzebowały więcej niż jednej poprawki (wyjątek od `ZESPOL.md` §4, bo decyzję „szybkość czy dokładność” zamówił Prowadzący). `parser.wstecz` odpadła.
+## Zmierzone (4 rdzenie, 16 GB, 2 procesy)
+- 5 prawdziwych dem wrzuconych naraz (84–644 MB): wszystkie gotowe w 51 s.
+- Wgrywanie trwające 330 s przechodzi (wcześniej Node ucinał po 300 s).
+- Zabity proces analizy: demo rusza samo, po drugim zabiciu kończy się błędem „przerwana”.
 
-## Następne kroki (po ocenach)
-1. Kolejność kodu: prędkość → runda i trener → rating → granaty → szybkość → kolejka → wgrywanie.
-2. Po poprawce prędkości Analiza stroi progi od nowa; normy pro i ML dopiero po 1–2.
-3. Z Konto ustalone: ekran uploadu ich, pliki spakowane i części nasze. Replay: 2 klatki/s w `replay-store.ts:137` po ich stronie.
+## Do sprawdzenia, gdy będzie komputer właściciela (ok. 2026-12-29)
+- Czas analizy i pamięć na jego sprzęcie, dema FACEIT z dogrywką i Premier.
+
+## Zostało
+- Ten sam mecz wgrany kilka razy tworzy kopie; ucięty plik .zst nie jest wykrywany przy wgrywaniu, tylko przy analizie.
+- Next.js 15.1.0 ma znaną lukę bezpieczeństwa (CVE-2025-66478), do podniesienia przed publicznym startem.

@@ -4,6 +4,7 @@
  */
 import type { PrismaClient } from "@prisma/client";
 import { deleteStoredDemo } from "./storage/demo-store";
+import { failureReason, needsNewFile, type FailureReason } from "./uploads/failure";
 
 /**
  * Delete an analysis: its match (rounds, events, replay data cascade), its
@@ -86,14 +87,83 @@ export async function replayDataComplete(prisma: PrismaClient, matchId: string):
 
 export interface QueueItem {
   id: string;
+  /** The file's name, or the service the match comes from. */
   label: string;
   map: string | null;
+  /** Date of the FACEIT / Premier match, to tell two on one map apart. */
+  matchDate: string | null;
+  /** Where to send another file for the same match. */
+  uploadHref: string;
   source: "MANUAL" | "FACEIT" | "STEAM";
   stage: QueueStage;
   progress: number;
-  error: string | null;
+  /** Why it failed; null while it hasn't. */
+  failure: FailureReason | null;
+  /** Running the same file again would fail the same way. */
+  needsNewFile: boolean;
+  /** Analyses that go before this one; null when it isn't waiting for its turn. */
+  ahead: number | null;
+  /** Seconds until it should be ready; null when unknown (no recent analyses, or still downloading). */
+  readyInS: number | null;
   matchId: string | null;
   createdAt: string;
+}
+
+/** Analyses measured for the waiting time. */
+const TYPICAL_SAMPLE = 20;
+
+/**
+ * Pure: place in the queue and time left for every waiting or running
+ * analysis, oldest first, as run by `parallel` processes. A finished one ends
+ * `typicalMs` after it started.
+ */
+export function queueForecast(
+  line: Array<{ id: string; running: boolean; progress: number }>,
+  typicalMs: number | null
+): Map<string, { ahead: number | null; readyInS: number | null }> {
+  const parallel = Math.max(1, line.filter((u) => u.running).length);
+  const out = new Map<string, { ahead: number | null; readyInS: number | null }>();
+  // When each process gets free, in ms from now.
+  const free: number[] = [];
+  for (const u of line) {
+    if (!u.running) continue;
+    const left = typicalMs === null ? 0 : typicalMs * (1 - Math.min(u.progress, 95) / 100);
+    free.push(left);
+    out.set(u.id, { ahead: null, readyInS: typicalMs === null ? null : Math.ceil(left / 1000) });
+  }
+  while (free.length < parallel) free.push(0);
+  let ahead = 0;
+  for (const u of line) {
+    if (u.running) continue;
+    free.sort((a, b) => a - b);
+    free[0] += typicalMs ?? 0;
+    out.set(u.id, { ahead, readyInS: typicalMs === null ? null : Math.ceil(free[0] / 1000) });
+    ahead++;
+  }
+  return out;
+}
+
+async function currentForecast(prisma: PrismaClient): Promise<ReturnType<typeof queueForecast>> {
+  const [line, recent] = await Promise.all([
+    prisma.demoUpload.findMany({
+      // A download still running has no file and no place in the queue yet.
+      where: { deletedAt: null, status: { in: ["QUEUED", "PARSING"] }, OR: [{ fileUrl: { not: "" } }, { status: "PARSING" }] },
+      select: { id: true, status: true, progress: true },
+      // Last touched when it was put in the queue: a retried or downloaded demo goes to the end.
+      orderBy: { updatedAt: "asc" },
+    }),
+    prisma.demoUpload.findMany({
+      where: { status: "COMPLETED", parseMs: { not: null } },
+      select: { parseMs: true },
+      orderBy: { updatedAt: "desc" },
+      take: TYPICAL_SAMPLE,
+    }),
+  ]);
+  const times = recent.map((r) => r.parseMs!).sort((a, b) => a - b);
+  return queueForecast(
+    line.map((u) => ({ id: u.id, running: u.status === "PARSING", progress: u.progress })),
+    times.length > 0 ? times[times.length >> 1] : null
+  );
 }
 
 /** Uploads shown on the queue screen: unfinished ones, plus the last day's. */
@@ -117,23 +187,25 @@ export async function getQueueItems(prisma: PrismaClient, userId: string): Promi
       matchId: true,
       createdAt: true,
       match: { select: { map: true } },
-      faceitMatch: { select: { map: true, date: true } },
-      steamMatch: { select: { createdAt: true } },
+      faceitMatch: { select: { id: true, map: true, date: true } },
+      steamMatch: { select: { id: true, createdAt: true } },
     },
   });
+  const active = uploads.some((u) => u.status === "QUEUED" || u.status === "PARSING");
+  const forecast = active ? await currentForecast(prisma) : null;
   return uploads.map((u) => ({
     id: u.id,
-    label: u.faceitMatch
-      ? `FACEIT · ${u.faceitMatch.date.toISOString().slice(0, 10)}`
-      : u.steamMatch
-        ? `Premier · ${u.steamMatch.createdAt.toISOString().slice(0, 10)}`
-        : u.fileName,
+    label: u.faceitMatch ? "FACEIT" : u.steamMatch ? "Premier" : u.fileName,
+    matchDate: (u.faceitMatch?.date ?? u.steamMatch?.createdAt)?.toISOString() ?? null,
+    uploadHref: `/upload?tab=file${u.faceitMatch ? `&faceit=${u.faceitMatch.id}` : u.steamMatch ? `&steam=${u.steamMatch.id}` : ""}`,
     map: u.match?.map ?? u.faceitMatch?.map ?? null,
     source: u.source,
     stage: queueStage(u.status),
     progress: u.progress,
-    // A QUEUED upload's error is a retry note, not a failure.
-    error: u.error,
+    failure: u.status === "FAILED" ? failureReason(u.error) : null,
+    needsNewFile: u.status === "FAILED" && needsNewFile(failureReason(u.error)),
+    ahead: forecast?.get(u.id)?.ahead ?? null,
+    readyInS: forecast?.get(u.id)?.readyInS ?? null,
     matchId: u.matchId,
     createdAt: u.createdAt.toISOString(),
   }));

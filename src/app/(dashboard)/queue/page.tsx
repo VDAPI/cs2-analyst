@@ -18,7 +18,7 @@ export default async function QueuePage() {
         title="Kolejka analiz"
         description={
           <>
-            Każde demo wysłane do analizy, z jego statusem. Gotowe trafiają do{" "}
+            Gotowe trafiają do{" "}
             <Link href="/library" className="text-[var(--accent-hover)] hover:underline">
               biblioteki
             </Link>
