@@ -356,7 +356,8 @@ export function whyInsights(t: TFunction, report: AntiStratReport, whose: "ours"
   const { top, rest } = whyGroups(report.rounds);
   const who = (g: LossGroup): string => {
     if (g.reason === "pistol") return g.rounds.map((r) => t(BUY_NAME[BUY_LETTER[r.buy]])).join(" · ");
-    return sharedFacts(t, g, nameOf, place).join(" · ");
+    // Word joiners: a nickname like "oh-_-" must not break in the middle.
+    return sharedFacts(t, g, (id) => nameOf(id).replaceAll("-", "\u2060-\u2060"), place).join(" · ");
   };
   const title = ({ reason, rounds }: LossGroup) => t(`teamMatch.why.${reason === "pistol" && rounds.length > 1 ? "pistolAfter" : reason}`);
   const rows = top.map(

@@ -11,7 +11,7 @@ import { mapWidth, ROW, Step } from "../round-view";
 
 /**
  * Every round lost for one reason on one map: the death that decided each,
- * from where, by round number, and the same moments as a list to watch one
+ * from where, by round number (short, so the labels fit on a phone), and the same moments as a list to watch one
  * after another. Where and who repeats is seen at once.
  */
 export function TurnsView({
@@ -41,7 +41,7 @@ export function TurnsView({
             label={t("teamMatch.turnsLabel", { name: title, rounds: turns.map(({ r }) => r.round).join(", ") })}
             players={turns.flatMap(({ r, turn }) => [
               { x: turn.from[0], y: turn.from[1], side: r.side === "CT" ? ("T" as const) : ("CT" as const) },
-              { x: turn.at[0], y: turn.at[1], side: r.side, state: "dead" as const, name: `R${r.round}` },
+              { x: turn.at[0], y: turn.at[1], side: r.side, state: "dead" as const, name: String(r.round) },
             ])}
             lines={turns.map(({ turn }) => ({ from: turn.from, to: turn.at, tone: "mistake" as const }))}
             callouts={callouts}

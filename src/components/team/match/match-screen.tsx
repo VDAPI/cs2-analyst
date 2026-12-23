@@ -131,42 +131,44 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
   const playersPanel = players.length > 0 && (
     // On a phone the picture of the round comes first: it is what the reasons above open.
     <Panel id={PLAYERS} title={t("teamMatch.players")} className="@max-[60rem]/studio:order-1 @max-[60rem]/studio:border-b">
-      <table className="data-table [&_:is(td,th)]:!px-2.5 sm:[&_:is(td,th):first-child]:!pl-5 max-sm:[&_:is(td,th):first-child]:!pl-3">
-        <thead>
-          <tr>
-            <th>{t("team.colPlayer")}</th>
-            <th className="!text-left max-sm:hidden">T</th>
-            <th className="!text-left max-sm:hidden">CT</th>
-            <th>{t("teamMatch.openings")}</th>
-            <th>K/D</th>
-          </tr>
-        </thead>
-        <tbody>
-          {players.map((p) => (
-            <tr key={p.steamId}>
-              {/* On a phone both sides go under the name, so the numbers are always on the screen. */}
-              <td className="max-sm:!max-w-none max-sm:!whitespace-normal max-sm:!border-r-0">
-                <span className="font-medium">{p.name}</span>
-                {(["T", "CT"] as const).map((s) => (
-                  <span key={s} className="flex items-baseline gap-2 text-[13px] sm:hidden">
-                    <b className="w-5 shrink-0 font-mono text-xs font-semibold" style={{ color: SIDE_VAR[s] }}>
-                      {s}
-                    </b>
-                    <Spot {...p[s]} />
-                  </span>
-                ))}
-              </td>
-              {(["T", "CT"] as const).map((s) => (
-                <td key={s} className="!text-left max-sm:hidden">
-                  <Spot {...p[s]} />
-                </td>
-              ))}
-              <td>{p.openings.join(":")}</td>
-              <td>{p.kd.join("/")}</td>
+      <div className="overflow-x-auto">
+        <table className="data-table [&_:is(td,th)]:!px-2.5 sm:[&_:is(td,th):first-child]:!pl-5 max-sm:[&_:is(td,th):first-child]:!pl-3">
+          <thead>
+            <tr>
+              <th>{t("team.colPlayer")}</th>
+              <th className="!text-left max-sm:hidden">T</th>
+              <th className="!text-left max-sm:hidden">CT</th>
+              <th>{t("teamMatch.openings")}</th>
+              <th>K/D</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {players.map((p) => (
+              <tr key={p.steamId}>
+                {/* On a phone both sides go under the name, so the numbers are always on the screen. */}
+                <td className="max-sm:!max-w-none max-sm:!whitespace-normal max-sm:!border-r-0">
+                  <span className="font-medium">{p.name}</span>
+                  {(["T", "CT"] as const).map((s) => (
+                    <span key={s} className="flex items-baseline gap-2 text-[13px] sm:hidden">
+                      <b className="w-5 shrink-0 font-mono text-xs font-semibold" style={{ color: SIDE_VAR[s] }}>
+                        {s}
+                      </b>
+                      <Spot {...p[s]} />
+                    </span>
+                  ))}
+                </td>
+                {(["T", "CT"] as const).map((s) => (
+                  <td key={s} className="!text-left max-sm:hidden">
+                    <Spot {...p[s]} />
+                  </td>
+                ))}
+                <td>{p.openings.join(":")}</td>
+                <td>{p.kd.join("/")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </Panel>
   );
   const top = nades[0]?.top[0];
@@ -396,7 +398,8 @@ function Spot({ role, spot }: SideSpot) {
       {spot?.place ? (
         <span className="font-mono text-[13px]">
           {spot.place}{" "}
-          <span className="text-[var(--text-tertiary)]">
+          {/* Not in the half-width column of a small laptop: the names need the room. */}
+          <span className="text-[var(--text-tertiary)] sm:@max-[72rem]/studio:hidden">
             {spot.n}/{spot.of}
           </span>
         </span>
