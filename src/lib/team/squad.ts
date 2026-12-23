@@ -1,0 +1,176 @@
+/**
+ * The team's roster screen, pure part: who plays regularly, who is on the
+ * bench, who often plays with the team but is not on its list, and which
+ * demo player a member is. DB side in squad-load.ts.
+ */
+import type { Role } from "@/lib/roles/roles";
+import type { FinalSide, TeamRoleName } from "./roster";
+
+/** Newest team matches the roster's numbers come from. */
+export const SQUAD_MATCHES = 15;
+const LINEUP_SIZE = 5;
+/** Below this many tries a percentage says nothing: show "2/5". */
+const PERCENT_FROM = 8;
+
+export interface RoleCount {
+  role: Role;
+  /** Anchor only: the site held most. */
+  site: "A" | "B" | null;
+  n: number;
+}
+
+export interface SquadStats {
+  matches: number;
+  rounds: number;
+  rating: number;
+  adr: number;
+  kills: number;
+  deaths: number;
+  firstKills: number;
+  firstDeaths: number;
+  clutchWins: number;
+  clutchAttempts: number;
+  tradedDeaths: number;
+  tradeDeaths: number;
+}
+
+export interface SquadPlayer {
+  /** Member id, or the SteamID of a player without an account. */
+  key: string;
+  member: {
+    id: string;
+    userId: string;
+    role: TeamRoleName;
+    isMe: boolean;
+    /** The account's linked Steam: counted in demos, or hidden by an account picked by hand. */
+    linkedSteam: "used" | "hidden" | null;
+  } | null;
+  name: string | null;
+  image: string | null;
+  /** The player in demos; null = nobody said which one yet. */
+  steamId: string | null;
+  inGameName: string | null;
+  stats: SquadStats | null;
+  /** One entry per team match, oldest first; null = did not play. */
+  form: Array<number | null>;
+  roles: Record<FinalSide, RoleCount[]>;
+}
+
+export interface SquadMatch {
+  id: string;
+  map: string;
+  us: number;
+  them: number;
+}
+
+/** A player seen in demos who may be one of ours. */
+export interface Suggestion {
+  steamId: string;
+  name: string;
+  /** Matches together; null for a player already on the list by hand. */
+  matches: number | null;
+}
+
+export interface Squad {
+  players: SquadPlayer[];
+  /** The team matches behind the numbers, oldest first. */
+  matches: SquadMatch[];
+  /** Often on our side, not on the list. */
+  peers: Suggestion[];
+  /** Who the viewer may be in demos. */
+  me: Suggestion[];
+  /** Who another member may be, for the owner. */
+  others: Suggestion[];
+}
+
+/** Seats of the team's paid plan: `loadTeamAccess()` in src/lib/billing/team-access.ts. */
+export interface SquadSeats {
+  seats: number;
+  payerId: string | null;
+  seatedUserIds: string[];
+}
+
+export interface SquadGroups {
+  /** Members nobody has matched with a demo player: the one thing to fix. */
+  unknown: SquadPlayer[];
+  lineup: SquadPlayer[];
+  bench: SquadPlayer[];
+  /** Coaches who don't play. */
+  coaches: SquadPlayer[];
+}
+
+/** The five who play most of the recent team matches, the rest is the bench. Without matches there is no bench. */
+export function squadGroups(players: SquadPlayer[]): SquadGroups {
+  const coaches = players.filter((p) => p.member?.role === "COACH" && !p.stats);
+  const unknown = players.filter((p) => p.steamId === null && !coaches.includes(p));
+  const rest = players
+    .filter((p) => !coaches.includes(p) && !unknown.includes(p))
+    .sort((a, b) => (b.stats?.matches ?? 0) - (a.stats?.matches ?? 0) || (b.stats?.rounds ?? 0) - (a.stats?.rounds ?? 0));
+  const cut = rest.some((p) => p.stats) ? LINEUP_SIZE : rest.length;
+  return { unknown, lineup: rest.slice(0, cut), bench: rest.slice(cut), coaches };
+}
+
+/** "45%", or "2/5" while the sample is small, or null without one. */
+export function shareText(n: number, of: number): string | null {
+  if (of <= 0) return null;
+  return of >= PERCENT_FROM ? `${Math.round((n / of) * 100)}%` : `${n}/${of}`;
+}
+
+export interface PeerDemo {
+  players: Array<{ steamId: string; name: string; team: FinalSide }>;
+  /** Uploaded by the viewer: then two of the roster are enough. */
+  own: boolean;
+}
+
+/**
+ * Players who were on our side at least twice, most often first. A teammate's
+ * demo counts only when it is a team match (the rest of their library stays
+ * private); in the viewer's own demos two of the roster are enough, or the one
+ * player a new team knows.
+ */
+export function squadPeers(demos: PeerDemo[], roster: string[], together: number, minMatches = 2): Suggestion[] {
+  const ours = new Set(roster);
+  const seen = new Map<string, Suggestion & { matches: number }>();
+  for (const demo of demos) {
+    const need = demo.own ? Math.min(2, roster.length) : together;
+    for (const side of ["CT", "T"] as const) {
+      const five = demo.players.filter((p) => p.team === side);
+      if (need === 0 || five.filter((p) => ours.has(p.steamId)).length < need) continue;
+      for (const p of five) {
+        if (ours.has(p.steamId)) continue;
+        const row = seen.get(p.steamId) ?? { steamId: p.steamId, name: p.name, matches: 0 };
+        row.matches++;
+        seen.set(p.steamId, row);
+      }
+    }
+  }
+  return [...seen.values()].filter((p) => p.matches >= minMatches).sort((a, b) => b.matches - a.matches || a.name.localeCompare(b.name));
+}
+
+/** Suggestions for "who is this in demos", each player once, never somebody who is already a member. */
+export function identityChoices(lists: Suggestion[][], taken: Iterable<string>, max = 6): Suggestion[] {
+  const used = new Set(taken);
+  return lists
+    .flat()
+    .filter((s) => !used.has(s.steamId) && used.add(s.steamId))
+    .slice(0, max);
+}
+
+/** Roles of one side counted over matches, most played first; an anchor's site is the one held most often. */
+export function countRoles(samples: Array<{ role: Role; site: "A" | "B" | null }>): RoleCount[] {
+  const by = new Map<Role, { n: number; A: number; B: number }>();
+  for (const s of samples) {
+    const row = by.get(s.role) ?? { n: 0, A: 0, B: 0 };
+    row.n++;
+    if (s.site) row[s.site]++;
+    by.set(s.role, row);
+  }
+  return [...by]
+    .map(([role, { n, A, B }]): RoleCount => ({ role, n, site: role !== "anchor" || A === B ? null : A > B ? "A" : "B" }))
+    .sort((a, b) => b.n - a.n);
+}
+
+/** SteamID64 from the number itself or a steamcommunity.com/profiles/… link. */
+export function steamIdFrom(text: string): string | null {
+  return text.match(/(?<!\d)7656119\d{10}(?!\d)/)?.[0] ?? null;
+}
