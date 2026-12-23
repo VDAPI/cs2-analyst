@@ -10,10 +10,11 @@ import { SIDE_VAR } from "@/components/studio/tones";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 import { counted } from "@/lib/team/counted";
-import type { ItemTone, KillLine, Marks, Moment, NadeMark, ViewData, ViewGroup, ViewItem } from "@/lib/team/map-view";
-import { focusCrop } from "@/lib/team/play-map";
+import type { EventLine, ItemTone, Marks, Moment, NadeMark, ViewData, ViewGroup, ViewItem } from "@/lib/team/map-view";
+import { focusCrop, mapCrop, onLowerFloor, radarPoint, type XY } from "@/lib/team/play-map";
 import { NADE_VAR, PlayMap, type PlayMapCallout } from "../play-map";
-import { MapOverlay, UnderMarks, type OverlaySpot } from "./map-overlay";
+import { Lead } from "./lead";
+import { MapPick } from "./map-overlay";
 import { drawMarks, nadeBadge } from "./marks";
 import { ScrollStrip } from "./scroll-strip";
 import { ToBoard } from "./to-board";
@@ -41,6 +42,10 @@ interface ExplorerProps {
   teamId?: string;
   /** Filters of this view only. */
   filters?: React.ReactNode;
+  /** What the view says at a glance; the facts of `data.lead` when left out. */
+  lead?: React.ReactNode;
+  /** Panel above the list. */
+  above?: { id: string; content: React.ReactNode };
   /** Panel under the list. */
   below?: { id: string; content: React.ReactNode };
   footer?: React.ReactNode;
@@ -48,7 +53,7 @@ interface ExplorerProps {
   action?: React.ReactNode;
 }
 
-const TONE_BG: Record<ItemTone, string> = { good: "bg-[var(--good)]", mistake: "bg-[var(--mistake)]", even: "bg-[var(--text-tertiary)]", few: "border border-[var(--text-tertiary)]" };
+const TONE_COLOR: Record<ItemTone, string | undefined> = { good: "var(--good)", worse: "var(--warning)", even: undefined };
 
 const DETAILS_KEY = { setups: "teamMap.detailsSetups", plays: "teamMap.detailsSetups", utility: "teamMap.detailsUtility", duels: "teamMap.detailsDuels", rounds: "teamMap.detailsRounds" } as const;
 
@@ -62,7 +67,7 @@ const roundParam = (data: ViewData, m: Moment) => {
  * typical picture, a round chip that round. The selection is in the address,
  * so coming back from the replay lands on the same picture.
  */
-export function Explorer({ view, map, mapName, data, title, info, empty, callouts, watch, shared, teamId, filters, below, footer, action }: ExplorerProps) {
+export function Explorer({ view, map, mapName, data, title, info, empty, callouts, watch, shared, teamId, filters, lead, above, below, footer, action }: ExplorerProps) {
   const t = useT();
   const query = useSearchParams();
   const items = useMemo(() => data.groups.flatMap((g) => g.items), [data]);
@@ -114,6 +119,7 @@ export function Explorer({ view, map, mapName, data, title, info, empty, callout
         </div>
       }
     >
+      {lead ?? (data.lead && !above && <Lead facts={data.lead} color={SIDE_VAR[data.groups[0]?.items[0]?.side ?? "CT"]} onPick={pickItem} />)}
       {filters && <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] px-3 py-2 sm:px-5">{filters}</div>}
       {items.length === 0 ? <div className="p-6 text-center text-sm text-[var(--text-secondary)]">{empty}</div> : data.groups.map((g, i) => <Group key={i} group={g} open={open.has(g)} onToggle={() => toggle(g)} activeId={item.id} onPick={pickItem} />)}
       {footer}
@@ -125,9 +131,10 @@ export function Explorer({ view, map, mapName, data, title, info, empty, callout
       // Stacked, the panels of both columns share one order: map, its details, list, table.
       className="[&>*]:contents @[60rem]/studio:[&>*]:flex"
       left={{
-        panels: below ? [listId, below.id] : [listId],
+        panels: [above?.id, listId, below?.id].flatMap((x) => x ?? []),
         content: (
           <>
+            {above?.content}
             {list}
             {below?.content}
           </>
@@ -255,8 +262,14 @@ function Row({ item, active, onPick }: { item: ViewItem; active: boolean; onPick
           {item.round[0]}
         </span>
       )}
-      {item.nade && <i aria-hidden className="h-3 w-3 shrink-0 rounded-full" style={{ background: NADE_VAR[item.nade] }} />}
-      {item.tone && <i aria-hidden className={cn("h-2.5 w-2.5 shrink-0 rounded-full", TONE_BG[item.tone])} />}
+      {item.nr != null && (
+        <span className="flex w-6 shrink-0 flex-col items-center gap-1">
+          <span className="font-mono text-sm font-semibold leading-none tabular-nums text-[var(--text-primary)]">{item.nr}</span>
+          <span aria-hidden className="flex gap-0.5">
+            {item.nades?.map((type) => <i key={type} className="h-1.5 w-1.5 rounded-full first:last:w-3.5" style={{ background: NADE_VAR[type] }} />)}
+          </span>
+        </span>
+      )}
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 text-[15px] font-semibold leading-5 text-[var(--text-primary)]">
           {item.round && (
@@ -268,14 +281,18 @@ function Row({ item, active, onPick }: { item: ViewItem; active: boolean; onPick
         </span>
         {(item.why || item.sub) && (
           <span className="line-clamp-2 text-xs leading-4 text-[var(--text-secondary)]">
-            {item.why && <span className="font-medium text-[var(--text-primary)]">{item.why}</span>}
+            {item.why && (
+              <span className="font-medium text-[var(--text-primary)]" style={{ color: item.tone ? TONE_COLOR[item.tone] : undefined }}>
+                {item.why}
+              </span>
+            )}
             {item.why && item.sub && " · "}
             {item.sub}
           </span>
         )}
         {item.bar != null && !item.round && (
-          <span aria-hidden className={cn("relative mt-1 block h-1 rounded-full", item.tone ? "bg-[color-mix(in_srgb,var(--mistake)_70%,var(--surface-1))]" : "bg-[var(--surface-3)]", item.tone === "few" && "opacity-50")}>
-            <span className="block h-full rounded-full" style={{ width: `${Math.round(item.bar * 100)}%`, background: item.tone ? "var(--good)" : SIDE_VAR[item.side] }} />
+          <span aria-hidden className="relative mt-1 block h-1 rounded-full bg-[var(--surface-3)]">
+            <span className="block h-full rounded-full" style={{ width: `${Math.round(item.bar * 100)}%`, background: (item.tone && TONE_COLOR[item.tone]) ?? SIDE_VAR[item.side] }} />
             {item.mean != null && <span className="absolute -inset-y-0.5 w-0.5 bg-[var(--text-primary)] shadow-[0_0_0_1px_var(--surface-1)]" style={{ left: `${(item.mean * 100).toFixed(1)}%` }} />}
           </span>
         )}
@@ -326,20 +343,22 @@ function Preview({ mapRef, view, map, mapName, data, items, visible, item, index
   const step = (by: -1 | 1) => (view === "rounds" ? onItem(items[at + by].id) : onMoment(at + by));
 
   const drawn = drawMarks(data, item, marks);
-  const others = view === "utility" ? visible.filter((i) => i !== item).flatMap((i) => i.typical?.marks.g ?? []) : [];
-  const nades = [...others.map((g) => ({ type: g.type, x: g.at[0], y: g.at[1], dim: true })), ...(drawn.nades ?? [])];
-  const cloud = view === "setups" && index < 0 ? item.moments.flatMap((m) => m.marks.p ?? []).map((p) => [p[0], p[1]] as const) : [];
-  const spots: OverlaySpot[] =
-    view === "utility"
-      ? visible.flatMap((i) => (i.typical?.marks.g ?? []).map((g) => ({ id: i.id, at: g.at, active: i === item, label: i.title })))
-      : view === "duels"
-        ? [...new Set([...visible, item])].flatMap((i) => (i.at && i.tone ? [{ id: i.id, at: i.at, tone: i.tone, active: i === item, label: `${i.title} ${i.cells[0]}`, text: i.cells[0], ...(i === item || i.tone !== "few" ? { name: i.title } : {}) }] : []))
-        : [];
-  // A dot named "A" already says where A is.
-  const named = view === "duels" ? callouts.filter((c) => !spots.some((s) => s.name === c.text)) : callouts;
-  const busy = [...named.map((c) => [c.x, c.y] as const), ...(marks.d ?? []).flatMap(([kx, ky, vx, vy]) => [0, 0.2, 0.4, 0.6, 0.8, 1].map((k) => [kx + (vx - kx) * k, ky + (vy - ky) * k] as const))];
-  const landing = view === "utility" && index < 0 ? marks.g?.[0] : undefined;
-  const counts = landing?.from && landing.origins.length > 1 ? landing.from.map((from, i) => ({ from, to: landing.at, text: String(landing.origins[i][1]) })) : [];
+  const others = view === "utility" ? visible.filter((i) => i !== item).flatMap((i) => (i.typical?.marks.g ?? []).map((g) => ({ i, g }))) : [];
+  const nades = [...others.map(({ i, g }) => ({ type: g.type, x: g.at[0], y: g.at[1], dim: true, badge: String(i.nr) })), ...(drawn.nades ?? [])];
+  const cloud = view === "setups" && index < 0 ? item.moments.flatMap((m) => m.marks.p ?? []).map((p): XY => [p[0], p[1]]) : [];
+  const spots =
+    view === "duels" ? [...new Set([...visible, item])].flatMap((i) => (i.at ? [{ x: i.at[0], y: i.at[1], text: `${i.title} ${i.cells[0]}`, active: i === item, color: i.tone && TONE_COLOR[i.tone] }] : [])) : [];
+  const picks: Array<{ id: string; at: [number, number] }> =
+    view === "utility" ? visible.flatMap((i) => (i.typical?.marks.g ?? []).map((g) => ({ id: i.id, at: g.at }))) : view === "duels" ? visible.flatMap((i) => (i.at ? [{ id: i.id, at: i.at }] : [])) : [];
+  // On a map of two floors: everything this entry draws, in any round, so the picture stays put while stepping through them,
+  // and the other entries of the same floor. Both floors at once only when the entry itself is on both.
+  const at1024 = radarPoint(map);
+  const pixels = (points: Array<readonly [number, number]>) => points.map(([x, y]) => at1024(x, y));
+  const own = pixels([...pointsOf(marks), ...(view === "rounds" ? [] : [item.typical, ...item.moments].flatMap((m) => pointsOf(m?.marks)))]);
+  const below = onLowerFloor(map);
+  const crop = mapCrop(map, [...own, ...pixels(picks.map((p) => p.at)).filter((p) => own.some((q) => below(q) === below(p)))]);
+  // A pill named "A" already says where A is.
+  const named = callouts.filter((c) => !spots.some((s) => s.text.startsWith(`${c.text} `)));
   // The typical picture is drawn from one round (`moments[0]`); its grenades are counted over all of them.
   const source = index < 0 && (view === "setups" || view === "plays") ? t(marks.p ? "teamMap.standOf" : "teamMap.routeOf", { nr }) : "";
 
@@ -347,9 +366,9 @@ function Preview({ mapRef, view, map, mapName, data, items, visible, item, index
   // The line under it already has the usual time.
   const time = moment || !item.cells.includes(clock) ? clock : "";
   const facts = index < 0 ? item.facts : undefined;
-  // One grenade over all its rounds is the entry itself; from where and who is the news.
-  const listed = view === "utility" && index < 0 ? undefined : marks.g;
-  const details = (facts?.length ?? 0) + (listed?.length ?? 0) + (marks.k?.length ?? 0) > 0;
+  // One grenade over all its rounds is the entry itself, and a round's grenades are lines of its story.
+  const listed = marks.e || (view === "utility" && index < 0 && marks.g?.length === 1) ? undefined : marks.g;
+  const details = (facts?.length ?? 0) + (listed?.length ?? 0) + (marks.e?.length ?? 0) > 0;
 
   return (
     <>
@@ -376,7 +395,7 @@ function Preview({ mapRef, view, map, mapName, data, items, visible, item, index
         }
       >
         <div ref={mapRef} className="flex scroll-mt-14 flex-wrap items-baseline gap-x-4 gap-y-0.5 border-b border-[var(--border)] px-3 py-1.5 text-xs text-[var(--text-secondary)] sm:px-5">
-          <p className="min-w-0 max-w-full truncate">
+          <p className="min-w-0 max-w-full truncate sm:flex-1 sm:basis-0">
             {item.round && (
               <span className="mr-1.5 font-mono" style={{ color: SIDE_VAR[item.side] }}>
                 {item.side}
@@ -401,14 +420,18 @@ function Preview({ mapRef, view, map, mapName, data, items, visible, item, index
           <div className={MAP_FIT} style={mapFit(map)}>
             <PlayMap
               map={map}
-              focus="map"
               label={`${mapName}: ${item.title}${moment ? `, R${nr}` : ""}`}
               callouts={named}
-              under={<UnderMarks map={map} cloud={cloud} cloudColor={SIDE_VAR[item.side]} spots={spots} />}
+              crop={crop}
+              under={cloud.map((p, i) => {
+                const [x, y] = at1024(p[0], p[1]);
+                return <circle key={i} cx={x} cy={y} r={5} fill={SIDE_VAR[item.side]} fillOpacity={0.45} />;
+              })}
               {...drawn}
               nades={nades}
+              spots={spots}
             />
-            {spots.length > 0 && <MapOverlay map={map} spots={spots} busy={busy} counts={counts} onSpot={onItem} />}
+            {picks.length > 0 && <MapPick map={map} crop={crop} marks={picks} onPick={onItem} />}
           </div>
         </div>
         <div className={cn("flex flex-col gap-3 px-3 py-3 sm:px-5", view === "rounds" && (shared ? "hidden" : "sm:hidden"))}>
@@ -435,14 +458,22 @@ function Preview({ mapRef, view, map, mapName, data, items, visible, item, index
         <Panel id="teammap.details" className="order-2" title={t(DETAILS_KEY[view])}>
           <div className="flex flex-col gap-3 px-3 py-3 sm:px-5">
             {facts && <Facts facts={facts} />}
-            {listed && listed.length > 0 && <Nades data={data} marks={marks} nades={listed} />}
-            {marks.k && marks.k.length > 0 && <Kills data={data} kills={marks.k} side={item.side} />}
+            {listed && listed.length > 0 && <Nades data={data} item={item} nades={listed} />}
+            {marks.e && marks.e.length > 0 && <Events data={data} item={item} events={marks.e} nades={marks.g ?? []} />}
           </div>
         </Panel>
       )}
     </>
   );
 }
+
+const pointsOf = (marks?: Marks): Array<readonly [number, number]> => [
+  ...(marks?.p ?? []).map((p) => [p[0], p[1]] as const),
+  ...(marks?.w ?? []).flatMap((w) => (w.n > 0 ? w.pts : [])),
+  ...(marks?.g ?? []).map((g) => g.at),
+  ...(marks?.d ?? []).flatMap(([kx, ky, vx, vy]) => [[kx, ky] as const, [vx, vy] as const]),
+  ...(marks?.b ? [marks.b] : []),
+];
 
 function Step({ label, disabled, onClick, Icon }: { label: string; disabled: boolean; onClick: () => void; Icon: typeof ChevronLeft }) {
   return (
@@ -491,16 +522,10 @@ function Chips({ data, item, index, typicalName, onMoment }: { data: ViewData; i
                     type="button"
                     onClick={() => onMoment(i)}
                     aria-pressed={i === index}
-                    aria-label={`${t(won ? "studio.roundWon" : "studio.roundLost", { nr })}${m.duel == null ? "" : `, ${t(m.duel ? "teamMap.kill" : "teamMap.death")}`}`}
+                    aria-label={t(won ? "studio.roundWon" : "studio.roundLost", { nr })}
                     className={cn(
                       chip,
-                      m.duel != null
-                        ? m.duel
-                          ? "bg-[var(--good-muted)] text-[var(--good)]"
-                          : "bg-[var(--mistake-muted)] text-[var(--mistake)]"
-                        : won
-                          ? "bg-[var(--accent-2)] font-semibold text-[var(--on-accent)]"
-                          : "bg-[var(--surface-3)] text-[var(--text-secondary)] ring-1 ring-inset ring-[var(--border-hover)]",
+                      won ? "bg-[var(--accent-2)] font-semibold text-[var(--on-accent)]" : "bg-[var(--surface-3)] text-[var(--text-secondary)] ring-1 ring-inset ring-[var(--border-hover)]",
                       i === index && current
                     )}
                   >
@@ -536,50 +561,75 @@ function Facts({ facts }: { facts: NonNullable<ViewItem["facts"]> }) {
   );
 }
 
-function Nades({ data, marks, nades }: { data: ViewData; marks: Marks; nades: NadeMark[] }) {
+const NADE_KEY = { SMOKE: "playMap.smoke", MOLOTOV: "playMap.molotov", FLASH: "playMap.flash", HE: "playMap.he" } as const;
+const nadeKey = (type: string) => NADE_KEY[type as keyof typeof NADE_KEY] ?? "playMap.smoke";
+
+function Nades({ data, item, nades }: { data: ViewData; item: ViewItem; nades: NadeMark[] }) {
   const t = useT();
-  const name: Record<string, string> = { SMOKE: t("playMap.smoke"), MOLOTOV: t("playMap.molotov"), FLASH: t("playMap.flash"), HE: t("playMap.he") };
   // The rounds behind a repeated grenade; one round's own throw needs no number.
   const listed = (xs: Array<[number, number]>, names: string[], share?: string) => counted(xs.map(([i, n]) => [names[i], n]), share ? Number(share.split("/")[0]) : 1, 3);
   return (
-    <ul className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
+    <ul className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
       {nades.map((g, i) => (
         <li key={i} className="flex min-w-0 items-baseline gap-2">
-          <span className="min-w-8 shrink-0 font-mono font-semibold tabular-nums" style={{ color: NADE_VAR[g.type] }}>
-            {nadeBadge(marks, i)}
+          <span className="min-w-5 shrink-0 font-mono font-semibold tabular-nums" style={{ color: NADE_VAR[g.type] }}>
+            {nadeBadge(item, nades, i)}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[var(--text-primary)]">
-              {name[g.type] ?? g.type} {data.places[g.place]}
+            <span className="block text-[var(--text-primary)]">
+              {t(nadeKey(g.type))} {data.places[g.place]}
             </span>
             <span className="block text-xs text-[var(--text-secondary)]">
               {g.origins.length > 0 && `${t("teamMap.from", { place: listed(g.origins, data.places, g.share) })} · `}
               {listed(g.by, data.names, g.share)}
             </span>
           </span>
-          <span className="shrink-0 font-mono text-xs tabular-nums text-[var(--text-secondary)]">{g.clock}</span>
+          <span className="shrink-0 text-right font-mono text-xs tabular-nums text-[var(--text-secondary)]">
+            {g.share && <b className="block text-sm font-semibold leading-5 text-[var(--text-primary)]">{g.share}</b>}
+            {g.clock}
+          </span>
         </li>
       ))}
     </ul>
   );
 }
 
-function Kills({ data, kills, side }: { data: ViewData; kills: KillLine[]; side: "CT" | "T" }) {
-  const enemy = side === "CT" ? "T" : "CT";
-  const color = (ours: boolean) => ({ color: SIDE_VAR[ours ? side : enemy] });
+/** The round as it went: one column by the clock, so a nick is never cut and nothing is told out of order. */
+function Events({ data, item, events, nades }: { data: ViewData; item: ViewItem; events: EventLine[]; nades: NadeMark[] }) {
+  const t = useT();
+  const enemy = item.side === "CT" ? "T" : "CT";
+  const color = (ours: boolean) => ({ color: SIDE_VAR[ours ? item.side : enemy] });
   return (
-    <ol className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
-      {kills.map(([clock, killer, victim, ours, weapon], i) => (
-        <li key={i} className="flex min-w-0 items-baseline gap-2">
-          <span className="w-14 shrink-0 font-mono text-xs tabular-nums text-[var(--text-secondary)]">{clock}</span>
-          <span className="min-w-0 flex-1 truncate">
-            {killer >= 0 && <span style={color(!ours)}>{data.names[killer]}</span>}
-            <span className="text-[var(--text-tertiary)]"> × </span>
-            <span style={color(!!ours)}>{data.names[victim]}</span>
-          </span>
-          <span className="shrink-0 text-xs text-[var(--text-secondary)]">{weapon}</span>
-        </li>
-      ))}
+    <ol className="grid gap-y-1 text-sm">
+      {events.map((e, i) => {
+        const g = e[0] === "nade" ? nades[e[2]] : undefined;
+        return (
+          <li key={i} className="grid grid-cols-[3.75rem_minmax(0,1fr)_auto] items-baseline gap-2">
+            <span className="font-mono text-xs tabular-nums text-[var(--text-secondary)]">{e[1]}</span>
+            {e[0] === "kill" ? (
+              <>
+                <span className="font-medium">
+                  {e[2] >= 0 && <span style={color(!e[4])}>{data.names[e[2]]}</span>}
+                  <span className="text-[var(--text-tertiary)]"> × </span>
+                  <span style={color(!!e[4])}>{data.names[e[3]]}</span>
+                </span>
+                <span className="text-xs text-[var(--text-secondary)]">{e[5]}</span>
+              </>
+            ) : e[0] === "plant" ? (
+              <span className="col-span-2 font-semibold text-[var(--t-gold)]">{t("teamMap.planted", { site: e[2] })}</span>
+            ) : (
+              g && (
+                <span className="col-span-2 text-[13px] text-[var(--text-secondary)]">
+                  <b className="mr-2 font-mono font-semibold tabular-nums" style={{ color: NADE_VAR[g.type] }}>
+                    {nadeBadge(item, nades, e[2])}
+                  </b>
+                  {t(nadeKey(g.type))} {data.places[g.place]} · {data.names[g.by[0][0]]}
+                </span>
+              )
+            )}
+          </li>
+        );
+      })}
     </ol>
   );
 }

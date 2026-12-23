@@ -48,6 +48,15 @@ export interface PlayMapLine {
   cross?: Side;
 }
 
+/** A place with a few words written on it: "Outside 8:5". */
+export interface PlayMapSpot {
+  x: number;
+  y: number;
+  text: string;
+  active?: boolean;
+  color?: string;
+}
+
 export interface PlayMapCallout {
   text: string;
   x: number;
@@ -65,6 +74,7 @@ export interface PlayMapProps {
   /** Where the bomb went down. */
   bomb?: readonly [number, number] | null;
   callouts?: PlayMapCallout[];
+  spots?: PlayMapSpot[];
   /** SVG in radar pixels between the map and everything else: context that must not cover a mark. */
   under?: React.ReactNode;
   /** `marks`: zoom to what is drawn (cells of a sheet); `map`: the whole map. Default (`mapCrop`): the whole map, zoomed only where two floors share the picture. */
@@ -117,7 +127,7 @@ const BADGE_AT = [0.62, 0.5, 0.74, 0.38, 0.86, 0.25];
  * the studio's `MomentMap`, with the marks team screens need. Plain SVG and
  * HTML, so it renders on the server; pair it with `ReplayLink`.
  */
-export function PlayMap({ map, label, players = [], routes = [], nades = [], lines = [], bomb, callouts = [], under, focus, aspect, crop: given, className }: PlayMapProps) {
+export function PlayMap({ map, label, players = [], routes = [], nades = [], lines = [], bomb, callouts = [], spots = [], under, focus, aspect, crop: given, className }: PlayMapProps) {
   const at = radarPoint(map);
   const ways = routes
     .filter((r) => r.points.length > 1)
@@ -132,6 +142,7 @@ export function PlayMap({ map, label, players = [], routes = [], nades = [], lin
     ...dots.map((d) => d.at),
     ...thrown.map((n) => n.at),
     ...duels.flatMap((d) => [d.from, d.to]),
+    ...spots.map((s) => at(s.x, s.y)),
     ...(plant ? [plant] : []),
   ];
   const crop = given ?? (focus === "marks" ? focusCrop(map, marked, aspect) : focus === "map" ? focusCrop(map, []) : mapCrop(map, marked));
@@ -141,6 +152,23 @@ export function PlayMap({ map, label, players = [], routes = [], nades = [], lin
   const labels = (width: number) => {
     const k = width / crop.w;
     const texts: Array<LabelAsk & { node: React.ReactNode }> = [];
+    for (const s of [...spots].sort((a, b) => Number(!!b.active) - Number(!!a.active))) {
+      texts.push({
+        at: at(s.x, s.y),
+        on: true,
+        w: s.text.length * CHAR + 12,
+        h: 20,
+        r: 4,
+        node: (
+          <span
+            style={{ borderColor: s.active ? "var(--text-primary)" : (s.color ?? "var(--border-hover)") }}
+            className={cn("block rounded-full border bg-[color-mix(in_srgb,var(--canvas)_85%,transparent)] px-[5px] py-[3px] font-mono text-xs leading-none tabular-nums", s.active ? "font-semibold text-[var(--text-primary)]" : "text-[var(--text-secondary)]")}
+          >
+            {s.text}
+          </span>
+        ),
+      });
+    }
     for (const w of ways) {
       if (!w.badge) continue;
       const line = w.parts.reduce((a, b) => (b.length >= a.length ? b : a));
@@ -171,7 +199,7 @@ export function PlayMap({ map, label, players = [], routes = [], nades = [], lin
         r,
         ...box,
         on: !SMALL_NADE.has(n.type) || r * 2 > box.w,
-        node: <span className={cn("font-mono text-xs font-semibold leading-none tabular-nums text-[var(--text-primary)]", SHADOW, n.dim && "opacity-40")}>{n.badge}</span>,
+        node: <span className={cn("font-mono text-xs font-semibold leading-none tabular-nums text-[var(--text-primary)]", SHADOW, n.dim && "opacity-60")}>{n.badge}</span>,
       });
     }
     for (const c of callouts) {
@@ -208,6 +236,11 @@ export function PlayMap({ map, label, players = [], routes = [], nades = [], lin
             C4
           </At>
         )}
+        {spots.map((s, i) => (
+          <At key={`s${i}`} crop={crop} at={at(s.x, s.y)} style={{ background: s.color ?? "var(--text-secondary)" }} className="h-2 w-2 rounded-full shadow-[0_0_0_2px_var(--canvas)]">
+            {null}
+          </At>
+        ))}
         {dots.map((d, i) =>
           d.state === "dead" ? (
             <Cross key={`p${i}`} crop={crop} at={d.at} side={d.side} />

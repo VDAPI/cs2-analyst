@@ -39,14 +39,18 @@ export function siteCallouts(map: string, sites: SiteCentres): Array<{ text: str
   });
 }
 
+/** Whether a radar pixel belongs to the drawing of the lower floor (Nuke, Vertigo). */
+export function onLowerFloor(map: string): (p: XY) => boolean {
+  const box = getMapConfig(map)?.lower?.box;
+  return ([x, y]) => !!box && x >= box.x - 8 && x <= box.x + box.w + 8 && y >= box.y - 8 && y <= box.y + box.h + 8;
+}
+
 /**
  * A route in radar pixels cut where it changes floors: the two are drawn next
  * to each other, so the line between them would cross the whole map.
  */
 export function splitByFloor(map: string, points: XY[]): XY[][] {
-  const box = getMapConfig(map)?.lower?.box;
-  if (!box) return [points];
-  const below = ([x, y]: XY) => x >= box.x - 8 && x <= box.x + box.w + 8 && y >= box.y - 8 && y <= box.y + box.h + 8;
+  const below = onLowerFloor(map);
   const parts: XY[][] = [];
   points.forEach((p, i) => {
     if (i === 0 || below(p) !== below(points[i - 1])) parts.push([p]);

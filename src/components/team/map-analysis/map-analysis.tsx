@@ -3,19 +3,23 @@ import Link from "next/link";
 import { ListVideo } from "lucide-react";
 import { buttonVariants, InfoPopover, LinkTabs, Pager } from "@/components/ui";
 import { Panel } from "@/components/studio";
+import { SIDE_VAR } from "@/components/studio/tones";
 import { getMapPlaces } from "@/lib/analysis/persist-utility";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { pluralForm } from "@/lib/i18n/translate";
 import type { AntiStratReport } from "@/lib/team/antistrat";
-import { BUY_FILTERS, buildView, duelPlayers, filterRounds, LAST_OPTIONS, MAP_VIEWS, mapHref, NADE_FILTERS, parseMapQuery, peopleTable, type BuyFilter, type MapQuery, type MapView, type RawQuery } from "@/lib/team/map-view";
+import { aimsOf, BUY_FILTERS, buildView, duelPlayers, filterRounds, LAST_OPTIONS, MAP_VIEWS, mapHref, NADE_FILTERS, parseMapQuery, peopleTable, type BuyFilter, type MapQuery, type MapView, type RawQuery } from "@/lib/team/map-view";
 import { cn } from "@/lib/utils/cn";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { siteCallouts } from "@/lib/team/play-map";
 import type { PlayMapCallout } from "../play-map";
 import { Explorer } from "./explorer";
-import { FilterSelect, FilterTabs, type FilterOption } from "./filters";
+import { AimBar } from "./aim-bar";
+import { DuelTable } from "./duel-table";
+import { FilterChips, FilterSelect, FilterTabs, type FilterChip, type FilterOption } from "./filters";
+import { Lead } from "./lead";
 import { PeopleTable } from "./people-table";
 
 const VIEW_KEY: Record<MapView, MessageKey> = { setups: "teamMap.viewSetups", plays: "teamMap.viewPlays", utility: "teamMap.viewUtility", duels: "teamMap.viewDuels", rounds: "teamMap.viewRounds" };
@@ -27,7 +31,7 @@ const BUY_KEY: Record<BuyFilter, MessageKey> = { pistol: "teamMap.buyPistol", af
 const NADE_KEY = { SMOKE: "antistrat.utilSmoke", MOLOTOV: "antistrat.utilMolotov", FLASH: "antistrat.utilFlash", HE: "antistrat.utilHe" } as const;
 
 /** Filters a view adds to side, buy and demos; switching views drops them. */
-const OWN_FILTERS = ["type", "player", "first", "awp", "result", "bomb", "play", "page"] as const;
+const OWN_FILTERS = ["type", "player", "first", "awp", "result", "why", "bomb", "play", "page"] as const;
 
 async function siteLabels(map: string): Promise<PlayMapCallout[]> {
   return siteCallouts(map, (await getMapPlaces(prisma, map)).sites);
@@ -81,6 +85,7 @@ export async function MapAnalysis({
       first: q.first ? 1 : null,
       awp: q.awp ? 1 : null,
       result: q.result,
+      why: q.why,
       bomb: q.bomb,
       play: q.play,
       ...change,
@@ -100,27 +105,31 @@ export async function MapAnalysis({
     ...(["CT", "T"] as const).map((s) => ({ label: s, href: href({ side: s, play: null, player: null }), active: q.side === s, tone: s })),
   ];
   const lasts = LAST_OPTIONS.filter((n) => n < report.matches.length);
-  const filtered = !!(q.buy || q.last || q.type || q.player || q.first || q.awp || q.result || q.bomb || q.play);
+  const filtered = !!(q.buy || q.last || q.type || q.player || q.first || q.awp || q.result || q.why || q.bomb || q.play);
 
-  const players = q.view === "duels" ? duelPlayers(report, rounds, q) : [];
+  const players = q.view === "duels" ? duelPlayers(report, rounds) : [];
+  const resultChips = ({ won, lost, whys }: NonNullable<typeof view.results>): FilterChip[] => [
+    { n: won + lost, label: t("teamMap.resultEvery"), href: href({ result: null, why: null }), active: !q.result && !q.why },
+    { n: won, label: t("teamMap.resultWon"), href: href({ result: q.result === "won" ? null : "won", why: null }), active: q.result === "won" },
+    { n: lost, label: t("teamMap.resultLost"), href: href({ result: q.result === "lost" ? null : "lost", why: null }), active: q.result === "lost" },
+    ...whys.map((w) => ({ n: w.n, label: w.label, href: href({ why: q.why === w.value ? null : w.value, result: null }), active: q.why === w.value })),
+  ];
   const own =
     q.view === "utility" ? (
       <FilterTabs key="type" label={t("teamMap.type")} options={options("type", t("teamMap.typeAll"), NADE_FILTERS.map((v) => ({ value: v, label: t(NADE_KEY[v]) })))} />
     ) : q.view === "duels" ? (
-      <Fragment key="duels">
-        <FilterSelect label={t("teamMap.player")} options={options("player", t("teamMap.team"), players.map((p) => ({ value: p.steamId, label: `${p.name} ${p.kills}:${p.deaths}` })))} />
-        <FilterTabs
-          label={t("teamMap.viewDuels")}
-          options={[
-            { label: t("teamMap.typeAll"), href: href({ first: null, awp: null }), active: !q.first && !q.awp },
-            { label: t("teamMap.firstOnly"), href: href({ first: 1, awp: null }), active: q.first },
-            { label: t("teamMap.awpOnly"), href: href({ first: null, awp: 1 }), active: q.awp },
-          ]}
-        />
-      </Fragment>
+      <FilterTabs
+        key="duels"
+        label={t("teamMap.viewDuels")}
+        options={[
+          { label: t("teamMap.typeAll"), href: href({ first: null, awp: null }), active: !q.first && !q.awp },
+          { label: t("teamMap.firstOnly"), href: href({ first: 1, awp: null }), active: q.first },
+          { label: t("teamMap.awpOnly"), href: href({ first: null, awp: 1 }), active: q.awp },
+        ]}
+      />
     ) : q.view === "rounds" ? (
       <Fragment key="rounds">
-        <FilterSelect label={t("teamMap.result")} options={options("result", t("teamMap.resultAll"), [{ value: "won", label: t("teamMap.resultWon") }, { value: "lost", label: t("teamMap.resultLost") }])} />
+        {view.results && <FilterChips label={t("teamMap.results")} options={resultChips(view.results)} />}
         <FilterSelect
           label={t("teamMap.bomb")}
           options={options("bomb", t("teamMap.bombAll"), [
@@ -170,6 +179,20 @@ export async function MapAnalysis({
         shared={shared}
         teamId={teamId}
         filters={own}
+        lead={q.view === "plays" && rounds.length > 0 ? <AimBar key="aims" aims={aimsOf(rounds)} open={q.bomb} href={(site) => href({ bomb: site })} /> : undefined}
+        above={
+          players.length > 0
+            ? {
+                id: "teammap.who",
+                content: (
+                  <Panel key="who" id="teammap.who" className="order-2 grow-0" title={t("teamMap.who")}>
+                    {view.data.lead && <Lead facts={view.data.lead} color={SIDE_VAR[q.side ?? "CT"]} />}
+                    <DuelTable players={players} side={q.side ?? "CT"} open={q.player} href={(player) => href({ player })} />
+                  </Panel>
+                ),
+              }
+            : undefined
+        }
         below={
           people && people.rows.length > 0
             ? {
