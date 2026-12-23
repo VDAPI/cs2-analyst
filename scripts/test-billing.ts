@@ -9,7 +9,7 @@
  *    new API shapes), which statuses keep the plan, admin-set plans.
  * 5. Team seats: the owner's TEAM plan gives the next members Pro limits.
  * 6. Invoices: old and new subscription field, only Stripe https links.
- * 7. Pricing cards mirror PLAN_LIMITS; PL/EN copy for every status.
+ * 7. Pricing cards mirror PLAN_LIMITS and the team limits; PL/EN copy for every status.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -42,7 +42,9 @@ import {
 import { formEncode } from "@/lib/billing/stripe";
 import { planOffers } from "@/lib/billing/plans";
 import { PLAN_LIMITS } from "@/lib/limits";
-import { FREE_TEAM_LIMITS, teamAccess } from "@/lib/billing/team-access";
+import { FREE_TEAM_LIMITS, PAID_TEAM_LIMITS, teamAccess } from "@/lib/billing/team-access";
+import { countText, teamToolsText } from "@/components/billing/plan-copy";
+import { createT } from "@/lib/i18n/translate";
 import { pl } from "@/lib/i18n/messages/pl";
 import { en } from "@/lib/i18n/messages/en";
 
@@ -197,18 +199,30 @@ check("non-Stripe or http links dropped", safeStripeUrl("https://evil.example/st
 
 // ─── 7. Pricing cards, copy, wiring ────────────────────────
 const offers = planOffers();
-check("three plans on the cards", offers.map((o) => o.plan).join() === "FREE,PRO,TEAM");
+check("three plans on the cards", Object.values(offers).map((o) => o.plan).join() === "FREE,PRO,TEAM");
 check(
   "cards mirror PLAN_LIMITS",
-  offers.every(
+  Object.values(offers).every(
     (o) =>
       o.keptDemos === PLAN_LIMITS[o.plan].keptDemos &&
       o.batchSize === PLAN_LIMITS[o.plan].batchSize &&
       (o.monthlyDemos ?? Infinity) === PLAN_LIMITS[o.plan].monthlyDemos
   )
 );
-check("Free costs nothing, Pro is highlighted", offers[0].price.month === 0 && offers[1].highlight);
-check("Team card counts the extra seats", offers[2].seats === TEAM_SEATS - 1);
+check("Free costs nothing", offers.FREE.price.month === 0 && offers.FREE.price.year === 0);
+check("only Team covers more than one account", offers.FREE.seats === 1 && offers.PRO.seats === 1 && offers.TEAM.seats === TEAM_SEATS);
+check("Team card is cheaper than Pro for every seat", offers.TEAM.price.month < offers.PRO.price.month * TEAM_SEATS);
+check(
+  "cards show the team limits the app enforces",
+  offers.FREE.team === FREE_TEAM_LIMITS && offers.PRO.team === FREE_TEAM_LIMITS && offers.TEAM.team === PAID_TEAM_LIMITS
+);
+const offerT = createT("pl");
+check(
+  "limits read as Polish, with plural forms",
+  teamToolsText(offerT, "pl", offers.FREE) === "3 mecze drużyny, 1 rywal, 3 tablice" &&
+    teamToolsText(offerT, "pl", offers.TEAM) === "60 meczów drużyny, 30 rywali, 200 tablic" &&
+    countText(createT("en"), "en", "seats", offers.TEAM.seats) === "7 seats"
+);
 check("PL and EN billing copy have the same keys", JSON.stringify(Object.keys(pl.billing).sort()) === JSON.stringify(Object.keys(en.billing).sort()));
 check("every billing string is non-empty", Object.values(pl.billing).every(Boolean) && Object.values(en.billing).every(Boolean));
 

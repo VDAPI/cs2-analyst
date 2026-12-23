@@ -46,13 +46,27 @@ for (const doc of [
 
 test("cennik", async ({ page }) => {
   await page.goto("/pricing");
-  await expectScreen(page, "Cennik");
+  await expectScreen(page, "Jeden plan dla całego składu");
   await expect(page.locator("[data-plan]")).toHaveCount(3);
-  // Signed out: buying starts with signing in.
-  await expect(page.getByRole("link", { name: "Zaloguj się, by kupić" }).first()).toBeVisible();
+  // Signed out: buying starts with signing in, and the yearly choice is kept.
+  const team = page.locator('[data-plan="TEAM"]');
+  const buyTeam = team.getByRole("link", { name: "Wybierz Drużynę" });
+  await expect(buyTeam).toHaveAttribute("href", "/login?callbackUrl=%2Fbilling");
+  await expect(team).toContainText("$19");
+  await expect(team).toContainText("7 miejsc");
+  await expect(page.getByText("podglądy: dane przykładowe")).toBeVisible();
   await page.getByRole("radio", { name: /Rocznie/ }).click();
   await expect(page.locator('[data-plan="PRO"]')).toContainText("$60");
+  await expect(team).toContainText("$190");
+  await expect(buyTeam).toHaveAttribute("href", "/login?callbackUrl=%2Fbilling%3Finterval%3Dyear");
   await page.getByRole("radio", { name: /Miesięcznie/ }).click();
+  // Questions and the full limits table open in the footer.
+  const limits = page.getByRole("button", { name: "Wszystkie limity" });
+  await limits.click();
+  await expect(page.getByRole("row", { name: /Zachowane dema 3 50 200/ })).toBeVisible();
+  await expectNoHorizontalScroll(page);
+  await limits.click();
+  await expect(page.getByRole("table")).toBeHidden();
   await settle(page);
   await expectNoHorizontalScroll(page);
   await expect(page).toHaveScreenshot("cennik.png");
