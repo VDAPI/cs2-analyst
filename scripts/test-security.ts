@@ -195,6 +195,9 @@ async function main() {
     "api/discord/settings/route.ts": "write",
     "api/discord/test/route.ts": "discordTest",
     "api/matches/[matchId]/role/route.ts": "write",
+    "api/matches/[matchId]/notes/route.ts": "write",
+    "api/matches/[matchId]/notes/seen/route.ts": "write",
+    "api/matches/[matchId]/notes/[noteId]/route.ts": "write",
   };
   const missing = Object.entries(LIMITED)
     .filter(([rel, rule]) => !readFileSync(join(root, rel), "utf8").includes(`rateLimit("${rule}"`))

@@ -9,6 +9,9 @@ import { LazyFindingClip } from "@/components/replay/finding-clip-lazy";
 import { getFindings } from "@/lib/findings/persist";
 import { loadPlayerReport, reportClipContext } from "@/lib/findings/player-report";
 import { fmtRoundTime, toFindingView } from "@/lib/findings/view";
+import { noteShapes } from "@/lib/replay/notes";
+import { publicNotesAllowed } from "@/lib/replay/note-access";
+import { loadPublicNotes } from "@/lib/replay/notes-load";
 import { MOMENT_CLIP, isShareToken } from "@/lib/sharing/share";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { formatDate } from "@/lib/utils/formatters";
@@ -50,7 +53,7 @@ async function loadShare(token: string) {
           scoreT: true,
           players: { select: { steamId: true, name: true, team: true } },
           rounds: { select: { number: true, startTick: true } },
-          upload: { select: { deletedAt: true } },
+          upload: { select: { deletedAt: true, userId: true } },
         },
       },
     },
@@ -146,11 +149,11 @@ export default async function SharedPage({ params }: Props) {
 
   if (share.kind === "moment" && share.roundNumber != null && share.tick != null) {
     const round = share.roundNumber;
-    const notes = await prisma.mapNote.findMany({
-      where: { matchId: match.id, userId: share.userId, roundNumber: round },
-      orderBy: { tick: "asc" },
-      select: { id: true, tick: true, x: true, y: true, text: true },
-    });
+    // Same rule as GET /notes with this token: the uploader's notes, never
+    // teammates'. A drawing without a sentence has nothing to say in this list.
+    const uploaderId = match.upload?.userId ?? "";
+    const allowed = publicNotesAllowed({ demo: false, shareKind: share.kind, sharedBy: share.userId, uploaderId });
+    const notes = (allowed ? await loadPublicNotes(prisma, match.id, uploaderId, round) : []).filter((n) => n.text !== "");
     const startTick = match.rounds.find((r) => r.number === round)?.startTick ?? 0;
     const at = Math.max(0, (share.tick - startTick) / TICK_RATE);
     return (
@@ -178,7 +181,7 @@ export default async function SharedPage({ params }: Props) {
             clip={MOMENT_CLIP}
             share={share.token}
             marker={false}
-            notes={notes.map((n, i) => ({ x: n.x, y: n.y, tick: n.tick, label: String(i + 1) }))}
+            notes={notes.flatMap((n, i) => (noteShapes(n).length ? [{ x: n.x, y: n.y, tick: n.tick, label: String(i + 1) }] : []))}
             autoLoad
             label={`${t("shared.momentTitle", { map: ctx.mapName, round })}, ${fmtRoundTime(at)}`}
           />
