@@ -1,10 +1,12 @@
+import { failureReason, type FailureReason } from "@/lib/uploads/failure";
+
 /**
  * What the "Add matches" screen shows for one match. Pure, covered by
  * `npm run test:platform`.
  */
 export type ImportState =
   | { kind: "new" }
-  | { kind: "failed" }
+  | { kind: "failed"; reason: FailureReason }
   | { kind: "running" }
   | { kind: "done"; href: string }
   /** Analysed from a teammate's demo; the team breakdown is what they may open. */
@@ -14,6 +16,7 @@ interface UploadState {
   status: string;
   deletedAt: Date | null;
   matchId: string | null;
+  error: string | null;
 }
 
 export interface TeammateAnalysis {
@@ -26,7 +29,7 @@ export function importState(upload: UploadState | null, teammate?: TeammateAnaly
   if (own?.status === "COMPLETED" && own.matchId) return { kind: "done", href: `/report/${own.matchId}` };
   if (own && own.status !== "FAILED" && own.status !== "COMPLETED") return { kind: "running" };
   if (teammate) return { kind: "teammate", href: `/matches/${teammate.matchId}/team`, by: teammate.by };
-  return own ? { kind: "failed" } : { kind: "new" };
+  return own ? { kind: "failed", reason: failureReason(own.error) } : { kind: "new" };
 }
 
 /** Can the player still send this match for analysis? */

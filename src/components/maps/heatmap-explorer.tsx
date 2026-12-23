@@ -115,7 +115,7 @@ export function HeatmapExplorer({ source, mapName, mapRaw, mapConfig, players }:
     const ctx = canvasRef.current?.getContext("2d");
     if (!ctx) return;
 
-    drawRadarBackground(ctx, radar, 0.5, mapName);
+    drawRadarBackground(ctx, radar, mapName);
     if (points.length === 0) {
       drawEmptyHint(ctx, isLoading ? "Ładowanie…" : "Brak danych dla tych filtrów");
       return;
