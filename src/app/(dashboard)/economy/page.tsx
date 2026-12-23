@@ -1,31 +1,25 @@
-import { prisma } from "@/lib/db/prisma";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { PageHeader } from "@/components/ui";
-import { getT } from "@/lib/i18n/server";
 import { DollarSign } from "lucide-react";
-import { ToolEmptyState, ToolMatchGrid } from "@/components/tools/tool-match-grid";
+import { ToolScreen } from "@/components/tools/tool-screen";
+import { allHeatMatches } from "@/lib/analysis/duel-zones-load";
+import { authOptions } from "@/lib/auth";
+import { prisma } from "@/lib/db/prisma";
+import { getT } from "@/lib/i18n/server";
 
-export default async function EconomyListPage() {
-  const [session, { t }] = await Promise.all([getServerSession(authOptions), getT()]);
+/** The viewer's own matches: the economy screen opens only for the uploader. */
+export default async function EconomyListPage({ searchParams }: { searchParams: Promise<{ page?: string | string[] }> }) {
+  const [session, { t }, { page }] = await Promise.all([getServerSession(authOptions), getT(), searchParams]);
   const userId = session?.user?.id;
-
-  const matches = userId
-    ? await prisma.match.findMany({
-        where: { upload: { kind: "PLAYER", userId } },
-        select: { id: true, map: true, date: true, scoreCT: true, scoreT: true },
-        orderBy: { date: "desc" },
-      })
-    : [];
-
   return (
-    <div className="space-y-6">
-      <PageHeader title={t("raport.ekonomia.title")} />
-      {matches.length === 0 ? (
-        <ToolEmptyState icon={DollarSign} title={t("raport.ekonomia.listEmpty")} text={t("raport.ekonomia.listEmptyText")} />
-      ) : (
-        <ToolMatchGrid matches={matches} hrefBase="/economy" icon={DollarSign} actionLabel={t("raport.ekonomia.listOpen")} />
-      )}
-    </div>
+    <ToolScreen
+      path="/economy"
+      title={t("raport.ekonomia.title")}
+      icon={DollarSign}
+      matches={userId ? await allHeatMatches(prisma, userId, { ownOnly: true }) : []}
+      page={page}
+      openLabel={t("raport.ekonomia.listOpen")}
+      empty={t("raport.ekonomia.listEmpty")}
+      emptyText={t("raport.ekonomia.listEmptyText")}
+    />
   );
 }

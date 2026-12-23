@@ -24,7 +24,7 @@ export const mecz = {
   mechanics: "Mechanics",
   grenades: "Grenades",
   heatmap: "Heatmap",
-  clips: "Clips",
+  clips: "Plays",
   rounds: "Rounds",
   noRounds: "This match has no stored rounds.",
   equipment: "Buy",

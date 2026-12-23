@@ -9,6 +9,7 @@
  *
  * No database, demo file or network needed.
  */
+import { pageSlice } from "@/components/ui/pager";
 import { parsePanels, serializePanels, togglePanel } from "@/lib/studio/panels";
 import { insightsOfRound, selectInsight, selectRound, splitHalves, type AxisRound, type Insight } from "@/lib/studio/rounds";
 import { radarCrop } from "@/lib/studio/radar-crop";
@@ -20,6 +21,11 @@ const check = (label: string, ok: boolean) => checks.push([label, ok]);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 // ─── 1. Cookie ─────────────────────────────────────────
+const five = [1, 2, 3, 4, 5];
+check("paging: the last page is short", same(pageSlice(five, 3, 2), { items: [5], page: 3, pages: 3 }));
+check("paging: past the end = last page", pageSlice(five, 9, 2).page === 3);
+check("paging: junk, zero and repeated values = first page", [undefined, "", "x", "0", "-2", ["2", "3"]].every((p) => pageSlice(five, Number(p), 2).page === 1));
+check("paging: nothing to show", same(pageSlice([], 2, 2), { items: [], page: 1, pages: 1 }));
 check("cookie round trip", same(parsePanels(serializePanels(["report.rounds", "team.insights"])), ["report.rounds", "team.insights"]));
 check("no cookie = everything open", same(parsePanels(undefined), []));
 check("junk ids are dropped", same(parsePanels("a.b~<script>~~A B~x;y~c"), ["a.b", "c"]));

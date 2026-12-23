@@ -1,34 +1,27 @@
-import { prisma } from "@/lib/db/prisma";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { PageHeader } from "@/components/ui";
 import { Play } from "lucide-react";
-import { ToolEmptyState, ToolMatchGrid } from "@/components/tools/tool-match-grid";
+import { ToolScreen } from "@/components/tools/tool-screen";
+import { allHeatMatches } from "@/lib/analysis/duel-zones-load";
+import { authOptions } from "@/lib/auth";
+import { prisma } from "@/lib/db/prisma";
+import { getT } from "@/lib/i18n/server";
+import { withoutReplay } from "@/lib/library";
 
-export default async function ReplayListPage() {
-  const session = await getServerSession(authOptions);
+/** The viewer's own and their team's matches, the same list as on /heatmaps. */
+export default async function ReplayListPage({ searchParams }: { searchParams: Promise<{ page?: string | string[] }> }) {
+  const [session, { t }, { page }] = await Promise.all([getServerSession(authOptions), getT(), searchParams]);
   const userId = session?.user?.id;
-
-  const matches = userId
-    ? await prisma.match.findMany({
-        where: { upload: { kind: "PLAYER", userId } },
-        select: { id: true, map: true, date: true, scoreCT: true, scoreT: true },
-        orderBy: { date: "desc" },
-      })
-    : [];
-
   return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Narzędzia"
-        title="Replay 2D"
-        description="Odtwórz każdą rundę z góry: ruch graczy, utility, bomba i killfeed. Na telefonie przybliżasz mapę dwoma palcami."
-      />
-      {matches.length === 0 ? (
-        <ToolEmptyState icon={Play} title="Brak meczów do odtworzenia" text="Wgraj demo, a każda runda trafi do replaya 2D." />
-      ) : (
-        <ToolMatchGrid matches={matches} hrefBase="/replay" icon={Play} actionLabel="Otwórz replay" />
-      )}
-    </div>
+    <ToolScreen
+      path="/replay"
+      title={t("tools.replay.title")}
+      icon={Play}
+      matches={userId ? await allHeatMatches(prisma, userId) : []}
+      page={page}
+      closed={{ find: (ids) => withoutReplay(prisma, ids), reason: t("matchList.noReplay") }}
+      openLabel={t("tools.replay.open")}
+      empty={t("tools.replay.empty")}
+      emptyText={t("tools.replay.emptyText")}
+    />
   );
 }

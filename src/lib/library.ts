@@ -281,6 +281,26 @@ export function pickAce(
   return ace ? { name: ace.name, own: ace.attackerSteamId === steamId, round: ace.round } : null;
 }
 
+/** Of `matchIds`, those whose every round has replay data in the DB. */
+async function replaysStored(prisma: PrismaClient, matchIds: string[]): Promise<Set<string>> {
+  const rows = await prisma.$queryRaw<{ matchId: string; stored: boolean }[]>`
+    SELECT r."matchId", count(t."id") = count(*) AS stored
+    FROM "Round" r LEFT JOIN "RoundTicks" t ON t."roundId" = r."id"
+    WHERE r."matchId" = ANY(${matchIds})
+    GROUP BY r."matchId"`;
+  return new Set(rows.filter((r) => r.stored).map((r) => r.matchId));
+}
+
+/** Of `matchIds`, those the 2D replay can't open: no stored data and no demo file left to read (`canReplay`). */
+export async function withoutReplay(prisma: PrismaClient, matchIds: string[]): Promise<Set<string>> {
+  if (matchIds.length === 0) return new Set();
+  const [stored, deleted] = await Promise.all([
+    replaysStored(prisma, matchIds),
+    prisma.match.findMany({ where: { id: { in: matchIds }, upload: { demoDeletedAt: { not: null } } }, select: { id: true } }),
+  ]);
+  return new Set(deleted.map((m) => m.id).filter((id) => !stored.has(id)));
+}
+
 /** One page of the player's analysed matches; paging and totals are done by the database. */
 export async function getMatchList(
   prisma: PrismaClient,
@@ -357,12 +377,8 @@ async function matchRows(
   const matchIds = matches.map((m) => m.id);
   const steamIds = [...new Set(matches.flatMap((m) => m.players.map((p) => p.steamId)))];
 
-  const [replay, aces] = await Promise.all([
-    prisma.$queryRaw<{ matchId: string; stored: boolean }[]>`
-      SELECT r."matchId", count(t."id") = count(*) AS stored
-      FROM "Round" r LEFT JOIN "RoundTicks" t ON t."roundId" = r."id"
-      WHERE r."matchId" = ANY(${matchIds})
-      GROUP BY r."matchId"`,
+  const [stored, aces] = await Promise.all([
+    replaysStored(prisma, matchIds),
     // Kill has no index on roundId, only on attackerSteamId: naming the
     // attackers keeps this off a scan of every player's kills.
     prisma.$queryRaw<{ matchId: string; round: number; attackerSteamId: string; name: string }[]>`
@@ -373,7 +389,6 @@ async function matchRows(
       GROUP BY r."id", k."attackerSteamId"
       HAVING count(*) >= 5`,
   ]);
-  const stored = new Set(replay.filter((r) => r.stored).map((r) => r.matchId));
 
   return uploads.flatMap((u) => {
     const m = u.match;

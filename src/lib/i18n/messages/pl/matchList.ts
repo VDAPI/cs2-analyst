@@ -34,7 +34,7 @@ export const matchList = {
   demoDeleted: "Demo usunięte",
   deleteDemo: "Usuń demo",
   deleteAnalysis: "Usuń analizę",
-  noReplay: "Brak zapisanego replayu",
+  noReplay: "Brak replayu",
   yourAce: "Twój ace",
   ace: "Ace: {name}",
   round: "runda {n}",
