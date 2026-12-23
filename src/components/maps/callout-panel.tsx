@@ -157,10 +157,10 @@ export function ProposalsPanel({
     <Panel
       id={CALLOUT_PANELS.proposals}
       title={t("calloutMap.proposals")}
-      summary={ready.length}
+      summary={rows.length}
       actions={
         <span className="ml-auto flex items-center gap-2">
-          <span className="font-mono text-sm text-[var(--text-secondary)]">{ready.length}</span>
+          <span className="font-mono text-sm text-[var(--text-secondary)]">{rows.length}</span>
           <span className="h-6 w-6">{info && <InfoPopover label={t("calloutMap.infoButton")}>{t("calloutMap.proposalsInfo")}</InfoPopover>}</span>
         </span>
       }
@@ -325,8 +325,9 @@ export function PlaceList({
 function RowButton({ pressed, onClick, children }: { pressed?: boolean; onClick: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLButtonElement>(null);
   // The card of the picked name lies over the top of the list: keep its row below it (the scroll margin).
+  // Only for a row that was pressed itself: picked on the map, the page must not move under the pointer.
   useEffect(() => {
-    if (pressed && window.innerWidth >= 1024) ref.current?.scrollIntoView({ block: "nearest" });
+    if (pressed && window.innerWidth >= 1024 && document.activeElement === ref.current) ref.current?.scrollIntoView({ block: "nearest" });
   }, [pressed]);
   return (
     <button

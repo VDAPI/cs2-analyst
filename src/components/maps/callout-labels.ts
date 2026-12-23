@@ -204,6 +204,8 @@ export function layoutLabels(input: LabelInput): PlacedName[] {
   const isPicked = (label: string, p: { x: number; y: number }) => picked?.name === label && picked.spots.some((s) => p.x >= s.box[0] && p.x <= s.box[2] && p.y >= s.box[1] && p.y <= s.box[3]);
   if (scene) {
     const groups = new Set(scene.groups.map((g) => g.label));
+    /** "Rampa A" as written for the lane Rampa to A: a zone called the same is not written again. */
+    const lanes = new Set<string>();
     // The small ones first: a big area has room to move its name out of their way.
     for (const label of new Set([...scene.groups].sort((a, b) => smallest(a) - smallest(b) || (a.label < b.label ? -1 : 1)).map((a) => a.label))) {
       if (label === edited?.name) continue;
@@ -216,6 +218,7 @@ export function layoutLabels(input: LabelInput): PlacedName[] {
         const p: Pt = [a.x, a.y];
         const once = `group:${label}:${i}`;
         const sites = sitesOf(parts, ownerIdAt(scene.regions, a.x, a.y));
+        if (sites) lanes.add(`${label} ${sites}`);
         for (const s of groupLabels(sites)) positions.push(request({ text: label, sub: s.sub, px: size[s.size], weight: 700 }, p, { home: onScreen(field.on), once }));
         // Always named once on each floor, more often only where there is room.
         if (area.anchors.findIndex((o) => floorOf([o.x, o.y]) === floorOf(p)) === i)
@@ -225,7 +228,7 @@ export function layoutLabels(input: LabelInput): PlacedName[] {
     // Zones, drawn or suggested, come before the game's names: accepting a suggestion never changes what is written.
     const rank = (a: Area) => (zones.has(a.label) ? 1 : 0);
     for (const a of [...scene.names].sort((p, q) => rank(q) - rank(p) || biggest(q) - biggest(p) || (p.label < q.label ? -1 : 1))) {
-      if (groups.has(a.label) || a.label === edited?.name) continue;
+      if (groups.has(a.label) || lanes.has(a.label) || a.label === edited?.name) continue;
       const zone = rank(a) > 0;
       const home = onScreen((x, y) => a.ids.has(ownerIdAt(scene.regions, x, y)));
       a.anchors.forEach((spot, i) => {

@@ -344,7 +344,9 @@ export function CalloutMap(props: Props) {
     if (!body.name) return setError(t("calloutMap.errorName"));
     const renameOnly = target.kind === "place" && !teamId && !shapeChanged(draft);
     if (!renameOnly && points.length < 3) return setError(t("calloutMap.errorShape"));
-    if (target.kind === "zone" && !dirty) return close();
+    // A name without a field of its own, neither painted nor changed: there is nothing to save yet.
+    if (renameOnly && points.length === 0 && !dirty) return setError(t("calloutMap.errorShape"));
+    if ((target.kind === "zone" || renameOnly) && !dirty) return close();
     const saved = () => t("calloutMap.saved", { name: body.name });
     if (renameOnly) return apply(() => send("/api/admin/callouts", "PUT", { map, place: target.place.raw, ...body }), saved);
     if (target.kind === "zone" && (!teamId || target.zone.team))
