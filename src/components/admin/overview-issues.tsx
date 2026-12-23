@@ -131,7 +131,6 @@ function rowFor(issue: AdminIssue, t: TFunction, now: Date, retryBlock: RetryBlo
             id={issue.id}
             variant="secondary"
             disabled={retryBlock != null}
-            title={retryBlock ? t(`admin.issues.waitsFor.${retryBlock}`) : undefined}
             className={cn(ACTION, !retryBlock ? "text-[var(--text-primary)]" : "border-dashed bg-transparent")}
           />
         ) : (

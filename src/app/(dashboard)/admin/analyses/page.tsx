@@ -38,6 +38,7 @@ export default async function AdminAnalysesPage({
     getQueueStats(),
     userId ? prisma.user.findUnique({ where: { id: userId }, select: { email: true, name: true } }) : null,
   ]);
+  const blocked = retryBlock(queue);
   const badge: Partial<Record<AdminUploadFilter, number>> = { todo: counts.failed, failed: counts.failedAll };
 
   return (
@@ -89,10 +90,14 @@ export default async function AdminAnalysesPage({
             <X className="h-3.5 w-3.5 shrink-0" aria-hidden />
           </Link>
         )}
-        {!queue.ok && <p className="ml-auto text-[13px] text-[var(--mistake)]">{t("admin.stats.queueDown")}</p>}
+        {blocked && (
+          <Link href="/admin" className="ml-auto inline-flex min-h-11 items-center text-[13px] text-[var(--mistake)] hover:underline max-sm:ml-2.5">
+            {t(blocked === "redis" ? "admin.stats.queueDown" : "admin.analyses.workerDown")}
+          </Link>
+        )}
       </div>
 
-      <AdminAnalysesList rows={rows} emptyTitle={t(filter.empty)} retryBlock={retryBlock(queue)} />
+      <AdminAnalysesList rows={rows} emptyTitle={t(filter.empty)} retryBlock={blocked} />
       {rows.length >= ADMIN_UPLOAD_ROWS && (
         <p className="border-t border-[var(--divider)] px-3 py-3 text-xs text-[var(--text-tertiary)] sm:px-5">
           {t("admin.analyses.shown")}

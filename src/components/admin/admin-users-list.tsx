@@ -13,6 +13,8 @@ import type { AdminUserRow } from "@/lib/admin/data";
 import type { Plan } from "@prisma/client";
 
 const PLANS: Plan[] = ["FREE", "PRO", "TEAM"];
+/** The colours of the subscriptions panel. */
+const PLAN_BADGE = { FREE: "neutral", PRO: "default", TEAM: "lime" } as const satisfies Record<Plan, string>;
 const PLAN_NAME: Record<Plan, MessageKey> = { FREE: "admin.users.free", PRO: "admin.subs.pro", TEAM: "admin.subs.team" };
 
 function UserEditor({
@@ -146,7 +148,7 @@ export function AdminUsersList({
         className="flex justify-end gap-3 border-b border-[var(--divider)] px-3 py-1.5 text-xs text-[var(--text-tertiary)] max-sm:hidden sm:px-5"
       >
         {t("admin.users.month")}
-        <span className="w-10" />
+        <span className="w-9 max-md:w-11" />
       </p>
       <ul className="divide-y divide-[var(--divider)]">
         {users.map((u) => {
@@ -159,9 +161,9 @@ export function AdminUsersList({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <p className="break-all font-semibold text-[var(--text-primary)]">{u.label}</p>
-                    <Badge variant={u.plan === "FREE" ? "neutral" : "lime"}>{t(PLAN_NAME[u.plan])}</Badge>
+                    <Badge variant={PLAN_BADGE[u.plan]}>{t(PLAN_NAME[u.plan])}</Badge>
                     {u.role === "ADMIN" && (
-                      <Badge variant="default">
+                      <Badge variant="neutral">
                         <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
                         {t("admin.users.admin")}
                       </Badge>

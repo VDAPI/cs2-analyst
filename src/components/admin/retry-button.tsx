@@ -4,7 +4,11 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, RotateCcw } from "lucide-react";
 import { Button, useToast, type ButtonProps } from "@/components/ui";
+import type { MessageKey } from "@/lib/i18n/format";
 import { useT } from "@/lib/i18n/client";
+
+/** The API's own texts are for logs; these are for the admin. */
+const WHY: Partial<Record<number, MessageKey>> = { 409: "admin.analyses.retryRunning", 410: "admin.analyses.noFile" };
 
 /** Runs a failed or stuck analysis again, without the player's monthly limit. */
 export function RetryButton({ id, icon, ...props }: { id: string; icon?: boolean } & Omit<ButtonProps, "id" | "onClick">) {
@@ -17,9 +21,9 @@ export function RetryButton({ id, icon, ...props }: { id: string; icon?: boolean
     setBusy(true);
     try {
       const res = await fetch(`/api/admin/uploads/${id}/retry`, { method: "POST" }).catch(() => null);
-      const data = await res?.json().catch(() => ({}));
       if (!res?.ok) {
-        toast({ title: t("admin.analyses.retryFailed"), description: data?.error, variant: "error" });
+        const why = WHY[res?.status ?? 0];
+        toast({ title: t("admin.analyses.retryFailed"), description: why && t(why), variant: "error" });
       } else {
         toast({ title: t("admin.analyses.retryOk"), variant: "success" });
         router.refresh();

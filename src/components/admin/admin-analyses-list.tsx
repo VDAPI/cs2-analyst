@@ -143,7 +143,6 @@ export async function AdminAnalysesList({
                   icon
                   variant="secondary"
                   disabled={retryBlock != null}
-                  title={retryBlock ? t(`admin.issues.waitsFor.${retryBlock}`) : undefined}
                   className="shrink-0 text-[var(--text-primary)] max-md:px-3"
                 />
               ) : (

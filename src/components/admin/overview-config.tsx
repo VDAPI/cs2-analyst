@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Minus, X } from "lucide-react";
+import { Check, ChevronRight, X } from "lucide-react";
 import type { ServerConfig, Setting } from "@/lib/admin/server-config";
 import { getT } from "@/lib/i18n/server";
 import type { MessageKey, TFunction } from "@/lib/i18n/translate";
@@ -33,40 +33,40 @@ export async function OverviewConfig({ config }: { config: ServerConfig }) {
       ? t(config.storage === "r2" ? "admin.config.storageR2" : "admin.config.storageDisk")
       : t(`admin.config.${key}` as MessageKey);
 
-  const item = (s: Setting<string>, required?: boolean) => (
-    <li key={s.key} className={cn("flex min-w-0 items-center gap-2", !s.on && !required && "text-[var(--text-tertiary)]")}>
+  const item = (s: Setting<string>) => (
+    <li key={s.key} className="flex min-w-0 items-center gap-2">
       {s.on ? (
         <Check className="h-4 w-4 shrink-0 text-[var(--good)]" aria-hidden />
-      ) : required ? (
-        <X className="h-4 w-4 shrink-0 text-[var(--mistake)]" aria-hidden />
       ) : (
-        <Minus className="h-4 w-4 shrink-0" aria-hidden />
+        <X className="h-4 w-4 shrink-0 text-[var(--mistake)]" aria-hidden />
       )}
       <span className="min-w-0">
         {label(s.key)}
-        {!s.on &&
-          (required ? (
-            <b className="text-[13px] font-semibold text-[var(--mistake)]">
-              {" "}
-              {t(s.key === "redis" ? "admin.config.broken" : "admin.config.missing")}
-            </b>
-          ) : (
-            <span className="sr-only"> {t("admin.config.off")}</span>
-          ))}
+        {!s.on && (
+          <b className="text-[13px] font-semibold text-[var(--mistake)]">
+            {" "}
+            {t(s.key === "redis" ? "admin.config.broken" : "admin.config.missing")}
+          </b>
+        )}
       </span>
     </li>
   );
 
+  const optionalOn = config.optional.filter((s) => s.on);
   const off = [...config.required, ...config.optional].filter((s) => !s.on);
 
   return (
     <div className="px-3 pt-3 text-sm sm:px-5">
       <p className={HEAD}>{t("admin.config.required")}</p>
-      <ul className={GRID}>{config.required.map((s) => item(s, true))}</ul>
-      <p className={cn(HEAD, "mt-3")}>{t("admin.config.optional")}</p>
-      <ul className={cn(GRID, off.length === 0 && "pb-3")}>
-        {[...config.optional.filter((s) => s.on), ...config.optional.filter((s) => !s.on)].map((s) => item(s))}
-      </ul>
+      <ul className={GRID}>{config.required.map((s) => item(s))}</ul>
+      <p className={cn(HEAD, "mt-3")}>
+        {t("admin.config.optional")}{" "}
+        <span className="font-mono tabular-nums">
+          {optionalOn.length}/{config.optional.length}
+        </span>
+      </p>
+      {/* The missing ones are named under "how to turn on", with their variables. */}
+      {optionalOn.length > 0 && <ul className={cn(GRID, off.length === 0 && "pb-3")}>{optionalOn.map((s) => item(s))}</ul>}
       {off.length > 0 && (
         <details className="group mt-1">
           <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-[13px] text-[var(--accent-hover)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none [&::-webkit-details-marker]:hidden">
