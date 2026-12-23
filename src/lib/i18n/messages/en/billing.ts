@@ -15,6 +15,8 @@ export const billing: Messages["billing"] = {
   chooseTeam: "Choose Team",
   current: "Your plan",
   startFree: "Sign up",
+  switchToYearly: "Switch to yearly",
+  switchToMonthly: "Switch to monthly",
   interval: "Billing period",
   monthly: "Monthly",
   yearly: "Yearly",
@@ -44,7 +46,8 @@ export const billing: Messages["billing"] = {
   previewPanel: "Team dashboard",
   previewBoard: "Tactic board",
   previewRivalSide: "Rival, T side",
-  previewMapWins: "Map wins",
+  previewFast: "Fast, under {s} s",
+  previewMapRounds: "Rounds won",
   previewSample: "previews: sample data",
 
   faqCancelQ: "Cancel any time",
@@ -67,6 +70,7 @@ export const billing: Messages["billing"] = {
   included: "Included",
 
   manage: "Manage subscription",
+  manageInfo: "What the Stripe portal does",
   manageHint: "In the Stripe portal: card, plan change, cancelling and invoice details (VAT ID).",
   refresh: "Refresh status",
   refreshing: "Refreshing…",

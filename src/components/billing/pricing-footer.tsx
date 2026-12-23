@@ -45,7 +45,7 @@ export function PricingFooter({ items, children }: Props) {
             key={id}
             id={`pricing-${id}`}
             hidden={open !== id}
-            className="mt-2 max-w-3xl rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-4 text-sm leading-relaxed text-[var(--text-secondary)]"
+            className="max-w-3xl border-t border-[var(--border)] py-4 text-sm leading-relaxed text-[var(--text-secondary)]"
           >
             {body}
           </div>

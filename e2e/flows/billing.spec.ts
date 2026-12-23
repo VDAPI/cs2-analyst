@@ -59,6 +59,16 @@ test("testowa płatność podnosi limit", async ({ page, seed }, testInfo) => {
   await expect(current).toContainText("Aktywna");
   await expect(current).toContainText(/odnawia się \d/);
   await expect(page.locator('[data-plan="PRO"]')).toContainText("Twój plan");
+  // The own plan, billed monthly: only the yearly period offers a change (dimmed here, payments are off).
+  const pro = page.locator('[data-plan="PRO"]');
+  await expect(pro.getByRole("button")).toHaveCount(0);
+  await page.getByRole("radio", { name: /Rocznie/ }).click();
+  await expect(pro.getByRole("button", { name: "Przejdź na roczny" })).toBeVisible();
+  // A shut panel shows its result.
+  await page.getByRole("button", { name: "Twój plan" }).click();
+  await expect(current).toBeHidden();
+  await expect(page.getByRole("region", { name: "Twój plan" })).toContainText(/Pro\s*\d+\/\d+/);
+  await page.getByRole("button", { name: "Twój plan" }).click();
   // The account's monthly limit is an admin override (seed), so the kept-demos
   // limit shows the plan: Free 3, Pro 50.
   await expect(page.getByText(/^\d+\/50$/)).toBeVisible();

@@ -2,12 +2,12 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
-import { ArrowRight, ChevronDown } from "lucide-react";
+import { ArrowRight, Settings } from "lucide-react";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/translate";
-import { getPlanUsage } from "@/lib/limits";
+import { formatLimit, getPlanUsage } from "@/lib/limits";
 import { PLAN_NAME, planOffers } from "@/lib/billing/plans";
 import { formatMoney, TEAM_SEATS } from "@/lib/billing/prices";
 import { grantsPlan, primarySubscription } from "@/lib/billing/state";
@@ -15,8 +15,10 @@ import { SEAT_MEMBER_SELECT, teamAccess, toSeatMember } from "@/lib/billing/team
 import { syncCheckoutSession } from "@/lib/billing/persist";
 import { stripeConfig } from "@/lib/billing/stripe";
 import { formatDate } from "@/lib/utils/formatters";
-import { Badge, Card, PageHeader } from "@/components/ui";
+import { Panel, PanelGroup, Studio, StudioHeader } from "@/components/studio";
+import { Badge } from "@/components/ui";
 import { BillingActions } from "@/components/billing/billing-actions";
+import { currentSubscription } from "@/components/billing/current-subscription";
 import { LimitsTable } from "@/components/billing/limits-table";
 import { BillingNotice } from "@/components/billing/notice";
 import { countText, Numbers, teamToolsText } from "@/components/billing/plan-copy";
@@ -45,8 +47,7 @@ interface Props {
   searchParams: Promise<{ checkout?: string; session_id?: string; interval?: string }>;
 }
 
-const LINK = "text-[var(--accent)] hover:text-[var(--accent-hover)]";
-const INVOICE_LINK = `inline-flex items-center max-md:min-h-11 ${LINK}`;
+const INLINE_LINK = "inline-flex items-center text-[var(--accent)] hover:text-[var(--accent-hover)] max-md:min-h-11";
 
 /** Plan & billing (S30): the plan with its usage and seats, changing it, invoices. */
 export default async function BillingPage({ searchParams }: Props) {
@@ -124,171 +125,198 @@ export default async function BillingPage({ searchParams }: Props) {
     ),
   }));
 
+  const openInvoice = user.invoices.find((inv) => inv.status === "open");
+  // A shut invoices panel shows what is to pay, else the last payment.
+  const invoice = openInvoice ?? user.invoices.at(0);
+
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      <PageHeader title={t("billing.title")} back={{ href: "/settings", label: t("nav.settings") }} />
+    <Studio>
+      <StudioHeader
+        title={t("billing.title")}
+        meta={
+          <Link href="/settings" className="inline-flex min-h-11 items-center gap-1.5 hover:text-[var(--text-primary)]">
+            <Settings className="h-4 w-4" aria-hidden />
+            {t("nav.settings")}
+          </Link>
+        }
+      />
 
-      {notice && <BillingNotice tone={notice.tone}>{notice.text}</BillingNotice>}
-      {!cfg?.live && <BillingNotice tone={cfg ? "test" : "info"}>{t(cfg ? "billing.testMode" : "billing.notConfigured")}</BillingNotice>}
-
-      <Card data-testid="billing-current" className="md:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
-          <div className="min-w-0 space-y-1.5 text-sm text-[var(--text-secondary)]">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="font-display text-[28px] font-semibold leading-tight text-[var(--text-primary)]">{t(PLAN_NAME[user.plan])}</h2>
-              {granting && <Badge variant={granting.status === "past_due" ? "warning" : "success"}>{status(granting.status)}</Badge>}
-            </div>
-            {granting ? (
-              <p>
-                {t(granting.interval === "year" ? "billing.billedYearly" : "billing.billedMonthly")}
-                {granting.currentPeriodEnd && (
-                  <>
-                    {", "}
-                    {renewal}
-                    <span className="whitespace-nowrap font-mono text-[var(--text-primary)]">{formatDate(granting.currentPeriodEnd)}</span>
-                    {afterDate}
-                  </>
-                )}
-              </p>
-            ) : sub ? (
-              <p>
-                {t("billing.endedSubscription", { plan: t(PLAN_NAME[sub.plan]) })} {status(sub.status).toLowerCase()}
-              </p>
-            ) : (
-              user.plan !== "FREE" && <p>{t("billing.adminPlan")}</p>
-            )}
-            {granting?.status === "past_due" && <p className="text-[var(--warning)]">{t("billing.pastDueHint")}</p>}
-            {seatTeam && (
-              <p>
-                <Link href={`/team/${seatTeam.id}`} className="text-[var(--accent-2)] hover:text-[var(--accent-2-hover)]">
-                  {t("billing.seatFrom", { team: seatTeam.name })}
-                </Link>
-              </p>
-            )}
-          </div>
-          {cfg && <BillingActions portal={Boolean(user.stripeCustomerId)} />}
+      {(notice || !cfg?.live) && (
+        <div className="space-y-2 border-b border-[var(--border)] px-3 py-3 sm:px-5">
+          {notice && <BillingNotice tone={notice.tone}>{notice.text}</BillingNotice>}
+          {!cfg?.live && <BillingNotice tone={cfg ? "test" : "info"}>{t(cfg ? "billing.testMode" : "billing.notConfigured")}</BillingNotice>}
         </div>
+      )}
 
-        <div className="mt-5 grid gap-x-8 gap-y-5 border-t border-[var(--border)] pt-5 sm:grid-cols-[repeat(auto-fit,minmax(240px,1fr))]">
-          <UsageBar label={t("billing.usageMonth")} used={usage.used} limit={usage.limit} />
-          <UsageBar label={t("billing.usageKept")} used={usage.keptDemos} limit={usage.limits.keptDemos} />
-          {paidTeams.map((team) => (
-            <UsageBar
-              key={team.id}
-              label={t("billing.usageSeats", { team: team.name })}
-              used={team.access.seatedUserIds.length}
-              limit={team.access.seats}
-              fullIsGood
-              action={<ArrowLink href={`/team/${team.id}`}>{t("billing.openRoster")}</ArrowLink>}
-            />
-          ))}
-          {user.plan === "TEAM" && paidTeams.length === 0 && (
-            <div className="text-[13px] text-[var(--text-secondary)]">
-              <p>
-                <Numbers>{t("billing.noTeamYet", { seats: countText(t, locale, "seats", TEAM_SEATS) })}</Numbers>
-              </p>
-              <ArrowLink href="/team">{t("billing.createTeam")}</ArrowLink>
-            </div>
-          )}
-        </div>
-        {cfg && user.stripeCustomerId && <p className="mt-4 text-xs text-[var(--text-tertiary)]">{t("billing.manageHint")}</p>}
-      </Card>
-
-      <div className="space-y-3">
-        <PlanRows
-          title={t("billing.plansTitle")}
-          rows={plans}
-          currentPlan={user.plan}
-          buyer={{ signedIn: true, payments: Boolean(cfg), subscribed: Boolean(granting) }}
-          initialInterval={params.interval === "year" || granting?.interval === "year" ? "year" : "month"}
-        />
-        <Fold title={t("billing.limitsTitle")}>
-          <LimitsTable current={usage.plan} />
-        </Fold>
-      </div>
-
-      {user.invoices.length === 0 ? (
-        <p className="text-sm text-[var(--text-tertiary)]">
-          <span className="font-display font-semibold text-[var(--text-secondary)]">{t("billing.invoicesTitle")}</span>
-          {" · "}
-          {t("billing.invoicesEmpty")}
-        </p>
-      ) : (
-        <Fold
-          title={t("billing.invoicesTitle")}
-          extra={
+      <PanelGroup panels={["billing.plan", "billing.zmiana", "billing.limity", "billing.faktury"]}>
+        <Panel
+          id="billing.plan"
+          title={t("billing.current")}
+          summary={
             <>
-              <span className="font-mono text-sm text-[var(--text-tertiary)]">{user.invoices.length}</span>
-              {user.invoices.some((inv) => inv.status === "open") && <Badge variant="warning">{t("billing.invoiceOpen")}</Badge>}
+              <span className="font-sans">{t(PLAN_NAME[user.plan])}</span>
+              <span>
+                {usage.used}/{formatLimit(usage.limit)}
+              </span>
             </>
           }
         >
-          <div className="table-scroll">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>{t("billing.invoiceNumber")}</th>
-                  <th>{t("billing.invoiceDate")}</th>
-                  <th>{t("billing.invoiceAmount")}</th>
-                  <th>{t("billing.invoiceStatus")}</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {user.invoices.map((inv) => (
-                  <tr key={inv.id}>
-                    <td className="font-mono">{inv.number ?? "—"}</td>
-                    <td className="font-mono">{formatDate(inv.created)}</td>
-                    <td className="font-mono tabular-nums">
-                      {formatMoney(inv.status === "paid" ? inv.amountPaid : inv.amountDue, inv.currency)}
-                    </td>
-                    <td>
-                      <Badge variant={inv.status === "paid" ? "success" : inv.status === "open" ? "warning" : "neutral"}>
-                        {INVOICE_STATUS[inv.status] ? t(INVOICE_STATUS[inv.status]) : inv.status}
-                      </Badge>
-                    </td>
-                    <td className="whitespace-nowrap text-right">
-                      {inv.hostedUrl && (
-                        <a href={inv.hostedUrl} target="_blank" rel="noopener noreferrer" className={INVOICE_LINK}>
-                          {t("billing.invoiceView")}
-                        </a>
-                      )}
-                      {inv.pdfUrl && (
-                        <a href={inv.pdfUrl} target="_blank" rel="noopener noreferrer" className={`ml-3 ${INVOICE_LINK}`}>
-                          {t("billing.invoicePdf")}
-                        </a>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div data-testid="billing-current" className="px-3 py-4 sm:px-5 sm:py-5">
+            <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+              <div className="min-w-0 space-y-1 text-sm text-[var(--text-secondary)]">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h3 className="font-display text-[28px] font-semibold leading-tight text-[var(--text-primary)]">{t(PLAN_NAME[user.plan])}</h3>
+                  {granting && <Badge variant={granting.status === "past_due" ? "warning" : "success"}>{status(granting.status)}</Badge>}
+                </div>
+                {granting ? (
+                  <p>
+                    {t(granting.interval === "year" ? "billing.billedYearly" : "billing.billedMonthly")}
+                    {granting.currentPeriodEnd && (
+                      <>
+                        {", "}
+                        {renewal}
+                        <span className="whitespace-nowrap font-mono text-[var(--text-primary)]">{formatDate(granting.currentPeriodEnd)}</span>
+                        {afterDate}
+                      </>
+                    )}
+                  </p>
+                ) : sub ? (
+                  <p>
+                    {t("billing.endedSubscription", { plan: t(PLAN_NAME[sub.plan]) })} {status(sub.status).toLowerCase()}
+                  </p>
+                ) : (
+                  user.plan !== "FREE" && <p>{t("billing.adminPlan")}</p>
+                )}
+                {granting?.status === "past_due" && <p className="text-[var(--warning)]">{t("billing.pastDueHint")}</p>}
+                {seatTeam && (
+                  <p>
+                    <Link href={`/team/${seatTeam.id}`} className={INLINE_LINK}>
+                      {t("billing.seatFrom", { team: seatTeam.name })}
+                    </Link>
+                  </p>
+                )}
+              </div>
+              {cfg && <BillingActions portal={Boolean(user.stripeCustomerId)} />}
+            </div>
+
+            <div className="mt-5 grid gap-x-8 gap-y-5 sm:grid-cols-[repeat(auto-fit,minmax(240px,1fr))]">
+              <UsageBar label={t("billing.usageMonth")} used={usage.used} limit={usage.limit} />
+              <UsageBar label={t("billing.usageKept")} used={usage.keptDemos} limit={usage.limits.keptDemos} />
+              {paidTeams.map((team) => (
+                <UsageBar
+                  key={team.id}
+                  label={t("billing.usageSeats", { team: team.name })}
+                  used={team.access.seatedUserIds.length}
+                  limit={team.access.seats}
+                  fullIsGood
+                  action={<ArrowLink href={`/team/${team.id}`}>{t("billing.openRoster")}</ArrowLink>}
+                />
+              ))}
+              {user.plan === "TEAM" && paidTeams.length === 0 && (
+                <div className="text-[13px] text-[var(--text-secondary)]">
+                  <p>
+                    <Numbers>{t("billing.noTeamYet", { seats: countText(t, locale, "seats", TEAM_SEATS) })}</Numbers>
+                  </p>
+                  <ArrowLink href="/team">{t("billing.createTeam")}</ArrowLink>
+                </div>
+              )}
+            </div>
           </div>
-        </Fold>
-      )}
-    </div>
+        </Panel>
+
+        <PlanRows
+          rows={plans}
+          currentPlan={user.plan}
+          buyer={{ signedIn: true, payments: Boolean(cfg), subscription: currentSubscription(user.subscriptions) }}
+          initialInterval={params.interval === "year" || granting?.interval === "year" ? "year" : "month"}
+        />
+
+        <Panel
+          id="billing.limity"
+          title={t("billing.limitsTitle")}
+          summary={
+            Number.isFinite(usage.limit) ? (
+              <Numbers>{countText(t, locale, "analyses", usage.limit)}</Numbers>
+            ) : (
+              <span className="font-sans">{t("billing.unlimited")}</span>
+            )
+          }
+        >
+          <div className="px-3 py-3 sm:px-5">
+            <LimitsTable current={usage.plan} />
+          </div>
+        </Panel>
+
+        <Panel
+          id="billing.faktury"
+          title={t("billing.invoicesTitle")}
+          summary={
+            <>
+              {openInvoice && <Badge variant="warning" className="font-sans">{t("billing.invoiceOpen")}</Badge>}
+              {invoice && !openInvoice && <span className="font-normal text-[var(--text-secondary)]">{formatDate(invoice.created)}</span>}
+              <span>{invoice ? formatMoney(charged(invoice), invoice.currency) : "0"}</span>
+            </>
+          }
+        >
+          {user.invoices.length === 0 ? (
+            <p className="px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{t("billing.invoicesEmpty")}</p>
+          ) : (
+            <div className="table-scroll">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>{t("billing.invoiceNumber")}</th>
+                    <th>{t("billing.invoiceDate")}</th>
+                    <th>{t("billing.invoiceAmount")}</th>
+                    <th>{t("billing.invoiceStatus")}</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {user.invoices.map((inv) => (
+                    <tr key={inv.id}>
+                      <td className="font-mono">{inv.number ?? "—"}</td>
+                      <td className="font-mono">{formatDate(inv.created)}</td>
+                      <td className="font-mono tabular-nums">{formatMoney(charged(inv), inv.currency)}</td>
+                      <td>
+                        <Badge variant={inv.status === "paid" ? "success" : inv.status === "open" ? "warning" : "neutral"}>
+                          {INVOICE_STATUS[inv.status] ? t(INVOICE_STATUS[inv.status]) : inv.status}
+                        </Badge>
+                      </td>
+                      <td className="whitespace-nowrap text-right">
+                        {inv.hostedUrl && (
+                          <a href={inv.hostedUrl} target="_blank" rel="noopener noreferrer" className={INLINE_LINK}>
+                            {t("billing.invoiceView")}
+                          </a>
+                        )}
+                        {inv.pdfUrl && (
+                          <a href={inv.pdfUrl} target="_blank" rel="noopener noreferrer" className={`ml-3 ${INLINE_LINK}`}>
+                            {t("billing.invoicePdf")}
+                          </a>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+      </PanelGroup>
+    </Studio>
   );
+}
+
+/** What the invoice took, or asks for. */
+function charged(inv: { status: string; amountPaid: number; amountDue: number }): number {
+  return inv.status === "paid" ? inv.amountPaid : inv.amountDue;
 }
 
 function ArrowLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <Link href={href} className={`inline-flex items-center gap-1 text-[13px] max-md:min-h-11 ${LINK}`}>
+    <Link href={href} className={`gap-1 text-[13px] ${INLINE_LINK}`}>
       {children}
       <ArrowRight className="h-3.5 w-3.5" aria-hidden />
     </Link>
-  );
-}
-
-/** A closed section with its title on one line. */
-function Fold({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
-  return (
-    <details className="group min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface-1)]">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2.5 px-4 font-display text-base font-semibold text-[var(--text-primary)] md:px-5 [&::-webkit-details-marker]:hidden">
-        {title}
-        {extra}
-        <ChevronDown className="ml-auto h-4 w-4 text-[var(--text-tertiary)] transition-transform group-open:rotate-180" aria-hidden />
-      </summary>
-      <div className="border-t border-[var(--border)] p-4 md:px-5">{children}</div>
-    </details>
   );
 }

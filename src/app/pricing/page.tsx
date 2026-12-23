@@ -6,11 +6,11 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import { planOffers } from "@/lib/billing/plans";
-import { grantsPlan } from "@/lib/billing/state";
 import { stripeConfig } from "@/lib/billing/stripe";
 import { MAX_MEMBERS } from "@/lib/team/roster";
 import { LanguageSwitcher } from "@/components/i18n/language-switcher";
 import { buttonVariants } from "@/components/ui";
+import { currentSubscription } from "@/components/billing/current-subscription";
 import { LimitsTable } from "@/components/billing/limits-table";
 import { BillingNotice } from "@/components/billing/notice";
 import { countText, Numbers, teamToolsText } from "@/components/billing/plan-copy";
@@ -30,7 +30,7 @@ export default async function PricingPage() {
   const user = session?.user?.id
     ? await prisma.user.findUnique({
         where: { id: session.user.id },
-        select: { plan: true, subscriptions: { select: { status: true } } },
+        select: { plan: true, subscriptions: { select: { status: true, plan: true, interval: true, updatedAt: true } } },
       })
     : null;
   const cfg = stripeConfig();
@@ -87,7 +87,7 @@ export default async function PricingPage() {
           buyer={{
             signedIn: user != null,
             payments: cfg != null,
-            subscribed: user?.subscriptions.some((s) => grantsPlan(s.status)) ?? false,
+            subscription: currentSubscription(user?.subscriptions ?? []),
           }}
           currentPlan={user?.plan ?? null}
           previews={<PlanPreviews />}

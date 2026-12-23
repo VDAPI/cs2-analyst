@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { CirclePlay, LayoutDashboard, Pencil, Target, type LucideIcon } from "lucide-react";
 import { getT } from "@/lib/i18n/server";
+import { FAST_HIT_S } from "@/lib/team/antistrat";
 import { getMapConfig } from "@/lib/utils/maps";
 import { cn } from "@/lib/utils/cn";
 
@@ -23,16 +24,12 @@ const PLAYERS: ["T" | "CT", number, number][] = [
   ["CT", 520, 715],
   ["CT", 322, 610],
 ];
-const RIVAL_PLANS: [string, number][] = [
-  ["B split", 44],
-  ["A exec", 33],
-  ["Mid", 23],
-];
-const MAP_WINS: [string, number][] = [
-  ["de_mirage", 68],
-  ["de_inferno", 54],
-  ["de_nuke", 34],
-  ["de_ancient", 60],
+/** Percent of rounds won per map, as on the team dashboard. */
+const MAP_ROUNDS: [string, number][] = [
+  ["de_mirage", 58],
+  ["de_inferno", 52],
+  ["de_nuke", 41],
+  ["de_ancient", 55],
 ];
 
 function Dot({ x, y, r, side, children }: { x: number; y: number; r: number; side: "T" | "CT"; children: ReactNode }) {
@@ -55,7 +52,7 @@ function Dot({ x, y, r, side, children }: { x: number; y: number; r: number; sid
 
 function Tile({ icon: Icon, name, note, className, children }: { icon: LucideIcon; name: string; note?: string; className?: string; children: ReactNode }) {
   return (
-    <figure className={cn("flex min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-2)]", className)}>
+    <figure className={cn("flex min-w-0 flex-col bg-[var(--surface-1)]", className)}>
       <div aria-hidden className="relative flex min-w-0 flex-1 flex-col justify-center overflow-hidden bg-[var(--canvas)]">
         {children}
       </div>
@@ -70,8 +67,14 @@ function Tile({ icon: Icon, name, note, className, children }: { icon: LucideIco
 
 export async function PlanPreviews() {
   const { t } = await getT();
+  // What the rival report measures (src/lib/team/antistrat.ts): the site hit and the pace.
+  const rival: [string, number][] = [
+    [t("antistrat.siteA"), 38],
+    [t("antistrat.siteB"), 62],
+    [t("billing.previewFast", { s: FAST_HIT_S }), 45],
+  ];
   return (
-    <div className="grid min-w-0 grid-cols-2 gap-2.5 p-3 md:grid-cols-[2fr_1.15fr] md:grid-rows-3 md:gap-3 md:p-4">
+    <div className="grid min-w-0 grid-cols-2 gap-px bg-[var(--border)] md:grid-cols-[2fr_1.15fr] md:grid-rows-3">
       <Tile icon={CirclePlay} name={t("billing.previewReplay")} note={t("billing.previewSample")} className="max-md:col-span-2 md:row-span-3">
         <svg viewBox="280 245 590 640" preserveAspectRatio="xMidYMax slice" className="h-[190px] w-full md:absolute md:inset-0 md:h-full">
           <image href={getMapConfig(REPLAY_MAP)?.radarImage} width="1024" height="1024" opacity="0.75" />
@@ -100,8 +103,8 @@ export async function PlanPreviews() {
 
       <Tile icon={Target} name={t("billing.previewAntistrat")}>
         <div className="grid gap-[5px] p-2.5 md:px-3.5">
-          <span className="label-overline text-[10px] text-[var(--text-tertiary)]">{t("billing.previewRivalSide")}</span>
-          {RIVAL_PLANS.map(([name, share]) => (
+          <span className="label-overline text-xs text-[var(--text-tertiary)]">{t("billing.previewRivalSide")}</span>
+          {rival.map(([name, share]) => (
             <div key={name} className="relative flex h-[22px] items-center justify-between overflow-hidden rounded-[5px] bg-[var(--surface-2)] px-2.5 text-xs text-[var(--text-primary)]">
               <span className="absolute inset-y-0 left-0 border-l-[3px] border-[var(--t-gold)] bg-[var(--t-gold-muted)]" style={{ width: `${share}%` }} />
               <span className="relative">{name}</span>
@@ -113,17 +116,17 @@ export async function PlanPreviews() {
 
       <Tile icon={LayoutDashboard} name={t("billing.previewPanel")}>
         <div className="grid gap-[5px] p-2.5 md:px-3.5">
-          <span className="label-overline text-[10px] text-[var(--text-tertiary)]">{t("billing.previewMapWins")}</span>
-          {MAP_WINS.map(([map, wins]) => (
+          <span className="label-overline text-xs text-[var(--text-tertiary)]">{t("billing.previewMapRounds")}</span>
+          {MAP_ROUNDS.map(([map, won]) => (
             <div key={map} className="grid grid-cols-[48px_1fr_30px] items-center gap-1 text-xs leading-tight text-[var(--text-secondary)]">
               {getMapConfig(map)?.displayName}
               <span className="h-[7px] overflow-hidden rounded-full bg-[var(--surface-3)]">
                 <span
-                  className={cn("block h-full rounded-full", wins < 50 ? "bg-[var(--mistake)]" : "bg-[var(--good)]")}
-                  style={{ width: `${wins}%` }}
+                  className={cn("block h-full rounded-full", won < 50 ? "bg-[var(--text-tertiary)]" : "bg-[var(--good)]")}
+                  style={{ width: `${won}%` }}
                 />
               </span>
-              <b className="text-right font-mono font-semibold text-[var(--text-primary)]">{wins}%</b>
+              <b className="text-right font-mono font-semibold text-[var(--text-primary)]">{won}%</b>
             </div>
           ))}
         </div>

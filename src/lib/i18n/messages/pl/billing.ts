@@ -15,6 +15,8 @@ export const billing = {
   chooseTeam: "Wybierz Drużynę",
   current: "Twój plan",
   startFree: "Załóż konto",
+  switchToYearly: "Przejdź na roczny",
+  switchToMonthly: "Przejdź na miesięczny",
   interval: "Okres płatności",
   monthly: "Miesięcznie",
   yearly: "Rocznie",
@@ -46,7 +48,8 @@ export const billing = {
   previewPanel: "Panel drużyny",
   previewBoard: "Tablica taktyk",
   previewRivalSide: "Rywal, strona T",
-  previewMapWins: "Wygrane mapy",
+  previewFast: "Szybko, do {s} s",
+  previewMapRounds: "Wygrane rundy",
   previewSample: "podglądy: dane przykładowe",
 
   // ─── Footer: questions and every limit ────────────
@@ -71,6 +74,7 @@ export const billing = {
 
   // ─── /billing ─────────────────────────────────────
   manage: "Zarządzaj subskrypcją",
+  manageInfo: "Co jest w panelu Stripe",
   manageHint: "W panelu Stripe: karta, zmiana planu, anulowanie i dane do faktury (NIP).",
   refresh: "Odśwież status",
   refreshing: "Odświeżanie…",
