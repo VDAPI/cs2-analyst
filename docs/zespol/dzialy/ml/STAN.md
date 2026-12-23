@@ -37,6 +37,8 @@ Właściciel 2026-12-23: budować polecane warianty bez czekania na oceny kart. 
 - Sprawdzian mierzy poziom szansy, a karta pokazuje różnicę dwóch stanów. Porównać skoki po zabójstwach z wynikami rund.
 - Po treningu na demach pro pula pro liczy się od nowa (tylko dema nowsze niż model). Dać stały zestaw odłożony.
 
+- Cecha `defusing` trwa 10 s od każdego dotknięcia bomby, także porzuconego, więc „Przełom” może wskazać dotknięcie zamiast właściwego rozbrajania.
+
 ## Do policzenia, gdy będą dane CS2
 W ilu rundach z przełomem wygrywa strona, która zyskała; ile błędów dostaje odpowiedź pro i czy odpowiedzi mają sens.
 

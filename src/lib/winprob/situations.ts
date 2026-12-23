@@ -6,8 +6,7 @@
  * on each side, bomb planted, time left, position and HP. Every pro demo
  * stores one row per alive player every SITUATION_STEP_S seconds
  * (`ProSituation`), with the action that player took in the next
- * ACTION_HORIZON_S seconds and how the team's win probability moved over
- * them. The search keeps rows with the same map, side, bomb state and alive
+ * ACTION_HORIZON_S seconds. The search keeps rows with the same map, side, bomb state and alive
  * counts, close in place and time, one per pro round, and counts what the pros
  * did: held, pushed, fell back, used utility, planted or defused. Without
  * MIN_PRO_ROUNDS rounds from MIN_PRO_MATCHES matches there is no answer (and
