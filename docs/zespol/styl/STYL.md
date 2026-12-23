@@ -48,4 +48,4 @@ Klocki: `src/components/studio/` i `src/components/ui/`. Nie buduj własnych odp
 | `useRoundSelection`, `usePanel` | wspólny stan |
 | `InfoPopover`, `LinkTabs` (`@/components/ui`) | dymek (i), zakładki jako linki |
 
-`MomentMap` przyjmuje piksele radaru 1024 × 1024: przelicz pozycje przez `makeWorldToCanvas(config, 1024)`, przycięcie mapy daje `radarCrop(mapa)`.
+`MomentMap` przyjmuje piksele radaru 1024 × 1024: przelicz pozycje przez `makeWorldToCanvas(radarConfigFor(mapa), 1024)(x, y, z)`, przycięcie mapy daje `radarCrop(mapa)`.

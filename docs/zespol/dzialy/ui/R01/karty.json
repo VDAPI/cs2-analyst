@@ -1,0 +1,15 @@
+{
+ "id": "ui-R01",
+ "tytul": "Styl A w aplikacji",
+ "obszar": "ui",
+ "data": "2026-12-23",
+ "opis": "Wybrany styl A działa już w aplikacji: strona główna, menu i wspólne elementy. Oceniaj zrzuty albo samą aplikację.",
+ "karty": [
+  {"id":"ui.landing","dzial":"Styl i UI","tytul":"Strona główna","autor":"ui.landing","etap":"W aplikacji","wersja":"v4","opis":"Zamiast opisów od razu widać produkt: przykładowy mecz, w którym można klikać wnioski i rundy. Mecz jest zmyślony.","gdzie":"Adres główny aplikacji, bez logowania","obrazy":["img/landing-1280.png","img/landing-1280-runda.png","img/landing-360.png"],
+   "sekcje":[{"tytul":"Co się zmieniło","punkty":["Żołnierze w tle zostali.","Wgraj demo prowadzi przez rejestrację prosto do wgrywania."]}]},
+  {"id":"ui.nawigacja","dzial":"Styl i UI","tytul":"Menu","autor":"ui.nawigacja","etap":"W aplikacji","wersja":"v5","opis":"Na wierzchu pięć codziennych ekranów, reszta w zwijanych kategoriach. Cały pasek zwija się do ikon, a aplikacja pamięta, co zwinąłeś.","gdzie":"Każdy ekran po zalogowaniu","obrazy":["img/menu-1280.png","img/menu-1280-zwiniete.png","img/menu-360.png"],
+   "sekcje":[{"tytul":"Co się zmieniło","punkty":["Górny pasek na komputerze zniknął, powiadomienia i konto są na dole menu.","Na telefonie menu otwiera przycisk Więcej."]}]},
+  {"id":"ui.kit","dzial":"Styl i UI","tytul":"Wspólny wygląd ekranów","autor":"ui.kit","etap":"W aplikacji","wersja":"v4","opis":"Te same nagłówki, przyciski, pola i tabele na wszystkich ekranach. Opis ekranu jest pod (i).","gdzie":"Każdy ekran po zalogowaniu","obrazy":["img/kit-gracze-1280.png","img/kit-mecze-1280.png","img/kit-gracze-360.png"],
+   "sekcje":[{"tytul":"Co dalej","punkty":["Układ samych ekranów przebudowują teraz ich działy na tych elementach."]}]}
+ ]
+}

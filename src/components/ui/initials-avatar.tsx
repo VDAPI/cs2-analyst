@@ -30,7 +30,7 @@ function getInitials(name: string): string {
 
 export function InitialsAvatar({ name, size = "md", className }: InitialsAvatarProps) {
   const hue = hashToHue(name);
-  const color = `hsl(${hue}, 55%, 55%)`;
+  const color = `hsl(${hue}, 60%, 74%)`;
   const bg = `hsla(${hue}, 55%, 55%, 0.15)`;
 
   return (

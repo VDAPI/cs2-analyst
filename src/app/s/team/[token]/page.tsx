@@ -42,7 +42,7 @@ export default async function SharedTeamPage({ params, searchParams }: Props) {
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-8">
-      <PageHeader eyebrow="Analiza drużyny · CS2 Analyst" title={share.title} actions={<PrintButton label="Drukuj / zapisz PDF" />} />
+      <PageHeader eyebrow={<>Analiza drużyny · CS2 Analyst</>} title={share.title} actions={<PrintButton label="Drukuj / zapisz PDF" />} />
       {maps.length > 0 && (
         <nav aria-label="Mapy" className="flex flex-wrap gap-2 print:hidden">
           {maps.map((m) => (

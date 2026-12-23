@@ -28,7 +28,7 @@ export const TabsTrigger = forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      "relative -mb-px inline-flex min-h-11 shrink-0 items-center gap-2 border-b-2 border-transparent px-3 text-sm font-semibold text-[var(--text-tertiary)] transition-colors duration-150 hover:text-[var(--text-secondary)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)] disabled:opacity-40 data-[state=active]:border-[var(--accent)] data-[state=active]:text-[var(--text-primary)] md:min-h-10",
+      "relative -mb-px inline-flex min-h-11 shrink-0 items-center gap-2 border-b-2 border-transparent px-3 text-sm font-semibold text-[var(--text-tertiary)] transition-colors duration-150 hover:text-[var(--text-secondary)] focus-visible:-outline-offset-2 disabled:opacity-40 data-[state=active]:border-[var(--accent)] data-[state=active]:text-[var(--text-primary)] md:min-h-10 pointer-coarse:min-h-11",
       className
     )}
     {...props}
@@ -42,7 +42,7 @@ export const TabsContent = forwardRef<
 >(({ className, ...props }, ref) => (
   <TabsPrimitive.Content
     ref={ref}
-    className={cn("pt-4 focus-visible:outline-none animate-fade-in", className)}
+    className={cn("pt-4 animate-fade-in", className)}
     {...props}
   />
 ));

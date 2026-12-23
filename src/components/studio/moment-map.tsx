@@ -51,11 +51,13 @@ export function MomentMap({ radarImage, crop = FULL_RADAR, players, marks = [], 
     left: `${(((x - crop.x) / crop.w) * 100).toFixed(2)}%`,
     top: `${(((y - crop.y) / crop.h) * 100).toFixed(2)}%`,
   });
+  /** A close-up leaves out whatever is beyond its edge instead of drawing it over the header. */
+  const inside = (p: { x: number; y: number }) => p.x >= crop.x && p.x <= crop.x + crop.w && p.y >= crop.y && p.y <= crop.y + crop.h;
   return (
     <div
       role="img"
       aria-label={label}
-      className={cn("grid min-h-0 min-w-0 grow place-items-center overflow-hidden bg-[var(--canvas)] [--chrome:180px] [container-type:inline-size] lg:[--chrome:172px]", className)}
+      className={cn("grid min-h-0 min-w-0 grow items-start justify-items-center overflow-hidden bg-[var(--canvas)] [--chrome:180px] [container-type:inline-size] lg:[--chrome:116px]", className)}
     >
       <div
         className="relative w-full"
@@ -65,7 +67,7 @@ export function MomentMap({ radarImage, crop = FULL_RADAR, players, marks = [], 
           <image href={radarImage} width={1024} height={1024} />
           <g fill="none">{marks.map((mark, i) => <MarkShape key={i} mark={mark} />)}</g>
         </svg>
-        {callouts.map((c) => (
+        {callouts.filter(inside).map((c) => (
           <span
             key={c.text}
             style={at(c.x, c.y)}
@@ -74,7 +76,7 @@ export function MomentMap({ radarImage, crop = FULL_RADAR, players, marks = [], 
             {c.text}
           </span>
         ))}
-        {players.map((p, i) => (
+        {players.filter(inside).map((p, i) => (
           <PlayerDot key={i} player={p} style={at(p.x, p.y)} />
         ))}
         {marks.map((mark, i) => {
@@ -84,7 +86,7 @@ export function MomentMap({ radarImage, crop = FULL_RADAR, players, marks = [], 
             mark.kind === "distance"
               ? [(mark.from[0] + mark.to[0]) / 2, (mark.from[1] + mark.to[1]) / 2]
               : mark.kind === "zone"
-                ? [mark.at[0] - mark.radius * 0.97, mark.at[1] + mark.radius * 0.69]
+                ? [mark.at[0] - mark.radius * 0.71, mark.at[1] + mark.radius * 0.71]
                 : (mark as Extract<MomentMark, { kind: "label" }>).at;
           return (
             <span
