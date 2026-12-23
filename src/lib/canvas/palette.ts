@@ -8,7 +8,9 @@ export const CANVAS_COLORS = {
   canvas: "#08070D",
   surface1: "#100E19",
   surface2: "#181528",
+  surface4: "#2A2442",
   textPrimary: "#F3F0FF",
+  textSecondary: "#B9B2D6",
   textTertiary: "#8A83A8",
   accent: "#9B6BFF",
   accent2: "#C6FF3D",
@@ -41,4 +43,29 @@ export function grenadeStyle(type: string) {
 /** Health bar color: good above 50, warning above 25, mistake below. */
 export function healthColor(hp: number): string {
   return hp > 50 ? CANVAS_COLORS.good : hp > 25 ? CANVAS_COLORS.warning : CANVAS_COLORS.mistake;
+}
+
+const rgbaCache = new Map<string, string>();
+const channel = (hex: string, i: number) => parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16);
+
+/** `#RRGGBB` with an alpha, as a canvas color. */
+export function alpha(hex: string, a: number): string {
+  const step = Math.round(a * 100);
+  const key = `${hex}${step}`;
+  let out = rgbaCache.get(key);
+  if (!out) {
+    out = `rgba(${channel(hex, 0)},${channel(hex, 1)},${channel(hex, 2)},${step / 100})`;
+    rgbaCache.set(key, out);
+  }
+  return out;
+}
+
+/** `a` parts of `hex` over `base`, opaque. */
+export function mix(hex: string, a: number, base: string = CANVAS_COLORS.canvas): string {
+  const c = (i: number) => Math.round(channel(hex, i) * a + channel(base, i) * (1 - a));
+  return `rgb(${c(0)},${c(1)},${c(2)})`;
+}
+
+export function sideColor(side: "CT" | "T" | null | undefined): string {
+  return side === "CT" ? CANVAS_COLORS.ct : side === "T" ? CANVAS_COLORS.t : CANVAS_COLORS.textTertiary;
 }
