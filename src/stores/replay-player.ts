@@ -144,7 +144,8 @@ export const useReplayPlayer = create<ReplayPlayerState>((set, get) => {
       const { round } = get();
       if (!round || round.frames.length < 2) return;
       // Play at the end of the round starts it over.
-      if (position >= round.endTick) jump(round.freezeEnd);
+      // (A surrender in freeze time ends it before the usual start.)
+      if (position >= round.endTick) jump(round.freezeEnd < round.endTick ? round.freezeEnd : round.startTick);
       set({ playing: true });
     },
     pause: () => set({ playing: false, tick: position }),

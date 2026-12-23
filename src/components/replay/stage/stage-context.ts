@@ -33,6 +33,8 @@ export interface StagePoint {
   /** World coordinates (one decimal). */
   x: number;
   y: number;
+  /** A height on the touched level; only on two-level maps. */
+  z?: number;
   /** Stage units per CSS pixel at this moment. */
   ui: number;
 }

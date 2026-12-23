@@ -5,7 +5,7 @@
  * something changed.
  */
 import { CANVAS_COLORS } from "@/lib/canvas/palette";
-import { makeCanvasToWorld, makeWorldToCanvas, type RadarConfig } from "@/lib/canvas/radar";
+import { makeCanvasToWorld, makeWorldToCanvas, type CanvasToWorld, type RadarConfig } from "@/lib/canvas/radar";
 import { STAGE_SIZE, createScene, type Scene } from "@/lib/canvas/scene";
 import type { FindingView } from "@/lib/findings/view";
 import type { RoundData } from "@/lib/replay/types";
@@ -30,7 +30,9 @@ export class StageController implements Stage {
   private scene: Scene | null = null;
   private content: Box = FULL_MAP;
   private project: Project = (x, y) => ({ x, y });
-  private toWorld = (x: number, y: number) => ({ x, y });
+  private toWorld: CanvasToWorld = (x, y) => ({ x, y, level: "upper" });
+  /** World height where the lower level starts; null on one-level maps. */
+  private lowerBelow: number | null = null;
 
   private view: StageView = wholeMap(FULL_MAP);
   /** Where an eased move ends. */
@@ -106,6 +108,7 @@ export class StageController implements Stage {
     this.scene = createScene({ map, radar, mapName });
     this.project = makeWorldToCanvas(map, STAGE_SIZE);
     this.toWorld = makeCanvasToWorld(map, STAGE_SIZE);
+    this.lowerBelow = map?.lower?.posX != null ? map.lower.below : null;
     this.content = radar ? contentBounds(radar) : FULL_MAP;
     this.setView(wasWhole ? wholeMap(this.content) : this.view);
   }
@@ -284,7 +287,8 @@ export class StageController implements Stage {
   private point(px: number, py: number): StagePoint {
     const p = this.toStage(px, py);
     const world = this.toWorld(p.x, p.y);
-    return { x: Math.round(world.x * 10) / 10, y: Math.round(world.y * 10) / 10, ui: p.ui };
+    const at = { x: Math.round(world.x * 10) / 10, y: Math.round(world.y * 10) / 10, ui: p.ui };
+    return this.lowerBelow == null ? at : { ...at, z: this.lowerBelow + (world.level === "lower" ? -1 : 1) };
   }
 
   private playerAt(px: number, py: number): string | null {

@@ -84,7 +84,8 @@ export function createScene(options: SceneOptions): Scene {
   const background = createBackground(options);
   let text: LabelType | null = null;
   let fonts: Paint["fonts"] | null = null;
-  let knife = "";
+  /** The scene has no translations: these two are its only words that aren't names. */
+  let words = { knife: "", lower: "" };
 
   let data: RoundData | null = null;
   let facts: RoundFacts | null = null;
@@ -112,8 +113,7 @@ export function createScene(options: SceneOptions): Scene {
       fonts = { sans: fontFamily("--font-geist-sans", "sans-serif"), mono: fontFamily("--font-geist-mono", "monospace") };
       const type = new LabelType(fonts);
       text = type;
-      // The scene has no translations: the one word that isn't a name.
-      knife = document.documentElement.lang === "en" ? "knife" : "nóż";
+      words = document.documentElement.lang === "en" ? { knife: "knife", lower: "Lower" } : { knife: "nóż", lower: "Dół" };
       if (document.fonts.status !== "loaded") void document.fonts.ready.then(() => type.clear());
     }
     return { text, fonts };
@@ -144,6 +144,16 @@ export function createScene(options: SceneOptions): Scene {
     const alive = playersAt(frame.data.frames, tick).filter((p) => p.isAlive && !fallen.has(p.steamId));
     const byId = new Map(alive.map((p) => [p.steamId, p]));
     const clouds = cloudsAt(paint, frame.data.grenadeEvents);
+
+    const below = options.map?.lower?.box;
+    if (options.map && below) {
+      const k = STAGE_SIZE / options.map.width / ui;
+      ctx.font = `600 ${small ? 10 : 12}px ${kit.fonts.sans}`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillStyle = C.textSecondary;
+      ctx.fillText(`▼ ${words.lower}`, (below.x + below.w * 0.62) * k, (below.y + 4) * k);
+    }
 
     // Under the players.
     const watched = selected ? byId.get(selected) : undefined;
@@ -203,7 +213,7 @@ export function createScene(options: SceneOptions): Scene {
       }
       for (const t of tokens) {
         const mode = small && !(frame.selectedInFull && t.p.steamId === selected) ? "small" : "full";
-        add(t.p.steamId, { x: t.x, y: t.y, r: r + ringWidth(t.p.steamId) }, kit.text.layout(ctx, t.p.name, t.p.health, shortWeapon(t.p.weapon, knife), mode, small));
+        add(t.p.steamId, { x: t.x, y: t.y, r: r + ringWidth(t.p.steamId) }, kit.text.layout(ctx, t.p.name, t.p.health, shortWeapon(t.p.weapon, words.knife), mode, small));
       }
       const spots = labels.place(
         {

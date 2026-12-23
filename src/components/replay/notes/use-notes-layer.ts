@@ -32,10 +32,12 @@ export function useNotesLayer() {
 
   const layer = useMemo<StageLayer>(() => {
     let stroke: Pt[] = [];
+    /** The level where the stroke began. */
+    let z: number | undefined;
     let perStage = 5;
     const shapeOf = (ui: number) => {
       const { tool, color, sketch } = store.getState();
-      return finishShape(tool, color, stroke, perStage * ui, sketch?.shapes ?? []);
+      return finishShape(tool, color, stroke, perStage * ui, sketch?.shapes ?? [], z);
     };
     const drop = () => {
       stroke = [];
@@ -68,12 +70,15 @@ export function useNotesLayer() {
         ? {
             down: (p) => {
               stroke = [[p.x, p.y]];
+              z = p.z;
               stage.invalidate();
               return true;
             },
             move: (p) => {
               const next: Pt = [p.x, p.y];
               const last = stroke[stroke.length - 1];
+              // Leaving the level would jump across the picture.
+              if (p.z !== z) return;
               if (!last || stroke.length >= MAX_RAW || !farEnough(last, next, perStage * p.ui)) return;
               stroke.push(next);
               store.setState({ stroke: shapeOf(p.ui) });
@@ -81,7 +86,7 @@ export function useNotesLayer() {
             },
             up: (p) => {
               if (stroke.length === 0) return;
-              stroke.push([p.x, p.y]);
+              if (p.z === z) stroke.push([p.x, p.y]);
               const shape = shapeOf(p.ui);
               const { sketch, addShape } = store.getState();
               const shapes = sketch?.shapes ?? [];
