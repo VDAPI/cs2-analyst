@@ -230,7 +230,7 @@ export function RivalDrop({
       </section>
 
       {watched.length > 0 && (
-        <div className="border-b border-[var(--border)]">
+        <div className="border-b border-[var(--border)] empty:hidden">
           {watched.map((w, i) => (
             <RivalQueue
               key={`${w.id}:${w.initial ? "s" : round}`}

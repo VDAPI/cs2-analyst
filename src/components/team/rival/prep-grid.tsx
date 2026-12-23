@@ -1,6 +1,7 @@
 import { PlayMap, type PlayMapCallout } from "@/components/team/play-map";
 import { ReplayLink } from "@/components/studio";
 import { SIDE_VAR } from "@/components/studio/tones";
+import type { Locale } from "@/lib/i18n/config";
 import type { TFunction } from "@/lib/i18n/translate";
 import type { AntiStratReport } from "@/lib/team/antistrat";
 import { boardFromRound } from "@/lib/team/board";
@@ -10,12 +11,13 @@ import { playOf } from "@/lib/team/plays";
 import type { PrepCell } from "@/lib/team/prep";
 import { cn } from "@/lib/utils/cn";
 import { getMapConfig } from "@/lib/utils/maps";
-import { cellView, type CellView } from "./cell-view";
+import { cellView, momentName, sideName, type CellView } from "./cell-view";
 import { Fold, FoldBody, FoldCover, MapToggle } from "./fold";
 import { ToBoard } from "./to-board";
 
 export interface SheetContext {
   t: TFunction;
+  locale: Locale;
   /** The map itself, and its key for position names. */
   map: string;
   lanes: string;
@@ -32,14 +34,23 @@ const NADE_DOT: Record<string, string> = { SMOKE: "bg-[var(--smoke)]", MOLOTOV: 
  * row, so the two maps start level; on a phone one follows the other.
  */
 export function PrepGrid({ ctx, cells }: { ctx: SheetContext; cells: PrepCell[] }) {
+  const { t } = ctx;
+  const seen = cells.filter((c) => c.of > 0);
+  const missing = cells.filter((c) => c.of === 0);
   return (
     // A longer column beside it leaves room at the bottom: the maps' own black fills it.
     <div className="min-w-0 grow bg-[var(--canvas)]">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-px bg-[var(--border)] @[40rem]/studio:grid-cols-2">
-        {cells.map((c) => (
+        {seen.map((c) => (
           <Cell key={`${c.moment}${c.side}`} ctx={ctx} cell={c} />
         ))}
+        {seen.length % 2 > 0 && <div aria-hidden className="hidden bg-[var(--surface-1)] @[40rem]/studio:block" />}
       </div>
+      {missing.length > 0 && (
+        <p className={cn("bg-[var(--surface-1)] px-3 py-2.5 text-[13px] leading-snug text-[var(--text-secondary)] sm:px-5", seen.length > 0 && "border-t border-[var(--border)]")}>
+          {t("teamRival.missing", { list: missing.map((c) => `${momentName(t, c.moment).toLowerCase()} ${sideName(t, c.side)}`).join(" · ") })}
+        </p>
+      )}
     </div>
   );
 }
@@ -68,7 +79,7 @@ export function CellMap({ ctx, cell, view, size, aspect, className }: { ctx: She
 
 function Cell({ ctx, cell }: { ctx: SheetContext; cell: PrepCell }) {
   const { t } = ctx;
-  const view = cellView(t, ctx.lanes, cell);
+  const view = cellView(t, ctx.locale, ctx.lanes, cell);
   const label = (
     <h3 className="min-w-0 font-display text-[15px] font-semibold leading-tight">
       <span className="mr-1">{view.moment}</span>{" "}
@@ -77,14 +88,6 @@ function Cell({ ctx, cell }: { ctx: SheetContext; cell: PrepCell }) {
       </span>
     </h3>
   );
-  if (view.kind === "empty") {
-    return (
-      <section className="flex min-h-11 flex-wrap items-start gap-x-3 bg-[var(--surface-1)] px-3 py-3 sm:px-5">
-        {label}
-        <span className="ml-auto text-sm text-[var(--text-tertiary)]">{view.title}</span>
-      </section>
-    );
-  }
 
   const r = cell.sample;
   const big = cell.moment === "pistol" || cell.moment === "full";

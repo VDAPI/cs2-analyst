@@ -14,6 +14,7 @@ import { reportLanes } from "@/lib/team/breakdown-text";
 import { checkMonthlyDemoLimit } from "@/lib/limits";
 import { loadRivalDemos } from "@/lib/team/rival-demos";
 import { getTeamContext } from "@/lib/team/load";
+import { rivalCandidates } from "@/lib/team/rival-list";
 import { getRivalMapReport } from "@/lib/team/map-report";
 import { parsePlan } from "@/lib/team/plan";
 import { nadeSpots, playKey, playOf } from "@/lib/team/plays";
@@ -24,6 +25,7 @@ import { mapDisplayName } from "@/lib/utils/mapNames";
 import { Panel, PanelGroup, StudioColumns } from "@/components/studio";
 import { SIDE_VAR } from "@/components/studio/tones";
 import { MapPicker } from "@/components/team/map-picker";
+import { RivalAdd } from "@/components/team/rivals/rival-add";
 import { RivalDrop } from "@/components/team/rivals/rival-drop";
 import { TeamFrame } from "@/components/team/team-frame";
 import { cellView } from "@/components/team/rival/cell-view";
@@ -98,10 +100,21 @@ export default async function RivalPage({ params, searchParams }: Props) {
       canPrint={canPrint}
     />
   );
-  const drop = canManage && <RivalDrop teamId={teamId} rivalId={rival.id} queue={queue ? [queue] : []} left={left} big={!report} />;
+  // Nobody in it and no demo on its way: the lineup can also come from a match or SteamIDs.
+  const candidates = canManage && rival.steamIds.length === 0 && !queue?.demos.length ? await rivalCandidates(prisma, ctx, session.user.id) : null;
+  const drop = canManage && (
+    <RivalDrop
+      teamId={teamId}
+      rivalId={rival.id}
+      queue={queue ? [queue] : []}
+      left={left}
+      big={!report}
+      otherWays={candidates && <RivalAdd teamId={teamId} rivalId={rival.id} {...candidates} />}
+    />
+  );
   const running = queue?.demos.some((d) => d.stage !== "done" || d.wrongTeam) || (queue?.ask.length ?? 0) > 0;
   const notes = (
-    <RareSection title={t("teamRival.notesTitle")} summary={rival.notes || "—"}>
+    <RareSection first={!report && canManage && rival.steamIds.length === 0} title={t("teamRival.notesTitle")} summary={rival.notes || "—"}>
       <RivalNotes url={api} initial={rival.notes} />
     </RareSection>
   );
@@ -110,6 +123,18 @@ export default async function RivalPage({ params, searchParams }: Props) {
     return (
       <TeamFrame {...frame} actions={menu(false)}>
         {drop || <p className="px-3 py-10 sm:px-5">{t(rival.steamIds.length === 0 ? "teamRival.noPlayers" : "teamRival.noDemos")}</p>}
+        {rival.steamIds.length > 0 && (
+          <RareSection first={canManage} title={t("teamRival.playersTitle")} summary={rival.steamIds.map((id) => nameOf.get(id) ?? id).join(" · ")}>
+            <ul className="divide-y divide-[var(--border)]">
+              {rival.steamIds.map((id) => (
+                <li key={id} className="flex min-h-11 items-center justify-between gap-3 px-3 text-sm sm:px-5">
+                  {nameOf.get(id)}
+                  <span className="ml-auto font-mono text-[13px] text-[var(--text-secondary)]">{id}</span>
+                </li>
+              ))}
+            </ul>
+          </RareSection>
+        )}
         {notes}
       </TeamFrame>
     );
@@ -122,6 +147,7 @@ export default async function RivalPage({ params, searchParams }: Props) {
   const typical = typicalRounds(cells, watch);
   const sheet: SheetContext = {
     t,
+    locale,
     map,
     lanes,
     names: report.names,
@@ -145,7 +171,7 @@ export default async function RivalPage({ params, searchParams }: Props) {
   const inShort = (list: typeof cells) =>
     list.map((c) => (
       <span key={c.side} className="truncate" style={{ color: SIDE_VAR[c.side] }}>
-        {c.side} {cellView(t, lanes, c).value ?? "—"}
+        {c.side} {cellView(t, locale, lanes, c).value ?? "—"}
       </span>
     ));
   const pistolPanel = (
@@ -160,7 +186,7 @@ export default async function RivalPage({ params, searchParams }: Props) {
       summary={inShort(pistols)}
       stripSummary={pistols.map((c) => (
         <span key={c.side} style={{ color: SIDE_VAR[c.side] }}>
-          {cellView(t, lanes, c).value ?? "—"}
+          {cellView(t, locale, lanes, c).value ?? "—"}
         </span>
       ))}
     >
@@ -233,7 +259,7 @@ export default async function RivalPage({ params, searchParams }: Props) {
             </nav>
           </Panel>
         </PanelGroup>
-        <RareSection title={t("teamRival.playersTitle")} summary={report.players.map((p) => p.name).join(" · ")}>
+        <RareSection first title={t("teamRival.playersTitle")} summary={report.players.map((p) => p.name).join(" · ")}>
           <RivalPlayers t={t} report={report} />
         </RareSection>
         <RareSection title={t("teamRival.demosTitle")} summary={report.matches.length}>

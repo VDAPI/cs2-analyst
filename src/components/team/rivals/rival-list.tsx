@@ -6,8 +6,9 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, Folder, FolderPlus, Loader2, Pencil } from "lucide-react";
 import { Button, Input, useToast } from "@/components/ui";
 import { Panel, usePanel } from "@/components/studio";
-import { useT } from "@/lib/i18n/client";
-import type { RivalRow } from "@/lib/team/rival-list";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { pluralForm } from "@/lib/i18n/format";
+import type { RivalListRow } from "@/lib/team/rival-list";
 import { TEAM_NAME_MAX } from "@/lib/team/roster";
 import { cn } from "@/lib/utils/cn";
 import { formatShortDate } from "@/lib/utils/formatters";
@@ -25,7 +26,7 @@ interface Group {
 }
 
 /** The team's rivals in groups (league, tournament): demos per map, the newest demo, our last match. */
-export function RivalList({ teamId, rows, groups, canManage }: { teamId: string; rows: RivalRow[]; groups: Group[]; canManage: boolean }) {
+export function RivalList({ teamId, rows, groups, canManage }: { teamId: string; rows: RivalListRow[]; groups: Group[]; canManage: boolean }) {
   const t = useT();
   const toast = useToast();
   const router = useRouter();
@@ -47,7 +48,7 @@ export function RivalList({ teamId, rows, groups, canManage }: { teamId: string;
   const shown = q ? rows.filter((r) => [r.name, ...r.players].some((n) => n.toLowerCase().includes(q))) : rows;
   const known = new Set(groups.map((g) => g.id));
   const loose = shown.filter((r) => !r.folderId || !known.has(r.folderId));
-  const list = (items: RivalRow[]) => (
+  const list = (items: RivalListRow[]) => (
     <ul>
       {items.map((r) => (
         <Row
@@ -241,16 +242,18 @@ function Row({
   onMove,
 }: {
   teamId: string;
-  rival: RivalRow;
+  rival: RivalListRow;
   groups: Group[];
   canManage: boolean;
   onMove: (groupId: string) => void;
 }) {
   const t = useT();
   const group = groups.find((g) => g.id === r.folderId);
+  const locale = useLocale();
   const met = r.lastMeeting;
+  const { won, lost, drawn } = r.record;
   return (
-    <li className="relative flex items-center border-b border-[var(--border)] px-3 transition-colors hover:bg-[var(--surface-2)] sm:px-5">
+    <li className="relative flex items-center border-b border-[var(--border)] px-3 last:border-b-0 transition-colors hover:bg-[var(--surface-2)] sm:px-5">
       {/* The link covers the row; the group picker sits above it. */}
       <Link
         href={`/team/${teamId}/rivals/${r.id}`}
@@ -277,7 +280,9 @@ function Row({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={mapThumbUrl(m.map)} alt="" className="h-7 w-7 object-contain" />
               {mapDisplayName(m.map)}
-              <span className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">{m.demos}</span>
+              {/* On a phone there is no column heading to say what the number counts. */}
+              <span className="font-mono font-semibold tabular-nums text-[var(--text-primary)] @[52rem]/studio:hidden">{t(`teamRival.demos.${pluralForm(locale, m.demos)}`, { n: m.demos })}</span>
+              <span className="hidden font-mono font-semibold tabular-nums text-[var(--text-primary)] @[52rem]/studio:inline">{m.demos}</span>
             </span>
           ))}
           {r.maps.length === 0 && <span className="text-[13px] text-[var(--text-tertiary)]">{t("teamRivals.noDemos")}</span>}
@@ -287,10 +292,15 @@ function Row({
           <Fact label={t("teamRivals.colMet")}>
             {met && (
               <>
-                <span className={cn("font-mono text-base font-semibold tabular-nums", met.us > met.them ? "text-[var(--accent-2)]" : "text-[var(--text-primary)]")}>
+                <span className="font-mono tabular-nums">
+                  <b className={cn("text-base font-semibold", won > lost ? "text-[var(--accent-2)]" : "text-[var(--text-primary)]")}>
+                    {won}–{lost}
+                    {drawn > 0 && `–${drawn}`}
+                  </b>
+                  {" · "}
                   {met.us}:{met.them}
                 </span>
-                <span className="ml-2 font-mono text-[13px] tabular-nums text-[var(--text-tertiary)]">{formatShortDate(met.date)}</span>
+                <span className="ml-2 font-mono text-[13px] tabular-nums text-[var(--text-tertiary)] @[52rem]/studio:ml-0 @[52rem]/studio:block">{formatShortDate(met.date)}</span>
               </>
             )}
           </Fact>

@@ -64,7 +64,9 @@ export const teamRivalsPl = {
   moveRival: "Grupa: {name}",
   emptyGroup: "Pusta grupa",
   // Other ways to add
-  otherWays: "Dodaj inaczej",
+  otherWays: "Bez pliku",
+  addPlayers: "Dodaj graczy",
+  thisTeam: "To oni",
   existed: "Masz już tego rywala.",
   freeFull: "Darmowa drużyna ma 1 rywala. Kolejnych dodasz w planie Drużyna.",
   plan: "Plan Drużyna",
