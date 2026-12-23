@@ -91,7 +91,7 @@ test("uszkodzone demo kończy się błędem w kolejce", async ({ page }, testInf
 
   await page.goto("/queue");
   const item = page.locator("div").filter({ hasText: name }).filter({ has: page.getByRole("button", { name: "Usuń" }) }).last();
-  await expect(item.getByRole("link", { name: "Wgraj demo" })).toBeVisible();
+  await expect(item.getByRole("link", { name: "Wgraj ponownie" })).toBeVisible();
   await item.getByRole("button", { name: "Usuń" }).click();
   await expect(page.getByText(name)).toHaveCount(0);
 });

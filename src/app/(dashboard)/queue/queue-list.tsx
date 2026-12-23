@@ -135,7 +135,7 @@ export function QueueList({ initialItems }: { initialItems: QueueItem[] }) {
     waits.length < 2 || known.length === 0
       ? null
       : known.length < waits.length
-        ? t("queue.someReadyIn", { n: known.length, all: waits.length })
+        ? t("queue.someReadyIn")
         : t(counts.failed > 0 ? "queue.restReadyIn" : "queue.allReadyIn");
   const inTime = (s: number) => {
     const step = s <= 60 ? 5 : 10;
@@ -253,7 +253,7 @@ export function QueueList({ initialItems }: { initialItems: QueueItem[] }) {
                 {it.stage === "failed" && it.needsNewFile && (
                   <Link href={it.uploadHref} className={buttonVariants({ variant: "secondary", size: "sm", className: "self-start sm:self-auto" })}>
                     <Upload className="h-3.5 w-3.5" aria-hidden />
-                    {t("queue.upload")}
+                    {t("queue.uploadAgain")}
                   </Link>
                 )}
                 {it.stage === "failed" && !it.needsNewFile && (

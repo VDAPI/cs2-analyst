@@ -149,7 +149,8 @@ async function currentForecast(prisma: PrismaClient): Promise<ReturnType<typeof 
       // A download still running has no file and no place in the queue yet.
       where: { deletedAt: null, status: { in: ["QUEUED", "PARSING"] }, OR: [{ fileUrl: { not: "" } }, { status: "PARSING" }] },
       select: { id: true, status: true, progress: true },
-      orderBy: { createdAt: "asc" },
+      // Last touched when it was put in the queue: a retried or downloaded demo goes to the end.
+      orderBy: { updatedAt: "asc" },
     }),
     prisma.demoUpload.findMany({
       where: { status: "COMPLETED", parseMs: { not: null } },
