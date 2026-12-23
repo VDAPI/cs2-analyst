@@ -4,14 +4,17 @@ import { expect, test } from "../fixtures";
 test("nawigacja prowadzi do ekranów", async ({ page, isMobile }) => {
   await page.goto("/matches");
   if (isMobile) {
-    await page.getByRole("button", { name: /menu/i }).first().click();
+    await page.getByRole("button", { name: "Więcej" }).click();
     const drawer = page.getByRole("dialog");
     await expect(drawer).toBeVisible();
-    await drawer.getByRole("link", { name: "Raport", exact: true }).click();
+    await drawer.getByRole("button", { name: "Gracze", exact: true }).click();
+    await drawer.getByRole("link", { name: "Porównanie" }).click();
   } else {
-    await page.getByRole("navigation").getByRole("link", { name: "Raport", exact: true }).first().click();
+    const nav = page.getByRole("navigation");
+    await nav.getByRole("button", { name: "Gracze", exact: true }).click();
+    await nav.getByRole("link", { name: "Porównanie" }).first().click();
   }
-  await expect(page).toHaveURL(/\/report$/);
+  await expect(page).toHaveURL(/\/compare$/);
   await expect(page.locator("h1").first()).toBeVisible();
 });
 

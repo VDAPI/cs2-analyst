@@ -4,41 +4,39 @@ import { Card } from "./card";
 interface StatCardProps {
   label: string;
   value: string | number;
-  trend?: number; // positive = good, negative = bad
+  /** Colour with a meaning (side, grenade, good/bad): a small square by the label. */
   accentColor?: string;
-  /** Marks the single best stat on a screen with a lime top border. */
+  /** Marks the single best stat on a screen: the number is lime. */
   highlight?: boolean;
+  /** Comparison or context beside the number. */
   hint?: string;
   className?: string;
 }
 
-export function StatCard({ label, value, trend, accentColor, highlight, hint, className }: StatCardProps) {
+/** Longer values ("461 / 330 / 12", a rank name) are set smaller so they stay on one line. */
+const LONG_VALUE = 8;
+
+export function StatCard({ label, value, accentColor, highlight, hint, className }: StatCardProps) {
   return (
-    <Card
-      className={cn("border-t-2", className)}
-      style={{ borderTopColor: accentColor ?? (highlight ? "var(--accent-2)" : "var(--accent)") }}
-    >
-      <p className="label-overline truncate text-[var(--text-tertiary)]">{label}</p>
-      <p
-        className={cn(
-          "stat-number mt-2 max-md:text-2xl",
-          highlight ? "text-[var(--accent-2)]" : "text-[var(--text-primary)]"
+    <Card className={cn("px-3 py-2.5", className)}>
+      <p className="flex items-start gap-1.5 text-xs font-medium text-[var(--text-tertiary)]">
+        {accentColor && (
+          <span aria-hidden className="mt-1 h-2 w-2 shrink-0 rounded-[2px]" style={{ backgroundColor: accentColor }} />
         )}
-      >
-        {value}
+        <span className="min-w-0 break-words">{label}</span>
       </p>
-      {trend !== undefined && (
+      <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
         <p
-          className={`mt-1 font-mono text-xs font-semibold tabular-nums ${
-            trend >= 0 ? "text-[var(--good)]" : "text-[var(--mistake)]"
-          }`}
+          className={cn(
+            "stat-number min-w-0 break-words",
+            String(value).length > LONG_VALUE ? "text-lg" : "max-md:text-2xl",
+            highlight ? "text-[var(--accent-2)]" : "text-[var(--text-primary)]"
+          )}
         >
-          <span aria-hidden>{trend >= 0 ? "▲" : "▼"}</span>{" "}
-          <span className="sr-only">{trend >= 0 ? "w górę" : "w dół"}</span>
-          {Math.abs(trend).toFixed(1)}%
+          {value}
         </p>
-      )}
-      {hint && <p className="mt-1 text-xs text-[var(--text-tertiary)]">{hint}</p>}
+        {hint && <p className="text-xs text-[var(--text-tertiary)]">{hint}</p>}
+      </div>
     </Card>
   );
 }

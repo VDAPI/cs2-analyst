@@ -1,259 +1,161 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { getServerSession } from "next-auth";
-import {
-  BarChart3,
-  Bot,
-  Crosshair,
-  DollarSign,
-  Eye,
-  Flame,
-  GitCompare,
-  Gauge,
-  Link2,
-  ListChecks,
-  Play,
-  Plug,
-  ShieldCheck,
-  Swords,
-  Target,
-  Trophy,
-  Upload,
-  Users,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowRight, Crosshair, Upload } from "lucide-react";
 import { authOptions } from "@/lib/auth";
+import { formatMoney, MONTHLY_PRICE, TEAM_SEATS } from "@/lib/billing/prices";
+import { PAID_TEAM_LIMITS } from "@/lib/billing/team-access";
+import { countText } from "@/components/billing/plan-copy";
+import type { Locale } from "@/lib/i18n/config";
+import { getT } from "@/lib/i18n/server";
+import type { MessageKey, TFunction } from "@/lib/i18n/translate";
 import { PLAN_LIMITS } from "@/lib/limits";
-import { Badge, buttonVariants } from "@/components/ui";
 import { HeroRunners } from "@/components/landing/hero-runners";
-import { SampleReport } from "@/components/landing/sample-report";
+import { SampleMatch } from "@/components/landing/sample-match";
+import { LanguageSwitcher } from "@/components/i18n/language-switcher";
+import { buttonVariants } from "@/components/ui";
 import { cn } from "@/lib/utils/cn";
 
-const FREE_DEMOS = PLAN_LIMITS.FREE.monthlyDemos;
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: t("landing.metaTitle"), description: t("landing.metaDescription") };
+}
+
+/** Same edges for every row of the page, the product frame included. */
+const WIDTH = "mx-auto w-full max-w-[1440px] px-4 sm:px-6";
+const TEXT_LINK =
+  "inline-flex min-h-11 items-center rounded-md underline-offset-4 hover:text-[var(--text-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
 
 export default async function HomePage() {
-  const session = await getServerSession(authOptions);
-  const signedIn = Boolean(session?.user);
+  const [session, { t, locale }] = await Promise.all([getServerSession(authOptions), getT()]);
+
+  const upload = "/upload?tab=file";
+  const uploadHref = session?.user ? upload : `/register?callbackUrl=${encodeURIComponent(upload)}`;
 
   return (
-    <div className="min-h-dvh overflow-x-hidden bg-[var(--canvas)] text-[var(--text-primary)]">
-      <LandingHeader signedIn={signedIn} />
+    <div className="min-h-dvh overflow-x-clip bg-[var(--canvas)] text-[var(--text-primary)]">
+      <LandingHeader signedIn={Boolean(session?.user)} t={t} />
 
       <main>
-        {/* Hero */}
         <section
           aria-labelledby="hero-title"
-          className="relative isolate flex min-h-[640px] items-end overflow-hidden border-b border-[var(--border)] bg-[radial-gradient(120%_90%_at_70%_10%,rgba(155,107,255,0.16),var(--canvas)_70%)] md:min-h-[calc(100dvh-64px)] md:items-center"
+          className="relative isolate flex min-h-[456px] items-end overflow-hidden bg-[radial-gradient(110%_90%_at_72%_10%,var(--accent-muted),transparent_70%)] pb-24 pt-32 md:min-h-[394px] md:items-center md:pb-[104px] md:pt-5"
         >
           <HeroRunners className="absolute inset-0 -z-20 block h-full w-full" />
-          {/* Keeps the copy readable over the runners: bottom fade on phones, left fade on desktop. */}
+          {/* Keeps the copy readable over the runners and lets them fade out behind the product frame. */}
           <div
             aria-hidden
-            className="absolute inset-0 -z-10 bg-[linear-gradient(0deg,var(--canvas)_42%,rgba(8,7,13,0.6)_62%,transparent_80%)] md:bg-[linear-gradient(90deg,var(--canvas)_8%,rgba(8,7,13,0.82)_38%,transparent_68%)]"
+            className="absolute inset-0 -z-10 bg-[linear-gradient(0deg,var(--canvas)_50%,transparent_82%)] md:bg-[linear-gradient(0deg,var(--canvas)_4%,transparent_34%),linear-gradient(90deg,var(--canvas)_28%,color-mix(in_srgb,var(--canvas)_78%,transparent)_42%,transparent_66%)]"
           />
-          <div className="mx-auto w-full max-w-6xl px-4 pb-10 pt-56 sm:px-6 md:py-24">
-            <div className="grid max-w-xl gap-5">
-              <span className="label-overline text-[var(--accent)]">
-                Analiza dem CS2 · FACEIT · Premier
-              </span>
-              <h1
-                id="hero-title"
-                className="font-display text-[2.4rem] font-bold leading-[1.02] tracking-tight sm:text-5xl md:text-6xl"
+          <div className={WIDTH}>
+            <h1
+              id="hero-title"
+              className="font-display text-[clamp(2.4rem,10.8vw,2.75rem)] font-bold leading-[0.98] tracking-tight sm:text-6xl"
+            >
+              <span className="block">{t("landing.titleA")}</span>
+              <span className="block">{t("landing.titleB")}</span>
+            </h1>
+            <p className="mt-4 text-base text-[var(--text-secondary)] sm:text-lg">
+              <span className="inline-block">{t("landing.lead")}</span> <span className="inline-block">{t("landing.leadFor")}</span>
+            </p>
+            <div className="mt-6 grid grid-cols-2 gap-3 sm:flex">
+              <Link href={uploadHref} className={cn(buttonVariants({ variant: "cta", size: "lg" }), "max-sm:px-3")}>
+                <Upload aria-hidden className="h-4 w-4" />
+                {t("landing.upload")}
+              </Link>
+              <Link
+                href="/demo"
+                className={cn(
+                  buttonVariants({ variant: "secondary", size: "lg" }),
+                  "bg-[var(--surface-1)] text-[var(--text-primary)] max-sm:px-3"
+                )}
               >
-                Zobacz, co{" "}
-                <em className="not-italic text-[var(--accent)] [text-shadow:0_0_24px_var(--accent-glow)]">
-                  psuje
-                </em>{" "}
-                Twoją grę.
-              </h1>
-              <p className="text-base leading-relaxed text-[var(--text-secondary)] sm:text-lg">
-                Wybierz mecze z FACEIT albo wgraj dowolne demo. Dostaniesz konkretne błędy z momentem w
-                rundzie, podglądem 2D i radą, jak grać lepiej, porównaną z grą pro.
-              </p>
-              <div className="flex flex-col gap-3 sm:flex-row">
-                <Link href="/settings" className={buttonVariants({ variant: "cta", size: "lg" })}>
-                  <Link2 aria-hidden className="h-4 w-4" />
-                  Połącz FACEIT
-                </Link>
-                <Link href="/upload" className={buttonVariants({ variant: "secondary", size: "lg" })}>
-                  <Upload aria-hidden className="h-4 w-4" />
-                  Wgraj demo
-                </Link>
-                <Link href="/demo" className={buttonVariants({ variant: "ghost", size: "lg" })}>
-                  <Eye aria-hidden className="h-4 w-4" />
-                  Zobacz przykład
-                </Link>
-              </div>
-              <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-[var(--text-tertiary)]">
-                <li className="flex items-center gap-1.5">
-                  <ShieldCheck aria-hidden className="h-4 w-4 text-[var(--good)]" />
-                  Demo kasujemy po analizie
-                </li>
-                <li className="flex items-center gap-1.5">
-                  <Gauge aria-hidden className="h-4 w-4 text-[var(--accent-2)]" />
-                  <span>
-                    <span className="font-mono text-[var(--text-secondary)]">{FREE_DEMOS}</span> analiz
-                    miesięcznie za darmo
-                  </span>
-                </li>
-              </ul>
+                {t("landing.seeExample")}
+              </Link>
             </div>
+            <p className="mt-2 flex flex-wrap items-center gap-x-2 text-sm text-[var(--text-secondary)]">
+              <span>
+                <span className="font-mono text-[var(--text-primary)]">{PLAN_LIMITS.FREE.monthlyDemos}</span> {t("landing.freeLine")}
+              </span>
+              <span aria-hidden className="text-[var(--text-tertiary)]">·</span>
+              <Link href="/settings" className={cn(TEXT_LINK, "underline decoration-[var(--text-tertiary)]")}>
+                {t("landing.linkFaceit")}
+              </Link>
+            </p>
           </div>
         </section>
 
-        {/* How it works */}
-        <Section id="jak-to-dziala" overline="Jak to działa" title="Trzy kroki do raportu">
-          <ol className="grid gap-4 md:grid-cols-3">
-            {steps.map((step, i) => {
-              const Icon = step.icon;
-              return (
-                <li
-                  key={step.title}
-                  className="relative grid content-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-5"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--accent-muted)]">
-                      <Icon aria-hidden className="h-5 w-5 text-[var(--accent)]" />
-                    </span>
-                    <span className="font-mono text-sm text-[var(--text-tertiary)]">0{i + 1}</span>
-                  </div>
-                  <h3 className="font-display text-lg font-semibold">{step.title}</h3>
-                  <p className="text-sm leading-relaxed text-[var(--text-secondary)]">{step.text}</p>
-                </li>
-              );
-            })}
-          </ol>
-        </Section>
+        <section aria-label={t("landing.sample.badge")} className={cn(WIDTH, "relative -mt-20 md:-mt-24")}>
+          <SampleMatch />
+        </section>
 
-        {/* Sample report */}
-        <Section
-          id="przykladowy-raport"
-          overline="Przykładowy raport"
-          title="Każdy błąd z momentem, podglądem i radą"
-          lede="Oceniamy decyzje po tym, co mogłeś wiedzieć: dźwięk, widoczność i info od teamu, a nie po widoku z góry, którego w grze nie masz."
-        >
-          <SampleReport />
-          <div className="mt-6 flex justify-center">
-            <Link href="/demo" className={buttonVariants({ variant: "primary", size: "lg" })}>
-              <Eye aria-hidden className="h-4 w-4" />
-              Otwórz pełny przykładowy raport
-            </Link>
+        <div className={cn(WIDTH, "mt-16 md:mt-24")}>
+          <div className="grid border-y border-[var(--border)] md:grid-cols-2 md:divide-x md:divide-[var(--border)]">
+            <Offer id="team" title={t("landing.teamTitle")} rows={TEAM_ROWS} t={t} className="md:pr-10" />
+            <Offer id="player" title={t("landing.playerTitle")} rows={PLAYER_ROWS} t={t} className="max-md:border-t max-md:border-[var(--border)] md:pl-10" />
           </div>
-        </Section>
+          <Prices t={t} locale={locale} />
+        </div>
 
-        {/* Features */}
-        <Section id="funkcje" overline="Funkcje" title="Wszystko, czego potrzebujesz, żeby grać lepiej">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {features.map((f) => {
-              const Icon = f.icon;
-              return (
-                <div
-                  key={f.title}
-                  className="group grid content-start gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-5 transition-colors duration-150 hover:border-[var(--border-hover)]"
-                >
-                  <div className="mb-1 flex items-center justify-between gap-2">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--accent-muted)] transition-colors duration-150 group-hover:bg-[rgba(155,107,255,0.22)]">
-                      <Icon aria-hidden className="h-5 w-5 text-[var(--accent)]" />
-                    </span>
-                    {f.soon && <Badge variant="neutral">Wkrótce</Badge>}
-                  </div>
-                  <h3 className="text-base font-semibold">{f.title}</h3>
-                  <p className="text-sm leading-relaxed text-[var(--text-secondary)]">{f.description}</p>
-                </div>
-              );
-            })}
-          </div>
-        </Section>
-
-        {/* FAQ */}
-        <Section id="faq" overline="FAQ" title="Częste pytania">
-          <div className="mx-auto grid max-w-3xl gap-3">
-            {faq.map((item) => (
-              <details
-                key={item.q}
-                className="group rounded-xl border border-[var(--border)] bg-[var(--surface-1)] open:border-[var(--border-hover)]"
-              >
-                <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 px-5 py-3 font-semibold [&::-webkit-details-marker]:hidden">
-                  {item.q}
-                  <span
-                    aria-hidden
-                    className="font-mono text-lg text-[var(--accent)] transition-transform duration-150 group-open:rotate-45"
-                  >
-                    +
-                  </span>
-                </summary>
-                <p className="px-5 pb-4 text-sm leading-relaxed text-[var(--text-secondary)]">{item.a}</p>
-              </details>
+        <section aria-labelledby="faq-title" className={cn(WIDTH, "py-16 md:py-20")}>
+          <h2 id="faq-title" className="font-display text-2xl font-bold sm:text-3xl">
+            {t("landing.faqTitle")}
+          </h2>
+          <dl className="mt-4 divide-y divide-[var(--border)]">
+            {FAQ.map(([q, a]) => (
+              <div key={q} className="grid gap-x-10 gap-y-1 py-3.5 md:grid-cols-2 md:gap-x-20">
+                <dt className="font-semibold">{t(q)}</dt>
+                <dd className="text-[var(--text-secondary)]">{t(a)}</dd>
+              </div>
             ))}
-          </div>
-        </Section>
-
-        {/* Final CTA */}
-        <section className="px-4 pb-20 sm:px-6">
-          <div className="relative mx-auto grid max-w-6xl gap-6 overflow-hidden rounded-2xl border border-[var(--border-active)] bg-[radial-gradient(90%_140%_at_100%_0%,rgba(155,107,255,0.22),var(--surface-1)_60%)] p-6 sm:p-10 md:grid-cols-[1fr_auto] md:items-center">
-            <div className="grid gap-2">
-              <h2 className="font-display text-2xl font-bold sm:text-3xl">Sprawdź swój ostatni mecz</h2>
-              <p className="text-[var(--text-secondary)]">
-                Połącz FACEIT i zaznacz mecze do analizy albo wgraj plik .dem z dowolnego źródła.
-              </p>
-            </div>
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <Link href="/settings" className={buttonVariants({ variant: "primary", size: "lg" })}>
-                <Link2 aria-hidden className="h-4 w-4" />
-                Połącz FACEIT
-              </Link>
-              <Link href="/upload" className={buttonVariants({ variant: "secondary", size: "lg" })}>
-                <Upload aria-hidden className="h-4 w-4" />
-                Wgraj demo
-              </Link>
-            </div>
-          </div>
+          </dl>
         </section>
       </main>
 
-      <footer className="border-t border-[var(--border)] px-4 py-8 text-center text-sm text-[var(--text-tertiary)] sm:px-6">
-        <p>CS2 Analyst &copy; {new Date().getFullYear()} · Projekt niezależny, niezwiązany z Valve Corporation ani FACEIT.</p>
-        <nav aria-label="Dokumenty" className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-2">
-          <Link href="/pricing" className="hover:text-[var(--text-primary)]">Cennik</Link>
-          <Link href="/privacy" className="hover:text-[var(--text-primary)]">Polityka prywatności</Link>
-          <Link href="/terms" className="hover:text-[var(--text-primary)]">Regulamin</Link>
-        </nav>
+      <footer className="border-t border-[var(--border)] pb-[env(safe-area-inset-bottom)]">
+        <div className={cn(WIDTH, "flex flex-wrap items-center gap-x-8 gap-y-2 py-6 text-sm text-[var(--text-secondary)]")}>
+          <p className="grow text-[13px] text-[var(--text-tertiary)]">
+            CS2 Analyst &copy; <span className="font-mono">{new Date().getFullYear()}</span>. {t("landing.disclaimer")}
+          </p>
+          <nav aria-label={t("landing.documents")} className="flex flex-wrap gap-x-6">
+            <Link href="/pricing" className={TEXT_LINK}>{t("landing.pricing")}</Link>
+            <Link href="/privacy" className={TEXT_LINK}>{t("landing.privacy")}</Link>
+            <Link href="/terms" className={TEXT_LINK}>{t("landing.terms")}</Link>
+          </nav>
+          <LanguageSwitcher className="md:hidden" />
+        </div>
       </footer>
     </div>
   );
 }
 
-function LandingHeader({ signedIn }: { signedIn: boolean }) {
+function LandingHeader({ signedIn, t }: { signedIn: boolean; t: TFunction }) {
+  const small = "pointer-coarse:min-h-11";
   return (
     <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--glass-bg)] backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-        <Link href="/" aria-label="CS2 Analyst, strona główna" className="flex min-w-0 items-center gap-2.5">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent)] shadow-[0_0_16px_var(--accent-glow)]">
+      <div className={cn(WIDTH, "flex h-16 items-center gap-3")}>
+        <Link href="/" aria-label={t("landing.home")} className="flex min-h-11 min-w-0 items-center gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent)]">
             <Crosshair aria-hidden className="h-4 w-4 text-[var(--on-accent)]" strokeWidth={2.5} />
           </span>
-          <span className="truncate font-display text-base font-bold tracking-wide">
-            CS2 <span className="text-[var(--accent-2)]">Analyst</span>
-          </span>
+          <span className="truncate font-display text-base font-bold tracking-wide">CS2 Analyst</span>
         </Link>
-        <nav aria-label="Sekcje strony" className="hidden items-center gap-6 text-sm text-[var(--text-secondary)] md:flex">
-          <a href="#jak-to-dziala" className="hover:text-[var(--text-primary)]">Jak to działa</a>
-          <a href="#przykladowy-raport" className="hover:text-[var(--text-primary)]">Raport</a>
-          <Link href="/demo" className="hover:text-[var(--text-primary)]">Przykład</Link>
-          <a href="#funkcje" className="hover:text-[var(--text-primary)]">Funkcje</a>
-          <a href="#faq" className="hover:text-[var(--text-primary)]">FAQ</a>
-          <Link href="/pricing" className="hover:text-[var(--text-primary)]">Cennik</Link>
+        <nav aria-label={t("landing.links")} className="ml-6 hidden items-center text-sm text-[var(--text-secondary)] md:flex">
+          <Link href="/pricing" className={TEXT_LINK}>{t("landing.pricing")}</Link>
         </nav>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <LanguageSwitcher size="sm" className="mr-2 max-md:hidden" />
           {signedIn ? (
-            <Link href="/matches" className={buttonVariants({ variant: "primary", size: "sm" })}>
-              Moje mecze
+            <Link href="/matches" className={cn(buttonVariants({ variant: "secondary", size: "sm" }), small)}>
+              {t("landing.myMatches")}
             </Link>
           ) : (
             <>
-              <Link href="/login" className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "max-md:px-2")}>
-                Zaloguj
+              <Link href="/login" className={cn(buttonVariants({ variant: "ghost", size: "sm" }), small, "text-[var(--text-secondary)] max-md:px-2")}>
+                {t("landing.signIn")}
               </Link>
-              <Link href="/register" className={buttonVariants({ variant: "primary", size: "sm" })}>
-                Załóż konto
+              <Link href="/register" className={cn(buttonVariants({ variant: "secondary", size: "sm" }), small)}>
+                {t("landing.signUp")}
               </Link>
             </>
           )}
@@ -263,142 +165,81 @@ function LandingHeader({ signedIn }: { signedIn: boolean }) {
   );
 }
 
-function Section({
-  id,
-  overline,
-  title,
-  lede,
-  children,
-}: {
-  id: string;
-  overline: string;
-  title: string;
-  lede?: string;
-  children: React.ReactNode;
-}) {
+type Row = readonly [title: MessageKey, note: MessageKey];
+
+/** Only what exists: /team, /matches/[id]/team, /team/[id]/rivals + /scouting, /team/[id]/boards. */
+const TEAM_ROWS: Row[] = [
+  ["landing.team.matches", "landing.team.matchesNote"],
+  ["landing.team.tactics", "landing.team.tacticsNote"],
+  ["landing.team.rivals", "landing.team.rivalsNote"],
+  ["landing.team.board", "landing.team.boardNote"],
+];
+
+/** /report, /play-like-pro, /coach, /lineups. */
+const PLAYER_ROWS: Row[] = [
+  ["landing.player.mistakes", "landing.player.mistakesNote"],
+  ["landing.player.pro", "landing.player.proNote"],
+  ["landing.player.plan", "landing.player.planNote"],
+  ["landing.player.lineups", "landing.player.lineupsNote"],
+];
+
+const FAQ: Row[] = [
+  ["landing.faq.demosQ", "landing.faq.demosA"],
+  ["landing.faq.fileQ", "landing.faq.fileA"],
+  ["landing.faq.faceitQ", "landing.faq.faceitA"],
+  ["landing.faq.judgeQ", "landing.faq.judgeA"],
+];
+
+function Offer({ id, title, rows, t, className }: { id: string; title: string; rows: Row[]; t: TFunction; className?: string }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-20 px-4 py-16 sm:px-6 md:py-24">
-      <div className="mx-auto max-w-6xl">
-        <div className="mx-auto mb-10 grid max-w-2xl gap-3 text-center">
-          <span className="label-overline text-[var(--accent)]">{overline}</span>
-          <h2 id={`${id}-title`} className="font-display text-2xl font-bold tracking-tight sm:text-4xl">
-            {title}
-          </h2>
-          {lede && <p className="text-[var(--text-secondary)]">{lede}</p>}
-        </div>
-        {children}
-      </div>
+    <section aria-labelledby={`${id}-title`} className={cn("py-8 md:py-10", className)}>
+      <h2 id={`${id}-title`} className="font-display text-2xl font-bold sm:text-3xl">
+        {title}
+      </h2>
+      <ul className="mt-4 divide-y divide-[var(--border)]">
+        {rows.map(([name, note]) => (
+          <li key={name} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-3">
+            <span className="font-display text-lg font-semibold">{t(name)}</span>
+            <span className="text-sm text-[var(--text-secondary)]">{t(note)}</span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
 
-const steps: { icon: LucideIcon; title: string; text: string }[] = [
-  {
-    icon: Link2,
-    title: "Połącz FACEIT albo wgraj demo",
-    text: "Zaznacz mecze z historii FACEIT albo wrzuć pliki .dem z Premiera, FACEIT czy dowolnego serwera. Nic nie pobieramy bez Twojej zgody.",
-  },
-  {
-    icon: ListChecks,
-    title: "Analiza w kolejce",
-    text: "Parsujemy demo, liczymy statystyki, mechanikę i aim, zapisujemy dane do replaya, a plik .dem kasujemy. Status widzisz w kolejce analiz.",
-  },
-  {
-    icon: Target,
-    title: "Raport z błędami",
-    text: "Każdy błąd ma moment w rundzie, podgląd 2D, jedną konkretną radę i porównanie z tym, jak grają pro.",
-  },
-];
-
-const features: { icon: LucideIcon; title: string; description: string; soon?: boolean }[] = [
-  {
-    icon: BarChart3,
-    title: "Statystyki graczy",
-    description: "K/D, ADR, rating, HS%, obrażenia z utility, opening duels. Wszystko z dema, automatycznie.",
-  },
-  {
-    icon: Gauge,
-    title: "Mechanika i aim",
-    description: "Strzały w ruchu, counter-strafe, celność pierwszej kuli, crosshair placement, czas reakcji, spray i peeki.",
-  },
-  {
-    icon: Play,
-    title: "Replay 2D",
-    description: "Widok z góry z pozycjami graczy, granatami i osią czasu rundy. Działa też po skasowaniu dema.",
-  },
-  {
-    icon: Flame,
-    title: "Heatmapy",
-    description: "Miejsca zabójstw, śmierci i pozycji na radarze mapy, osobno dla CT i T.",
-  },
-  {
-    icon: Crosshair,
-    title: "Granaty",
-    description: "Trajektorie smoke'ów, flashy, molotovów i HE z oceną, czy utility coś dało.",
-  },
-  {
-    icon: DollarSign,
-    title: "Ekonomia",
-    description: "Wykres ekonomii runda po rundzie: typy zakupów, wartość sprzętu i zarządzanie kasą.",
-  },
-  {
-    icon: Swords,
-    title: "Clutche, trade'y, multi-kille",
-    description: "Każdy clutch, trade i multi-kill w meczu, z rundą i wynikiem.",
-  },
-  {
-    icon: GitCompare,
-    title: "Porównanie graczy",
-    description: "Radar, statystyki obok siebie, head-to-head, mapy i forma z wielu meczów.",
-  },
-  {
-    icon: Plug,
-    title: "FACEIT i Steam",
-    description: "Synchronizacja historii FACEIT, logowanie emailem albo przez Steam.",
-  },
-  {
-    icon: Bot,
-    title: "Trener AI",
-    description: "Podsumowanie meczu i plan treningu na podstawie Twoich powtarzających się błędów.",
-    soon: true,
-  },
-  {
-    icon: Trophy,
-    title: "Porównanie z pro",
-    description: "Normy z dem profesjonalnych: timingi utility, pozycje i decyzje na Twojej pozycji.",
-    soon: true,
-  },
-  {
-    icon: Users,
-    title: "Drużyna",
-    description: "Wspólne analizy dla całego składu, trendy drużyny i przygotowanie do przeciwnika.",
-    soon: true,
-  },
-];
-
-const faq: { q: string; a: string }[] = [
-  {
-    q: "Jakie dema mogę wgrać?",
-    a: "Dowolne dema CS2 w formacie .dem: z FACEIT, Premiera, matchmakingu albo własnego serwera.",
-  },
-  {
-    q: "Czy pobieracie moje dema z FACEIT automatycznie?",
-    a: "Nie. Demo z FACEIT pobieramy tylko wtedy, gdy sam zaznaczysz mecz i klikniesz analizę. Nic nie dzieje się w tle.",
-  },
-  {
-    q: "Co dzieje się z plikiem .dem po analizie?",
-    a: "Kasujemy go. W bazie zostaje raport i próbkowane dane do replaya 2D. Jeśli chcesz zachować plik, oznacz mecz jako „zachowaj demo”.",
-  },
-  {
-    q: "Ile to kosztuje?",
-    a: `Na start jest darmowe z limitem ${FREE_DEMOS} analiz miesięcznie. Plany Pro i Drużyna dają większy limit, ceny są w cenniku.`,
-  },
-  {
-    q: "Skąd wiecie, co powinienem był zrobić?",
-    a: "Oceniamy decyzje po tym, co mogłeś wiedzieć w danym momencie: co było słychać, co widziałeś i co wiedział Twój team. Nie po widoku z góry, którego w grze nie masz.",
-  },
-  {
-    q: "Czy działa na telefonie?",
-    a: "Tak. Raporty, replay i wszystkie ekrany działają na telefonie od 360 px szerokości.",
-  },
-];
+/** One line: what each plan costs and how much it analyses. */
+function Prices({ t, locale }: { t: TFunction; locale: Locale }) {
+  const demos = (n: number) => countText(t, locale, "analyses", n);
+  const plans = [
+    { name: t("billing.planFree"), price: formatMoney(0), monthly: false, note: demos(PLAN_LIMITS.FREE.monthlyDemos) },
+    { name: t("billing.planPro"), price: formatMoney(MONTHLY_PRICE.PRO), monthly: true, note: demos(PLAN_LIMITS.PRO.monthlyDemos) },
+    {
+      name: t("billing.planTeam"),
+      price: formatMoney(MONTHLY_PRICE.TEAM),
+      monthly: true,
+      // Only the payer has no analysis limit, so the line names what the whole team gets.
+      note: `${t("landing.seats", { n: TEAM_SEATS })}, ${countText(t, locale, "rivals", PAID_TEAM_LIMITS.rivals)}`,
+    },
+  ];
+  return (
+    <section aria-label={t("landing.pricing")} className="flex flex-col border-b border-[var(--border)] lg:flex-row lg:items-center lg:gap-10 lg:py-3">
+      <ul className="contents">
+        {plans.map((p) => (
+          <li key={p.name} className="flex flex-wrap items-baseline gap-x-2.5 border-b border-[var(--border)] py-3 lg:border-b-0">
+            <span className="font-display font-semibold">{p.name}</span>
+            <span>
+              <span className="font-mono text-lg font-semibold tabular-nums">{p.price}</span>
+              {p.monthly && <span className="text-sm text-[var(--text-secondary)]"> {t("billing.perMonth")}</span>}
+            </span>
+            <span className="text-sm text-[var(--text-secondary)]">{p.note}</span>
+          </li>
+        ))}
+      </ul>
+      <Link href="/pricing" className={cn(TEXT_LINK, "gap-1.5 text-sm font-semibold text-[var(--accent-hover)] lg:ml-auto")}>
+        {t("landing.allPrices")}
+        <ArrowRight aria-hidden className="h-4 w-4" />
+      </Link>
+    </section>
+  );
+}

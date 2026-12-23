@@ -10,7 +10,7 @@ function Logo() {
         <Crosshair className="h-[18px] w-[18px] text-[var(--on-accent)]" strokeWidth={2.5} aria-hidden />
       </span>
       <span className="font-display text-lg font-semibold text-[var(--text-primary)]">
-        CS2 <span className="text-[var(--accent-2)]">Analyst</span>
+        CS2 <span className="text-[var(--text-secondary)]">Analyst</span>
       </span>
     </Link>
   );

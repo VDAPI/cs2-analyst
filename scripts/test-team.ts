@@ -552,7 +552,7 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
   const differ = keys.filter((k) => placeholders(pl.antistrat.insight[k]) !== placeholders(en.antistrat.insight[k]));
   check(`PL and EN insights use the same numbers${differ.length ? `: ${differ.join(", ")}` : ""}`, differ.length === 0);
   const team = navGroups.flatMap((g) => g.items).find((i) => i.href === "/team");
-  check("Drużyna is in the menu and no longer 'soon'", !!team && !team.soon);
+  check("Drużyna is in the menu", !!team);
 }
 
 let failed = 0;

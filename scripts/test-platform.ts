@@ -32,7 +32,7 @@ import { createT, pluralForm, translate } from "@/lib/i18n/translate";
 import { notificationView } from "@/lib/notifications/text";
 import { playerScore } from "@/lib/match-score";
 import { isAllowedPushEndpoint } from "@/lib/notifications/push-endpoint";
-import { navGroups, activeGroupId, mobilePrimaryHrefs } from "@/components/layout/nav-items";
+import { navGroups, menuGroups, dailyItems, accountItems, activeGroupId, mobilePrimaryHrefs } from "@/components/layout/nav-items";
 import {
   formatDate,
   formatDateTime,
@@ -214,7 +214,7 @@ async function main() {
   // ─── 7. Navigation categories ──────────────────────────
   {
     const hrefs = navGroups.flatMap((g) => g.items.map((i) => i.href));
-    const screens = ["/matches", "/report", "/upload", "/premier", "/progress", "/coach", "/training", "/clips", "/replay", "/heatmaps", "/grenades", "/lineups", "/economy", "/players", "/compare", "/friends", "/team", "/scouting", "/pro", "/play-like-pro", "/billing"];
+    const screens = ["/matches", "/report", "/upload", "/progress", "/coach", "/training", "/clips", "/replay", "/heatmaps", "/grenades", "/lineups", "/economy", "/players", "/compare", "/friends", "/team", "/scouting", "/pro", "/play-like-pro", "/billing"];
     const missing = screens.filter((h) => !hrefs.includes(h));
     check(`every screen is in a nav category${missing.length ? `: missing ${missing.join(", ")}` : ""}`, missing.length === 0);
     check("no screen is in two nav categories", new Set(hrefs).size === hrefs.length);
@@ -222,7 +222,10 @@ async function main() {
     check("no nav category is empty", navGroups.every((g) => g.items.length > 0));
     check("mobile bottom bar items exist in the menu", mobilePrimaryHrefs.every((h) => hrefs.includes(h)));
     check("a nested page opens its category", activeGroupId("/lineups/abc") === navGroups.find((g) => g.items.some((i) => i.href === "/lineups"))?.id);
-    check("a page outside the menu opens no category", activeGroupId("/settings") === undefined);
+    check("a page outside the menu opens no category", activeGroupId("/admin") === undefined);
+    const shown = [...dailyItems, ...menuGroups.flatMap((g) => g.items), ...accountItems(false)].map((i) => i.href);
+    check("every nav category is shown in the menu, on top or in the account menu", shown.length === hrefs.length && hrefs.every((h) => shown.includes(h)));
+    check("the admin panel is only in an admin's menu", accountItems(true).some((i) => i.href === "/admin") && !shown.includes("/admin"));
     const groupKeys = navGroups.map((g) => g.labelKey.split(".")[1] as keyof typeof pl.nav);
     check("every nav category has PL and EN labels", groupKeys.every((k) => !!pl.nav[k] && !!en.nav[k]));
   }
