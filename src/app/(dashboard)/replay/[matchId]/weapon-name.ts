@@ -1,41 +1,27 @@
 import type { TFunction } from "@/lib/i18n/format";
+import { shortWeapon } from "@/lib/canvas/scene-round";
 import { weaponLabel } from "@/lib/utils/weapons";
 
-/** Names that would push the nick out of a narrow row. */
-const SHORT: Record<string, string> = {
-  "Desert Eagle": "Deagle",
-  "Dual Berettas": "Dualies",
+/** What a kill's weapon key or a long name becomes in a narrow row; the rest is named as on the map. */
+const NARROW: Record<string, string> = {
   "SSG 08": "Scout",
-  "Galil AR": "Galil",
   "Glock-18": "Glock",
   "CZ75-Auto": "CZ75",
-  "R8 Revolver": "R8",
-  "PP-Bizon": "Bizon",
-  "Zeus x27": "Zeus",
   taser: "Zeus",
-  "Smoke Grenade": "Smoke",
-  smokegrenade: "Smoke",
-  Flashbang: "Flash",
-  flashbang: "Flash",
-  "High Explosive Grenade": "HE",
+  smokegrenade: "smoke",
+  flashbang: "flash",
   hegrenade: "HE",
-  "Incendiary Grenade": "Molotov",
-  incgrenade: "Molotov",
-  molotov: "Molotov",
-  inferno: "Molotov",
-  "Decoy Grenade": "Decoy",
-  decoy: "Decoy",
-  "C4 Explosive": "C4",
-  c4: "C4",
+  incgrenade: "molo",
+  molotov: "molo",
+  inferno: "molo",
   planted_c4: "C4",
+  c4: "C4",
+  world: "",
+  worldspawn: "",
 };
-const KNIFE = /knife|bayonet|karambit|daggers/i;
 
 /** Short name of an active weapon ("AK-47", "knife_t") or a kill's weapon ("ak47"). */
 export function weaponName(weapon: string, t: TFunction): string {
-  const w = weapon.replace(/^weapon_/, "");
-  if (KNIFE.test(w)) return t("replay2d.player.knife");
-  if (w === "world" || w === "worldspawn") return "";
-  const label = weaponLabel(w);
-  return SHORT[label] ?? label;
+  const label = shortWeapon(weaponLabel(weapon.replace(/^weapon_/, "")), t("replay2d.player.knife"));
+  return NARROW[label] ?? label;
 }

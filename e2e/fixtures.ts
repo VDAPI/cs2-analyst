@@ -68,6 +68,13 @@ export async function settle(page: Page) {
   await page.evaluate(() => document.fonts.ready);
 }
 
+/** The replay stands on this round: the strip on a desktop, the round button on a phone. */
+export async function expectReplayRound(page: Page, round: number) {
+  const phone = (page.viewportSize()?.width ?? 1280) < 1024;
+  if (phone) await expect(page.getByRole("button", { name: new RegExp(`^Runda ${round}\\b`) })).toBeVisible();
+  else await expect(page.getByRole("button", { name: new RegExp(`^Runda ${round},`) })).toHaveAttribute("aria-current", "true");
+}
+
 /** The canvas has actually been drawn on (radar, players, heat), not left blank. */
 export async function expectCanvasPainted(page: Page, selector = "canvas") {
   const canvas = page.locator(selector).first();

@@ -43,6 +43,8 @@ interface Slot {
   ring: number;
   /** Seconds since it was taken. */
   age: number;
+  /** The spot left for this one: going straight back would read as a flicker. */
+  left: { dir: number; ring: number } | null;
   /** Seconds a clearly better spot has been free. */
   better: number;
   /** Seconds to the next look for a better spot. */
@@ -65,15 +67,21 @@ const GAP = 2;
 /** Extra room around a token when picking a spot, given up before the label moves away. */
 const TOKEN_MARGIN = 3;
 const CHECK_S = 0.25;
-const BETTER_FOR_S = 0.6;
+const BETTER_FOR_S = 1;
 /** A better spot must be this much cheaper to be worth a move. */
-const BETTER_BY = 12;
+const BETTER_BY = 25;
+/** A label nearer to somebody else reads as theirs. */
+const WRONG_OWNER = 30;
 
 export function overlaps(a: Rect, b: Rect, slack = 0): boolean {
   return a.x < b.x + b.w - slack && a.x + a.w > b.x + slack && a.y < b.y + b.h - slack && a.y + a.h > b.y + slack;
 }
 
 const boxOf = (p: Point, r: number): Rect => ({ x: p.x - r, y: p.y - r, w: 2 * r, h: 2 * r });
+
+/** From a point to the nearest edge of a box. */
+const distance = (p: Point, b: Rect) =>
+  Math.hypot(p.x - Math.max(b.x, Math.min(p.x, b.x + b.w)), p.y - Math.max(b.y, Math.min(p.y, b.y + b.h)));
 
 function rectAt(i: LabelItem, dir: number, ring: number): Rect {
   const { dx, dy } = DIRS[dir];
@@ -126,10 +134,12 @@ export class LabelLayout {
     const costOf = (q: Rect, dir: number, ring: number, i: LabelItem): number => {
       let cost = ring * RING_PX + DIR_COST[dir];
       if (fog.some((f) => overlaps(q, f))) cost += 10;
+      const own = distance(i, q) - i.r;
+      if (items.some((o) => o !== i && distance(o, q) - o.r < own - 1)) cost += WRONG_OWNER;
       ahead().forEach((f, n) => {
         const p = f.at.get(i.id);
         if (!p) return;
-        const weight = 7 - 0.9 * n;
+        const weight = 12 - n;
         const z = { x: q.x + p.x - i.x, y: q.y + p.y - i.y, w: q.w, h: q.h };
         if (f.boxes.some((b) => b.id !== i.id && overlaps(z, b)) || walls.some((b) => overlaps(z, b))) cost += weight;
         for (const [id, r] of taken) {
@@ -153,7 +163,8 @@ export class LabelLayout {
           const q = rectAt(i, dir, ring);
           if (!free(q, i.id, 0)) continue;
           // A short move beats a long one across the map.
-          const cost = costOf(q, dir, ring, i) + (was ? Math.hypot(q.x - was.x, q.y - was.y) * 0.12 : 0);
+          let cost = costOf(q, dir, ring, i) + (was ? Math.hypot(q.x - was.x, q.y - was.y) * 0.12 : 0);
+          if (slot?.left && slot.age < 1 && Math.abs(slot.left.ring - ring) <= 1 && slot.left.dir === dir) cost += BETTER_BY;
           if (!found || cost < found.cost) found = { ...q, dir, ring, cost };
         }
       }
@@ -161,9 +172,10 @@ export class LabelLayout {
     };
 
     const take = (i: LabelItem, q: Candidate) => {
-      if (this.slots.has(i.id)) this.moves++;
+      const left = this.slots.get(i.id) ?? null;
+      if (left) this.moves++;
       taken.set(i.id, q);
-      this.slots.set(i.id, { dir: q.dir, ring: q.ring, age: 0, better: 0, check: CHECK_S });
+      this.slots.set(i.id, { dir: q.dir, ring: q.ring, left: left && { dir: left.dir, ring: left.ring }, age: 0, better: 0, check: CHECK_S });
     };
 
     for (const id of this.slots.keys()) if (!byId.has(id)) this.slots.delete(id);

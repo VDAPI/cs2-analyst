@@ -96,7 +96,7 @@ export function PhoneLists() {
             {t("replay2d.player.kills")}
           </Tab>
         </TabsPrimitive.List>
-        <button type="button" onClick={toggle} aria-expanded={open} aria-label={t(open ? "replay2d.player.fold" : "replay2d.player.unfold")} className={cn(iconButton, "w-9")}>
+        <button type="button" onClick={toggle} aria-expanded={open} aria-label={t(open ? "replay2d.player.fold" : "replay2d.player.unfold")} className={iconButton}>
           <ChevronDown className={cn("h-5 w-5 transition-transform", !open && "rotate-180")} aria-hidden />
         </button>
       </div>

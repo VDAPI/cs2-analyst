@@ -11,11 +11,13 @@ const ENHANCE_RADAR = true;
 const MASK_SIZE = 1024;
 const OUT_SIZE = 2048;
 const OUTLINE_PX = 2.4;
-/** Maps kept in memory (16 MB each); a page rarely shows more than one. */
+/** Maps kept in memory (20 MB each); a page rarely shows more than one. */
 const MAX_KEPT = 2;
 
 export interface PreparedRadar {
   image: CanvasImageSource;
+  /** At half the size, for zoomed-out views: fast smoothing looks clean only up to 2:1. */
+  half: CanvasImageSource;
   mask: FloorMask;
 }
 
@@ -43,11 +45,11 @@ function build(radar: HTMLImageElement): PreparedRadar | null {
   small.drawImage(radar, 0, 0, MASK_SIZE, MASK_SIZE);
   const pixels = small.getImageData(0, 0, MASK_SIZE, MASK_SIZE);
   const mask = buildFloorMask(pixels.data, MASK_SIZE);
-  if (!ENHANCE_RADAR) return { image: radar, mask };
+  if (!ENHANCE_RADAR) return { image: radar, half: radar, mask };
 
   const line = surface(OUT_SIZE);
   const out = surface(OUT_SIZE);
-  if (!line || !out) return { image: radar, mask };
+  if (!line || !out) return { image: radar, half: radar, mask };
   brighten(pixels.data, mask);
   small.putImageData(pixels, 0, 0);
 
@@ -66,7 +68,11 @@ function build(radar: HTMLImageElement): PreparedRadar | null {
   out.drawImage(small.canvas, 0, 0, OUT_SIZE, OUT_SIZE);
   out.globalCompositeOperation = "source-over";
   out.drawImage(small.canvas, 0, 0, OUT_SIZE, OUT_SIZE);
-  return { image: out.canvas, mask };
+  const half = surface(OUT_SIZE / 2);
+  if (!half) return { image: out.canvas, half: out.canvas, mask };
+  half.imageSmoothingQuality = "high";
+  half.drawImage(out.canvas, 0, 0, OUT_SIZE / 2, OUT_SIZE / 2);
+  return { image: out.canvas, half: half.canvas, mask };
 }
 
 /** Grey, lighter, more contrast, 40% violet tint; decorative specks off the floor removed. In place. */
