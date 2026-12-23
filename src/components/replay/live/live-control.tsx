@@ -1,0 +1,59 @@
+"use client";
+
+import { Radio } from "lucide-react";
+import { Button } from "@/components/ui";
+import { useT } from "@/lib/i18n/client";
+import { canLead } from "@/lib/live/rules";
+import { LiveDot } from "./live-dot";
+import { LivePeople } from "./live-people";
+import { useLive } from "./live-provider";
+
+/** Top bar: start (owner, coach) / join / the session's people. */
+export function LiveControl() {
+  const t = useT();
+  const live = useLive();
+  if (!live) return null;
+  const { view, controller, viewer } = live;
+
+  if (!view.session) {
+    if (!canLead(viewer.team?.role)) return null;
+    return (
+      <Button variant="cta" className="h-10 shrink-0 px-3.5" disabled={view.busy || view.down || view.link !== "open"} onClick={() => void controller.lead()}>
+        <Radio className="h-[18px] w-[18px]" aria-hidden />
+        <span className="max-xl:sr-only">{t("replay2d.live.start")}</span>
+        <span className="xl:hidden" aria-hidden>
+          {t("replay2d.live.startShort")}
+        </span>
+      </Button>
+    );
+  }
+
+  if (view.role === "none") {
+    return (
+      <div className="flex shrink-0 items-center gap-3 rounded-lg border border-[var(--border-active)] bg-[var(--surface-3)] py-0 pl-3.5 text-sm">
+        <LiveDot />
+        <span className="max-w-40 truncate">{t("replay2d.live.leads", { name: view.session.leader.name })}</span>
+        <Button variant="cta" className="h-10" onClick={() => controller.follow()}>
+          {t("replay2d.live.join")}
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex shrink-0 items-center gap-2">
+      {view.role === "leading" && (
+        <span className="flex h-8 items-center gap-2.5 whitespace-nowrap rounded-full bg-[var(--accent-muted)] pl-3.5 pr-3 text-[13px] font-semibold text-[var(--accent-hover)] max-lg:bg-[var(--surface-3)]">
+          <LiveDot />
+          {t("replay2d.live.title")}
+        </span>
+      )}
+      <LivePeople key={view.role === "leading" ? "lead" : "watch"} />
+      {view.role === "leading" && (
+        <Button variant="secondary" className="h-10 bg-[var(--surface-2)] px-3.5" onClick={() => void controller.end()}>
+          {t("replay2d.live.end")}
+        </Button>
+      )}
+    </div>
+  );
+}
