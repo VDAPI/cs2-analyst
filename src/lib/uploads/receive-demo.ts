@@ -122,7 +122,9 @@ async function saveDemo(
       cb(null, chunk);
     },
     flush(cb) {
-      cb(head.length < DEMO_HEADER_BYTES ? new UploadError("This file is not a CS2 demo", 400) : null);
+      // Shorter than a header: judged by what there is.
+      const error = head.length < DEMO_HEADER_BYTES ? demoHeaderError(classifyDemoHeader(head)) : null;
+      cb(error ? new UploadError(error, 400) : null);
     },
   });
 
