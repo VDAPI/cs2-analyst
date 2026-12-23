@@ -76,6 +76,8 @@ test("cennik", async ({ page }) => {
   await expectNoHorizontalScroll(page);
   await limits.click();
   await expect(page.getByRole("table")).toBeHidden();
+  // Shutting the table leaves the page scrolled to wherever it stopped.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await settle(page);
   await expectNoHorizontalScroll(page);
   await expect(page).toHaveScreenshot("cennik.png");
