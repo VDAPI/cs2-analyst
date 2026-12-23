@@ -50,7 +50,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXTAUTH_URL ?? "http://localhost:3000"),
+  metadataBase: new URL(process.env.NEXTAUTH_URL || process.env.APP_URL || "http://localhost:3000"),
   title: "CS2 Analyst — analiza dem CS2 i błędów w grze",
   applicationName: "CS2 Analyst",
   // PWA (S18): app/manifest.ts + public/sw.js; iOS reads these tags instead.
