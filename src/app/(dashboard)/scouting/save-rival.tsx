@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { BookmarkPlus } from "lucide-react";
+import { BookmarkPlus, Lock } from "lucide-react";
 import { Button, buttonVariants, useToast } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import type { ScoutTeam } from "@/lib/scouting/analysis";
@@ -14,6 +14,8 @@ export function SaveRival({ them, teams }: { them: ScoutTeam; teams: { id: strin
   const [teamId, setTeamId] = useState(teams[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
   const [href, setHref] = useState<string | null>(null);
+  /** The free team whose rival limit is full. */
+  const [fullTeam, setFullTeam] = useState<string | null>(null);
   const steamIds = them.players.map((p) => p.steamId).filter((s): s is string => s !== null);
   if (teams.length === 0 || steamIds.length === 0) return null;
 
@@ -25,8 +27,9 @@ export function SaveRival({ them, teams }: { them: ScoutTeam; teams: { id: strin
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: them.name.slice(0, 40), steamIds }),
       });
-      const data = (await res.json().catch(() => null)) as { id?: string } | null;
+      const data = (await res.json().catch(() => null)) as { id?: string; upgrade?: boolean } | null;
       if (res.ok && data?.id) setHref(`/team/${teamId}/rivals/${data.id}`);
+      else if (res.status === 409 && data?.upgrade) setFullTeam(teamId);
       else toast({ title: t(res.status === 409 ? "scouting.saveLimit" : "scouting.saveFailed"), variant: "error" });
     } catch {
       toast({ title: t("scouting.offline"), variant: "error" });
@@ -58,9 +61,15 @@ export function SaveRival({ them, teams }: { them: ScoutTeam; teams: { id: strin
           ))}
         </select>
       )}
-      <Button variant="secondary" size="sm" onClick={() => void save()} disabled={busy}>
-        <BookmarkPlus className="h-3.5 w-3.5" aria-hidden /> {t("scouting.saveRival")}
-      </Button>
+      {fullTeam === teamId ? (
+        <Link href="/pricing" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+          <Lock className="h-3.5 w-3.5" aria-hidden /> {t("scouting.saveUpgrade")}
+        </Link>
+      ) : (
+        <Button variant="secondary" size="sm" onClick={() => void save()} disabled={busy}>
+          <BookmarkPlus className="h-3.5 w-3.5" aria-hidden /> {t("scouting.saveRival")}
+        </Button>
+      )}
     </div>
   );
 }

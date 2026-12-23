@@ -1169,6 +1169,7 @@ export const pl = {
     saved: "Zapisano. Otwórz rywala",
     saveFailed: "Nie udało się zapisać rywala",
     saveLimit: "Limit zapisanych rywali",
+    saveUpgrade: "Więcej rywali: plan Drużyna",
     how: "Skąd te liczby?",
     errAuth: "Zaloguj się, aby sprawdzić lobby.",
     errLink: "To nie wygląda na link do pokoju FACEIT. Wklej adres w stylu faceit.com/pl/cs2/room/1-…",
