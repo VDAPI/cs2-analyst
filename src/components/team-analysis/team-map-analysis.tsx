@@ -84,7 +84,7 @@ export function TeamMapAnalysis({
           <div className="grid gap-4 lg:grid-cols-2">
             {after.map((a) => (
               <Card key={String(a.won)} className="space-y-2">
-                <h3 className={a.won ? "font-semibold text-[var(--good)]" : "font-semibold text-[var(--mistake)]"}>
+                <h3 className={a.won ? "font-semibold text-[var(--accent-2)]" : "font-semibold text-[var(--text-secondary)]"}>
                   {a.won ? "Po wygranym pistolecie" : "Po przegranym pistolecie"} ({a.pistols}×)
                 </h3>
                 {a.next.map((n) => (

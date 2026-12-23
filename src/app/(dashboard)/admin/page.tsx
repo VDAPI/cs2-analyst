@@ -1,170 +1,177 @@
-import Link from "next/link";
-import { AlertCircle, Hourglass, Radio } from "lucide-react";
-import { Badge, Card, CardHeader, PageHeader, StatCard } from "@/components/ui";
+import { Panel, Studio, StudioColumns, StudioHeader } from "@/components/studio";
 import { AdminNav } from "@/components/admin/admin-nav";
-import { DailyAnalysesChart } from "@/components/charts/lazy-charts";
-import { AdminAnalysesList } from "@/components/admin/admin-analyses-list";
-import { countAdminUploads, getAdminOverview, getAdminUploads, METRIC_DAYS } from "@/lib/admin/data";
-import { getQueueStats } from "@/lib/admin/queue-stats";
+import { HeaderCount } from "@/components/admin/header-count";
+import { MonoDigits } from "@/components/admin/mono-digits";
+import { configSummary, OverviewConfig } from "@/components/admin/overview-config";
+import { OverviewIssues } from "@/components/admin/overview-issues";
+import { ModeBadge, moneyLabel, OverviewSubscriptions } from "@/components/admin/overview-subscriptions";
+import { countAdminUploads, getAdminBilling, getAdminIssues, getAdminOverview, type AdminBilling } from "@/lib/admin/data";
+import { dayOf, type IssueList } from "@/lib/admin/issues";
 import { formatDuration } from "@/lib/admin/metrics";
-import { sentryEnabled } from "@/lib/monitoring/sentry-options";
+import { getQueueStats } from "@/lib/admin/queue-stats";
+import { serverConfig } from "@/lib/admin/server-config";
 import { requireAdminPage } from "@/lib/admin/session";
+import type { Locale } from "@/lib/i18n/config";
+import { getT } from "@/lib/i18n/server";
+import { pluralForm, type TFunction } from "@/lib/i18n/translate";
+import { formatShortDate } from "@/lib/utils/formatters";
+
+const FORM = { one: "One", few: "Few", many: "Many" } as const;
+const plural = (locale: Locale, n: number) => FORM[pluralForm(locale, n)];
+
+/** The big number: how many things wait for the admin, and since when. */
+function IssueCount({ issues, now, t, locale }: { issues: IssueList; now: Date; t: TFunction; locale: Locale }) {
+  const calm = issues.total === 0;
+  const day = issues.since && dayOf(issues.since, now);
+  const hint = calm
+    ? t("admin.kpi.calm")
+    : !issues.since
+      ? null
+      : day === "today"
+        ? t("admin.kpi.sinceToday")
+        : day === "yesterday"
+          ? t("admin.kpi.sinceYesterday")
+          : t("admin.kpi.since", { date: formatShortDate(issues.since) });
+  return (
+    <HeaderCount
+      n={issues.total}
+      label={t(`admin.kpi.issues${plural(locale, issues.total)}`)}
+      hint={hint && <MonoDigits>{hint}</MonoDigits>}
+      tone={calm ? "good" : "mistake"}
+    />
+  );
+}
+
+/** "Paying" is only true of live payments; otherwise a neutral count (the mode is the badge of the panel below). */
+function SubscriptionCount({ billing, t, locale }: { billing: AdminBilling; t: TFunction; locale: Locale }) {
+  const live = billing.mode === "live";
+  const n = plural(locale, billing.paying);
+  return (
+    <>
+      <span>
+        <b className={`font-mono font-semibold tabular-nums ${live && billing.paying > 0 ? "text-[var(--good)]" : "text-[var(--text-primary)]"}`}>
+          {billing.paying}
+        </b>{" "}
+        {t(live ? `admin.kpi.paying${n}` : `admin.kpi.subs${n}`)}
+      </span>
+      {billing.overdue > 0 && (
+        <span className="text-[var(--warning)]">
+          <MonoDigits>{`${billing.overdue} ${t(`admin.kpi.overdue${plural(locale, billing.overdue)}`)}`}</MonoDigits>
+        </span>
+      )}
+    </>
+  );
+}
+
+function TrafficStat({ label, value, hint }: { label: string; value: React.ReactNode; hint: string }) {
+  return (
+    <div className="min-w-0 border-[var(--border)] px-3 py-3 even:border-l max-sm:nth-[n+3]:border-t sm:px-5 sm:not-first:border-l @[60rem]/studio:odd:border-l-0 @[60rem]/studio:nth-[n+3]:border-t">
+      <p className="text-[13px] text-[var(--text-secondary)]">{label}</p>
+      <p className="text-2xl font-semibold leading-snug text-[var(--text-primary)]">
+        {typeof value === "number" ? <span className="font-mono tabular-nums">{value}</span> : value}
+      </p>
+      <p className="text-[13px] text-[var(--text-tertiary)]">
+        <MonoDigits>{hint}</MonoDigits>
+      </p>
+    </div>
+  );
+}
 
 export default async function AdminOverviewPage() {
   await requireAdminPage();
-  const [overview, queue, counts, failed] = await Promise.all([
-    getAdminOverview(),
-    getQueueStats(),
-    countAdminUploads(),
-    getAdminUploads("failed", 5),
+  const { t, locale } = await getT();
+  const now = new Date();
+  const queue = await getQueueStats();
+  const config = serverConfig(process.env, queue.ok);
+  const [issues, overview, counts, billing] = await Promise.all([
+    getAdminIssues(queue, config.required, now),
+    getAdminOverview(now),
+    countAdminUploads(undefined, now),
+    getAdminBilling(now),
   ]);
-  const { analyses, users, parse7d, parse30d } = overview;
-  const waiting = queue.ok ? queue.queues.reduce((s, q) => s + q.waiting + q.delayed, 0) : null;
-  const active = queue.ok ? queue.queues.reduce((s, q) => s + q.active, 0) : null;
+  const { analyses, users, parse7d } = overview;
+  const waiting = queue.ok ? queue.queues.reduce((s, q) => s + q.waiting + q.delayed, 0) : "—";
+
+  const left = (
+    <>
+      <OverviewIssues list={issues} analyses={counts.failed} queue={queue} now={now} />
+      <Panel
+        id="admin.traffic"
+        title={t("admin.traffic.title")}
+        className="grow-0!"
+        summary={
+          <MonoDigits>
+            {`${t("admin.traffic.todayCount", { n: analyses.today })} · ${t("admin.traffic.queueCount", { n: waiting })}`}
+          </MonoDigits>
+        }
+        stripSummary={analyses.today}
+      >
+        <div className="grid grid-cols-2 sm:grid-cols-4 @[60rem]/studio:grid-cols-2">
+          <TrafficStat
+            label={t("admin.traffic.today")}
+            value={analyses.today}
+            hint={t("admin.traffic.in7d", { n: analyses.last7d })}
+          />
+          <TrafficStat
+            label={t("admin.traffic.queue")}
+            value={waiting}
+            // A dead worker is not repeated here: it is already the first thing to do.
+            hint={
+              queue.ok
+                ? t("admin.traffic.active", { n: queue.queues.reduce((s, q) => s + q.active, 0) }) +
+                  (queue.workers["demo-parse"] === "up" ? ` · ${t("admin.traffic.workerUp")}` : "")
+                : t("admin.traffic.noData")
+            }
+          />
+          <TrafficStat label={t("admin.traffic.parseTime")} value={<MonoDigits>{formatDuration(parse7d.p50Ms)}</MonoDigits>} hint={t("admin.traffic.median7d")} />
+          <TrafficStat
+            label={t("admin.traffic.accounts")}
+            value={users.total}
+            hint={t("admin.traffic.in7d", { n: `+${users.new7d}` })}
+          />
+        </div>
+      </Panel>
+    </>
+  );
+
+  const right = (
+    <>
+      <Panel
+        id="admin.subs"
+        title={t("admin.subs.title")}
+        className="grow-0!"
+        actions={
+          <span className="ml-auto">
+            <ModeBadge mode={billing.mode} />
+          </span>
+        }
+        summary={
+          <>
+            <span>{billing.paying}</span>
+            <span className="text-[var(--text-secondary)]">{moneyLabel(billing.monthlyCents, locale)}</span>
+          </>
+        }
+      >
+        <OverviewSubscriptions billing={billing} />
+      </Panel>
+      <Panel id="admin.config" title={t("admin.config.title")} {...configSummary(config, t)}>
+        <OverviewConfig config={config} />
+      </Panel>
+    </>
+  );
 
   return (
-    <div className="space-y-6">
-      <PageHeader eyebrow="Admin" title="Panel admina" description="Użytkownicy, kolejka analiz, błędy i metryki." />
+    <Studio>
+      <StudioHeader
+        title={t("admin.title")}
+        center={<IssueCount issues={issues} now={now} t={t} locale={locale} />}
+        meta={<SubscriptionCount billing={billing} t={t} locale={locale} />}
+      />
       <AdminNav failed={counts.failed} />
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Analizy dziś" value={analyses.today} highlight hint={`${analyses.last7d} w 7 dni`} />
-        <StatCard
-          label="W kolejce"
-          value={waiting ?? "—"}
-          hint={active == null ? "Redis niedostępny" : `${active} w trakcie`}
-        />
-        <StatCard
-          label="Nieudane (7 dni)"
-          value={analyses.failed7d}
-          accentColor="var(--mistake)"
-          hint={`${counts.failed} do przejrzenia`}
-        />
-        <StatCard
-          label="Czas parsowania"
-          value={formatDuration(parse7d.p50Ms)}
-          hint={`mediana 7 dni · p95 ${formatDuration(parse7d.p95Ms)}`}
-        />
-      </div>
-
-      {(analyses.stuck > 0 || counts.failed > 0) && (
-        <div className="flex flex-wrap gap-2">
-          {counts.failed > 0 && (
-            <Link href="/admin/analyses?filter=failed">
-              <Badge variant="error" className="min-h-8 px-3">
-                <AlertCircle className="h-3.5 w-3.5" aria-hidden />
-                Nieudane analizy: <span className="font-mono tabular-nums">{counts.failed}</span>
-              </Badge>
-            </Link>
-          )}
-          {analyses.stuck > 0 && (
-            <Link href="/admin/analyses?filter=stuck">
-              <Badge variant="warning" className="min-h-8 px-3">
-                <Hourglass className="h-3.5 w-3.5" aria-hidden />
-                Zawieszone: <span className="font-mono tabular-nums">{analyses.stuck}</span>
-              </Badge>
-            </Link>
-          )}
-        </div>
-      )}
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader title="Analizy dziennie" description={`Ostatnie ${METRIC_DAYS} dni, wg dnia dodania`} />
-          <DailyAnalysesChart data={analyses.daily} />
-        </Card>
-
-        <div className="space-y-4">
-          <Card>
-            <CardHeader title="Kolejka" description="Na żywo z Redis (BullMQ)" />
-            {queue.ok ? (
-              <div className="space-y-3">
-                {queue.queues.map((q) => (
-                  <div key={q.name}>
-                    <p className="text-sm font-medium text-[var(--text-primary)]">{q.label}</p>
-                    <dl className="mt-1 grid grid-cols-4 gap-2 text-xs">
-                      {[
-                        { k: "Czeka", v: q.waiting + q.delayed },
-                        { k: "Trwa", v: q.active },
-                        { k: "Błędy", v: q.failed },
-                        { k: "Gotowe", v: q.completed },
-                      ].map((c) => (
-                        <div key={c.k} className="min-w-0">
-                          <dt className="label-overline truncate text-[var(--text-tertiary)]">{c.k}</dt>
-                          <dd className="font-mono text-base font-semibold tabular-nums text-[var(--text-primary)]">
-                            {c.v}
-                          </dd>
-                        </div>
-                      ))}
-                    </dl>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-[var(--mistake)]">Redis niedostępny: {queue.error}</p>
-            )}
-          </Card>
-
-          <Card>
-            <CardHeader title="Czas parsowania" description="Od startu parsowania do zapisu raportu" />
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-              {[
-                { k: "Mediana 7 dni", v: formatDuration(parse7d.p50Ms) },
-                { k: "p95 7 dni", v: formatDuration(parse7d.p95Ms) },
-                { k: "Średnio 30 dni", v: formatDuration(parse30d.avgMs) },
-                { k: "Najdłużej 30 dni", v: formatDuration(parse30d.maxMs) },
-              ].map((r) => (
-                <div key={r.k} className="min-w-0">
-                  <dt className="text-xs text-[var(--text-tertiary)]">{r.k}</dt>
-                  <dd className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">{r.v}</dd>
-                </div>
-              ))}
-            </dl>
-            <p className="mt-3 text-xs text-[var(--text-tertiary)]">
-              Pomiarów: <span className="font-mono tabular-nums">{parse30d.count}</span> (30 dni)
-            </p>
-          </Card>
-
-          <Card>
-            <CardHeader title="Konta i monitoring" />
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-              <div>
-                <dt className="text-xs text-[var(--text-tertiary)]">Użytkownicy</dt>
-                <dd className="font-mono font-semibold tabular-nums">{users.total}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-[var(--text-tertiary)]">Nowi (7 dni)</dt>
-                <dd className="font-mono font-semibold tabular-nums">{users.new7d}</dd>
-              </div>
-            </dl>
-            <p className="mt-3 flex items-center gap-2 text-sm">
-              <Radio
-                className={`h-4 w-4 ${sentryEnabled() ? "text-[var(--good)]" : "text-[var(--text-tertiary)]"}`}
-                aria-hidden
-              />
-              {sentryEnabled() ? (
-                <span className="text-[var(--text-secondary)]">Sentry włączony (aplikacja i workery)</span>
-              ) : (
-                <span className="text-[var(--text-tertiary)]">
-                  Sentry wyłączony. Ustaw <code className="font-mono">SENTRY_DSN</code>, żeby zbierać błędy.
-                </span>
-              )}
-            </p>
-          </Card>
-        </div>
-      </div>
-
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <h2 className="font-display text-lg font-semibold text-[var(--text-primary)]">Ostatnie nieudane analizy</h2>
-          {counts.failed > failed.length && (
-            <Link href="/admin/analyses?filter=failed" className="text-sm text-[var(--accent-hover)] hover:underline">
-              Wszystkie ({counts.failed})
-            </Link>
-          )}
-        </div>
-        <AdminAnalysesList rows={failed} emptyTitle="Brak nieudanych analiz" />
-      </section>
-    </div>
+      <StudioColumns
+        left={{ panels: ["admin.issues", "admin.traffic"], content: left }}
+        right={{ panels: ["admin.subs", "admin.config"], content: right }}
+      />
+    </Studio>
   );
 }

@@ -4,15 +4,9 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogIn, Plus } from "lucide-react";
 import { Button, Input, useToast } from "@/components/ui";
+import { inviteCodeFrom } from "@/lib/safe-callback";
 import { useT } from "@/lib/i18n/client";
 import { TEAM_NAME_MAX, TEAM_TAG_MAX } from "@/lib/team/roster";
-
-/** Pulls the code out of a pasted invite link, or takes the code itself. */
-export function inviteCodeFrom(text: string): string {
-  const v = text.trim();
-  const m = v.match(/\/team\/join\/([A-Za-z0-9_-]{12})/);
-  return m ? m[1] : v;
-}
 
 export function CreateTeamForm() {
   const t = useT();
@@ -38,7 +32,7 @@ export function CreateTeamForm() {
       }
       if (!res.ok) throw new Error(String(res.status));
       const { id } = (await res.json()) as { id: string };
-      router.push(`/team/${id}/settings`);
+      router.push(`/team/${id}`);
       router.refresh();
     } catch {
       toast({ title: t("common.error"), variant: "error" });

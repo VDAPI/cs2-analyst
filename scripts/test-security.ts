@@ -10,6 +10,11 @@
  * 5b. Account linking (FACEIT / Steam): redirects follow the address the
  *    browser used (phone on a Wi-Fi IP) and the FACEIT return cookie can't
  *    become an open redirect.
+ * 5c. After-login destination: only a path on this site, carried between the
+ *    entry screens (open redirects refused).
+ * 5d. Backup code: entropy, format, hash-only comparison; one use even for two
+ *    parallel resets; sessions from before a reset are refused; the export
+ *    never holds the hash.
  * 6. Endpoint permissions (static): every API route authenticates or is a
  *    known public route, every admin route and admin page checks the role
  *    itself, and the expensive / abusable routes are rate-limited.
@@ -26,12 +31,61 @@ import { contentSecurityPolicy, securityHeaders } from "@/lib/security/headers";
 import { isDeleteConfirmation } from "@/lib/account/delete";
 import { legalDoc } from "@/lib/legal/content";
 import { fixtureDemoText } from "@/lib/parsers/fixture-demo";
+import { inviteCodeIn, invitedPlayerIn, safeCallbackPath, withCallback } from "@/lib/safe-callback";
+import {
+  findUserByEmail,
+  hashRecoveryCode,
+  issueRecoveryCode,
+  newRecoveryCode,
+  recoveryCodeMatches,
+  resetPassword,
+  sessionStillValid,
+} from "@/lib/account/recovery";
+import type { PrismaClient } from "@prisma/client";
+import bcrypt from "bcryptjs";
 import { followRequestAddress, requestOrigin } from "@/lib/request-origin";
 import { accountRow } from "@/lib/steam/account-row";
 import { faceitOAuthBaseUrl, faceitReturnOrigin } from "@/lib/faceit/oauth";
 
 const checks: [string, boolean][] = [];
 const check = (label: string, ok: boolean) => checks.push([label, ok]);
+
+interface FakeUser {
+  id: string;
+  name: string | null;
+  email: string;
+  password: string | null;
+  recoveryCodeHash: string | null;
+  recoveryCodeAt?: Date;
+  sessionsValidFrom?: Date;
+}
+
+/** Just the User calls recovery.ts makes, over an array: reads are snapshots, updateMany is atomic (as in Postgres). */
+function fakePrisma(users: FakeUser[]): PrismaClient {
+  const tick = () => new Promise((r) => setTimeout(r, 1));
+  return {
+    user: {
+      async findUnique({ where }: { where: { id?: string; email?: string } }) {
+        await tick();
+        const u = users.find((x) => (where.id ? x.id === where.id : x.email === where.email));
+        return u ? { ...u } : null;
+      },
+      async findMany({ where }: { where: { email: { equals: string } } }) {
+        await tick();
+        // An ILIKE, like Prisma's insensitive equals: "_" matches any character.
+        const re = new RegExp(`^${where.email.equals.replace(/[.+]/g, "\\$&").replace(/_/g, ".")}$`, "i");
+        return users.filter((x) => re.test(x.email)).map((x) => ({ ...x }));
+      },
+      async updateMany({ where, data }: { where: Partial<FakeUser>; data: Partial<FakeUser> }) {
+        await tick();
+        const hit = users.filter((u) => (Object.keys(where) as (keyof FakeUser)[]).every((k) => u[k] === where[k]));
+        for (const u of hit) Object.assign(u, data);
+        return { count: hit.length };
+      },
+    },
+  } as unknown as PrismaClient;
+}
+
 const bytes = (s: string) => new Uint8Array(Buffer.from(s, "latin1"));
 
 async function main() {
@@ -141,12 +195,107 @@ async function main() {
   if (envBefore.url === undefined) delete process.env.NEXTAUTH_URL;
   // First Steam sign-in: only Account columns may reach the DB.
   const steamAccount = { userId: "u", type: "oauth" as const, provider: "steam", providerAccountId: "7656", id_token: "t", steamId: "7656" };
-  const stored = accountRow(steamAccount);
-  check("first Steam sign-in: steamId is not an Account column", !("steamId" in stored) && stored.providerAccountId === "7656" && stored.id_token === "t");
+  const steamRow = accountRow(steamAccount);
+  check("first Steam sign-in: steamId is not an Account column", !("steamId" in steamRow) && steamRow.providerAccountId === "7656" && steamRow.id_token === "t");
   check("FACEIT return: another port of the same host", faceitReturnOrigin("http://localhost:3000", "https://localhost:3443") === "http://localhost:3000");
   check("FACEIT return: another host is refused", faceitReturnOrigin("https://evil.example", "https://localhost:3443") === "https://localhost:3443");
   check("FACEIT return: javascript: refused", faceitReturnOrigin("javascript:alert(1)", "https://localhost:3443") === "https://localhost:3443");
   check("FACEIT return: no cookie", faceitReturnOrigin(undefined, "https://localhost:3443") === "https://localhost:3443");
+
+  // ─── 5c. After-login destination ─────────────────────────
+  const site = "https://cs2.example";
+  const to = (raw: string | string[] | null | undefined) => safeCallbackPath(raw, site);
+  check("callback: a path is kept with its query and hash", to("/team/join/Xk4pQ7mZr2Ta?a=1#b") === "/team/join/Xk4pQ7mZr2Ta?a=1#b");
+  check("callback: absolute URL of this site becomes a path", to(`${site}/team`) === "/team");
+  for (const bad of [
+    "//evil.com",
+    "///evil.com",
+    "/\\evil.com",
+    "\\\\evil.com",
+    "/.//evil.com",
+    `${site}//evil.com`,
+    "/\t/evil.com",
+    "https://evil.com/team",
+    "https://cs2.example.evil.com/",
+    "https://cs2.example@evil.com/",
+    "http://cs2.example/team",
+    "javascript:alert(1)",
+    "JaVaScRiPt:alert(1)",
+    "data:text/html,x",
+    "/api/auth/signout",
+    "/%61pi/auth/signout",
+    "/team/../api/user/export",
+    "/login?callbackUrl=/x",
+    "/register",
+    "/%",
+    "",
+  ]) {
+    check(`callback refused: ${JSON.stringify(bad)}`, to(bad) === null);
+  }
+  check("callback refused: missing or repeated", to(null) === null && to(undefined) === null && to(["/a", "/b"]) === null);
+  check("callback: /apidocs is not /api", to("/apidocs") === "/apidocs");
+  const invite = "/team/join/Xk4pQ7mZr2Ta";
+  check(
+    "callback survives login → register → recover links",
+    to(new URL(withCallback("/register", invite), site).searchParams.get("callbackUrl")) === invite && withCallback("/login", null) === "/login"
+  );
+  check("invite code read from the callback", inviteCodeIn(invite) === "Xk4pQ7mZr2Ta" && inviteCodeIn("/team/abc") === null && inviteCodeIn(null) === null);
+  const personal = `${invite}?gracz=76561198000000011`;
+  check("a personal invite keeps the code and the player", inviteCodeIn(personal) === "Xk4pQ7mZr2Ta" && invitedPlayerIn(personal) === "76561198000000011" && invitedPlayerIn(invite) === null && invitedPlayerIn(`${invite}?gracz=1`) === null);
+
+  // ─── 5d. Backup code ─────────────────────────────────────
+  const code = newRecoveryCode();
+  check("code: 4 × 5 characters (100 bits), none of 0 O 1 I", /^([A-HJ-NP-Z2-9]{5}-){3}[A-HJ-NP-Z2-9]{5}$/.test(code));
+  const seen = Array.from({ length: 2000 }, newRecoveryCode);
+  check("code: no repeats, whole 32-character alphabet used", new Set(seen).size === 2000 && new Set(seen.join("").replace(/-/g, "")).size === 32);
+  const stored = hashRecoveryCode(code);
+  check("code: only a sha256 is stored", /^[0-9a-f]{64}$/.test(stored) && !stored.includes(code));
+  check("code: case, spaces and dashes don't matter", recoveryCodeMatches(` ${code.toLowerCase().replace(/-/g, " ")} `, stored));
+  check("code: another one doesn't match", !recoveryCodeMatches(newRecoveryCode(), stored));
+  check("code: nothing matches a missing hash", !recoveryCodeMatches(code, null) && !recoveryCodeMatches("", null) && !recoveryCodeMatches("", ""));
+
+  const oldPassword = await bcrypt.hash("stare-haslo-1", 4);
+  const users: FakeUser[] = [
+    { id: "u", name: null, email: "kuba_k@example.com", password: oldPassword, recoveryCodeHash: stored },
+    { id: "x", name: null, email: "kubaXk@example.com", password: oldPassword, recoveryCodeHash: null },
+    { id: "s", name: null, email: "7656@steamcommunity.com", password: null, recoveryCodeHash: null },
+  ];
+  const db = fakePrisma(users);
+  check("lookup: '_' in an address is not a wildcard", (await findUserByEmail(db, "KUBA_K@example.com"))?.id === "u" && (await findUserByEmail(db, "kub__k@example.com")) === null);
+  check("lookup: old mixed-case address still found", (await findUserByEmail(db, "kubaxk@example.com"))?.id === "x");
+  const reset = (email: string, c: string, password = "nowe-haslo-1") => resetPassword(db, { email, code: c, password });
+  check("reset: wrong code, unknown address, no code, Steam account → same null",
+    (await reset("kuba_k@example.com", newRecoveryCode())) === null &&
+      (await reset("nikt@example.com", code)) === null &&
+      (await reset("kubaxk@example.com", code)) === null &&
+      (await reset("7656@steamcommunity.com", code)) === null);
+  check("reset: failures change nothing", users[0].password === oldPassword && users[0].recoveryCodeHash === stored && !users[0].sessionsValidFrom);
+  const both = await Promise.all([reset("kuba_k@example.com", code, "pierwsze-1"), reset("kuba_k@example.com", code, "drugie-22")]);
+  const winner = both.findIndex(Boolean);
+  check("reset: two parallel requests, one uses the code", both.filter(Boolean).length === 1);
+  check("reset: the winner's password and next code are stored",
+    (await bcrypt.compare(["pierwsze-1", "drugie-22"][winner], users[0].password ?? "")) && recoveryCodeMatches(both[winner] ?? "", users[0].recoveryCodeHash));
+  check("reset: a used code is dead", (await reset("kuba_k@example.com", code)) === null);
+  const cutoff = users[0].sessionsValidFrom ?? null;
+  check("session: from before the reset refused, after it accepted",
+    cutoff !== null && !sessionStillValid(cutoff.getTime() - 1, cutoff) && sessionStillValid(cutoff.getTime(), cutoff));
+  check("session: a token without the sign-in time passes only without a cut-off",
+    sessionStillValid(undefined, null) && !sessionStillValid(undefined, cutoff) && !sessionStillValid("9999999999999", cutoff));
+
+  const issue = (id: string, password: string) => issueRecoveryCode(db, id, password);
+  check("new code: needs the password", JSON.stringify(await issue("x", "zle")) === '{"error":"wrong_password"}' && users[1].recoveryCodeHash === null);
+  check("new code: not for a Steam account", JSON.stringify(await issue("s", "x")) === '{"error":"no_password"}');
+  const issued = await Promise.all([issue("x", "stare-haslo-1"), issue("x", "stare-haslo-1")]);
+  const good = issued.flatMap((r) => ("code" in r ? [r.code] : []));
+  check("new code: of two parallel ones only the stored one is shown", good.length === 1 && recoveryCodeMatches(good[0], users[1].recoveryCodeHash));
+  const lib = (f: string) => readFileSync(join(process.cwd(), "src/lib", f), "utf8");
+  check("export: never the code's hash", !/recoveryCodeHash/.test(lib("account/export.ts")));
+  check("sessions: the cut-off is checked in the session callback", /sessionStillValid\(token\.signedInAt, dbUser\.sessionsValidFrom\)/.test(lib("auth.ts")));
+  check("sessions: a Steam sign-in never attaches to a cookie from before a reset", /jwt: \{ decode: decodeLiveSession \}/.test(readFileSync(join(process.cwd(), "src/app/api/auth/[...nextauth]/route.ts"), "utf8")));
+  check(
+    "sessions: app screens send a session without a user to sign in",
+    ["src/app/(dashboard)/layout.tsx", "src/app/upload/layout.tsx"].every((f) => /if \(!session\?\.user\?\.id\) redirect\("\/login"\)/.test(readFileSync(join(process.cwd(), f), "utf8")))
+  );
 
   // ─── 6. Endpoint permissions (static review) ─────────────
   const root = join(process.cwd(), "src/app");
@@ -159,6 +308,7 @@ async function main() {
   // Public on purpose, each with its own guard.
   const PUBLIC: Record<string, RegExp> = {
     "api/auth/register/route.ts": /rateLimit\("register"/, // per-IP limit
+    "api/auth/recover/route.ts": /rateLimit\("recoverIp"[\s\S]*rateLimit\("recoverEmail"/, // per-IP and per-address limits, one-time code
     "api/faceit/webhooks/demo-ready/route.ts": /timingSafeEqual/, // shared secret
     "api/auth/[...nextauth]/route.ts": /NextAuth/,
     "api/billing/webhook/route.ts": /verifyStripeSignature\(/, // Stripe-Signature HMAC
@@ -195,6 +345,7 @@ async function main() {
     "api/user/avatar/route.ts": "avatar",
     "api/user/account/route.ts": "account",
     "api/user/export/route.ts": "account",
+    "api/user/recovery-code/route.ts": "recoveryCode",
     "api/shares/route.ts": "write",
     "api/teams/route.ts": "write",
     "api/teams/join/route.ts": "teamJoin",
@@ -202,6 +353,10 @@ async function main() {
     "api/teams/[teamId]/members/[memberId]/route.ts": "write",
     "api/teams/[teamId]/rivals/route.ts": "write",
     "api/teams/[teamId]/rivals/[rivalId]/route.ts": "write",
+    "api/teams/[teamId]/rivals/[rivalId]/demos/route.ts": "write",
+    "api/teams/[teamId]/folders/route.ts": "write",
+    "api/teams/[teamId]/folders/[folderId]/route.ts": "write",
+    "api/teams/[teamId]/folders/import/route.ts": "write",
     "api/teams/[teamId]/boards/route.ts": "write",
     "api/teams/[teamId]/boards/[boardId]/route.ts": "write",
     "api/friends/route.ts": "friendAdd",

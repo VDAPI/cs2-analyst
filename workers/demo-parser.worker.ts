@@ -49,6 +49,7 @@ import { backfillNormSamples, refreshNorms, refreshNormsIfStale } from "../src/l
 import { backfillWinProb } from "../src/lib/winprob/persist";
 import { requestTraining } from "../src/lib/winprob/train-trigger";
 import { initWorkerSentry, reportJobFailure, reportWorkerError } from "../src/lib/monitoring/worker-sentry";
+import { startHeartbeat } from "../src/lib/monitoring/heartbeat";
 import { checkDemoFile } from "../src/lib/security/demo-file";
 import { parseProcessCount } from "../src/lib/parsers/parse-processes";
 
@@ -200,6 +201,8 @@ function startParseWorker(first: boolean) {
       duration: 60_000,
     },
   });
+
+  worker.on("closed", startHeartbeat("demo-parse"));
 
   worker.on("completed", (job) => {
     console.log(`Demo parsed: ${job.id} -> match ${job.returnvalue?.matchId}`);

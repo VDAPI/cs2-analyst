@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
@@ -41,7 +41,7 @@ export default async function TeamPage({ searchParams }: Props) {
     .split(",")
     .filter((id) => /^\d{5,20}$/.test(id))
     .slice(0, 10);
-  if (roster.length < 2) notFound();
+  if (roster.length < 2) redirect("/team-analysis");
 
   const [rows, lineups, maps] = await Promise.all([userFolders(prisma, userId), teamLineups(prisma, userId), teamMaps(prisma, userId, roster)]);
   const team = detectTeams(lineups).find((tm) => tm.core.filter((p) => roster.includes(p.steamId)).length >= 3);
@@ -60,10 +60,9 @@ export default async function TeamPage({ searchParams }: Props) {
   return (
     <div className="min-w-0 space-y-6">
       <PageHeader
-        back={{ href: "/team-analysis", label: "Analizy drużyn" }}
+        back={{ href: "/team-analysis?all=1", label: t("teamOverview.oldTitle") }}
         eyebrow="Analiza drużyny"
         title={title}
-        description="Ze wszystkich Twoich dem drużynowych, w których grało co najmniej 3 z tych graczy. Wyniki są zapisywane, więc kolejne otwarcie jest natychmiastowe."
         actions={
           <div className="flex flex-wrap items-center gap-2 print:hidden">
             <ShareTeamLink steamIds={roster} title={title} />

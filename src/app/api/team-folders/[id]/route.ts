@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { z } from "zod";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
-import { folderChain, MAX_FOLDER_DEPTH, subtreeIds, userFolders } from "@/lib/team/folders";
+import { folderChain, folderHeight, MAX_FOLDER_DEPTH, subtreeIds, userFolders } from "@/lib/team/folders";
 
 const patchSchema = z
   .object({
@@ -36,7 +36,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (subtreeIds(o.rows, id).includes(parentId) || !o.rows.some((r) => r.id === parentId)) {
       return NextResponse.json({ error: "Invalid parent" }, { status: 409 });
     }
-    if (folderChain(o.rows, parentId).length >= MAX_FOLDER_DEPTH) {
+    // The folder moves with everything below it, so its own height counts too.
+    if (folderChain(o.rows, parentId).length + folderHeight(o.rows, id) > MAX_FOLDER_DEPTH) {
       return NextResponse.json({ error: "Folder too deep" }, { status: 409 });
     }
   }

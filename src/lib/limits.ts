@@ -107,6 +107,24 @@ export async function teamSeatFor(userId: string, db: Db = prisma): Promise<Plan
   return teamSeatPlan(userId, teams.map((team) => team.members.map(toSeatMember)));
 }
 
+/** teamSeatFor for a whole list, in one query: only the accounts that have such a seat. */
+export async function teamSeatsFor(userIds: string[], db: Db = prisma): Promise<Map<string, Plan>> {
+  const teams = await db.team.findMany({
+    where: {
+      members: { some: { userId: { in: userIds } } },
+      AND: { members: { some: { user: { plan: "TEAM" } } } },
+    },
+    select: { members: { select: SEAT_MEMBER_SELECT } },
+  });
+  const members = teams.map((team) => team.members.map(toSeatMember));
+  return new Map(
+    userIds.flatMap((id) => {
+      const plan = teamSeatPlan(id, members);
+      return plan ? [[id, plan] as const] : [];
+    })
+  );
+}
+
 /** Everything the UI shows about the plan: monthly usage and kept demos. */
 export async function getPlanUsage(userId: string, db: Db = prisma): Promise<PlanUsage> {
   const status = await checkMonthlyDemoLimit(userId, db);

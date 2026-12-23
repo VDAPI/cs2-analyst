@@ -122,11 +122,16 @@ export interface NadeSpot {
   of: number;
   /** Median seconds after freeze end. */
   s: number;
-  /** Who throws it most, and in how many rounds. */
+  /** Who throws it, in how many of the rounds, most first. Two in one round both count, so these can add up to more than `n`. */
+  throwers: Array<{ steamId: string; n: number }>;
   by: { steamId: string; n: number };
-  /** Usual throw spot: its callout and point, when known. */
-  from: { place: string; x: number; y: number } | null;
+  /** Where it is thrown from: callout, rounds and the point of one such throw. The landing is what makes it "the same", so there can be several. */
+  origins: Array<{ place: string; n: number; x: number; y: number }>;
+  /** The most usual throw spot, when known. */
+  from: { place: string; n: number; x: number; y: number } | null;
   rounds: RoundBreakdown[];
+  /** The throws behind it, in the order of `rounds`. */
+  hits: Array<{ r: RoundBreakdown; g: Thrown }>;
 }
 
 type Thrown = RoundBreakdown["thrown"][number];
@@ -138,6 +143,19 @@ function topOf(xs: string[]): { key: string; n: number } | null {
   for (const x of xs) c.set(x, (c.get(x) ?? 0) + 1);
   const best = [...c.entries()].sort((a, b) => b[1] - a[1])[0];
   return best ? { key: best[0], n: best[1] } : null;
+}
+
+/** Rounds per key, most first: a key seen twice in one round counts once. */
+function perRound<T extends { r: RoundBreakdown }>(xs: T[], key: (x: T) => string | null): Array<{ key: string; n: number; one: T }> {
+  const seen = new Map<string, { one: T; rounds: Set<RoundBreakdown> }>();
+  for (const x of xs) {
+    const k = key(x);
+    if (k == null) continue;
+    const e = seen.get(k) ?? { one: x, rounds: new Set() };
+    e.rounds.add(x.r);
+    seen.set(k, e);
+  }
+  return [...seen].map(([k, e]) => ({ key: k, n: e.rounds.size, one: e.one })).sort((a, b) => b.n - a.n);
 }
 
 /** Grenades of `rounds` grouped by type and landing point, in most rounds first. `keep` filters throws (a time window, a side …). */
@@ -169,9 +187,8 @@ export function nadeSpots(map: string, rounds: RoundBreakdown[], keep: (g: Throw
   return groups
     .map((c) => {
       const used = [...new Set(c.hits.map((h) => h.r))];
-      const by = topOf(c.hits.map((h) => h.g.by))!;
-      const from = topOf(c.hits.flatMap((h) => (h.g.from ? [h.g.from] : [])));
-      const origin = from ? c.hits.find((h) => h.g.from === from.key && h.g.fx != null && h.g.fy != null)?.g : undefined;
+      const throwers = perRound(c.hits, (h) => h.g.by).map((x) => ({ steamId: x.key, n: x.n }));
+      const origins = perRound(c.hits, (h) => (h.g.from && h.g.fx != null && h.g.fy != null ? shortPlace(map, h.g.from) : null)).map((x) => ({ place: x.key, n: x.n, x: x.one.g.fx!, y: x.one.g.fy! }));
       return {
         type: c.type,
         x: Math.round(c.x),
@@ -180,9 +197,12 @@ export function nadeSpots(map: string, rounds: RoundBreakdown[], keep: (g: Throw
         n: used.length,
         of: rounds.length,
         s: mid(c.hits.map((h) => h.g.s)),
-        by: { steamId: by.key, n: by.n },
-        from: from && origin ? { place: shortPlace(map, from.key), x: origin.fx!, y: origin.fy! } : null,
+        throwers,
+        by: throwers[0],
+        origins,
+        from: origins[0] ?? null,
         rounds: used,
+        hits: c.hits,
       };
     })
     .sort((a, b) => b.n - a.n || a.s - b.s);

@@ -8,13 +8,21 @@
  *    retakes, round-weighted player lines, mistakes per 10 rounds,
  * 3. anti-strat on a simulated rival: site preference, execute pace and
  *    utility, CT setups and stacks, retakes, buys after a lost pistol,
- *    insights with their numbers, typical positions for the board,
+ *    typical positions for the board,
  * 4. tactic board data: validation and size bounds, world → board positions,
  *    strokes, steps, ids,
- * 5. PL/EN copy for every insight, navigation.
+ * 5. navigation, then every team screen (scripts/team-tests).
  *
  * No demo file or database required — everything here is pure.
  */
+import { run as runRival } from "./team-tests/rival";
+import { run as runRivals } from "./team-tests/rivals";
+import { run as runMatch } from "./team-tests/match";
+import { run as runMap } from "./team-tests/map";
+import { run as runOverview } from "./team-tests/overview";
+import { run as runSquad } from "./team-tests/squad";
+import { run as runTactics } from "./team-tests/tactics";
+import { MIN_FOCUS, flatPoint, focusCrop, laneRoutes, placeLabels, radarPoint, routeMark, splitByFloor } from "../src/lib/team/play-map";
 import { readFileSync } from "node:fs";
 import {
   ANTISTRAT_MIN_TOGETHER,
@@ -42,7 +50,6 @@ import {
   type AntiStratGrenade,
   type AntiStratMatch,
   type AntiStratMapContext,
-  type Insight,
   type RoundBreakdown,
 } from "@/lib/team/antistrat";
 import { PREP_MOMENTS, buildPrep, buildWatch } from "@/lib/team/prep";
@@ -64,11 +71,9 @@ import {
 } from "@/lib/team/board";
 import { interpolateItems, moveBoardItem, hitBoardItem } from "@/lib/canvas/board-draw";
 import { makeWorldToCanvas } from "@/lib/canvas/radar";
-import { ACTIVE_DUTY_MAPS, getMapConfig } from "@/lib/utils/maps";
+import { ACTIVE_DUTY_MAPS, getMapConfig, radarConfigFor } from "@/lib/utils/maps";
 import { lanesKey } from "@/lib/team/map-lanes";
 import { mergeTeamZones, withZones } from "@/lib/team/zones";
-import { pl } from "@/lib/i18n/messages/pl";
-import { en } from "@/lib/i18n/messages/en";
 import { navGroups } from "@/components/layout/nav-items";
 
 const checks: [string, boolean][] = [];
@@ -359,15 +364,6 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
   check("AWPer and anchor roles", awper.awpKills === 6 && awper.roles.includes("awp") && awper.roles.includes("anchor") && awper.ctSpot?.place === "Bombsite A");
   check("lurker role", report.players.find((p) => p.steamId === THEM[4])!.roles.includes("lurk"));
 
-  const has = (key: Insight["key"]) => report.insights.find((i) => i.key === key);
-  const tSite = has("tSite");
-  check("insight: they hit B, with the numbers", tSite?.params.site === "B" && tSite.params.n === 8 && tSite.params.of === 10 && tSite.params.pct === 80);
-  check("insight: fast hits", has("tFast")?.params.n === 8);
-  check("insight: main execute with its smoke and a replay moment", has("tExecute")?.params.type === "SMOKE" && !!has("tExecute")?.example);
-  check("insight: weak retakes", has("retakeWeak")?.params.n === 1 && has("retakeWeak")?.params.of === 5);
-  check("insight: CT setup", has("ctSetup")?.params.setup === "2-1-2");
-  check("insight: AWPer named", has("awp")?.params.name === "rival_1");
-  check("insights capped and sorted", report.insights.length <= 12 && report.insights.every((x, i, a) => i === 0 || a[i - 1].weight >= x.weight));
   check("board tokens: five CT spots, median positions", m.ct.board.length === 5 && m.ct.board.some((tkn) => tkn.x === SITES.A.x && tkn.y === SITES.A.y));
 
   const r3 = report.rounds.find((r) => r.round === 3)!;
@@ -445,7 +441,7 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
   const two = analyzeRival({ rival: THEM.slice(0, 2), matches: [{ ...match }], maps: { de_mirage: ctx } });
   check("partial rival roster still splits sides", two.maps[0].t.rounds === 12 && two.maps[0].ct.rounds === 12);
   const empty = analyzeRival({ rival: THEM, matches: [], maps: {} });
-  check("no matches: empty report", empty.matches.length === 0 && empty.maps.length === 0 && empty.insights.length === 0);
+  check("no matches: empty report", empty.matches.length === 0 && empty.maps.length === 0);
   // No frames at all (old matches): rounds still count from the stored scores, no positions.
   const noFrames = analyzeRival({ rival: THEM, matches: [{ ...match, rounds: match.rounds.map((r) => ({ ...r, frames: [] })) }], maps: { de_mirage: ctx } });
   check("rounds without frames: sides from scores, plants still give sites", noFrames.maps[0].t.rounds === 12 && noFrames.maps[0].t.sites.B === 8 && noFrames.maps[0].ct.setups.length === 0);
@@ -543,17 +539,50 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
   check("spot verdict needs ten duels and a clear gap to the average", spotVerdict({ kills: 4, deaths: 0 }, 0.5) === null && spotVerdict({ kills: 9, deaths: 2 }, 0.5) === "good" && spotVerdict({ kills: 2, deaths: 9 }, 0.5) === "bad" && spotVerdict({ kills: 6, deaths: 5 }, 0.5) === null && spotVerdict({ kills: 9, deaths: 2 }, 0.75) === null);
 }
 
+// ─── 4d. Play map geometry ─────────────────────────────
+{
+  const at = radarPoint("de_mirage");
+  const mirage = radarConfigFor("de_mirage")!;
+  check("play map: world to radar pixels", at(mirage.posX, mirage.posY).join() === "0,0" && at(mirage.posX + 512 * mirage.scale, mirage.posY).join() === "512,0");
+  {
+    // Nuke's lower floor is drawn next to the upper one: the same spot, one floor down, is somewhere else on the picture.
+    const nuke = radarConfigFor("de_nuke")!;
+    const flat = flatPoint("de_nuke");
+    const [x, y, up, down] = [600, -700, nuke.lower!.below + 200, nuke.lower!.below - 50];
+    const px = (z: number) => radarPoint("de_nuke")(...flat(x, y, z));
+    const want = makeWorldToCanvas(nuke, 1024)(x, y, down);
+    check("play map: a lower-floor point lands on the lower floor's drawing", flat(x, y, up).join() === `${x},${y}` && near(px(down)[0], want.x, 0.3) && near(px(down)[1], want.y, 0.3) && Math.hypot(px(up)[0] - px(down)[0], px(up)[1] - px(down)[1]) > 100);
+    const parts = splitByFloor("de_nuke", [px(up), px(up), px(down), px(down)]);
+    check("play map: a route is cut where it changes floors", parts.length === 2 && parts[1].length === 2 && splitByFloor("de_mirage", [[0, 0], [900, 900]]).length === 1);
+  }
+  const full = focusCrop("de_mirage", []);
+  const zoom = focusCrop("de_mirage", [[300, 400], [340, 420]], 1);
+  const wide = focusCrop("de_mirage", [[100, 160], [940, 890]], 16 / 9);
+  check("play map: no marks = whole map, few marks = a zoom no tighter than MIN_FOCUS", full.w === getMapConfig("de_mirage")!.content!.w && zoom.w === MIN_FOCUS && zoom.h === MIN_FOCUS);
+  check("play map: the zoom stays inside the map and keeps its shape", zoom.x >= full.x && zoom.x + zoom.w <= full.x + full.w && Math.abs(wide.w / wide.h - 16 / 9) < 0.01);
+  const edge = focusCrop("de_mirage", [[300, full.y + 4], [600, full.y + full.h - 60]], 1.18);
+  check("play map: a mark at the edge of the map is not cut", edge.y <= full.y + 4 - 20 && Math.abs(edge.w / edge.h - 1.18) < 0.01);
+  check("play map: every mark is inside the zoom", wide.x <= 100 && wide.x + wide.w >= 940 && wide.y <= 160 && wide.y + wide.h >= 890);
+  const box = (x: number, y: number) => ({ at: [x, y] as [number, number], w: 60, h: 14, r: 8 });
+  const sides = placeLabels([box(300, 400), box(340, 400), box(945, 500)], full);
+  check("play map: a label moves off its neighbour and off the edge", sides[0] !== "right" && sides[1] === "right" && sides[2] !== "right");
+  check("play map: a route's count sits two thirds along it", routeMark([[0, 0], [0, 60], [30, 60]]).join() === "0,60" && routeMark([[0, 0], [0, 90]]).join() === "0,60");
+  const way = (steamId: string, onSite: boolean, n: number) => ({ steamId, onSite, path: [], points: Array.from({ length: n }, (_, i) => [i * 200, 0, i] as [number, number, number]) });
+  const lanes = laneRoutes(
+    { kind: "split", late: false, site: "A", lanes: [{ lane: "Con", ids: ["a", "b"] }, { lane: "Rampa", ids: ["c"] }], rest: [{ place: "Mid", ids: ["d", "e"], lurk: false }] },
+    { paths: [way("a", false, 9), way("b", true, 5), way("c", true, 4), way("d", false, 3), way("e", false, 1)] }
+  );
+  check("play map: one arrow per lane, the rest faint, no route from one point", lanes.map((l) => l.badge ?? "-").join() === "-,×2,×1" && lanes[1].points.length === 5 && lanes[0].faint === true);
+}
+
 // ─── 5. Copy and navigation ──────────────────────────────
 {
-  const keys: Insight["key"][] = ["tSite", "tFast", "tLate", "tExecute", "ctSetup", "ctStack", "ctAggro", "retakeWeak", "retakeStrong", "forceAfterPistol", "ecoAfterPistol", "pistolSite", "anchor", "awp", "lurk", "entry"];
-  const missing = keys.filter((k) => !pl.antistrat.insight[k] || !en.antistrat.insight[k]);
-  check(`every insight has PL and EN copy${missing.length ? `: ${missing.join(", ")}` : ""}`, missing.length === 0);
-  const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(",");
-  const differ = keys.filter((k) => placeholders(pl.antistrat.insight[k]) !== placeholders(en.antistrat.insight[k]));
-  check(`PL and EN insights use the same numbers${differ.length ? `: ${differ.join(", ")}` : ""}`, differ.length === 0);
   const team = navGroups.flatMap((g) => g.items).find((i) => i.href === "/team");
   check("Drużyna is in the menu", !!team);
 }
+
+// ─── 6. One file per screen ──────────────────────────────
+for (const run of [runRival, runRivals, runMatch, runMap, runOverview, runSquad, runTactics]) run(check);
 
 let failed = 0;
 for (const [label, ok] of checks) {

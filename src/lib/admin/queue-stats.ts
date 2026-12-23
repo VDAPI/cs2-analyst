@@ -1,13 +1,13 @@
 /**
- * Live BullMQ queue lengths for the admin panel. Redis being down must not
+ * Live BullMQ queue lengths and worker heartbeats for the admin panel. Redis being down must not
  * take the panel with it, so every read has a short timeout.
  */
 import type { Queue } from "bullmq";
 import { demoParseQueue, faceitDemoDownloadQueue, steamDemoDownloadQueue } from "@/lib/queue";
+import { heartbeatKey, workerState, type WorkerName, type WorkerState } from "@/lib/monitoring/heartbeat";
 
 export interface QueueCounts {
   name: string;
-  label: string;
   waiting: number;
   active: number;
   delayed: number;
@@ -15,7 +15,12 @@ export interface QueueCounts {
   completed: number;
 }
 
-export type QueueStats = { ok: true; queues: QueueCounts[] } | { ok: false; error: string };
+const WORKERS: WorkerName[] = ["demo-parse", "faceit-demo-download"];
+
+export type QueueStats = { workers: Record<WorkerName, WorkerState> } & (
+  | { ok: true; queues: QueueCounts[] }
+  | { ok: false; error: string }
+);
 
 const TIMEOUT_MS = 2_000;
 
@@ -35,11 +40,10 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   });
 }
 
-async function countsFor(queue: Pick<Queue, "name" | "getJobCounts">, label: string): Promise<QueueCounts> {
+async function countsFor(queue: Pick<Queue, "name" | "getJobCounts">): Promise<QueueCounts> {
   const c = await queue.getJobCounts("waiting", "active", "delayed", "failed", "completed");
   return {
     name: queue.name,
-    label,
     waiting: c.waiting ?? 0,
     active: c.active ?? 0,
     delayed: c.delayed ?? 0,
@@ -48,18 +52,27 @@ async function countsFor(queue: Pick<Queue, "name" | "getJobCounts">, label: str
   };
 }
 
+/** undefined for every worker when Redis did not answer. */
+function workerStates(beats?: (string | null)[]): Record<WorkerName, WorkerState> {
+  return {
+    "demo-parse": workerState(beats?.[0]),
+    "faceit-demo-download": workerState(beats?.[1]),
+  };
+}
+
 export async function getQueueStats(): Promise<QueueStats> {
   try {
-    const queues = await withTimeout(
+    const [beats, ...queues] = await withTimeout(
       Promise.all([
-        countsFor(demoParseQueue, "Analiza dem"),
-        countsFor(faceitDemoDownloadQueue, "Pobieranie z FACEIT"),
-        countsFor(steamDemoDownloadQueue, "Pobieranie ze Steam (Premier)"),
+        demoParseQueue.client.then((redis) => redis.mget(WORKERS.map(heartbeatKey))),
+        countsFor(demoParseQueue),
+        countsFor(faceitDemoDownloadQueue),
+        countsFor(steamDemoDownloadQueue),
       ]),
       TIMEOUT_MS
     );
-    return { ok: true, queues };
+    return { ok: true, queues, workers: workerStates(beats) };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    return { ok: false, error: err instanceof Error ? err.message : String(err), workers: workerStates() };
   }
 }

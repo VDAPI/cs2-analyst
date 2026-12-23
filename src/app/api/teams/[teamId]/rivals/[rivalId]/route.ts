@@ -1,10 +1,12 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { z } from "zod";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { rateLimit } from "@/lib/security/rate-limit-http";
-import { getTeamContext } from "@/lib/team/load";
+import { getTeamContext, withTeamLock } from "@/lib/team/load";
+import { applyPlanOp, parsePlan, planOpSchema } from "@/lib/team/plan";
 import { MAX_RIVAL_PLAYERS, TEAM_NAME_MAX, canEditItem, canManageRivals, isSteamId64 } from "@/lib/team/roster";
 
 interface Props {
@@ -15,6 +17,8 @@ const schema = z.object({
   name: z.string().trim().min(1).max(TEAM_NAME_MAX).optional(),
   steamIds: z.array(z.string().trim().refine(isSteamId64)).min(1).max(MAX_RIVAL_PLAYERS).optional(),
   notes: z.string().max(4000).optional(),
+  /** One change to one line of the match plan, never the whole plan. */
+  plan: planOpSchema.optional(),
 });
 
 async function load(teamId: string, rivalId: string, userId: string) {
@@ -25,8 +29,9 @@ async function load(teamId: string, rivalId: string, userId: string) {
 }
 
 /**
- * PATCH /api/teams/[teamId]/rivals/[rivalId] — notes are the whole team's
- * anti-strat sheet (any member); name and players: their author, owner or coach.
+ * PATCH /api/teams/[teamId]/rivals/[rivalId] — notes and the match plan
+ * belong to the whole team (any member); name: its author, owner or coach;
+ * players: owner or coach. Answers with the plan as it is now when it changed it.
  */
 export async function PATCH(req: Request, { params }: Props) {
   const session = await getServerSession(authOptions);
@@ -39,22 +44,34 @@ export async function PATCH(req: Request, { params }: Props) {
 
   const body = schema.safeParse(await req.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-  const { name, steamIds, notes } = body.data;
+  const { name, steamIds, notes, plan } = body.data;
   if (
     (name !== undefined && !canEditItem(found.ctx.role, session.user.id, found.rival.createdById)) ||
     (steamIds !== undefined && !canManageRivals(found.ctx.role))
   ) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
-  await prisma.teamRival.update({
-    where: { id: rivalId },
-    data: {
-      ...(name !== undefined ? { name } : {}),
-      ...(steamIds !== undefined ? { steamIds: [...new Set(steamIds)], reportKey: null } : {}),
-      ...(notes !== undefined ? { notes } : {}),
-    },
+  const data = {
+    ...(name !== undefined ? { name } : {}),
+    ...(steamIds !== undefined ? { steamIds: [...new Set(steamIds)], reportKey: null } : {}),
+    ...(notes !== undefined ? { notes } : {}),
+  };
+  if (!plan) {
+    await prisma.teamRival.update({ where: { id: rivalId }, data });
+    return NextResponse.json({ ok: true });
+  }
+
+  // Read and write under the lock: two members adding a line at once both keep theirs.
+  const result = await withTeamLock(prisma, teamId, async (tx) => {
+    const row = await tx.teamRival.findUnique({ where: { id: rivalId }, select: { plan: true } });
+    const current = parsePlan(row?.plan);
+    const next = applyPlanOp(current, plan, randomUUID());
+    if (!next.ok) return { ...next, lines: current };
+    await tx.teamRival.update({ where: { id: rivalId }, data: { ...data, plan: { lines: next.lines } } });
+    return next;
   });
-  return NextResponse.json({ ok: true });
+  if (!result.ok) return NextResponse.json({ error: result.error, plan: result.lines }, { status: 409 });
+  return NextResponse.json({ ok: true, plan: result.lines });
 }
 
 /** DELETE /api/teams/[teamId]/rivals/[rivalId] — its boards stay, unlinked. */

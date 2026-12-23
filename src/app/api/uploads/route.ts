@@ -16,6 +16,8 @@ import { rateLimit } from "@/lib/security/rate-limit-http";
 import { activeUploadId, FACEIT_UPLOAD_INCLUDE, releaseFaceitMatch } from "@/lib/faceit/analyze";
 import { getQueueItems } from "@/lib/library";
 import { activeSteamUploadId, releaseSteamMatch, STEAM_UPLOAD_INCLUDE } from "@/lib/steam/premier";
+import { getTeamContext } from "@/lib/team/load";
+import { canManageRivals } from "@/lib/team/roster";
 
 /** 409 body for a demo the player already analyzed; the upload page maps `code` to its message. */
 const DUPLICATE = { error: "This demo has already been analyzed", code: "duplicate" } as const;
@@ -78,6 +80,19 @@ async function acceptDemo(demo: ReceivedDemo, userId: string): Promise<NextRespo
     if (!folder) return NextResponse.json({ error: "Folder not found" }, { status: 404 });
     folderId = folder.id;
   }
+  // A demo dropped into a rival's prep. The rival may have been merged into
+  // another one while the file was on its way: then the demo is kept unlinked
+  // and the client links it to the rival it became.
+  const rivalRef = demo.field("rivalId");
+  let rivalId: string | null = null;
+  if (kind === "TEAM" && typeof rivalRef === "string" && rivalRef) {
+    const rival = await prisma.teamRival.findUnique({ where: { id: rivalRef }, select: { id: true, teamId: true } });
+    const team = rival && (await getTeamContext(prisma, userId, rival.teamId));
+    if (rival && !(team && canManageRivals(team.role))) {
+      return NextResponse.json({ error: "Rival not found" }, { status: 404 });
+    }
+    rivalId = rival?.id ?? null;
+  }
 
   const safeName = sanitizeFileName(demo.fileName);
 
@@ -100,7 +115,10 @@ async function acceptDemo(demo: ReceivedDemo, userId: string): Promise<NextRespo
     select: { id: true },
   });
   if (duplicate) {
-    return NextResponse.json(DUPLICATE, { status: 409 });
+    // Dropped into a rival's prep: the demo the user has joins that rival. The
+    // browser can't tell by itself for a packed file (it doesn't know the real size).
+    if (rivalId) await prisma.demoUpload.update({ where: { id: duplicate.id }, data: { rivalId } });
+    return NextResponse.json({ ...DUPLICATE, linked: rivalId != null }, { status: 409 });
   }
 
   // Optional link to a FACEIT history entry (upload fallback for "Analyze
@@ -188,6 +206,7 @@ async function acceptDemo(demo: ReceivedDemo, userId: string): Promise<NextRespo
         keepDemo,
         kind,
         folderId,
+        rivalId,
         playedAt: playedAtHint(demo.field("fileDate")),
         ...(faceitMatchId ? { source: "FACEIT" as const, faceitMatchId } : {}),
         ...(steamMatchId ? { source: "STEAM" as const } : {}),
@@ -246,7 +265,7 @@ async function acceptDemo(demo: ReceivedDemo, userId: string): Promise<NextRespo
   );
 }
 
-/** GET /api/uploads — the analysis queue (unfinished + last day's uploads). */
+/** GET /api/uploads — uploads that aren't finished matches yet (the top of /matches). */
 export async function GET() {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {

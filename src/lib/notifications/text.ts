@@ -47,7 +47,7 @@ export function notificationView(
     return {
       title: t("notifications.doneTitle"),
       body: t("notifications.doneBody", { match }),
-      url: n.matchId ? `/matches/${n.matchId}` : "/library",
+      url: n.matchId ? `/matches/${n.matchId}` : "/matches",
     };
   }
   return {
@@ -55,7 +55,7 @@ export function notificationView(
     body: n.data.failure
       ? t("notifications.failedBody", { match, error: t(`queue.failure.${n.data.failure}`) })
       : t("notifications.failedBodyNoError", { match }),
-    url: "/queue",
+    url: "/matches",
   };
 }
 

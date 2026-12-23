@@ -25,7 +25,7 @@ const clipTrack = (page: Page) => [page.getByRole("slider")];
 const lastRefresh = (page: Page) => [page.getByText(/Ostatnie przeliczenie/)];
 
 const SCREENS: Screen[] = [
-  { name: "mecze", path: () => "/matches" },
+  { name: "mecze", path: () => "/matches", volatile: (page) => [page.getByTestId("plan-usage")] },
   { name: "mecz", path: (s) => `/matches/${s.matchIds[0]}` },
   { name: "raporty", path: () => "/report" },
   { name: "raport", path: (s) => `/report/${s.matchIds[0]}` },
@@ -35,8 +35,6 @@ const SCREENS: Screen[] = [
   // Today's day of that plan: same reason.
   { name: "trening", path: () => "/training", noScreenshot: true },
   { name: "upload", path: () => "/upload?tab=file", volatile: (page) => [page.getByText(/Zostało \d+/)] },
-  { name: "kolejka", path: () => "/queue" },
-  { name: "biblioteka", path: () => "/library", volatile: monthlyLimit },
   { name: "premier", path: () => "/upload?tab=premier", volatile: (page) => [page.getByText(/zostało \d+/)] },
   { name: "gracze", path: () => "/players" },
   { name: "gracz", path: (s) => `/players/${s.playerSteamId}` },
@@ -65,15 +63,20 @@ const SCREENS: Screen[] = [
   { name: "znajomi", path: () => "/friends", volatile: (page) => [page.locator('section[aria-labelledby="challenges"]')] },
   { name: "platnosci", path: () => "/billing", volatile: monthlyLimit },
   // Team (S17). /team opens the only team's dashboard.
-  { name: "druzyna", path: () => "/team", heading: /Przegląd drużyny/ },
+  { name: "druzyna", path: () => "/team", heading: /E2E Drużyna/ },
+  { name: "druzyna-mecze", path: (s) => `/team/${s.teamId}/matches` },
+  { name: "druzyna-mapa", path: (s) => `/team/${s.teamId}/map` },
+  { name: "druzyna-mecz", path: (s) => `/matches/${s.matchIds[0]}/team` },
   { name: "druzyny-lista", path: () => "/team?all=1" },
   { name: "druzyna-rywale", path: (s) => `/team/${s.teamId}/rivals` },
   { name: "druzyna-rywal", path: (s) => `/team/${s.teamId}/rivals/${s.rivalId}` },
+  { name: "druzyna-rywal-mapa", path: (s) => `/team/${s.teamId}/rivals/${s.rivalId}/map?view=plays` },
   { name: "druzyna-tablice", path: (s) => `/team/${s.teamId}/boards` },
   { name: "druzyna-tablica", path: (s) => `/team/${s.teamId}/boards/${s.boardId}` },
-  { name: "druzyna-ustawienia", path: (s) => `/team/${s.teamId}/settings`, volatile: (page) => [page.getByLabel("Link zaproszenia")] },
+  { name: "druzyna-ustawienia", path: (s) => `/team/${s.teamId}/settings` },
   { name: "admin", path: () => "/admin", noScreenshot: true },
-  { name: "admin-analizy", path: () => "/admin/analyses" },
+  // The folded 30-day line counts from today.
+  { name: "admin-analizy", path: () => "/admin/analyses", volatile: (page) => [page.getByTestId("analyses-stats")] },
   { name: "admin-uzytkownicy", path: () => "/admin/users", noScreenshot: true },
   { name: "admin-pro", path: () => "/admin/pro", volatile: lastRefresh },
 ];

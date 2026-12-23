@@ -24,6 +24,12 @@ export const RATE_RULES = {
   /** Sign-ins per IP, across all addresses (credential stuffing). */
   loginIp: { max: 40, windowMs: 15 * MIN },
   register: { max: 10, windowMs: HOUR },
+  /** Password reset with a backup code, per IP; below the per-address limit, so one IP can't lock an address out. */
+  recoverIp: { max: 10, windowMs: 15 * MIN },
+  /** Password resets per email address, from all IPs. */
+  recoverEmail: { max: 20, windowMs: 15 * MIN },
+  /** New backup codes of a signed-in account (each one checks the password). */
+  recoveryCode: { max: 10, windowMs: HOUR },
   upload: { max: 40, windowMs: 10 * MIN },
   /** Starting FACEIT / Premier analyses, retries. */
   analyze: { max: 40, windowMs: 10 * MIN },
@@ -104,6 +110,10 @@ export class MemoryStore implements Store {
     hit.count += 1;
     return hit.count;
   }
+
+  async del(key: string): Promise<void> {
+    this.counts.delete(key);
+  }
 }
 
 let redis: Redis | null = null;
@@ -128,6 +138,10 @@ class RedisStore implements Store {
     const count = res?.[0]?.[1];
     if (typeof count !== "number") throw new Error("rate limit: bad Redis reply");
     return count;
+  }
+
+  async del(key: string): Promise<void> {
+    await getRedis().del(key);
   }
 }
 
@@ -161,6 +175,13 @@ export async function hitRateLimit(
     }
   }
   return decide(rule, count, resetAt, now);
+}
+
+/** Forgets the hits of `rule` for `key` in the current window, e.g. sign-ins after a password reset. */
+export async function clearRateLimit(name: RateRuleName, key: string): Promise<void> {
+  const redisKey = `rl:${name}:${key}:${windowStart(RATE_RULES[name], Date.now())}`;
+  await memory.del(redisKey);
+  await redisStore.del(redisKey).catch(() => {});
 }
 
 /**
