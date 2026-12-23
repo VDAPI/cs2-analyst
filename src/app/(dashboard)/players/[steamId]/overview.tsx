@@ -1,5 +1,4 @@
-import { Badge, Card } from "@/components/ui";
-import { InfoPopover } from "@/components/match";
+import { Badge, Card, InfoPopover } from "@/components/ui";
 import { prisma } from "@/lib/db/prisma";
 import { causeAdvice, causeName } from "@/lib/findings/causes";
 import {
@@ -260,7 +259,7 @@ function RatesCard({ rates, t, num }: { rates: RateRow[]; t: TFunction; num: Num
     <Card className="md:p-4">
       <h2 className="mb-2 flex items-center gap-2 font-display text-base font-semibold">
         {t("raport.gracz.vsPro")}
-        <InfoPopover>{t(measured ? "raport.gracz.vsProMeasured" : "raport.gracz.vsProInfo")}</InfoPopover>
+        <InfoPopover label={t("raport.wspolne.info")}>{t(measured ? "raport.gracz.vsProMeasured" : "raport.gracz.vsProInfo")}</InfoPopover>
       </h2>
       {rates.length === 0 ? (
         <p className="py-3 text-sm text-[var(--text-tertiary)]">{t("raport.gracz.noRates")}</p>

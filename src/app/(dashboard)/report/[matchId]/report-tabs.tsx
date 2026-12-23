@@ -1,18 +1,19 @@
 import Link from "next/link";
-import { CheckCircle2, Trophy } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { MatchCoach } from "@/components/coach/match-coach";
-import { InfoPopover } from "@/components/match";
 import { SituationBoard } from "@/components/match/situation-board";
 import type { InsightView } from "@/components/match/situation-card";
-import { insightNumber, localNumbers, metricOfCause } from "@/components/match/situation-metric";
-import { toSituationView } from "@/components/match/situation-view";
+import { insightNumber, localNumbers } from "@/components/match/situation-metric";
+import { toDeathViews, toSituationView } from "@/components/match/situation-view";
 import { RoleCard } from "@/components/roles/role-card";
-import { EmptyState, FindingTag, LazyDetails } from "@/components/ui";
+import { EmptyState, FindingTag, InfoPopover, LazyDetails } from "@/components/ui";
 import { coachAiEnabled } from "@/lib/coach/ai";
 import { matchCoachInput } from "@/lib/coach/match";
 import { loadFeedbackWeights, loadRatings, matchCoachText } from "@/lib/coach/persist";
 import { prisma } from "@/lib/db/prisma";
 import { causeAdvice, causeName, causeOf } from "@/lib/findings/causes";
+import { mainKiller } from "@/lib/findings/deaths";
+import { numbersVsPro, type NumberRow } from "@/lib/findings/numbers";
 import { formatMetric, type ReportIssue, type ReportMetric } from "@/lib/findings/report";
 import { shownSituations } from "@/lib/findings/situations";
 import type { FindingView } from "@/lib/findings/view";
@@ -23,6 +24,7 @@ import { getNormTable } from "@/lib/norms/persist";
 import { loadReportNorms, type ReportNorms } from "@/lib/norms/report-norms";
 import { formatNormValue, proText } from "@/lib/norms/view";
 import { loadReportRole } from "@/lib/roles/report-role";
+import { radarCrop } from "@/lib/studio/radar-crop";
 import { cn } from "@/lib/utils/cn";
 import { FindingCard, type ClipContext } from "./finding-card";
 import type { LoadedReport } from "./report-data";
@@ -48,9 +50,8 @@ export async function FixTab({ report: r, ctx, i18n, situation }: TabProps & { s
   const n = situations.costly.length;
   const deaths = situations.costly.filter((s) => s.death).length;
 
-  // The only norms this tab reads: pro medians of the metrics on its cards (a cached table).
-  const keys = situations.insights.map((i) => metricOfCause(i.cause));
-  const table = keys.some(Boolean) ? await getNormTable(prisma, { pools: ["pro"], map: match.map }).catch(() => null) : null;
+  // The only norms this tab reads: pro medians (a cached table).
+  const table = await getNormTable(prisma, { pools: ["pro"], map: match.map }).catch(() => null);
   const shown = shownSituations(situations.insights);
   const mine = r.report.issues.flatMap((i) => i.findings);
   const insights = situations.insights.map(({ cause, situations: list }, i): InsightView => {
@@ -69,35 +70,62 @@ export async function FixTab({ report: r, ctx, i18n, situation }: TabProps & { s
       }),
     };
   });
-  const views = situations.all.map((s) =>
-    toSituationView(s, { t, locale, matchId: match.id, match: r.situationMatch, nameOf: r.nameOf, hits: r.hits })
-  );
+  const context = { t, locale, matchId: match.id, match: r.situationMatch, nameOf: r.nameOf, hits: r.hits };
+  const views = situations.all.map((s) => toSituationView(s, context));
+  const dead = toDeathViews(r.deaths, views, player.steamId, r.startOf, context);
+  const { near, far } = numbersVsPro(r.metrics, (key) => proNorm(table, key, { map: match.map }));
 
   return (
-    <div className="space-y-3">
-      {n === 0 && (
-        <div data-tour="summary" className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1">
-          <h2 className="flex items-center gap-2.5 font-display text-lg font-semibold leading-tight sm:text-[22px]">
-            <Trophy className="h-5 w-5 shrink-0 text-[var(--good)]" aria-hidden />
-            {t("raport.gora.clean.title")}
-          </h2>
-          {r.report.totals.findings > 0 && (
-            <span className="text-sm text-[var(--text-secondary)]">{t("raport.gora.clean.minor", { n: r.report.totals.findings })}</span>
-          )}
-        </div>
-      )}
-      {views.length > 0 && (
-        <SituationBoard
-          key={player.steamId}
-          situations={views}
-          insights={insights}
-          title={t(`raport.gora.costly.${pluralForm(locale, n)}`)}
-          deaths={{ n: deaths, label: t(`raport.gora.deaths.${pluralForm(locale, deaths)}`) }}
-          source={{ matchId: ctx.matchId, steamId: player.steamId, mapName: ctx.mapName, mapConfig: ctx.mapConfig, share: ctx.share, readOnly: ctx.readOnly }}
-          initialKey={situation}
-        />
-      )}
-      {n === 0 && <Strengths metrics={r.report.strengths.slice(0, 6)} norms={null} i18n={i18n} />}
+    <SituationBoard
+      key={player.steamId}
+      situations={[...views, ...dead.clips]}
+      insights={insights}
+      title={t(`raport.gora.costly.${pluralForm(locale, n)}`)}
+      deaths={{ n: deaths, label: t(`raport.gora.deaths.${pluralForm(locale, deaths)}`) }}
+      deathList={{ items: dead.list, traded: r.deaths.filter((d) => d.tradedAfter != null).length, mainKiller: mainKiller(r.deaths) }}
+      crop={radarCrop(match.map)}
+      numbers={{
+        content: <Numbers near={near} far={far} i18n={i18n} />,
+        summary: far[0] && `${far[0].metric.label} ${metricText(far[0].metric, i18n)}`,
+      }}
+      source={{ matchId: ctx.matchId, steamId: player.steamId, mapName: ctx.mapName, mapConfig: ctx.mapConfig, share: ctx.share, readOnly: ctx.readOnly }}
+      initialKey={situation}
+    />
+  );
+}
+
+/** The rates farthest from the pro median and the ones at its level, with the tries behind each. */
+function Numbers({ near, far, i18n }: { near: NumberRow[]; far: NumberRow[]; i18n: TabProps["i18n"] }) {
+  const { t } = i18n;
+  if (near.length + far.length === 0) {
+    return <p className="px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{t("raport.gora.numbers.few")}</p>;
+  }
+  const column = (title: string, rows: NumberRow[], info?: string) => (
+    <div className="min-w-0 px-3 pb-2 pt-3 sm:px-5">
+      <h3 className="flex items-center gap-2 pb-1 text-[13px] font-semibold text-[var(--text-secondary)]">
+        {title}
+        {info && <InfoPopover label={title}>{info}</InfoPopover>}
+      </h3>
+      <dl className="divide-y divide-[var(--border)]">
+        {rows.map(({ metric: m, pro }) => (
+          <div key={m.key} className="flex min-h-11 items-center gap-3 py-1.5">
+            <dt className="min-w-0 flex-1 text-sm leading-snug">{m.label}</dt>
+            <dd className="shrink-0 text-right font-mono tabular-nums">
+              <span className="block text-base font-semibold leading-tight">{metricText(m, i18n)}</span>
+              <span className="block text-xs text-[var(--text-tertiary)]">
+                pro {pro.source === "reference" && "≈"}
+                {normText(pro.p50, m.unit, i18n)}
+              </span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+  return (
+    <div className="grid grid-cols-1 divide-y divide-[var(--border)] sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+      {far.length > 0 && column(t("raport.gora.numbers.far"), far, t("raport.gora.numbers.info"))}
+      {near.length > 0 && column(t("raport.gora.numbers.near"), near, far.length === 0 ? t("raport.gora.numbers.info") : undefined)}
     </div>
   );
 }
@@ -157,7 +185,7 @@ export async function ProTab(props: TabProps & { own: boolean }) {
     <section className="space-y-3">
       <div className="flex min-h-11 items-center gap-3">
         <h2 className="font-display text-lg font-semibold sm:text-[22px]">{t("raport.gora.tabs.pro")}</h2>
-        <InfoPopover>{t("raport.gora.pro.info")}</InfoPopover>
+        <InfoPopover label={t("raport.wspolne.info")}>{t("raport.gora.pro.info")}</InfoPopover>
         {props.own && (
           <Link
             href={`/pro?map=${props.report.match.map}`}
@@ -263,7 +291,7 @@ export async function AllTab(props: TabProps) {
         <section key={category.key} aria-label={category.label} className="space-y-2">
           <div className="flex items-center gap-2">
             <h2 className="font-display text-base font-semibold">{category.label}</h2>
-            <InfoPopover>
+            <InfoPopover label={t("raport.wspolne.info")}>
               {category.description} {i === 0 && t("raport.gora.all.info")}
             </InfoPopover>
           </div>
@@ -321,7 +349,7 @@ function IssueDetails({
             <span className="font-semibold text-[var(--accent-hover)]">{t("raport.gora.all.advice")} </span>
             {def.advice}
           </p>
-          <InfoPopover className="mt-0.5">{def.why}</InfoPopover>
+          <InfoPopover label={t("raport.wspolne.info")} className="mt-0.5">{def.why}</InfoPopover>
         </div>
         <p className="text-xs text-[var(--text-secondary)]">
           <span className="font-semibold">{t("raport.gora.all.drill")} </span>

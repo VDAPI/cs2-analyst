@@ -6,8 +6,8 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { ownMatchWhere } from "@/lib/sharing/access";
 import { ownScore } from "@/lib/match-score";
-import { InfoPopover, MapThumb, resultFor, type MatchResult } from "@/components/match";
-import { Card, buttonVariants } from "@/components/ui";
+import { MapThumb, resultFor, type MatchResult } from "@/components/match";
+import { Card, InfoPopover, buttonVariants } from "@/components/ui";
 import { getFindings, loadLiveStarts } from "@/lib/findings/persist";
 import { causeName } from "@/lib/findings/causes";
 import { buildSituations, situationHref } from "@/lib/findings/situations";
@@ -145,7 +145,7 @@ export default async function MatchDetailPage({ params, searchParams }: Props) {
           <MapThumb map={match.map} size="lg" />
           <div className="min-w-0">
             <h1 className="truncate font-display text-xl font-semibold leading-tight">{mapDisplayName(match.map)}</h1>
-            <p className="flex items-center gap-1.5 whitespace-nowrap text-[13px] text-[var(--text-secondary)]">
+            <div className="flex items-center gap-1.5 whitespace-nowrap text-[13px] text-[var(--text-secondary)]">
               {formatDate(match.date)}
               {match.duration > 0 && (
                 <span className="font-mono">· {t("raport.mecz.minutes", { n: Math.round(match.duration / 60) })}</span>
@@ -155,7 +155,7 @@ export default async function MatchDetailPage({ params, searchParams }: Props) {
                   {t("raport.mecz.server", { name: match.server })}
                 </InfoPopover>
               )}
-            </p>
+            </div>
           </div>
         </div>
 

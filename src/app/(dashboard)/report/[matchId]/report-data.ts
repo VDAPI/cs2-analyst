@@ -4,7 +4,8 @@
  * norms) is read by the tab itself.
  */
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { getFindings } from "@/lib/findings/persist";
+import { playerDeaths } from "@/lib/findings/deaths";
+import { getFindings, loadLiveStarts } from "@/lib/findings/persist";
 import { loadHitsTaken, loadPlayerReport, loadSituationMatch } from "@/lib/findings/player-report";
 import { buildSituations, costlyCounts } from "@/lib/findings/situations";
 import { toFindingView } from "@/lib/findings/view";
@@ -35,9 +36,13 @@ export async function loadReport(
   const byCost = [...match.players].sort((a, b) => (counts.get(b.steamId) ?? 0) - (counts.get(a.steamId) ?? 0));
   const player = wanted.map((id) => match.players.find((p) => p.steamId === id)).find(Boolean) ?? byCost[0];
   if (!player) return null;
-  const [loaded, hits] = await Promise.all([
+  const situations = buildSituations(findings, situationMatch, player.steamId);
+  const teamOf = new Map(match.players.map((p) => [p.steamId, p.team]));
+  const deaths = playerDeaths(situationMatch, player.steamId, teamOf, situations.all);
+  const [loaded, hits, { startOf }] = await Promise.all([
     loadPlayerReport(prisma, match.id, player.steamId, findings),
     loadHitsTaken(prisma, match.id, player.steamId),
+    loadLiveStarts(prisma, match.id, deaths.filter((d) => !d.situation).map((d) => d.kill.roundNumber)),
   ]);
   return {
     match,
@@ -46,7 +51,9 @@ export async function loadReport(
     ...loaded,
     hits,
     situationMatch,
-    situations: buildSituations(findings, situationMatch, player.steamId),
+    situations,
+    deaths,
+    startOf,
     nameOf: new Map(match.players.map((p) => [p.steamId, p.name])),
   };
 }

@@ -3,8 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { ArrowLeft, ExternalLink, GitCompareArrows } from "lucide-react";
-import { InfoPopover, LinkTabs } from "@/components/match";
-import { InitialsAvatar, buttonVariants } from "@/components/ui";
+import { InfoPopover, InitialsAvatar, LinkTabs, buttonVariants } from "@/components/ui";
 import { authOptions } from "@/lib/auth";
 import { form } from "@/lib/findings/player-history";
 import { getT } from "@/lib/i18n/server";
@@ -141,7 +140,7 @@ function Stat({ label, info, children }: { label: string; info?: string; childre
     <div className="flex items-baseline gap-2 max-sm:flex-col max-sm:gap-0.5">
       <dt className="flex items-center gap-2 text-[13px] text-[var(--text-tertiary)]">
         {label}
-        {info && <InfoPopover>{info}</InfoPopover>}
+        {info && <InfoPopover label={label}>{info}</InfoPopover>}
       </dt>
       <dd className="font-mono text-lg font-semibold tabular-nums">{children}</dd>
     </div>

@@ -2,15 +2,19 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { ChevronRight, Play } from "lucide-react";
+import { Panel, Studio, StudioColumns } from "@/components/studio";
 import { Button } from "@/components/ui";
 import type { RadarConfig } from "@/lib/canvas/radar";
+import type { RadarCrop } from "@/lib/studio/radar-crop";
 import type { Cause } from "@/lib/findings/causes";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
+import { DeathMap } from "./death-map";
+import { DeathList } from "./death-list";
 import { SituationCard, type InsightView } from "./situation-card";
 import { SituationDialog } from "./situation-dialog";
 import { DeathMark, Nums } from "./situation-parts";
-import type { SituationView } from "./situation-view";
+import type { DeathView, SituationView } from "./situation-view";
 
 /** Where a situation's 2D data comes from. */
 export interface ClipSource {
@@ -41,33 +45,56 @@ function writeUrl(key: string | null) {
   window.history.replaceState(null, "", url);
 }
 
-/** The first tab of a report: costly situations, three conclusions, the rest and the clip window. */
+const DEATHS = "raport.smierci";
+const NUMBERS = "raport.liczby";
+const PLACES = "raport.miejsca";
+
+/**
+ * The first tab of a report: costly situations as at most three conclusions,
+ * every death of the match with its clip, and the numbers next to the pros.
+ * Most matches hold few certain mistakes, so the deaths and the numbers carry
+ * the tab when there are none.
+ */
 export function SituationBoard({
   situations,
   insights,
   title,
   deaths,
+  deathList,
+  crop,
+  numbers,
   source,
   initialKey = null,
 }: {
-  /** Every situation; the ones that cost nothing only open from a link. */
+  /** Every situation, and a clip for each death without one; what cost nothing opens from a link or the death list. */
   situations: SituationView[];
   insights: InsightView[];
   /** "kosztownych sytuacji" in the right form, for the count in front of it. */
   title: string;
+  /** Deaths among the costly situations. */
   deaths: { n: number; label: string };
+  /** Every death of the player. */
+  deathList: { items: DeathView[]; traded: number; mainKiller: { name: string; n: number } | null };
+  /** Drawn part of the radar. */
+  crop: RadarCrop;
+  /** The numbers panel, rendered on the server. */
+  numbers: { content: React.ReactNode; summary: React.ReactNode };
   source: ClipSource;
   initialKey?: string | null;
 }) {
   const t = useT();
   const byKey = useMemo(() => new Map(situations.map((s) => [s.key, s])), [situations]);
   const costly = useMemo(() => situations.filter((s) => s.costly).map((s) => s.key), [situations]);
+  const deathKeys = useMemo(() => deathList.items.map((d) => d.key), [deathList]);
+  /** The list a linked clip belongs to, for the arrows. */
+  const listOf = (key: string) => [costly, deathKeys].find((l) => l.includes(key)) ?? [key];
   const [watching, setWatching] = useState<Watching | null>(() =>
     initialKey && byKey.has(initialKey)
-      ? { key: initialKey, cause: null, keys: costly.includes(initialKey) ? costly : situations.map((s) => s.key) }
+      ? { key: initialKey, cause: null, keys: listOf(initialKey) }
       : null
   );
   const [openCard, setOpenCard] = useState(0);
+  const [pointed, setPointed] = useState<string | null>(null);
   const [allRest, setAllRest] = useState(false);
 
   const watch = useCallback((key: string, cause: Cause | null, keys: string[]) => {
@@ -98,14 +125,17 @@ export function SituationBoard({
       onClose={close}
     />
   );
-  // Nothing cost anything: the page praises, and only a link can open a clip.
-  if (costly.length === 0) return dialog;
-
   return (
     <div className="space-y-3">
       <div data-tour="summary" className="flex min-h-11 items-center gap-x-3 gap-y-1">
         <h2 className="min-w-0 font-display text-lg font-semibold leading-tight sm:text-[22px]">
-          <span className="font-mono font-bold">{costly.length}</span> {title}
+          {costly.length > 0 ? (
+            <>
+              <span className="font-mono font-bold">{costly.length}</span> {title}
+            </>
+          ) : (
+            t("raport.gora.fix.noCostly")
+          )}
         </h2>
         {deaths.n > 0 && (
           <span className="hidden items-center gap-2 text-sm text-[var(--text-secondary)] sm:flex">
@@ -115,16 +145,25 @@ export function SituationBoard({
             </span>
           </span>
         )}
-        <Button variant="cta" className="ml-auto h-11 shrink-0 px-3.5 sm:h-10" onClick={() => watch(costly[0], null, costly)}>
-          <Play className="h-3.5 w-3.5 fill-current" aria-hidden />
-          <span>
-            {t("raport.gora.watch")}
-            {costly.length > 1 && <span className="hidden sm:inline"> {t("raport.gora.watchAll", { n: costly.length })}</span>}
-          </span>
-        </Button>
+        {costly.length > 0 ? (
+          <Button variant="cta" className="ml-auto h-11 shrink-0 px-3.5 sm:h-10" onClick={() => watch(costly[0], null, costly)}>
+            <Play className="h-3.5 w-3.5 fill-current" aria-hidden />
+            <span>
+              {t("raport.gora.watch")}
+              {costly.length > 1 && <span className="hidden sm:inline"> {t("raport.gora.watchAll", { n: costly.length })}</span>}
+            </span>
+          </Button>
+        ) : (
+          deathKeys.length > 0 && (
+            <Button variant="cta" className="ml-auto h-11 shrink-0 px-3.5 sm:h-10" onClick={() => watch(deathKeys[0], null, deathKeys)}>
+              <Play className="h-3.5 w-3.5 fill-current" aria-hidden />
+              {t("raport.gora.fix.watchDeaths")}
+            </Button>
+          )
+        )}
       </div>
 
-      <div data-tour="top" className={cn("grid grid-cols-1 gap-2 lg:gap-4", insights.length === 2 && "lg:grid-cols-2", insights.length >= 3 && "lg:grid-cols-3")}>
+      {insights.length > 0 && <div data-tour="top" className={cn("grid grid-cols-1 gap-2 lg:gap-4", insights.length === 2 && "lg:grid-cols-2", insights.length >= 3 && "lg:grid-cols-3")}>
         {insights.map((insight, i) => (
           <SituationCard
             key={insight.cause}
@@ -140,7 +179,7 @@ export function SituationBoard({
             onWatch={(key) => watch(key, insight.cause, insight.keys)}
           />
         ))}
-      </div>
+      </div>}
 
       {rest.length > 0 && (
         <section
@@ -179,6 +218,62 @@ export function SituationBoard({
           )}
         </section>
       )}
+
+      <Studio inset>
+        <StudioColumns
+          left={{
+            panels: [DEATHS, NUMBERS],
+            content: (<>
+              <Panel
+                id={DEATHS}
+                title={t("raport.gora.dead.title")}
+                summary={deathList.items.length}
+                actions={
+                  <span className="ml-auto flex min-w-0 items-baseline gap-3 text-[13px] text-[var(--text-secondary)]">
+                    {deathList.mainKiller && (
+                      <span className="min-w-0 truncate">
+                        <b className="font-mono font-semibold text-[var(--mistake)]">{deathList.mainKiller.n}×</b> {deathList.mainKiller.name}
+                      </span>
+                    )}
+                    {deathList.traded > 0 && (
+                      <span className="shrink-0">
+                        <Nums>{t("raport.gora.dead.tradedOf", { n: deathList.traded })}</Nums>
+                      </span>
+                    )}
+                    <span className="font-mono text-base font-semibold tabular-nums text-[var(--text-primary)]">{deathList.items.length}</span>
+                  </span>
+                }
+              >
+                {deathList.items.length > 0 ? (
+                  <DeathList deaths={deathList.items} active={pointed} onActive={setPointed} onWatch={(key) => watch(key, null, deathKeys)} />
+                ) : (
+                  <p className="px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{t("raport.gora.dead.none")}</p>
+                )}
+              </Panel>
+              <Panel id={NUMBERS} title={t("raport.gora.numbers.title")} summary={numbers.summary}>
+                {numbers.content}
+              </Panel>
+            </>),
+          }}
+          right={{
+            panels: [PLACES],
+            content: (
+              <Panel id={PLACES} title={t("raport.gora.dead.places")} summary={source.mapName}>
+                {source.mapConfig && (
+                  <DeathMap
+                    deaths={deathList.items}
+                    mapConfig={source.mapConfig}
+                    crop={crop}
+                    active={pointed}
+                    onActive={setPointed}
+                    onWatch={(key) => watch(key, null, deathKeys)}
+                  />
+                )}
+              </Panel>
+            ),
+          }}
+        />
+      </Studio>
 
       {dialog}
     </div>

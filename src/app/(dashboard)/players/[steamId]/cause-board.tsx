@@ -3,9 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Map as MapIcon, Play } from "lucide-react";
-import { InfoPopover, resultColor, type MatchResult } from "@/components/match";
+import { resultColor, type MatchResult } from "@/components/match";
 import { LazyFindingClip } from "@/components/replay/finding-clip-lazy";
-import { buttonVariants } from "@/components/ui";
+import { InfoPopover, buttonVariants } from "@/components/ui";
 import type { RadarConfig } from "@/lib/canvas/radar";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
@@ -127,7 +127,7 @@ export function CauseBoard(data: BoardData) {
             {anyStale && (
               <span className="inline-flex items-center gap-1.5">
                 <StaleDot /> {t("raport.gracz.stale")}
-                <InfoPopover>{t("raport.gracz.staleInfo")}</InfoPopover>
+                <InfoPopover label={t("raport.wspolne.info")}>{t("raport.gracz.staleInfo")}</InfoPopover>
               </span>
             )}
           </div>
@@ -239,7 +239,7 @@ function SituationsLabel() {
   return (
     <span className="flex items-center gap-2 whitespace-nowrap pl-3 text-[13px] text-[var(--text-secondary)]">
       {t("raport.gracz.costly")}
-      <InfoPopover>{t("raport.gracz.costlyInfo")}</InfoPopover>
+      <InfoPopover label={t("raport.wspolne.info")}>{t("raport.gracz.costlyInfo")}</InfoPopover>
     </span>
   );
 }
@@ -338,10 +338,10 @@ function CausePanel({ data, row }: { data: BoardData; row: BoardCause }) {
       className="@container flex min-w-0 flex-col gap-3 rounded-xl border border-[var(--border-active)] bg-[var(--surface-2)] p-4"
     >
       <div>
-        <p className="flex items-center gap-2 text-[13px] font-semibold text-[var(--accent-hover)]">
+        <div className="flex items-center gap-2 text-[13px] font-semibold text-[var(--accent-hover)]">
           {row.name}
-          <InfoPopover>{t("raport.gracz.ruleInfo")}</InfoPopover>
-        </p>
+          <InfoPopover label={t("raport.wspolne.info")}>{t("raport.gracz.ruleInfo")}</InfoPopover>
+        </div>
         <h2 className="text-balance font-display text-xl font-semibold leading-tight">{row.advice}</h2>
       </div>
 

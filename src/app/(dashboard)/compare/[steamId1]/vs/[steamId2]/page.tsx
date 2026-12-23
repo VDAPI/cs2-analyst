@@ -5,8 +5,7 @@ import { getServerSession } from "next-auth";
 import { ArrowLeft, ArrowRightLeft, Repeat2, UserX, Users } from "lucide-react";
 import { authOptions } from "@/lib/auth";
 import { RadarComparisonChart, RecentFormChart } from "@/components/charts/lazy-charts";
-import { InfoPopover, LinkTabs } from "@/components/match";
-import { Card, EmptyState, buttonVariants } from "@/components/ui";
+import { Card, EmptyState, InfoPopover, LinkTabs, buttonVariants } from "@/components/ui";
 import type { Locale } from "@/lib/i18n/config";
 import { getT } from "@/lib/i18n/server";
 import type { TFunction } from "@/lib/i18n/translate";
@@ -212,7 +211,7 @@ function Verdict({ shared, names, t }: { shared: SharedMatchView[]; names: [stri
   );
   return wrap(
     <>
-      <p className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+      <div className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
         <span>
           {s.winner ? (
             <>
@@ -226,7 +225,7 @@ function Verdict({ shared, names, t }: { shared: SharedMatchView[]; names: [stri
           )}
         </span>
         <InfoPopover label={t("raport.porownanie.infoLabel")}>{t("raport.porownanie.betterInfo")}</InfoPopover>
-      </p>
+      </div>
       <p className="grid grid-cols-[1fr_auto_1fr] gap-3 font-mono text-[42px] font-bold leading-[1.15] tabular-nums">
         <span className="text-right">{digit("a")}</span>
         <span className="font-normal text-[var(--text-tertiary)]">:</span>

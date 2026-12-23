@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import { InfoPopover } from "@/components/match";
+import { InfoPopover } from "@/components/ui";
 import { cn } from "@/lib/utils/cn";
 import type { Locale } from "@/lib/i18n/config";
 import type { TFunction } from "@/lib/i18n/translate";

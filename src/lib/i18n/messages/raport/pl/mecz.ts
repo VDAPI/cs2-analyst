@@ -61,7 +61,7 @@ export const mecz = {
   player: "Gracz",
   moreColumns: "Więcej kolumn",
   fewerColumns: "Mniej kolumn",
-  tableInfo: "Rating 1,00 to przeciętny mecz, limonkowy jest najlepszy. Pierwsze K:D: pierwsze zabójstwa i pierwsze śmierci w rundzie. Odegrane: śmierci, po których kolega zabił zabójcę w 5 s.",
+  tableInfo: "Rating 1,00 to przeciętny mecz, limonkowy jest najlepszy. Pierwsze K:D: pierwsze zabójstwa i pierwsze śmierci w rundzie. Odegrane: śmierci, po których kolega zabił zabójcę w 3 s.",
   col: {
     k: "K",
     kTitle: "Zabójstwa",
@@ -78,7 +78,7 @@ export const mecz = {
     first: "Pierwsze K:D",
     firstTitle: "Pierwsze zabójstwa i pierwsze śmierci w rundzie",
     traded: "Odegrane",
-    tradedTitle: "Śmierci odegrane przez kolegę w 5 s",
+    tradedTitle: "Śmierci odegrane przez kolegę w 3 s",
     hs: "HS",
     hsTitle: "Zabójstwa w głowę",
     wall: "Przez ścianę",

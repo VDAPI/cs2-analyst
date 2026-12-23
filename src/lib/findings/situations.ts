@@ -30,6 +30,12 @@ export interface SituationKill {
   attackerName: string;
   weapon: string;
   headshot: boolean;
+  throughSmoke?: boolean;
+  wallbang?: boolean;
+  victimPosX?: number;
+  victimPosY?: number;
+  attackerPosX?: number;
+  attackerPosY?: number;
 }
 
 export interface SituationDeath {
@@ -86,6 +92,8 @@ export interface SituationMatch {
   kills: SituationKill[];
   /** Tick of the plant per round. */
   plants: Map<number, number>;
+  /** Side in a round of a team that finished on `finalSide`. */
+  sideAt?: (finalSide: "CT" | "T", round: number) => "CT" | "T";
 }
 
 /** One player's situations of a match. `findings` may hold other players' rows; they are ignored. */

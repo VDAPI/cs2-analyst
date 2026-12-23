@@ -6,6 +6,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { getMapConfig } from "@/lib/utils/maps";
 import { mapDisplayName } from "@/lib/utils/mapNames";
+import { createSideResolver } from "@/lib/utils/sideSplit";
 import type { RadarConfig } from "@/lib/canvas/radar";
 import { buildReport, playerMetrics, type AimSummary, type PlayerReport, type ReportMetric } from "./report";
 import type { FindingView } from "./view";
@@ -49,10 +50,17 @@ export async function loadSituationMatch(prisma: PrismaClient, matchId: string):
     select: {
       tickRate: true,
       rounds: {
+        orderBy: { number: "asc" },
         select: {
           number: true,
+          winner: true,
+          ctScore: true,
+          tScore: true,
           kills: {
-            select: { tick: true, victimSteamId: true, attackerSteamId: true, attackerName: true, weapon: true, headshot: true },
+            select: {
+              tick: true, victimSteamId: true, attackerSteamId: true, attackerName: true, weapon: true, headshot: true,
+              throughSmoke: true, wallbang: true, victimPosX: true, victimPosY: true, attackerPosX: true, attackerPosY: true,
+            },
           },
           bombs: { where: { type: "PLANTED" }, select: { tick: true } },
         },
@@ -64,6 +72,7 @@ export async function loadSituationMatch(prisma: PrismaClient, matchId: string):
     tickRate: match?.tickRate ?? 64,
     kills: rounds.flatMap((r) => r.kills.map((k) => ({ ...k, roundNumber: r.number }))),
     plants: new Map(rounds.flatMap((r) => r.bombs.map((b) => [r.number, b.tick] as const))),
+    sideAt: createSideResolver(rounds),
   };
 }
 

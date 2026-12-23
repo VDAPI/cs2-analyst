@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Play } from "lucide-react";
-import { buttonVariants } from "@/components/ui";
-import { InfoPopover } from "@/components/match";
+import { InfoPopover, buttonVariants } from "@/components/ui";
 import { causeAdvice } from "@/lib/findings/causes";
 import { PRO_BAND, SMALL_SAMPLE, type MechanicsCell, type MechanicsRow } from "@/lib/findings/mechanics-view";
 import { situationHref } from "@/lib/findings/situations";
@@ -81,7 +80,7 @@ export function MetricTable({ rows, farthest = null, matchId, steamId, nameOf, t
                 <span>{t("raport.mechanika.worse")}</span>
                 <span className="flex items-center gap-1.5 text-[var(--text-secondary)]">
                   {t("raport.mechanika.vsPro")}
-                  <InfoPopover>{t("raport.mechanika.vsProInfo", { n: SMALL_SAMPLE })}</InfoPopover>
+                  <InfoPopover label={t("raport.wspolne.info")}>{t("raport.mechanika.vsProInfo", { n: SMALL_SAMPLE })}</InfoPopover>
                 </span>
                 <span>{t("raport.mechanika.better")}</span>
               </span>
@@ -112,7 +111,7 @@ export function MetricTable({ rows, farthest = null, matchId, steamId, nameOf, t
                   {first && <span className="label-overline mb-1 block text-[var(--accent-2)]">{t("raport.mechanika.farthest")}</span>}
                   <span className="flex items-center gap-2 text-[15px] font-semibold leading-tight text-[var(--text-primary)]">
                     {name}
-                    <InfoPopover>{info}</InfoPopover>
+                    <InfoPopover label={t("raport.wspolne.info")}>{info}</InfoPopover>
                   </span>
                   {first && (
                     <span className="mt-1 block text-[13px] leading-snug text-[var(--text-secondary)]">

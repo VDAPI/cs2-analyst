@@ -4,9 +4,11 @@
  * `npm run test:findings`.
  */
 import { causeAdvice, causeName, causeOf, type Cause } from "@/lib/findings/causes";
+import { findingDef } from "@/lib/findings/catalog";
 import { RELOAD_DEATH_S, situationClip, type Situation, type SituationMatch } from "@/lib/findings/situations";
 import { SEVERITY_RANK } from "@/lib/findings/report";
 import { fmtRoundTime, replayHref, type FindingView } from "@/lib/findings/view";
+import type { PlayerDeath } from "@/lib/findings/deaths";
 import { findingClipShare, type ClipShare } from "@/lib/clips/clip";
 import { normalizeWeapon } from "@/lib/analysis/movement";
 import { COSTLY_AFTER_S } from "@/lib/analysis/aim";
@@ -43,14 +45,36 @@ export interface SituationView {
   /** The one time of the situation: game clock at the death or the last costly mistake. */
   time: string;
   costly: boolean;
-  main: Cause;
+  main: Cause | null;
+  /** What the demo says about the death, mistake or not. */
+  facts: string[];
   death: { name: string; weapon: string; headshot: boolean } | null;
-  /** The main cause first. */
+  /** The main cause first; empty for a death without a detected mistake. */
   rows: SituationRow[];
   points: SituationPoint[];
   clip: { from: number; to: number; tick: number; target: string | null; severity: FindingView["severity"] };
-  share: ClipShare;
+  /** Null when there is nothing to name the shared clip by. */
+  share: ClipShare | null;
   replayHref: string;
+}
+
+/** One line of the death list. */
+export interface DeathView {
+  /** Opens this clip. */
+  key: string;
+  round: number;
+  time: string;
+  killer: string;
+  weapon: string;
+  headshot: boolean;
+  /** "pierwsza w rundzie", "odegrana po 1,8 s", in a few words each. */
+  facts: string[];
+  side: "CT" | "T";
+  /** Where the player and the killer stood, world units. */
+  at: { x: number; y: number };
+  from: { x: number; y: number };
+  /** A costly mistake led to it. */
+  mistake: string | null;
 }
 
 export interface SituationContext {
@@ -170,7 +194,8 @@ export function toSituationView(s: Situation, c: SituationContext): SituationVie
     return {
       cause,
       name: t(causeName(cause)),
-      advice: t(causeAdvice(cause)),
+      // Some detectors know why it went wrong and say so (Polish only, like the rest of a finding).
+      advice: c.locale === "pl" && shown.advice && shown.advice !== findingDef(shown.type).advice ? shown.advice : t(causeAdvice(cause)),
       fact: findingFact(shown, s, c),
       count: mine.length,
       still: { tick: shown.tick, target: shown.targetSteamId ?? target },
@@ -202,6 +227,7 @@ export function toSituationView(s: Situation, c: SituationContext): SituationVie
     time: fmtRoundTime(s.roundTime, s.plantTime),
     costly: s.costly,
     main: s.main,
+    facts: [],
     death: s.death ? { name: s.death.attackerName, weapon: gun(s.death.weapon), headshot: s.death.headshot } : null,
     rows,
     points,
@@ -209,4 +235,74 @@ export function toSituationView(s: Situation, c: SituationContext): SituationVie
     share: { ...findingClipShare({ ...known, tick: s.tick, targetSteamId: target }, { before: 0, after: 1 }), ...range, marks, follow: true },
     replayHref: replayHref(c.matchId, { id: known.id, steamId: known.steamId, roundNumber: s.round, tick: range.from }),
   };
+}
+
+/** Seconds of play before a death that has no mistake to start from. */
+const DEATH_LEAD_S = 6;
+
+const deathFacts = ({ kill, first, tradedAfter }: PlayerDeath, { t, locale }: SituationContext): string[] => [
+  ...(first ? [t("raport.gora.dead.first")] : []),
+  ...(tradedAfter != null ? [t("raport.gora.dead.traded", { s: num(Math.round(tradedAfter * 10) / 10, locale) })] : []),
+  ...(kill.throughSmoke ? [t("raport.gora.dead.smoke")] : []),
+  ...(kill.wallbang ? [t("raport.gora.dead.wall")] : []),
+];
+
+/**
+ * The death list, and a clip for every death. A death that ends a situation
+ * opens the situation's own clip; the others get one from shortly before it.
+ */
+export function toDeathViews(
+  deaths: PlayerDeath[],
+  situations: SituationView[],
+  steamId: string,
+  /** Tick every round went live. */
+  startOf: Map<number, number>,
+  c: SituationContext
+): { list: DeathView[]; clips: SituationView[] } {
+  const { t, match } = c;
+  const clips: SituationView[] = [];
+  const list = deaths.map((d): DeathView => {
+    const { kill } = d;
+    const facts = deathFacts(d, c);
+    const known = situations.find((s) => s.key === d.key);
+    const weapon = gun(kill.weapon);
+    if (known) {
+      known.facts = facts;
+    } else {
+      const start = startOf.get(kill.roundNumber) ?? kill.tick;
+      const plant = match.plants.get(kill.roundNumber);
+      const live = (tick: number) => (tick - start) / match.tickRate;
+      const time = fmtRoundTime(Math.max(0, live(kill.tick)), plant == null ? null : live(plant));
+      const from = Math.max(0, start, kill.tick - DEATH_LEAD_S * match.tickRate);
+      const range = situationClip({ from, to: kill.tick }, match.tickRate);
+      clips.push({
+        key: d.key,
+        round: kill.roundNumber,
+        time,
+        costly: false,
+        main: null,
+        facts,
+        death: { name: kill.attackerName, weapon, headshot: kill.headshot },
+        rows: [],
+        points: [{ tick: kill.tick, time, causes: [], label: t("raport.gora.death"), death: true, target: kill.attackerSteamId }],
+        clip: { ...range, tick: kill.tick, target: kill.attackerSteamId, severity: "low" },
+        share: null,
+        replayHref: `/replay/${c.matchId}?round=${kill.roundNumber}&tick=${range.from}&player=${steamId}`,
+      });
+    }
+    return {
+      key: d.key,
+      round: kill.roundNumber,
+      time: known?.time ?? clips[clips.length - 1].time,
+      killer: kill.attackerName,
+      weapon,
+      headshot: kill.headshot,
+      facts,
+      side: d.side,
+      at: { x: kill.victimPosX ?? 0, y: kill.victimPosY ?? 0 },
+      from: { x: kill.attackerPosX ?? 0, y: kill.attackerPosY ?? 0 },
+      mistake: known?.costly ? known.rows[0].name : null,
+    };
+  });
+  return { list, clips };
 }

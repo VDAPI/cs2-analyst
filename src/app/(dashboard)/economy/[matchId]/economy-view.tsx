@@ -1,9 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { InfoPopover } from "@/components/match";
 import { BuyCoordinationGrid } from "@/components/charts/buy-coordination-grid";
-import { Card, LazyDetails } from "@/components/ui";
+import { Card, InfoPopover, LazyDetails } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import type { Economy, GearGroup, economyTotals } from "@/lib/match/economy";
 import { EconomyChart } from "./economy-chart";
@@ -54,14 +53,14 @@ export function EconomyView({
     <>
       <Card className="grid grid-cols-3 gap-y-2 p-2 md:grid-cols-[1.2fr_1fr_1fr_1fr] md:items-center md:p-2">
         <div className="px-2 pt-1 max-md:col-span-3 md:px-3 md:pt-0">
-          <p className="flex items-center gap-2 text-sm font-semibold text-[var(--text-secondary)]">
+          <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-secondary)]">
             {t(own ? "raport.ekonomia.questionUs" : "raport.ekonomia.questionThem")}
-            <InfoPopover>
+            <InfoPopover label={t("raport.wspolne.info")}>
               {t("raport.ekonomia.verdictInfo")}
               {early && <> {t("raport.ekonomia.earlyInfo")}</>}
               {missing.length > 0 && <> {t("raport.ekonomia.missingInfo", { rounds: missing.join(", ") })}</>}
             </InfoPopover>
-          </p>
+          </div>
           <p className="font-display text-[28px] font-bold leading-tight text-[var(--text-primary)]">
             {t(`raport.ekonomia.verdict.${verdict}`)}
           </p>

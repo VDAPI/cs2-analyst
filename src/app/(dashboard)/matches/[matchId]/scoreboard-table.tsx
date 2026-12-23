@@ -3,8 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Columns3 } from "lucide-react";
-import { InfoPopover } from "@/components/match";
-import { Button, Card } from "@/components/ui";
+import { Button, Card, InfoPopover } from "@/components/ui";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 
@@ -143,7 +142,7 @@ export function ScoreboardTable({
       <div className="flex items-center gap-2 px-4 py-1.5 md:px-5">
         <h2 className="flex items-center gap-2 font-display text-base font-semibold">
           {t("raport.mecz.players")}
-          <InfoPopover>{t("raport.mecz.tableInfo")}</InfoPopover>
+          <InfoPopover label={t("raport.wspolne.info")}>{t("raport.mecz.tableInfo")}</InfoPopover>
         </h2>
         <Button variant="ghost" size="sm" className="ml-auto max-md:-mr-3" aria-expanded={all} onClick={() => setAll((x) => !x)}>
           <Columns3 className="h-4 w-4" aria-hidden />

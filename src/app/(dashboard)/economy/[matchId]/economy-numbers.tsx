@@ -1,6 +1,6 @@
 "use client";
 
-import { InfoPopover } from "@/components/match";
+import { InfoPopover } from "@/components/ui";
 import { useLocale, useT } from "@/lib/i18n/client";
 import type { EconomyRound, economyTotals } from "@/lib/match/economy";
 import { shortMoney } from "./money";
@@ -24,7 +24,7 @@ export function EconomyNumbers({ rounds, names, totals }: { rounds: EconomyRound
           <div key={label}>
             <dt className="flex items-center gap-2 text-[13px] text-[var(--text-secondary)]">
               {label}
-              {info && <InfoPopover>{info}</InfoPopover>}
+              {info && <InfoPopover label={t("raport.wspolne.info")}>{info}</InfoPopover>}
             </dt>
             <dd className="font-mono text-xl font-semibold tabular-nums text-[var(--text-primary)]">{value}</dd>
           </div>

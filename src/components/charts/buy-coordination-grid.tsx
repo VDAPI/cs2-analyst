@@ -1,6 +1,6 @@
 "use client";
 
-import { InfoPopover } from "@/components/match";
+import { InfoPopover } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import type { EconomyRound } from "@/lib/match/economy";
 import { BUY_SYNC_DESYNC_THRESHOLD } from "@/lib/utils/buySync";

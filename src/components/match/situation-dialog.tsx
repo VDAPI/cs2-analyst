@@ -49,8 +49,9 @@ export function SituationDialog({
   useEffect(() => setPicked(null), [s.key]);
 
   const point = s.points.find((p) => p.tick === picked) ?? null;
-  const lead = s.rows.find((r) => r.cause === cause) ?? s.rows[0];
-  const rows = [lead, ...s.rows.filter((r) => r !== lead)];
+  const lead = s.rows.find((r) => r.cause === cause) ?? s.rows.at(0);
+  const rows = lead ? [lead, ...s.rows.filter((r) => r !== lead)] : [];
+  const name = lead?.name ?? t("raport.gora.dead.name");
   const range = point ? { from: point.tick - FROM_POINT_S * CLIP_TICK_RATE, to: s.clip.to } : { from: s.clip.from, to: s.clip.to };
   const where = `R${s.round} ${s.time}`;
 
@@ -97,8 +98,8 @@ export function SituationDialog({
                 marks={s.points.map((p) => p.tick).filter((x) => x >= range.from)}
                 share={source.share}
                 autoLoad
-                label={`${lead.name}, ${where}`}
-                exportInfo={{ title: lead.name, subtitle: `${source.mapName} · ${where}`, map: source.mapName, round: s.round }}
+                label={`${name}, ${where}`}
+                exportInfo={{ title: name, subtitle: `${source.mapName} · ${where}`, map: source.mapName, round: s.round }}
                 className="rounded-none border-0 lg:border-r"
               />
             </div>
@@ -119,41 +120,50 @@ export function SituationDialog({
                 )}
               </div>
 
-              <Dialog.Title className="font-display text-xl font-semibold leading-snug text-[var(--text-primary)]">{lead.advice}</Dialog.Title>
+              <Dialog.Title className="font-display text-xl font-semibold leading-snug text-[var(--text-primary)]">{lead?.advice ?? t("raport.gora.dead.noMistake")}</Dialog.Title>
 
-              <ol aria-label={t("raport.gora.clip.timeline")} className="relative flex overflow-x-auto [scrollbar-width:none]">
-                {s.points.map((p, i) => (
-                  <li
-                    key={p.tick}
-                    className={cn(
-                      "relative min-w-12 flex-1 before:absolute before:left-0 before:right-0 before:top-[21px] before:h-0.5 before:bg-[var(--surface-4)]",
-                      i === 0 && "before:left-1/2",
-                      i === s.points.length - 1 && "before:right-1/2"
-                    )}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setPicked((x) => (x === p.tick ? null : p.tick))}
-                      aria-pressed={picked === p.tick}
-                      aria-label={`${p.time} ${p.label}`}
-                      title={p.label}
-                      className="group relative flex h-14 w-full flex-col items-center justify-end gap-1.5 rounded-lg pb-1 font-mono text-xs text-[var(--text-tertiary)] hover:text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none aria-pressed:font-semibold aria-pressed:text-[var(--text-primary)]"
+              {s.facts.length > 0 && (
+                <p className="-mt-2 text-sm text-[var(--text-secondary)] first-letter:uppercase">
+                  <Nums>{s.facts.join(" · ")}</Nums>
+                </p>
+              )}
+
+              {/* A lone death needs no timeline: the player bar already marks it. */}
+              {s.points.length > 1 && (
+                <ol aria-label={t("raport.gora.clip.timeline")} className="relative flex overflow-x-auto [scrollbar-width:none]">
+                  {s.points.map((p, i) => (
+                    <li
+                      key={p.tick}
+                      className={cn(
+                        "relative min-w-12 flex-1 before:absolute before:left-0 before:right-0 before:top-[21px] before:h-0.5 before:bg-[var(--surface-4)]",
+                        i === 0 && "before:left-1/2",
+                        i === s.points.length - 1 && "before:right-1/2"
+                      )}
                     >
-                      <span className="flex h-6 items-center">
-                        <span
-                          className={cn(
-                            "flex items-center justify-center rounded-full ring-offset-2 ring-offset-[var(--surface-1)] transition-shadow duration-150 group-hover:ring-2 group-hover:ring-[var(--accent)] group-aria-pressed:ring-2 group-aria-pressed:ring-[var(--text-primary)]",
-                            p.death ? "h-5 w-5 bg-[var(--mistake)] text-[var(--on-accent)]" : "h-3.5 w-3.5 border-[3px] border-[var(--mistake)] bg-[var(--surface-1)]"
-                          )}
-                        >
-                          {p.death && <X className="h-3 w-3" strokeWidth={3} aria-hidden />}
+                      <button
+                        type="button"
+                        onClick={() => setPicked((x) => (x === p.tick ? null : p.tick))}
+                        aria-pressed={picked === p.tick}
+                        aria-label={`${p.time} ${p.label}`}
+                        title={p.label}
+                        className="group relative flex h-14 w-full flex-col items-center justify-end gap-1.5 rounded-lg pb-1 font-mono text-xs text-[var(--text-tertiary)] hover:text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none aria-pressed:font-semibold aria-pressed:text-[var(--text-primary)]"
+                      >
+                        <span className="flex h-6 items-center">
+                          <span
+                            className={cn(
+                              "flex items-center justify-center rounded-full ring-offset-2 ring-offset-[var(--surface-1)] transition-shadow duration-150 group-hover:ring-2 group-hover:ring-[var(--accent)] group-aria-pressed:ring-2 group-aria-pressed:ring-[var(--text-primary)]",
+                              p.death ? "h-5 w-5 bg-[var(--mistake)] text-[var(--on-accent)]" : "h-3.5 w-3.5 border-[3px] border-[var(--mistake)] bg-[var(--surface-1)]"
+                            )}
+                          >
+                            {p.death && <X className="h-3 w-3" strokeWidth={3} aria-hidden />}
+                          </span>
                         </span>
-                      </span>
-                      {p.time}
-                    </button>
-                  </li>
-                ))}
-              </ol>
+                        {p.time}
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              )}
 
               <ul className="space-y-0.5 text-sm">
                 {rows.map((r) => (
@@ -181,11 +191,13 @@ export function SituationDialog({
                     <MonitorPlay className="h-4 w-4" aria-hidden />
                     {t("raport.gora.clip.inReplay")}
                   </Link>
-                  <ShareButton
-                    label={t("clips.shareClip")}
-                    hint={t("clips.shareHint")}
-                    request={{ kind: "clip", matchId: source.matchId, steamId: source.steamId, round: s.round, clip: s.share }}
-                  />
+                  {s.share && (
+                    <ShareButton
+                      label={t("clips.shareClip")}
+                      hint={t("clips.shareHint")}
+                      request={{ kind: "clip", matchId: source.matchId, steamId: source.steamId, round: s.round, clip: s.share }}
+                    />
+                  )}
                 </div>
               )}
             </div>

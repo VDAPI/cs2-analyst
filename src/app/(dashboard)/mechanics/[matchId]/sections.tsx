@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Play, Skull } from "lucide-react";
-import { Card } from "@/components/ui";
-import { InfoPopover } from "@/components/match";
+import { Card, InfoPopover } from "@/components/ui";
 import { PEEK_TYPES, type PeekTally, type PeekType } from "@/lib/analysis/aim";
 import type { WeaponMechanics } from "@/lib/analysis/movement";
 import { causeName } from "@/lib/findings/causes";
@@ -24,7 +23,7 @@ const QUIET = "text-[var(--text-tertiary)]";
 const Title = ({ children, info, count }: { children: string; info?: string; count?: string }) => (
   <h2 className="flex items-center gap-2 px-4 pt-3.5 font-display text-base font-semibold text-[var(--text-primary)] md:px-5">
     {children}
-    {info && <InfoPopover>{info}</InfoPopover>}
+    {info && <InfoPopover label={children}>{info}</InfoPopover>}
     {count && <span className="ml-auto font-mono text-[13px] font-normal text-[var(--text-tertiary)]">{count}</span>}
   </h2>
 );
@@ -216,7 +215,7 @@ export function PeeksDetails({ aim, mech, t }: { aim: PeekData | null; mech: Sho
                     <th scope="row" className={CELL}>
                       <span className="flex items-center gap-2">
                         {t(`raport.mechanika.peekType.${type}.name`)}
-                        <InfoPopover>{t(`raport.mechanika.peekType.${type}.info`)}</InfoPopover>
+                        <InfoPopover label={t("raport.wspolne.info")}>{t(`raport.mechanika.peekType.${type}.info`)}</InfoPopover>
                       </span>
                     </th>
                     {[row.count, row.won, row.lost].map((n, i) => (

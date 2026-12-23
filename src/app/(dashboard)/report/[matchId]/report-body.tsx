@@ -1,8 +1,7 @@
 import { Suspense } from "react";
 import { ClipboardCheck } from "lucide-react";
 import Link from "next/link";
-import { LinkTabs } from "@/components/match";
-import { EmptyState, buttonVariants } from "@/components/ui";
+import { EmptyState, LinkTabs, buttonVariants } from "@/components/ui";
 import type { getT } from "@/lib/i18n/server";
 import type { LoadedReport, ReportTab } from "./report-data";
 import { ReportHeader, type ReportHeaderProps } from "./report-header";

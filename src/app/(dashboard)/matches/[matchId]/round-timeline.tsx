@@ -2,8 +2,7 @@
 
 import { useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { Bomb, Minus, Scissors, Skull, Timer, type LucideIcon } from "lucide-react";
-import { InfoPopover } from "@/components/match";
-import { Card } from "@/components/ui";
+import { Card, InfoPopover } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { axisMark, type RoundEnd, type RoundView, type Segment } from "@/lib/match/overview";
 import { cn } from "@/lib/utils/cn";
@@ -86,7 +85,7 @@ export function RoundTimeline({ segments, names, viewerId, initialRound, ...rest
       <div className="flex min-h-7 flex-wrap items-center gap-x-4 gap-y-1">
         <h2 className="flex items-center gap-2 font-display text-base font-semibold">
           {t("raport.mecz.rounds")}
-          <InfoPopover>{t("raport.mecz.axisInfo")}</InfoPopover>
+          <InfoPopover label={t("raport.wspolne.info")}>{t("raport.mecz.axisInfo")}</InfoPopover>
         </h2>
         <ul className="ml-auto flex flex-wrap gap-x-3 text-xs max-md:ml-0 max-md:w-full text-[var(--text-secondary)]">
           {(Object.keys(END_ICON) as NonNullable<RoundEnd>[])

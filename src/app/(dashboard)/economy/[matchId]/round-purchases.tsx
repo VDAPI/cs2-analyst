@@ -4,9 +4,8 @@ import { ChevronLeft, ChevronRight, Lightbulb, Play } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { BuyChip } from "@/components/charts/buy-coordination-grid";
-import { InfoPopover } from "@/components/match";
 import { Segmented } from "@/components/tools/segmented";
-import { Button, Card, buttonVariants } from "@/components/ui";
+import { Button, Card, InfoPopover, buttonVariants } from "@/components/ui";
 import { useLocale, useT } from "@/lib/i18n/client";
 import type { EconomyRound, EconomyTeam } from "@/lib/match/economy";
 import { cn } from "@/lib/utils/cn";
@@ -149,7 +148,7 @@ function TeamTable({ team, name, me, early, flagged, className }: { team: Econom
           </th>
           <th scope="col" className="text-right font-normal text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-2">
-              <InfoPopover>
+              <InfoPopover label={t("raport.wspolne.info")}>
                 {t("raport.ekonomia.buyInfo", { ct: "3550", t: "3350" })}
                 {early && <> {t("raport.ekonomia.earlyInfo")}</>}
               </InfoPopover>

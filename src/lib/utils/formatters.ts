@@ -112,7 +112,8 @@ export function mapDisplayName(mapName: string): string {
 export function weaponDisplayName(weapon: string): string {
   const names: Record<string, string> = {
     ak47: "AK-47",
-    m4a1: "M4A1-S",
+    // The game's own name for the M4A4; the M4A1-S is `m4a1_silencer`.
+    m4a1: "M4A4",
     m4a1_silencer: "M4A1-S",
     m4a4: "M4A4",
     awp: "AWP",
@@ -122,6 +123,7 @@ export function weaponDisplayName(weapon: string): string {
     p250: "P250",
     famas: "FAMAS",
     galil: "Galil AR",
+    galilar: "Galil AR",
     sg556: "SG 553",
     aug: "AUG",
     ssg08: "SSG 08",
@@ -132,6 +134,26 @@ export function weaponDisplayName(weapon: string): string {
     tec9: "Tec-9",
     cz75a: "CZ75-Auto",
     fiveseven: "Five-SeveN",
+    elite: "Dual Berettas",
+    revolver: "R8",
+    mp7: "MP7",
+    mp5sd: "MP5-SD",
+    ump45: "UMP-45",
+    p90: "P90",
+    bizon: "PP-Bizon",
+    nova: "Nova",
+    xm1014: "XM1014",
+    mag7: "MAG-7",
+    sawedoff: "Sawed-Off",
+    m249: "M249",
+    negev: "Negev",
+    scar20: "SCAR-20",
+    g3sg1: "G3SG1",
+    taser: "Zeus",
+    hegrenade: "HE",
+    molotov: "Molotov",
+    incgrenade: "Molotov",
+    inferno: "Molotov",
   };
   return names[weapon.toLowerCase()] ?? weapon;
 }

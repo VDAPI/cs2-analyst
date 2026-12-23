@@ -138,18 +138,31 @@ async function rebuildFindings(prisma: PrismaClient, matchId: string): Promise<n
 
 /**
  * Tick at which each round went live. Freeze time has a different length per
- * platform (and is longer with a timeout), so it is read from the frames.
+ * platform (and is longer with a timeout), so it is read from the frames, once:
+ * decoding them costs too much to repeat on every visit (`Round.liveTick`).
  */
 export async function loadLiveStarts(
   prisma: PrismaClient,
   matchId: string,
   rounds: number[]
 ): Promise<{ tickRate: number; startOf: Map<number, number> }> {
-  const match = await loadWinProbMatch(prisma, matchId, { rounds: [...new Set(rounds)] });
-  return {
-    tickRate: match?.tickRate ?? 64,
-    startOf: new Map(match?.rounds.map((r) => [r.number, freezeEndOf(r, match.tickRate)])),
-  };
+  const wanted = [...new Set(rounds)];
+  const stored = await prisma.match.findUnique({
+    where: { id: matchId },
+    select: { tickRate: true, rounds: { where: { number: { in: wanted } }, select: { number: true, liveTick: true } } },
+  });
+  const startOf = new Map(stored?.rounds.flatMap((r) => (r.liveTick == null ? [] : [[r.number, r.liveTick] as const])));
+  const missing = wanted.filter((n) => !startOf.has(n));
+  if (missing.length > 0) {
+    const match = await loadWinProbMatch(prisma, matchId, { rounds: missing });
+    for (const r of match?.rounds ?? []) {
+      const liveTick = freezeEndOf(r, match?.tickRate ?? 64);
+      startOf.set(r.number, liveTick);
+      // Without frames it is only a guess, and replay data can still arrive.
+      if (r.frames.length > 0) await prisma.round.updateMany({ where: { matchId, number: r.number }, data: { liveTick } });
+    }
+  }
+  return { tickRate: stored?.tickRate ?? 64, startOf };
 }
 
 /** Detectors time a moment from the round's first tick; the report shows the clock of the game. */

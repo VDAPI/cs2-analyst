@@ -14,7 +14,8 @@
  * 8. the mechanics screen: furthest metric, small samples, scale, moments,
  * 9. comparing two players: the 99% test, the three groups, who won the matches they shared,
  * 10. a player over several matches: causes per match, map choice, positions, rates against pros, form,
- * 11. the report's cards and clip window: clip range, facts, timeline, the one number.
+ * 11. the report's cards and clip window: clip range, facts, timeline, the one number,
+ * 12. the death list and its map, numbers next to the pros.
  *
  * No demo file or database required — everything here is pure.
  */
@@ -37,6 +38,8 @@ import {
   buildPlayerHistory, form, mapShares, MIN_RATE_SAMPLES, positionRows, RATE_PARTS, rateRows, strengthsAndWeaknesses,
   type HistoryMatchInput, type RateInput,
 } from "@/lib/findings/player-history";
+import { mainKiller, playerDeaths, spreadMarks } from "@/lib/findings/deaths";
+import { numbersVsPro } from "@/lib/findings/numbers";
 import { proNorm } from "@/lib/norms/norms";
 import { SITUATION_CLIP_S, buildSituations, costlyCounts, shownSituations, situationClip, type Situation, type SituationKill } from "@/lib/findings/situations";
 import type { FindingView } from "@/lib/findings/view";
@@ -452,6 +455,37 @@ check("every cause's metric exists and has a short name", CAUSES.every((c) => {
   const key = metricOfCause(c);
   return key == null || (key in METRIC_UNIT && createT("pl")(`raport.gora.metric.${key}` as MessageKey) !== `raport.gora.metric.${key}`);
 }));
+
+// ─── 12. Death list and numbers ──────────────────────────
+
+const M = "76561190000000003";
+const X = "76561190000000004";
+const deathMatch = {
+  tickRate: 64,
+  kills: [dies(1, 30), { ...dies(1, 32), victimSteamId: E, attackerSteamId: M }, { ...dies(2, 10), victimSteamId: M }, dies(2, 21), { ...dies(2, 26), victimSteamId: E, attackerSteamId: M }, dies(4, 90)],
+  plants: new Map<number, number>(),
+  sideAt: (side: "CT" | "T", round: number) => (round > 2 ? (side === "CT" ? "T" : "CT") : side) as "CT" | "T",
+};
+const teams = new Map<string, "CT" | "T">([[P, "CT"], [M, "CT"], [E, "T"], [X, "T"]]);
+const deathRows = playerDeaths(deathMatch, P, teams, sit.all);
+check("every death once, in order, with its side", deathRows.map((d) => `${d.kill.roundNumber}${d.side}`).join() === "1CT,2CT,4T");
+check("traded only by a teammate within the window", deathRows[0].tradedAfter === 2 && deathRows[1].tradedAfter === null);
+check("first death of the round", deathRows.map((d) => d.first).join() === "true,false,true");
+check("a death with a mistake opens its situation, the others their own clip", (() => {
+  const own = sit.all.filter((s) => s.death).map((s) => s.key);
+  return deathRows.every((d) => (d.situation ? own.includes(d.key) : d.key === `D${d.kill.roundNumber}-${d.kill.tick}`)) && deathRows[0].situation;
+})());
+check("main killer: three deaths and at least half of them", mainKiller(deathRows)?.n === 3 && mainKiller(deathRows.slice(0, 2)) === null &&
+  mainKiller([...deathRows, ...deathRows.map((d) => ({ ...d, kill: { ...d.kill, attackerSteamId: X } })), { ...deathRows[0], kill: { ...deathRows[0].kill, attackerSteamId: M } }]) === null);
+const spread = spreadMarks([{ x: 100, y: 100 }, { x: 100, y: 100 }, { x: 110, y: 100 }, { x: 900, y: 900 }], 50);
+check("map badges never cover each other, lone ones stay put", spread.every((a, i) => spread.every((b, j) => i === j || Math.hypot(a.x - b.x, a.y - b.y) > 45)) && spread[3].x === 900);
+const metricOf = (key: string, value: number, samples: number, unit = "%") => ({ key, value, samples, unit, label: key, threshold: "", status: "none" }) as unknown as Parameters<typeof numbersVsPro>[0][number];
+const ranked = numbersVsPro(
+  [metricOf("moving_first", 36, 14), metricOf("hs", 23, 40), metricOf("first_bullet", 60, 20), metricOf("trades", 10, 4), metricOf("team_flash", 9, 30, ""), metricOf("flash_follow", 1, 30)],
+  () => pro(20, 24, 28)
+);
+check("numbers: far ones first, near-pro ones apart, small samples and counts left out",
+  ranked.far.map((r) => r.metric.key).join() === "moving_first" && ranked.near.map((r) => r.metric.key).join() === "first_bullet,hs");
 
 // ─── Report ──────────────────────────────────────────────
 

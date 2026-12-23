@@ -61,7 +61,7 @@ export const mecz = {
   player: "Player",
   moreColumns: "More columns",
   fewerColumns: "Fewer columns",
-  tableInfo: "Rating 1.00 is an average match, lime is the best. First K:D: first kills and first deaths of a round. Traded: deaths after which a teammate got the killer within 5 s.",
+  tableInfo: "Rating 1.00 is an average match, lime is the best. First K:D: first kills and first deaths of a round. Traded: deaths after which a teammate got the killer within 3 s.",
   col: {
     k: "K",
     kTitle: "Kills",
@@ -78,7 +78,7 @@ export const mecz = {
     first: "First K:D",
     firstTitle: "First kills and first deaths of a round",
     traded: "Traded",
-    tradedTitle: "Deaths a teammate avenged within 5 s",
+    tradedTitle: "Deaths a teammate avenged within 3 s",
     hs: "HS",
     hsTitle: "Headshot kills",
     wall: "Wallbang",
