@@ -7,8 +7,10 @@
  * Pure module, covered by `npm run test:team`.
  */
 import type { TFunction } from "@/lib/i18n/translate";
-import { EXECUTE_UTILITY_S, LATE_HIT_S, type RoundBreakdown } from "./antistrat";
-import { ctSpotOf, laneOf, mapLanes, shortPlace } from "./map-lanes";
+import { getMapConfig } from "@/lib/utils/maps";
+import { EXECUTE_UTILITY_S, HIT_PLAYERS, LATE_HIT_S, type RoundBreakdown } from "./antistrat";
+import { ctSpotOf, ctZoneOf, ctZoneOrder, entryOf, mapLanes, shortPlace, sideOfPlace } from "./map-lanes";
+import { radarPoint } from "./play-map";
 
 /** A hit this fast is a rush. */
 export const RUSH_S = 20;
@@ -18,15 +20,22 @@ export const EXEC_UTILITY = 3;
 export type PlayKind = "rush" | "split" | "exec" | "hit" | "none";
 
 export interface Play {
+  /** `none` = they never got onto a bombsite; `site` then still says which one they were going for. */
   kind: PlayKind;
   /** The hit came late in the round, after a default. */
   late: boolean;
+  /** The site hit, else the one the team was going for; null when it split up or stayed back. */
   site: "A" | "B" | null;
-  /** Lanes into the site with the players in each, biggest first. */
+  /** Ways in, as the team calls them ("Lobby"), with the players who went in there, biggest first. */
   lanes: Array<{ lane: string; ids: string[] }>;
   /** Everyone else by the last place of their route. */
   rest: Array<{ place: string; ids: string[]; lurk: boolean }>;
 }
+
+/** Whoever fell this long before the hit was not part of it any more. */
+export const DIED_BEFORE_S = 15;
+/** Whoever turned up this long after the first of a failed attack fell came another way, on his own. */
+const LATE_ARRIVAL_S = 5;
 
 function groupIds(entries: Array<[string, string]>): Array<[string, string[]]> {
   const g = new Map<string, string[]>();
@@ -34,46 +43,65 @@ function groupIds(entries: Array<[string, string]>): Array<[string, string[]]> {
   return [...g.entries()].sort((a, b) => b[1].length - a[1].length);
 }
 
+type Path = RoundBreakdown["paths"][number];
+
+/** Seconds at which he first came onto `site`'s side to stay off the other one's; null when he ended elsewhere. */
+function arrival(map: string, p: Path, site: "A" | "B"): number | null {
+  const sides = p.path.map((place) => sideOfPlace(map, place));
+  if (sides[sides.length - 1] !== site) return null;
+  const other = sides.findLastIndex((side) => side != null && side !== site);
+  return p.times?.[sides.indexOf(site, other + 1)] ?? 0;
+}
+
+/** Who went at `site` together: not the ones who fell on the way long before, not the one who came round later. */
+function together(map: string, r: RoundBreakdown, site: "A" | "B"): Path[] {
+  const fell = new Map<string, number>();
+  for (const d of r.duels) if (d.ours && !fell.has(d.victim)) fell.set(d.victim, d.s);
+  // One man planting at the end of a lost fight is not the moment the team went in.
+  if (r.hitS != null && r.site === site && r.playersOnSite >= HIT_PLAYERS) {
+    const hitS = r.hitS;
+    return r.paths.filter((p) => (fell.get(p.steamId) ?? Infinity) >= hitS - DIED_BEFORE_S && (p.onSite || arrival(map, p, site) != null));
+  }
+  const over = r.plantS ?? r.endS;
+  const went = r.paths.flatMap((p) => {
+    const from = arrival(map, p, site);
+    return from == null ? [] : [{ p, from, to: Math.min(fell.get(p.steamId) ?? Infinity, over) }];
+  });
+  const ends = went.map((w) => w.to).sort((a, b) => a - b);
+  const main = went.filter((w) => w.to >= ends[ends.length >> 1] - DIED_BEFORE_S);
+  const contact = Math.min(...main.map((w) => w.to));
+  return main.filter((w) => w.from <= contact + LATE_ARRIVAL_S).map((w) => w.p);
+}
+
 /** The play of a T round; `map` is the lanes key (`reportLanes`). */
 export function playOf(map: string, r: RoundBreakdown): Play {
   const lastOf = (path: string[]) => shortPlace(map, path[path.length - 1] ?? "?");
-  const site = r.site;
-  if (!site || r.hitS == null)
-    return {
-      kind: "none",
-      late: false,
-      site: null,
-      lanes: [],
-      rest: groupIds(r.paths.map((p) => [lastOf(p.path), p.steamId])).map(([place, ids]) => ({ place, ids, lurk: false })),
-    };
+  const site = r.site ?? r.aim;
+  const went = new Set(site ? together(map, r, site) : []);
   const lanes: Array<[string, string]> = [];
   const lurk: Array<[string, string]> = [];
   const rest: Array<[string, string]> = [];
   for (const p of r.paths) {
-    const lane = laneOf(map, site, p.path);
-    if (p.onSite || (lane && lane !== "Mid")) lanes.push([lane ?? lastOf(p.path), p.steamId]);
+    const entry = site && went.has(p) ? entryOf(map, site, p.path) : null;
+    if (site && went.has(p) && (p.onSite || (entry && !entry.open))) lanes.push([entry?.room ?? lastOf(p.path), p.steamId]);
     else (r.lurkers.includes(p.steamId) ? lurk : rest).push([lastOf(p.path), p.steamId]);
   }
   const byLane = groupIds(lanes).map(([lane, ids]) => ({ lane, ids }));
+  const others = [
+    ...groupIds(lurk).map(([place, ids]) => ({ place, ids, lurk: true })),
+    ...groupIds(rest).map(([place, ids]) => ({ place, ids, lurk: false })),
+  ];
   const hitS = r.hitS;
+  if (!r.site || hitS == null) return { kind: "none", late: false, site, lanes: byLane, rest: others };
   const utility = r.thrown.filter((g) => g.s >= hitS - EXECUTE_UTILITY_S && g.s <= hitS + 3).length;
-  const kind: PlayKind =
-    hitS <= RUSH_S ? "rush" : byLane.filter((l) => l.lane !== "Mid").length >= 2 ? "split" : utility >= EXEC_UTILITY ? "exec" : "hit";
-  return {
-    kind,
-    late: hitS > LATE_HIT_S,
-    site,
-    lanes: byLane,
-    rest: [
-      ...groupIds(lurk).map(([place, ids]) => ({ place, ids, lurk: true })),
-      ...groupIds(rest).map(([place, ids]) => ({ place, ids, lurk: false })),
-    ],
-  };
+  const kind: PlayKind = hitS <= RUSH_S ? "rush" : byLane.length >= 2 ? "split" : utility >= EXEC_UTILITY ? "exec" : "hit";
+  return { kind, late: hitS > LATE_HIT_S, site, lanes: byLane, rest: others };
 }
 
-/** "Split A", "Rush B", "Default → Exec A", "Default bez wejścia". */
+/** "Split A", "Rush B", "Default → Exec A", "B: bez wejścia", "Default bez wejścia". */
 export function playName(t: TFunction, p: Pick<Play, "kind" | "late" | "site">): string {
-  if (p.kind === "none" || !p.site) return t("teamDemo.tacticNoHit");
+  if (!p.site) return t("teamDemo.tacticNoHit");
+  if (p.kind === "none") return `${p.site}: ${t("teamMap.noHit").toLowerCase()}`;
   const site = p.site;
   const name =
     p.kind === "rush"
@@ -93,13 +121,54 @@ export const playLanes = (p: Play): string =>
     .sort()
     .join(" + ");
 
-/** Same play = same kind, site and lanes; how many go each way varies round to round. */
-export const playKey = (p: Play): string => `${p.kind}|${p.late ? "late" : ""}|${p.site ?? ""}|${playLanes(p)}`;
+/**
+ * Same play = same site through the same ways in. How many go each way, how
+ * much they throw first, when they go and whether they got in varies round to
+ * round; only a rush is a play of its own.
+ */
+export const playKey = (p: Play): string => `${p.kind === "rush" ? "rush" : ""}|${p.site ?? ""}|${playLanes(p)}`;
+
+/** Rounds of one `playKey` as one play: the ways in of the round where most of them went, under the name most of the rounds have. */
+export function commonPlay(plays: Play[]): Play {
+  const size = (p: Play) => p.lanes.reduce((n, l) => n + l.ids.length, 0);
+  const full = [...plays].sort((a, b) => size(b) - size(a))[0];
+  const got = plays.filter((p) => p.kind !== "none");
+  const usual = topOf(got.map((p) => p.kind))?.key ?? "none";
+  return { ...full, kind: usual as PlayKind, late: got.filter((p) => p.late).length * 2 > got.length };
+}
+
+/**
+ * The floor of a point as reports keep it (`flatPoint`): Nuke and Vertigo draw
+ * the lower one beside the upper one. Undefined on a map with one floor.
+ */
+function floorAt(map: string, p: { x?: number; y?: number }): "upper" | "lower" | undefined {
+  const name = map.split("@")[0];
+  const box = getMapConfig(name)?.lower?.box;
+  if (!box || p.x == null || p.y == null) return undefined;
+  const [x, y] = radarPoint(name)(p.x, p.y);
+  return x >= box.x - 8 && x <= box.x + box.w + 8 && y >= box.y - 8 && y <= box.y + box.h + 8 ? "lower" : "upper";
+}
+
+/** The CT position somebody of a report stood on: Vents on Nuke is A at the top and B at the bottom. */
+export const ctSpotAt = (map: string, p: { place: string; x?: number; y?: number }) => ctSpotOf(map, p.place, floorAt(map, p));
+
+/**
+ * A CT setup the way a team says it: "3 A · 2 B" on Inferno, "2 A · 2 Outside
+ * · 1 Ramp" on Nuke, "2 A · 1 Mid · 2 B" on Mirage. Someone off every part of
+ * the map we know is listed under the callout.
+ */
+export function setupZones(map: string, r: Pick<RoundBreakdown, "positions">): Array<{ zone: string; ids: string[] }> {
+  const order = ctZoneOrder(map);
+  const rank = (z: string) => (order.includes(z) ? order.indexOf(z) : order.length);
+  return groupIds(r.positions.map((p) => [ctZoneOf(map, p.place, floorAt(map, p))?.name ?? shortPlace(map, p.place), p.steamId]))
+    .map(([zone, ids]) => ({ zone, ids }))
+    .sort((a, b) => rank(a.zone) - rank(b.zone) || a.zone.localeCompare(b.zone));
+}
 
 /** CT players per position in the map's order, places off the usual spots last. */
 export function setupSpots(map: string, r: RoundBreakdown): Array<{ spot: string; ids: string[]; usual: boolean }> {
   const order = mapLanes(map)?.ctSpots.map((s) => s.name) ?? [];
-  const named = groupIds(r.positions.map((p) => [ctSpotOf(map, p.place) ?? shortPlace(map, p.place), p.steamId]));
+  const named = groupIds(r.positions.map((p) => [ctSpotAt(map, p) ?? shortPlace(map, p.place), p.steamId]));
   const rank = (s: string) => (order.includes(s) ? order.indexOf(s) : order.length);
   return named
     .map(([spot, ids]) => ({ spot, ids, usual: order.includes(spot) }))
