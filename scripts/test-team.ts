@@ -414,7 +414,7 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
     check("prep: every moment on both sides", cells.length === PREP_MOMENTS.length * 2);
     check("prep: one pistol a side is shown, not claimed", cell("pistol", "T").of === 1 && cell("pistol", "T").site === null && cell("pistol", "T").sample?.round === 1);
     const fullT = cell("full", "T");
-    check("prep: full buys on T: site, play, usual smoke", fullT.of === 10 && fullT.site?.site === "B" && fullT.site.n === 6 && fullT.play != null && fullT.nades[0]?.type === "SMOKE" && fullT.nades[0].n === fullT.rounds.length);
+    check("prep: full buys on T: site, play, usual smoke", fullT.of === 10 && fullT.hits === 8 && fullT.site?.site === "B" && fullT.site.n === 6 && fullT.play != null && fullT.nades[0]?.type === "SMOKE" && fullT.nades[0].n === fullT.rounds.length);
     check("prep: the round after the pistol, with the buy", cell("afterLoss", "T").of === 1 && cell("afterLoss", "T").buys[0].buy === "force" && cell("afterWin", "CT").of === 1);
     const fullCt = cell("full", "CT");
     check("prep: CT setup and a real round for the map", fullCt.setup?.A === 2 && fullCt.setup.n === fullCt.of && fullCt.sample?.positions.length === 5);

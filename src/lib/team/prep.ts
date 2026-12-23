@@ -31,7 +31,9 @@ export interface PrepCell {
   of: number;
   /** Rounds won of `of`. */
   wins: number;
-  /** T: they go to this site in `n` rounds. */
+  /** T: rounds in which they reached a site at all; the rest were defaults that died before a hit. */
+  hits: number;
+  /** T: of the hits, the site they go to most. */
   site: { site: "A" | "B"; n: number } | null;
   /** T: the play itself (kind + lanes) and its rounds. */
   play: { play: Play; n: number; hitS: number | null } | null;
@@ -109,9 +111,10 @@ export function typicalSetup(rounds: RoundBreakdown[]): RoundBreakdown | null {
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
 const first = <T>(x: T | null, xs: T[]): T[] => (x == null ? xs : [x, ...xs.filter((y) => y !== x)]);
 
-function tCell(map: string, moment: PrepMoment, rounds: RoundBreakdown[]): Pick<PrepCell, "site" | "play" | "sample" | "nades" | "rounds"> {
-  const site = biggest(groupBy(rounds, (r) => r.site));
-  const pool = site && site[1].length * 2 >= rounds.length ? site[1] : rounds;
+function tCell(map: string, moment: PrepMoment, rounds: RoundBreakdown[]): Pick<PrepCell, "hits" | "site" | "play" | "sample" | "nades" | "rounds"> {
+  const hits = rounds.filter((r) => r.site);
+  const site = biggest(groupBy(hits, (r) => r.site));
+  const pool = site && site[1].length * 2 > hits.length ? site[1] : hits.length > 0 ? hits : rounds;
   const plays = new Map(pool.map((r) => [r, playOf(map, r)]));
   const top = biggest(groupBy(pool, (r) => (plays.get(r)!.kind === "none" ? null : playKey(plays.get(r)!))));
   // A play counts as theirs when it came back; one round is only an example.
@@ -120,6 +123,7 @@ function tCell(map: string, moment: PrepMoment, rounds: RoundBreakdown[]): Pick<
   const sample = [...shown].sort((a, b) => b.paths.filter((p) => p.onSite).length - a.paths.filter((p) => p.onSite).length)[0] ?? null;
   const nades = nadeSpots(map, shown, (g, r) => r.hitS == null || (g.s >= r.hitS - EXECUTE_UTILITY_S && g.s <= r.hitS + 3));
   return {
+    hits: hits.length,
     site: site && site[1].length >= MIN_PREP_ROUNDS ? { site: site[0], n: site[1].length } : null,
     play: same
       ? { play: plays.get(same[0])!, n: same.length, hitS: median(same.flatMap((r) => (r.hitS == null ? [] : [r.hitS]))) ?? null }
@@ -162,6 +166,7 @@ export function buildPrep(report: AntiStratReport, map: string): PrepCell[] {
         side,
         of: mine.length,
         wins: mine.filter((r) => r.won).length,
+        hits: 0,
         site: null,
         play: null,
         setup: null,
