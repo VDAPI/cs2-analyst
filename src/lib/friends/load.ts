@@ -215,6 +215,7 @@ export async function loadRankingInputs(
           userId: p.userId,
           sessionSteamId: u?.steamId ?? null,
           faceitNickname: u?.faceitNickname ?? null,
+          confirmedOnly: !p.isMe,
           limit,
         });
         return { ...p, matches: data.matches };

@@ -1,3 +1,4 @@
+import { faceitOwnScore } from "@/lib/match-score";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
@@ -35,7 +36,7 @@ export default async function UploadPage({
     .map((fm) => ({
       id: fm.id,
       map: fm.map,
-      score: fm.score,
+      score: faceitOwnScore(fm.score, fm.result),
       date: fm.date.toISOString(),
       faceitUrl: fm.faceitUrl,
     }));

@@ -19,6 +19,7 @@ const eslintConfig = [
       "prisma/migrations/**",
       "public/**",
       "data/**",
+      "docs/**", // mock-ups for reviews, not app code
       "e2e/.results/**",
       "e2e/.report/**",
     ],

@@ -1,9 +1,14 @@
 import type { DemoFetchStatus } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
-import { getMatchHistory, getMatchDetails } from "./api";
+import { FaceitApiError, getMatchHistory, getMatchDetails } from "./api";
 import type { FaceitMatchDetail, FaceitMatchSummary } from "./types";
 
 const SYNC_COOLDOWN_MS = 60 * 60 * 1000; // 1 hour
+/** How far back one sync looks, and how it paces the match-details calls. */
+const SYNC_MATCHES = 100;
+const SYNC_PARALLEL = 4;
+/** After this many failed matches FACEIT is down: stop instead of waiting out every timeout. */
+const SYNC_MAX_FAILED = 5;
 
 /**
  * Pull the demo resource URL out of a Data API match-details payload.
@@ -57,6 +62,14 @@ export function userResult(
   return null;
 }
 
+/** Rounds won as "faction1-faction2" (from the single map's result when FACEIT gives it). */
+export function factionScore(details: FaceitMatchDetail): string {
+  const maps = details.detailed_results ?? [];
+  const map = maps.length === 1 ? maps[0].factions : undefined;
+  const of = (f: "faction1" | "faction2") => map?.[f]?.score ?? details.results?.score?.[f] ?? 0;
+  return `${of("faction1")}-${of("faction2")}`;
+}
+
 /** The stored fields of one FACEIT match, from its details (and the history entry when there is one). */
 export function faceitMatchRow(
   details: FaceitMatchDetail,
@@ -65,8 +78,6 @@ export function faceitMatchRow(
 ) {
   const matchId = summary?.match_id ?? details.match_id;
   const map = details.voting?.map?.pick?.[0] ?? "unknown";
-  const s1 = details.results?.score?.faction1 ?? 0;
-  const s2 = details.results?.score?.faction2 ?? 0;
   const finishedAt = summary?.finished_at ?? details.finished_at;
 
   // faceit_url from the API looks like https://www.faceit.com/{lang}/cs2/room/MATCH_ID
@@ -77,7 +88,7 @@ export function faceitMatchRow(
   return {
     faceitMatchId: matchId,
     map,
-    score: `${s1}-${s2}`,
+    score: factionScore(details),
     date: new Date((finishedAt || Date.now() / 1000) * 1000),
     faceitUrl,
     competition: summary?.competition_name ?? details.competition_name ?? null,
@@ -117,96 +128,78 @@ export async function importFaceitMatch(userId: string, faceitMatchId: string): 
   return row.id;
 }
 
-interface SyncResult {
+export interface SyncResult {
   synced: number;
-  skipped: number;
-  errors: string[];
+  /** Matches FACEIT didn't give details for; the next sync tries them again. */
+  failed: number;
+  /** Set when the history itself couldn't be read. */
+  error: "rate_limited" | "unavailable" | null;
 }
 
 export async function syncFaceitMatches(userId: string, force = false): Promise<SyncResult> {
-  const result: SyncResult = { synced: 0, skipped: 0, errors: [] };
+  const result: SyncResult = { synced: 0, failed: 0, error: null };
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { faceitId: true, lastFaceitSync: true },
   });
-
-  console.log("[FACEIT Sync] User:", {
-    userId,
-    faceitId: user?.faceitId ?? "NONE",
-    lastFaceitSync: user?.lastFaceitSync?.toISOString() ?? "NEVER",
-  });
-
-  if (!user?.faceitId) {
-    return result;
-  }
+  if (!user?.faceitId) return result;
+  const faceitId = user.faceitId;
 
   // Throttle unless forced
-  if (
-    !force &&
-    user.lastFaceitSync &&
-    Date.now() - user.lastFaceitSync.getTime() < SYNC_COOLDOWN_MS
-  ) {
-    console.log("[FACEIT Sync] Throttled");
+  if (!force && user.lastFaceitSync && Date.now() - user.lastFaceitSync.getTime() < SYNC_COOLDOWN_MS) {
     return result;
   }
 
-  // Fetch latest matches
-  let matches;
+  let history: FaceitMatchSummary[];
   try {
-    matches = await getMatchHistory(user.faceitId);
-    console.log("[FACEIT Sync] API returned", matches.length, "matches");
+    history = await getMatchHistory(faceitId, SYNC_MATCHES);
   } catch (err) {
-    console.error("[FACEIT Sync] API error:", err);
-    result.errors.push(
-      `Failed to fetch match history: ${err instanceof Error ? err.message : "Unknown error"}`
-    );
+    console.error("[FACEIT Sync] History error:", err);
+    result.error = err instanceof FaceitApiError && err.status === 429 ? "rate_limited" : "unavailable";
     return result;
   }
 
-  const finishedMatches = matches.filter(
-    (m) => m.status.toLowerCase() === "finished"
+  // A match can shift onto the next page while we read: keep each one once.
+  const finished = [
+    ...new Map(
+      history.filter((m) => m.status.toLowerCase() === "finished").map((m) => [m.match_id, m])
+    ).values(),
+  ];
+  const stored = new Map(
+    (
+      await prisma.faceitMatch.findMany({
+        where: { userId, faceitMatchId: { in: finished.map((m) => m.match_id) } },
+        select: { faceitMatchId: true, result: true, score: true },
+      })
+    ).map((m) => [m.faceitMatchId, m])
   );
-  console.log("[FACEIT Sync] Finished:", finishedMatches.length);
+  // New matches, plus stored ones without a result or with maps ("1-0") instead of rounds.
+  const queue = finished.filter((m) => {
+    const row = stored.get(m.match_id);
+    return !row || !row.result || /^[01]-[01]$/.test(row.score);
+  });
 
-  for (const match of finishedMatches) {
-    try {
-      // Skip if already stored
-      const existing = await prisma.faceitMatch.findUnique({
-        where: { userId_faceitMatchId: { userId, faceitMatchId: match.match_id } },
-        select: { result: true },
-      });
-      if (existing) {
-        // Matches synced before results were stored get theirs once.
-        if (!existing.result) {
-          const details = await getMatchDetails(match.match_id);
-          const r = userResult(details, user.faceitId);
-          if (r) {
-            await prisma.faceitMatch.update({
-              where: { userId_faceitMatchId: { userId, faceitMatchId: match.match_id } },
-              data: { result: r },
-            });
-          }
-        }
-        result.skipped++;
-        continue;
+  const worker = async () => {
+    while (result.failed < SYNC_MAX_FAILED) {
+      const match = queue.shift();
+      if (!match) return;
+      try {
+        const row = faceitMatchRow(await getMatchDetails(match.match_id), faceitId, match);
+        await prisma.faceitMatch.upsert({
+          where: { userId_faceitMatchId: { userId, faceitMatchId: match.match_id } },
+          create: { userId, ...row },
+          update: { score: row.score, result: row.result },
+        });
+        if (!stored.has(match.match_id)) result.synced++;
+      } catch (err) {
+        console.error("[FACEIT Sync] Error processing match", match.match_id, err);
+        result.failed++;
       }
-
-      // Fetch match details for map and score
-      const details = await getMatchDetails(match.match_id);
-      const row = faceitMatchRow(details, user.faceitId, match);
-      await prisma.faceitMatch.create({ data: { userId, ...row } });
-      const { map, score } = row;
-
-      console.log("[FACEIT Sync] Stored match:", match.match_id, map, score);
-      result.synced++;
-    } catch (err) {
-      console.error("[FACEIT Sync] Error processing match", match.match_id, err);
-      result.errors.push(
-        `Match ${match.match_id}: ${err instanceof Error ? err.message : "Unknown error"}`
-      );
     }
-  }
+  };
+  await Promise.all(Array.from({ length: SYNC_PARALLEL }, worker));
+  result.failed += queue.length; // left out when we stopped early
 
   await prisma.user.update({
     where: { id: userId },

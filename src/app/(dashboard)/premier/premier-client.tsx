@@ -30,6 +30,9 @@ export interface PremierRow {
 interface Props {
   rows: PremierRow[];
   steamLinked: boolean;
+  /** The server has a Steam key, so a sync can run. */
+  historyAvailable: boolean;
+  /** The player saved their code. */
   historyOn: boolean;
   lastSync: string | null;
 }
@@ -74,7 +77,7 @@ async function send(url: string, method: string, body?: unknown) {
   return { ok: res.ok, data };
 }
 
-export function PremierClient({ rows, steamLinked, historyOn, lastSync }: Props) {
+export function PremierClient({ rows, steamLinked, historyAvailable, historyOn, lastSync }: Props) {
   const t = useT();
   const toast = useToast();
   const router = useRouter();
@@ -242,9 +245,18 @@ export function PremierClient({ rows, steamLinked, historyOn, lastSync }: Props)
         <CardHeader
           title={t("premier.historyTitle")}
           description={t("premier.historyDescription")}
-          action={historyOn ? <Badge variant="success">{t("premier.historyOn")}</Badge> : undefined}
+          action={historyAvailable && historyOn ? <Badge variant="success">{t("premier.historyOn")}</Badge> : undefined}
         />
-        {!steamLinked ? (
+        {!historyAvailable ? (
+          <div className="space-y-3">
+            <p className="text-sm text-[var(--warning)]">{t("premier.errNoApiKey")}</p>
+            {historyOn && (
+              <Button variant="ghost" onClick={disableHistory} disabled={historyBusy !== null}>
+                {t("premier.disable")}
+              </Button>
+            )}
+          </div>
+        ) : !steamLinked ? (
           <div className="space-y-3">
             <p className="text-sm text-[var(--text-secondary)]">{t("premier.historyNeedsSteam")}</p>
             <Link href="/settings" className={buttonVariants({ variant: "secondary", size: "sm" })}>

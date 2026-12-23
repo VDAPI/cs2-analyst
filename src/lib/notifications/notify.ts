@@ -8,6 +8,9 @@ import { createT } from "@/lib/i18n/translate";
 import { isLocale, DEFAULT_LOCALE } from "@/lib/i18n/config";
 import { sendPushToUser } from "./push";
 import { notifyDiscord } from "@/lib/discord/notify";
+import { notifyTeamChannels } from "@/lib/discord/team";
+import { ownSteamId } from "@/lib/discord/data";
+import { playerScore } from "@/lib/match-score";
 import { notificationView, type NotificationData } from "./text";
 
 /** Notifies about one upload, based on its current status. No-op while it is still running. */
@@ -22,7 +25,14 @@ export async function notifyUploadFinished(prisma: PrismaClient, uploadId: strin
         fileName: true,
         matchId: true,
         deletedAt: true,
-        match: { select: { map: true, scoreCT: true, scoreT: true } },
+        match: {
+          select: {
+            map: true,
+            scoreCT: true,
+            scoreT: true,
+            players: { select: { steamId: true, team: true } },
+          },
+        },
         user: { select: { locale: true } },
       },
     });
@@ -41,7 +51,7 @@ export async function notifyUploadFinished(prisma: PrismaClient, uploadId: strin
 
     const data: NotificationData = {
       map: upload.match?.map ?? null,
-      score: upload.match ? `${upload.match.scoreCT}:${upload.match.scoreT}` : null,
+      score: upload.match ? playerScore(upload.match, await ownSteamId(prisma, upload.userId)) : null,
       fileName: upload.fileName,
       error: type === "ANALYSIS_FAILED" ? upload.error : null,
     };
@@ -54,9 +64,16 @@ export async function notifyUploadFinished(prisma: PrismaClient, uploadId: strin
     await sendPushToUser(prisma, upload.userId, { ...view, tag: `upload-${uploadId}` });
     // Discord (S26): DM from the bot and/or the player's channel webhook.
     // Not awaited: Discord retries (429, timeouts) must not hold up the worker.
-    void notifyDiscord(prisma, upload.userId, { type, matchId: upload.matchId, data }).catch((err) =>
-      console.error(`[notify] discord failed uploadId=${uploadId}`, err)
-    );
+    void (async () => {
+      const matchId = type === "ANALYSIS_DONE" ? upload.matchId : null;
+      const coveredWebhooks = matchId
+        ? await notifyTeamChannels(prisma, upload.userId, matchId).catch((err) => {
+            console.error(`[notify] team channel failed uploadId=${uploadId}`, err);
+            return [];
+          })
+        : [];
+      await notifyDiscord(prisma, upload.userId, { type, matchId: upload.matchId, data }, { coveredWebhooks });
+    })().catch((err) => console.error(`[notify] discord failed uploadId=${uploadId}`, err));
   } catch (err) {
     console.error(`[notify] failed uploadId=${uploadId}`, err);
   }

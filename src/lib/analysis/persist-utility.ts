@@ -7,6 +7,8 @@
  * Also the map-wide data utility findings and the lineups screen read: callout
  * cells (MapPlaceCell) and the lineup base built from every match's throws.
  */
+import { GRENADE_WEAPONS } from "@/lib/parsers/grenade-throws";
+import { ANALYSIS_TX } from "./tx";
 import { siteCentresFromCells, type SiteCentres } from "./sites";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { decodeRoundTicksCached } from "@/lib/replay/decode-cache";
@@ -14,11 +16,6 @@ import { analyzeUtility, UTILITY_VERSION, type GrenadeKind, type UtilityFrame, t
 import { buildLineups, type Lineup, type LineupThrow } from "./lineups";
 import { placeLookup, type PlaceCell } from "./places";
 import type { Point3 } from "./utility";
-
-const GRENADE_WEAPONS = [
-  "weapon_smokegrenade", "weapon_flashbang", "weapon_hegrenade", "weapon_molotov", "weapon_incgrenade", "weapon_decoy",
-  "smokegrenade", "flashbang", "hegrenade", "molotov", "incgrenade", "decoy",
-];
 
 const KIND: Record<string, GrenadeKind> = {
   SMOKE: "SMOKE",
@@ -108,7 +105,7 @@ export async function computeAndPersistUtility(prisma: PrismaClient, matchId: st
         moments: moments as unknown as Prisma.InputJsonValue,
       })),
     });
-  });
+  }, ANALYSIS_TX);
   return results.length;
 }
 

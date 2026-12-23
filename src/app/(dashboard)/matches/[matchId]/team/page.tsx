@@ -7,7 +7,7 @@ import { prisma } from "@/lib/db/prisma";
 import { ownMatchWhere } from "@/lib/sharing/access";
 import { getT } from "@/lib/i18n/server";
 import type { MessageKey, TFunction } from "@/lib/i18n/translate";
-import { getMatchTeamReport } from "@/lib/team/load";
+import { getMatchTeamReport } from "@/lib/team/map-report";
 import { DEFAULT_PROBE_S, SETUP_PROBE_S, type Insight, type RoundBreakdown } from "@/lib/team/antistrat";
 import {
   BUY_KEY,

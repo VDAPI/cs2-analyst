@@ -26,6 +26,8 @@ import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import bcrypt from "bcryptjs";
 import { PrismaClient, type Prisma } from "@prisma/client";
 import { parseAndPersistDemo } from "../src/lib/parsers/persist-demo";
+import { parseAndPersistReplayData } from "../src/lib/parsers/persist-replay";
+import { decodeRoundTicks } from "../src/lib/replay/round-ticks";
 import { deleteUploadDemo } from "../src/lib/storage/demo-store";
 import { getR2Config, r2EnsureBucket } from "../src/lib/storage/r2";
 import { refreshNorms } from "../src/lib/norms/persist";
@@ -34,6 +36,7 @@ import { getDemoMatchId, setDemoMatchId } from "../src/lib/demo/demo-match";
 import {
   DEFAULT_FIXTURE_ROUNDS,
   FIXTURE_PLAYER_STEAM_ID,
+  FIXTURE_RUN_SPEED,
   fixtureDemoText,
   type FixtureOutcome,
 } from "../src/lib/parsers/fixture-demo";
@@ -125,10 +128,46 @@ async function analyseSample(userId: string, s: (typeof SAMPLES)[number]): Promi
   return upload.id;
 }
 
+/**
+ * Sample analyses made before 2026-12-23 hold the fixture's old speeds, which
+ * now read 4× too slow (real demos were always 4× too fast in storage and are
+ * corrected on read, see round-ticks.ts). Store their replay data again.
+ */
+async function repairSampleSpeeds(userId: string) {
+  for (const s of SAMPLES) {
+    const upload = await prisma.demoUpload.findFirst({
+      where: { userId, fileName: s.fileName, status: "COMPLETED", matchId: { not: null } },
+      select: { id: true, matchId: true },
+    });
+    const ticks = await prisma.roundTicks.findFirst({ where: { round: { matchId: upload?.matchId ?? "" } } });
+    if (!upload?.matchId || !ticks) continue;
+    const top = Math.max(...decodeRoundTicks(ticks).flatMap((f) => f.players.map((p) => Math.hypot(p.velX, p.velY))));
+    if (top > FIXTURE_RUN_SPEED / 2) continue;
+    const filePath = join(tmpdir(), `cs2analyst-seed-${upload.id}.dem`);
+    await writeFile(filePath, fixtureDemoText(s.seed, s.rounds));
+    try {
+      await parseAndPersistReplayData(prisma, upload.matchId, filePath);
+      // Findings rebuild on the next view, from freshly computed stats.
+      const where = { matchId: upload.matchId };
+      await prisma.$transaction([
+        prisma.mechanicsStats.deleteMany({ where }),
+        prisma.aimStats.deleteMany({ where }),
+        prisma.utilityStats.deleteMany({ where }),
+        prisma.tacticsStats.deleteMany({ where }),
+        prisma.match.update({ where: { id: upload.matchId }, data: { findingsVersion: null } }),
+      ]);
+      console.log(`setup: poprawiona prędkość graczy w ${s.fileName}`);
+    } finally {
+      await unlink(filePath).catch(() => {});
+    }
+  }
+}
+
 async function seedAccount() {
   const existing = await prisma.user.findUnique({ where: { email: LOCAL_USER.email }, select: { id: true } });
   if (existing) {
     console.log(`setup: konto testowe ${LOCAL_USER.email} już jest, pomijam przykładowe analizy`);
+    await repairSampleSpeeds(existing.id);
     return;
   }
   // steamId is unique: link the sample player only if nobody holds it yet.

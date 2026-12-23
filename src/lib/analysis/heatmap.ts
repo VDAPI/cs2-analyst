@@ -100,34 +100,3 @@ export function drawHeatmap(
   ctx.filter = "none";
   ctx.globalAlpha = 1;
 }
-
-/**
- * Calculate HLTV 2.1 rating from round-level data.
- * Simplified approximation — actual formula is proprietary.
- */
-export function calculateHLTVRating(stats: {
-  kills: number;
-  deaths: number;
-  assists: number;
-  adr: number;
-  kast: number; // % of rounds with Kill/Assist/Survived/Traded
-  rounds: number;
-}): number {
-  const { kills, deaths, assists, adr, kast, rounds } = stats;
-  if (rounds === 0) return 0;
-
-  const kpr = kills / rounds;
-  const dpr = deaths / rounds;
-  const impact = 2.13 * kpr + 0.42 * (assists / rounds) - 0.41;
-
-  // HLTV 2.1 approximation
-  const rating =
-    0.0073 * kast +
-    0.3591 * kpr +
-    -0.5329 * dpr +
-    0.2372 * impact +
-    0.0032 * adr +
-    0.1587;
-
-  return Math.max(0, Math.round(rating * 100) / 100);
-}

@@ -1,6 +1,9 @@
-# Dział Integracje: stan (2026-12-22)
+# Dział Integracje: stan (2026-12-23)
 
-Runda R01 (audyt, faza 0) gotowa i na stronie ocen (`docs/zespol/STRONA.md`). Kod aplikacji bez zmian. Czekamy na wybór właściciela.
+**Decyzje właściciela (2026-12-23, głosowo): naprawy = tak, Discord = B, dodawanie meczów = B, scouting = B.**
+Kolejność budowy, każde osobnym PR: 1. sześć napraw, 2. Discord B, 3. scouting B, 4. dodawanie meczów B.
+
+Runda R01 (audyt, faza 0) gotowa i na stronie ocen (`docs/zespol/STRONA.md`). 
 
 | Karta | Krytyk | Rekomendacja |
 |---|---|---|
@@ -22,5 +25,5 @@ Poza działem: „Peak for FACEIT” (`extension/`, `cloudflare/`).
 - Scouting: próg i ekran na tej samej mierze (surowy winrate), minimalna liczba meczów, wszystkie dzisiejsze dane zostają pod „▸”.
 - Scouting: przed „razem 4/5” sprawdzić na żywym API, czy `games/cs2/stats` zwraca id meczu.
 - Naprawy: wynik CT:T jest też w liście `/matches` (`matches/page.tsx`); sync do 100 meczów z timeoutem, 429 i małą równoległością.
-- Sprawdzić na żywym API, czy `results.score` z FACEIT to rundy, czy wygrane mapy (`sync.ts`, `faceitMatchRow`).
+- FACEIT podaje rundy w `detailed_results`, a `results.score` bywa liczbą wygranych map; `factionScore` bierze rundy, gdy mapa jest jedna. Na żywym API jeszcze nie sprawdzone.
 - Discord: jedna wiadomość wg `demoKey`; przyciski w webhooku do sprawdzenia, zapasowo linki; krótkie nazwy błędów PL/EN.

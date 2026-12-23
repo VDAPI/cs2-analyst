@@ -10,6 +10,7 @@ import { FaceitSyncTrigger } from "@/components/faceit-sync-trigger";
 import { FaceitHistoryPicker } from "@/components/faceit-history-picker";
 import { activeUploadId, faceitDownloadsEnabled, FACEIT_UPLOAD_INCLUDE } from "@/lib/faceit/analyze";
 import { getPlanUsage } from "@/lib/limits";
+import { faceitOwnScore, ownScore } from "@/lib/match-score";
 import Link from "next/link";
 import { GettingStarted } from "@/components/onboarding/getting-started";
 
@@ -147,7 +148,7 @@ export default async function MatchesPage({
             value={playerMatches > 0 ? `${winRate}%` : "--%"}
             accentColor="var(--good)"
           />
-          <StatCard label="Śr. rating HLTV" value={avgHltv} />
+          <StatCard label="Śr. rating" value={avgHltv} />
           <StatCard label="Śr. ADR" value={avgAdr} />
         </div>
       )}
@@ -201,17 +202,21 @@ export default async function MatchesPage({
                   ? "var(--text-primary)"
                   : "var(--text-tertiary)";
 
+            // The user's team first; without the user in the match, CT : T.
+            const [left, right] = userPlayer
+              ? ownScore(userPlayer.team, match.scoreCT, match.scoreT)
+              : [match.scoreCT, match.scoreT];
             const score = (
               <span
                 className="stat-small whitespace-nowrap"
-                title="Wynik CT : T"
+                title={userPlayer ? "Twoja drużyna : rywale" : "Wynik CT : T"}
               >
-                <span style={{ color: scoreColor(match.scoreCT, match.scoreT) }}>
-                  {match.scoreCT}
+                <span style={{ color: scoreColor(left, right) }}>
+                  {left}
                 </span>
                 <span className="mx-1 text-[var(--text-disabled)]">:</span>
-                <span style={{ color: scoreColor(match.scoreT, match.scoreCT) }}>
-                  {match.scoreT}
+                <span style={{ color: scoreColor(right, left) }}>
+                  {right}
                 </span>
               </span>
             );
@@ -286,7 +291,7 @@ export default async function MatchesPage({
                 matches={unlinkedFaceitMatches.map((fm) => ({
                   id: fm.id,
                   map: fm.map,
-                  score: fm.score,
+                  score: faceitOwnScore(fm.score, fm.result),
                   date: fm.date.toISOString(),
                   competition: fm.competition,
                   result: fm.result,

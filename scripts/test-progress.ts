@@ -33,7 +33,7 @@ import {
 import { formatDelta, formatProgressValue } from "@/lib/progress/format";
 import { GOAL_WINDOW, evaluateGoal, suggestGoals, validTarget } from "@/lib/progress/goals";
 import { BADGE_KEYS, BADGE_RULES, computeBadges } from "@/lib/progress/badges";
-import { resolvePlayer } from "@/lib/progress/identity";
+import { isOwnPlayer, resolvePlayer } from "@/lib/progress/identity";
 import { buildProgressView } from "@/lib/progress/view";
 import {
   isShareToken,
@@ -239,6 +239,15 @@ check("most frequent player (3 of 3)", resolvePlayer({ appearances, totalMatches
 check("candidates keep the latest name", resolvePlayer({ appearances, totalMatches: 3 }).candidates[0].name === "me2");
 check("one match → ambiguous", resolvePlayer({ appearances: [ap("A", "x", 1), ap("B", "y", 1)], totalMatches: 1 }).steamId === null);
 check("tie → ambiguous", resolvePlayer({ appearances: [ap("A", "x", 1), ap("B", "y", 1), ap("A", "x", 2), ap("B", "y", 2)], totalMatches: 2 }).how === "none");
+check("own player: the default pick", isOwnPlayer({ appearances, totalMatches: 3 }));
+check("own player: a teammate picked by hand isn't", !isOwnPlayer({ requested: "B", sessionSteamId: "A", appearances, totalMatches: 3 }));
+check("own player: picking yourself by hand is", isOwnPlayer({ requested: "A", sessionSteamId: "A", appearances, totalMatches: 3 }));
+check("own player: unknown user → nobody", !isOwnPlayer({ requested: "A", appearances: [ap("A", "x", 1), ap("B", "y", 1)], totalMatches: 1 }));
+// Public screens (profile, friends) must never guess: a teammate's stats would show under the account's name.
+check("confirmedOnly: no guess by frequency", resolvePlayer({ confirmedOnly: true, appearances, totalMatches: 3 }).steamId === null);
+check("confirmedOnly: an explicit pick doesn't count", resolvePlayer({ confirmedOnly: true, requested: "B", appearances, totalMatches: 3 }).how === "none");
+check("confirmedOnly: linked Steam works", resolvePlayer({ confirmedOnly: true, sessionSteamId: "C", appearances, totalMatches: 3 }).how === "steam");
+check("confirmedOnly: FACEIT nickname works", resolvePlayer({ confirmedOnly: true, faceitNickname: "FaceitNick", appearances, totalMatches: 3 }).how === "faceit");
 
 // ─── 8. Sharing ────────────────────────────────────────────
 
