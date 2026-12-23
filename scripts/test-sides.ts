@@ -35,6 +35,7 @@ import {
   type Side,
 } from "@/lib/utils/sideSplit";
 import { detectClutchesBySide } from "@/lib/utils/clutches";
+import { axisMark, buildMatchOverview, liveStartsOf, type OverviewRoundInput } from "@/lib/match/overview";
 
 const checks: [string, boolean][] = [];
 const check = (label: string, ok: boolean) => checks.push([label, ok]);
@@ -309,6 +310,98 @@ check("playerSideAtRound defaults to a 24-round match", playerSideAtRound("CT", 
   check("who left early keeps their teammates' team", roster.get("left")?.team === "T");
   check("final sides from the demo", roster.get("a")?.team === "CT" && roster.get("x")?.team === "T");
   check("everyone counts when the ticks can't be read", resolveRoster(info, null, live).size === 5);
+}
+
+// ─── Match screen: rounds from one team's view (R01) ─────────
+
+{
+  const players = [1, 2, 3, 4, 5].flatMap((n) => [
+    { steamId: `a${n}`, name: `A${n}`, team: "CT" },
+    { steamId: `b${n}`, name: `B${n}`, team: "T" },
+  ]);
+  const kill = (id: string, tick: number, attacker: string, victim: string) => ({
+    id,
+    tick,
+    attackerSteamId: attacker,
+    attackerName: attacker,
+    victimSteamId: victim,
+    victimName: victim,
+    weapon: "ak47",
+    headshot: false,
+    wallbang: false,
+    throughSmoke: false,
+    noScope: false,
+  });
+  /** 30 rounds, regulation 12:12 with a swap after 12, then an overtime 4:2 for team A. */
+  const sidesA = (n: number): Side => ruleSideAtRound("CT", n, 30);
+  const rounds: OverviewRoundInput[] = [];
+  let a = 0;
+  let b = 0;
+  for (let n = 1; n <= 30; n++) {
+    const aWins = n <= 24 ? n % 2 === 0 : n <= 28;
+    if (aWins) a++;
+    else b++;
+    rounds.push({
+      id: `r${n}`,
+      number: n,
+      winner: aWins ? sidesA(n) : sidesA(n) === "CT" ? "T" : "CT",
+      winReason: "ELIMINATION",
+      endTick: n * 1000 + 900,
+      ctScore: a,
+      tScore: b,
+      ctEquipVal: 1000,
+      tEquipVal: 2000,
+      buyType_CT: "ECO",
+      buyType_T: "FULL_BUY",
+      kills: [],
+      bombs: [],
+    });
+  }
+  // Round 2 (A wins): A1 alone against two after four A deaths, wins with a 3K.
+  rounds[1].kills = [
+    kill("k1", 2100, "a1", "b1"),
+    kill("k2", 2110, "b2", "a2"),
+    kill("k3", 2120, "a3", "b2"),
+    kill("k4", 2130, "b3", "a3"),
+    kill("k5", 2140, "a4", "b3"),
+    kill("k6", 2150, "b4", "a4"),
+    kill("k7", 2160, "b4", "a5"),
+    kill("k8", 2170, "a1", "b4"),
+    kill("k9", 2180, "a1", "b5"),
+    kill("k10", 2950, "b5", "b1"),
+  ];
+  rounds[1].bombs = [
+    { tick: 2145, type: "PLANTED", playerSteamId: "b4", site: "A" },
+    { tick: 2990, type: "PLANTED", playerSteamId: "b4", site: "B" },
+    { tick: 2146, type: "DROPPED", playerSteamId: "b4", site: null },
+  ];
+  const input = { tickRate: 64, players, rounds };
+  const mine = buildMatchOverview({ ...input, viewerId: "a1" });
+  const theirs = buildMatchOverview({ ...input, viewerId: "b1" });
+  const nobody = buildMatchOverview({ ...input, viewerId: "x" });
+  const shape = (o: typeof mine) => o.segments.map((s) => `${s.kind}${s.index}${s.side ?? ""} ${s.score.join(":")}`).join(", ");
+  check("overview: halves and the overtime, own team first", shape(mine) === `half1${sidesA(1)} 6:6, half2${sidesA(13)} 6:6, overtime1 4:2`);
+  check("overview: the other team sees the mirror", shape(theirs) === `half1${sidesA(13)} 6:6, half2${sidesA(1)} 6:6, overtime1 2:4`);
+  check("overview: viewer outside the match is neutral, CT finishers first", !nobody.viewer && shape(nobody) === shape(mine));
+  const r2 = mine.segments[0].rounds[1];
+  check("overview: own buy follows the side played", r2.own.buy === (sidesA(2) === "CT" ? "ECO" : "FULL_BUY") && r2.own.buy !== r2.opp.buy);
+  check("overview: events in time order, late plant dropped, late kill marked",
+    r2.events.map((e) => e.kind[0]).join("") === "kkkkkpkkkkk" && r2.events.filter((e) => e.late).length === 1 && r2.plantTick === 2145);
+  check("overview: a team kill is marked and is no frag", r2.events.some((e) => e.kind === "kill" && e.teamKill) && r2.marks.every((m) => m.name !== "B5"));
+  check("overview: axis shows the won 1vX or 3K, never a lost 1vX",
+    axisMark(r2)?.steamId === "a1" && axisMark({ marks: [{ label: "1v3", steamId: "b1", name: "B1", own: false, me: false, won: false }] }) === null);
+  check("overview: a round without events has no known ending", mine.segments[0].rounds[0].end === null && r2.end === "elimination");
+  check("overview: traded deaths are counted", mine.tradedDeaths.a2 === 1);
+  check("overview: no rounds, no segments", buildMatchOverview({ ...input, rounds: [], viewerId: null }).segments.length === 0);
+  const starts = liveStartsOf(
+    [
+      { roundNumber: 1, tick: 500, roundTime: 0 },
+      { roundNumber: 1, tick: 1640, roundTime: 10 },
+      { roundNumber: 2, tick: 9000, roundTime: 0 },
+    ],
+    64
+  );
+  check("live start: read back from a finding, a clamped 0 says nothing", starts.get(1) === 1000 && !starts.has(2));
 }
 
 // ─── Report ──────────────────────────────────────────────────
