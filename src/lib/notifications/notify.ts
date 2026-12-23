@@ -8,6 +8,7 @@ import { createT } from "@/lib/i18n/translate";
 import { isLocale, DEFAULT_LOCALE } from "@/lib/i18n/config";
 import { sendPushToUser } from "./push";
 import { notifyDiscord } from "@/lib/discord/notify";
+import { notifyTeamChannels } from "@/lib/discord/team";
 import { ownSteamId } from "@/lib/discord/data";
 import { playerScore } from "@/lib/match-score";
 import { notificationView, type NotificationData } from "./text";
@@ -66,6 +67,11 @@ export async function notifyUploadFinished(prisma: PrismaClient, uploadId: strin
     void notifyDiscord(prisma, upload.userId, { type, matchId: upload.matchId, data }).catch((err) =>
       console.error(`[notify] discord failed uploadId=${uploadId}`, err)
     );
+    if (type === "ANALYSIS_DONE" && upload.matchId) {
+      void notifyTeamChannels(prisma, upload.userId, upload.matchId).catch((err) =>
+        console.error(`[notify] team channel failed uploadId=${uploadId}`, err)
+      );
+    }
   } catch (err) {
     console.error(`[notify] failed uploadId=${uploadId}`, err);
   }

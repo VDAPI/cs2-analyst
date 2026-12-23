@@ -4,7 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import { ensureInviteCode, getTeamContext, memberCandidates } from "@/lib/team/load";
-import { canManageContent, canManageTeam } from "@/lib/team/roster";
+import { canManageContent, canManageTeam, minTogether } from "@/lib/team/roster";
 import { TeamHeader } from "@/components/team/team-header";
 import { TeamSettings } from "@/components/team/team-settings";
 
@@ -22,6 +22,10 @@ export default async function TeamSettingsPage({ params }: Props) {
   if (!ctx) notFound();
 
   const inviteCode = canManageContent(ctx.role) ? await ensureInviteCode(prisma, teamId, ctx.team.inviteCode) : null;
+  // The webhook carries a token: only "set or not" leaves the server.
+  const channel = canManageContent(ctx.role)
+    ? await prisma.team.findUnique({ where: { id: teamId }, select: { discordWebhookUrl: true } })
+    : null;
   const candidates = await memberCandidates(prisma, session.user.id);
   // Names of the roster's SteamIDs as they appear in demos (latest first).
   const ids = [...new Set([...ctx.roster, ...candidates.map((c) => c.steamId)])];
@@ -46,6 +50,7 @@ export default async function TeamSettingsPage({ params }: Props) {
         meId={ctx.memberId}
         canManage={canManageTeam(ctx.role)}
         canManageRoster={canManageContent(ctx.role)}
+        discord={channel && { connected: channel.discordWebhookUrl != null, minPlayers: ctx.roster.length < 2 ? null : minTogether(ctx.roster.length) }}
         members={ctx.members.map((m) => ({
           id: m.id,
           name: m.user.name ?? inGameName[m.steamId ?? m.user.steamId ?? ""] ?? null,

@@ -147,7 +147,7 @@ export async function ensureInviteCode(prisma: PrismaClient, teamId: string, cur
   return code;
 }
 
-interface MatchHead {
+export interface MatchHead {
   id: string;
   map: string;
   date: Date;
@@ -162,7 +162,7 @@ const libraryWhere = (userIds: string[]): Prisma.MatchWhereInput => ({
 });
 
 /** The same demo uploaded by two members is one match. */
-const demoKey = (m: MatchHead) =>
+export const demoKey = (m: Omit<MatchHead, "id" | "date">) =>
   `${m.map}|${m.totalTicks}|${m.scoreCT}-${m.scoreT}|${m.players.map((p) => p.steamId).sort().join(",")}`;
 
 async function candidateMatches(prisma: PrismaClient, userIds: string[], steamIds: string[]): Promise<MatchHead[]> {
