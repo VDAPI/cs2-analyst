@@ -116,12 +116,14 @@ export function useNoteMarks(): NoteMark[] {
 }
 
 /**
- * For the live session: what the leader is drawing right now (empty once the
- * tools are put away), and the list. `revision` changes when this viewer
+ * For the live session: what the leader is drawing right now, the line under the
+ * finger included (empty once the tools are put away), and the list. `revision` changes when this viewer
  * saved, shared or deleted a note, so others should reload theirs.
  */
 export function useSketch() {
-  const shapes = useNotes((s) => (s.drawing && s.sketch ? s.sketch.shapes : NONE));
+  const done = useNotes((s) => (s.drawing && s.sketch ? s.sketch.shapes : NONE));
+  const stroke = useNotes((s) => (s.drawing ? s.stroke : null));
+  const shapes = useMemo(() => (stroke ? [...done, stroke] : done), [done, stroke]);
   const drawing = useNotes((s) => s.drawing);
   const revision = useNotes((s) => s.revision);
   const replaceNotes = useNotes((s) => s.replaceNotes);

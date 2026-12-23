@@ -38,6 +38,8 @@ export interface NotesState {
   tool: DrawTool;
   color: NoteColor;
   sketch: Sketch | null;
+  /** The line under the finger right now, for the live session. */
+  stroke: NoteShape | null;
   saving: boolean;
   /** Grows with every note this viewer saves, shares or deletes. */
   revision: number;
@@ -107,6 +109,7 @@ export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreAp
       tool: "arrow",
       color: "lime",
       sketch: null,
+      stroke: null,
       saving: false,
       revision: 0,
       listOpen: false,
