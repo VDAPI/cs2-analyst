@@ -266,10 +266,11 @@ function PendingRow({ item, stage }: { item: QueueItem; stage: Stage }) {
         <p
           className={cn(
             "text-xs md:hidden",
-            failed ? "line-clamp-2 text-[var(--mistake)]" : running ? "text-[var(--accent-hover)]" : "text-[var(--text-tertiary)]"
+            failed ? "text-[var(--mistake)]" : running ? "text-[var(--accent-hover)]" : "text-[var(--text-tertiary)]"
           )}
         >
-          {status} {percent !== null && <span className="font-mono tabular-nums">{percent}%</span>}
+          {status}
+          {percent !== null && <> · <span className="font-mono tabular-nums">{percent}%</span></>}
         </p>
       </div>
 

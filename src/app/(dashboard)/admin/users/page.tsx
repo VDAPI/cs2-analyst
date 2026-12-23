@@ -16,22 +16,18 @@ export default async function AdminUsersPage({
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        eyebrow="Admin"
-        title="Użytkownicy"
-        description="Plan, wykorzystanie limitu w tym miesiącu i własny limit dem dla wybranych graczy."
-      />
+      <PageHeader title="Konta" />
       <AdminNav failed={counts.failed} />
 
       <form action="/admin/users" className="flex gap-2 sm:max-w-md" role="search">
         <label htmlFor="admin-user-search" className="sr-only">
-          Szukaj użytkownika
+          Szukaj konta
         </label>
         <Input
           id="admin-user-search"
           name="q"
           defaultValue={q}
-          placeholder="Email, nick FACEIT, Steam ID"
+          placeholder="E-mail, nick FACEIT, Steam ID"
           autoComplete="off"
         />
         <Button type="submit" variant="secondary" size="icon" aria-label="Szukaj" className="h-auto shrink-0">

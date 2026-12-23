@@ -10,6 +10,7 @@ import type { AdminUserRow } from "@/lib/admin/data";
 import type { Plan } from "@prisma/client";
 
 const PLANS: Plan[] = ["FREE", "PRO", "TEAM"];
+const PLAN_NAME: Record<Plan, string> = { FREE: "Darmowy", PRO: "Pro", TEAM: "Drużyna" };
 
 function UserEditor({
   user,
@@ -67,7 +68,7 @@ function UserEditor({
         >
           {PLANS.map((p) => (
             <option key={p} value={p}>
-              {p} ({planLimits[p]}/mies.)
+              {PLAN_NAME[p]} ({planLimits[p]}/mies.)
             </option>
           ))}
         </select>
@@ -118,22 +119,22 @@ export function AdminUsersList({
   const [editing, setEditing] = useState<string | null>(null);
 
   if (users.length === 0) {
-    return <EmptyState icon={Users} title="Brak użytkowników" description="Zmień wyszukiwanie." />;
+    return <EmptyState icon={Users} title="Brak kont" description="Zmień wyszukiwanie." />;
   }
 
   return (
-    <div className="space-y-3">
+    <Card className="divide-y divide-[var(--border)] overflow-hidden p-0 md:p-0">
       {users.map((u) => {
         const limit = u.effectiveLimit;
         const pct = limit != null && limit > 0 ? Math.min(100, (u.usedThisMonth / limit) * 100) : limit === 0 ? 100 : 0;
         const atLimit = limit != null && u.usedThisMonth >= limit;
         return (
-          <Card key={u.id} className="p-3 sm:p-4">
+          <div key={u.id} className="px-3 py-2.5 sm:px-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <p className="break-all font-semibold text-[var(--text-primary)]">{u.label}</p>
-                  <Badge variant={u.plan === "FREE" ? "neutral" : "lime"}>{u.plan}</Badge>
+                  <Badge variant={u.plan === "FREE" ? "neutral" : "lime"}>{PLAN_NAME[u.plan]}</Badge>
                   {u.role === "ADMIN" && (
                     <Badge variant="default">
                       <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
@@ -206,9 +207,9 @@ export function AdminUsersList({
                 onDone={() => setEditing(null)}
               />
             )}
-          </Card>
+          </div>
         );
       })}
-    </div>
+    </Card>
   );
 }
