@@ -5,17 +5,59 @@
  *
  * Pure module, covered by `npm run test:team`.
  */
-import { makeWorldToCanvas } from "@/lib/canvas/radar";
+import { floorOrigin, makeWorldToCanvas } from "@/lib/canvas/radar";
 import { FULL_RADAR, radarCrop, type RadarCrop } from "@/lib/studio/radar-crop";
-import { getMapConfig } from "@/lib/utils/maps";
+import { getMapConfig, radarConfigFor } from "@/lib/utils/maps";
+import type { SiteCentres } from "@/lib/analysis/sites";
 import type { RoundBreakdown } from "./antistrat";
 import type { Play } from "./plays";
 
 export type XY = [number, number];
 
-/** World point to radar pixel for `map` (the map's name, "de_mirage"). */
+/**
+ * World point to a flat one, rounded. Nuke and Vertigo draw their two floors
+ * next to each other: a point of the lower floor is moved to where the upper
+ * floor's scale puts it on that drawing. Reports keep flat points, so nothing
+ * after them needs the height, and two spots above each other stay apart.
+ */
+export function flatPoint(map: string): (x: number, y: number, z: number | null | undefined) => XY {
+  const config = radarConfigFor(map);
+  return (x, y, z) => {
+    const o = config ? floorOrigin(config, z) : null;
+    return o && config ? [Math.round(x + config.posX - o.posX), Math.round(y + config.posY - o.posY)] : [Math.round(x), Math.round(y)];
+  };
+}
+
+/** Names of the bombsites where the map draws them. */
+export function siteCallouts(map: string, sites: SiteCentres): Array<{ text: string; x: number; y: number }> {
+  const flat = flatPoint(map);
+  return (["A", "B"] as const).flatMap((text) => {
+    const s = sites[text];
+    if (!s) return [];
+    const [x, y] = flat(s.x, s.y, s.z);
+    return [{ text, x, y }];
+  });
+}
+
+/**
+ * A route in radar pixels cut where it changes floors: the two are drawn next
+ * to each other, so the line between them would cross the whole map.
+ */
+export function splitByFloor(map: string, points: XY[]): XY[][] {
+  const box = getMapConfig(map)?.lower?.box;
+  if (!box) return [points];
+  const below = ([x, y]: XY) => x >= box.x - 8 && x <= box.x + box.w + 8 && y >= box.y - 8 && y <= box.y + box.h + 8;
+  const parts: XY[][] = [];
+  points.forEach((p, i) => {
+    if (i === 0 || below(p) !== below(points[i - 1])) parts.push([p]);
+    else parts[parts.length - 1].push(p);
+  });
+  return parts;
+}
+
+/** Flat point (`flatPoint`) to radar pixel for `map` (the map's name, "de_mirage"). */
 export function radarPoint(map: string): (x: number, y: number) => XY {
-  const toCanvas = makeWorldToCanvas(getMapConfig(map) ?? null, 1024);
+  const toCanvas = makeWorldToCanvas(radarConfigFor(map), 1024);
   return (x, y) => {
     const p = toCanvas(x, y);
     return [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10];

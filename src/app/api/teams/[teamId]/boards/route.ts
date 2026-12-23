@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { z } from "zod";
 import { authOptions } from "@/lib/auth";
+import { loadTeamAccess } from "@/lib/billing/team-access";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import { rateLimit } from "@/lib/security/rate-limit-http";
@@ -11,7 +12,6 @@ import { BOARD_NAME_MAX, boardFromPlay, boardFromTokens, emptyBoard, parseBoardD
 import { findBoardMatch, lineupNames } from "@/lib/team/board-sources";
 import { namesFromReport, reportLanes } from "@/lib/team/breakdown-text";
 import { roundName } from "@/lib/team/match-view";
-import { MAX_BOARDS } from "@/lib/team/roster";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { getMapConfig } from "@/lib/utils/maps";
 
@@ -61,7 +61,10 @@ export async function POST(req: Request, { params }: Props) {
   if (!body.success) return fail("Invalid request", 400);
   const { map = "", fromRival, fromRound, copyOf } = body.data;
   if (!map && !fromRound && !copyOf) return fail("Invalid request", 400);
-  if ((await prisma.tacticBoard.count({ where: { teamId } })) >= MAX_BOARDS) return NextResponse.json({ error: "Board limit", max: MAX_BOARDS }, { status: 409 });
+  // Checked again under the team lock below; this one spares the work before it.
+  const { limits, paid } = await loadTeamAccess(prisma, teamId);
+  const limitReached = () => NextResponse.json({ error: "Board limit", max: limits.boards, upgrade: !paid }, { status: 409 });
+  if ((await prisma.tacticBoard.count({ where: { teamId } })) >= limits.boards) return limitReached();
 
   const { t } = await getT();
   const side = body.data.side ?? null;
@@ -112,12 +115,12 @@ export async function POST(req: Request, { params }: Props) {
 
   // Re-count under the team lock: parallel creates could all pass the early check.
   const board = await withTeamLock(prisma, teamId, async (tx) => {
-    if ((await tx.tacticBoard.count({ where: { teamId } })) >= MAX_BOARDS) return null;
+    if ((await tx.tacticBoard.count({ where: { teamId } })) >= limits.boards) return null;
     return tx.tacticBoard.create({
       data: { ...draft, name: body.data.name ?? draft.name, teamId, createdById: userId },
       select: { id: true },
     });
   });
-  if (!board) return NextResponse.json({ error: "Board limit", max: MAX_BOARDS }, { status: 409 });
+  if (!board) return limitReached();
   return NextResponse.json({ id: board.id });
 }

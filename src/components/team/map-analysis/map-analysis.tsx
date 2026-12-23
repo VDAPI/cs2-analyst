@@ -11,7 +11,7 @@ import type { AntiStratReport } from "@/lib/team/antistrat";
 import { BUY_FILTERS, buildView, duelPlayers, filterRounds, LAST_OPTIONS, MAP_VIEWS, NADE_FILTERS, parseMapQuery, peopleTable, type BuyFilter, type MapQuery, type MapView, type RawQuery } from "@/lib/team/map-view";
 import { cn } from "@/lib/utils/cn";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import { getMapConfig } from "@/lib/utils/maps";
+import { siteCallouts } from "@/lib/team/play-map";
 import type { PlayMapCallout } from "../play-map";
 import { Explorer } from "./explorer";
 import { FilterSelect, FilterTabs, type FilterOption } from "./filters";
@@ -28,12 +28,8 @@ const NADE_KEY = { SMOKE: "antistrat.utilSmoke", MOLOTOV: "antistrat.utilMolotov
 /** Filters a view adds to side, buy and demos; switching views drops them. */
 const OWN_FILTERS = ["type", "player", "first", "awp", "result", "bomb", "play", "page"] as const;
 
-/** A two-storey map whose sites are on top of each other gets one label. */
 async function siteLabels(map: string): Promise<PlayMapCallout[]> {
-  const { sites } = await getMapPlaces(prisma, map);
-  const { A, B } = sites;
-  if (A && B && Math.hypot(A.x - B.x, A.y - B.y) < 400) return [{ text: "A / B", x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 }];
-  return [...(A ? [{ text: "A", x: A.x, y: A.y }] : []), ...(B ? [{ text: "B", x: B.x, y: B.y }] : [])];
+  return siteCallouts(map, (await getMapPlaces(prisma, map)).sites);
 }
 
 /**
@@ -165,7 +161,6 @@ export async function MapAnalysis({
         info={infoKey && t(infoKey)}
         empty={t(filtered ? "teamMap.emptyFiltered" : EMPTY_KEY[q.view])}
         callouts={await siteLabels(map)}
-        mapNote={getMapConfig(map)?.lower ? t("teamMap.upperRadar") : undefined}
         watch={Object.fromEntries([...new Set(items.map((i) => i.total))].map((n) => [n, watchText(n)]))}
         shared={shared}
         teamId={teamId}

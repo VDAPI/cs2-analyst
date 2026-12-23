@@ -6,6 +6,7 @@
  * being sent; whichever screen shows that rival picks them up here.
  */
 import { useSyncExternalStore } from "react";
+import { unpackedName } from "@/lib/uploads/packing";
 
 export type SendError = "failed" | "notDemo" | "limit";
 
@@ -46,7 +47,7 @@ export function useRivalUploads(): SendItem[] {
 const warnBeforeLeaving = (e: BeforeUnloadEvent) => e.preventDefault();
 
 /** POST /api/uploads with progress (fetch can't report it). */
-function send(item: SendItem): Promise<{ status: number; uploadId?: string; code?: string }> {
+function send(item: SendItem): Promise<{ status: number; uploadId?: string; code?: string; linked?: boolean }> {
   return new Promise((resolve, reject) => {
     const form = new FormData();
     form.append("file", item.file);
@@ -59,7 +60,7 @@ function send(item: SendItem): Promise<{ status: number; uploadId?: string; code
       if (e.lengthComputable) patch(item.key, { pct: Math.floor((e.loaded / e.total) * 100) });
     };
     xhr.onload = () => {
-      let data: { uploadId?: string; code?: string } = {};
+      let data: { uploadId?: string; code?: string; linked?: boolean } = {};
       try {
         data = JSON.parse(xhr.responseText);
       } catch {
@@ -77,7 +78,7 @@ async function link(item: SendItem): Promise<boolean> {
   const res = await fetch(`/api/teams/${item.teamId}/rivals/${item.rivalId}/demos`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ files: [{ name: item.file.name, size: item.file.size }] }),
+    body: JSON.stringify({ files: [{ name: unpackedName(item.file.name), size: item.file.size }] }),
   });
   return res.ok && ((await res.json()) as { linked: number[] }).linked.length > 0;
 }
@@ -85,7 +86,7 @@ async function link(item: SendItem): Promise<boolean> {
 async function sendOne(item: SendItem): Promise<Partial<SendItem>> {
   const res = await send(item);
   const now = items.find((it) => it.key === item.key) ?? item;
-  if (res.status === 409 && res.code === "duplicate") return (await link(now)) ? { status: "sent" } : { status: "error", error: "failed" };
+  if (res.status === 409 && res.code === "duplicate") return res.linked || (await link(now)) ? { status: "sent" } : { status: "error", error: "failed" };
   if (res.status === 201) {
     if (now.rivalId !== item.rivalId) await link(now);
     return { status: "sent", uploadId: res.uploadId };

@@ -1,6 +1,6 @@
 import { TeamAnalysisView } from "../view";
 
-export const metadata = { title: "Analizy drużyn — CS2 Analyst" };
+export const metadata = { title: "Stare foldery — CS2 Analyst" };
 
 /** /team-analysis/[folderId] — one folder: subfolders, its team's summary, its demos. */
 export default async function TeamAnalysisFolderPage({

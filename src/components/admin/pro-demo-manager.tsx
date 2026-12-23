@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { RefreshCw, Trash2, Upload } from "lucide-react";
 import { Button, Input, useToast } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
+import { DEMO_ACCEPT, unpackedName } from "@/lib/uploads/packing";
 
 /** Upload pro demos to the pro pool, one request per file, then refresh the list. */
 export function ProDemoUpload() {
@@ -23,8 +24,9 @@ export function ProDemoUpload() {
     for (const file of list) {
       const form = new FormData();
       form.set("file", file);
+      form.set("fileDate", String(file.lastModified));
       // One label for a batch reads as "<label> · <file>"; a single file takes it as is.
-      if (label.trim()) form.set("label", list.length > 1 ? `${label.trim()} · ${file.name.replace(/\.dem$/i, "")}` : label.trim());
+      if (label.trim()) form.set("label", list.length > 1 ? `${label.trim()} · ${unpackedName(file.name).replace(/\.dem$/i, "")}` : label.trim());
       const res = await fetch("/api/admin/pro", { method: "POST", body: form }).catch(() => null);
       if (res?.ok) ok++;
       else toast({ title: t("norms.admin.failed", { name: file.name }), variant: "error" });
@@ -45,7 +47,7 @@ export function ProDemoUpload() {
       <input
         ref={fileRef}
         type="file"
-        accept=".dem"
+        accept={DEMO_ACCEPT}
         multiple
         className="sr-only"
         onChange={(e) => void upload(e.target.files)}

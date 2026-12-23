@@ -98,7 +98,6 @@ export const teamMapEn: typeof teamMapPl = {
   mapOf: "{map}: {title}",
   kill: "kill",
   death: "death",
-  upperRadar: "Upper level of the map",
   infoLabel: "How we count this",
   infoSetups: "Positions at 1:35 on the clock. Whoever died earlier counts where they last stood.",
   infoPlays: "Rush: a hit within 20 s. Split: two lanes. Exec: 3 grenades before the hit. A hit is two players on the site, or a plant.",

@@ -62,7 +62,7 @@ export function MatchInfo({
   );
 }
 
-/** "Report", "analysing…" or a teammate's analysis; nothing for a match that still can be sent. */
+/** "Report", "analysing…" or a teammate's analysis; nothing for a match that still can be sent (`FailureNote` says why one failed). */
 export function StateLink({ state }: { state: ImportState }) {
   const t = useT();
   if (state.kind === "running") {
@@ -91,9 +91,14 @@ export function StateLink({ state }: { state: ImportState }) {
       </Link>
     );
   }
-  return state.kind === "failed" ? (
-    <span className="text-sm text-[var(--mistake)]">{t("addMatches.failed")}</span>
-  ) : null;
+  return null;
+}
+
+/** Why the last analysis failed, on its own line under the row (the row wraps). */
+export function FailureNote({ state, className }: { state: ImportState; className?: string }) {
+  const t = useT();
+  if (state.kind !== "failed") return null;
+  return <p className={cn("basis-full text-xs text-[var(--mistake)]", className)}>{t(`queue.failure.${state.reason}`)}</p>;
 }
 
 /** "3 of 10 left", nothing on an unlimited plan. */

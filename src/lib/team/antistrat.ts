@@ -25,10 +25,11 @@ import {
   type TacticsKill,
   type TacticsRound,
 } from "@/lib/analysis/tactics";
+import { flatPoint } from "./play-map";
 import type { FinalSide } from "./roster";
 
 /** Bump when the analysis or its output shape changes: cached reports are rebuilt. */
-export const ANTISTRAT_VERSION = 9;
+export const ANTISTRAT_VERSION = 10;
 
 /** Routes of a T round without a site hit are followed this long. */
 export const PATH_NO_HIT_S = 45;
@@ -505,6 +506,8 @@ const utilityKind = (type: string) =>
 
 interface Spot {
   p: Point3;
+  /** The same point where the map draws it. */
+  at: [number, number];
   place: string;
   dead?: boolean;
 }
@@ -584,6 +587,7 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
       pistolsCt: { n: 0, of: 0 },
       afterPistolLoss: { eco: 0, force: 0, full: 0 },
     };
+    const flat = flatPoint(m.map);
     const acc = accs.get(m.map) ?? fresh;
     accs.set(m.map, acc);
     acc.matches.add(m.matchId);
@@ -697,16 +701,20 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
       );
       const thrown = [...grenades]
         .sort((a, b) => a.tick - b.tick)
-        .map((g) => ({
-          type: utilityKind(g.type),
-          place: placeOf({ x: g.landX, y: g.landY, z: g.landZ }),
-          s: Math.max(0, Math.round(sec(g.tick))),
-          by: g.throwerSteamId,
-          x: Math.round(g.landX),
-          y: Math.round(g.landY),
-          ...(g.throwX != null && g.throwY != null ? { fx: Math.round(g.throwX), fy: Math.round(g.throwY) } : {}),
-          from: g.throwX != null && g.throwY != null && g.throwZ != null ? placeOf({ x: g.throwX, y: g.throwY, z: g.throwZ }) : null,
-        }));
+        .map((g) => {
+          const landed = flat(g.landX, g.landY, g.landZ);
+          const thrownFrom = g.throwX != null && g.throwY != null ? flat(g.throwX, g.throwY, g.throwZ) : null;
+          return {
+            type: utilityKind(g.type),
+            place: placeOf({ x: g.landX, y: g.landY, z: g.landZ }),
+            s: Math.max(0, Math.round(sec(g.tick))),
+            by: g.throwerSteamId,
+            x: landed[0],
+            y: landed[1],
+            ...(thrownFrom ? { fx: thrownFrom[0], fy: thrownFrom[1] } : {}),
+            from: g.throwX != null && g.throwY != null && g.throwZ != null ? placeOf({ x: g.throwX, y: g.throwY, z: g.throwZ }) : null,
+          };
+        });
 
       const duels = kills.map((k): RoundDuel => {
         const ours = inRival.has(k.victimSteamId);
@@ -721,8 +729,8 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
           victim: k.victimSteamId,
           ours,
           weapon: k.weapon ?? "",
-          k: enemy ? [Math.round(kp.x), Math.round(kp.y)] : null,
-          v: [Math.round(vp.x), Math.round(vp.y)],
+          k: enemy ? flat(kp.x, kp.y, kp.z) : null,
+          v: flat(vp.x, vp.y, vp.z),
           kPlace: enemy ? placeOf(kp) : null,
           vPlace: placeOf(vp),
           traded: revenge != null && revenge >= k.tick && revenge - k.tick <= TRADE_S * m.tickRate,
@@ -735,7 +743,7 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
         : null;
       const common = {
         plantS: plant ? r1(Math.max(0, sec(plant.tick))) : null,
-        plantAt: plant ? ([Math.round(plant.posX), Math.round(plant.posY)] as [number, number]) : null,
+        plantAt: plant ? flat(plant.posX, plant.posY, plant.posZ) : null,
         plantSite,
         endS: r1(Math.max(0, sec(round.endTick))),
         endReason: round.winReason,
@@ -790,7 +798,7 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
           if (!inRival.has(q.steamId) || !q.isAlive || q.team !== side)
             continue;
           const p = { x: q.x, y: q.y, z: q.z };
-          out.set(q.steamId, { p, place: placeOf(p) });
+          out.set(q.steamId, { p, at: flat(p.x, p.y, p.z), place: placeOf(p) });
         }
         return out;
       };
@@ -804,7 +812,7 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
           for (const q of f.players) {
             if (!inRival.has(q.steamId) || !q.isAlive || q.team !== side || out.has(q.steamId)) continue;
             const p = { x: q.x, y: q.y, z: q.z };
-            out.set(q.steamId, { p, place: placeOf(p), dead: true });
+            out.set(q.steamId, { p, at: flat(p.x, p.y, p.z), place: placeOf(p), dead: true });
           }
           if (out.size >= inRival.size) break;
         }
@@ -862,8 +870,9 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
             const r = routes.get(q.steamId) ?? { path: [], onSite: false, points: [] };
             routes.set(q.steamId, r);
             const last = r.points[r.points.length - 1];
-            if (!last || Math.hypot(q.x - last[0], q.y - last[1]) >= ROUTE_STEP)
-              r.points.push([Math.round(q.x), Math.round(q.y), Math.round(sec(f.tick))]);
+            const [x, y] = flat(q.x, q.y, q.z);
+            if (!last || Math.hypot(x - last[0], y - last[1]) >= ROUTE_STEP)
+              r.points.push([x, y, Math.round(sec(f.tick))]);
             if (r.onSite) continue;
             const place = placeOf(q);
             if (r.path[r.path.length - 1] !== place) r.path.push(place);
@@ -1073,7 +1082,7 @@ function emptyBreakdown(
     buy,
     won,
     tick: ex.tick,
-    positions: [...positions].map(([steamId, v]) => ({ steamId, place: v.place, x: Math.round(v.p.x), y: Math.round(v.p.y), ...(v.dead ? { dead: true } : {}) })),
+    positions: [...positions].map(([steamId, v]) => ({ steamId, place: v.place, x: v.at[0], y: v.at[1], ...(v.dead ? { dead: true } : {}) })),
     utility: [...utility].map((k) => {
       const [type, place] = k.split("|");
       return { type, place };
@@ -1118,14 +1127,14 @@ function placeShares(
 
 /** Median position of each player over the given rounds (top 5 by rounds seen). */
 function boardTokens(
-  rounds: Array<{ positions: Map<string, { p: Point3 }> }>,
+  rounds: Array<{ positions: Map<string, Spot> }>,
   nameOf: (id: string) => string,
 ): BoardToken[] {
-  const xs = new Map<string, Point[]>();
+  const xs = new Map<string, Array<[number, number]>>();
   for (const r of rounds) {
     for (const [id, v] of r.positions) {
       const list = xs.get(id) ?? [];
-      list.push(v.p);
+      list.push(v.at);
       xs.set(id, list);
     }
   }
@@ -1135,8 +1144,8 @@ function boardTokens(
     .map(([id, ps]) => ({
       steamId: id,
       name: nameOf(id),
-      x: Math.round(median(ps.map((p) => p.x))),
-      y: Math.round(median(ps.map((p) => p.y))),
+      x: Math.round(median(ps.map((p) => p[0]))),
+      y: Math.round(median(ps.map((p) => p[1]))),
     }));
 }
 

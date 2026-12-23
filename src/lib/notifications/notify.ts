@@ -6,6 +6,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { createT } from "@/lib/i18n/translate";
 import { isLocale, DEFAULT_LOCALE } from "@/lib/i18n/config";
+import { failureReason } from "@/lib/uploads/failure";
 import { sendPushToUser } from "./push";
 import { notifyDiscord } from "@/lib/discord/notify";
 import { notifyTeamChannels } from "@/lib/discord/team";
@@ -53,7 +54,7 @@ export async function notifyUploadFinished(prisma: PrismaClient, uploadId: strin
       map: upload.match?.map ?? null,
       score: upload.match ? playerScore(upload.match, await ownSteamId(prisma, upload.userId)) : null,
       fileName: upload.fileName,
-      error: type === "ANALYSIS_FAILED" ? upload.error : null,
+      failure: type === "ANALYSIS_FAILED" ? failureReason(upload.error) : null,
     };
     await prisma.notification.create({
       data: { userId: upload.userId, type, uploadId, matchId: upload.matchId, data: { ...data } },

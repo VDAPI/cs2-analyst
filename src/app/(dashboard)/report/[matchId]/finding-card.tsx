@@ -115,7 +115,7 @@ export function FindingCard({
           <Eye className="h-3.5 w-3.5" aria-hidden />
           {open ? "Ukryj 2D" : "Podgląd 2D"}
         </button>
-        {!ctx.readOnly && (
+        {!ctx.readOnly && f.proReady && (
           <button
             type="button"
             onClick={() => setPro((o) => !o)}

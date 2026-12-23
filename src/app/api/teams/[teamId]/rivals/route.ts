@@ -2,11 +2,12 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { z } from "zod";
 import { authOptions } from "@/lib/auth";
+import { loadTeamAccess } from "@/lib/billing/team-access";
 import { prisma } from "@/lib/db/prisma";
 import { rateLimit } from "@/lib/security/rate-limit-http";
 import { getTeamContext, withTeamLock } from "@/lib/team/load";
 import { DRAFT_NAME, findSameRival, lineupName, rivalNameFromFiles } from "@/lib/team/rival-demos";
-import { MAX_RIVALS, MAX_RIVAL_PLAYERS, TEAM_NAME_MAX, canManageRivals, isSteamId64 } from "@/lib/team/roster";
+import { MAX_RIVAL_PLAYERS, TEAM_NAME_MAX, canManageRivals, isSteamId64 } from "@/lib/team/roster";
 import { getLocale } from "@/lib/i18n/server";
 
 interface Props {
@@ -69,15 +70,16 @@ export async function POST(req: Request, { params }: Props) {
     steamIds = [...new Set(body.data.steamIds)];
   }
 
+  const { limits, paid } = await loadTeamAccess(prisma, teamId);
   // Looked up and counted under the team lock: parallel creates could all pass an early check.
   const userId = session.user.id;
   const result = await withTeamLock(prisma, teamId, async (tx) => {
     const rivals = await tx.teamRival.findMany({ where: { teamId }, select: { id: true, steamIds: true } });
     const same = findSameRival(steamIds, rivals);
     if (same) return { id: same.id, existed: true };
-    if (rivals.length >= MAX_RIVALS) return null;
+    if (rivals.length >= limits.rivals) return null;
     return tx.teamRival.create({ data: { teamId, name, steamIds, createdById: userId }, select: { id: true } });
   });
-  if (!result) return NextResponse.json({ error: "Rival limit", max: MAX_RIVALS }, { status: 409 });
+  if (!result) return NextResponse.json({ error: "Rival limit", max: limits.rivals, upgrade: !paid }, { status: 409 });
   return NextResponse.json(result);
 }

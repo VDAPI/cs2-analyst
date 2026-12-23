@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Brush, Info } from "lucide-react";
+import { Brush } from "lucide-react";
 import { isSimple, maskToPolygon, MAX_CORNERS, type Pt } from "@/lib/canvas/zone-mask";
 import { regionMask } from "@/lib/canvas/zone-regions";
 import type { RadarConfig } from "@/lib/canvas/radar";
@@ -11,7 +11,7 @@ import { placeKey } from "@/lib/team/map-lanes";
 import type { ProposalSplit, ZoneProposal } from "@/lib/team/zone-proposals";
 import { insidePolygon, sameFloor, zoneArea, type Zone, type ZoneError } from "@/lib/team/zones";
 import { useT } from "@/lib/i18n/client";
-import { Button, PageHeader, useToast } from "@/components/ui";
+import { Button, InfoPopover, PageHeader, useToast } from "@/components/ui";
 import { Segmented, ToolSelect } from "@/components/tools/segmented";
 import { cn } from "@/lib/utils/cn";
 import { useRadarImage } from "./use-canvas";
@@ -65,7 +65,6 @@ export function CalloutMap(props: Props) {
   const [selected, setSelected] = useState<CalloutPick>(null);
   // A map without any name yet starts with the suggestions instead of an empty picture.
   const [showProposals, setShowProposals] = useState(zones.length + places.length === 0);
-  const [info, setInfo] = useState(false);
   const [draft, setDraft] = useState<ZoneDraft | null>(null);
   const [tool, setTool] = useState<CalloutTool>("brush");
   const [brush, setBrush] = useState(16);
@@ -356,35 +355,36 @@ export function CalloutMap(props: Props) {
     <div className="min-w-0 space-y-4">
       <PageHeader
         title={
-          <span className="flex items-center gap-1">
+          <span className="flex items-center gap-2">
             {t("calloutMap.title")}
-            <button
-              type="button"
-              aria-label={t("calloutMap.infoButton")}
-              aria-expanded={info}
-              onClick={() => setInfo(!info)}
-              className="flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-tertiary)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_var(--accent-glow)]"
-            >
-              <Info className="h-5 w-5" aria-hidden />
-            </button>
+            <InfoPopover label={t("calloutMap.infoButton")}>
+              <span className="block space-y-2">
+                <span className="block">{t("calloutMap.info")}</span>
+                {teams.length > 0 && <span className="block">{t("calloutMap.infoTeam", { team: teams[0].name })}</span>}
+                {editable && <span className="block">{t(teamId ? "calloutMap.infoTeamEdit" : "calloutMap.infoShared")}</span>}
+              </span>
+            </InfoPopover>
           </span>
         }
       />
-      {info && (
-        <div className="max-w-3xl space-y-1 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-4 text-sm text-[var(--text-secondary)]">
-          <p>{t("calloutMap.info")}</p>
-          {teams.length > 0 && <p>{t("calloutMap.infoTeam", { team: teams[0].name })}</p>}
-          {editable && <p>{t(teamId ? "calloutMap.infoTeamEdit" : "calloutMap.infoShared")}</p>}
-        </div>
-      )}
       <div className="flex flex-wrap items-center gap-2">
-        <ToolSelect aria-label={t("calloutMap.mapLabel")} className="!w-auto flex-1 sm:flex-none" value={map} onChange={(e) => go({ map: e.target.value })}>
+        <ToolSelect aria-label={t("calloutMap.mapLabel")} className="!w-auto min-w-[120px] flex-1 sm:flex-none" value={map} onChange={(e) => go({ map: e.target.value })}>
           {maps.map((m) => (
             <option key={m.name} value={m.name}>
               {m.label}
             </option>
           ))}
         </ToolSelect>
+        {teams.length > 0 && (
+          <ToolSelect aria-label={t("calloutMap.whose")} className="!w-auto min-w-[120px] max-w-full max-sm:flex-1" value={teamId ?? ""} onChange={(e) => go({ team: e.target.value })}>
+            <option value="">{t("calloutMap.shared")}</option>
+            {teams.map((team) => (
+              <option key={team.id} value={team.id}>
+                {team.name}
+              </option>
+            ))}
+          </ToolSelect>
+        )}
         <Segmented
           label={t("calloutMap.side")}
           value={side}
@@ -405,16 +405,6 @@ export function CalloutMap(props: Props) {
               { value: "lower", label: t("calloutMap.lower") },
             ]}
           />
-        )}
-        {teams.length > 0 && (
-          <ToolSelect aria-label={t("calloutMap.whose")} className="!w-auto max-w-full max-sm:flex-1" value={teamId ?? ""} onChange={(e) => go({ team: e.target.value })}>
-            <option value="">{t("calloutMap.shared")}</option>
-            {teams.map((team) => (
-              <option key={team.id} value={team.id}>
-                {team.name}
-              </option>
-            ))}
-          </ToolSelect>
         )}
         {editable && !draft && (
           <Button type="button" variant="cta" className="max-sm:w-full sm:ml-auto" disabled={!layer || busy} onClick={() => start({ kind: "new" })}>
@@ -472,7 +462,12 @@ export function CalloutMap(props: Props) {
             />
           )}
         </div>
-        <div className="min-w-0 space-y-3 lg:max-h-[calc(100dvh-222px)] lg:self-start lg:overflow-y-auto">
+        <div
+          className={cn(
+            "min-w-0 lg:max-h-[calc(100dvh-222px)] lg:self-start lg:overflow-y-auto",
+            draft ? "space-y-3" : "rounded-lg border border-[var(--border)] bg-[var(--surface-1)] empty:hidden"
+          )}
+        >
           {draft ? (
             <CalloutEditor
               key={targetKey}

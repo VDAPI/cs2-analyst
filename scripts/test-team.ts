@@ -19,7 +19,9 @@ import { run as runRival } from "./team-tests/rival";
 import { run as runRivals } from "./team-tests/rivals";
 import { run as runMatch } from "./team-tests/match";
 import { run as runMap } from "./team-tests/map";
-import { MIN_FOCUS, focusCrop, laneRoutes, placeLabels, radarPoint, routeMark } from "../src/lib/team/play-map";
+import { run as runOverview } from "./team-tests/overview";
+import { run as runSquad } from "./team-tests/squad";
+import { MIN_FOCUS, flatPoint, focusCrop, laneRoutes, placeLabels, radarPoint, routeMark, splitByFloor } from "../src/lib/team/play-map";
 import { readFileSync } from "node:fs";
 import {
   ANTISTRAT_MIN_TOGETHER,
@@ -69,7 +71,7 @@ import {
 } from "@/lib/team/board";
 import { interpolateItems, moveBoardItem, hitBoardItem } from "@/lib/canvas/board-draw";
 import { makeWorldToCanvas } from "@/lib/canvas/radar";
-import { ACTIVE_DUTY_MAPS, getMapConfig } from "@/lib/utils/maps";
+import { ACTIVE_DUTY_MAPS, getMapConfig, radarConfigFor } from "@/lib/utils/maps";
 import { lanesKey } from "@/lib/team/map-lanes";
 import { mergeTeamZones, withZones } from "@/lib/team/zones";
 import { pl } from "@/lib/i18n/messages/pl";
@@ -551,12 +553,24 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
 // ─── 4d. Play map geometry ─────────────────────────────
 {
   const at = radarPoint("de_mirage");
-  check("play map: world to radar pixels", at(-3230, 1713).join() === "0,0" && at(-3230 + 5120, 1713 - 5120).join() === "1024,1024");
+  const mirage = radarConfigFor("de_mirage")!;
+  check("play map: world to radar pixels", at(mirage.posX, mirage.posY).join() === "0,0" && at(mirage.posX + 512 * mirage.scale, mirage.posY).join() === "512,0");
+  {
+    // Nuke's lower floor is drawn next to the upper one: the same spot, one floor down, is somewhere else on the picture.
+    const nuke = radarConfigFor("de_nuke")!;
+    const flat = flatPoint("de_nuke");
+    const [x, y, up, down] = [600, -700, nuke.lower!.below + 200, nuke.lower!.below - 50];
+    const px = (z: number) => radarPoint("de_nuke")(...flat(x, y, z));
+    const want = makeWorldToCanvas(nuke, 1024)(x, y, down);
+    check("play map: a lower-floor point lands on the lower floor's drawing", flat(x, y, up).join() === `${x},${y}` && near(px(down)[0], want.x, 0.3) && near(px(down)[1], want.y, 0.3) && Math.hypot(px(up)[0] - px(down)[0], px(up)[1] - px(down)[1]) > 100);
+    const parts = splitByFloor("de_nuke", [px(up), px(up), px(down), px(down)]);
+    check("play map: a route is cut where it changes floors", parts.length === 2 && parts[1].length === 2 && splitByFloor("de_mirage", [[0, 0], [900, 900]]).length === 1);
+  }
   const full = focusCrop("de_mirage", []);
-  const near = focusCrop("de_mirage", [[300, 400], [340, 420]], 1);
+  const zoom = focusCrop("de_mirage", [[300, 400], [340, 420]], 1);
   const wide = focusCrop("de_mirage", [[100, 160], [940, 890]], 16 / 9);
-  check("play map: no marks = whole map, few marks = a zoom no tighter than MIN_FOCUS", full.w === 865 && near.w === MIN_FOCUS && near.h === MIN_FOCUS);
-  check("play map: the zoom stays inside the map and keeps its shape", near.x >= full.x && near.x + near.w <= full.x + full.w && Math.abs(wide.w / wide.h - 16 / 9) < 0.01);
+  check("play map: no marks = whole map, few marks = a zoom no tighter than MIN_FOCUS", full.w === getMapConfig("de_mirage")!.content!.w && zoom.w === MIN_FOCUS && zoom.h === MIN_FOCUS);
+  check("play map: the zoom stays inside the map and keeps its shape", zoom.x >= full.x && zoom.x + zoom.w <= full.x + full.w && Math.abs(wide.w / wide.h - 16 / 9) < 0.01);
   check("play map: every mark is inside the zoom", wide.x <= 100 && wide.x + wide.w >= 940 && wide.y <= 160 && wide.y + wide.h >= 890);
   const box = (x: number, y: number) => ({ at: [x, y] as [number, number], w: 60, h: 14, r: 8 });
   const sides = placeLabels([box(300, 400), box(340, 400), box(945, 500)], full);
@@ -583,7 +597,7 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
 }
 
 // ─── 6. One file per screen ──────────────────────────────
-for (const run of [runRival, runRivals, runMatch, runMap]) run(check);
+for (const run of [runRival, runRivals, runMatch, runMap, runOverview, runSquad]) run(check);
 
 let failed = 0;
 for (const [label, ok] of checks) {

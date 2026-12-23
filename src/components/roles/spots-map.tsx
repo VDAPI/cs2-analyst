@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { MapViewport } from "@/components/maps/map-viewport";
 import { useCanvasUiScale, useRadarImage } from "@/components/maps/use-canvas";
 import { CANVAS_COLORS } from "@/lib/canvas/palette";
-import { drawRadarBackground, makeWorldToCanvas, TOOL_CANVAS_SIZE, type RadarConfig } from "@/lib/canvas/radar";
+import { drawFloorLabel, drawRadarBackground, makeWorldToCanvas, TOOL_CANVAS_SIZE, type RadarConfig } from "@/lib/canvas/radar";
 import { useT } from "@/lib/i18n/client";
 
 type Spot = [number, number, number];
@@ -38,6 +38,7 @@ export function SpotsMap({
     const ctx = canvasRef.current?.getContext("2d");
     if (!ctx) return;
     drawRadarBackground(ctx, radar, mapName);
+    drawFloorLabel(ctx, mapConfig, t("calloutMap.lower"), ui);
     const toCanvas = makeWorldToCanvas(mapConfig);
     const draw = (spots: Spot[], fill: string, square: boolean) => {
       const r = 9 * ui;
@@ -58,7 +59,7 @@ export function SpotsMap({
     };
     draw(pro, CANVAS_COLORS.accent2, true);
     draw(mine, CANVAS_COLORS.accent, false);
-  }, [radar, mapConfig, mapName, mine, pro, ui]);
+  }, [radar, mapConfig, mapName, mine, pro, ui, t]);
 
   return (
     <MapViewport

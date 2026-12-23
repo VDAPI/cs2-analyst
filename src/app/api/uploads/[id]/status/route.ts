@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
+import { failureReason } from "@/lib/uploads/failure";
 
 export async function GET(
   _req: Request,
@@ -26,6 +27,7 @@ export async function GET(
   return NextResponse.json({
     status: upload.status,
     matchId: upload.matchId,
-    error: upload.error,
+    // The error itself (server details) stays in the log and the admin panel.
+    failure: upload.status === "FAILED" ? failureReason(upload.error) : null,
   });
 }

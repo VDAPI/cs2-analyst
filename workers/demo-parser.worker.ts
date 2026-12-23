@@ -32,7 +32,18 @@ import { deleteAnalysis } from "../src/lib/library";
 import { notifyUploadFinished } from "../src/lib/notifications/notify";
 import { refreshPlanAfterAnalysis } from "../src/lib/coach/persist";
 import { downloadReplayDemo, ReplayGoneError } from "../src/lib/steam/demo-download";
-import { demoParseQueue, type SteamDemoDownloadJobData } from "../src/lib/queue";
+import {
+  demoParseQueue,
+  faceitDemoDownloadQueue,
+  steamDemoDownloadQueue,
+  type SteamDemoDownloadJobData,
+} from "../src/lib/queue";
+import { queueFaceitDownload } from "../src/lib/faceit/analyze";
+import { queueSteamDownload } from "../src/lib/steam/premier";
+import { isTransient } from "../src/lib/uploads/failure";
+import { claimAnalysis, recoverAnalyses, redisAliveStore, type RedisCommands } from "../src/lib/uploads/queue-watch";
+import { sweepPartialUploads } from "../src/lib/uploads/receive-demo";
+import { backfillFindings } from "../src/lib/findings/persist";
 import { backfillNormSamples, refreshNorms, refreshNormsIfStale } from "../src/lib/norms/persist";
 import { backfillWinProb } from "../src/lib/winprob/persist";
 import { requestTraining } from "../src/lib/winprob/train-trigger";
@@ -68,10 +79,28 @@ function startParseWorker(first: boolean) {
     /** DemoUpload.fileUrl: a local path or "r2://<key>". */
     filePath: string;
     userId: string;
+    /** Times it was run again by itself after a passing fault. */
+    retried?: number;
   }
+  const MAX_AUTO_RETRIES = 2;
 
+  const aliveStore = async () => redisAliveStore((await demoParseQueue.client) as unknown as RedisCommands);
 
   async function processDemo(job: Job<DemoParseJobData>) {
+    const { uploadId } = job.data;
+    const release = await claimAnalysis(await aliveStore(), uploadId);
+    if (!release) {
+      console.log(`[parser] skip uploadId=${uploadId}: another process is analysing it`);
+      return null;
+    }
+    try {
+      return await analyseDemo(job);
+    } finally {
+      await release();
+    }
+  }
+
+  async function analyseDemo(job: Job<DemoParseJobData>) {
     const { uploadId, filePath: fileUrl } = job.data;
 
     console.log(`[parser] start uploadId=${uploadId} fileUrl="${fileUrl}"`);
@@ -186,13 +215,31 @@ function startParseWorker(first: boolean) {
     // That includes a job that stalled more often than allowed (the process died
     // mid-parse): BullMQ fails it through the next Worker that picks it up, with
     // "job stalled more than allowable limit", without running processDemo.
-    if (job) {
-      const { uploadId } = job.data;
-      void failUploadIfInFlight(prisma, uploadId, err.message).then(() =>
-        notifyUploadFinished(prisma, uploadId)
-      );
-    }
+    if (job) void settleFailure(job, err.message);
   });
+
+  /** A passing fault (database, network) is worth another go; anything else is final. */
+  async function settleFailure(job: Job<DemoParseJobData>, message: string) {
+    const { uploadId, retried = 0 } = job.data;
+    try {
+      if (isTransient(message) && retried < MAX_AUTO_RETRIES) {
+        const { count } = await prisma.demoUpload.updateMany({
+          where: { id: uploadId, deletedAt: null, status: { not: "COMPLETED" } },
+          data: { status: "QUEUED", progress: 0, error: null },
+        });
+        if (count > 0) {
+          await demoParseQueue.add("parse", { ...job.data, retried: retried + 1 }, { delay: 30_000 * (retried + 1) });
+          console.log(`[parser] will retry uploadId=${uploadId} (${retried + 1}/${MAX_AUTO_RETRIES})`);
+          return;
+        }
+      }
+    } catch (err) {
+      // Still away: the watch below queues the upload again once it is back.
+      console.error(`[parser] scheduling a retry failed uploadId=${uploadId}`, err);
+    }
+    await failUploadIfInFlight(prisma, uploadId, message);
+    await notifyUploadFinished(prisma, uploadId);
+  }
 
   worker.on("ready", () => {
     console.log("Demo parser worker ready, waiting for jobs...");
@@ -282,6 +329,31 @@ function startParseWorker(first: boolean) {
     }
   });
 
+  // ─── Lost and interrupted analyses ───────────────────────
+  const suspects = { jobs: new Set<string>(), uploads: new Set<string>() };
+  const watch = async () => {
+    try {
+      await recoverAnalyses({
+        prisma,
+        store: await aliveStore(),
+        claimingQueues: [demoParseQueue, faceitDemoDownloadQueue],
+        otherQueues: [steamDemoDownloadQueue],
+        suspects,
+        queueParse: (data) => demoParseQueue.add("parse", data),
+        queueFaceit: queueFaceitDownload,
+        queueSteam: queueSteamDownload,
+        log: (line) => console.log(`[queue-watch] ${line}`),
+      });
+      const swept = await sweepPartialUploads();
+      if (swept > 0) console.log(`[parser] removed ${swept} half-sent uploads`);
+    } catch (err) {
+      console.error("[queue-watch] failed:", err);
+    } finally {
+      setTimeout(watch, 30_000);
+    }
+  };
+  void watch();
+
   // Correct matches analysed before a parser fix (each repair runs once per
   // database). First, so the analyses rebuilt below read corrected data.
   repairOldMatches(prisma, (line) => console.log(`[repair] ${line}`))
@@ -303,6 +375,15 @@ function startParseWorker(first: boolean) {
     .catch((err) => {
       console.error("[replay-backfill] failed:", err);
       reportWorkerError(err, "replay-backfill");
+    })
+    // Then findings built by older detection rules.
+    .then(() => backfillFindings(prisma, { log: (line) => console.log(`[findings-backfill]${line}`) }))
+    .then((rebuilt) => {
+      if (rebuilt > 0) console.log(`[findings-backfill] rebuilt ${rebuilt} matches`);
+    })
+    .catch((err) => {
+      console.error("[findings-backfill] failed:", err);
+      reportWorkerError(err, "findings-backfill");
     })
     // Then norm samples (S13) for matches analysed before them, and the norms.
     .then(() => backfillNormSamples(prisma, { log: (line) => console.log(`[norms-backfill]${line}`) }))

@@ -66,5 +66,7 @@ export const teamRivalsEn: Messages["teamRivals"] = {
   oldMany: "You have {n} demos in old folders",
   move: "Move",
   moved: "Demos moved: {n}",
+  freeFull: "A free team has 1 rival. The Team plan adds more.",
+  plan: "Team plan",
   moveFull: "Rival limit reached. The rest stayed in the folders.",
 };

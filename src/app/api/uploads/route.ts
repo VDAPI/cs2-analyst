@@ -9,8 +9,8 @@ import {
   limitReachedMessage,
   withUploadSlots,
 } from "@/lib/limits";
-import { LOCAL_DEMO_DIR, storeDemoFile } from "@/lib/storage/demo-store";
-import { classifyDemoHeader, DEMO_HEADER_BYTES, demoHeaderError } from "@/lib/security/demo-file";
+import { storeUploadedDemo } from "@/lib/uploads/store-upload";
+import { checkBodySize, receiveDemo, UploadError, type ReceivedDemo } from "@/lib/uploads/receive-demo";
 import { faceitIdFromFileName, playedAtHint } from "@/lib/parsers/match-date";
 import { rateLimit } from "@/lib/security/rate-limit-http";
 import { activeUploadId, FACEIT_UPLOAD_INCLUDE, releaseFaceitMatch } from "@/lib/faceit/analyze";
@@ -18,16 +18,7 @@ import { getQueueItems } from "@/lib/library";
 import { activeSteamUploadId, releaseSteamMatch, STEAM_UPLOAD_INCLUDE } from "@/lib/steam/premier";
 import { getTeamContext } from "@/lib/team/load";
 import { canManageRivals } from "@/lib/team/roster";
-import { mkdir, unlink } from "fs/promises";
-import { createWriteStream } from "fs";
-import { Readable } from "stream";
-import { pipeline } from "stream/promises";
-import type { ReadableStream as NodeReadableStream } from "stream/web";
-import { join } from "path";
 
-const MAX_FILE_SIZE = 700 * 1024 * 1024; // 700MB
-/** The file plus multipart headers and the small form fields. */
-const MAX_BODY_SIZE = MAX_FILE_SIZE + 1024 * 1024;
 /** 409 body for a demo the player already analyzed; the upload page maps `code` to its message. */
 const DUPLICATE = { error: "This demo has already been analyzed", code: "duplicate" } as const;
 
@@ -39,7 +30,8 @@ function sanitizeFileName(name: string): string {
 }
 
 /**
- * POST /api/uploads — multipart: file (.dem), optional keepDemo ("true"),
+ * POST /api/uploads — multipart: file (.dem, or packed as .dem.zst / .bz2 /
+ * .gz; at most 700 MB unpacked), optional keepDemo ("true"),
  * optional faceitMatch (FaceitMatch.id) to attach the demo to a match from
  * the player's FACEIT history, optional steamMatch (SteamMatch.id) to attach
  * it to a Premier match the player added, optional fileDate (the file's
@@ -54,32 +46,36 @@ export async function POST(req: Request) {
   const limited = await rateLimit("upload", userId);
   if (limited) return limited;
 
-  // req.formData() buffers the whole body in memory, so refuse oversize (or
-  // unsized, chunked) bodies before reading a byte. Node enforces the
-  // declared Content-Length, so this bounds what formData() can buffer.
-  const contentLength = Number(req.headers.get("content-length"));
-  if (!Number.isFinite(contentLength) || contentLength <= 0) {
-    return NextResponse.json({ error: "Missing Content-Length" }, { status: 411 });
+  let demo: ReceivedDemo;
+  try {
+    checkBodySize(req);
+    // Cheap check first: a player over the monthly limit never uploads the body.
+    const earlyLimit = await checkMonthlyDemoLimit(userId);
+    if (!earlyLimit.allowed) {
+      return NextResponse.json({ error: limitReachedMessage(earlyLimit) }, { status: 403 });
+    }
+    demo = await receiveDemo(req);
+  } catch (err) {
+    if (err instanceof UploadError) return NextResponse.json({ error: err.message }, { status: err.status });
+    throw err;
   }
-  if (contentLength > MAX_BODY_SIZE) {
-    return NextResponse.json({ error: "File too large (max 700MB)" }, { status: 413 });
+  try {
+    return await acceptDemo(demo, userId);
+  } finally {
+    // Stored demos have been moved away; whatever is left was refused.
+    await demo.discard();
   }
-  // Cheap check first: a player over the monthly limit never uploads the body.
-  const earlyLimit = await checkMonthlyDemoLimit(userId);
-  if (!earlyLimit.allowed) {
-    return NextResponse.json({ error: limitReachedMessage(earlyLimit) }, { status: 403 });
-  }
+}
 
-  const formData = await req.formData();
-  const file = formData.get("file") as File | null;
-  const wantKeepDemo = formData.get("keepDemo") === "true";
-  const faceitMatchRef = formData.get("faceitMatch");
-  const steamMatchRef = formData.get("steamMatch");
+async function acceptDemo(demo: ReceivedDemo, userId: string): Promise<NextResponse> {
+  const wantKeepDemo = demo.field("keepDemo") === "true";
+  const faceitMatchRef = demo.field("faceitMatch");
+  const steamMatchRef = demo.field("steamMatch");
   // Team analysis demo (scouting): someone else's match, filed in a folder.
-  const kind = formData.get("kind") === "TEAM" ? "TEAM" : "PLAYER";
-  const folderRef = formData.get("folder");
+  const kind = demo.field("kind") === "TEAM" ? "TEAM" : "PLAYER";
+  const folderRef = demo.field("folder");
   let folderId: string | null = null;
-  if (kind === "TEAM" && typeof folderRef === "string" && folderRef) {
+  if (kind === "TEAM" && folderRef) {
     const folder = await prisma.teamFolder.findFirst({ where: { id: folderRef, userId }, select: { id: true } });
     if (!folder) return NextResponse.json({ error: "Folder not found" }, { status: 404 });
     folderId = folder.id;
@@ -87,7 +83,7 @@ export async function POST(req: Request) {
   // A demo dropped into a rival's prep. The rival may have been merged into
   // another one while the file was on its way: then the demo is kept unlinked
   // and the client links it to the rival it became.
-  const rivalRef = formData.get("rivalId");
+  const rivalRef = demo.field("rivalId");
   let rivalId: string | null = null;
   if (kind === "TEAM" && typeof rivalRef === "string" && rivalRef) {
     const rival = await prisma.teamRival.findUnique({ where: { id: rivalRef }, select: { id: true, teamId: true } });
@@ -98,39 +94,19 @@ export async function POST(req: Request) {
     rivalId = rival?.id ?? null;
   }
 
-  if (!file) {
-    return NextResponse.json({ error: "No file provided" }, { status: 400 });
-  }
-
-  if (!file.name.toLowerCase().endsWith(".dem")) {
-    return NextResponse.json({ error: "Only .dem files are accepted" }, { status: 400 });
-  }
-
-  if (file.size > MAX_FILE_SIZE) {
-    return NextResponse.json({ error: "File too large (max 700MB)" }, { status: 400 });
-  }
-
-  // The name says .dem; the first bytes must say so too (CS2 magic), so a
-  // renamed archive or a CS:GO demo never reaches the disk or the parser.
-  const head = new Uint8Array(await file.slice(0, DEMO_HEADER_BYTES).arrayBuffer());
-  const headerError = demoHeaderError(classifyDemoHeader(head));
-  if (headerError) {
-    return NextResponse.json({ error: headerError }, { status: 400 });
-  }
-
-  const safeName = sanitizeFileName(file.name);
+  const safeName = sanitizeFileName(demo.fileName);
 
   // The same demo uploaded again (or a FACEIT demo downloaded by hand after
   // "Analyze selected" already fetched it) would be a second analysis of one
   // match: refuse it while the first one is in flight or kept.
-  const fileFaceitId = faceitIdFromFileName(file.name);
+  const fileFaceitId = faceitIdFromFileName(demo.fileName);
   const duplicate = await prisma.demoUpload.findFirst({
     where: {
       userId,
       deletedAt: null,
       status: { not: "FAILED" },
       OR: [
-        { fileName: safeName, fileSize: file.size },
+        { fileName: safeName, fileSize: demo.size },
         ...(fileFaceitId
           ? [{ faceitMatchId: fileFaceitId }, { fileName: { startsWith: fileFaceitId } }]
           : []),
@@ -139,15 +115,18 @@ export async function POST(req: Request) {
     select: { id: true },
   });
   if (duplicate) {
-    return NextResponse.json(DUPLICATE, { status: 409 });
+    // Dropped into a rival's prep: the demo the user has joins that rival. The
+    // browser can't tell by itself for a packed file (it doesn't know the real size).
+    if (rivalId) await prisma.demoUpload.update({ where: { id: duplicate.id }, data: { rivalId } });
+    return NextResponse.json({ ...DUPLICATE, linked: rivalId != null }, { status: 409 });
   }
 
   // Optional link to a FACEIT history entry (upload fallback for "Analyze
   // selected" when automatic downloads aren't available). A FACEIT demo
   // dropped in by hand links to its history entry by file name, so the
   // FACEIT list marks the match as analyzed.
-  let faceitRef = typeof faceitMatchRef === "string" && faceitMatchRef ? faceitMatchRef : null;
-  if (kind === "PLAYER" && !faceitRef && !(typeof steamMatchRef === "string" && steamMatchRef) && fileFaceitId) {
+  let faceitRef = faceitMatchRef || null;
+  if (kind === "PLAYER" && !faceitRef && !steamMatchRef && fileFaceitId) {
     const fm = await prisma.faceitMatch.findUnique({
       where: { userId_faceitMatchId: { userId, faceitMatchId: fileFaceitId } },
       select: { id: true },
@@ -171,7 +150,7 @@ export async function POST(req: Request) {
 
   // Optional link to a Premier match from /premier.
   let steamMatchId: string | null = null;
-  if (!faceitMatchId && typeof steamMatchRef === "string" && steamMatchRef) {
+  if (!faceitMatchId && steamMatchRef) {
     const sm = await prisma.steamMatch.findUnique({
       where: { id: steamMatchRef },
       include: STEAM_UPLOAD_INCLUDE,
@@ -185,10 +164,7 @@ export async function POST(req: Request) {
     steamMatchId = sm.id;
   }
 
-  const originalName = file.name;
-  console.log(
-    `[upload] received file="${originalName}" sanitized="${safeName}" size=${file.size}`
-  );
+  console.log(`[upload] received file="${safeName}" size=${demo.size}`);
 
   // Enforce the monthly demo limit and the "keep demo" cap (shared with
   // FACEIT/Premier downloads), then create the upload record (sanitized name
@@ -224,14 +200,14 @@ export async function POST(req: Request) {
       data: {
         userId,
         fileName: safeName,
-        fileSize: file.size,
+        fileSize: demo.size,
         fileUrl: "",
         status: "QUEUED",
         keepDemo,
         kind,
         folderId,
         rivalId,
-        playedAt: playedAtHint(formData.get("fileDate")),
+        playedAt: playedAtHint(demo.field("fileDate")),
         ...(faceitMatchId ? { source: "FACEIT" as const, faceitMatchId } : {}),
         ...(steamMatchId ? { source: "STEAM" as const } : {}),
       },
@@ -256,21 +232,12 @@ export async function POST(req: Request) {
   }
   const { upload, keepDemo } = reserved;
 
-  // Write file to disk under a cuid-derived name (filesystem-safe by
-  // construction), then hand it to the demo store (moves it to R2 if set up).
-  const filePath = join(LOCAL_DEMO_DIR, `${upload.id}.dem`);
+  // Hand the file to the demo store under a cuid-derived name (moves it to R2 if set up).
   let fileUrl: string;
   try {
-    await mkdir(LOCAL_DEMO_DIR, { recursive: true });
-    // Stream to disk instead of arrayBuffer(), which made a second full copy.
-    await pipeline(
-      Readable.fromWeb(file.stream() as unknown as NodeReadableStream<Uint8Array>),
-      createWriteStream(filePath)
-    );
-    fileUrl = await storeDemoFile(upload.id, filePath);
+    fileUrl = await storeUploadedDemo(upload.id, demo.path);
   } catch (err) {
-    console.error(`[upload] storing demo failed: filePath="${filePath}"`, err);
-    await unlink(filePath).catch(() => {});
+    console.error(`[upload] storing demo failed: uploadId=${upload.id}`, err);
     await prisma.demoUpload.update({
       where: { id: upload.id },
       data: {
@@ -281,11 +248,6 @@ export async function POST(req: Request) {
     });
     return NextResponse.json({ error: "Failed to store the demo" }, { status: 500 });
   }
-
-  await prisma.demoUpload.update({
-    where: { id: upload.id },
-    data: { fileUrl },
-  });
 
   // Enqueue parse job
   await demoParseQueue.add("parse", {

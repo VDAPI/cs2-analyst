@@ -1,16 +1,16 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
 import type { ProposalSplit, ZoneProposal } from "@/lib/team/zone-proposals";
 import type { Zone } from "@/lib/team/zones";
 import { useT } from "@/lib/i18n/client";
-import { Button } from "@/components/ui";
+import { Button, InfoPopover } from "@/components/ui";
+import { Panel } from "@/components/studio";
 import { ToggleRow } from "@/components/tools/segmented";
 import { cn } from "@/lib/utils/cn";
 import type { DraftTarget } from "./callout-draft";
 import type { CalloutPick, CalloutPlace } from "./callout-types";
 
-const cardClass = "rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-3 sm:p-4";
+const sectionClass = "border-b border-[var(--border)] px-3 py-3 last:border-b-0 sm:px-4";
 const laneText = (p: { laneA: string; laneB: string }) => [p.laneA && `A: ${p.laneA}`, p.laneB && `B: ${p.laneB}`].filter(Boolean).join(" · ");
 
 /** The name picked on the map: what the analysis makes of it, and the way to change it. */
@@ -42,13 +42,13 @@ export function PickCard({
   const item = zone ?? proposal ?? place;
   if (!item)
     return (
-      <p className={cn(cardClass, "text-sm text-[var(--text-tertiary)]")}>
-        {places.length === 0 && zones.length === 0 ? t("calloutMap.noDemos") : t("calloutMap.pickHint")}
+      <p className={cn(sectionClass, "text-sm text-[var(--text-tertiary)]", places.length + zones.length > 0 && "max-lg:hidden")}>
+        {places.length + zones.length === 0 ? t("calloutMap.noDemos") : t("calloutMap.pickHint")}
       </p>
     );
   const target: DraftTarget = zone ? { kind: "zone", zone } : proposal ? { kind: "proposal", proposal } : { kind: "place", place: place! };
   return (
-    <section className={cn(cardClass, "space-y-3")} aria-live="polite">
+    <section className={cn(sectionClass, "space-y-3")} aria-live="polite">
       <div>
         <h2 className="font-display text-xl font-semibold text-[var(--text-primary)]">{place ? place.short : zone ? zone.name : proposal!.name}</h2>
         <p className="text-[13px] text-[var(--text-tertiary)]">
@@ -98,12 +98,19 @@ export function ProposalsCard({
   const { ready, skipped } = split;
   if (ready.length + skipped.length === 0) return null;
   return (
-    <section className={cn(cardClass, "space-y-3")}>
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="font-display text-base font-semibold text-[var(--text-primary)]">{t("calloutMap.proposals")}</h2>
-        <span className="font-mono text-sm text-[var(--text-secondary)]">{ready.length}</span>
-      </div>
-      <p className="text-[13px] text-[var(--text-tertiary)]">{t("calloutMap.proposalsInfo")}</p>
+    <Panel
+      id="callouts.proposals"
+      title={t("calloutMap.proposals")}
+      summary={ready.length}
+      actions={
+        <span className="ml-auto flex items-center gap-2">
+          <span className="font-mono text-sm text-[var(--text-secondary)]">{ready.length}</span>
+          <InfoPopover label={t("calloutMap.infoButton")}>{t("calloutMap.proposalsInfo")}</InfoPopover>
+        </span>
+      }
+      className="grow-0"
+      bodyClassName="gap-3 px-3 py-3 sm:px-4"
+    >
       <ToggleRow label={t("calloutMap.showProposals")} checked={shown} onChange={onShown} />
       {ready.length > 0 && (
         <Button type="button" className="w-full" disabled={busy} onClick={onAcceptAll}>
@@ -111,7 +118,12 @@ export function ProposalsCard({
         </Button>
       )}
       {skipped.length > 0 && (
-        <Fold title={t("calloutMap.skipped")} count={skipped.length}>
+        <details className="group">
+          <summary className="flex min-h-11 cursor-pointer items-center justify-between rounded-lg text-sm font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none">
+            {t("calloutMap.skipped")}
+            <span className="font-mono text-[var(--text-tertiary)]">{skipped.length}</span>
+          </summary>
+          <ul className="divide-y divide-[var(--divider)]">
           {skipped.map(({ proposal, reason, zone }) => (
             <li key={proposal.id}>
               <RowButton onClick={() => onPick(proposal.id)}>
@@ -122,9 +134,10 @@ export function ProposalsCard({
               </RowButton>
             </li>
           ))}
-        </Fold>
+          </ul>
+        </details>
       )}
-    </section>
+    </Panel>
   );
 }
 
@@ -132,7 +145,7 @@ export function ProposalsCard({
 export function HiddenZones({ zones, busy, onRestore }: { zones: Zone[]; busy: boolean; onRestore: (zone: Zone) => void }) {
   const t = useT();
   return (
-    <section className={cn(cardClass, "space-y-1")}>
+    <section className={cn(sectionClass, "space-y-1")}>
       <h2 className="label-overline text-[var(--text-tertiary)]">{t("calloutMap.hidden")}</h2>
       {zones.map((z) => (
         <p key={z.id} className="flex min-h-11 items-center justify-between gap-2 text-sm text-[var(--text-secondary)]">
@@ -165,27 +178,20 @@ export function PlaceList({ zones, places, selected, onPick }: { zones: Zone[]; 
     </li>
   );
   return (
-    <section className={cn(cardClass, "py-1 sm:py-1")}>
-      <Fold title={t("calloutMap.list")} count={zones.length + places.length}>
+    <Panel
+      id="callouts.list"
+      title={t("calloutMap.list")}
+      summary={zones.length + places.length}
+      actions={<span className="ml-auto font-mono text-sm text-[var(--text-secondary)]">{zones.length + places.length}</span>}
+      className="grow-0"
+    >
+      <ul className="divide-y divide-[var(--divider)] px-1 sm:px-2">
         {[...zones]
           .sort((a, b) => a.name.localeCompare(b.name))
           .map((z) => row(z.id, z.name, t(z.team ? "calloutMap.drawnTeam" : "calloutMap.drawn"), z, { kind: "zone", id: z.id }, selected?.kind === "zone" && selected.id === z.id))}
         {places.map((p) => row(p.raw, p.short, p.short === p.human ? "" : p.human, p, { kind: "place", raw: p.raw }, selected?.kind === "place" && selected.raw === p.raw))}
-      </Fold>
-    </section>
-  );
-}
-
-function Fold({ title, count, children }: { title: string; count: number; children: React.ReactNode }) {
-  return (
-    <details className="group">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg text-sm font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] [&::-webkit-details-marker]:hidden">
-        <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" aria-hidden />
-        {title}
-        <span className="ml-auto font-mono text-[var(--text-tertiary)]">{count}</span>
-      </summary>
-      <ul className="divide-y divide-[var(--divider)] pb-2">{children}</ul>
-    </details>
+      </ul>
+    </Panel>
   );
 }
 

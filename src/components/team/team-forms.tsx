@@ -38,7 +38,7 @@ export function CreateTeamForm() {
       }
       if (!res.ok) throw new Error(String(res.status));
       const { id } = (await res.json()) as { id: string };
-      router.push(`/team/${id}/settings`);
+      router.push(`/team/${id}`);
       router.refresh();
     } catch {
       toast({ title: t("common.error"), variant: "error" });
