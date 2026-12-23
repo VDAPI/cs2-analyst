@@ -3,10 +3,10 @@
  * the shots into one position. The shapes are ready paths (one mask per map and
  * floor), so a filter only fills them again.
  */
-import type { Side, ZoneBalance } from "@/lib/analysis/duel-zones";
+import type { Region, Side, ZoneBalance, ZoneVerdict } from "@/lib/analysis/duel-zones";
 import { MIN_DUELS, winShare } from "@/lib/analysis/duel-zones";
 import { CANVAS_COLORS } from "./palette";
-import { placeLabels, type Anchor, type LabelRequest, type PlacedLabel } from "./zone-regions";
+import { overlaps, placeLabels, type Anchor, type Box, type LabelRequest, type PlacedLabel } from "./zone-regions";
 
 /** A position as /callouts prepares it (`Scene.names`). */
 export interface ZoneArea {
@@ -15,6 +15,16 @@ export interface ZoneArea {
   anchors: Anchor[];
 }
 
+/** A part of the map: the outline around its positions. */
+export interface RegionArea {
+  region: Region;
+  path: Path2D;
+  /** Top, bottom, left and right end of the outline. */
+  ends: ReadonlyArray<{ x: number; y: number }>;
+}
+
+type Point = { x: number; y: number };
+
 export interface ZonePaint {
   colour: string;
   alpha: number;
@@ -22,9 +32,11 @@ export interface ZonePaint {
 
 export const SIDE_COLOUR: Record<Side, string> = { CT: CANVAS_COLORS.ct, T: CANVAS_COLORS.t };
 
+const VERDICT_COLOUR: Record<NonNullable<ZoneVerdict>, string> = { good: CANVAS_COLORS.good, bad: CANVAS_COLORS.mistake };
+
 /** Colour only for a sure verdict; otherwise a quiet fill, stronger where more duels happened. */
 export function balancePaint(z: ZoneBalance, busiest: number): ZonePaint {
-  if (z.verdict) return { colour: z.verdict === "good" ? CANVAS_COLORS.good : CANVAS_COLORS.mistake, alpha: 0.55 };
+  if (z.verdict) return { colour: VERDICT_COLOUR[z.verdict], alpha: 0.55 };
   return { colour: CANVAS_COLORS.textSecondary, alpha: 0.1 + (0.4 * (z.wins + z.losses)) / Math.max(1, busiest) };
 }
 
@@ -60,6 +72,58 @@ export function outlineZone(ctx: CanvasRenderingContext2D, area: ZoneArea, stron
   ctx.restore();
 }
 
+/**
+ * Where a region's tag goes: at the end of its outline that hides the fewest
+ * numbers, on the outer side of it, inside the picture.
+ */
+export function tagBox(ends: RegionArea["ends"], w: number, h: number, size: number, taken: readonly Box[], spots: readonly Point[]): Box {
+  const gap = h * 0.7;
+  const shift = [[0, -gap], [0, gap], [-(w / 2 + h * 0.2), 0], [w / 2 + h * 0.2, 0]];
+  const inside = (v: number, half: number) => Math.min(size - half - 2, Math.max(half + 2, v));
+  const boxes = ends.map(({ x, y }, i): Box => {
+    const [cx, cy] = [inside(x + shift[i][0], w / 2), inside(y + shift[i][1], h / 2)];
+    return [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2];
+  });
+  const cost = (b: Box) =>
+    10 * taken.filter((t) => overlaps(b, t)).length + spots.filter((p) => overlaps(b, [p.x - h, p.y - h * 0.8, p.x + h, p.y + h * 0.8])).length;
+  return boxes.reduce((best, b) => (cost(b) < cost(best) ? b : best));
+}
+
+export interface RegionTag {
+  area: RegionArea;
+  verdict: NonNullable<ZoneVerdict>;
+  text: string;
+}
+
+/** Regions with a sure verdict: an outline in its colour and a tag "Rejon A 48%". Returns the tags' boxes. */
+export function drawRegions(ctx: CanvasRenderingContext2D, tags: readonly RegionTag[], spots: readonly Point[], corner: Box, ui: number, family: string): Box[] {
+  ctx.save();
+  ctx.lineJoin = "round";
+  for (const { area, verdict } of tags) {
+    for (const [colour, width] of [[CANVAS_COLORS.canvas, 5.5], [VERDICT_COLOUR[verdict], 3]] as const) {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = width * ui;
+      ctx.stroke(area.path);
+    }
+  }
+  ctx.font = `700 ${13 * ui}px ${family}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const boxes: Box[] = [];
+  for (const { area, verdict, text } of tags) {
+    const box = tagBox(area.ends, ctx.measureText(text).width + 12 * ui, 21 * ui, ctx.canvas.width, [corner, ...boxes], spots);
+    boxes.push(box);
+    ctx.beginPath();
+    ctx.roundRect(box[0], box[1], box[2] - box[0], box[3] - box[1], 4 * ui);
+    ctx.fillStyle = VERDICT_COLOUR[verdict];
+    ctx.fill();
+    ctx.fillStyle = CANVAS_COLORS.canvas;
+    ctx.fillText(text, (box[0] + box[2]) / 2, (box[1] + box[3]) / 2 + ui);
+  }
+  ctx.restore();
+  return boxes;
+}
+
 export interface ZoneLabel {
   key: string;
   /** Empty = the name alone. */
@@ -67,6 +131,48 @@ export interface ZoneLabel {
   /** Bigger text, and the name stays on a small map. */
   strong: boolean;
   quiet?: boolean;
+  /** Colours the number of a position with no area to fill. */
+  verdict?: ZoneVerdict;
+}
+
+/** Room a name with its number takes next to another number on a phone, canvas units. */
+const LABEL_ROOM = { x: 120, y: 80 };
+const SPOT_STEP = 8;
+const SPOT_REACH = 288;
+
+/**
+ * Label spots that leave room for the neighbours' numbers: a big position
+ * (Nuke's Outside) moves its label inside its own area to where it covers the
+ * fewest duels of others; a small one has nowhere to go and stays. `duels`:
+ * what is labelled now.
+ */
+export function clearSpots(
+  areas: readonly ZoneArea[],
+  spots: ReadonlyMap<string, Point>,
+  duels: ReadonlyMap<string, number>,
+  placeAt: (x: number, y: number) => string | null
+): Map<string, Point> {
+  const out = new Map([...spots].filter(([key]) => duels.has(key)));
+  for (const { key, anchors } of [...areas].sort((a, b) => (b.anchors[0]?.area ?? 0) - (a.anchors[0]?.area ?? 0))) {
+    const at = out.get(key);
+    if (!at || !anchors[0]) continue;
+    const others = [...out].filter(([k]) => k !== key);
+    const covered = (p: Point) =>
+      others.reduce((n, [k, o]) => (Math.abs(o.x - p.x) < LABEL_ROOM.x && Math.abs(o.y - p.y) < LABEL_ROOM.y ? n + (duels.get(k) ?? 0) : n), 0);
+    const inside = (p: Point) => [-1, 0, 1].every((i) => [-1, 0, 1].every((j) => placeAt(p.x + i * 30, p.y + j * 25) === key));
+    let best = at;
+    let least = covered(at);
+    let far = 0;
+    for (let dy = -SPOT_REACH; dy <= SPOT_REACH && least > 0; dy += SPOT_STEP)
+      for (let dx = -SPOT_REACH; dx <= SPOT_REACH; dx += SPOT_STEP) {
+        const p = { x: at.x + dx, y: at.y + dy };
+        const n = covered(p);
+        const d = Math.hypot(dx, dy);
+        if ((n < least || (n === least && d < far)) && inside(p)) [best, least, far] = [p, n, d];
+      }
+    out.set(key, best);
+  }
+  return out;
 }
 
 /** Names on a map too small for all of them, busiest positions first. */
@@ -81,10 +187,11 @@ export function nameSome<T>(
   items: ReadonlyArray<{ item: T; must: boolean; may: boolean }>,
   request: (item: T, named: boolean) => LabelRequest<T>,
   width: number,
-  height: number
+  height: number,
+  covered: Box[] = []
 ): Array<PlacedLabel<T> & { named: boolean }> {
   const named = new Set(items.filter((i) => i.must).map((i) => i.item));
-  const place = (names: ReadonlySet<T>) => placeLabels(items.map((i) => request(i.item, names.has(i.item))), width, height);
+  const place = (names: ReadonlySet<T>) => placeLabels(items.map((i) => request(i.item, names.has(i.item))), width, height, [], covered);
   let best = place(named);
   for (const { item, may } of items) {
     if (named.size >= SMALL_MAP_NAMES) break;
@@ -98,12 +205,22 @@ export function nameSome<T>(
   return best.map((l) => ({ ...l, named: named.has(l.item) }));
 }
 
-/** Name over number, first label first; one that finds no free spot is left out (the list has it). */
-export function drawZoneLabels(ctx: CanvasRenderingContext2D, areas: readonly ZoneArea[], labels: readonly ZoneLabel[], ui: number, families: { names: string; numbers: string }) {
+/**
+ * Name over number, first label first; one that finds no free spot is left out
+ * (the list has it). Returns what is drawn, for taps: a position under another
+ * one has only its label.
+ */
+export function drawZoneLabels(
+  ctx: CanvasRenderingContext2D,
+  spots: ReadonlyMap<string, Point>,
+  labels: readonly ZoneLabel[],
+  ui: number,
+  families: { names: string; numbers: string },
+  covered: Box[] = []
+): Array<{ key: string; box: Box }> {
   const { width, height } = ctx.canvas;
   // Under about 450 px all the names would cover the map: only the busiest get theirs, the list has the rest.
   const small = ui > 1.6;
-  const byKey = new Map(areas.map((a) => [a.key, a]));
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -114,13 +231,13 @@ export function drawZoneLabels(ctx: CanvasRenderingContext2D, areas: readonly Zo
   };
   const request = (l: ZoneLabel, named: boolean): LabelRequest<ZoneLabel> => {
     const { px, nameFont, valueFont } = style(l);
-    const spot = byKey.get(l.key)!.anchors[0];
+    const spot = spots.get(l.key)!;
     ctx.font = nameFont;
     const nameWidth = named ? ctx.measureText(l.key).width : 0;
     ctx.font = valueFont;
     return { item: l, x: spot.x, y: spot.y, w: Math.max(nameWidth, ctx.measureText(l.value).width) + 6 * ui, h: (named ? px + 17 : px + 3) * ui };
   };
-  const drawn = labels.filter((l) => byKey.get(l.key)?.anchors[0]).map((l) => ({ item: l, must: !small || l.strong, may: !l.quiet }));
+  const drawn = labels.filter((l) => spots.has(l.key)).map((l) => ({ item: l, must: !small || l.strong, may: !l.quiet }));
   const write = (text: string, x: number, y: number, font: string, fill: string) => {
     ctx.font = font;
     ctx.lineWidth = 4 * ui;
@@ -129,13 +246,19 @@ export function drawZoneLabels(ctx: CanvasRenderingContext2D, areas: readonly Zo
     ctx.fillStyle = fill;
     ctx.fillText(text, x, y);
   };
-  for (const { item, named, x, y } of nameSome(drawn, request, width, height)) {
+  const placed = nameSome(drawn, request, width, height, covered);
+  for (const { item, named, x, y } of placed) {
     const { px, nameFont, valueFont } = style(item);
     const fill = item.quiet ? CANVAS_COLORS.textSecondary : CANVAS_COLORS.textPrimary;
     if (named) write(item.key, x, item.value ? y - px * 0.55 * ui : y, nameFont, fill);
-    if (item.value) write(item.value, x, named ? y + 8 * ui : y, valueFont, fill);
+    if (item.value) write(item.value, x, named ? y + 8 * ui : y, valueFont, item.verdict ? VERDICT_COLOUR[item.verdict] : fill);
   }
+  const out = placed.map(({ item, named, x, y }): { key: string; box: Box } => {
+    const { w, h } = request(item, named);
+    return { key: item.key, box: [x - w / 2, y - h / 2, x + w / 2, y + h / 2] };
+  });
   ctx.restore();
+  return out;
 }
 
 export interface Shot {

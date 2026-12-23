@@ -18,9 +18,9 @@ export const TECH_KEY: Record<ThrowTechnique, MessageKey> = {
 export const wayKey = (technique: ThrowTechnique, onSpot: boolean): MessageKey => (technique === "jump" && !onSpot ? "lineups.techRunJump" : TECH_KEY[technique]);
 
 /** World units across the picture, and a CS2 player's width. */
-const VIEW_UNITS = 620;
+const VIEW_UNITS = 1000;
 const PLAYER_UNITS = 32;
-const ASPECT = 0.38;
+const ASPECT = 0.42;
 
 /**
  * Close-up of the spot: where to stand (the dot is a player's real size),

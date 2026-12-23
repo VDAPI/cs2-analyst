@@ -26,5 +26,5 @@ export default async function HeatmapPage({ params }: Props) {
     loadZoneShapes(prisma, userId, match.map),
   ]);
 
-  return <HeatmapExplorer matchId={match.id} map={match.map} mapName={mapDisplayName(match.map)} scope={scope} shapes={shapes} recent={recent} tradeSeconds={TRADE_WINDOW_S} />;
+  return <HeatmapExplorer matchId={match.id} map={match.map} mapName={mapDisplayName(match.map)} scope={scope} shapes={shapes} recent={recent.n} recentOurs={recent.ours} tradeSeconds={TRADE_WINDOW_S} />;
 }

@@ -199,9 +199,9 @@ export function zoneBalance(events: readonly HeatEvent[], filter: HeatFilter): B
   return { zones, wins, losses, mean };
 }
 
-/** A part of the map (`placeRegions`): a bombsite's side, mid, or none of them. */
-export type Region = "A" | "B" | "mid" | "rest";
-const REGIONS: readonly Region[] = ["A", "B", "mid", "rest"];
+/** A part of the map (`placeRegions`): a bombsite's side, mid, Nuke's own ones, or none of them. */
+export type Region = "A" | "B" | "mid" | "ramp" | "outside" | "lobby" | "rest";
+const REGIONS: readonly Region[] = ["A", "B", "mid", "ramp", "outside", "lobby", "rest"];
 
 export interface RegionBalance extends Omit<ZoneBalance, "place"> {
   region: Region;
@@ -213,15 +213,27 @@ export interface RegionBalance extends Omit<ZoneBalance, "place"> {
 export const regionVerdict = (wins: number, losses: number, mean: number): ZoneVerdict =>
   wins + losses < MIN_REGION_DUELS ? null : zoneVerdict(wins, losses, mean);
 
-/** The same duels summed per part of the map; every position is in exactly one. */
+/**
+ * The same duels summed per part of the map; every position is in exactly one.
+ * Worst first, like the positions; the ones too small to judge keep a fixed
+ * order after them, and the rest is always last.
+ */
 export function regionBalance({ zones, mean }: Balance, regions: Readonly<Record<string, Region>>): RegionBalance[] {
-  return REGIONS.flatMap((region) => {
+  const rank = (r: RegionBalance) => (r.region === "rest" ? 2 : r.wins + r.losses < MIN_REGION_DUELS ? 1 : 0);
+  return REGIONS.flatMap((region): RegionBalance[] => {
     const own = zones.filter((z) => ((z.place !== null && regions[z.place]) || "rest") === region);
     const wins = own.reduce((n, z) => n + z.wins, 0);
     const losses = own.reduce((n, z) => n + z.losses, 0);
-    return own.length > 0 ? [{ region, zones: own, wins, losses, verdict: regionVerdict(wins, losses, mean) }] : [];
-  });
+    // One position is the region: the same duels can't have two verdicts.
+    return own.length > 0 ? [{ region, zones: own, wins, losses, verdict: own.length === 1 ? own[0].verdict : regionVerdict(wins, losses, mean) }] : [];
+  }).sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? winShare(a.wins, a.losses) - winShare(b.wins, b.losses) : 0));
 }
+
+/** The only position of a region that is no more than that position; null when there are more, or none with a name. */
+export const onlyZone = (r: RegionBalance): (ZoneBalance & { place: string }) | null => {
+  const [z] = r.zones;
+  return r.zones.length === 1 && z.place !== null ? { ...z, place: z.place } : null;
+};
 
 /** Enough duels to read a share: worst first. Too few: the biggest net loss first, numbers only. */
 export function rankZones(zones: readonly ZoneBalance[]): { enough: ZoneBalance[]; few: ZoneBalance[] } {

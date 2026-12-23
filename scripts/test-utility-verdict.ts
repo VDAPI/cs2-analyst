@@ -7,7 +7,8 @@
  *    replay frames decide who stayed at a fire and which blinds were long.
  * 3. Targets: sums add up, unnamed landings cluster, "no effect" order.
  * 4. Repeats: the same groups as /lineups, ≥ 3 judged throws; "to change" only from CHANGE_FROM without effect.
- * 5. Layout: markers apart and inside, captions off the markers.
+ * 5. Layout: markers apart and inside, captions off the markers, the view on the busy places.
+ * 6. Texts: why a molotov worked, rounds with a count.
  *
  * No database, browser or demo needed.
  */
@@ -37,10 +38,13 @@ import {
   spreadCircles,
   tally,
   throwerRoutes,
+  wastedRepeats,
   wasteOf,
   type ThrowElsewhere,
   type UtilityEvent,
 } from "@/components/maps/utility-targets";
+import { asRing, cameraOn, captionLine, layoutTargets, MAX_BEAMS, placeCaptions, strongestBeams, WHOLE_MAP } from "@/components/maps/utility-layout";
+import { metAtFire, roundLabels } from "@/app/(dashboard)/grenades/[matchId]/throw-text";
 
 let failed = 0;
 function check(name: string, ok: boolean, detail?: unknown) {
@@ -215,6 +219,12 @@ eq("one that worked elsewhere takes it back", lineup(same, [...five, other({ ver
 eq("other players, ways and unrated throws elsewhere don't count", lineup(same, five.map((t, i) => ({ ...t, ...[{ steamId: "b" }, { wayId: "g9" }, { verdict: "none" as const }, {}, {}][i] }))), [alaMid("0/3")]);
 eq("the total over matches", repeatedThrows(same, five)[0].total, { worked: 0, judged: 8, matches: 2 });
 eq("only this match: no total", repeatedThrows(same)[0].total, null);
+const mixedBag = repeatedThrows([
+  ...Array.from({ length: 4 }, (_, i) => ev({ round: i, verdict: i < 3 ? "worked" : "wasted", place: "Window", way: { id: "g5", technique: "stand" } })),
+  ...same,
+  ...Array.from({ length: 3 }, (_, i) => ev({ round: i, verdict: "worked", place: "B", way: { id: "g6", technique: "stand" } })),
+]);
+eq("no effect: most empty throws first, those that always worked left out", wastedRepeats(mixedBag).map((r) => `${r.events.length - r.worked}/${r.events.length}`), ["3/3", "1/4"]);
 
 // 5. Layout
 const circles = spreadCircles([{ x: 5, y: 500, r: 30 }, { x: 10, y: 505, r: 30 }, { x: 500, y: 500, r: 30 }, { x: 500, y: 500, r: 30 }], 4, 1024);
@@ -229,6 +239,46 @@ check(
   taken.every((a, i) => taken.every((b, j) => i >= j || (i < markers && j < markers) || !(a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]))),
   taken
 );
+
+const SIZE = 1024;
+const plain = (p: { x: number; y: number }) => ({ x: p.x, y: p.y });
+const many = (place: string, x: number, y: number, n: number, worked = 0) =>
+  Array.from({ length: n }, (_, i) => ev({ place, land: { x, y, z: 0 }, round: i, verdict: i < worked ? "worked" : "wasted" }));
+const crowd = [
+  ...many("A", 500, 500, 21, 8), ...many("Hut", 505, 498, 6), ...many("Rafters", 520, 470, 9, 9), ...many("Lobby", 480, 510, 7, 1),
+  ...many("Squeaky", 470, 530, 14, 2), ...many("Roof", 490, 490, 5, 4), ...many("Outside", 540, 600, 47, 24), ...many("Heaven", 700, 300, 2),
+];
+const spots = (byWaste: boolean, narrow: boolean) =>
+  layoutTargets(groupTargets(crowd, byWaste), plain, 2, narrow, SIZE).map((n) => [n.target.key, n.x, n.y, n.r, n.big]);
+eq("rings stand in the same place in both modes", [spots(true, false), spots(true, true)], [spots(false, false), spots(false, true)]);
+const rings = layoutTargets(groupTargets(crowd), plain, 2, true, SIZE);
+eq("a target left out of the view is not pushed to its edge", layoutTargets(groupTargets(crowd), (p) => ({ x: p.x + 400, y: p.y }), 2, true, SIZE).some((n) => n.target.name === "Heaven"), false);
+const crowded = [...crowd, ...Array.from({ length: 12 }, (_, i) => many(`P${i}`, 60 + i * 80, 900, 5)).flat()];
+check("every target with 5 judged is a ring, whatever the limit", layoutTargets(groupTargets(crowded), plain, 2, true, SIZE).every((n) => n.big || n.target.judged < 5));
+const dotNode = layoutTargets(groupTargets(crowded), plain, 2, true, SIZE).find((n) => !n.big)!;
+eq("a picked dot grows where it stands", [asRing(dotNode, 2, true).x, asRing(dotNode, 2, true).big, asRing(dotNode, 2, true).r > dotNode.r], [dotNode.x, true, true]);
+
+const ringBoxes = rings.map((c): [number, number, number, number] => [c.x - c.r, c.y - c.r, c.x + c.r, c.y + c.r]);
+const placedCaptions = placeCaptions(rings.map((own) => ({ own, w: 150, must: own.target.judged >= 5 })), rings, ringBoxes, 34, 2, SIZE);
+check("every ring with 5 judged gets a caption, on a line when there is no room", rings.every((n, i) => n.target.judged < 5 || placedCaptions[i]), placedCaptions);
+check("this crowd needs a line", placedCaptions.some((c) => c?.line), placedCaptions);
+eq("the line runs from the caption's edge to the ring's edge", captionLine([0, 0, 10, 10], { x: 50, y: 5, r: 20 }), { from: { x: 10, y: 5 }, to: { x: 30, y: 5 } });
+
+eq("spread over the map, or nothing: the whole map", [cameraOn([{ x: 100, y: 100 }, { x: 900, y: 900 }], SIZE) === WHOLE_MAP, cameraOn([], SIZE) === WHOLE_MAP], [true, true]);
+const busy = [{ x: 450, y: 100 }, { x: 800, y: 480 }];
+const cam = cameraOn(busy, SIZE);
+check("close together: enlarged, with all of them and the map's edge in view", cam.k > 1.25 && cam.k <= 2 && cam.x >= 0 && cam.y >= 0 && busy.every((p) => (p.x - cam.x) * cam.k > 0 && (p.x - cam.x) * cam.k < SIZE && (p.y - cam.y) * cam.k > 0 && (p.y - cam.y) * cam.k < SIZE), cam);
+check("a lone target is not enlarged without end", cameraOn([{ x: 5, y: 5 }], SIZE).k === 2);
+
+const beams = strongestBeams(groupTargets([...crowd, ...many("Solo", 0, 0, 2)]));
+eq("before a pick only the strongest beams", [beams.length, beams.map((b) => b.beam.count)], [MAX_BEAMS, [47, 21, 14]]);
+
+// 6. Texts
+eq("rounds in order, two throws in one round counted", roundLabels([{ round: 7 }, { round: 10 }, { round: 7 }, { round: 2 }]), ["R2", "R7\u00a0×2", "R10"]);
+const burnt = (over: Partial<UtilityEvent>) => metAtFire(ev({ type: "MOLOTOV", verdict: "worked", ...over }));
+eq("a molotov that only met an enemy says so; damage, a kill or no effect speak for themselves", [
+  burnt({}), burnt({ damage: FIRE_MIN_HP - 1 }), burnt({ damage: FIRE_MIN_HP }), burnt({ kills: 1 }), burnt({ verdict: "wasted" }), burnt({ type: "HE" }),
+], [true, true, false, false, false, false]);
 
 if (failed) {
   console.error(`\n${failed} failed`);

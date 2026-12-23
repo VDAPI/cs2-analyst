@@ -3,14 +3,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Brush } from "lucide-react";
-import { isSimple, maskToPolygon, MAX_CORNERS, type Pt } from "@/lib/canvas/zone-mask";
-import { regionMask } from "@/lib/canvas/zone-regions";
+import { isSimple, maskToPolygon, MAX_CORNERS, type Pt, withoutWhiskers } from "@/lib/canvas/zone-mask";
+import { regionMask, type Regions } from "@/lib/canvas/zone-regions";
 import type { RadarConfig } from "@/lib/canvas/radar";
 import { makePlane, worldToZoneCanvas, zoneCanvasToWorld, type FloorMode } from "@/lib/canvas/zone-radar";
 import { placeKey } from "@/lib/team/map-lanes";
 import type { ProposalSplit, ZoneProposal } from "@/lib/team/zone-proposals";
 import { insidePolygon, sameFloor, zoneArea, type Zone, type ZoneError } from "@/lib/team/zones";
-import { useT } from "@/lib/i18n/client";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { pluralForm } from "@/lib/i18n/format";
 import { Button, InfoPopover, PageHeader, useToast } from "@/components/ui";
 import { Segmented, ToolSelect } from "@/components/tools/segmented";
 import { cn } from "@/lib/utils/cn";
@@ -19,8 +20,8 @@ import { CalloutCanvas, type CalloutCanvasHandle, type CalloutNotice, type Callo
 import { fieldsChanged, isDirty, newDraft, redo, shapeChanged, undo, withShape, type DraftTarget, type ZoneDraft } from "./callout-draft";
 import { CalloutEditor, CalloutToolbar, type CalloutOptions } from "./callout-editor";
 import { HiddenZones, PickCard, PlaceList, ProposalsCard } from "./callout-panel";
-import { makeFloors, makeGameLayer, makeScene, SIZE, type GameLayer, type Scene } from "./callout-scene";
-import type { CalloutCell, CalloutPick, CalloutPlace, CalloutSide } from "./callout-types";
+import { makeFloors, makeGameLayer, makeScene, ownerPath, polygonPath, SIZE, zoneRegions, type GameLayer, type Scene } from "./callout-scene";
+import { hasRole, proposalZoneId, type CalloutCell, type CalloutPick, type CalloutPlace, type CalloutSide } from "./callout-types";
 import { useLeaveGuard } from "./callout-leave-guard";
 
 interface Props {
@@ -55,6 +56,7 @@ interface Props {
 export function CalloutMap(props: Props) {
   const { map, maps, config, floorMode, level, lowerBelow, cellSize, cells, places, zones, editable, teams, teamId, hiddenZones, proposals, options } = props;
   const t = useT();
+  const locale = useLocale();
   const toast = useToast();
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
@@ -63,8 +65,8 @@ export function CalloutMap(props: Props) {
 
   const [side, setSide] = useState<CalloutSide>("CT");
   const [selected, setSelected] = useState<CalloutPick>(null);
-  // A map without any name yet starts with the suggestions instead of an empty picture.
-  const [showProposals, setShowProposals] = useState(zones.length + places.length === 0);
+  // A map where nobody drew a zone yet starts with the suggestions.
+  const [showProposals, setShowProposals] = useState(zones.length === 0);
   const [draft, setDraft] = useState<ZoneDraft | null>(null);
   const [tool, setTool] = useState<CalloutTool>("brush");
   const [brush, setBrush] = useState(16);
@@ -93,6 +95,8 @@ export function CalloutMap(props: Props) {
     if (ready) setLayer(makeGameLayer(cells, places, cellSize, plane, floors));
   }, [ready, cells, places, cellSize, plane, floors]);
 
+  const offered = useMemo(() => proposals.ready.filter((p) => floorMode !== "switch" || sameFloor(p.level, level)), [proposals, floorMode, level]);
+  const previewing = showProposals && !draft;
   const editedZone = draft?.target.kind === "zone" ? draft.target.zone.id : null;
   const draftFields = draft?.fields;
   const draftPoints = draft?.points;
@@ -101,20 +105,49 @@ export function CalloutMap(props: Props) {
   useEffect(() => {
     if (!layer) return;
     const shape = draftFields && draftPoints ? { ...draftFields, points: draftPoints, level: draftLevel } : null;
-    setScene(makeScene(layer, places, zones.filter((z) => z.id !== editedZone), plane, side, shape));
+    // With the suggestions on, the map shows what the analysis would say after accepting them.
+    const extra = previewing ? offered.map((p): Zone => ({ ...p, id: proposalZoneId(p.id) })) : [];
+    setScene(makeScene(layer, places, [...zones.filter((z) => z.id !== editedZone), ...extra], plane, side, shape));
     // The name typed so far is drawn by the canvas; only the grouping changes the areas.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layer, places, zones, plane, side, editedZone, draftPoints, draftLevel, draftFields?.ctSpot, draftFields?.laneA, draftFields?.laneB]);
+  }, [layer, places, zones, plane, side, previewing, offered, editedZone, draftPoints, draftLevel, draftFields?.ctSpot, draftFields?.laneA, draftFields?.laneB]);
 
-  const layerProposals = useMemo(
-    () =>
-      showProposals && !draft
-        ? [...proposals.skipped.map((s) => ({ proposal: s.proposal, ready: false })), ...proposals.ready.map((proposal) => ({ proposal, ready: true }))].filter((p) =>
-            floorMode === "switch" ? sameFloor(p.proposal.level, level) : true
-          )
-        : [],
-    [showProposals, draft, proposals, floorMode, level]
+  /** Suggestions on the map: the ones to accept, and a refused one while it is picked. */
+  const refusedId = selected?.kind === "proposal" ? selected.id : null;
+  const layerProposals = useMemo(() => {
+    if (!showProposals || draft) return [];
+    const refused = proposals.skipped.filter((s) => s.proposal.id === refusedId).map((s) => ({ proposal: s.proposal, ready: false }));
+    return [...refused, ...offered.map((proposal) => ({ proposal, ready: true }))];
+  }, [showProposals, draft, proposals, refusedId, offered]);
+  const sided = [...places, ...zones, ...(draft ? [draft.fields] : showProposals ? offered : [])].some(hasRole);
+
+  /** The game's names as the analysis reads them now: without the drawn zones on top. */
+  const current = useMemo((): Regions | null => layer && zoneRegions(layer, zones.map((z, i) => ({ ...z, id: places.length + i })), plane), [layer, zones, places, plane]);
+  /** The first shape of a game callout in the editor: its biggest piece. */
+  const placeShape = useCallback(
+    (place: CalloutPlace) => (current ? (maskToPolygon(withoutWhiskers(regionMask(current, places.indexOf(place), SIZE), 5), [], 25)?.corners.map((c) => c.p) ?? []) : []),
+    [current, places]
   );
+  /** Exactly the ground "Popraw" changes. */
+  const outlineOf = useMemo(() => {
+    const cache = new Map<string, Path2D[]>();
+    const polygon = (points: Pt[], floor: string | undefined) => plane.floorsOf(floor).map((f) => polygonPath(points.map((p) => plane.toCanvas(p, f))));
+    const make = (pick: NonNullable<CalloutPick>): Path2D[] => {
+      if (pick.kind === "zone") return zones.filter((z) => z.id === pick.id).flatMap((z) => polygon(z.points, z.level));
+      if (pick.kind === "proposal") return [...proposals.ready, ...proposals.skipped.map((s) => s.proposal)].filter((p) => p.id === pick.id).flatMap((p) => polygon(p.points, p.level));
+      const place = places.find((p) => p.raw === pick.raw);
+      if (!place || !current || !layer) return [];
+      // A team gets a zone of its own in this shape; an admin renames every piece of the callout.
+      const shape = teamId ? placeShape(place) : [];
+      return teamId ? (shape.length >= 3 ? [polygonPath(shape)] : []) : [ownerPath(current, places.indexOf(place), layer.floor)];
+    };
+    return (pick: NonNullable<CalloutPick>) => {
+      const key = JSON.stringify(pick);
+      const hit = cache.get(key) ?? make(pick);
+      cache.set(key, hit);
+      return hit;
+    };
+  }, [zones, places, proposals, plane, current, layer, teamId, placeShape]);
 
   // ─── Editing ────────────────────────────────────────────
   const start = (target: DraftTarget) => {
@@ -127,16 +160,14 @@ export function CalloutMap(props: Props) {
     } else if (target.kind === "proposal") {
       points = target.proposal.points;
       floor = target.proposal.level;
-    } else if (target.kind === "place" && layer) {
+    } else if (target.kind === "place") {
       // The game's callout is a grid of samples: its outline becomes the first shape.
-      const shape = maskToPolygon(regionMask(layer.regions, places.indexOf(target.place), SIZE), [], 25);
-      if (shape) {
-        floor = plane.toWorld(shape.corners[0].p).level;
-        points = shape.corners.map((c): Pt => {
-          const { point } = plane.toWorld(c.p);
-          return [Math.round(point[0]), Math.round(point[1])];
-        });
-      }
+      const shape = placeShape(target.place);
+      if (shape.length > 0) floor = plane.toWorld(shape[0]).level;
+      points = shape.map((p): Pt => {
+        const { point } = plane.toWorld(p);
+        return [Math.round(point[0]), Math.round(point[1])];
+      });
     }
     const next = newDraft(target, floor, points);
     // A suggestion named like an existing zone is its second piece: same CT position and lanes.
@@ -291,8 +322,7 @@ export function CalloutMap(props: Props) {
   };
 
   const accept = (proposal?: ZoneProposal) => {
-    if (!proposal && !window.confirm(t("calloutMap.acceptAllConfirm", { count: proposals.ready.length, skipped: proposals.skipped.length }))) return;
-    if (!proposal) setShowProposals(false);
+    if (!proposal && !window.confirm(t(`calloutMap.acceptAllConfirm.${pluralForm(locale, proposals.ready.length)}`, { count: proposals.ready.length }))) return;
     apply(() => send(`${base}/proposals`, "POST", { map, ...(proposal && { id: proposal.id }) }), (data) => t("calloutMap.accepted", { count: data.created ?? 0 }));
   };
 
@@ -367,7 +397,7 @@ export function CalloutMap(props: Props) {
           </span>
         }
       />
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex min-h-[42px] flex-wrap items-center gap-2">
         <ToolSelect aria-label={t("calloutMap.mapLabel")} className="!w-auto min-w-[120px] flex-1 sm:flex-none" value={map} onChange={(e) => go({ map: e.target.value })}>
           {maps.map((m) => (
             <option key={m.name} value={m.name}>
@@ -385,16 +415,18 @@ export function CalloutMap(props: Props) {
             ))}
           </ToolSelect>
         )}
-        <Segmented
-          label={t("calloutMap.side")}
-          value={side}
-          onChange={setSide}
-          options={[
-            { value: "CT", label: "CT", tone: "ct" },
-            { value: "T", label: "T", tone: "t" },
-          ]}
-          className="[&>button]:min-w-11"
-        />
+        {sided && (
+          <Segmented
+            label={t("calloutMap.side")}
+            value={side}
+            onChange={setSide}
+            options={[
+              { value: "CT", label: "CT", tone: "ct" },
+              { value: "T", label: "T", tone: "t" },
+            ]}
+            className="[&>button]:min-w-11 max-md:[&>button]:min-h-11"
+          />
+        )}
         {floorMode === "switch" && (
           <Segmented
             label={t("calloutMap.floor")}
@@ -407,7 +439,7 @@ export function CalloutMap(props: Props) {
           />
         )}
         {editable && !draft && (
-          <Button type="button" variant="cta" className="max-sm:w-full sm:ml-auto" disabled={!layer || busy} onClick={() => start({ kind: "new" })}>
+          <Button type="button" variant="cta" className="min-w-[150px] max-sm:flex-1 sm:ml-auto" disabled={!layer || busy} onClick={() => start({ kind: "new" })}>
             <Brush className="h-4 w-4" aria-hidden />
             {t("calloutMap.paint")}
           </Button>
@@ -429,6 +461,7 @@ export function CalloutMap(props: Props) {
             selected={selected}
             onPick={setSelected}
             proposals={layerProposals}
+            outlineOf={outlineOf}
             draft={draft}
             tool={tool}
             brush={brush}
@@ -438,7 +471,7 @@ export function CalloutMap(props: Props) {
             onShape={(points, floor) => setDraft((d) => d && withShape(d, points, floor))}
             onNotice={setNotice}
             hint={mapHint}
-            className={cn("lg:aspect-auto", editing ? "max-lg:h-[52dvh] max-lg:min-h-[300px] lg:h-[calc(100dvh-292px)] lg:min-h-[400px]" : "max-lg:aspect-[var(--map-aspect)] lg:h-[calc(100dvh-222px)] lg:min-h-[460px]")}
+            className={cn("lg:aspect-auto", editing ? "max-lg:h-[52dvh] max-lg:min-h-[300px] lg:h-[calc(100dvh-304px)] lg:min-h-[400px]" : "max-lg:aspect-[var(--map-aspect)] lg:h-[calc(100dvh-222px)] lg:min-h-[460px]")}
           />
           {draft && (
             <CalloutToolbar

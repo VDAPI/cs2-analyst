@@ -22,5 +22,5 @@ export default async function MapHeatmapPage({ params }: Props) {
   if (!scope) notFound();
 
   const recent = Math.min(DEFAULT_MATCHES, scope.matches.filter((m) => m.side !== null).length);
-  return <HeatmapExplorer map={map} mapName={mapDisplayName(map)} scope={scope} shapes={shapes} recent={recent} tradeSeconds={TRADE_WINDOW_S} />;
+  return <HeatmapExplorer map={map} mapName={mapDisplayName(map)} scope={scope} shapes={shapes} recent={recent} recentOurs={scope.focus.mode === "ours"} tradeSeconds={TRADE_WINDOW_S} />;
 }

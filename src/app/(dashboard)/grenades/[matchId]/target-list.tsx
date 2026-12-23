@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronDown, Play } from "lucide-react";
+import { ChevronDown, ChevronRight, Play } from "lucide-react";
 import { GrenadeIcon, VerdictBar, VERDICT_TOKEN } from "@/components/maps/utility-icons";
 import {
   MIN_JUDGED,
@@ -17,7 +17,7 @@ import { GRENADE_STYLE } from "@/lib/canvas/palette";
 import { isWaste } from "@/lib/analysis/utility-verdict";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
-import { clockText, effectText, money, replayTick } from "./throw-text";
+import { clockText, effectText, money, replayTick, roundLabels } from "./throw-text";
 
 /** Targets listed before "+n places". */
 const SHOWN = 8;
@@ -167,7 +167,7 @@ export function ThrowChip({ event: e, active, onFocus }: { event: UtilityEvent; 
     >
       <GrenadeIcon type={e.type} verdict={e.verdict} />
       <span className="text-[var(--text-primary)]">R{e.round}</span>
-      {effect && <span className="text-[var(--text-secondary)]">{effect}</span>}
+      {effect && <span className={cn("text-[var(--text-secondary)]", !/\d/.test(effect) && "font-sans")}>{effect}</span>}
       <Play aria-hidden className="h-3 w-3 fill-[var(--accent)] text-[var(--accent)]" />
     </Link>
   );
@@ -176,41 +176,73 @@ export function ThrowChip({ event: e, active, onFocus }: { event: UtilityEvent; 
 export const VERDICT_KEY = { worked: "worked", wasted: "wasted", team: "team", none: "neutral" } as const;
 
 /** The same grenade thrown again and again: the plain result, and "to change" only when there are enough throws to say it. */
-export function RepeatList({ repeats, selected, onSelect }: { repeats: Repeat[]; selected: string | null; onSelect: (r: Repeat) => void }) {
+export function RepeatList({
+  repeats,
+  waste,
+  lineupsHref,
+  selected,
+  onSelect,
+}: {
+  repeats: Repeat[];
+  waste: boolean;
+  /** Where to find another way to throw it. */
+  lineupsHref: string;
+  selected: string | null;
+  onSelect: (r: Repeat) => void;
+}) {
   const t = useT();
+  const count = (x: { worked: number }, of: number) => (waste ? of - x.worked : x.worked);
   return (
     <ul className="divide-y divide-[var(--border)]">
       {repeats.map((r) => (
-        <li key={r.key}>
+        <li
+          key={r.key}
+          className={cn(
+            "flex flex-wrap items-center hover:bg-[var(--surface-2)]",
+            r.key === selected && "relative bg-[var(--surface-2)] before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-[var(--accent)] before:content-['']"
+          )}
+        >
           <button
             type="button"
             aria-pressed={r.key === selected}
             onClick={() => onSelect(r)}
-            className={cn(
-              "flex min-h-14 w-full items-center gap-3 px-3 py-1.5 text-left text-sm hover:bg-[var(--surface-2)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none sm:px-5",
-              r.key === selected && "relative bg-[var(--surface-2)] before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-[var(--accent)] before:content-['']"
-            )}
+            className="flex min-h-14 min-w-0 flex-1 basis-72 items-center gap-3 px-3 py-2 text-left text-sm focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none sm:pl-5"
           >
             <span className="flex w-[4.5rem] shrink-0 items-center justify-between font-mono text-2xl font-semibold tabular-nums">
               <span>
-                {r.worked}
+                {count(r, r.events.length)}
                 <span className="text-[var(--text-tertiary)]">/{r.events.length}</span>
               </span>
               <GrenadeIcon type={r.type} />
               <span className="sr-only">{GRENADE_STYLE[r.type].label}</span>
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-display text-[15px] font-semibold">
+              <span className="block font-display text-[15px] font-semibold leading-snug">
                 {r.fromPlace ?? "?"} → {r.place ?? t("grenadesView.unnamed")}
               </span>
-              <span className="block truncate text-[13px] text-[var(--text-secondary)]">{r.players.join(", ")}</span>
-            </span>
-            <span className="shrink-0 text-right font-mono text-[13px] tabular-nums">
-              <span className="block">{[...new Set(r.events.map((e) => `R${e.round}`))].join(" ")}</span>
-              {r.total && <span className="block text-[var(--text-secondary)]">{t("grenadesView.inMatches", { result: `${r.total.worked}/${r.total.judged}`, n: r.total.matches })}</span>}
-              {r.change && <span className="block font-sans font-semibold text-[var(--warning)]">{t("grenadesView.toChange")}</span>}
+              <span className="flex flex-wrap gap-x-2.5 text-[13px] text-[var(--text-secondary)]">
+                <span className="min-w-0 max-w-full truncate">{r.players.join(", ")}</span>
+                {r.total && (
+                  <span className="font-mono tabular-nums">
+                    {t("grenadesView.inMatches", { result: `${count(r.total, r.total.judged)}/${r.total.judged}`, n: r.total.matches })}
+                  </span>
+                )}
+                <span className="basis-full font-mono @[27rem]/targets:basis-auto tabular-nums [word-spacing:-0.15em]">{roundLabels(r.events).join(" ")}</span>
+              </span>
             </span>
           </button>
+          {r.change && (
+            <span className="flex grow items-center justify-between gap-3 pb-1.5 pl-24 pr-3 text-[13px] font-semibold text-[var(--warning)] @[27rem]/targets:grow-0 @[27rem]/targets:flex-col @[27rem]/targets:items-end @[27rem]/targets:gap-1 @[27rem]/targets:py-1.5 @[27rem]/targets:pl-0 @[27rem]/targets:pr-5">
+              {t("grenadesView.toChange")}
+              <Link
+                href={lineupsHref}
+                className="inline-flex h-8 items-center gap-1 rounded-md border border-[var(--border)] pl-3 pr-1.5 text-sm text-[var(--text-primary)] hover:border-[var(--border-hover)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11"
+              >
+                {t("grenadesView.practise")}
+                <ChevronRight aria-hidden className="h-4 w-4 text-[var(--text-secondary)]" />
+              </Link>
+            </span>
+          )}
         </li>
       ))}
     </ul>

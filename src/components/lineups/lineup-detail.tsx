@@ -4,7 +4,6 @@ import Link from "next/link";
 import { Check, ChevronDown, Download, Play } from "lucide-react";
 import { useState } from "react";
 import { ReplayLink, replayHref } from "@/components/studio";
-import { GrenadeIcon } from "@/components/maps/utility-icons";
 import { InfoPopover, buttonVariants } from "@/components/ui";
 import { fmtClock } from "@/lib/analysis/utility";
 import { isJudged } from "@/lib/analysis/utility-verdict";
@@ -12,6 +11,7 @@ import type { RadarConfig } from "@/lib/canvas/radar";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 import { CopySetpos } from "./copy-setpos";
+import { ThrowIcon } from "./lineup-mark";
 import { MasteryToggle } from "./mastery-toggle";
 import { SetButton } from "./set-button";
 import { StandTile, TECH_KEY } from "./stand-tile";
@@ -20,6 +20,7 @@ import { VERDICT_KEY, type LineupItem, type ItemThrow } from "./types";
 /** The replay opens two seconds before the grenade leaves the hand (64 ticks a second), like on /grenades. */
 const LEAD_TICKS = 2 * 64;
 const MAX_CHIPS = 12;
+const MAX_PLAYERS = 6;
 
 export interface DetailContext {
   map: string;
@@ -64,30 +65,33 @@ export function LineupDetail({ item, ctx, hidePlayers }: { item: LineupItem; ctx
                 {manyMatches && <span className="text-[var(--text-tertiary)]">{ctx.dates[x.matchId]}</span>}
                 <b className="font-semibold">R{x.round}</b>
                 {x.clock != null && <span className="text-[var(--text-tertiary)]">{fmtClock(x.clock)}</span>}
-                {isJudged(x.verdict) && <GrenadeIcon type={item.type} verdict={x.verdict} className="h-3.5 w-3.5" />}
+                {isJudged(x.verdict) && <ThrowIcon type={item.type} verdict={x.verdict} className="h-3.5 w-3.5" />}
               </Link>
             </li>
           ))}
+          {item.throws.length > chips.length && <li className="self-center font-mono text-[13px] text-[var(--text-tertiary)]">+{item.throws.length - chips.length}</li>}
         </ul>
       )}
 
       {!hidePlayers && item.players.length > 0 && (
         <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
-          {item.players.slice(0, 6).map((p) => (
+          {item.players.slice(0, MAX_PLAYERS).map((p) => (
             <li key={p.steamId} className="flex min-w-0 items-center gap-1.5">
               <span className="max-w-40 truncate text-[var(--text-secondary)]">{p.name}</span>
               <span className="font-mono font-semibold">{p.n}×</span>
-              {item.way && p.knows && (
+              {item.way && p.knows && item.change === 0 && (
                 <span className="inline-flex items-center gap-0.5">
                   <Check aria-hidden className="h-3.5 w-3.5" />
                   {t("lineups.knows")}
                 </span>
               )}
-              {p.effect && (
+              {/* One player: the same number is in the row. */}
+              {p.effect && item.players.length > 1 && (
                 <span className="text-[var(--text-tertiary)]">· {t("lineups.effect", p.effect)}</span>
               )}
             </li>
           ))}
+          {item.players.length > MAX_PLAYERS && <li className="font-mono text-[var(--text-tertiary)]">+{item.players.length - MAX_PLAYERS}</li>}
         </ul>
       )}
 

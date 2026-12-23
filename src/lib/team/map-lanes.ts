@@ -5,7 +5,8 @@
  * each bombsite. The team breakdown uses them to say "Split A: 3 Con,
  * 2 Ramp" and "B: x · Short: y · Window: z · Con: v · A: w".
  *
- * Maps without a table keep the raw callouts (still readable, just longer).
+ * Maps without a table keep the raw callouts (still readable, just longer),
+ * except the bombsites: "A" and "B" everywhere (`SITES`).
  */
 
 export type CtSpot = string;
@@ -140,9 +141,13 @@ export function registerMapLanes(map: string, lanes: MapLanes | null) {
   else delete MAPS[map];
 }
 
-/** The players' name for a callout on this map (the callout itself when unknown). */
+/** The bombsites have the same short name on every map, with or without a table. */
+const SITES: Record<string, string> = { bombsitea: "A", bombsiteb: "B" };
+
+/** The players' name for a callout on this map (the callout itself when unknown). Only for showing: compare the callouts. */
 export function shortPlace(map: string, place: string): string {
-  return mapLanes(map)?.names[placeKey(place)] ?? place;
+  const key = placeKey(place);
+  return mapLanes(map)?.names[key] ?? SITES[key] ?? place;
 }
 
 /** CT position a callout belongs to; null = off the usual positions (aggression, rotation). */

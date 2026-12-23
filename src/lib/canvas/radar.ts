@@ -125,21 +125,49 @@ export function drawRadarBackground(ctx: CanvasRenderingContext2D, radar: HTMLIm
   ctx.restore();
 }
 
+/** Smallest text on the screen, in CSS pixels. */
+const MIN_TEXT_PX = 12;
+let floorFont = "";
+
+/** CSS pixels per unit the context draws in; 0 while the canvas isn't on the page. */
+function cssPerUnit(ctx: CanvasRenderingContext2D): number {
+  const { canvas } = ctx;
+  if (typeof canvas.getBoundingClientRect !== "function") return 0;
+  return (canvas.getBoundingClientRect().width / canvas.width) * ctx.getTransform().a;
+}
+
 /**
  * Names the lower floor where it is drawn next to the upper one; nothing on
  * other maps. `text` comes from the caller's dictionary (`calloutMap.lower`).
+ * Never smaller than 12 px on the screen. A caller with its own units gives
+ * them in `units`: `k` per radar pixel, `px` = 12 CSS pixels. Returns the
+ * label's box, so that other labels can keep off it.
  */
-export function drawFloorLabel(ctx: CanvasRenderingContext2D, config: RadarConfig | null, text: string, ui = 1) {
+export function drawFloorLabel(
+  ctx: CanvasRenderingContext2D,
+  config: RadarConfig | null,
+  text: string,
+  ui = 1,
+  units?: { k: number; px: number }
+): { x: number; y: number; w: number; h: number } | null {
   const box = config?.lower?.box;
-  if (!config || !box) return;
-  const k = ctx.canvas.width / config.width;
+  if (!config || !box) return null;
+  const k = units?.k ?? ctx.canvas.width / config.width;
+  const css = units ? 0 : cssPerUnit(ctx);
+  const size = units?.px ?? Math.max(14 * k * ui, css > 0 ? MIN_TEXT_PX / css : 0);
+  floorFont ||= getComputedStyle(document.documentElement).getPropertyValue("--font-chakra-petch").trim() || '"Chakra Petch"';
+  const label = `▼ ${text}`;
+  const x = (box.x + box.w * 0.62) * k;
+  const y = (box.y + 4) * k;
   ctx.save();
   ctx.fillStyle = CANVAS_COLORS.textSecondary;
-  ctx.font = `600 ${14 * k * ui}px "Chakra Petch", sans-serif`;
+  ctx.font = `600 ${size}px ${floorFont}, sans-serif`;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.fillText(`▼ ${text}`, (box.x + box.w * 0.62) * k, (box.y + 4) * k);
+  ctx.fillText(label, x, y);
+  const w = ctx.measureText(label).width;
   ctx.restore();
+  return { x, y, w, h: size };
 }
 
 /** Centered hint text for an empty canvas. */

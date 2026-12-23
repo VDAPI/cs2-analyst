@@ -108,6 +108,8 @@ export interface Area {
   sites?: string;
   path: Path2D;
   anchors: Anchor[];
+  /** Owners in it (`Regions.own`). */
+  ids: ReadonlySet<number>;
 }
 
 export interface Scene {
@@ -118,6 +120,8 @@ export interface Scene {
   groups: Area[];
   /** Cells the draft really gets (a smaller zone inside it keeps its own). */
   draft: Path2D | null;
+  /** Outline of one owner: the ground it really gets. */
+  pathOf: (id: number) => Path2D;
   /** Owner id → what it is. */
   owners: Array<{ kind: "place"; place: CalloutPlace } | { kind: "zone"; zone: Zone } | { kind: "draft" }>;
 }
@@ -136,6 +140,20 @@ function loopsPath(loops: Pt[][]): Path2D {
     path.closePath();
   }
   return path;
+}
+
+/** Outline of one owner, in tool-canvas pixels. */
+export const ownerPath = (regions: Regions, id: number, floor: Mask | null) => loopsPath(groupLoops(regions, new Set([id]), floor, 10));
+
+/** Drawn zones over the game's names, the smallest on top, as the analysis reads them. */
+export function zoneRegions(layer: GameLayer, zones: Array<{ id: number; points: Pt[]; level?: string }>, plane: Plane): Regions {
+  const painted = smallestFirst(zones)
+    .reverse()
+    .map((z) => ({
+      id: z.id,
+      polygons: plane.floorsOf(z.level).map((level) => z.points.map((p) => plane.toCanvas(p, level).map((v) => v / K) as Pt)),
+    }));
+  return withZoneRegions(layer.regions, painted, layer.floor);
 }
 
 type Grouping = { ctSpot: string; laneA: string; laneB: string };
@@ -166,13 +184,7 @@ export function makeScene(
     draftId = owners.length - 1;
     all.push({ id: draftId, points: draft.points, level: draft.level });
   }
-  const painted = smallestFirst(all)
-    .reverse()
-    .map((z) => ({
-      id: z.id,
-      polygons: plane.floorsOf(z.level).map((level) => z.points.map((p) => plane.toCanvas(p, level).map((v) => v / K) as Pt)),
-    }));
-  const regions = withZoneRegions(layer.regions, painted, layer.floor);
+  const regions = zoneRegions(layer, all, plane);
 
   const names = new Map<string, Set<number>>();
   const groups = new Map<string, { label: string; sites?: string; ids: Set<number> }>();
@@ -189,22 +201,24 @@ export function makeScene(
   const area = (key: string, label: string, ids: Set<number>, sites?: string): Area[] => {
     const loops = groupLoops(regions, ids, layer.floor);
     if (loops.length === 0) return [];
-    return [{ key, label, sites, path: loopsPath(loops), anchors: groupAnchors(regions, ids).map((a) => ({ x: a.x * K, y: a.y * K, area: a.area })) }];
+    return [{ key, label, sites, ids, path: loopsPath(loops), anchors: groupAnchors(regions, ids).map((a) => ({ x: a.x * K, y: a.y * K, area: a.area })) }];
   };
   return {
     regions,
     owners,
+    pathOf: (id) => ownerPath(regions, id, layer.floor),
     names: [...names].flatMap(([name, ids]) => area(name, name, ids)),
     groups: [...groups].flatMap(([key, g]) => area(key, g.label, g.ids, g.sites)),
-    draft: draftId >= 0 ? loopsPath(groupLoops(regions, new Set([draftId]), layer.floor, 10)) : null,
+    draft: draftId >= 0 ? ownerPath(regions, draftId, layer.floor) : null,
   };
 }
 
-/** Owner under a canvas point, null off every area. */
-export function ownerAt(scene: Scene, [x, y]: Pt): Scene["owners"][number] | null {
+/** Owner id under a canvas point, -1 off every area. */
+export function ownerIdAt({ own }: Regions, x: number, y: number): number {
   const cx = Math.floor(x / K);
   const cy = Math.floor(y / K);
-  if (cx < 0 || cy < 0 || cx >= AREA_SIZE || cy >= AREA_SIZE) return null;
-  const id = scene.regions.own[cy * AREA_SIZE + cx];
-  return id < 0 ? null : scene.owners[id];
+  return cx < 0 || cy < 0 || cx >= AREA_SIZE || cy >= AREA_SIZE ? -1 : own[cy * AREA_SIZE + cx];
 }
+
+/** Owner under a canvas point, null off every area. */
+export const ownerAt = (scene: Scene, [x, y]: Pt): Scene["owners"][number] | null => scene.owners[ownerIdAt(scene.regions, x, y)] ?? null;

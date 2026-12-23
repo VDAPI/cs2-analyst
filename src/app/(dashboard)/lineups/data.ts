@@ -2,7 +2,7 @@ import { canTrain, setposCommand, type Lineup } from "@/lib/analysis/lineups";
 import type { Point3 } from "@/lib/analysis/utility";
 import { makeWorldToCanvas, type RadarConfig } from "@/lib/canvas/radar";
 import type { SeenMatch } from "@/lib/lineups/load";
-import { clockRange, effectOf, knowsIt, worthKeeping, type MixedThrows, type SeenThrow, type WayInMatches } from "@/lib/lineups/view";
+import { clockRange, effectOf, knowsIt, worthKeeping, nameKey, type LineupNames, type MixedThrows, type SeenThrow, type WayInMatches } from "@/lib/lineups/view";
 import type { FinalSide } from "@/lib/team/roster";
 import { defaultLineup } from "@/lib/team/viewer-side";
 import type { ItemThrow, LineupItem, Px } from "@/components/lineups/types";
@@ -12,6 +12,8 @@ export interface ItemContext {
   names: ReadonlyMap<string, string>;
   mastered: ReadonlySet<string>;
   inSet: ReadonlySet<string>;
+  /** From `loadLineupNames`. */
+  named: LineupNames;
   /** The rivals' throws: facts only, no advice on what they should change. */
   rivals?: boolean;
 }
@@ -32,8 +34,9 @@ export function wayItem(w: WayInMatches, ctx: ItemContext): LineupItem {
   return {
     key: w.key,
     type: w.type,
+    number: ctx.named.of.get(w.key)?.n ?? null,
     side: sideOfThrows(w.throws),
-    to: w.landPlace,
+    to: ctx.named.of.get(w.key)?.place ?? w.landPlace,
     from: w.throwPlace,
     start: toPx(ctx.config, w),
     land: toPx(ctx.config, w.land),
@@ -52,9 +55,21 @@ export function wayItem(w: WayInMatches, ctx: ItemContext): LineupItem {
   };
 }
 
-export function mixedItem(m: MixedThrows, ctx: ItemContext): LineupItem {
+/** No stored lineups, so their numbers go on after those of the same name. */
+export function mixedItems(list: readonly MixedThrows[], ctx: ItemContext): LineupItem[] {
+  const names = list.map((m) => nameKey({ type: m.type, place: m.landPlace }));
+  return list.map((m, i) => {
+    const before = ctx.named.count.get(names[i]) ?? 0;
+    const nth = names.slice(0, i + 1).filter((n) => n === names[i]).length;
+    const alone = before + names.filter((n) => n === names[i]).length === 1;
+    return mixedItem(m, ctx, alone ? null : before + nth);
+  });
+}
+
+function mixedItem(m: MixedThrows, ctx: ItemContext, number: number | null): LineupItem {
   return {
     key: m.key,
+    number,
     type: m.type,
     side: sideOfThrows(m.throws),
     to: m.landPlace,
@@ -81,8 +96,9 @@ export function baseItem(l: Lineup, ctx: ItemContext, note?: string): LineupItem
   return {
     key: l.key,
     type: l.type,
+    number: ctx.named.of.get(l.key)?.n ?? null,
     side: l.side,
-    to: l.landPlace,
+    to: ctx.named.of.get(l.key)?.place ?? l.landPlace,
     from: l.throwPlace,
     start: toPx(ctx.config, l),
     land: toPx(ctx.config, l.land),
@@ -113,8 +129,6 @@ export interface SideChoice {
 export interface ChosenSide {
   keep: (t: SeenThrow) => boolean;
   choices: SideChoice[];
-  /** Whose throws these are: "Nasi", "Rywale" or "nick +4". */
-  name: string;
   rivals: boolean;
 }
 
@@ -135,7 +149,6 @@ export function chooseSide(chosen: SeenMatch[], who: string | undefined, label: 
     return {
       keep: (t) => ids.has(t.steamId),
       choices: [first, other(first)].map((s) => ({ value: s, active: s === pick, label: only.lineupNames[s] })),
-      name: only.lineupNames[pick],
       rivals: false,
     };
   }
@@ -155,14 +168,12 @@ export function chooseSide(chosen: SeenMatch[], who: string | undefined, label: 
       { value: "us", label: label.us, active: !rivals },
       { value: "them", label: label.them, active: rivals },
     ],
-    name: rivals ? label.them : label.us,
     rivals,
   };
 }
 
-/** The match's result as the screen tells it: ours first, else the winners'; lime only for our win. */
-export function matchResult(m: SeenMatch): { score: [number, number]; won: boolean } {
-  const first = m.ourSide ?? defaultLineup(m);
-  const score: [number, number] = first === "CT" ? [m.scoreCT, m.scoreT] : [m.scoreT, m.scoreCT];
-  return { score, won: m.ourSide !== null && score[0] > score[1] };
+/** The match's result as the screen tells it: ours first, else the winners'. */
+export function matchScore(m: SeenMatch): string {
+  const score = [m.scoreCT, m.scoreT];
+  return ((m.ourSide ?? defaultLineup(m)) === "CT" ? score : score.reverse()).join(":");
 }

@@ -4,11 +4,12 @@ import { useState } from "react";
 import { ChevronLeft } from "lucide-react";
 import { Panel, ReplayLink } from "@/components/studio";
 import { Button, InfoPopover } from "@/components/ui";
-import type { HeatEvent, Side, ZoneDetail as Detail } from "@/lib/analysis/duel-zones";
+import type { HeatEvent, Side, ZoneBalance, ZoneDetail as Detail, ZoneVerdict } from "@/lib/analysis/duel-zones";
 import { balanceText } from "@/lib/canvas/zone-balance";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 import { weaponLabel } from "@/lib/utils/weapons";
+import { VERDICT_TEXT } from "./zone-list";
 
 /** The replay opens this long before the kill, so the duel itself is seen (64 ticks a second). */
 export const LEAD_TICKS = 3 * 64;
@@ -19,6 +20,10 @@ const SIDE_TEXT: Record<Side, string> = { CT: "text-[var(--ct-blue)]", T: "text-
 interface ZoneDetailProps {
   place: string;
   detail: Detail;
+  verdict: ZoneVerdict;
+  /** Positions above or below it, with no area of their own on the map (Hut on A). */
+  under: ZoneBalance[];
+  onPlace: (place: string) => void;
   nameOf: (steamId: string) => string;
   /** "nick +4, 21 gru" on a screen with several matches, else null. */
   matchLabel: ((match: string) => string) | null;
@@ -33,7 +38,7 @@ interface ZoneDetailProps {
 export const DETAIL_PANELS = ["heatmapy.skad", "heatmapy.kto", "heatmapy.smierci"];
 
 /** One position opened: from where it gets hit, who dies there, and every death with its way into the replay. */
-export function ZoneDetail({ place, detail, nameOf, matchLabel, tradeSeconds, active, onActive, onShowMap, onBack }: ZoneDetailProps) {
+export function ZoneDetail({ place, detail, verdict, under, onPlace, nameOf, matchLabel, tradeSeconds, active, onActive, onShowMap, onBack }: ZoneDetailProps) {
   const t = useT();
   const [all, setAll] = useState(false);
   const { wins, losses, deaths, traded, players, from } = detail;
@@ -51,7 +56,7 @@ export function ZoneDetail({ place, detail, nameOf, matchLabel, tradeSeconds, ac
         </Button>
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <h2 className="font-display text-2xl font-semibold leading-none">{place}</h2>
-          <span className="font-mono text-[34px] font-semibold leading-none tracking-[-0.04em] tabular-nums">{share}</span>
+          <span className={cn("font-mono text-[34px] font-semibold leading-none tracking-[-0.04em] tabular-nums", verdict && VERDICT_TEXT[verdict])}>{share}</span>
           {share.endsWith("%") && (
             <span className="font-mono text-base tabular-nums text-[var(--text-secondary)]">
               {wins}–{losses}
@@ -67,6 +72,17 @@ export function ZoneDetail({ place, detail, nameOf, matchLabel, tradeSeconds, ac
             </span>
           )}
         </div>
+        {under.length > 0 && (
+          <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-[var(--text-tertiary)]">
+            {t("heatmaps.alsoHere")}
+            {under.map((z) => (
+              <Button key={z.place} variant="ghost" size="sm" onClick={() => onPlace(z.place!)} className="gap-1.5 px-2 text-[13px] pointer-coarse:min-h-11">
+                {z.place}
+                <span className={cn("font-mono tabular-nums text-[var(--text-primary)]", z.verdict && VERDICT_TEXT[z.verdict])}>{balanceText(z.wins, z.losses)}</span>
+              </Button>
+            ))}
+          </div>
+        )}
       </div>
 
       {losses === 0 ? (

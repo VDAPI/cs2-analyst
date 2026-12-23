@@ -12,13 +12,16 @@ import {
   heatPoints,
   MIN_DUELS,
   MIN_REGION_DUELS,
+  regionBalance,
   winShare,
   zoneBalance,
   zoneDetail,
+  zoneVerdict,
   type HeatEvent,
   type HeatFilter,
   type Region,
   type Side,
+  type ZoneVerdict,
 } from "@/lib/analysis/duel-zones";
 import type { HeatScope, ZoneShapes } from "@/lib/analysis/duel-zones-load";
 import { balanceText } from "@/lib/canvas/zone-balance";
@@ -28,7 +31,7 @@ import { formatShortDate } from "@/lib/utils/formatters";
 import { HeatmapMatches, MATCHES_PANEL } from "./heatmap-matches";
 import { HeatmapPoints, POINTS_PANEL, type PointType } from "./heatmap-points";
 import { DETAIL_PANELS, ZoneDetail } from "./zone-detail";
-import { ZoneList } from "./zone-list";
+import { VERDICT_TEXT, ZoneList } from "./zone-list";
 import { ZoneMap, type ZoneMapLayer } from "./zone-map";
 import { ZoneRegionStrip } from "./zone-region-strip";
 import { useMapRadar, useZoneScene } from "./zone-scene";
@@ -47,6 +50,8 @@ interface HeatmapExplorerProps {
   shapes: ZoneShapes;
   /** Matches behind "Last n" on this map; 0 = nothing beyond this match. */
   recent: number;
+  /** Those are matches we played, also when this one is not. */
+  recentOurs: boolean;
   tradeSeconds: number;
 }
 
@@ -55,7 +60,7 @@ interface HeatmapExplorerProps {
  * the opened position live in the address, so coming back from the replay
  * shows the same thing; they only recount what is already loaded.
  */
-export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, tradeSeconds }: HeatmapExplorerProps) {
+export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, recentOurs, tradeSeconds }: HeatmapExplorerProps) {
   const t = useT();
   const { matches, players, focus } = scope;
   const named = shapes.cells.length + shapes.zones.length > 0;
@@ -135,7 +140,9 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
   const activePlayer = lineup.some((p) => p.id === player) ? player : null;
   const filter = useMemo<HeatFilter>(() => ({ focus: teamOf, side, player: activePlayer }), [teamOf, side, activePlayer]);
   const balance = useMemo(() => zoneBalance(events ?? [], filter), [events, filter]);
+  const regions = useMemo(() => shapes.regions && regionBalance(balance, shapes.regions), [balance, shapes.regions]);
   const detail = useMemo(() => (zone ? zoneDetail(events ?? [], filter, zone) : null), [events, filter, zone]);
+  const verdict = detail && zoneVerdict(detail.wins, detail.losses, balance.mean);
   const points = useMemo(
     () => (view === "points" ? heatPoints(events ?? [], type, { ...filter, focus: who === "all" ? null : filter.focus }) : []),
     [events, filter, type, view, who]
@@ -166,9 +173,13 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
         ? { kind: "points", points, type, single, picked: point }
         : detail && zone
           ? { kind: "zone", place: zone, detail, active: shot }
-          : { kind: "balance", balance },
-    [view, points, type, single, point, detail, zone, shot, balance]
+          : { kind: "balance", balance, regions: regions ?? [] },
+    [view, points, type, single, point, detail, zone, shot, balance, regions]
   );
+  const under = useMemo(() => {
+    const names = new Set(zone ? scene?.under(zone) : []);
+    return balance.zones.filter((z) => z.place !== null && names.has(z.place)).sort((a, b) => b.wins + b.losses - a.wins - a.losses);
+  }, [scene, zone, balance]);
   const total = view === "points" ? points.length : balance.wins + balance.losses;
   const filtered = side !== null || activePlayer !== null;
   const hint = events === null ? (status === "failed" ? null : t("heatmaps.loading")) : null;
@@ -190,6 +201,17 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
 
   // ─── Pieces ─────────────────────────────────────────────
   const only = matchId ? matches[0] : null;
+  // From a match we did not play in, "Last 3" is about somebody else: say whose.
+  const switched = recentOurs && (only ? focus.mode === "lineups" : matches.find((m) => m.id === cameFrom)?.side === null);
+  const recentLabel = switched ? (
+    <>
+      {/* The full label would cut the map's name on a phone. */}
+      <span className="max-sm:hidden">{t(recent > 1 ? "heatmaps.ourLastMatches" : "heatmaps.ourLastOne", { n: recent })}</span>
+      <span className="sm:hidden">{t("heatmaps.ourLastShort", { n: recent })}</span>
+    </>
+  ) : (
+    t(recent > 1 ? "heatmaps.lastMatches" : "heatmaps.lastOne", { n: recent })
+  );
   const [lineupA, lineupB] = focus.names ?? [t("heatmaps.ours"), t("heatmaps.rivals")];
   const whoOptions = [
     { value: "ours" as Who, label: <span className="max-w-40 truncate">{lineupA}</span> },
@@ -235,6 +257,9 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
           key={zone}
           place={zone}
           detail={detail}
+          verdict={verdict}
+          under={under}
+          onPlace={open}
           nameOf={nameOf}
           matchLabel={
             matchId
@@ -258,16 +283,7 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
           title={t("heatmaps.balance")}
           className="grow-0"
           summary={total > 0 && `${balance.wins}–${balance.losses}`}
-          actions={
-            <>
-              <InfoPopover label={t("heatmaps.info")}>{t("heatmaps.balanceInfo", { n: MIN_DUELS, r: MIN_REGION_DUELS })}</InfoPopover>
-              {total > 0 && (
-                <span className="ml-auto text-[13px] text-[var(--text-secondary)]">
-                  {t("heatmaps.average")} <span className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">{Math.round(balance.mean * 100)}%</span>
-                </span>
-              )}
-            </>
-          }
+          actions={<InfoPopover label={t("heatmaps.info")}>{t("heatmaps.balanceInfo", { n: MIN_DUELS, r: MIN_REGION_DUELS })}</InfoPopover>}
         >
           {failed ||
             nothing ||
@@ -279,7 +295,7 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
                 </Link>
               </p>
             ) : events ? (
-              <ZoneList balance={balance} regions={shapes.regions} shut={shut} onToggle={toggleRegion} hover={hover} onHover={setHover} onPlace={open} />
+              <ZoneList balance={balance} regions={regions} shut={shut} onToggle={toggleRegion} hover={hover} onHover={setHover} onPlace={open} />
             ) : (
               <p role="status" className="px-3 py-4 text-sm text-[var(--text-tertiary)] sm:px-5">{t("heatmaps.loading")}</p>
             ))}
@@ -311,9 +327,10 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
         }
         center={
           view === "zones" ? (
-            <div className="flex items-baseline gap-2.5">
+            <div className="flex items-center gap-2.5">
               <b className="font-mono text-[34px] font-semibold leading-none tracking-[-0.04em] tabular-nums sm:text-[40px]">{total > 0 ? `${Math.round(winShare(balance.wins, balance.losses) * 100)}%` : "–"}</b>
-              <span className="text-sm text-[var(--text-secondary)]">
+              <span className="text-[13px] leading-tight text-[var(--text-secondary)]">
+                <span className="block font-semibold text-[var(--text-primary)]">{t(activePlayer ? "heatmaps.playerAverage" : "heatmaps.teamAverage")}</span>
                 {t("heatmaps.wonDuels")}{" "}
                 {events && (
                   <span className="font-mono tabular-nums text-[var(--text-primary)]">
@@ -331,7 +348,7 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
               label={t("heatmaps.scope")}
               items={[
                 { href: scopeHref(`/heatmaps/${cameFrom}`, null), label: t("heatmaps.thisMatch"), active: matchId !== undefined },
-                { href: scopeHref(`/heatmaps/map/${map}`, cameFrom), label: recent > 1 ? t("heatmaps.lastMatches", { n: recent }) : t("heatmaps.lastOne"), active: matchId === undefined },
+                { href: scopeHref(`/heatmaps/map/${map}`, cameFrom), label: recentLabel, active: matchId === undefined },
               ]}
             />
           )
@@ -395,7 +412,7 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
                     />
                   )}
                   {/* One column: the answer to a tap is above the map, in place of the view switch, so the map does not move. */}
-                  {zone && detail && events && <OpenedZone place={zone} wins={detail.wins} losses={detail.losses} onClose={close} />}
+                  {zone && detail && events && <OpenedZone place={zone} wins={detail.wins} losses={detail.losses} verdict={verdict} onClose={close} />}
                   <Segmented<"zones" | "points">
                     size="sm"
                     label={t("heatmaps.view")}
@@ -411,7 +428,7 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
               }
             >
               {/* One column only: next to the list it would say the same twice. */}
-              {view === "zones" && shapes.regions && <ZoneRegionStrip balance={balance} regions={shapes.regions} className="@[60rem]/studio:hidden" />}
+              {view === "zones" && regions && <ZoneRegionStrip regions={regions} className="@[60rem]/studio:hidden" />}
               <ZoneMap
                 mapName={mapName}
                 radar={radar}
@@ -434,13 +451,13 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
 }
 
 /** "A 33% · 5–10 ✕": the opened position over the map, where its numbers are far below. */
-function OpenedZone({ place, wins, losses, onClose }: { place: string; wins: number; losses: number; onClose: () => void }) {
+function OpenedZone({ place, wins, losses, verdict, onClose }: { place: string; wins: number; losses: number; verdict: ZoneVerdict; onClose: () => void }) {
   const t = useT();
   const share = balanceText(wins, losses);
   return (
     <div role="status" className="flex min-w-0 items-center rounded-lg border border-[var(--accent)] bg-[var(--accent-muted)] py-1 pl-3 text-sm @[60rem]/studio:hidden">
       <span className="truncate font-display font-semibold">{place}</span>
-      <span className="ml-2 shrink-0 font-mono font-semibold tabular-nums">{share}</span>
+      <span className={cn("ml-2 shrink-0 font-mono font-semibold tabular-nums", verdict && VERDICT_TEXT[verdict])}>{share}</span>
       {share.endsWith("%") && (
         <span className="ml-1.5 shrink-0 font-mono text-[13px] tabular-nums text-[var(--text-secondary)]">
           · {wins}–{losses}
@@ -459,7 +476,7 @@ function OpenedZone({ place, wins, losses, onClose }: { place: string; wins: num
 }
 
 /** "This match" and "Last 10": two addresses of one screen. */
-function ScopeLinks({ items, label }: { label: string; items: Array<{ href: string; label: string; active: boolean }> }) {
+function ScopeLinks({ items, label }: { label: string; items: Array<{ href: string; label: React.ReactNode; active: boolean }> }) {
   return (
     <nav aria-label={label} className="flex gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-1">
       {items.map((i) => (

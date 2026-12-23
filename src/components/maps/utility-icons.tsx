@@ -33,7 +33,7 @@ export function GrenadeIcon({ type, verdict, className }: { type: GrenadeKind; v
   );
 }
 
-/** Share of worked / gave nothing / hit own team; with `waste` the worked part steps back. */
+/** Share of worked / gave nothing / hit own team; with `waste` the worked part comes last and steps back. */
 export function VerdictBar({
   worked,
   wasted,
@@ -47,11 +47,13 @@ export function VerdictBar({
   waste?: boolean;
   className?: string;
 }) {
-  const parts = [
-    { n: worked, color: waste ? "var(--surface-3)" : "var(--good)" },
+  const good = { n: worked, color: waste ? "var(--surface-3)" : "var(--good)" };
+  const empty = [
     { n: wasted, color: waste ? "var(--text-tertiary)" : "var(--text-disabled)" },
     { n: team, color: "var(--mistake)" },
-  ].filter((p) => p.n > 0);
+  ];
+  // What is counted starts on the left, so bars under one another compare.
+  const parts = (waste ? [...empty, good] : [good, ...empty]).filter((p) => p.n > 0);
   return (
     <span aria-hidden className={cn("flex h-2 min-w-0 gap-px overflow-hidden rounded-full", className)}>
       {parts.map((p) => (

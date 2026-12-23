@@ -3,10 +3,14 @@
  * as a suggestion. They change nothing until someone accepts them: then they
  * become ordinary zones (MapZone, or TeamMapZone for a team).
  *
- * A zone somebody drew always comes first. In the analysis the smallest zone
- * around a position wins, so a proposal inside a drawn zone would take its
- * place: `splitProposals` leaves those out of "accept", and accepting only ever
- * adds rows.
+ * A zone somebody drew always comes first and keeps all of its ground. In the
+ * analysis the smallest zone around a position wins, so `splitProposals` cuts a
+ * proposal to the border of a drawn zone, or leaves it out of "accept" when it
+ * is mostly the same ground. Accepting only ever adds rows.
+ *
+ * A zone has no height, the game's names do. So nothing is proposed where two
+ * places lie one above the other on the same floor (Heaven and Hell on Nuke,
+ * the Underpass tunnel on Mirage): those spots are left open for the game's names.
  *
  * Data: zone-proposals/<map>.json, imported below so the production build
  * bundles it. No file = no proposals.
@@ -21,6 +25,7 @@ import mirage from "./zone-proposals/de_mirage.json";
 import nuke from "./zone-proposals/de_nuke.json";
 import { placeKey } from "./map-lanes";
 import { zoneFields } from "./zone-schema";
+import { crosses, eachCellIn, maskToPolygon, polygonMask, segmentDistance, stampLine, type Pt } from "@/lib/canvas/zone-mask";
 import { insidePolygon, sameFloor, zoneArea, type Zone } from "./zones";
 
 /** Raw files by map. */
@@ -112,22 +117,85 @@ export function overlapShare(a: Shape, b: Shape): number {
 
 const samePoints = (a: Shape, b: Shape) => a.points.length === b.points.length && a.points.every((p, i) => p[0] === b.points[i][0] && p[1] === b.points[i][1]);
 
+/** Do two zones share ground? A common border is not shared ground. */
+export function shareGround(a: Shape, b: Shape): boolean {
+  if (!sameFloor(a.level, b.level)) return false;
+  const edges = (pts: Pt[]) => pts.map((p, i): [Pt, Pt] => [p, pts[(i + 1) % pts.length]]);
+  const [ea, eb] = [edges(a.points), edges(b.points)];
+  const inside = (p: Pt, pts: Pt[], sides: Array<[Pt, Pt]>) => insidePolygon(p[0], p[1], pts) && sides.every(([u, v]) => segmentDistance(p, u, v) > 0.5);
+  return (
+    a.points.some((p) => inside(p, b.points, eb)) ||
+    b.points.some((p) => inside(p, a.points, ea)) ||
+    ea.some(([p, q]) => eb.some(([u, v]) => crosses(p, q, u, v))) ||
+    overlapShare(a, b) > MAX_OVERLAP
+  );
+}
+
+const CLIP_GRID = 512;
+
+/**
+ * A proposal cut to the borders of the drawn zones, a few units away from
+ * them, or null when a drawn zone would still lose ground to it.
+ */
+export function clipToZones(proposal: ZoneProposal, zones: Zone[]): ZoneProposal | null {
+  const touching = zones.filter((zone) => shareGround(proposal, zone));
+  if (touching.length === 0) return proposal;
+  const xs = proposal.points.map((p) => p[0]);
+  const ys = proposal.points.map((p) => p[1]);
+  const [x0, y0] = [Math.min(...xs), Math.min(...ys)];
+  const cell = Math.max(2, Math.max(Math.max(...xs) - x0, Math.max(...ys) - y0) / (CLIP_GRID - 8));
+  const toGrid = ([x, y]: Pt): Pt => [(x - x0) / cell + 4, (y - y0) / cell + 4];
+  const outline = proposal.points.map(toGrid);
+  const mask = polygonMask(outline, CLIP_GRID);
+  for (const zone of touching) {
+    const pts = zone.points.map(toGrid);
+    eachCellIn(pts, CLIP_GRID, (i) => (mask.data[i] = 0));
+    // The outline may move by 1.5 cells when it is simplified: keep that much clear.
+    pts.forEach((p, i) => stampLine(mask, p, pts[(i + 1) % pts.length], 2.5, 0));
+  }
+  const cut = maskToPolygon(mask, outline);
+  if (!cut) return null;
+  const points = cut.corners.map((c): Pt => (c.prior >= 0 ? proposal.points[c.prior] : [Math.round((c.p[0] - 4) * cell + x0), Math.round((c.p[1] - 4) * cell + y0)]));
+  const clipped = { ...proposal, points };
+  const area = zoneArea(points);
+  // A smaller drawn zone left in the middle wins its spot anyway.
+  const safe = touching.every((zone) => zoneArea(zone.points) < area || !shareGround(clipped, zone));
+  return safe && area > zoneArea(proposal.points) / 2 ? clipped : null;
+}
+
 /**
  * Which proposals can be accepted next to the zones already on the map. One
  * with a name that is taken, or that covers more than `MAX_OVERLAP` of itself
- * or of a drawn zone, is skipped. One already accepted (same shape) is in
- * neither list. Never changes `zones`.
+ * or of a drawn zone, is skipped; the rest are cut to the drawn zones
+ * (`clipToZones`). One already accepted is in neither list and stops no other:
+ * "Triple" can still be added after "A". Never changes `zones`.
  */
 export function splitProposals(proposals: ZoneProposal[], zones: Zone[]): ProposalSplit {
-  const byKey = new Map(zones.map((zone) => [placeKey(zone.name), zone]));
+  const accepted = new Set<ZoneProposal>();
+  let drawn = zones;
+  /** Take the accepted zones out until nothing changes: a cut proposal is recognised only next to the zones that cut it. */
+  for (let before = -1; before !== accepted.size; ) {
+    before = accepted.size;
+    for (const p of proposals) {
+      const namesakes = drawn.filter((zone) => placeKey(zone.name) === placeKey(p.name) && sameFloor(zone.level, p.level));
+      if (accepted.has(p) || namesakes.length === 0) continue;
+      const cut = clipToZones(p, drawn.filter((zone) => !namesakes.includes(zone)));
+      const mine = namesakes.find((zone) => samePoints(zone, p) || (cut !== null && samePoints(zone, cut)));
+      if (!mine) continue;
+      accepted.add(p);
+      drawn = drawn.filter((zone) => zone !== mine);
+    }
+  }
+  const byKey = new Map(drawn.map((zone) => [placeKey(zone.name), zone]));
   const out: ProposalSplit = { ready: [], skipped: [] };
   for (const proposal of proposals) {
-    if (zones.some((zone) => samePoints(zone, proposal))) continue;
+    if (accepted.has(proposal)) continue;
     const named = byKey.get(placeKey(proposal.name));
-    const covered = named ? undefined : zones.find((zone) => overlapShare(proposal, zone) > MAX_OVERLAP);
+    const covered = named ? undefined : drawn.find((zone) => overlapShare(proposal, zone) > MAX_OVERLAP);
+    const cut = named || covered ? null : clipToZones(proposal, drawn);
     if (named) out.skipped.push({ proposal, reason: "name", zone: named.name });
-    else if (covered) out.skipped.push({ proposal, reason: "overlap", zone: covered.name });
-    else out.ready.push(proposal);
+    else if (cut) out.ready.push(cut);
+    else out.skipped.push({ proposal, reason: "overlap", zone: (covered ?? drawn.find((zone) => shareGround(proposal, zone)))!.name });
   }
   return out;
 }

@@ -12,14 +12,15 @@
  * 8. whose throws: our side, the rivals, a match without anybody of ours,
  * 9. the common base: a team's own lineup never gets there, with or without a Team here, whoever
  *    threw and uploaded; independent sides and pros do,
- * 10. setpos: from the throws the viewer may see, never the middle of everybody's.
+ * 10. setpos: from the throws the viewer may see, never the middle of everybody's,
+ * 11. numbers: only where a name repeats, a new match only adds some.
  */
 import { buildLineups, canTrain, fitsGroup, placeThrow, type LineupThrow, type ThrowGroup } from "@/lib/analysis/lineups";
 import { nearestLegacyGroup } from "@/lib/lineups/legacy";
 import type { SeenMatch } from "@/lib/lineups/load";
 import { commonDemos, partiesOf, throwingSide, wayOf, type AimedThrow, type LineupDemo, type PartyTeam } from "@/lib/lineups/shared";
-import { clockRange, effectOf, knowsIt, matchLineups, teamSet, worthKeeping, type SeenThrow, type Way } from "@/lib/lineups/view";
-import { chooseSide, matchResult, mixedItem, wayItem } from "../src/app/(dashboard)/lineups/data";
+import { clockRange, effectOf, knowsIt, matchLineups, numberLineups, teamSet, worthKeeping, type FirstRepeat, type LineupNames, type SeenThrow, type Way } from "@/lib/lineups/view";
+import { chooseSide, matchScore, mixedItems, wayItem } from "../src/app/(dashboard)/lineups/data";
 
 const checks: [string, boolean][] = [];
 const check = (label: string, ok: boolean) => checks.push([label, ok]);
@@ -115,9 +116,12 @@ check("one that worked, or unrated ones, are nothing to change", thrice([...empt
 check("the count reaches over every match", thrice(empty(3), empty(5)).change === 8);
 check("not to change when it worked in another match", thrice(empty(8), ["worked"]).change === 0);
 check("can throw it: three times the same, whatever it gave", knowsIt({ n: 3 }) && !knowsIt({ n: 2 }));
-const itemCtx = { config: null, names: new Map([["p1", "Ala"]]), mastered: new Set<string>(), inSet: new Set<string>() };
+const itemCtx = { config: null, names: new Map([["p1", "Ala"]]), mastered: new Set<string>(), inSet: new Set<string>(), named: { of: new Map([["rep", { place: "Window", n: 2 }]]), count: new Map([["MOLOTOV|Window", 4]]) } };
 const failing = thrice(empty(8));
-check("rivals get facts, not advice", wayItem(failing, itemCtx).change === 8 && wayItem(failing, { ...itemCtx, rivals: true }).change === 0 && mixedItem(threeWays(empty(8))[0], { ...itemCtx, rivals: true }).change === 0);
+check("rivals get facts, not advice", wayItem(failing, itemCtx).change === 8 && wayItem(failing, { ...itemCtx, rivals: true }).change === 0 && mixedItems(threeWays(empty(8)), { ...itemCtx, rivals: true })[0].change === 0);
+const mixes = threeWays(empty(8)).map((m) => ({ ...m, landPlace: "Window" }));
+const unnamed = { ...itemCtx, named: { of: new Map(), count: new Map() } };
+check("a mix is numbered after the lineups of its name, a lone one isn't", wayItem(failing, itemCtx).number === 2 && mixedItems(mixes, itemCtx)[0].number === 5 && mixedItems(mixes, unnamed)[0].number === null && mixedItems([...mixes, ...mixes], unnamed).map((m) => m.number).join() === "1,2");
 check("round clock runs down", JSON.stringify(clockRange([{ clock: 97 }, { clock: 105 }, { clock: null }])) === '{"from":105,"to":97}' && clockRange([{ clock: null }]) === null);
 
 // ─── 7. The set ──────────────────────────────────────────
@@ -140,8 +144,8 @@ const switched = match("m2", "CT", { p1: "CT", r1: "T" });
 check("over several matches the side is each match's own", [ours, switched].every((m) => chooseSide([ours, switched], undefined, label).keep(seen("rep", m.id, "p1"))));
 check("totals beyond the match follow its players", chooseSide([ours], "them", label).keep(seen("rep", "m9", "r1")) && !chooseSide([ours], "them", label).keep(seen("rep", "m9", "r2")) && !chooseSide([ours], undefined, label).keep(seen("rep", "m9", "r1")));
 const strangers = chooseSide([match("m3", null, { p1: "T", r1: "CT" })], undefined, label);
-check("nobody of ours: the winners first, both lineups by name", strangers.keep(seen("rep", "m3", "p1")) && !strangers.keep(seen("rep", "m3", "r1")) && strangers.choices.map((c) => c.label).join("|") === "Ala +4|Rywal +4" && strangers.name === "Ala +4");
-check("our result first, lime only for our win", matchResult(ours).score.join(":") === "13:5" && matchResult(ours).won && matchResult(switched).score.join(":") === "5:13" && !matchResult(switched).won && !matchResult(match("m3", null, {})).won);
+check("nobody of ours: the winners first, both lineups by name", strangers.keep(seen("rep", "m3", "p1")) && !strangers.keep(seen("rep", "m3", "r1")) && strangers.choices.map((c) => c.label).join("|") === "Ala +4|Rywal +4");
+check("our result first, else the winners'", matchScore(ours) === "13:5" && matchScore(switched) === "5:13" && matchScore(match("m3", null, {})) === "13:5");
 
 // ─── 9. Who may see a lineup ─────────────────────────────
 
@@ -177,6 +181,16 @@ check("a common one from the demos that have strangers for a pair", commonDemos(
 const aimed = (x: number, yaw: number): AimedThrow => ({ x, y: 0, z: 0, pitch: -30, yaw, speed: 0, land: { x: 1000 + x, y: 0, z: 0 } });
 const spot = wayOf({ id: "g", type: "SMOKE", technique: "stand" }, [aimed(0, 10), aimed(4, 11), aimed(20, 12)], () => null);
 check("the setpos is one real throw of those given, the nearest to their middle", spot.key === "g" && spot.x === 4 && spot.yaw === 11 && spot.land.x === 1008);
+
+// ─── 11. Numbers ─────────────────────────────────────────
+
+const again = (key: string, at: number, here: number, tick: number, over: Partial<FirstRepeat> = {}): FirstRepeat => ({ key, at, here, tick, type: "SMOKE", place: "Outside", ...over });
+const firstMatch = [again("late", 1, 3, 500), again("pair", 1, 2, 100), again("early", 1, 4, 200), again("he", 1, 3, 50, { type: "HE" }), again("else", 1, 3, 60, { place: "Squeaky" })];
+const numbered = numberLineups(firstMatch, []);
+const n = (names: LineupNames, ...keys: string[]) => keys.map((k) => names.of.get(k)?.n ?? "-").join();
+check("lineups of one name are numbered, repeated before pairs; the only one of its name isn't", n(numbered, "early", "late", "pair", "he", "else") === "1,2,3,-,-");
+const more = numberLineups([again("new", 2, 9, 1), ...firstMatch], [{ key: "base", type: "SMOKE", place: "Outside" }, { key: "early", type: "SMOKE", place: "Outside" }]);
+check("a newer match and the base only add numbers", n(more, "early", "late", "pair", "new", "base") === "1,2,3,4,5");
 
 let failed = 0;
 for (const [labelText, ok] of checks) {

@@ -269,6 +269,13 @@ export interface LabelRequest<T> {
   h: number;
   /** Must be drawn: takes the least bad spot when every free one is taken. */
   must?: boolean;
+  /**
+   * Is a point the label's own area? With it the label stays inside: a name
+   * next to its zone reads as the neighbour's. One that doesn't fit is left out.
+   */
+  home?: (x: number, y: number) => boolean;
+  /** Versions of one label (big, small, short) share a key: the first that fits is drawn. */
+  once?: string;
 }
 
 export interface PlacedLabel<T> {
@@ -282,17 +289,36 @@ const TRIES: Pt[] = [
   [0, 0], [0, -0.7], [0, 0.7], [0.35, 0], [-0.35, 0], [0, -1.2], [0, 1.2], [0.4, -0.9], [-0.4, -0.9], [0.4, 0.9], [-0.4, 0.9],
 ];
 
+/** A label with a `home` looks for room this far from its point, nearest first, in pixels. */
+const HOME_TRIES: Pt[] = Array.from({ length: 17 * 17 }, (_, i): Pt => [((i % 17) - 8) * 8, (Math.floor(i / 17) - 8) * 7]).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+/** How much of a label's text must lie on its own area (its middle always does). */
+const HOME_SHARE = 0.8;
+/** The same for a label that must be drawn. */
+const MUST_SHARE = 0.65;
+
+/** Share of a label's text on its own area, 0 when the middle is off it. */
+function homeShare(b: Box, home: (x: number, y: number) => boolean): number {
+  const [w, h] = [b[2] - b[0], b[3] - b[1]];
+  if (!home(b[0] + w / 2, b[1] + h / 2)) return 0;
+  let on = 0;
+  for (let i = 0; i < 9; i++) for (const k of [0.3, 0.7]) if (home(b[0] + ((i + 0.5) / 9) * w, b[1] + k * h)) on++;
+  return on / 18;
+}
+
 export const overlaps = (a: Box, b: Box) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
 
 /**
  * Labels that never cover each other: each tries a few spots around its point
- * and is left out when none is free (it shows after zooming in). `blocked` =
+ * (with a `home`, on its own area only) and is left out when none is free (it
+ * shows after zooming in). `blocked` =
  * better kept clear (corner handles), `covered` = hidden under buttons.
  */
 export function placeLabels<T>(requests: LabelRequest<T>[], width: number, height: number, blocked: Box[] = [], covered: Box[] = []): PlacedLabel<T>[] {
   const taken: Box[] = [...covered];
   const out: PlacedLabel<T>[] = [];
+  const done = new Set<string>();
   for (const q of requests) {
+    if (q.once !== undefined && done.has(q.once)) continue;
     if (q.x < 0 || q.y < 0 || q.x > width || q.y > height) continue;
     // Near the edge the label slides in rather than being cut.
     const boxAt = (dx: number, dy: number): Box => {
@@ -300,11 +326,16 @@ export function placeLabels<T>(requests: LabelRequest<T>[], width: number, heigh
       const y = Math.min(height - q.h / 2 - 2, Math.max(q.h / 2 + 2, q.y + dy * q.h));
       return [x - q.w / 2, y - q.h / 2, x + q.w / 2, y + q.h / 2];
     };
+    const { home } = q;
     const free = (b: Box) => !taken.some((t) => overlaps(b, t));
-    const boxes = TRIES.map(([dx, dy]) => boxAt(dx, dy));
-    const box = boxes.find((b) => free(b) && !blocked.some((t) => overlaps(b, t))) ?? (q.must ? boxes.find(free) : undefined);
+    const open = (b: Box) => free(b) && !blocked.some((t) => overlaps(b, t));
+    const boxes = home ? HOME_TRIES.map(([dx, dy]) => boxAt(dx / q.w, dy / q.h)) : TRIES.map(([dx, dy]) => boxAt(dx, dy));
+    const box = home
+      ? (boxes.find((b) => homeShare(b, home) >= HOME_SHARE && open(b)) ?? (q.must ? boxes.find((b) => homeShare(b, home) >= MUST_SHARE && free(b)) : undefined))
+      : (boxes.find(open) ?? (q.must ? boxes.find(free) : undefined));
     if (!box) continue;
     taken.push(box);
+    if (q.once !== undefined) done.add(q.once);
     out.push({ item: q.item, x: (box[0] + box[2]) / 2, y: (box[1] + box[3]) / 2 });
   }
   return out;

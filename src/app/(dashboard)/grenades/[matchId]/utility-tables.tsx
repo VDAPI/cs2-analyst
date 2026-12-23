@@ -66,6 +66,7 @@ export function PlayerTable({
         <tbody>
           {rows.map((r) => {
             const active = r.steamId === picked;
+            const left = pocket?.[r.steamId];
             return (
               <tr key={r.steamId}>
                 <td className={cn(active && "!bg-[var(--surface-3)]")}>
@@ -95,7 +96,7 @@ export function PlayerTable({
                 {waste ? (
                   <>
                     <td className="!text-right">{money(r.wasteCost)}</td>
-                    {pocket && <td className="!text-right">{pocket[r.steamId] ? money(pocket[r.steamId] ?? 0) : "–"}</td>}
+                    {pocket && <td className="!text-right">{left == null ? "–" : money(left)}</td>}
                   </>
                 ) : (
                   <>
@@ -121,7 +122,7 @@ export function ThrowTable({ events }: { events: UtilityEvent[] }) {
   const locale = useLocale();
   return (
     <div className="table-scroll max-h-[28rem] overflow-y-auto border-t border-[var(--border)]">
-      <table className="data-table [&_td]:!py-1 [&_td]:!text-left sm:[&_td:first-child]:!pl-5 sm:[&_th:first-child]:!pl-5 [&_th]:!text-left">
+      <table className="data-table max-sm:[&_td]:!px-2 max-sm:[&_th]:!px-2 max-sm:[&_td:first-child]:!pl-3 max-sm:[&_th:first-child]:!pl-3 max-sm:[&_td:first-child]:max-w-28 max-sm:[&_td:first-child]:truncate [&_td]:!py-1 [&_td]:!text-left sm:[&_td:first-child]:!pl-5 sm:[&_th:first-child]:!pl-5 [&_th]:!text-left">
         <thead className="sticky top-0 z-[2] bg-[var(--surface-1)]">
           <tr>
             <th scope="col">{t("grenadesView.player")}</th>
@@ -142,7 +143,7 @@ export function ThrowTable({ events }: { events: UtilityEvent[] }) {
               <td>
                 <span className="flex items-center gap-2 font-sans">
                   <GrenadeIcon type={e.type} verdict={e.verdict} />
-                  {GRENADE_STYLE[e.type].label}
+                  <span className="max-sm:sr-only">{GRENADE_STYLE[e.type].label}</span>
                 </span>
               </td>
               <td className="!font-sans">

@@ -237,6 +237,12 @@ export function repeatedThrows(events: readonly UtilityEvent[], elsewhere: reado
     .sort((a, b) => Number(b.change) - Number(a.change) || b.events.length - a.events.length || a.events[0].round - b.events[0].round);
 }
 
+/** Repeats that gave nothing at least once, those with the most empty throws first; "to change" stays on top. */
+export function wastedRepeats(repeats: readonly Repeat[]): Repeat[] {
+  const empty = (r: Repeat) => r.events.length - r.worked;
+  return repeats.filter((r) => empty(r) > 0).sort((a, b) => Number(b.change) - Number(a.change) || empty(b) - empty(a) || a.events.length - b.events.length);
+}
+
 /** Different values, the most frequent first. */
 function byCount<T>(values: readonly T[]): T[] {
   const n = new Map<T, number>();
@@ -278,9 +284,22 @@ export interface Circle {
   r: number;
 }
 
-/** Pushes circles apart until they are `gap` from each other and inside the picture. */
-export function spreadCircles<T extends Circle>(circles: readonly T[], gap: number, size: number): T[] {
-  const out = circles.map((c) => ({ ...c }));
+/** A marker is never drawn further than this many of its radii from where the grenade landed. */
+const MAX_SHIFT = 2;
+
+/** A circle after spreading: `home` is the true point it was moved away from. */
+export type Spread<T extends Circle> = T & { home: { x: number; y: number } };
+
+/** Pushed further than its own radius: the drawing ties it to `home` with a line. */
+export const needsLeader = (c: Spread<Circle>) => Math.hypot(c.x - c.home.x, c.y - c.home.y) > c.r;
+
+/**
+ * Pushes circles apart until they are `gap` from each other and inside the
+ * picture, but never further than `MAX_SHIFT` radii from their true point:
+ * past that they overlap instead of showing a wrong place.
+ */
+export function spreadCircles<T extends Circle>(circles: readonly T[], gap: number, size: number): Spread<T>[] {
+  const out = circles.map((c): Spread<T> => ({ ...c, home: { x: c.x, y: c.y } }));
   for (let pass = 0; pass < 80; pass++) {
     let moved = false;
     for (let i = 0; i < out.length; i++) {
@@ -299,6 +318,14 @@ export function spreadCircles<T extends Circle>(circles: readonly T[], gap: numb
         b.y += dy * k;
         moved = true;
       }
+    }
+    for (const c of out) {
+      const dx = c.x - c.home.x;
+      const dy = c.y - c.home.y;
+      const over = Math.hypot(dx, dy) / (c.r * MAX_SHIFT);
+      if (over <= 1) continue;
+      c.x = c.home.x + dx / over;
+      c.y = c.home.y + dy / over;
     }
     if (!moved) break;
   }

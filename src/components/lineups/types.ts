@@ -20,6 +20,8 @@ export interface ItemThrow {
 export interface LineupItem {
   key: string;
   type: GrenadeKind;
+  /** "#2": tells it from the others of its name, the same on every tab; null = the only one. */
+  number: number | null;
   side: "CT" | "T" | "both";
   to: string | null;
   from: string | null;
@@ -50,6 +52,9 @@ export interface LineupItem {
   inSet: boolean;
   mastered: boolean;
 }
+
+/** "Outside #2". */
+export const placeName = (i: Pick<LineupItem, "to" | "number">) => [i.to, i.number && `#${i.number}`].filter(Boolean).join(" ");
 
 export const VERDICT_KEY: Record<ThrowVerdict, MessageKey> = {
   worked: "lineups.worked",

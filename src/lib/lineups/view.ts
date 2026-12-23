@@ -206,6 +206,50 @@ export function matchLineups(
   return { repeated, mixed, pairs };
 }
 
+/** A lineup by its name, "Smoke Outside". */
+export interface NamedLineup {
+  key: string;
+  type: GrenadeKind;
+  place: string | null;
+}
+
+/** Where a way was thrown for the second time: from then on it is a lineup with a number. */
+export interface FirstRepeat extends NamedLineup {
+  /** Which of the viewer's matches. */
+  at: number;
+  /** Throws of the way in that match. */
+  here: number;
+  tick: number;
+}
+
+export interface LineupNames {
+  /** `n`: tells it from the others of its name ("Smoke Outside #2"); null when it is the only one. */
+  of: ReadonlyMap<string, { place: string | null; n: number | null }>;
+  /** How many have the name (`nameKey`). */
+  count: ReadonlyMap<string, number>;
+}
+
+export const nameKey = (l: Pick<NamedLineup, "type" | "place">) => `${l.type}|${l.place ?? ""}`;
+
+/**
+ * Numbers lineups of one name in the order they appeared, so a new match only
+ * adds numbers; within a match the repeated ones come before the pairs.
+ * `later` (in its order) follows.
+ */
+export function numberLineups(seen: readonly FirstRepeat[], later: readonly NamedLineup[]): LineupNames {
+  const pair = (r: FirstRepeat) => Number(r.here < KNOWS_FROM);
+  const order = [...seen].sort((a, b) => a.at - b.at || pair(a) - pair(b) || a.tick - b.tick || a.key.localeCompare(b.key));
+  const count = new Map<string, number>();
+  const all = new Map<string, NamedLineup & { n: number }>();
+  for (const l of [...order, ...later]) {
+    if (all.has(l.key)) continue;
+    const n = (count.get(nameKey(l)) ?? 0) + 1;
+    count.set(nameKey(l), n);
+    all.set(l.key, { ...l, n });
+  }
+  return { of: new Map([...all].map(([key, l]) => [key, { place: l.place, n: count.get(nameKey(l)) === 1 ? null : l.n }])), count };
+}
+
 export interface SetEntry extends WayInMatches {
   /** Roster players who can throw it (`knowsIt`). */
   known: number;

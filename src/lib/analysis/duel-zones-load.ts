@@ -10,8 +10,8 @@ import { getTeamContext, uniqueDemos, type MatchHead } from "@/lib/team/load";
 import { ctSpotOf, lanesKey, placeKey, shortPlace } from "@/lib/team/map-lanes";
 import { loadMapLanes, positionsTeamId } from "@/lib/team/map-lanes-load";
 import { rivalSideInMatch, teamSideInMatch } from "@/lib/team/roster";
-import { lineupName, loadViewerSide } from "@/lib/team/viewer-side";
-import { onZoneLevel, withZones, type Zone } from "@/lib/team/zones";
+import { defaultLineup, lineupName, loadViewerSide } from "@/lib/team/viewer-side";
+import { insidePolygon, onZoneLevel, withZones, type Zone } from "@/lib/team/zones";
 import { MAP_CONFIGS } from "@/lib/utils/maps";
 import { createSideResolver } from "@/lib/utils/sideSplit";
 import { DEFAULT_MATCHES, heatEvents, type HeatEvent, type Region, type Side } from "./duel-zones";
@@ -32,7 +32,7 @@ export interface HeatMatch {
   id: string;
   map: string;
   date: string;
-  /** The followed lineup's score first; CT finishers first when nobody is followed. */
+  /** The followed lineup's score first; the winners first when nobody is followed. */
   score: [number, number];
   /** Saved rival's name, else the other lineup's best fragger "+4". */
   rival: string;
@@ -162,14 +162,16 @@ export async function heatScope(prisma: PrismaClient, viewer: HeatViewer, ids: s
       players.set(p.steamId, known);
     }
     const side = focus.side[m.id];
-    const lineup = (s: Side) => m.players.filter((p) => p.team === s);
-    const saved = side && rivals.find((r) => rivalSideInMatch(m.players, r.steamIds) === (side === "CT" ? "T" : "CT"));
+    const first = side ?? defaultLineup(m);
+    const name = (s: Side) => lineupName(m.players.filter((p) => p.team === s));
+    const second = first === "CT" ? "T" : "CT";
+    const saved = side && rivals.find((r) => rivalSideInMatch(m.players, r.steamIds) === second);
     return {
       id: m.id,
       map: m.map,
       date: m.date.toISOString(),
-      score: ownScore(side ?? "CT", m.scoreCT, m.scoreT),
-      rival: side ? (saved?.name ?? lineupName(lineup(side === "CT" ? "T" : "CT"))) : `${lineupName(lineup("CT"))} – ${lineupName(lineup("T"))}`,
+      score: ownScore(first, m.scoreCT, m.scoreT),
+      rival: side ? (saved?.name ?? name(second)) : `${name(first)} – ${name(second)}`,
       side,
     };
   });
@@ -185,20 +187,21 @@ export async function mapScope(prisma: PrismaClient, userId: string, map: string
 
 /**
  * How many matches "Last n" on this map would show, 0 when that is no more
- * than this match. Reads only as many of the newest ones as the answer needs.
+ * than this match, and whether they are ours. Reads only as many of the newest
+ * ones as the answer needs.
  */
-export async function recentMatches(prisma: PrismaClient, viewer: HeatViewer, map: string, matchId: string): Promise<number> {
+export async function recentMatches(prisma: PrismaClient, viewer: HeatViewer, map: string, matchId: string): Promise<{ n: number; ours: boolean }> {
   const rows: Awaited<ReturnType<typeof readableRows>>["readable"] = [];
   for (let page = 0; ; page++) {
     const { readable, end } = await readableRows(prisma, viewer, map, RECENT_PAGE, page * RECENT_PAGE);
     rows.push(...readable);
     const newest = oncePerDemo(rows).slice(0, MAP_MATCH_LIMIT);
     const n = lastMatches(newest, viewer.sideOf, matchId);
-    if (n === DEFAULT_MATCHES) return n;
+    if (n === DEFAULT_MATCHES) return { n, ours: true };
     if (end || newest.length === MAP_MATCH_LIMIT) {
       // None of ours on this map: the most frequent lineup is followed, which takes all of them to tell.
       const { mode, side } = followed(newest, viewer);
-      return mode === "ours" ? n : lastMatches(newest, (_, id) => side[id], matchId);
+      return mode === "ours" ? { n, ours: true } : { n: lastMatches(newest, (_, id) => side[id], matchId), ours: false };
     }
   }
 }
@@ -282,6 +285,8 @@ export interface ZoneShapes {
   cells: Array<{ x: number; y: number; place: string; count: number; level: string }>;
   places: Array<{ raw: string; short: string }>;
   zones: Zone[];
+  /** Middle of every position: its label's place when another floor or a neighbour covers all of its area. */
+  spots: Record<string, { x: number; y: number; z: number }>;
   /** Part of the map per position name, null when they can't be told. */
   regions: Record<string, Region> | null;
 }
@@ -329,8 +334,27 @@ export async function loadZoneShapes(prisma: PrismaClient, userId: string, map: 
   });
   const drawn = zones.map((z): RegionPlace => {
     const middle = (axis: 0 | 1) => z.points.reduce((n, p) => n + p[axis], 0) / z.points.length;
-    return { name: shortPlace(key, z.name), ctSpot: z.ctSpot, laneA: z.laneA, laneB: z.laneB, at: { x: middle(0), y: middle(1), z: 0 } };
+    const under = new Map<string, number>();
+    for (const r of rows)
+      if (onZoneLevel(z.level, (r.cz + 0.5) * PLACE_CELL, below) && insidePolygon((r.cx + 0.5) * PLACE_CELL, (r.cy + 0.5) * PLACE_CELL, z.points))
+        under.set(r.place, (under.get(r.place) ?? 0) + r.count);
+    const over = [...under].sort((a, b) => b[1] - a[1])[0]?.[0];
+    return {
+      name: shortPlace(key, z.name),
+      over: over && humanizePlace(over),
+      ctSpot: z.ctSpot,
+      laneA: z.laneA,
+      laneB: z.laneB,
+      at: { x: middle(0), y: middle(1), z: z.level === "lower" && below != null ? below - 1 : 0 },
+    };
   });
-  const regions = placeRegions([...callouts, ...drawn], siteCentresFromCells(rows));
-  return { cellSize: PLACE_CELL, cells, places, zones, regions };
+  const positions = [...callouts, ...drawn];
+  return {
+    cellSize: PLACE_CELL,
+    cells,
+    places,
+    zones,
+    spots: Object.fromEntries(positions.map((p) => [p.name, p.at])),
+    regions: placeRegions(positions, siteCentresFromCells(rows), map),
+  };
 }

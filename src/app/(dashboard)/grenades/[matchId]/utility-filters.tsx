@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
-import { GrenadeIcon } from "@/components/maps/utility-icons";
-import type { UtilityEvent } from "@/components/maps/utility-targets";
+import { GrenadeIcon, VerdictBar } from "@/components/maps/utility-icons";
+import { wasteOf, type Tally, type UtilityEvent } from "@/components/maps/utility-targets";
 import { Segmented, ToolSelect } from "@/components/tools/segmented";
 import { GRENADE_STYLE } from "@/lib/canvas/palette";
 import { useT } from "@/lib/i18n/client";
@@ -48,8 +48,8 @@ interface Props {
   onChange: (next: UtilityFilter) => void;
   waste: boolean;
   onWaste: (waste: boolean) => void;
-  totals: { judged: number; waste: number };
-  counts: Record<FilterType, number>;
+  /** Result of each type under every filter but the types themselves. */
+  results: Record<FilterType, Tally>;
   players: PlayerInfo[];
   rounds: number;
   /** The lineup the screen opens on; listed first. */
@@ -57,7 +57,7 @@ interface Props {
   teamNames: Record<"CT" | "T", string>;
 }
 
-export function UtilityFilters({ filter, onChange, waste, onWaste, totals, counts, players, rounds, home, teamNames }: Props) {
+export function UtilityFilters({ filter, onChange, waste, onWaste, results, players, rounds, home, teamNames }: Props) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const active = [filter.side !== "all", filter.round != null, filter.who !== `team:${home}`].filter(Boolean).length;
@@ -73,33 +73,49 @@ export function UtilityFilters({ filter, onChange, waste, onWaste, totals, count
         value={waste ? "waste" : "all"}
         onChange={(v) => onWaste(v === "waste")}
         options={[
-          { value: "all", label: <Counted text={t("grenadesView.rated")} n={totals.judged} /> },
-          { value: "waste", label: <Counted text={t("grenadesView.waste")} n={totals.waste} /> },
+          { value: "all", label: t("grenadesView.rated") },
+          { value: "waste", label: t("grenadesView.waste") },
         ]}
-        className="col-span-2 pointer-coarse:[&_button]:min-h-11"
+        className="pointer-coarse:[&_button]:min-h-11"
       />
-      <div role="group" aria-label={t("grenadesView.types")} className="grid grid-cols-4 gap-1.5 @[60rem]/studio:flex">
+      <div role="group" aria-label={t("grenadesView.types")} className="col-span-2 row-start-2 grid grid-cols-4 gap-1.5 @[60rem]/studio:flex">
         {FILTER_TYPES.map((type) => {
           const off = filter.hidden.includes(type);
-          const idle = waste && type === "SMOKE";
+          const r = results[type];
+          // Smokes get no verdict: only how many there were.
+          const smoke = type === "SMOKE";
+          const idle = waste && smoke;
+          const done = waste ? wasteOf(r) : r.worked;
           return (
             <button
               key={type}
               type="button"
               aria-pressed={!off}
-              aria-label={`${GRENADE_STYLE[type].label}: ${counts[type]}`}
+              aria-label={`${GRENADE_STYLE[type].label}: ${smoke ? r.neutral : t(waste ? "grenadesView.typeWaste" : "grenadesView.typeWorked", { n: done, of: r.judged })}`}
               title={GRENADE_STYLE[type].label}
               onClick={() => toggle(type)}
               disabled={idle}
               className={cn(
-                "flex h-10 min-w-0 items-center justify-center gap-1.5 rounded-lg border px-2 font-mono text-sm tabular-nums transition-colors focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11",
+                "flex h-10 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border px-2 font-mono text-sm tabular-nums transition-colors focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11 @[60rem]/studio:min-w-20",
                 off || idle
                   ? "border-[var(--border)] text-[var(--text-tertiary)] opacity-60"
                   : "border-[var(--accent)] bg-[var(--accent-muted)] text-[var(--text-primary)]"
               )}
             >
-              <GrenadeIcon type={type} />
-              {idle ? "–" : counts[type]}
+              <span className="flex items-center gap-1.5 leading-none">
+                <GrenadeIcon type={type} />
+                <span>
+                  {smoke ? (
+                    r.neutral
+                  ) : (
+                    <>
+                      <b className="font-semibold">{done}</b>
+                      <span className="text-[var(--text-secondary)]">/{r.judged}</span>
+                    </>
+                  )}
+                </span>
+              </span>
+              {r.judged > 0 && <VerdictBar {...r} waste={waste} className="!h-1 w-full" />}
             </button>
           );
         })}
@@ -166,14 +182,5 @@ export function UtilityFilters({ filter, onChange, waste, onWaste, totals, count
         </ToolSelect>
       </div>
     </div>
-  );
-}
-
-function Counted({ text, n }: { text: string; n: number }) {
-  return (
-    <>
-      {text}
-      <span className="font-mono tabular-nums">{n}</span>
-    </>
   );
 }

@@ -6,9 +6,12 @@
  * 2. Walls: paint stays on the floor and doesn't leak behind a wall.
  * 3. A click picks the zone the analysis uses (smallest first).
  * 4. placeKey keeps letters of every alphabet, ASCII keys unchanged.
- * 5. Proposals: colliding ones are skipped, existing zones stay byte-for-byte
- *    the same and keep every position they had.
- * 6. Areas and labels: no covered labels, game names give way to zones.
+ * 5. Proposals: colliding ones are cut or skipped, existing zones stay
+ *    byte-for-byte the same and keep 100% of the positions they had. Nothing is
+ *    proposed where two places lie one above the other. Mirage uses the names of
+ *    the table in map-lanes.ts.
+ * 6. Areas and labels: no covered labels, a name stays in its own area, game
+ *    names give way to zones.
  *
  * No database, browser or demo needed.
  */
@@ -28,6 +31,7 @@ import {
   stamp,
   stampLine,
   traceOutline,
+  withoutWhiskers,
   type Mask,
   type Pt,
 } from "@/lib/canvas/zone-mask";
@@ -35,11 +39,12 @@ import { gameRegions, groupAnchors, groupLoops, overlaps, placeLabels, regionMas
 import { floorModeOf, makePlane, zoneRadar } from "@/lib/canvas/zone-radar";
 import { makeFloors, SIZE } from "@/components/maps/callout-scene";
 import { makeCanvasToWorld, makeWorldToCanvas } from "@/lib/canvas/radar";
-import { placeKey } from "@/lib/team/map-lanes";
-import { acceptedRows, acceptSchema, MAX_OVERLAP, overlapShare, parseProposals, splitProposals, zoneProposals, type ZoneProposal } from "@/lib/team/zone-proposals";
+import { mapLanes, placeKey, shortPlace } from "@/lib/team/map-lanes";
+import { acceptedRows, acceptSchema, clipToZones, overlapShare, parseProposals, shareGround, splitProposals, zoneProposals, type ZoneProposal } from "@/lib/team/zone-proposals";
 import { insidePolygon, mergeTeamZones, withZones, zoneArea, zoneAt, zoneErrorCode, type Zone } from "@/lib/team/zones";
 import { zoneFields } from "@/lib/team/zone-schema";
 import { z } from "zod";
+import { pluralForm } from "@/lib/i18n/format";
 import { MAP_CONFIGS, radarConfigFor } from "@/lib/utils/maps";
 
 const checks: Array<[string, boolean]> = [];
@@ -105,6 +110,10 @@ const iou = (m: Mask, pts: Pt[]) => {
   for (let i = 0; i < 40; i++) for (let y = 40; y < 40 + (i % 2 ? 60 : 20); y++) for (let x = 0; x < 6; x++) comb.data[y * N + 5 + i * 6 + x] = 1;
   const many = points(comb);
   check("a jagged shape is cut to 64 corners without crossing itself", simplifyOutline(traceOutline(comb), [], 0.5, 9999).length > MAX_CORNERS && many.length === MAX_CORNERS && isSimple(many));
+  const whisker = polygonMask([[40, 40], [120, 40], [120, 120], [40, 120]], N);
+  for (let x = 120; x < 160; x++) for (let y = 40; y < 44; y++) whisker.data[y * N + x] = 1;
+  const thin = polygonMask([[40, 40], [200, 40], [200, 46], [40, 46]], N);
+  check("a sliver along a wall is cut off, a narrow zone stays", points(withoutWhiskers(whisker, 5)).length === 4 && maskArea(withoutWhiskers(whisker, 5)) === 6400 && withoutWhiskers(thin, 5) === thin);
   const touching = emptyMask(N);
   for (const [x0, y0] of [[10, 10], [20, 20]]) for (let y = 0; y < 10; y++) for (let x = 0; x < 10; x++) touching.data[(y0 + y) * N + x0 + x] = 1;
   check("squares touching at a corner are two pieces", largestPiece(touching).dropped === 100);
@@ -225,8 +234,14 @@ const zone = (id: string, name: string, x: number, y: number, s: number, extra: 
         total++;
         if (now(p) === before(p)) kept++;
       }
-    check(`"${o.name}" keeps its positions after "accept all" (${((100 * kept) / total).toFixed(1)}%)`, kept / total >= 1 - MAX_OVERLAP);
+    check(`"${o.name}" keeps its positions after "accept all" (${((100 * kept) / total).toFixed(1)}%)`, kept === total);
   }
+  const ramp = ready[0];
+  check("a proposal over the border is cut to it, the rest of it stays", JSON.stringify(ramp.points) !== JSON.stringify(list[2].points) && !shareGround(ramp, mine[0]) && zoneArea(ramp.points) > 930_000);
+  check("a proposal clear of every zone is not changed", ready[1] === list[4] && clipToZones(list[4], mine) === list[4]);
+  const nested = [proposal(0, "A", 0, 0, 1000), proposal(1, "Triple", 400, 400, 100)];
+  const first = splitProposals(nested, [{ ...nested[0], id: "x" }]);
+  check("an accepted proposal doesn't block the small one inside it", first.ready.map((p) => p.name).join() === "Triple" && first.skipped.length === 0);
   const everything = withZones([...mine, ...list.map((p, i) => ({ ...p, id: `all${i}` }))], () => null);
   check("(without the rule the small one would take the spot)", everything({ x: 450, y: 450, z: 0 }) === "Triple" && now({ x: 450, y: 450, z: 0 }) === "A Site");
   const again = splitProposals(list, after);
@@ -240,9 +255,56 @@ const zone = (id: string, name: string, x: number, y: number, s: number, extra: 
   check("accepting an unknown or blocked one adds nothing", acceptedRows("de_mirage", [], 9999).length === 0 && acceptedRows("de_mirage", [zone("mine", under[0].name, 0, 0, 10)], under[0].id).length === 0);
   check("no file = no proposals", zoneProposals("de_nowhere").length === 0);
   check("accept body is strict", acceptSchema.safeParse({ map: "de_mirage" }).success && !acceptSchema.safeParse({ map: "de_mirage", points: [] }).success && !acceptSchema.safeParse({ map: "../x" }).success);
+  // Two places one above the other on one floor: a zone would swallow both, the game's names don't.
+  const stacked: Record<string, Array<[string, number, number]>> = {
+    de_nuke: [["Rafters over A", 640, -640], ["Heaven over Hell", 1150, -400]],
+    de_mirage: [["Underpass tunnel under Short", -1010, 100], ["Balcony", 60, -2000]],
+    de_dust2: [["Short over the CT passage", 370, 2250]],
+    de_inferno: [["Bridge", -370, -120]],
+    de_anubis: [["Bridge over the canal", -105, 180]],
+    de_cache: [["Heaven", -330, -600]],
+  };
+  for (const [map, spots] of Object.entries(stacked))
+    for (const [what, x, y] of spots) {
+      const over = zoneProposals(map).filter((p) => p.level !== "lower" && insidePolygon(x, y, p.points));
+      check(`${map}: nothing proposed at "${what}" ${over.map((p) => p.name).join()}`, zoneProposals(map).length > 0 && over.length === 0);
+    }
+  {
+    const table = mapLanes("de_mirage")!;
+    const list = zoneProposals("de_mirage");
+    const names = new Set(Object.values(table.names));
+    const role = (groups: Array<{ name: string }>, v: string) => !v || groups.some((g) => g.name === v);
+    check("Mirage: proposals use the table's CT positions and T lanes", list.every((p) => role(table.ctSpots, p.ctSpot) && role(table.lanes.A, p.laneA) && role(table.lanes.B, p.laneB)));
+    // The game's callout behind a name decides its position and lanes; the proposal of that name says the same.
+    const wrong = list.filter((p) => {
+      const keys = Object.keys(table.names).filter((k) => table.names[k] === p.name);
+      if (keys.length === 0) return false;
+      const of = (groups: Array<{ name: string; places: string[] }>) => groups.filter((g) => g.places.some((k) => keys.includes(k))).map((g) => g.name);
+      const same = (groups: Array<{ name: string; places: string[] }>, v: string) => (of(groups).length === 0 ? !v : of(groups).includes(v));
+      return !same(table.ctSpots, p.ctSpot) || !same(table.lanes.A, p.laneA) || !same(table.lanes.B, p.laneB);
+    });
+    check(`Mirage: a name from the table means the same in the proposals ${wrong.map((p) => p.name).join()}`, wrong.length === 0);
+    check("Mirage: the table's names, not other words for them", ["Market", "Short", "Apps (T)", "Con", "Window", "CT Spawn", "Rampa A", "B (Van)"].every((n) => names.has(n) && list.some((p) => p.name === n)) && !list.some((p) => ["Kitchen", "Catwalk", "House", "Van", "Connector", "CT", "Rampa", "Door", "Alley"].includes(p.name)));
+  }
+  for (const map of Object.keys(MAP_CONFIGS)) {
+    // Underpass is one tunnel seen at its two ends.
+    const pieces = zoneProposals(map);
+    const twice = pieces.filter((p, i) => pieces.some((q, j) => j < i && placeKey(q.name) === placeKey(p.name) && q.level === p.level)).map((p) => p.name);
+    if (pieces.length) check(`${map}: one name is one place ${twice.join()}`, twice.length <= 1 && twice.every((n) => n === "Underpass"));
+  }
   for (const map of Object.keys(MAP_CONFIGS)) {
     const p = zoneProposals(map);
     if (p.length === 0) continue;
+    // Whatever somebody drew keeps all of its ground on the real map too: a square over every proposal in turn.
+    const lost = p.filter((own) => {
+      const [cx, cy] = labelPoint(own.points);
+      const drawn = zone("own", "Moja", cx - 150, cy - 150, 300, { level: own.level });
+      const all = withZones([drawn, ...acceptedRows(map, [drawn]).map((row, i) => ({ ...row, id: `p${i}` }))], () => null, map);
+      const z = own.level === "lower" ? -10_000 : 10_000;
+      for (let i = 0; i < 40; i++) for (let j = 0; j < 40; j++) if (all({ x: cx - 146.25 + i * 7.5, y: cy - 146.25 + j * 7.5, z }) !== "Moja") return true;
+      return false;
+    });
+    check(`${map}: a drawn zone keeps 100% of its ground next to accepted proposals ${lost.map((o) => o.name).join()}`, lost.length === 0);
     const c = MAP_CONFIGS[map];
     const inMap = p.every((x) => x.points.every(([px, py]) => px >= c.posX - 200 && px <= c.posX + 1024 * c.scale + 200 && py <= c.posY + 200 && py >= c.posY - 1024 * c.scale - 200));
     check(`${map}: ${p.length} proposals, inside the map, edges don't cross, levels only where there are two`, inMap && p.every((x) => isSimple(x.points) && (!x.level || !!c.lower)));
@@ -272,6 +334,15 @@ const zone = (id: string, name: string, x: number, y: number, s: number, extra: 
   check("labels never cover each other", labels.length > 3 && boxes.every((a, i) => boxes.every((b, j) => i === j || !overlaps(a, b))));
   const edgeLabel = placeLabels([{ item: 0, x: 3, y: 3, w: 60, h: 16 }], 360, 360)[0];
   check("a label at the edge slides in", edgeLabel.x >= 30 && edgeLabel.y >= 8);
+  const room = (x0: number, y0: number, x1: number, y1: number) => (x: number, y: number) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+  const own = { item: 0, x: 150, y: 150, w: 60, h: 16 };
+  const pushed = placeLabels([{ ...own, home: room(110, 100, 190, 200) }], 360, 360, [[110, 140, 190, 160]]);
+  check("a name in the way moves inside its own area", pushed.length === 1 && Math.abs(pushed[0].x - 150) <= 40 && Math.abs(pushed[0].y - 150) >= 17 && room(110, 100, 190, 200)(pushed[0].x, pushed[0].y));
+  check("a name that doesn't fit its area waits for a closer look", placeLabels([{ ...own, home: room(140, 145, 160, 155) }], 360, 360).length === 0);
+  check("the same name is written once", placeLabels([{ ...own, once: "ramp" }, { ...own, item: 1, y: 250, once: "ramp" }], 360, 360).length === 1);
+  check("bombsites are A and B on every map", shortPlace("de_nuke", "Bombsite A") === "A" && shortPlace("de_ancient", "BombsiteB") === "B" && shortPlace("de_mirage", "Bombsite A") === "A" && shortPlace("de_nuke", "Ramp") === "Ramp");
+  const form = (n: number) => pluralForm("pl", n);
+  check("Polish plural: 1 strefę, 43 strefy, 38 stref", form(1) === "one" && form(43) === "few" && form(38) === "many" && form(12) === "many");
 }
 
 // ─── 7. Floors ───────────────────────────────────────────

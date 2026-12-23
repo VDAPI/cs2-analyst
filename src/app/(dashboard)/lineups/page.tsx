@@ -5,15 +5,16 @@ import { prisma } from "@/lib/db/prisma";
 import { LineupsView, type Hero, type ListSection, type Picker } from "@/components/lineups/lineups-view";
 import type { DetailContext } from "@/components/lineups/lineup-detail";
 import type { LineupItem, Px } from "@/components/lineups/types";
-import { canTrain, LINEUP_MIN_MATCHES, LINEUP_MIN_SAMPLES } from "@/lib/analysis/lineups";
+import { canTrain, LINEUP_MIN_MATCHES, LINEUP_MIN_SAMPLES, type Lineup } from "@/lib/analysis/lineups";
 import { CHANGE_FROM } from "@/lib/analysis/utility-verdict";
 import { findingCopy } from "@/lib/coach/copy";
 import { getT } from "@/lib/i18n/server";
 import { pluralForm, type MessageKey } from "@/lib/i18n/translate";
 import { ensureMatchLineups } from "@/lib/lineups/backfill";
 import { loadLineupBase, loadWays } from "@/lib/lineups/base";
-import { loadChosenThrows, loadSeenMatches, loadSeenThrows, type SeenMatch } from "@/lib/lineups/load";
+import { loadChosenThrows, loadSeenMatches, loadSeenThrows } from "@/lib/lineups/load";
 import { lineupPlaces } from "@/lib/lineups/names";
+import { loadLineupNames } from "@/lib/lineups/numbers";
 import { loadMastered } from "@/lib/lineups/persist";
 import { matchLineups, teamSet } from "@/lib/lineups/view";
 import { getTeamContext, type TeamContext } from "@/lib/team/load";
@@ -24,7 +25,7 @@ import { findingPractice } from "@/lib/training/persist";
 import { formatShortDate } from "@/lib/utils/formatters";
 import { MAP_CONFIGS, radarConfigFor } from "@/lib/utils/maps";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import { baseItem, chooseSide, matchResult, mixedItem, toPx, wayItem, type ItemContext } from "./data";
+import { baseItem, chooseSide, matchScore, mixedItems, toPx, wayItem, type ItemContext } from "./data";
 
 /**
  * /lineups — grenades worth repeating. "Z meczów": what our players threw the
@@ -137,7 +138,6 @@ export default async function LineupsPage({ searchParams }: Props) {
       {...screen}
       tabs={tabs(data.setSize)}
       hero={data.hero ?? null}
-      result={data.result}
       pending={data.pending}
       hidden={data.hidden}
       pickers={data.pickers}
@@ -176,14 +176,16 @@ export default async function LineupsPage({ searchParams }: Props) {
     const set = teamId ? await prisma.teamLineup.findMany({ where: { teamId, group: { map } }, orderBy: { createdAt: "asc" }, select: { groupId: true } }) : [];
     const inSet = new Set(set.map((s) => s.groupId));
     const common = { setSize: set.length, pickers: [], choices: [], pairs: [], dates: {}, mark: null, back: null };
+    const [{ matches, names, order }, mastered] = await Promise.all([loadSeenMatches(prisma, userId, map, team), loadMastered(prisma, userId, map)]);
 
     if (tab === "base") {
       const base = await loadLineupBase(prisma, map, placeOf, userId);
-      const itemCtx: ItemContext = { config, names: new Map(), mastered: await loadMastered(prisma, userId, map), inSet };
+      const named = await loadLineupNames(prisma, order, placeOf, [...inSet, ...base.map((l) => l.key)]);
+      const itemCtx: ItemContext = { config, names: new Map(), mastered, inSet, named };
       if (practice) {
         // The finding's picks with this screen's names.
-        const named = new Map(base.map((l) => [l.key, l]));
-        const items = practice.picks.map((p) => baseItem(named.get(p.lineup.key) ?? p.lineup, itemCtx, t(REASON_KEY[p.reason], { off: p.offBy })));
+        const byKey = new Map(base.map((l) => [l.key, l]));
+        const items = practice.picks.map((p) => baseItem(byKey.get(p.lineup.key) ?? p.lineup, itemCtx, t(REASON_KEY[p.reason], { off: p.offBy })));
         const copy = findingCopy(practice.type, locale);
         return {
           ...common,
@@ -193,13 +195,22 @@ export default async function LineupsPage({ searchParams }: Props) {
           empty: { title: t("lineups.practiceTitle"), text: t(practice.thrown ? "lineups.practiceNone" : "lineups.practiceNoThrow"), href: href({ tab: "base", finding: null }), cta: t("lineups.tabBase") },
         };
       }
-      const shown = base.filter((l) => l.type !== "DECOY" && canTrain(l) && (show === "all" || (show === "mastered") === itemCtx.mastered.has(l.key)));
-      const done = base.filter((l) => l.type !== "DECOY" && canTrain(l) && itemCtx.mastered.has(l.key)).length;
+      const usable = base.filter((l) => l.type !== "DECOY" && canTrain(l));
+      const shown = usable.filter((l) => show === "all" || (show === "mastered") === mastered.has(l.key));
+      // What only the viewer and their team see is said once, in the title.
+      const section = (id: string, title: string, own: boolean): ListSection[] => {
+        const fits = (l: Lineup) => !!l.own === own;
+        const items = shown.slice(0, MAX_BASE).filter(fits).map((l) => baseItem(l, itemCtx));
+        const all = shown.filter(fits).length;
+        // The header has the total, so one whole section needs no number.
+        const count = items.length < all ? t("lineups.cut", { n: items.length, total: all }) : all < usable.length || show !== "all" ? String(all) : undefined;
+        return items.length > 0 ? [{ id, title, items, count, info: t("lineups.baseInfo", { samples: LINEUP_MIN_SAMPLES, matches: LINEUP_MIN_MATCHES }) }] : [];
+      };
       return {
         ...common,
-        hero: shown.length > 0 && show === "all" ? { value: String(done), of: shown.length, unit: t("lineups.masteredUnit") } : null,
+        hero: shown.length > 0 && show === "all" ? { value: String(usable.filter((l) => mastered.has(l.key)).length), of: usable.length, unit: t("lineups.masteredUnit") } : null,
         choices: base.length > 0 ? (Object.keys(SHOW_KEY) as Show[]).map((s) => ({ href: href({ tab: "base", show: s === "all" ? null : s }), label: t(SHOW_KEY[s]), active: s === show })) : [],
-        sections: shown.length > 0 ? [{ id: "lineups.base", title: t("lineups.tabBase"), items: shown.slice(0, MAX_BASE).map((l) => baseItem(l, itemCtx)), info: t("lineups.baseInfo", { samples: LINEUP_MIN_SAMPLES, matches: LINEUP_MIN_MATCHES }) }] : [],
+        sections: [...section("lineups.own", t("lineups.ownOnly"), true), ...section("lineups.base", t("lineups.baseCommon"), false)],
         empty: params.finding
           ? { title: t("lineups.practiceTitle"), text: t("lineups.practiceNotFound"), href: href({ tab: "base", finding: null }), cta: t("lineups.tabBase") }
           : base.length > 0
@@ -208,8 +219,7 @@ export default async function LineupsPage({ searchParams }: Props) {
       };
     }
 
-    const { matches, names } = await loadSeenMatches(prisma, userId, map, team);
-    const itemCtx: ItemContext = { config, names, mastered: await loadMastered(prisma, userId, map), inSet };
+    const itemCtx: Omit<ItemContext, "named"> = { config, names, mastered, inSet };
     const dates = Object.fromEntries(matches.map((m) => [m.id, formatShortDate(m.date)]));
 
     if (tab === "set") {
@@ -220,7 +230,13 @@ export default async function LineupsPage({ searchParams }: Props) {
       const kept = set.map((x) => x.groupId);
       const [throws, ways] = await Promise.all([loadSeenThrows(prisma, ours.map((m) => m.id), kept), loadWays(prisma, userId, map, kept, placeOf)]);
       const entries = teamSet(kept.flatMap((id) => ways.get(id) ?? []), throws, team.roster);
-      const items = entries.map((e): LineupItem => ({ ...wayItem(e, itemCtx), side: e.throws.length > 0 ? wayItem(e, itemCtx).side : "both" }));
+      let named = await loadLineupNames(prisma, order, placeOf);
+      // A lineup taken from the base has the base's number here too.
+      if (kept.some((id) => !named.of.has(id))) named = await loadLineupNames(prisma, order, placeOf, [...kept, ...(await loadLineupBase(prisma, map, placeOf, userId)).map((l) => l.key)]);
+      const items = entries.map((e): LineupItem => {
+        const item = wayItem(e, { ...itemCtx, named });
+        return { ...item, side: e.throws.length > 0 ? item.side : "both" };
+      });
       const known = entries.filter((e) => e.known > 0).length;
       return {
         ...common,
@@ -229,7 +245,7 @@ export default async function LineupsPage({ searchParams }: Props) {
         hidden: kept.length - entries.length,
         pickers: teamPicker,
         roster: rosterNames(team, names),
-        hero: kept.length > 0 ? { value: String(known), of: kept.length, unit: t("lineups.someoneKnows"), who: team.team.name } : null,
+        hero: kept.length > 0 ? { value: String(known), of: kept.length, unit: t("lineups.someoneKnows"), who: teamPicker.length === 0 ? team.team.name : undefined } : null,
         sections: items.length > 0 ? [{ id: "lineups.set", title: t("lineups.tabSet"), items, info: t("lineups.setInfo") }] : [],
         empty: { title: t("lineups.setEmpty"), text: t(editTeamId ? "lineups.setEmptyText" : "lineups.setEmptyPlayer"), href: href({ tab: null }), cta: t("lineups.tabMatches") },
       };
@@ -242,16 +258,15 @@ export default async function LineupsPage({ searchParams }: Props) {
     if (one && !one.ready) await ensureMatchLineups(prisma, one.id);
     const chosen = one ? [one] : withUs;
     const side = chooseSide(chosen, params.who, { us: t("lineups.us"), them: t("lineups.them") });
-    itemCtx.rivals = side.rivals;
     const chosenIds = new Set(chosen.map((m) => m.id));
     const throws = await loadChosenThrows(prisma, [...chosenIds], matches.filter((m) => !chosenIds.has(m.id)).map((m) => m.id), side.keep);
     const ways = await loadWays(prisma, userId, map, [...new Set(throws.map((x) => x.groupId))], placeOf);
     const found = matchLineups(throws, ways, chosenIds, placeOf);
     const link = (next: { match?: string; who?: string }) => href({ match: params.match, who: params.who, ...next });
-    const score = (m: SeenMatch) => matchResult(m).score.join(":");
+    const matchCtx: ItemContext = { ...itemCtx, rivals: side.rivals, named: await loadLineupNames(prisma, order, placeOf) };
     const sections: ListSection[] = [
-      { id: "lineups.repeated", title: t("lineups.repeated"), items: found.repeated.map((w) => wayItem(w, itemCtx)), info: t("lineups.repeatedInfo", { n: CHANGE_FROM }) },
-      { id: "lineups.mixed", title: t("lineups.mixed"), items: found.mixed.map((m) => mixedItem(m, itemCtx)), info: t(side.rivals ? "lineups.mixedInfoRivals" : "lineups.mixedInfo") },
+      { id: "lineups.repeated", title: t("lineups.repeated"), items: found.repeated.map((w) => wayItem(w, matchCtx)), info: t("lineups.repeatedInfo", { n: CHANGE_FROM }) },
+      { id: "lineups.mixed", title: t("lineups.mixed"), items: mixedItems(found.mixed, matchCtx), count: String(found.mixed.length), info: t(side.rivals ? "lineups.mixedInfoRivals" : "lineups.mixedInfo") },
     ];
     const allMatches = { value: "all", label: t("lineups.allMatches", { n: withUs.length }), href: link({ match: "all", who: undefined }) };
     return {
@@ -263,16 +278,15 @@ export default async function LineupsPage({ searchParams }: Props) {
           value: one?.id ?? "all",
           options: [
             ...(withUs.length > 1 ? [allMatches] : []),
-            ...matches.map((m) => ({ value: m.id, label: `${formatShortDate(m.date)} · ${score(m)}`, href: link({ match: m.id, who: undefined }) })),
+            ...matches.map((m) => ({ value: m.id, label: `${formatShortDate(m.date)} · ${matchScore(m)}`, href: link({ match: m.id, who: undefined }) })),
           ],
         },
       ],
-      hero: { value: String(found.repeated.length), unit: t(REPEATED_KEY[pluralForm(locale, found.repeated.length)]), who: side.name },
-      result: one ? matchResult(one) : undefined,
+      hero: { value: String(found.repeated.length), unit: t(REPEATED_KEY[pluralForm(locale, found.repeated.length)]) },
       pending: one ? 0 : chosen.filter((m) => !m.ready).length,
       choices: side.choices.map((c) => ({ href: link({ who: c.value }), label: c.label, active: c.active })),
       sections: sections.filter((s) => s.items.length > 0),
-      pairs: found.pairs.map((w) => wayItem(w, itemCtx)),
+      pairs: found.pairs.map((w) => wayItem(w, matchCtx)),
       empty: { title: t("lineups.noneTitle"), text: t(throws.length === 0 ? "lineups.noThrows" : "lineups.noneRepeated"), ...(withUs.length > 1 && one && { href: allMatches.href, cta: allMatches.label }) },
     };
   }
@@ -281,8 +295,6 @@ export default async function LineupsPage({ searchParams }: Props) {
 interface Loaded {
   setSize: number;
   hero?: Hero | null;
-  /** The one match on screen. */
-  result?: { score: [number, number]; won: boolean };
   /** Matches the parse worker has not put into groups yet. */
   pending?: number;
   /** Of the set: thrown only in matches the team can't open, so not shown. */

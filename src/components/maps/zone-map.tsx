@@ -6,29 +6,33 @@ import { density, drawHeatmapLayer, HEATMAP_LEGEND_GRADIENT } from "@/lib/canvas
 import {
   balancePaint,
   balanceText,
+  clearSpots,
   dot,
+  drawRegions,
   drawShots,
   drawZoneLabels,
   drawZones,
   mark,
   outlineZone,
   SIDE_COLOUR,
-  type ZoneArea,
+  type RegionTag,
   type ZoneLabel,
 } from "@/lib/canvas/zone-balance";
+import type { Box } from "@/lib/canvas/zone-regions";
 import { CANVAS_COLORS } from "@/lib/canvas/palette";
-import type { Balance, HeatEvent, HeatPoint, ZoneDetail } from "@/lib/analysis/duel-zones";
+import { onlyZone, type Balance, type HeatEvent, type HeatPoint, type RegionBalance, type ZoneDetail } from "@/lib/analysis/duel-zones";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 import { MapViewport } from "./map-viewport";
 import { useCanvasUiScale } from "./use-canvas";
-import type { MapRadar } from "./zone-scene";
+import { regionName } from "./zone-list";
+import type { MapRadar, ZoneScene } from "./zone-scene";
 
 /** Reach of a tap on a point, before the marker scale. */
 const TAP_RADIUS = 28;
 
 export type ZoneMapLayer =
-  | { kind: "balance"; balance: Balance }
+  | { kind: "balance"; balance: Balance; regions: RegionBalance[] }
   | { kind: "zone"; place: string; detail: ZoneDetail; active: HeatEvent | null }
   | { kind: "points"; points: HeatPoint[]; type: "kills" | "deaths"; single: boolean; picked: HeatEvent | null };
 
@@ -37,7 +41,7 @@ interface ZoneMapProps {
   radar: MapRadar;
   /** The floor on screen, on a map that shows one at a time. */
   level: string;
-  scene: { areas: ZoneArea[]; placeAt: (x: number, y: number) => string | null } | null;
+  scene: ZoneScene | null;
   layer: ZoneMapLayer;
   hover: string | null;
   onHover: (place: string | null) => void;
@@ -64,6 +68,13 @@ export function ZoneMap({ mapName, radar, level, scene, layer, hover, onHover, o
     () => (layer.kind === "points" ? layer.points.filter((p) => onFloor(p.at.z)).map((p) => ({ ...p, ...toCanvas(p.at.x, p.at.y, p.at.z) })) : []),
     [layer, onFloor, toCanvas]
   );
+  const shares = layer.kind === "balance" ? layer.balance : null;
+  const roomy = useMemo(
+    () =>
+      scene && shares && clearSpots(scene.areas, scene.spots, new Map(shares.zones.flatMap((z) => (z.place === null ? [] : [[z.place, z.wins + z.losses]]))), scene.placeAt),
+    [scene, shares]
+  );
+  const labels = useRef<Array<{ key: string; box: Box }>>([]);
   const heat = useMemo(() => density(dots, TOOL_CANVAS_SIZE), [dots]);
 
   useEffect(() => {
@@ -71,8 +82,9 @@ export function ZoneMap({ mapName, radar, level, scene, layer, hover, onHover, o
     if (!ctx) return;
     drawRadarBackground(ctx, image, mapName);
     drawFloorLabel(ctx, config, lower, ui);
+    labels.current = [];
     if (hint) return drawEmptyHint(ctx, hint);
-    const areas = scene?.areas ?? [];
+    const { areas, regions, spots } = scene ?? { areas: [], regions: [], spots: new Map<string, { x: number; y: number }>() };
     const outline = (key: string | null, strong: boolean) => {
       const area = areas.find((a) => a.key === key);
       if (area) outlineZone(ctx, area, strong, ui);
@@ -87,12 +99,23 @@ export function ZoneMap({ mapName, radar, level, scene, layer, hover, onHover, o
         return z ? balancePaint(z, busiest) : null;
       }, ui);
       outline(hover, false);
-      const labels = zones
-        .flatMap((z): Array<ZoneLabel & { n: number }> =>
-          z.place === null ? [] : [{ key: z.place, value: balanceText(z.wins, z.losses), strong: z.verdict !== null || z.place === hover, quiet: z.wins + z.losses < 4, n: z.wins + z.losses }]
-        )
+      const filled = new Set(areas.map((a) => a.key));
+      const wanted = zones
+        .flatMap((z): Array<ZoneLabel & { n: number }> => {
+          const n = z.wins + z.losses;
+          if (z.place === null) return [];
+          return [{ key: z.place, value: balanceText(z.wins, z.losses), strong: z.verdict !== null || z.place === hover, quiet: n < 4, verdict: filled.has(z.place) ? null : z.verdict, n }];
+        })
         .sort((a, b) => Number(b.strong) - Number(a.strong) || b.n - a.n);
-      drawZoneLabels(ctx, areas, labels, ui, fonts);
+      const tags = layer.regions.flatMap((r): RegionTag[] => {
+        const area = regions.find((a) => a.region === r.region);
+        // A region of one position is that position: it already has the colour.
+        return r.verdict && area && !onlyZone(r) ? [{ area, verdict: r.verdict, text: `${regionName(t, r.region)} ${balanceText(r.wins, r.losses)}` }] : [];
+      });
+      const shown = [...(roomy ?? spots).values()];
+      // The zoom buttons cover the top right corner.
+      const boxes = drawRegions(ctx, tags, shown, [TOOL_CANVAS_SIZE - 60 * ui, 0, TOOL_CANVAS_SIZE, 100 * ui], ui, fonts.names);
+      labels.current = drawZoneLabels(ctx, roomy ?? spots, wanted, ui, fonts, boxes);
       return;
     }
 
@@ -116,10 +139,10 @@ export function ZoneMap({ mapName, radar, level, scene, layer, hover, onHover, o
       }));
       const at = active ? shown.indexOf(active) : -1;
       drawShots(ctx, shots, at < 0 ? null : at, ui);
-      const labels: ZoneLabel[] = detail.from.flatMap((f) => (f.place === null || f.place === place ? [] : [{ key: f.place, value: String(f.here), strong: true }]));
+      const wanted: ZoneLabel[] = detail.from.flatMap((f) => (f.place === null || f.place === place ? [] : [{ key: f.place, value: String(f.here), strong: true }]));
       // One unit on this map: kills from there. The share of duels won is in the column.
       const inside = here.get(place);
-      drawZoneLabels(ctx, areas, [{ key: place, value: inside ? String(inside) : "", strong: true }, ...labels], ui, fonts);
+      labels.current = drawZoneLabels(ctx, spots, [{ key: place, value: inside ? String(inside) : "", strong: true }, ...wanted], ui, fonts);
       return;
     }
 
@@ -144,11 +167,15 @@ export function ZoneMap({ mapName, radar, level, scene, layer, hover, onHover, o
       ctx.lineWidth = 3.5 * ui;
       ctx.stroke();
     }
-  }, [image, config, mapName, lower, hint, scene, layer, hover, ui, fonts, dots, heat, toCanvas, onFloor]);
+  }, [image, config, mapName, lower, hint, scene, roomy, layer, hover, ui, fonts, dots, heat, toCanvas, onFloor, t]);
+
+  /** The label first: a position under another one can only be reached by it. */
+  const placeAt = (x: number, y: number) =>
+    labels.current.find(({ box }) => x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3])?.key ?? scene?.placeAt(x, y) ?? null;
 
   const tap = ({ x, y }: { x: number; y: number }) => {
     if (layer.kind !== "points") {
-      const place = scene?.placeAt(x, y);
+      const place = placeAt(x, y);
       if (place) onPlace(place);
       return;
     }
@@ -169,13 +196,13 @@ export function ZoneMap({ mapName, radar, level, scene, layer, hover, onHover, o
       <div className="grow bg-[var(--canvas)]">
         <div
           // Legend and all of the map on one screen, also on a low laptop display;
-          // next to a long list of deaths the map stays in view (-6: the shell's padding).
-          className={cn("mx-auto max-w-[max(320px,calc(100dvh-272px))] @[60rem]/studio:sticky @[60rem]/studio:-top-6", hover && layer.kind !== "points" && "[&_canvas]:cursor-pointer")}
+          // next to a long list of deaths the map stays in view.
+          className={cn("mx-auto max-w-[max(320px,calc(100dvh-272px))] @[60rem]/studio:sticky @[60rem]/studio:top-0", hover && layer.kind !== "points" && "[&_canvas]:cursor-pointer")}
           onPointerMove={(e) => {
             if (e.pointerType !== "mouse" || layer.kind === "points" || !canvasRef.current) return;
             const box = canvasRef.current.getBoundingClientRect();
             const k = TOOL_CANVAS_SIZE / box.width;
-            const place = scene?.placeAt((e.clientX - box.left) * k, (e.clientY - box.top) * k) ?? null;
+            const place = placeAt((e.clientX - box.left) * k, (e.clientY - box.top) * k);
             if (place !== hover) onHover(place);
           }}
           onPointerLeave={() => hover && onHover(null)}
@@ -194,14 +221,15 @@ function Legend({ layer, top }: { layer: ZoneMapLayer; top: number }) {
   const box = (className: string) => <span aria-hidden className={cn("h-3 w-3 shrink-0 rounded-[3px]", className)} />;
   const item = "flex items-center gap-1.5";
   return (
-    <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 text-xs text-[var(--text-secondary)] sm:px-5 @[60rem]/studio:sticky @[60rem]/studio:-bottom-6">
+    <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 text-xs text-[var(--text-secondary)] sm:px-5 @[60rem]/studio:sticky @[60rem]/studio:bottom-0">
       {layer.kind === "balance" && (
         <>
-          {layer.balance.zones.some((z) => z.verdict) ? (
+          {[...layer.balance.zones, ...layer.regions].some((z) => z.verdict) ? (
             <>
               <span className={item}>{box("bg-[var(--mistake)] opacity-70")}{t("heatmaps.worse")}</span>
               <span className={item}>{box("bg-[var(--good)] opacity-70")}{t("heatmaps.better")}</span>
               <span className={item}>{box("bg-[var(--text-secondary)] opacity-50")}{t("heatmaps.same")}</span>
+              {layer.regions.some((r) => r.verdict && !onlyZone(r)) && <span className={item}>{box("border-2 border-[var(--text-secondary)]")}{t("heatmaps.outline")}</span>}
             </>
           ) : (
             layer.balance.zones.some((z) => z.place !== null) && <span className={item}>{box("bg-[var(--text-secondary)] opacity-60")}{t("heatmaps.busier")}</span>

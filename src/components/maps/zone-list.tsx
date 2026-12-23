@@ -1,22 +1,26 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import { MIN_DUELS, rankZones, regionBalance, winShare, type Balance, type Region, type ZoneBalance, type ZoneVerdict } from "@/lib/analysis/duel-zones";
+import { MIN_DUELS, onlyZone, rankZones, winShare, type Balance, type Region, type RegionBalance, type ZoneBalance, type ZoneVerdict } from "@/lib/analysis/duel-zones";
 import { balanceText } from "@/lib/canvas/zone-balance";
+import type { TFunction } from "@/lib/i18n/translate";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 
 export const VERDICT_TEXT = { good: "text-[var(--good)]", bad: "text-[var(--mistake)]" } as const;
 const VERDICT_FILL = { good: "bg-[var(--good)]", bad: "bg-[var(--mistake)]" } as const;
-export const REGION_NAME = { A: "heatmaps.regionA", B: "heatmaps.regionB", mid: "heatmaps.regionMid", rest: "heatmaps.regionRest" } as const;
+/** What a team calls the parts of a map, the same in every language. */
+export const REGION_SHORT: Record<Exclude<Region, "rest">, string> = { A: "A", B: "B", mid: "Mid", ramp: "Ramp", outside: "Outside", lobby: "Lobby" };
+/** "Rejon Mid": told apart from the position "Mid". */
+export const regionName = (t: TFunction, region: Region) => (region === "rest" ? t("heatmaps.regionRest") : t("heatmaps.region", { name: REGION_SHORT[region] }));
 
 /** Gap to the average that fills half of the bar, the same on every screen: 4 pp has to look like 4 pp. */
 export const BAR_GAP = 0.3;
 
 interface ZoneListProps {
   balance: Balance;
-  /** Part of the map per position; null = the map isn't split, one plain list. */
-  regions: Readonly<Record<string, Region>> | null;
+  /** Parts of the map; null = the map isn't split, one plain list. */
+  regions: readonly RegionBalance[] | null;
   shut: ReadonlySet<Region>;
   onToggle: (region: Region) => void;
   hover: string | null;
@@ -27,10 +31,37 @@ interface ZoneListProps {
 /** Duels per part of the map, and inside it per position: a share against the average, or just the count when there are few. */
 export function ZoneList({ regions, shut, onToggle, ...list }: ZoneListProps) {
   const t = useT();
-  if (!regions) return <Positions zones={list.balance.zones} {...list} />;
+  const { hover, onHover, onPlace } = list;
+  const axis = [...list.balance.zones, ...(regions ?? [])].some((z) => z.wins + z.losses >= MIN_DUELS) && (
+    <p aria-hidden className={cn(ROW, "pt-1.5 text-xs text-[var(--text-tertiary)]")}>
+      <span />
+      <span className="text-center">{t("heatmaps.average")}</span>
+    </p>
+  );
+  if (!regions)
+    return (
+      <>
+        {axis}
+        <Positions zones={list.balance.zones} {...list} />
+      </>
+    );
   return (
     <ul>
-      {regionBalance(list.balance, regions).map((r) => {
+      {axis && <li>{axis}</li>}
+      {regions.map((r) => {
+        const only = onlyZone(r);
+        if (only)
+          return (
+            <li key={r.region} className="border-b border-[var(--border)] last:border-b-0">
+              <button {...zoneButton(t, only, only.place, onHover, onPlace)} className={cn(ROW, "min-h-12", hover === only.place && "bg-[var(--surface-2)]")}>
+                <span className="min-w-0 pl-6">
+                  <span className="block truncate font-semibold">{regionName(t, r.region)}</span>
+                  <span className="block truncate text-xs text-[var(--text-secondary)]">{only.place}</span>
+                </span>
+                <Numbers z={only} mean={list.balance.mean} />
+              </button>
+            </li>
+          );
         const open = !shut.has(r.region);
         const id = `heatmaps-region-${r.region}`;
         return (
@@ -44,7 +75,7 @@ export function ZoneList({ regions, shut, onToggle, ...list }: ZoneListProps) {
             >
               <span className="flex min-w-0 items-center gap-2">
                 <ChevronDown aria-hidden className={cn("h-4 w-4 shrink-0 text-[var(--text-secondary)] transition-transform duration-150", !open && "-rotate-90")} />
-                <span className="truncate">{t(REGION_NAME[r.region])}</span>
+                <span className="truncate">{regionName(t, r.region)}</span>
               </span>
               <Numbers z={r} mean={list.balance.mean} />
             </button>
@@ -57,6 +88,15 @@ export function ZoneList({ regions, shut, onToggle, ...list }: ZoneListProps) {
     </ul>
   );
 }
+
+/** Opens a position, and points at it on the map. */
+const zoneButton = (t: TFunction, z: Pick<ZoneBalance, "wins" | "losses">, place: string, onHover: ZoneListProps["onHover"], onPlace: ZoneListProps["onPlace"]) => ({
+  type: "button" as const,
+  onClick: () => onPlace(place),
+  onPointerEnter: (e: React.PointerEvent) => e.pointerType === "mouse" && onHover(place),
+  onPointerLeave: () => onHover(null),
+  "aria-label": t("heatmaps.rowLabel", { zone: place, wins: z.wins, losses: z.losses }),
+});
 
 const ROW =
   "grid w-full grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)_3.25rem_4.25rem] items-center gap-2 px-3 text-left text-sm text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none sm:px-5";
@@ -96,13 +136,7 @@ function Positions({ zones, nested, balance, hover, onHover, onPlace }: Position
   const t = useT();
   const { enough, few } = rankZones(zones);
   const off = zones.find((z) => z.place === null);
-  const row = (z: ZoneBalance) => ({
-    type: "button" as const,
-    onClick: () => onPlace(z.place!),
-    onPointerEnter: (e: React.PointerEvent) => e.pointerType === "mouse" && onHover(z.place),
-    onPointerLeave: () => onHover(null),
-    "aria-label": t("heatmaps.rowLabel", { zone: z.place!, wins: z.wins, losses: z.losses }),
-  });
+  const row = (z: ZoneBalance) => zoneButton(t, z, z.place!, onHover, onPlace);
 
   return (
     <>

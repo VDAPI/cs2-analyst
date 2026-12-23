@@ -1,12 +1,12 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Brush, BrickWall, Eraser, Redo2, Spline, Trash2, Undo2 } from "lucide-react";
+import { Brush, Eraser, Redo2, Spline, Trash2, Undo2 } from "lucide-react";
 import { MAX_CORNERS } from "@/lib/canvas/zone-mask";
 import type { Zone } from "@/lib/team/zones";
 import { useT } from "@/lib/i18n/client";
 import { Button } from "@/components/ui";
-import { ToolSelect } from "@/components/tools/segmented";
+import { ToggleRow, ToolSelect } from "@/components/tools/segmented";
 import { cn } from "@/lib/utils/cn";
 import type { CalloutTool } from "./callout-canvas";
 import type { ZoneDraft, ZoneFields } from "./callout-draft";
@@ -83,9 +83,9 @@ export function CalloutToolbar({ tool, onTool, brush, onBrush, walls, onWalls, d
             />
           </label>
           {tool === "brush" && (
-            <IconButton label={t("calloutMap.walls")} active={walls} pressed={walls} onClick={() => onWalls(!walls)}>
-              <BrickWall className="h-5 w-5" aria-hidden />
-            </IconButton>
+            <div className="shrink-0 border-l border-[var(--border)] pl-3 [&>button]:min-h-11">
+              <ToggleRow label={t("calloutMap.walls")} checked={walls} onChange={onWalls} />
+            </div>
           )}
         </div>
       )}
@@ -96,7 +96,6 @@ export function CalloutToolbar({ tool, onTool, brush, onBrush, walls, onWalls, d
 function IconButton({
   label,
   active,
-  pressed,
   role,
   disabled,
   onClick,
@@ -104,7 +103,6 @@ function IconButton({
 }: {
   label: string;
   active?: boolean;
-  pressed?: boolean;
   role?: "radio";
   disabled?: boolean;
   onClick: () => void;
@@ -113,21 +111,19 @@ function IconButton({
   return (
     <button
       type="button"
-      aria-label={label}
-      title={label}
       role={role}
       aria-checked={role ? !!active : undefined}
-      aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] disabled:opacity-35",
+        "flex h-13 min-w-13 shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] disabled:opacity-35",
         active
           ? "border-[var(--accent)] bg-[var(--accent-muted)] text-[var(--text-primary)]"
           : "border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]"
       )}
     >
       {children}
+      {label}
     </button>
   );
 }
@@ -142,7 +138,7 @@ function ChipField({ label, value, options, tone, onChange }: { label: string; v
   const [own, setOwn] = useState(false);
   const chip = (on: boolean) =>
     cn(
-      "min-h-9 rounded-lg border px-3 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] max-md:min-h-10",
+      "min-h-9 rounded-lg border px-3 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] max-md:min-h-11",
       on
         ? tone === "ct"
           ? "border-[var(--ct-blue)] bg-[var(--ct-blue-muted)] text-[var(--text-primary)]"

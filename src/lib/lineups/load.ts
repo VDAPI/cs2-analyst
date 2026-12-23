@@ -12,6 +12,8 @@ import type { SeenThrow } from "./view";
 
 /** Newest matches of a map the screen offers. */
 const MATCH_LIMIT = 60;
+/** Matches of a map that decide the lineup numbers: more, so an old one doesn't drop out and move them. */
+const NUMBER_LIMIT = 400;
 
 export interface SeenMatch {
   id: string;
@@ -30,10 +32,11 @@ export interface SeenMatch {
   ready: boolean;
 }
 
-export async function loadSeenMatches(prisma: PrismaClient, userId: string, map: string, team: TeamContext | null): Promise<{ matches: SeenMatch[]; names: Map<string, string> }> {
+/** `order`: all their ids for `loadLineupNumbers`, the team's first, in the order they were added. */
+export async function loadSeenMatches(prisma: PrismaClient, userId: string, map: string, team: TeamContext | null): Promise<{ matches: SeenMatch[]; names: Map<string, string>; order: string[] }> {
   const [own, teamMatches, sideOfUs] = await Promise.all([
-    prisma.match.findMany({ where: { map, upload: { userId, deletedAt: null, pro: false, status: "COMPLETED" } }, orderBy: { date: "desc" }, take: MATCH_LIMIT, select: { id: true } }),
-    team ? findTeamMatches(prisma, team, 400) : Promise.resolve([]),
+    prisma.match.findMany({ where: { map, upload: { userId, deletedAt: null, pro: false, status: "COMPLETED" } }, orderBy: { date: "desc" }, take: NUMBER_LIMIT, select: { id: true } }),
+    team ? findTeamMatches(prisma, team, NUMBER_LIMIT) : Promise.resolve([]),
     loadViewerSide(prisma, userId),
   ]);
   const teamIds = new Set(teamMatches.filter((m) => m.map === map).map((m) => m.id));
@@ -42,13 +45,16 @@ export async function loadSeenMatches(prisma: PrismaClient, userId: string, map:
     orderBy: { date: "desc" },
     select: { id: true, map: true, date: true, totalTicks: true, scoreCT: true, scoreT: true, lineupsVersion: true, players: { select: { steamId: true, name: true, team: true, kills: true } } },
   });
-  const seen = uniqueDemos([...rows].sort((a, b) => Number(teamIds.has(b.id)) - Number(teamIds.has(a.id)) || b.date.getTime() - a.date.getTime()))
+  const all = uniqueDemos([...rows].sort((a, b) => Number(teamIds.has(b.id)) - Number(teamIds.has(a.id)) || b.date.getTime() - a.date.getTime()));
+  const order = all.map((m) => m.id).sort((a, b) => Number(teamIds.has(b)) - Number(teamIds.has(a)) || (a < b ? -1 : 1));
+  const seen = all
     .sort((a, b) => b.date.getTime() - a.date.getTime())
     .slice(0, MATCH_LIMIT);
   const names = new Map<string, string>();
   for (const m of seen) for (const p of m.players) if (!names.has(p.steamId)) names.set(p.steamId, p.name);
   return {
     names,
+    order,
     matches: seen.map((m) => ({
       id: m.id,
       date: m.date,
