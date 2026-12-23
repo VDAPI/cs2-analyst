@@ -1,0 +1,123 @@
+"use client";
+
+import { useState } from "react";
+import { InfoPopover } from "@/components/match";
+import { BuyCoordinationGrid } from "@/components/charts/buy-coordination-grid";
+import { Card, LazyDetails } from "@/components/ui";
+import { useT } from "@/lib/i18n/client";
+import type { Economy, GearGroup, economyTotals } from "@/lib/match/economy";
+import { EconomyChart } from "./economy-chart";
+import { EconomyNumbers } from "./economy-numbers";
+import { RoundPurchases } from "./round-purchases";
+
+const GROUPS: GearGroup[] = ["cheaper", "similar", "pricier"];
+const DETAILS = "group rounded-xl border border-[var(--border)] bg-[var(--surface-1)] px-4";
+const SUMMARY =
+  "flex min-h-11 cursor-pointer list-none items-center gap-2 font-display text-base font-semibold text-[var(--text-primary)] before:text-[var(--text-tertiary)] before:content-['▸'] group-open:before:content-['▾'] focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] [&::-webkit-details-marker]:hidden";
+
+/** The match economy: did gear decide, the round axis, and who bought what in the chosen round. */
+export function EconomyView({
+  matchId,
+  economy,
+  totals,
+  early,
+  me,
+  names,
+  own,
+}: {
+  matchId: string;
+  economy: Economy;
+  totals: ReturnType<typeof economyTotals>;
+  early: boolean;
+  me: string | null;
+  /** The team in focus and the other one; by a player's name when the viewer isn't in the match. */
+  names: [string, string];
+  own: boolean;
+}) {
+  const t = useT();
+  const { rounds, groups, verdict } = economy;
+  const advised = rounds.filter((r) => r.advice);
+  const [selected, setSelected] = useState((advised[0] ?? rounds.find((r) => r.us) ?? rounds[0]).number);
+  const [group, setGroup] = useState<GearGroup | null>(null);
+  // The chart scrolls to a round picked elsewhere; `seq` repeats a scroll to the same round.
+  const [target, setTarget] = useState<{ round: number; seq: number } | null>(null);
+  const scrollTo = (round: number) => setTarget((p) => ({ round, seq: (p?.seq ?? 0) + 1 }));
+  const pick = (round: number) => {
+    setSelected(round);
+    scrollTo(round);
+  };
+
+  const missing = rounds.filter((r) => !r.us).map((r) => `R${r.number}`);
+  const index = rounds.findIndex((r) => r.number === selected);
+
+  return (
+    <>
+      <Card className="grid grid-cols-3 gap-y-2 p-2 md:grid-cols-[1.2fr_1fr_1fr_1fr] md:items-center md:p-2">
+        <div className="px-2 pt-1 max-md:col-span-3 md:px-3 md:pt-0">
+          <p className="flex items-center gap-2 text-sm font-semibold text-[var(--text-secondary)]">
+            {t(own ? "raport.ekonomia.questionUs" : "raport.ekonomia.questionThem")}
+            <InfoPopover>
+              {t("raport.ekonomia.verdictInfo")}
+              {early && <> {t("raport.ekonomia.earlyInfo")}</>}
+              {missing.length > 0 && <> {t("raport.ekonomia.missingInfo", { rounds: missing.join(", ") })}</>}
+            </InfoPopover>
+          </p>
+          <p className="font-display text-[28px] font-bold leading-tight text-[var(--text-primary)]">
+            {t(`raport.ekonomia.verdict.${verdict}`)}
+          </p>
+        </div>
+        {GROUPS.map((g) => {
+          const { won, total } = groups[g];
+          const label = t(`raport.ekonomia.${g}`);
+          return (
+            <button
+              key={g}
+              type="button"
+              disabled={total === 0}
+              aria-pressed={group === g}
+              aria-label={t("raport.ekonomia.groupShow", { label, won, total })}
+              onClick={() => {
+                setGroup(group === g ? null : g);
+                if (group !== g) scrollTo(rounds.find((r) => r.group === g)!.number);
+              }}
+              className="flex min-h-14 flex-col items-start justify-center gap-x-3 rounded-lg border border-transparent px-2 py-1 text-left transition-colors duration-150 enabled:hover:bg-[var(--surface-2)] focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] disabled:opacity-60 aria-pressed:border-[var(--border-active)] aria-pressed:bg-[var(--accent-muted)] md:flex-row md:items-center md:justify-start md:px-3"
+            >
+              <span className="font-mono text-[28px] font-bold leading-none tabular-nums text-[var(--text-primary)] md:text-[34px]">
+                {total === 0 ? "0" : `${won}/${total}`}
+              </span>
+              <span className="text-[13px] font-semibold leading-tight text-[var(--text-primary)] max-md:mt-1 md:text-sm">
+                {label}
+                <span className="block text-[13px] font-normal text-[var(--text-secondary)]">
+                  {total === 0 ? " " : t("raport.ekonomia.wins")}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </Card>
+
+      <Card className="p-0 md:p-0">
+        <EconomyChart rounds={rounds} names={names} byPlayer={!me} selected={selected} onSelect={setSelected} group={group} target={target} />
+      </Card>
+
+      <RoundPurchases
+        matchId={matchId}
+        round={rounds[index]}
+        names={names}
+        me={me}
+        early={early}
+        advised={advised}
+        onPick={pick}
+        onPrev={index > 0 ? () => pick(rounds[index - 1].number) : undefined}
+        onNext={index < rounds.length - 1 ? () => pick(rounds[index + 1].number) : undefined}
+      />
+
+      <LazyDetails className={DETAILS} summary={<summary className={SUMMARY}>{t("raport.ekonomia.grid")}</summary>}>
+        <BuyCoordinationGrid rounds={rounds} names={names} me={me} sync={[totals.syncUs, totals.syncThem]} onSelect={pick} />
+      </LazyDetails>
+      <LazyDetails className={DETAILS} summary={<summary className={SUMMARY}>{t("raport.ekonomia.numbers")}</summary>}>
+        <EconomyNumbers rounds={rounds} names={names} totals={totals} />
+      </LazyDetails>
+    </>
+  );
+}

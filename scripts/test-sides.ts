@@ -10,6 +10,7 @@
  *   ends before halftime has no swap, and OT halves swap correctly).
  * - Pages infer the same per-round sides from stored winners + scores.
  * - Grenade damage windows, bomb-site letters.
+ * - The match economy screen (src/lib/match/economy.ts): gear groups, loss bonus, advice.
  *
  * No demo file required — everything here is pure.
  */
@@ -31,6 +32,7 @@ import {
   type Side,
 } from "@/lib/utils/sideSplit";
 import { detectClutchesBySide } from "@/lib/utils/clutches";
+import { buildEconomy, buyTypeOf, economyTotals, lossBonusAt, recordedBeforeBuyEnd, type EconomyInput } from "@/lib/match/economy";
 
 const checks: [string, boolean][] = [];
 const check = (label: string, ok: boolean) => checks.push([label, ok]);
@@ -256,6 +258,117 @@ check("playerSideAtRound defaults to a 24-round match", playerSideAtRound("CT", 
   // A gap in the round list never fakes a swap.
   const gap = new Map<number, Side>([[1, "T"], [2, "T"], [4, "CT"], [5, "CT"]]);
   check("gap in rounds is not a swap", set(pistolRoundNumbers(gap)) === "1");
+}
+
+// ─── Match economy screen ─────────────────────────────────────
+
+{
+  check(
+    "full buy: rifle + vest over the starting pistol (CT $3,750, T $3,550 of gear)",
+    buyTypeOf(3750, "CT") === "FULL_BUY" && buyTypeOf(3700, "CT") === "FORCE_BUY" &&
+      buyTypeOf(3550, "T") === "FULL_BUY" && buyTypeOf(3500, "T") === "FORCE_BUY" &&
+      buyTypeOf(999, "CT") === "ECO" && buyTypeOf(1000, "CT") === "HALF_BUY"
+  );
+
+  // A real match's shape: we are CT the whole match (2:8, surrendered before R10 went live).
+  const winners = "TCTTCTTTTT";
+  type Money = [gear: number, left: number];
+  const flat = (gear: number, left: number): Money[] => Array.from({ length: 5 }, () => [gear, left] as Money);
+  const make = (
+    custom: Record<number, { us?: Money[]; them?: Money[]; died?: string[] }>,
+    opts: { early?: boolean; team?: Side; seq?: string } = {}
+  ) => {
+    let a = 0;
+    let b = 0;
+    const rounds: EconomyInput["rounds"] = [...(opts.seq ?? winners)].map((w, i) => {
+      const n = i + 1;
+      if (w === "C") a++;
+      else b++;
+      const us = custom[n]?.us ?? flat(4500, 0);
+      const them = custom[n]?.them ?? flat(4500, 0);
+      const sum = (list: Money[], k: 0 | 1) => list.reduce((s, m) => s + m[k], 0);
+      return {
+        number: n, winner: w === "C" ? "CT" : "T", ctScore: a, tScore: b,
+        ctEquipVal: sum(us, 0), tEquipVal: sum(them, 0), ctMoney: sum(us, 1), tMoney: sum(them, 1),
+        buyType_CT: n === 1 ? "PISTOL" : "FULL_BUY",
+        players: [
+          ...us.map(([equipValue, money], j) => ({ steamId: `a${j}`, equipValue, money })),
+          ...them.map(([equipValue, money], j) => ({ steamId: `b${j}`, equipValue, money })),
+        ],
+        died: custom[n]?.died ?? ["a0", "a1", "a2", "a3", "a4"],
+      };
+    });
+    const roster = ["a", "b"].flatMap((k) =>
+      [0, 1, 2, 3, 4].map((j) => ({ steamId: `${k}${j}`, name: `${k}${j}`, team: k === "a" ? "CT" : "T" }))
+    );
+    return buildEconomy({ rounds, roster, team: opts.team ?? "CT", early: opts.early ?? false });
+  };
+  const adviceAt = (e: ReturnType<typeof make>, n: number) => e.rounds[n - 1].advice;
+
+  const econ = make({
+    1: { us: flat(850, 0), them: flat(300, 0) },
+    2: { us: flat(800, 0) },
+    3: { us: flat(5300, 0), them: flat(3400, 0) },
+    4: { us: flat(500, 0) },
+    5: { us: flat(2500, 0) },
+    6: { us: flat(5000, 0), them: flat(4600, 0) },
+    7: { us: flat(3000, 0) },
+    8: { us: [[200, 2200], [1000, 1200], [2200, 0], [500, 2100], [200, 1900]] },
+    9: { us: flat(3000, 0) },
+    10: { us: [], them: [] },
+  });
+  check(
+    "gear groups: pistol and empty rounds out, ±10% is similar",
+    econ.rounds[0].group === null && econ.rounds[9].group === null && econ.rounds[9].us === null &&
+      econ.rounds[5].group === "similar" && econ.rounds[2].group === "pricier" &&
+      JSON.stringify(econ.groups) ===
+        JSON.stringify({ cheaper: { won: 2, total: 6 }, similar: { won: 0, total: 1 }, pricier: { won: 0, total: 1 } })
+  );
+  check("verdict: 4 of 6 lost rounds on cheaper gear is partly", econ.verdict === "partly");
+  check(
+    "loss bonus: lost pistol pays 1900, a win resets, then 1400 / 1900 / 2400",
+    [1, 3, 4, 6, 7, 8].map((n) => lossBonusAt(econ.rounds, n)).join(",") === "1900,1400,1900,1400,1900,2400"
+  );
+  const save = adviceAt(econ, 8);
+  check(
+    "eco advice: the one who spent keeps price - bonus ($3,550 - $2,400)",
+    save?.kind === "save" && save.steamId === "a2" && save.amount === 1150 && save.left === 0
+  );
+  const eco: Money[] = [[200, 2200], [1000, 1200], [2200, 0], [500, 2100], [200, 1900]];
+  check("no eco advice for gear carried from a survived round", adviceAt(make({ 7: { died: ["a0"] }, 8: { us: eco } }), 8) === null);
+  check("no eco advice when the rivals are on match point", adviceAt(make({ 14: { us: eco } }, { seq: "CTTTTTTTTTTTTTT" }), 14) === null);
+  check("no eco advice in the last round of a half", adviceAt(make({ 12: { us: eco } }, { seq: "CTCTCTCTCTTTTC" }), 12) === null);
+
+  const drop: Money[] = [[4500, 300], [4500, 4400], [4500, 200], [4500, 0], [500, 900]];
+  check(
+    "drop advice names the broke player and the mate with a rifle's worth of cash",
+    ((a) => a?.kind === "drop" && a.steamId === "a4" && a.mate === "a1" && a.amount === 4400)(adviceAt(make({ 7: { us: drop } }), 7))
+  );
+  const lazy: Money[] = [[4500, 0], [4500, 0], [4500, 0], [4500, 0], [200, 3600]];
+  check("a player with cash who didn't buy with the team is told to", adviceAt(make({ 7: { us: lazy } }), 7)?.kind === "buy");
+  const early = make({ 7: { us: lazy }, 9: { us: drop } }, { early: true });
+  check(
+    "an early record blames nobody for cheap gear",
+    adviceAt(early, 7) === null && adviceAt(early, 9) === null && early.rounds[6].us!.players.every((p) => p.off === null)
+  );
+  check(
+    "the rivals' view mirrors the groups",
+    ((e) => e.groups.pricier.total === 1 && e.groups.pricier.won === 1)(make({ 4: { us: flat(500, 0) } }, { team: "T" }))
+  );
+  check("no rounds: unknown verdict, zero totals", make({}, { seq: "" }).verdict === "unknown" && economyTotals([]).ct === 0);
+
+  // 12:12, then overtime: sides swap after R12, R27; score and side per round stay ours.
+  const ot = make({}, { seq: "CCCCCCCCCCCC" + "CCCCCCCCCCCC" + "CCC" + "TTT" });
+  check("overtime rounds are their own halves", ot.rounds[23].half === 1 && ot.rounds[24].half === 2 && ot.rounds[27].half === 3);
+
+  const shot = { round: 8, steamId: "a4", weapon: "weapon_deagle", tick: 100 };
+  const round8 = { number: 8, firstDeathTick: 200, players: [{ steamId: "a4", equipValue: 200 }] };
+  check(
+    "early record: a Deagle fired before the first death with $200 of gear",
+    recordedBeforeBuyEnd([shot], [round8]) &&
+      !recordedBeforeBuyEnd([{ ...shot, tick: 300 }], [round8]) &&
+      !recordedBeforeBuyEnd([shot], [{ ...round8, players: [{ steamId: "a4", equipValue: 700 }] }])
+  );
 }
 
 // ─── Report ──────────────────────────────────────────────────

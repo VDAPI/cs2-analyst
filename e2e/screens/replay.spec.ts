@@ -42,7 +42,11 @@ for (const tool of ["heatmaps", "grenades"] as const) {
   });
 }
 
-test("ekonomia meczu ma wykres rund", async ({ page, seed }) => {
+test("ekonomia meczu: runda z wykresu pokazuje zakupy", async ({ page, seed }) => {
   await page.goto(`/economy/${seed.matchIds[0]}`);
-  await expect(page.locator(".recharts-surface").first()).toBeVisible();
+  const round = page.getByRole("button", { name: /^Runda 3,/ });
+  await round.click();
+  await expect(round).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("heading", { name: "Runda 3" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Replay R3" })).toHaveAttribute("href", /round=3/);
 });
