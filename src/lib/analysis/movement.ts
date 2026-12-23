@@ -21,6 +21,9 @@
  *   threshold, measured before the first shot of an engagement. Interpolated
  *   between the 4-tick replay frames, with the exact weapon_fire velocity as the
  *   last sample.
+ * - A moment (what the player sees as a mistake) is stricter than the counters:
+ *   at most one per burst, on its first bullet, and only when that bullet missed
+ *   a known, living target because of the movement (see `movementSpoiledShot`).
  */
 
 /** Weapon max movement speed (units/s, unscoped) — CS2 weapon data. */
@@ -49,15 +52,45 @@ export const BURST_GAP_S = 0.35;
 export const ENGAGEMENT_LOOKBACK_S = 2;
 /** How far back to look for the start of a counter-strafe. */
 export const STRAFE_LOOKBACK_S = 1;
-/** Vertical speed above which the shooter is in the air (jumping / falling). */
+/** Just letting go of the keys stops a player within ~210 ms: anything longer was walking, not braking. */
+export const MAX_STOP_MS = 250;
+/** Vertical speed above which the shooter is in the air, for shots with nothing better to go by. */
 export const AIRBORNE_SPEED = 30;
-/** player_hurt may land a few ticks after weapon_fire (sub-tick). */
+/** sv_gravity (u/s²): in the air vertical speed drops by this much, on stairs and ramps it doesn't. */
+const GRAVITY = 800;
+/** How far (u/s) the vertical speed change may be off free fall (positions are stored in whole units). */
+const GRAVITY_TOLERANCE = 20;
+/** Frames further apart than this can't tell a jump from a slope. */
+const MAX_FRAME_GAP_TICKS = 8;
+/** player_hurt belongs to a shot at most this many ticks earlier (same tick on every demo measured). */
 const HIT_WINDOW_TICKS = 4;
+/** An enemy hit on the shooter this soon after the last bullet was still part of the same fight. */
+export const ENGAGEMENT_AFTER_S = 0.125;
+
+/** Half the width of a player (u): a bullet that can stray further than this may miss a centred target. */
+export const BODY_HALF_WIDTH = 16;
+/** Demo inaccuracy (rad) below this is a standing-quality shot, whatever the speed. */
+export const STANDING_INACCURACY = 0.02;
+/**
+ * Without the demo's inaccuracy: share of max speed above which the first
+ * bullet is a gamble, and the distance (u) from which it matters. Pistols and
+ * SMGs keep most of their accuracy on the move, so only at long range.
+ */
+const FAST_SHOT = {
+  light: { speed: 0.6, distance: 900 },
+  other: { speed: 0.5, distance: 250 },
+};
+const LIGHT_GUNS = new Set([
+  "glock", "hkp2000", "usp_silencer", "p250", "elite", "fiveseven", "tec9", "cz75a",
+  "mac10", "mp9", "mp7", "mp5sd", "ump45", "p90", "bizon",
+]);
+/** SSG 08 is accurate at the top of a jump: jump-scouting is a technique, not a mistake. */
+const JUMP_ACCURATE = new Set(["ssg08"]);
 /** Cap on stored moments per player, to bound the row size. */
 export const MAX_MOMENTS = 150;
 
 /** Bump when the analysis changes, so stored stats are recomputed. */
-export const MECHANICS_VERSION = 3;
+export const MECHANICS_VERSION = 4;
 
 /** Display names (replay frames' active_weapon_name, after stripping spaces/dashes). */
 const DISPLAY_ALIASES: Record<string, string> = {
@@ -102,6 +135,11 @@ export interface ShotInput {
   velX: number;
   velY: number;
   velZ: number;
+  /** The game's own inaccuracy and spread (rad) for this bullet, when the demo has them. */
+  inaccuracy?: number | null;
+  spread?: number | null;
+  /** The game's own "not on the ground", when the demo has it. */
+  airborne?: boolean | null;
 }
 
 export interface DamageInput {
@@ -116,7 +154,17 @@ export interface DamageInput {
 /** One replay frame — a subset of ReplayFrame from round-ticks.ts. */
 export interface FrameInput {
   tick: number;
-  players: Array<{ steamId: string; team: "CT" | "T"; velX: number; velY: number; isAlive: boolean }>;
+  players: Array<{
+    steamId: string;
+    team: "CT" | "T";
+    velX: number;
+    velY: number;
+    isAlive: boolean;
+    /** Position: without it there is no distance, so no moments. */
+    x?: number;
+    y?: number;
+    z?: number;
+  }>;
 }
 
 export interface MovementInput {
@@ -149,10 +197,12 @@ export interface MovementMoment {
   threshold: number;
   airborne: boolean;
   hit: boolean;
-  /** Counter-strafe that was still in progress when the shot went off. */
+  /** Counter-strafe that was still in progress when the shot went off; null when the player wasn't braking. */
   strafeMs: number | null;
-  /** The enemy of the engagement (hit by the burst, or who hit the shooter). */
+  /** The enemy of the engagement (hit by the burst, or who shot the shooter). */
   enemy?: string;
+  /** Distance to that enemy at the shot (u). */
+  distance?: number;
 }
 
 export interface PlayerMechanics {
@@ -178,9 +228,10 @@ export interface PlayerMechanics {
 
 // ─── Analysis ────────────────────────────────────────────
 
-interface ShotState extends ShotInput {
+interface ShotState extends Omit<ShotInput, "airborne"> {
   gun: string;
   speed: number;
+  /** Shooter off the ground: the demo's flag, else free fall in the frames, else vertical speed. */
   airborne: boolean;
   moving: boolean;
   hit: boolean;
@@ -215,7 +266,10 @@ export function analyzeMovement(input: MovementInput): PlayerMechanics[] {
     const gun = normalizeWeapon(s.weapon);
     if (!gun) continue;
     const speed = Math.hypot(s.velX, s.velY);
-    const airborne = Math.abs(s.velZ) > AIRBORNE_SPEED;
+    const airborne =
+      s.airborne ??
+      airborneFromFrames(s.steamId, s.tick, roundByNumber.get(s.roundNumber)?.frames ?? [], tickRate) ??
+      Math.abs(s.velZ) > AIRBORNE_SPEED;
     shots.push({
       ...s,
       gun,
@@ -237,14 +291,14 @@ export function analyzeMovement(input: MovementInput): PlayerMechanics[] {
   }
 
   // Enemy damage → the shooter's latest shot with that gun at or before it.
-  const enemyHitsOn = new Map<string, Array<{ tick: number; attacker: string }>>(); // victim → hits by an enemy
-  for (const d of input.damages) {
+  const enemyHitsOn = new Map<string, Array<{ tick: number; attacker: string; gun: boolean }>>(); // victim → hits by an enemy
+  for (const d of [...input.damages].sort((x, y) => x.tick - y.tick)) {
     if (!d.attackerSteamId || !isEnemy(d.roundNumber, d.attackerSteamId, d.victimSteamId)) continue;
     const victimHits = enemyHitsOn.get(d.victimSteamId) ?? [];
-    victimHits.push({ tick: d.tick, attacker: d.attackerSteamId });
+    const gun = normalizeWeapon(d.weapon);
+    victimHits.push({ tick: d.tick, attacker: d.attackerSteamId, gun: gun != null });
     enemyHitsOn.set(d.victimSteamId, victimHits);
 
-    const gun = normalizeWeapon(d.weapon);
     const list = gun ? byShooter.get(d.attackerSteamId) : undefined;
     if (!gun || !list) continue;
     let shot: ShotState | undefined;
@@ -296,10 +350,12 @@ export function analyzeMovement(input: MovementInput): PlayerMechanics[] {
     for (const burst of bursts) {
       const first = burst[0];
       const last = burst[burst.length - 1];
-      const takenInBurst = takenHits.find(
-        (h) => h.tick >= first.tick - ENGAGEMENT_LOOKBACK_S * tickRate && h.tick <= last.tick + HIT_WINDOW_TICKS
+      const takenInBurst = takenHits.filter(
+        (h) =>
+          h.tick >= first.tick - ENGAGEMENT_LOOKBACK_S * tickRate &&
+          h.tick <= last.tick + ENGAGEMENT_AFTER_S * tickRate
       );
-      const engaged = burst.some((s) => s.hit) || !!takenInBurst;
+      const engaged = burst.some((s) => s.hit) || takenInBurst.length > 0;
 
       for (const s of burst) {
         let w = weapons.get(s.gun);
@@ -349,20 +405,30 @@ export function analyzeMovement(input: MovementInput): PlayerMechanics[] {
       if (strafe?.kind === "stopped") strafeTimes.push(strafe.ms);
       if (strafe?.kind === "late") out.shotBeforeStop++;
 
-      if (first.moving && out.moments.length < MAX_MOMENTS) {
-        out.moments.push({
-          roundNumber: first.roundNumber,
-          tick: first.tick,
-          roundTime: round ? round1((first.tick - round.startTick) / tickRate) : 0,
-          weapon: first.gun,
-          speed: Math.round(first.speed),
-          threshold: accurateSpeed(first.gun),
-          airborne: first.airborne,
-          hit: first.hit,
-          strafeMs: strafe?.kind === "late" ? strafe.ms : null,
-          enemy: burst.find((s) => s.victim)?.victim ?? takenInBurst?.attacker,
-        });
-      }
+      if (!first.moving || first.hit || out.moments.length >= MAX_MOMENTS) continue;
+      // Who the burst was meant for: the enemy it hit, else the living one who shot
+      // the player. A grenade says nothing about where its victim then aimed.
+      const targets = [
+        ...burst.flatMap((s) => s.victim ?? []),
+        ...takenInBurst.filter((h) => h.gun).map((h) => h.attacker),
+      ];
+      const target = targets
+        .map((enemy) => ({ enemy, distance: round ? distanceAt(round.frames, first.tick, steamId, enemy) : null }))
+        .find((x) => x.distance != null);
+      if (target?.distance == null || !movementSpoiledShot(first, target.distance)) continue;
+      out.moments.push({
+        roundNumber: first.roundNumber,
+        tick: first.tick,
+        roundTime: round ? round1((first.tick - round.startTick) / tickRate) : 0,
+        weapon: first.gun,
+        speed: Math.round(first.speed),
+        threshold: accurateSpeed(first.gun),
+        airborne: first.airborne,
+        hit: first.hit,
+        strafeMs: strafe?.kind === "late" && round && wasBraking(first, strafe.ms, round.frames) ? strafe.ms : null,
+        enemy: target.enemy,
+        distance: Math.round(target.distance),
+      });
     }
 
     out.counterStrafes = strafeTimes.length;
@@ -375,6 +441,87 @@ export function analyzeMovement(input: MovementInput): PlayerMechanics[] {
   }
 
   return results.sort((a, b) => b.shots - a.shots);
+}
+
+/**
+ * Did the movement make this (missed) shot a gamble at that distance? With the
+ * demo's own inaccuracy: the bullet could stray wider than half a body and the
+ * shot was far from standing quality. Without it: a jump, or running fast at a
+ * range where the gun no longer forgives it.
+ */
+function movementSpoiledShot(
+  shot: Pick<ShotState, "gun" | "speed" | "airborne" | "inaccuracy" | "spread">,
+  distance: number
+): boolean {
+  if (shot.airborne && JUMP_ACCURATE.has(shot.gun)) return false;
+  if (shot.inaccuracy != null) {
+    return shot.inaccuracy > STANDING_INACCURACY && distance * (shot.inaccuracy + (shot.spread ?? 0)) > BODY_HALF_WIDTH;
+  }
+  if (shot.airborne) return true;
+  const rule = LIGHT_GUNS.has(shot.gun) ? FAST_SHOT.light : FAST_SHOT.other;
+  return shot.speed > rule.speed * WEAPON_MAX_SPEED[shot.gun] && distance > rule.distance;
+}
+
+/** Advice on braking only fits a player who was: still slowing down at the shot, and not for longer than a stop takes. */
+function wasBraking(
+  shot: Pick<ShotState, "tick" | "steamId" | "speed">,
+  stopMs: number,
+  frames: FrameInput[]
+): boolean {
+  if (stopMs > MAX_STOP_MS) return false;
+  const before = frames[frameIndexAt(frames, shot.tick - 1)]?.players.find((p) => p.steamId === shot.steamId);
+  return !!before && Math.hypot(before.velX, before.velY) > shot.speed;
+}
+
+/** Index of the last frame at or before `tick`, -1 when there is none. */
+function frameIndexAt(frames: FrameInput[], tick: number): number {
+  let lo = 0;
+  let hi = frames.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (frames[mid].tick <= tick) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo - 1;
+}
+
+/**
+ * Was the player in free fall around `tick`? The vertical speed between frames
+ * has to drop like gravity over two frames in a row (the one at the shot and the
+ * next); stairs and ramps change height too, but at a steady speed. Null when the
+ * frames can't say (no positions, player gone, gaps).
+ */
+function airborneFromFrames(
+  steamId: string,
+  tick: number,
+  frames: FrameInput[],
+  tickRate: number
+): boolean | null {
+  const at = frameIndexAt(frames, tick);
+  if (at < 2 || at + 1 >= frames.length) return null;
+  const pts: Array<{ tick: number; z: number }> = [];
+  for (let i = at - 2; i <= at + 1; i++) {
+    const p = frames[i].players.find((pl) => pl.steamId === steamId);
+    if (p?.z == null) return null;
+    const prev = pts[pts.length - 1];
+    if (prev && frames[i].tick - prev.tick > MAX_FRAME_GAP_TICKS) return null;
+    pts.push({ tick: frames[i].tick, z: p.z });
+  }
+  const speed = (i: number) => ((pts[i].z - pts[i - 1].z) / (pts[i].tick - pts[i - 1].tick)) * tickRate;
+  return [2, 3].every((i) => {
+    const dt = (pts[i].tick - pts[i - 2].tick) / 2 / tickRate;
+    return Math.abs(speed(i) - speed(i - 1) + GRAVITY * dt) <= GRAVITY_TOLERANCE;
+  });
+}
+
+/** Distance between two living players at `tick`, null when either isn't there. */
+function distanceAt(frames: FrameInput[], tick: number, a: string, b: string): number | null {
+  const frame = frames[frameIndexAt(frames, tick)];
+  const pa = frame?.players.find((p) => p.steamId === a);
+  const pb = frame?.players.find((p) => p.steamId === b);
+  if (!pa || !pb?.isAlive) return null;
+  if (pa.x == null || pa.y == null || pa.z == null || pb.x == null || pb.y == null || pb.z == null) return null;
+  return Math.hypot(pa.x - pb.x, pa.y - pb.y, pa.z - pb.z);
 }
 
 export type CounterStrafe =
