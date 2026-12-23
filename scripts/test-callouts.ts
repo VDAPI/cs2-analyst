@@ -1,0 +1,303 @@
+/**
+ * Regression test for the callout zone editor (/callouts): npm run test:callouts
+ *
+ * 1. Mask ↔ polygon: painting, erasing, the biggest piece, holes, at most 64
+ *    corners, untouched corners keep their exact coordinates.
+ * 2. Walls: paint stays on the floor and doesn't leak behind a wall.
+ * 3. A click picks the zone the analysis uses (smallest first).
+ * 4. placeKey keeps letters of every alphabet, ASCII keys unchanged.
+ * 5. Proposals: colliding ones are skipped, existing zones stay byte-for-byte
+ *    the same and keep every position they had.
+ * 6. Areas and labels: no covered labels, game names give way to zones.
+ *
+ * No database, browser or demo needed.
+ */
+import {
+  emptyMask,
+  fillSlits,
+  fillSmallGaps,
+  handleAt,
+  isSimple,
+  labelPoint,
+  largestPiece,
+  maskArea,
+  maskToPolygon,
+  MAX_CORNERS,
+  polygonMask,
+  simplifyOutline,
+  stamp,
+  stampLine,
+  traceOutline,
+  type Mask,
+  type Pt,
+} from "@/lib/canvas/zone-mask";
+import { gameRegions, groupAnchors, groupLoops, overlaps, placeLabels, regionMask, withZoneRegions, type Box } from "@/lib/canvas/zone-regions";
+import { floorModeOf, makePlane, zoneRadar } from "@/lib/canvas/zone-radar";
+import { makeFloors, SIZE } from "@/components/maps/callout-scene";
+import { placeKey } from "@/lib/team/map-lanes";
+import { acceptedRows, acceptSchema, MAX_OVERLAP, overlapShare, parseProposals, splitProposals, zoneProposals, type ZoneProposal } from "@/lib/team/zone-proposals";
+import { insidePolygon, mergeTeamZones, withZones, zoneArea, zoneAt, zoneErrorCode, type Zone } from "@/lib/team/zones";
+import { zoneFields } from "@/lib/team/zone-schema";
+import { z } from "zod";
+import { MAP_CONFIGS } from "@/lib/utils/maps";
+
+const checks: Array<[string, boolean]> = [];
+const check = (label: string, ok: boolean) => checks.push([label, ok]);
+const points = (m: Mask, prior?: Pt[]) => maskToPolygon(m, prior)?.corners.map((c) => c.p) ?? [];
+/** Share of cells where the polygon and the mask agree (IoU). */
+const iou = (m: Mask, pts: Pt[]) => {
+  const p = polygonMask(pts, m.n);
+  let and = 0;
+  let or = 0;
+  for (let i = 0; i < m.data.length; i++) {
+    and += m.data[i] & p.data[i];
+    or += m.data[i] | p.data[i];
+  }
+  return and / or;
+};
+
+// ─── 1. Mask ↔ polygon ───────────────────────────────────
+{
+  const N = 256;
+  const square: Pt[] = [[40, 40], [120, 40], [120, 120], [40, 120]];
+  const m = polygonMask(square, N);
+  check("square: 80×80 cells", maskArea(m) === 6400);
+  check("square → mask → the same 4 corners", JSON.stringify(points(m).sort()) === JSON.stringify([...square].sort()));
+  const slanted: Pt[] = [[30.5, 20.25], [200.75, 60.5], [150.1, 190.9], [55.3, 140.6]];
+  const back = maskToPolygon(polygonMask(slanted, N), slanted)!;
+  check("slanted polygon comes back with its exact corners", back.corners.length === 4 && back.corners.every((c) => c.prior >= 0 && c.p === slanted[c.prior]));
+
+  const disc = emptyMask(N);
+  stamp(disc, 128, 128, 40, 1);
+  const round = points(disc);
+  check("round brush: a simple polygon close to the paint", round.length >= 8 && round.length <= MAX_CORNERS && isSimple(round) && iou(disc, round) > 0.95);
+
+  // Paint on the right edge: the left corners must not move, even after many strokes.
+  let shape: Pt[] = slanted;
+  for (let k = 0; k < 30; k++) {
+    const work = polygonMask(shape, N);
+    stamp(work, 170 + (k % 5), 120 + (k % 7), 24, 1);
+    shape = points(work, shape);
+  }
+  check("30 strokes on one side leave the other corners exactly in place", [slanted[0], slanted[3]].every((p) => shape.some((q) => q[0] === p[0] && q[1] === p[1])));
+  check("painting only adds ground", zoneArea(shape) > zoneArea(slanted) && [...Array(50).keys()].every((i) => !insidePolygon(60 + i * 2, 100, slanted) || insidePolygon(60 + i * 2, 100, shape)));
+
+  const erased = polygonMask(square, N);
+  stampLine(erased, [120, 30], [120, 130], 12, 0);
+  const smaller = points(erased, square);
+  check("the eraser makes the zone smaller", Math.abs(zoneArea(smaller) - 68 * 80) < 60 && smaller.some((p) => p[0] === 40 && p[1] === 40));
+
+  const cut = polygonMask([[20, 100], [220, 100], [220, 130], [20, 130]], N);
+  stampLine(cut, [80, 80], [80, 150], 6, 0);
+  const cutPiece = largestPiece(cut);
+  check("erasing through a zone keeps the bigger part and reports the rest", points(cut).every((p) => p[0] >= 84) && cutPiece.dropped > 1000);
+
+  const ring = emptyMask(N);
+  stamp(ring, 128, 128, 60, 1);
+  stamp(ring, 128, 128, 20, 0);
+  check("a hole is filled: the polygon has no holes", insidePolygon(128, 128, points(ring)));
+  const all = polygonMask(square, N);
+  stamp(all, 80, 80, 100, 0);
+  check("erasing everything gives no polygon", maskToPolygon(all) === null && maskToPolygon(emptyMask(N)) === null);
+
+  const comb = emptyMask(N);
+  for (let i = 0; i < 40; i++) for (let y = 40; y < 40 + (i % 2 ? 60 : 20); y++) for (let x = 0; x < 6; x++) comb.data[y * N + 5 + i * 6 + x] = 1;
+  const many = points(comb);
+  check("a jagged shape is cut to 64 corners without crossing itself", simplifyOutline(traceOutline(comb), [], 0.5, 9999).length > MAX_CORNERS && many.length === MAX_CORNERS && isSimple(many));
+  const touching = emptyMask(N);
+  for (const [x0, y0] of [[10, 10], [20, 20]]) for (let y = 0; y < 10; y++) for (let x = 0; x < 10; x++) touching.data[(y0 + y) * N + x0 + x] = 1;
+  check("squares touching at a corner are two pieces", largestPiece(touching).dropped === 100);
+  const edge = emptyMask(N);
+  stamp(edge, 0, 0, 30, 1);
+  stamp(edge, N, N, 20, 1);
+  check("painting over the picture's edge is safe", points(edge).every(([x, y]) => x >= 0 && y >= 0 && x <= N && y <= N));
+
+  check("crossed edges are noticed", !isSimple([[0, 0], [10, 10], [10, 0], [0, 10]]) && isSimple(square));
+  const corner: Pt[] = [[0, 0], [100, 0], [100, 20], [20, 20], [20, 100], [0, 100]];
+  check("a name sits inside an L-shaped zone", insidePolygon(...labelPoint(corner), corner));
+  check("handles: corner, edge middle, nothing", handleAt(square, 43, 41, 10)?.kind === "corner" && handleAt(square, 81, 41, 10)?.kind === "edge" && handleAt(square, 80, 80, 10) === null);
+}
+
+// ─── 2. Walls ────────────────────────────────────────────
+{
+  const N = 200;
+  // Two rooms with a wall (x 95–105) and a door at the bottom.
+  const floor = emptyMask(N);
+  for (let y = 20; y < 180; y++) for (let x = 20; x < 180; x++) if (x < 95 || x >= 105 || y >= 150) floor.data[y * N + x] = 1;
+  const m = emptyMask(N);
+  stamp(m, 85, 80, 30, 1, floor);
+  check("paint stays on the floor", m.data.every((v, i) => !v || floor.data[i] === 1));
+  check("a wide brush doesn't leak behind the wall", maskArea(m) > 1000 && !m.data.some((v, i) => v && i % N >= 95));
+  const free = emptyMask(N);
+  stamp(free, 85, 80, 30, 1);
+  check("walls off: the whole brush paints", free.data[80 * N + 110] === 1);
+  const onWall = emptyMask(N);
+  stamp(onWall, 97, 80, 10, 1, floor);
+  check("a finger on the wall paints the nearer room", maskArea(onWall) > 0 && !onWall.data.some((v, i) => v && i % N >= 105));
+  const crate = polygonMask([[20, 20], [180, 20], [180, 180], [20, 180]], N);
+  stamp(crate, 60, 60, 6, 0);
+  stamp(crate, 130, 130, 30, 0);
+  const noCrate = fillSmallGaps(crate, 420);
+  check("a crate is floor, a real gap stays", noCrate.data[60 * N + 60] === 1 && noCrate.data[130 * N + 130] === 0 && noCrate.data[5 * N + 5] === 0);
+  const slit = polygonMask([[20, 20], [180, 20], [180, 180], [20, 180]], N);
+  for (let y = 100; y < 180; y++) for (let x = 60; x < 65; x++) slit.data[y * N + x] = 0;
+  for (let y = 100; y < 180; y++) for (let x = 120; x < 140; x++) slit.data[y * N + x] = 0;
+  const partly = { n: N, data: slit.data.slice() };
+  fillSlits(partly, emptyMask(N));
+  fillSlits(slit, polygonMask([[0, 0], [N, 0], [N, N], [0, N]], N));
+  check("a slit under the brush closes, a wide wall and slits elsewhere stay", slit.data[150 * N + 62] === 1 && slit.data[150 * N + 130] === 0 && partly.data[150 * N + 62] === 0);
+  const door = emptyMask(N);
+  stampLine(door, [70, 165], [130, 165], 12, 1, floor);
+  check("through a door both rooms join", largestPiece(door).dropped === 0 && door.data[165 * N + 130] === 1);
+  const sloppy: Pt[] = [[60, 60], [110, 60], [110, 100], [60, 100]];
+  const kept = polygonMask(sloppy, N);
+  stamp(kept, 50, 80, 15, 1, floor);
+  check("an old zone over a wall isn't trimmed by painting", sloppy.slice(1, 3).every((p) => points(kept, sloppy).some((q) => q[0] === p[0] && q[1] === p[1])));
+}
+
+// ─── 3. Click = analysis ─────────────────────────────────
+const zone = (id: string, name: string, x: number, y: number, s: number, extra: Partial<Zone> = {}): Zone => ({
+  id,
+  name,
+  points: [[x, y], [x + s, y], [x + s, y + s], [x, y + s]],
+  ctSpot: "",
+  laneA: "",
+  laneB: "",
+  level: "",
+  ...extra,
+});
+{
+  const zones = [zone("big", "A", 0, 0, 1000), zone("small", "Ninja", 100, 100, 100)];
+  check("a click picks the smallest zone", zoneAt(zones, 150, 150, "")?.name === "Ninja" && zoneAt(zones, 500, 500, "")?.name === "A" && zoneAt(zones, 5000, 0, "") === null);
+  const name = withZones(zones, () => null);
+  let same = true;
+  for (let x = 5; x < 1100; x += 31) for (let y = 5; y < 1100; y += 31) if ((zoneAt(zones, x, y, "")?.name ?? null) !== name({ x, y, z: 0 })) same = false;
+  check("click and analysis agree everywhere", same);
+  const floors = [zone("u", "Heaven", 0, 0, 100, { level: "upper" }), zone("l", "Ramp", 0, 0, 200, { level: "lower" })];
+  check("click: only zones of the floor shown", zoneAt(floors, 50, 50, "upper")?.name === "Heaven" && zoneAt(floors, 50, 50, "lower")?.name === "Ramp");
+}
+
+// ─── 4. Names ────────────────────────────────────────────
+{
+  const old = (p: string) => p.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const ascii = ["Palace Interior", "Top of Mid", "TopofMid", "Bombsite A", "CT Spawn", "B (Van)", "Apps (T)", "Rampa A", "Snipers Nest", "Side Hall 2", "T-Ramp"];
+  check("ASCII names keep the same key", ascii.every((p) => placeKey(p) === old(p)));
+  check("Cyrillic names have their own keys", placeKey("Окно") === "окно" && placeKey("Окно") !== placeKey("Кухня"));
+  check("Polish letters stay, in either Unicode form", placeKey("Łącznik") === "łącznik" && placeKey("Ła\u0328cznik") === placeKey("Łącznik"));
+  const issues = (body: unknown) => z.object(zoneFields).safeParse(body).error?.issues ?? [];
+  const good = { name: "Con", points: [[0, 0], [1, 0], [1, 1]], ctSpot: "", laneA: "", laneB: "" };
+  check("error codes: corners, name, other", zoneErrorCode(issues({ ...good, points: Array.from({ length: 65 }, (_, i) => [i, i]) })) === "corners" && zoneErrorCode(issues({ ...good, name: " " })) === "name" && zoneErrorCode(issues({ ...good, ctSpot: 4 })) === "invalid");
+}
+
+// ─── 5. Proposals ────────────────────────────────────────
+{
+  const proposal = (id: number, name: string, x: number, y: number, s: number, level: ZoneProposal["level"] = ""): ZoneProposal => ({ ...zone("", name, x, y, s), level, id });
+  const mine = [zone("o1", "A Site", 0, 0, 1000, { ctSpot: "A" }), zone("o2", "Окно", 3000, 0, 300), zone("o3", "Ninja", 5000, 0, 100)];
+  const frozen = JSON.stringify(mine);
+  const list = [
+    proposal(0, "Triple", 400, 400, 100), // inside the owner's zone
+    proposal(1, "a site", 8000, 0, 200), // the name is taken
+    proposal(2, "Ramp", 950, 200, 1000), // 5% of it: neighbours drawn a bit over the border
+    proposal(3, "Short", 850, 0, 1000), // 15%
+    proposal(4, "Market", 9000, 9000, 300),
+    proposal(5, "Pillar", 4900, -100, 400), // swallows a small zone of the owner
+    proposal(6, "Окно", 3000, 2000, 300),
+  ];
+  const { ready, skipped } = splitProposals(list, mine);
+  check("ready: only proposals clear of the drawn zones", ready.map((p) => p.name).join() === "Ramp,Market");
+  check("skipped: with the reason and the zone in the way", skipped.map((s) => `${s.proposal.name}:${s.reason}:${s.zone}`).join() === "Triple:overlap:A Site,a site:name:A Site,Short:overlap:A Site,Pillar:overlap:Ninja,Окно:name:Окно");
+  check("overlap share is measured on the smaller zone", Math.abs(overlapShare(list[2], mine[0]) - 0.04) < 0.02 && overlapShare(list[0], mine[0]) === 1 && overlapShare(list[5], mine[2]) === 1);
+  check("another floor doesn't collide", overlapShare(proposal(9, "x", 0, 0, 100, "lower"), zone("u", "y", 0, 0, 100, { level: "upper" })) === 0);
+
+  const after = [...mine, ...ready.map((p, i) => ({ ...p, id: `new${i}` }))];
+  check("accepting leaves the drawn zones byte-for-byte the same", JSON.stringify(after.slice(0, mine.length)) === frozen && JSON.stringify(mine) === frozen);
+  const before = withZones(mine, () => null);
+  const now = withZones(after, () => null);
+  for (const o of mine) {
+    let total = 0;
+    let kept = 0;
+    const [x0, y0] = o.points[0];
+    const s = o.points[1][0] - x0;
+    for (let i = 0; i < 60; i++)
+      for (let j = 0; j < 60; j++) {
+        const p = { x: x0 + ((i + 0.5) / 60) * s, y: y0 + ((j + 0.5) / 60) * s, z: 0 };
+        total++;
+        if (now(p) === before(p)) kept++;
+      }
+    check(`"${o.name}" keeps its positions after "accept all" (${((100 * kept) / total).toFixed(1)}%)`, kept / total >= 1 - MAX_OVERLAP);
+  }
+  const everything = withZones([...mine, ...list.map((p, i) => ({ ...p, id: `all${i}` }))], () => null);
+  check("(without the rule the small one would take the spot)", everything({ x: 450, y: 450, z: 0 }) === "Triple" && now({ x: 450, y: 450, z: 0 }) === "A Site");
+  const again = splitProposals(list, after);
+  check("accepted ones are not offered twice", again.ready.length === 0 && !again.skipped.some((s) => s.proposal.name === "Ramp" || s.proposal.name === "Market"));
+  const team = mergeTeamZones(mine, []);
+  check("a team's view of shared zones is skipped the same way", splitProposals(list, team).ready.length === 2);
+
+  check("broken entries are dropped, the rest stay", parseProposals([{ name: "", points: [] }, { name: "Van", points: [[0, 0], [1, 0], [1, 1]] }, null]).map((p) => `${p.id}${p.name}${p.level}`).join() === "1Van" && parseProposals({}).length === 0);
+  const under = zoneProposals("de_mirage").filter((p) => p.name === "Underpass");
+  check("a name in two pieces is accepted whole, one with one piece alone", under.length === 2 && acceptedRows("de_mirage", [], under[1].id).length === 2 && acceptedRows("de_mirage", [], zoneProposals("de_mirage").find((p) => p.name === "Ladder")?.id ?? 0).length === 1);
+  check("accepting an unknown or blocked one adds nothing", acceptedRows("de_mirage", [], 9999).length === 0 && acceptedRows("de_mirage", [zone("mine", under[0].name, 0, 0, 10)], under[0].id).length === 0);
+  check("no file = no proposals", zoneProposals("de_nowhere").length === 0);
+  check("accept body is strict", acceptSchema.safeParse({ map: "de_mirage" }).success && !acceptSchema.safeParse({ map: "de_mirage", points: [] }).success && !acceptSchema.safeParse({ map: "../x" }).success);
+  for (const map of Object.keys(MAP_CONFIGS)) {
+    const p = zoneProposals(map);
+    if (p.length === 0) continue;
+    const c = MAP_CONFIGS[map];
+    const inMap = p.every((x) => x.points.every(([px, py]) => px >= c.posX - 200 && px <= c.posX + 1024 * c.scale + 200 && py <= c.posY + 200 && py >= c.posY - 1024 * c.scale - 200));
+    check(`${map}: ${p.length} proposals, inside the map, edges don't cross, levels only where there are two`, inMap && p.every((x) => isSimple(x.points) && (!x.level || !!c.lower)));
+  }
+}
+
+// ─── 6. Areas and labels ─────────────────────────────────
+{
+  const N = 128;
+  const cells = [20, 26, 32, 38].flatMap((x) => [30, 36].map((y) => ({ x, y, place: 0, count: 50 }))).concat([70, 76, 82].flatMap((x) => [30, 36].map((y) => ({ x, y, place: 1, count: 50 }))));
+  const base = gameRegions(cells, 2, N, 6.4, null);
+  check("game callouts become areas", base.own[33 * N + 29] === 0 && base.own[33 * N + 76] === 1 && base.own[100 * N + 100] === -1);
+  const floor = emptyMask(N);
+  for (let y = 0; y < 34; y++) for (let x = 0; x < N; x++) floor.data[y * N + x] = 1;
+  check("areas stop at the wall", gameRegions(cells, 2, N, 6.4, floor).own.every((v, i) => v < 0 || i < 34 * N));
+  const over = withZoneRegions(base, [{ id: 2, polygons: [[[10, 20], [60, 20], [60, 50], [10, 50]]] }, { id: 3, polygons: [[[20, 25], [30, 25], [30, 35], [20, 35]]] }], null);
+  check("a zone covers the game's name, a smaller one covers it", over.own[45 * N + 50] === 2 && over.own[30 * N + 25] === 3 && base.own[30 * N + 25] === 0);
+  const loops = groupLoops(over, new Set([2, 3]), null);
+  check("a group has one outline", loops.length === 1);
+  const anchor = groupAnchors(over, new Set([1]))[0];
+  check("a label sits inside its area", over.own[anchor.y * N + anchor.x] === 1);
+  const zoneFromGame = maskToPolygon(regionMask(base, 0, 256))!.corners;
+  check("a game area turns into a zone of at most 64 corners", zoneFromGame.length >= 4 && zoneFromGame.length <= MAX_CORNERS && insidePolygon(58, 66, zoneFromGame.map((c) => c.p)));
+
+  const labels = placeLabels(Array.from({ length: 30 }, (_, i) => ({ item: i, x: 100 + (i % 6) * 20, y: 100 + Math.floor(i / 6) * 9, w: 60, h: 16, must: i === 29 })), 360, 360, [[0, 0, 120, 120]]);
+  const boxes = labels.map((l): Box => [l.x - 30, l.y - 8, l.x + 30, l.y + 8]);
+  check("labels never cover each other", labels.length > 3 && boxes.every((a, i) => boxes.every((b, j) => i === j || !overlaps(a, b))));
+  const edgeLabel = placeLabels([{ item: 0, x: 3, y: 3, w: 60, h: 16 }], 360, 360)[0];
+  check("a label at the edge slides in", edgeLabel.x >= 30 && edgeLabel.y >= 8);
+}
+
+// ─── 7. Floors ───────────────────────────────────────────
+{
+  // Both floors on one picture: the lower one drawn 512 px to the right.
+  const to = (x: number, y: number, z?: number) => ({ x: x / 10 + (z != null && z < -495 ? 512 : 0), y: 300 - y / 10 });
+  const from = (cx: number, cy: number) => ({ x: (cx % 512) * 10, y: (300 - cy) * 10, level: cx >= 512 ? "lower" : "upper" });
+  check("floor layout is read from the transform", floorModeOf(to, -495) === "side" && floorModeOf((x, y) => ({ x, y }), -495) === "switch" && floorModeOf(to, undefined) === "one");
+  const plane = makePlane(to, from, "side", "", -495);
+  check("side by side: a painted spot knows its floor", plane.toWorld([700, 100]).level === "lower" && plane.toWorld([100, 100]).level === "upper" && plane.toCanvas([1880, 2000], "lower")[0] === 700);
+  check("side by side: a zone of every floor is drawn twice", plane.floorsOf("").length === 2 && plane.floorsOf("lower").join() === "lower");
+  const { half } = makeFloors(null, plane).of("lower");
+  const paint = emptyMask(SIZE);
+  stampLine(paint, [530, 200], [480, 200], 40, 1, half);
+  check("paint stays on its floor's half", maskArea(paint) > 0 && !paint.data.some((v, i) => v && i % SIZE < 512));
+  const one = makePlane(to, from, "switch", "lower", -495);
+  check("with a switch the floor shown decides", one.toWorld([100, 100]).level === "lower" && one.floorsOf("").join() === "lower");
+  for (const map of Object.keys(MAP_CONFIGS)) {
+    const { mode, lowerBelow } = zoneRadar(map, "");
+    if ((mode === "one") !== (lowerBelow == null)) check(`${map}: floor layout`, false);
+  }
+}
+
+let failed = 0;
+for (const [label, ok] of checks) {
+  console.log(`${ok ? "PASS" : "FAIL"}  ${label}`);
+  if (!ok) failed++;
+}
+console.log(`\n${checks.length - failed}/${checks.length} passed`);
+process.exit(failed > 0 ? 1 : 0);

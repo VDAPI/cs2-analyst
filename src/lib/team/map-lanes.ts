@@ -20,8 +20,12 @@ export interface MapLanes {
   lanes: Record<Site, Array<{ name: string; places: string[] }>>;
 }
 
-/** "Palace Interior" → "palaceinterior", "Top of Mid" → "topofmid". */
-export const placeKey = (place: string) => place.toLowerCase().replace(/[^a-z0-9]/g, "");
+/**
+ * "Palace Interior" → "palaceinterior", "Top of Mid" → "topofmid". Letters of
+ * every alphabet count ("Łącznik" → "łącznik", "Окно" → "окно"): zones named
+ * in Cyrillic used to share one empty key, and with it a CT position.
+ */
+export const placeKey = (place: string) => place.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
 const MIRAGE: MapLanes = {
   names: {
