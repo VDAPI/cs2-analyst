@@ -222,6 +222,9 @@ model DemoUpload {
   keepDemo       Boolean      @default(false) // "keep demo": skip deleting the .dem after analysis
   demoDeletedAt  DateTime? // set once the .dem is gone from disk/R2
   deletedAt      DateTime? // analysis deleted by the user; row kept so the monthly limit still counts it
+  // When the file was made, for the match date (demos carry none): the replay's
+  // Last-Modified or the uploaded file's own time (src/lib/parsers/match-date.ts).
+  playedAt       DateTime?
   parseStartedAt DateTime? // last time the parser picked it up (admin metrics)
   parseMs        Int? // wall time of the last successful parse + persist, in ms
   retries        Int          @default(0) // times a failed/stuck analysis was queued again
@@ -363,6 +366,8 @@ model MatchPlayer {
   deaths         Int   @default(0)
   assists        Int   @default(0)
   adr            Float @default(0)
+  /// % of rounds with a kill, an assist, survived or traded.
+  kast           Float?
   hltvRating     Float @default(0)
   hsPercent      Float @default(0)
   utilityDamage  Int   @default(0)
@@ -486,6 +491,7 @@ model Kill {
 
   @@index([attackerSteamId])
   @@index([victimSteamId])
+  @@index([roundId])
 }
 
 model GrenadeEvent {
@@ -495,6 +501,9 @@ model GrenadeEvent {
   throwerSteamId String
   throwerName    String
   grenadeType    GrenadeType
+  // Tick and place the grenade left the hand. Without a known throw (null),
+  // throwPos is where the thrower stood when it went off.
+  throwTick      Int?
   throwPosX      Float
   throwPosY      Float
   throwPosZ      Float
@@ -502,13 +511,16 @@ model GrenadeEvent {
   landPosY       Float
   landPosZ       Float
   trajectory     Json? // Array of {tick, x, y, z}
-  duration       Int? // ms for smokes/molotovs
+  // ms: how long the smoke / fire lasted (null = unknown, matches parsed before
+  // 2026-12-23); for a flash, the enemies' summed blind time.
+  duration       Int?
   damageDealt    Int         @default(0)
   playersFlashed Int         @default(0)
 
   round Round @relation(fields: [roundId], references: [id], onDelete: Cascade)
 
   @@index([throwerSteamId])
+  @@index([roundId])
 }
 
 enum GrenadeType {
@@ -532,6 +544,8 @@ model BombEvent {
   site          String? // A or B
 
   round Round @relation(fields: [roundId], references: [id], onDelete: Cascade)
+
+  @@index([roundId])
 }
 
 enum BombAction {
@@ -580,6 +594,12 @@ model ShotEvent {
   velX    Float
   velY    Float
   velZ    Float
+  // The game's own numbers for this shot (radians, from fire_bullets) and
+  // whether the shooter was in the air. Null for knives, grenades and matches
+  // parsed before 2026-12-23.
+  inaccuracy Float?
+  spread     Float?
+  airborne   Boolean?
 
   round Round @relation(fields: [roundId], references: [id], onDelete: Cascade)
 
@@ -1050,6 +1070,12 @@ model Team {
   inviteCode    String?  @unique
   /// In-game players of the team without an app account (SteamID64).
   extraSteamIds String[] @default([])
+  /// The team's Discord channel (webhook, carries a token): one message per
+  /// team match. Set by the owner or coach, never exported.
+  discordWebhookUrl String?
+  /// Hashes of the demos already announced there, newest last (several
+  /// members can upload the same demo).
+  discordDemoKeys   String[] @default([])
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 

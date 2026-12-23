@@ -7,8 +7,9 @@
  */
 import type { MessageKey, TFunction } from "@/lib/i18n/translate";
 import type { AntiStratReport, BuyKind, RoundBreakdown } from "./antistrat";
-import { DEFAULT_PROBE_S, EXECUTE_UTILITY_S, LATE_HIT_S } from "./antistrat";
-import { ctSpotOf, laneOf, mapLanes, shortPlace } from "./map-lanes";
+import { DEFAULT_PROBE_S } from "./antistrat";
+import { ctSpotOf, mapLanes, shortPlace } from "./map-lanes";
+import { playName, playOf } from "./plays";
 
 /** Competitive round time (1:55) and bomb timer (0:40), seconds. */
 export const ROUND_TIME_S = 115;
@@ -24,11 +25,6 @@ export function roundClock(s: number, plantS: number | null = null): string {
   if (plantS != null && s >= plantS) return `C4 ${mss(Math.max(0, BOMB_TIME_S - (s - plantS)))}`;
   return mss(Math.max(0, ROUND_TIME_S - s));
 }
-
-/** A single-lane hit this fast is a rush. */
-export const RUSH_S = 20;
-/** Utility thrown for a single-lane hit that makes it an execute. */
-export const EXEC_UTILITY = 3;
 
 export const UTIL_KEY: Record<string, MessageKey> = {
   SMOKE: "antistrat.utilSmoke",
@@ -54,8 +50,7 @@ export const utilName = (t: TFunction, type: string) => t(UTIL_KEY[type] ?? "ant
 export type NameOf = (steamId: string) => string;
 
 export function namesFromReport(report: AntiStratReport): NameOf {
-  const m = new Map(report.players.map((p) => [p.steamId, p.name]));
-  return (id) => m.get(id) ?? id;
+  return (id) => report.names[id] ?? id;
 }
 
 /** The map's CT positions in display order; undefined without a table. */
@@ -86,44 +81,17 @@ interface TPlay {
   lanes: Array<[string, number]>;
 }
 
-/** What a T round was, from the routes: split, execute, rush or default. */
+/** The words for a T round's play (src/lib/team/plays.ts). */
 function tPlay(t: TFunction, map: string, r: RoundBreakdown, nameOf: NameOf): TPlay {
-  const site = r.site;
-  if (!site || r.hitS == null) {
-    const rest = grouped(r.paths.map((p) => [shortPlace(map, p.path[p.path.length - 1] ?? "?"), nameOf(p.steamId)]));
-    return {
-      name: t("teamDemo.tacticNoHit"),
-      groups: rest.map(([place, names]) => t("teamDemo.groupRest", { place, names: names.join(", ") })),
-      lanes: [],
-    };
-  }
-  const lanes: Array<[string, string]> = [];
-  const rest: Array<[string, string]> = [];
-  for (const p of r.paths) {
-    const lane = laneOf(map, site, p.path);
-    const last = shortPlace(map, p.path[p.path.length - 1] ?? "?");
-    if (p.onSite || (lane && lane !== "Mid")) lanes.push([lane ?? last, nameOf(p.steamId)]);
-    else rest.push([r.lurkers.includes(p.steamId) ? `lurk ${last}` : last, nameOf(p.steamId)]);
-  }
-  const byLane = grouped(lanes);
-  const realLanes = byLane.filter(([l]) => l !== "Mid");
-  const hitUtility = r.thrown.filter((g) => g.s >= r.hitS! - EXECUTE_UTILITY_S && g.s <= r.hitS! + 3).length;
-  let name =
-    r.hitS <= RUSH_S
-      ? t("teamDemo.tacticRush", { site })
-      : realLanes.length >= 2
-        ? t("teamDemo.tacticSplit", { site })
-        : hitUtility >= EXEC_UTILITY
-          ? t("teamDemo.tacticExec", { site })
-          : t("teamDemo.tacticHit", { site });
-  if (r.hitS > LATE_HIT_S) name = t("teamDemo.tacticLate", { name });
+  const play = playOf(map, r);
+  const names = (ids: string[]) => ids.map(nameOf).join(", ");
   return {
-    name,
+    name: playName(t, play),
     groups: [
-      ...byLane.map(([lane, names]) => t("teamDemo.group", { n: names.length, lane, names: names.join(", ") })),
-      ...grouped(rest).map(([place, names]) => t("teamDemo.groupRest", { place, names: names.join(", ") })),
+      ...play.lanes.map((l) => t("teamDemo.group", { n: l.ids.length, lane: l.lane, names: names(l.ids) })),
+      ...play.rest.map((g) => t("teamDemo.groupRest", { place: g.lurk ? `lurk ${g.place}` : g.place, names: names(g.ids) })),
     ],
-    lanes: byLane.map(([lane, names]) => [lane, names.length]),
+    lanes: play.lanes.map((l) => [l.lane, l.ids.length]),
   };
 }
 
@@ -210,8 +178,8 @@ export function roundText(t: TFunction, map: string, r: RoundBreakdown, nameOf: 
     const outcome =
       r.hitS == null
         ? ""
-        : r.planted
-          ? t("teamDemo.plantAt", { clock: roundClock(r.hitS) })
+        : r.plantS != null
+          ? t("teamDemo.plantAt", { clock: roundClock(r.plantS) })
           : t("teamDemo.hitAt", { clock: roundClock(r.hitS) });
     return { ...play, outcome };
   }
@@ -223,7 +191,7 @@ export function roundText(t: TFunction, map: string, r: RoundBreakdown, nameOf: 
       })
     );
   }
-  if (r.retake) parts.push(r.retake.saved ? t("teamDemo.ctSaved") : t("teamDemo.ctRetake", { n: r.retake.alive }));
+  if (r.retake) parts.push(r.retake.result === "saved" ? t("teamDemo.ctSaved") : t("teamDemo.ctRetake", { n: r.retake.alive }));
   return {
     name: t("teamDemo.tacticCt"),
     groups: r.positions.length ? ctGroups(t, map, r, nameOf) : [t("teamDemo.noPositions")],
@@ -234,14 +202,13 @@ export function roundText(t: TFunction, map: string, r: RoundBreakdown, nameOf: 
 /** Every grenade of the round in throw order: "Smoke: z Top Mid na Con (k1ttt, 1:32)". */
 export function thrownText(t: TFunction, map: string, r: RoundBreakdown, nameOf: NameOf): string {
   if (r.thrown.length === 0) return t("teamDemo.none");
-  const plantS = r.planted ? r.hitS : null;
   return r.thrown
     .map((g) => {
       const vars = {
         type: utilName(t, g.type),
         place: shortPlace(map, g.place),
         name: nameOf(g.by),
-        clock: roundClock(g.s, plantS),
+        clock: roundClock(g.s, r.plantS),
       };
       return g.from ? t("teamDemo.utilFromTo", { ...vars, from: shortPlace(map, g.from) }) : t("teamDemo.utilBy", vars);
     })
@@ -410,11 +377,11 @@ function ctSetupKey(map: string, r: RoundBreakdown): string | null {
   if (!order || r.positions.length < 3) return null;
   const n = new Map<string, number>();
   for (const p of r.positions) {
-    const spot = ctSpotOf(map, p.place);
-    if (spot) n.set(spot, (n.get(spot) ?? 0) + 1);
+    // Off the usual spots under its own name, so the setup always adds up to five.
+    const spot = ctSpotOf(map, p.place) ?? shortPlace(map, p.place);
+    n.set(spot, (n.get(spot) ?? 0) + 1);
   }
-  return order
-    .filter((s) => n.has(s))
+  return [...order.filter((s) => n.has(s)), ...[...n.keys()].filter((s) => !order.includes(s)).sort()]
     .map((s) => `${s} ${n.get(s)}`)
     .join(" · ");
 }
@@ -423,10 +390,8 @@ function ctSetupKey(map: string, r: RoundBreakdown): string | null {
 function ctPlayerSpots(map: string, report: AntiStratReport): string[] {
   const nameOf = namesFromReport(report);
   const per = new Map<string, Map<string, number>>();
-  let rounds = 0;
   for (const r of report.rounds) {
     if (r.side !== "CT") continue;
-    rounds++;
     for (const p of r.positions) {
       const spot = ctSpotOf(map, p.place) ?? shortPlace(map, p.place);
       const m = per.get(p.steamId) ?? new Map<string, number>();
@@ -436,7 +401,7 @@ function ctPlayerSpots(map: string, report: AntiStratReport): string[] {
   }
   return [...per.entries()].map(([id, m]) => {
     const [spot, n] = [...m.entries()].sort((a, b) => b[1] - a[1])[0];
-    return `${nameOf(id)} ${spot} (${n}/${rounds})`;
+    return `${nameOf(id)} ${spot} (${n}/${[...m.values()].reduce((a, b) => a + b, 0)})`;
   });
 }
 

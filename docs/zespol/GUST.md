@@ -22,6 +22,12 @@ Czyta każdy agent przed pracą (`docs/ZESPOL.md` §9). Nowsza reguła wygrywa z
 - Mniej funkcji. Każdy filtr, opcja czy przełącznik musi mieć realną potrzebę użytkownika, mało kodu i zero wpływu
   na płynność. Wątpliwe → nie dodawaj albo zapytaj (2026-12-15, szablon §7).
 
+## Styl (cała aplikacja)
+- Styl **A „Studio taktyczne”** dla wszystkich ekranów; zasady i klocki: `docs/zespol/styl/STYL.md` (2026-12-23, właściciel, głosowo).
+- Dużo rzeczy ma się dać zwijać (2026-12-23, właściciel).
+- Z ekranu meczu ma się dać wejść do prawdziwego replayu 2D; mapa na tym ekranie to tylko podgląd i tak się nazywa (2026-12-23, właściciel).
+- Nie czekamy na wybór na kartach: działy biorą wariant, który polecają, i budują; właściciel testuje gotowe (2026-12-23, właściciel).
+
 ## Tekst i UI
 - Za dużo „gadania”: zero lania wody, zero zbędnych opisów i akapitów na ekranach (2026-12-15, właściciel: „za dużo shit talku”).
 - Mało tekstu na wierzchu: jedna krótka linia na blok, szczegóły pod (i) albo „Więcej ▸” (2026-12-15, szablon §7).

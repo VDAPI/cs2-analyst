@@ -7,7 +7,7 @@ export function formatKD(kills: number, deaths: number): string {
 }
 
 /**
- * Format HLTV 2.1 rating.
+ * Format the match rating.
  */
 export function formatRating(rating: number): string {
   return rating.toFixed(2);

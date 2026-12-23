@@ -4,6 +4,7 @@
  * .dem needed. Called by the parse pipeline, and lazily by the mechanics page
  * for matches analysed before S9 or with an older AIM_VERSION.
  */
+import { ANALYSIS_TX } from "./tx";
 import type { PrismaClient } from "@prisma/client";
 import { decodeRoundTicksCached } from "@/lib/replay/decode-cache";
 import { analyzeAim, AIM_VERSION, type AimFrame, type AimInput } from "./aim";
@@ -67,7 +68,7 @@ export async function computeAndPersistAim(prisma: PrismaClient, matchId: string
         moments: moments as unknown as object,
       })),
     });
-  });
+  }, ANALYSIS_TX);
   return results.length;
 }
 

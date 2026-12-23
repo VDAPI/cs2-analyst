@@ -105,7 +105,7 @@ export function RecentFormChart({
     <Card>
       <SectionTitle>Ostatnia forma</SectionTitle>
       <p className="-mt-1 mb-4 text-xs text-[var(--text-tertiary)]">
-        Ostatnie 5 meczów — HLTV Rating (linia odniesienia 1.0)
+        Ostatnie 5 meczów — rating (linia odniesienia 1.0)
       </p>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Sparkline data={player1Form} color={PLAYER_COLORS.p1} name={player1Name} />

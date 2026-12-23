@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { z } from "zod";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
+import { normalizeWebhookUrl } from "@/lib/discord/link";
 import { deleteTeam } from "@/lib/team/membership";
 import { rateLimit } from "@/lib/security/rate-limit-http";
 import { getTeamContext } from "@/lib/team/load";
@@ -25,12 +26,14 @@ const schema = z.object({
   tag: z.string().trim().max(TEAM_TAG_MAX).nullable().optional(),
   extraSteamIds: z.array(z.string().trim().refine(isSteamId64)).max(MAX_EXTRA_PLAYERS).optional(),
   regenerateInvite: z.literal(true).optional(),
+  /** The team channel's webhook, or null to disconnect it. */
+  discordWebhookUrl: z.string().max(300).nullable().optional(),
 });
 
 /**
  * PATCH /api/teams/[teamId] — the owner renames the team or makes a new
  * invite link (the old one stops working); owner and coach edit the roster
- * players without an account.
+ * players without an account and set the Discord channel.
  */
 export async function PATCH(req: Request, { params }: Props) {
   const session = await getServerSession(authOptions);
@@ -43,13 +46,15 @@ export async function PATCH(req: Request, { params }: Props) {
 
   const body = schema.safeParse(await req.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-  const { name, tag, extraSteamIds, regenerateInvite } = body.data;
+  const { name, tag, extraSteamIds, regenerateInvite, discordWebhookUrl } = body.data;
   if ((name !== undefined || tag !== undefined || regenerateInvite) && !canManageTeam(ctx.role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
-  if (extraSteamIds !== undefined && !canManageContent(ctx.role)) {
+  if ((extraSteamIds !== undefined || discordWebhookUrl !== undefined) && !canManageContent(ctx.role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
+  const webhook = normalizeWebhookUrl(discordWebhookUrl);
+  if (discordWebhookUrl && !webhook) return NextResponse.json({ error: "invalid_webhook" }, { status: 400 });
 
   const team = await prisma.team.update({
     where: { id: teamId },
@@ -57,6 +62,7 @@ export async function PATCH(req: Request, { params }: Props) {
       ...(name !== undefined ? { name } : {}),
       ...(tag !== undefined ? { tag: tag || null } : {}),
       ...(extraSteamIds !== undefined ? { extraSteamIds: [...new Set(extraSteamIds)] } : {}),
+      ...(discordWebhookUrl !== undefined ? { discordWebhookUrl: webhook } : {}),
       ...(regenerateInvite ? { inviteCode: newInviteCode() } : {}),
     },
     select: { name: true, tag: true, extraSteamIds: true, inviteCode: true },

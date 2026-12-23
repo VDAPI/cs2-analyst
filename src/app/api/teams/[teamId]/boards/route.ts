@@ -4,7 +4,8 @@ import { z } from "zod";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { rateLimit } from "@/lib/security/rate-limit-http";
-import { getRivalReport, getTeamContext, withTeamLock } from "@/lib/team/load";
+import { getTeamContext, withTeamLock } from "@/lib/team/load";
+import { getRivalMapReport } from "@/lib/team/map-report";
 import { BOARD_NAME_MAX, boardFromTokens, emptyBoard, parseBoardData, type BoardData } from "@/lib/team/board";
 import { MAX_BOARDS } from "@/lib/team/roster";
 import { getMapConfig } from "@/lib/utils/maps";
@@ -48,11 +49,11 @@ export async function POST(req: Request, { params }: Props) {
   } else if (fromRival) {
     const rival = await prisma.teamRival.findFirst({
       where: { id: fromRival.rivalId, teamId },
-      select: { id: true, steamIds: true, reportKey: true, report: true },
+      select: { id: true, steamIds: true },
     });
     if (!rival) return NextResponse.json({ error: "Rival not found" }, { status: 404 });
-    const { report } = await getRivalReport(prisma, ctx.memberUserIds, rival);
-    const mapReport = report.maps.find((m) => m.map === map);
+    const { report } = await getRivalMapReport(prisma, ctx, rival, map);
+    const mapReport = report?.maps.find((m) => m.map === map);
     const tokens = mapReport ? (fromRival.side === "CT" ? mapReport.ct.board : mapReport.t.board) : [];
     const config = getMapConfig(map) ?? null;
     data = boardFromTokens(config, fromRival.side, tokens);

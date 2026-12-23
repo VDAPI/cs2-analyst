@@ -20,7 +20,7 @@ export function PlayToBoard({
   teams: Array<{ id: string; name: string }>;
   map: string;
   name: string;
-  /** Side the analysed team played; the board is our plan, so we take the other one. */
+  /** Side the analysed team played: the board shows their play, on their side. */
   side: "CT" | "T";
   data: BoardData;
 }) {
@@ -39,7 +39,7 @@ export function PlayToBoard({
     const res = await fetch(`/api/teams/${teamId}/boards`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: name.slice(0, 60), map, side: side === "CT" ? "T" : "CT", data }),
+      body: JSON.stringify({ name: name.slice(0, 60), map, side, data }),
     });
     if (!res.ok) {
       setStatus(res.status === 409 ? "Limit tablic w drużynie" : "Nie udało się");

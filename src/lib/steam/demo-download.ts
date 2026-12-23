@@ -8,6 +8,7 @@ import { unlink } from "node:fs/promises";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import unbzip2Stream from "unbzip2-stream";
+import { playedAtHint } from "@/lib/parsers/match-date";
 import { parseReplayUrl } from "./share-code";
 
 /** Decompressed size cap — a real CS2 demo is well below this. */
@@ -27,7 +28,8 @@ function byteLimit(max: number, what: string): Transform {
   });
 }
 
-export async function downloadReplayDemo(rawUrl: string, destPath: string): Promise<void> {
+/** Resolves to the replay's Last-Modified (minutes after the match ended), when Valve sends it. */
+export async function downloadReplayDemo(rawUrl: string, destPath: string): Promise<Date | null> {
   const url = parseReplayUrl(rawUrl);
   if (!url) throw new Error("Not a Valve replay link");
 
@@ -50,4 +52,5 @@ export async function downloadReplayDemo(rawUrl: string, destPath: string): Prom
     await unlink(destPath).catch(() => {});
     throw err;
   }
+  return playedAtHint(Date.parse(res.headers.get("last-modified") ?? ""));
 }

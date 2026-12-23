@@ -76,7 +76,27 @@ export const fixtureParser = {
       if (!TICK_PROPS.has(p)) throw new Error(`fixture demo: unknown prop ${p}`);
     }
     const out: Row[] = [];
-    for (const tick of ticks ?? []) out.push(...sim.rowsAt(tick, props));
+    // Like demoparser2: velocity is the move since the previous requested
+    // tick over ONE tick, whatever the gap (round-ticks.ts divides it out).
+    const wantsVelocity = props.some((p) => p.startsWith("velocity_"));
+    const last = new Map<string, Pt>();
+    for (const tick of ticks ?? []) {
+      const rows = sim.rowsAt(tick, props);
+      if (wantsVelocity) {
+        const at = sim.positionsAt(tick);
+        for (const row of rows) {
+          const id = String(row.steamid);
+          const now = at.get(id);
+          const prev = last.get(id);
+          const speed = (axis: "x" | "y") => (now && prev ? (now[axis] - prev[axis]) * TICK_RATE : null);
+          if (props.includes("velocity_X")) row.velocity_X = speed("x");
+          if (props.includes("velocity_Y")) row.velocity_Y = speed("y");
+          if (props.includes("velocity_Z")) row.velocity_Z = now && prev ? 0 : null;
+          if (now) last.set(id, now);
+        }
+      }
+      out.push(...rows);
+    }
     return out;
   },
 };
@@ -85,7 +105,7 @@ const TICK_PROPS = new Set([
   "X", "Y", "Z", "velocity_X", "velocity_Y", "velocity_Z", "pitch", "yaw", "health", "armor_value",
   "is_alive", "team_num", "active_weapon_name", "flash_duration", "active_weapon_ammo",
   "approximate_spotted_by", "current_equip_value", "balance", "last_place_name", "rank", "comp_rank_type",
-  "team_rounds_total",
+  "team_rounds_total", "inventory", "is_in_reload",
 ]);
 
 const cache = new Map<string, Sim>();
@@ -120,7 +140,9 @@ const SITE_ENTITY = { A: 412, B: 413 } as const;
 const FREEZE_TICKS = 10 * TICK_RATE;
 const ROUND_GAP_TICKS = 5 * TICK_RATE;
 const HALFTIME_GAP_TICKS = 12 * TICK_RATE;
-const RUN_SPEED = 230 / TICK_RATE; // units per tick
+/** Units per second. */
+export const FIXTURE_RUN_SPEED = 230;
+const RUN_SPEED = FIXTURE_RUN_SPEED / TICK_RATE; // units per tick
 const BOMB_TIMER_TICKS = 40 * TICK_RATE;
 const SPOT_RANGE = 1500;
 
@@ -216,6 +238,8 @@ interface SimRound {
   shots: Map<string, number[]>;
   reloads: Map<string, number[]>;
   loadout: Map<string, Loadout>;
+  /** Items held at death. */
+  inventory: Map<string, string[]>;
   armor: Map<string, number>;
   equip: Map<string, number>;
   balance: Map<string, number>;
@@ -228,6 +252,7 @@ interface Sim {
   players: SimPlayer[];
   events: Map<string, Row[]>;
   rowsAt(tick: number, props: string[]): Row[];
+  positionsAt(tick: number): Map<string, Pt>;
 }
 
 function mulberry32(seed: number): () => number {
@@ -342,6 +367,7 @@ function simulate(spec: FixtureSpec): Sim {
       shots: new Map(),
       reloads: new Map(),
       loadout: new Map(),
+      inventory: new Map(),
       armor: new Map(),
       equip: new Map(),
       balance: new Map(),
@@ -414,7 +440,7 @@ function simulate(spec: FixtureSpec): Sim {
       emit("weapon_fire", {
         tick: throwTick, user_steamid: thrower.steamId, user_name: thrower.name, weapon,
         user_X: from.p.x, user_Y: from.p.y, user_Z: 0, user_pitch: -12, user_yaw: yaw,
-        user_velocity_X: 0, user_velocity_Y: 0, user_velocity_Z: 0,
+        user_velocity_X: 0, user_velocity_Y: 0, user_velocity_Z: 0, user_is_airborne: false,
       });
       const det = throwTick + (kind === "smoke" ? 110 : kind === "flash" ? 90 : 100);
       const atDet = posAt(thrower.steamId, det);
@@ -423,7 +449,10 @@ function simulate(spec: FixtureSpec): Sim {
         tick: det, user_steamid: thrower.steamId, user_name: thrower.name, entityid: eid,
         user_X: atDet.p.x, user_Y: atDet.p.y, user_Z: 0, x: land.x, y: land.y, z: 0,
       };
-      if (kind === "smoke") emit("smokegrenade_detonate", base);
+      if (kind === "smoke") {
+        emit("smokegrenade_detonate", base);
+        emit("smokegrenade_expired", { tick: det + 22 * TICK_RATE, entityid: eid, x: land.x, y: land.y, z: 0 });
+      }
       if (kind === "molotov") {
         emit("inferno_startburn", base);
         emit("inferno_expire", { tick: det + 7 * TICK_RATE, entityid: eid, x: land.x, y: land.y, z: 0 });
@@ -548,6 +577,7 @@ function simulate(spec: FixtureSpec): Sim {
       reason: REASON_CODE[reason],
       message: winnerSide === "T" ? "#SFUI_Notice_Terrorists_Win" : "#SFUI_Notice_CTs_Win",
       round: number,
+      total_rounds_played: number,
     });
 
     // Reload after shooting, for the players still alive.
@@ -628,6 +658,7 @@ function simulate(spec: FixtureSpec): Sim {
     const inventory = [vlo.display];
     if (rand() < 0.4) inventory.push("Flashbang");
     if (rand() < 0.25) inventory.push("Smoke Grenade");
+    r.inventory.set(victim.steamId, inventory);
     emit("player_death", {
       tick: k,
       attacker_steamid: attacker.steamId, attacker_name: attacker.name,
@@ -636,7 +667,6 @@ function simulate(spec: FixtureSpec): Sim {
       weapon: lo.code, headshot, penetrated: 0, thrusmoke: false, noscope: false, assistedflash: false,
       attacker_X: ap.x, attacker_Y: ap.y, attacker_Z: 0,
       user_X: vp.x, user_Y: vp.y, user_Z: 0,
-      user_inventory: inventory,
     });
   }
 
@@ -648,7 +678,12 @@ function simulate(spec: FixtureSpec): Sim {
     emit("weapon_fire", {
       tick: st, user_steamid: shooter.steamId, user_name: shooter.name, weapon: `weapon_${lo.code}`,
       user_X: s.p.x, user_Y: s.p.y, user_Z: 0, user_pitch: 1.5, user_yaw: yaw,
-      user_velocity_X: s.vel.x, user_velocity_Y: s.vel.y, user_velocity_Z: 0,
+      user_velocity_X: s.vel.x, user_velocity_Y: s.vel.y, user_velocity_Z: 0, user_is_airborne: false,
+    });
+    const speed = Math.hypot(s.vel.x, s.vel.y);
+    emit("fire_bullets", {
+      tick: st, user_steamid: shooter.steamId, user_name: shooter.name,
+      inaccuracy: 0.004 + (speed / FIXTURE_RUN_SPEED) * 0.12, spread: 0.0006,
     });
   }
 
@@ -711,9 +746,7 @@ function simulate(spec: FixtureSpec): Sim {
           case "X": row.X = s.p.x; break;
           case "Y": row.Y = s.p.y; break;
           case "Z": row.Z = 0; break;
-          case "velocity_X": row.velocity_X = alive ? s.vel.x : 0; break;
-          case "velocity_Y": row.velocity_Y = alive ? s.vel.y : 0; break;
-          case "velocity_Z": row.velocity_Z = 0; break;
+          // velocity_* depend on the tick requested before: filled in parseTicks.
           case "pitch": row.pitch = 1.5; break;
           case "yaw": row.yaw = yawAt(r, p.steamId, t, s); break;
           case "health": row.health = alive ? healthAt(r, p.steamId, t) : 0; break;
@@ -740,6 +773,10 @@ function simulate(spec: FixtureSpec): Sim {
           case "last_place_name": row.last_place_name = placeName(s.p); break;
           case "rank": row.rank = byId.get(p.steamId)!.rating; break;
           case "comp_rank_type": row.comp_rank_type = 11; break;
+          case "inventory": row.inventory = alive ? (r.inventory.get(p.steamId) ?? [lo.display]) : []; break;
+          case "is_in_reload":
+            row.is_in_reload = alive && r.reloads.get(p.steamId)!.some((x) => t >= x && t < x + 150);
+            break;
           case "team_rounds_total": row.team_rounds_total = roundsWonBy(p.finalTeam, t); break;
         }
       }
@@ -748,7 +785,12 @@ function simulate(spec: FixtureSpec): Sim {
     return out;
   }
 
-  return { header, players, events, rowsAt };
+  function positionsAt(t: number): Map<string, Pt> {
+    const r = roundAt(t);
+    return new Map(r ? players.map((p) => [p.steamId, position(r, p.steamId, t).p]) : []);
+  }
+
+  return { header, players, events, rowsAt, positionsAt };
 }
 
 function position(r: SimRound, id: string, t: number): { p: Pt; vel: Pt; dir: Pt } {

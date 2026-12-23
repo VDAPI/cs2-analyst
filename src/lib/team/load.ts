@@ -8,22 +8,10 @@
  * a match of one of the team's rivals; the rest of a member's library stays
  * private.
  */
-import { createHash } from "crypto";
 import type { Lineup as DetectLineup } from "./detect";
-import { lanesKey } from "./map-lanes";
-import { loadZones } from "./map-lanes-load";
-import { withZones } from "./zones";
 import type { Prisma, PrismaClient, TeamRole } from "@prisma/client";
 import { loadTacticsInput } from "@/lib/analysis/persist-tactics";
-import { getPlaceLookup } from "@/lib/analysis/persist-utility";
-import {
-  ANTISTRAT_VERSION,
-  analyzeRival,
-  type AntiStratMapContext,
-  type AntiStratMatch,
-  type AntiStratReport,
-  type Point3,
-} from "./antistrat";
+import type { AntiStratMatch, Point3 } from "./antistrat";
 import {
   TEAM_MATCH_LIMIT,
   rivalSideInMatch,
@@ -31,12 +19,12 @@ import {
   teamSideInMatch,
   type FinalSide,
 } from "./roster";
-import type { TeamMatchInput } from "./stats";
+import { afterPlant, type TeamMatchInput } from "./stats";
 import { newInviteCode } from "./invite";
 import { playerCandidates, resolvePlayer } from "@/lib/progress/identity";
 
-/** Rival matches the anti-strat reads (newest first). */
-export const RIVAL_MATCH_LIMIT = 15;
+/** Rival matches the anti-strat reads (newest first, every map; one report covers one map). */
+export const RIVAL_MATCH_LIMIT = 60;
 /** Newest demos a team analysis folder summary reads. */
 export const FOLDER_MATCH_LIMIT = 40;
 /** Candidate matches scanned per lookup before the roster rule filters them. */
@@ -147,7 +135,7 @@ export async function ensureInviteCode(prisma: PrismaClient, teamId: string, cur
   return code;
 }
 
-interface MatchHead {
+export interface MatchHead {
   id: string;
   map: string;
   date: Date;
@@ -162,8 +150,19 @@ const libraryWhere = (userIds: string[]): Prisma.MatchWhereInput => ({
 });
 
 /** The same demo uploaded by two members is one match. */
-const demoKey = (m: MatchHead) =>
+export const demoKey = (m: Omit<MatchHead, "id" | "date">) =>
   `${m.map}|${m.totalTicks}|${m.scoreCT}-${m.scoreT}|${m.players.map((p) => p.steamId).sort().join(",")}`;
+
+/** One row per demo, the first (newest) kept. */
+export function uniqueDemos<T extends MatchHead>(rows: T[]): T[] {
+  const seen = new Set<string>();
+  return rows.filter((m) => {
+    const key = demoKey(m);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 
 async function candidateMatches(prisma: PrismaClient, userIds: string[], steamIds: string[]): Promise<MatchHead[]> {
   if (userIds.length === 0 || steamIds.length === 0) return [];
@@ -181,13 +180,7 @@ async function candidateMatches(prisma: PrismaClient, userIds: string[], steamId
       players: { select: { steamId: true, team: true } },
     },
   });
-  const seen = new Set<string>();
-  return rows.filter((m) => {
-    const key = demoKey(m);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  return uniqueDemos(rows);
 }
 
 /** The team's matches (newest first) with the side the team finished on. */
@@ -238,7 +231,7 @@ export async function loadTeamMatchInputs(
       scoreT: true,
       rounds: {
         orderBy: { number: "asc" },
-        select: { number: true, winner: true, ctScore: true, tScore: true, bombs: { where: { type: "PLANTED" }, select: { id: true }, take: 1 } },
+        select: { number: true, winner: true, ctScore: true, tScore: true, bombs: { where: { type: "PLANTED" }, select: { tick: true }, take: 1 }, kills: { orderBy: { tick: "asc" }, select: { tick: true, attackerSteamId: true, victimSteamId: true } } },
       },
       players: {
         select: {
@@ -262,6 +255,7 @@ export async function loadTeamMatchInputs(
       findings: { select: { steamId: true, type: true, category: true, severity: true } },
     },
   });
+  const ours = (m: (typeof rows)[number]) => new Set(m.players.filter((p) => p.team === sideOf.get(m.id)).map((p) => p.steamId));
   return rows.map((m) => ({
     matchId: m.id,
     map: m.map,
@@ -269,7 +263,7 @@ export async function loadTeamMatchInputs(
     teamSide: sideOf.get(m.id)!,
     scoreCT: m.scoreCT,
     scoreT: m.scoreT,
-    rounds: m.rounds.map((r) => ({ number: r.number, winner: r.winner, ctScore: r.ctScore, tScore: r.tScore, planted: r.bombs.length > 0 })),
+    rounds: m.rounds.map((r) => ({ number: r.number, winner: r.winner, ctScore: r.ctScore, tScore: r.tScore, planted: r.bombs.length > 0, ...(r.bombs[0] && r.kills.length > 0 ? afterPlant(r.bombs[0].tick, r.kills, ours(m)) : {}) })),
     players: m.players,
     trades: m.tactics,
     findings: m.findings,
@@ -290,7 +284,7 @@ export async function bombsiteCentres(prisma: PrismaClient, map: string): Promis
   return out;
 }
 
-async function loadAntiStratMatch(
+export async function loadAntiStratMatch(
   prisma: PrismaClient,
   head: MatchHead & { rivalSide: FinalSide }
 ): Promise<AntiStratMatch | null> {
@@ -358,79 +352,9 @@ async function loadAntiStratMatch(
   };
 }
 
-/**
- * The rival's anti-strat report, cached on the row: rebuilt when the
- * analysis version or the set of matches changes (a new demo of them).
- */
-export async function getRivalReport(
-  prisma: PrismaClient,
-  memberUserIds: string[],
-  rival: { id: string; steamIds: string[]; reportKey: string | null; report: Prisma.JsonValue | null },
-  opts: { force?: boolean } = {}
-): Promise<{ report: AntiStratReport; matches: Array<MatchHead & { rivalSide: FinalSide }> }> {
-  const matches = await findRivalMatches(prisma, memberUserIds, rival.steamIds);
-  const key = `v${ANTISTRAT_VERSION}:${[...rival.steamIds].sort().join(",")}:${matches.map((m) => m.id).join(",")}`;
-  if (!opts.force && rival.reportKey === key && rival.report) {
-    return { report: rival.report as unknown as AntiStratReport, matches };
-  }
-  const loaded = (await Promise.all(matches.map((m) => loadAntiStratMatch(prisma, m)))).filter(
-    (m): m is AntiStratMatch => m != null
-  );
-  const maps: Record<string, AntiStratMapContext> = {};
-  for (const map of new Set(loaded.map((m) => m.map))) {
-    const [sites, place] = await Promise.all([bombsiteCentres(prisma, map), getPlaceLookup(prisma, map)]);
-    maps[map] = { sites, place };
-  }
-  const report = analyzeRival({ rival: rival.steamIds, matches: loaded, maps });
-  await prisma.teamRival.update({
-    where: { id: rival.id },
-    data: { reportKey: key, report: report as unknown as Prisma.InputJsonValue },
-  });
-  return { report, matches };
-}
-
-/**
- * Team breakdown of one demo (match page → "Team analysis"): the anti-strat
- * analysis of the five players who finished on `side`, round by round. Not
- * cached: one demo is cheap, and the caller has already checked access.
- */
-export async function getMatchTeamReport(
-  prisma: PrismaClient,
-  matchId: string,
-  side: FinalSide,
-  teamId?: string
-): Promise<AntiStratReport | null> {
-  const head = await prisma.match.findUnique({
-    where: { id: matchId },
-    select: {
-      id: true,
-      map: true,
-      date: true,
-      totalTicks: true,
-      scoreCT: true,
-      scoreT: true,
-      players: { select: { steamId: true, team: true } },
-    },
-  });
-  if (!head) return null;
-  const team = head.players.filter((p) => p.team === side).map((p) => p.steamId);
-  if (team.length === 0) return null;
-  const loaded = await loadAntiStratMatch(prisma, { ...head, players: head.players as MatchHead["players"], rivalSide: side });
-  if (!loaded) return null;
-  const [sites, base, zones] = await Promise.all([
-    bombsiteCentres(prisma, head.map),
-    getPlaceLookup(prisma, head.map),
-    loadZones(prisma, head.map, teamId),
-  ]);
-  // Zones the admin drew (/callouts) name positions before the demo's callouts.
-  const place = withZones(zones, base, head.map);
-  const report = analyzeRival({ rival: team, matches: [loaded], maps: { [head.map]: { sites, place, demoPlace: base } } });
-  return { ...report, lanesKey: lanesKey(head.map, teamId) };
-}
-
 /** Team-analysis demos of a user (optionally only in `folderIds`), with lineups. */
-async function teamDemoHeads(prisma: PrismaClient, userId: string, folderIds?: string[]) {
-  return prisma.match.findMany({
+export async function teamDemoHeads(prisma: PrismaClient, userId: string, folderIds?: string[]) {
+  const rows = await prisma.match.findMany({
     where: {
       upload: {
         userId,
@@ -452,6 +376,7 @@ async function teamDemoHeads(prisma: PrismaClient, userId: string, folderIds?: s
       players: { select: { steamId: true, name: true, team: true } },
     },
   });
+  return uniqueDemos(rows);
 }
 
 /** Both lineups of every team-analysis demo (team detection, roster pickers). */
@@ -479,60 +404,6 @@ export async function teamMaps(
   for (const m of await teamDemoHeads(prisma, userId, folderIds))
     if (rivalSideInMatch(m.players, roster)) count.set(m.map, (count.get(m.map) ?? 0) + 1);
   return [...count.entries()].sort((a, b) => b[1] - a[1]).map(([map, matches]) => ({ map, matches }));
-}
-
-/**
- * The anti-strat analysis of `roster` on one map over the user's
- * team-analysis demos (optionally only in `folderIds`; ≥ 3 roster players
- * together). Stored in AnalysisCache under a key of the version, roster,
- * matches and the map's callout edits, so opening a team again is instant.
- */
-export async function getTeamMapReport(
-  prisma: PrismaClient,
-  userId: string,
-  roster: string[],
-  map: string,
-  folderIds?: string[],
-  teamId?: string
-): Promise<AntiStratReport | null> {
-  const heads = (await teamDemoHeads(prisma, userId, folderIds))
-    .filter((m) => m.map === map)
-    .flatMap((m) => {
-      const rivalSide = rivalSideInMatch(m.players, roster);
-      return rivalSide ? [{ ...m, rivalSide }] : [];
-    })
-    .slice(0, FOLDER_MATCH_LIMIT);
-  if (heads.length === 0) return null;
-  const [zoneEdit, calloutEdit, teamEdit] = await Promise.all([
-    prisma.mapZone.aggregate({ where: { map }, _max: { updatedAt: true }, _count: true }),
-    prisma.mapCallout.aggregate({ where: { map }, _max: { updatedAt: true }, _count: true }),
-    teamId ? prisma.teamMapZone.aggregate({ where: { map, teamId }, _max: { updatedAt: true }, _count: true }) : null,
-  ]);
-  const key = createHash("sha256")
-    .update(
-      [
-        `team-map:v${ANTISTRAT_VERSION}`,
-        map,
-        [...roster].sort().join(","),
-        heads.map((h) => `${h.id}:${h.rivalSide}`).sort().join(","),
-        `${zoneEdit._count}:${zoneEdit._max.updatedAt?.toISOString() ?? ""}`,
-        `${calloutEdit._count}:${calloutEdit._max.updatedAt?.toISOString() ?? ""}`,
-        ...(teamEdit && teamEdit._count > 0 ? [teamId, `${teamEdit._count}:${teamEdit._max.updatedAt?.toISOString() ?? ""}`] : []),
-      ].join("|")
-    )
-    .digest("hex");
-  const hit = await prisma.analysisCache.findUnique({ where: { key } });
-  const scope = lanesKey(map, teamId);
-  if (hit) return { ...(hit.value as unknown as AntiStratReport), lanesKey: scope };
-
-  const loaded = (await Promise.all(heads.map((h) => loadAntiStratMatch(prisma, h)))).filter((m): m is AntiStratMatch => m != null);
-  if (loaded.length === 0) return null;
-  const [sites, base, zones] = await Promise.all([bombsiteCentres(prisma, map), getPlaceLookup(prisma, map), loadZones(prisma, map, teamId)]);
-  const report = analyzeRival({ rival: roster, matches: loaded, maps: { [map]: { sites, place: withZones(zones, base, map), demoPlace: base } } });
-  await prisma.analysisCache
-    .upsert({ where: { key }, create: { key, value: report as unknown as Prisma.InputJsonValue }, update: {} })
-    .catch((err) => console.error("[team] analysis cache write failed", err));
-  return { ...report, lanesKey: scope };
 }
 
 /**

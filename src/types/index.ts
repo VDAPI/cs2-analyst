@@ -1,3 +1,6 @@
+import type { PlaceSample } from "@/lib/analysis/places";
+import type { DemoRank } from "@/lib/parsers/ranks";
+
 // ─── Demo Parser Types ───────────────────────────────────
 
 export interface ParsedDemo {
@@ -8,6 +11,10 @@ export interface ParsedDemo {
   grenades: ParsedGrenade[];
   bombEvents: ParsedBombEvent[];
   roundPlayers: ParsedRoundPlayer[];
+  /** Positions with their callout name, once a second. */
+  placeSamples: PlaceSample[];
+  /** Matchmaking ranks carried by the demo (none on FACEIT). */
+  demoRanks: DemoRank[];
   ticks: PlayerTickData[];
 }
 
@@ -55,6 +62,8 @@ export interface ParsedPlayer {
   deaths: number;
   assists: number;
   adr: number;
+  /** % of rounds with a kill, an assist, survived or traded. */
+  kast: number;
   hltvRating: number;
   hsPercent: number;
   utilityDamage: number;
@@ -93,9 +102,13 @@ export interface ParsedGrenade {
   throwerSteamId: string;
   throwerName: string;
   type: GrenadeType;
+  /** Tick the grenade left the hand; null when no throw could be linked. */
+  throwTick: number | null;
+  /** Where it was thrown from (without a known throw: the thrower's position at detonation). */
   throwPos: Position3D;
   landPos: Position3D;
   trajectory: TrajectoryPoint[];
+  /** ms: smoke / fire life, or a flash's summed enemy blind time. */
   duration?: number;
   damageDealt: number;
   playersFlashed: number;
@@ -201,7 +214,7 @@ export interface PlayerStats {
   avgADR: number;
   avgHLTV: number;
   avgHSPercent: number;
-  recentForm: number[]; // last 10 match HLTV ratings
+  recentForm: number[]; // last 10 match ratings
   bestMap: string;
   worstMap: string;
 }

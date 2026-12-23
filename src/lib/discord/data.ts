@@ -48,7 +48,7 @@ export function prismaDiscordDeps(prisma: PrismaClient): DiscordDeps {
     },
 
     async linkByCode(codeHash, discordId, username, now) {
-      if (!(await hitRateLimit("discordLink", discordId)).allowed) return null;
+      if (!(await hitRateLimit("discordLink", discordId)).allowed) return "limited";
       return prisma.$transaction(async (tx) => {
         const user = await tx.user.findUnique({
           where: { discordLinkCode: codeHash },

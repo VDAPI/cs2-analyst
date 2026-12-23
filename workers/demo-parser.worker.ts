@@ -19,6 +19,7 @@ import { stat, mkdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { failUploadIfInFlight, parseAndPersistDemo } from "../src/lib/parsers/persist-demo";
+import { repairOldMatches } from "../src/lib/parsers/repair-matches";
 import { backfillReplayData } from "../src/lib/parsers/backfill-replay";
 import {
   deleteStoredDemo,
@@ -227,8 +228,9 @@ function startParseWorker(first: boolean) {
         data: { status: "DOWNLOADING", error: null },
       });
       await mkdir(LOCAL_DEMO_DIR, { recursive: true });
+      let playedAt: Date | null;
       try {
-        await downloadReplayDemo(sm.demoUrl, destPath);
+        playedAt = await downloadReplayDemo(sm.demoUrl, destPath);
       } catch (err) {
         if (err instanceof ReplayGoneError) throw new UnrecoverableError(err.message);
         throw err;
@@ -237,7 +239,7 @@ function startParseWorker(first: boolean) {
       const fileUrl = await storeDemoFile(uploadId, destPath);
       await prisma.demoUpload.update({
         where: { id: uploadId },
-        data: { fileUrl, fileSize: size, status: "QUEUED" },
+        data: { fileUrl, fileSize: size, status: "QUEUED", playedAt },
       });
       await demoParseQueue.add("parse", { uploadId, filePath: fileUrl, userId });
       console.log(`[steam-download] queued parse uploadId=${uploadId} size=${size}`);
@@ -280,10 +282,17 @@ function startParseWorker(first: boolean) {
     }
   });
 
+  // Correct matches analysed before a parser fix (each repair runs once per
+  // database). First, so the analyses rebuilt below read corrected data.
+  repairOldMatches(prisma, (line) => console.log(`[repair] ${line}`))
+    .catch((err) => {
+      console.error("[repair] failed:", err);
+      reportWorkerError(err, "repair-matches");
+    })
   // Store replay data for older matches that still have their .dem, so nobody
   // has to run `npm run backfill:replay` by hand. Runs once per start, in the
   // background; matches that already have it are skipped.
-  backfillReplayData(prisma, {}, (line) => console.log(`[replay-backfill]${line}`))
+    .then(() => backfillReplayData(prisma, {}, (line) => console.log(`[replay-backfill]${line}`)))
     .then((r) => {
       if (r.done + r.failed + r.missingFile > 0) {
         console.log(
