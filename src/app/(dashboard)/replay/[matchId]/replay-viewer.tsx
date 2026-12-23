@@ -75,7 +75,7 @@ function Screen() {
       }}
       className={cn(
         "grid h-full overflow-hidden bg-[var(--canvas)] text-[var(--text-primary)]",
-        "grid-cols-[minmax(0,1fr)] grid-rows-[auto_min(46dvh,92vw)_minmax(0,1fr)_auto] [grid-template-areas:'top'_'map'_'side'_'bottom']",
+        "grid-cols-[minmax(0,1fr)] grid-rows-[auto_min(46dvh,88vw)_minmax(0,1fr)_auto] [grid-template-areas:'top'_'map'_'side'_'bottom']",
         // Phone on its side: the lists stand next to the map.
         "[@media(max-width:1023px)_and_(max-height:520px)]:grid-cols-[minmax(0,1fr)_minmax(0,340px)] [@media(max-width:1023px)_and_(max-height:520px)]:grid-rows-[auto_minmax(0,1fr)_auto] [@media(max-width:1023px)_and_(max-height:520px)]:[grid-template-areas:'top_top'_'map_side'_'bottom_bottom']",
         !lists && "max-lg:grid-rows-[auto_minmax(0,1fr)_auto_auto]",
