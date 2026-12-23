@@ -88,6 +88,7 @@ export const pl = {
     buyEco: "eco",
     buyForce: "force",
     buyFull: "full",
+    aboutScreen: "O tym ekranie",
   },
   topbar: {
     search: "Szukaj meczów, graczy...",

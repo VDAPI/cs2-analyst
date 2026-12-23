@@ -11,8 +11,8 @@ export function SectionTitle({
   className?: string;
 }) {
   return (
-    <div className={cn("mb-3 flex flex-wrap items-center justify-between gap-2", className)}>
-      <h2 className="font-display text-lg font-semibold text-[var(--text-primary)]">{children}</h2>
+    <div className={cn("mb-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2", className)}>
+      <h2 className="font-display text-base font-semibold uppercase tracking-[0.06em] text-[var(--text-primary)]">{children}</h2>
       {action}
     </div>
   );

@@ -5,22 +5,22 @@ description: CS2 Analyst design system quick reference (Violet Lime / Esport Neo
 
 # Design System — Quick Reference (Violet Lime)
 
-Full spec: `DESIGN.md` (root). This skill extracts the most-used patterns.
+**Style A „Studio taktyczne”** is the layout of every screen: read `docs/zespol/styl/STYL.md` first (one surface, collapsible `Panel`s, texts). Full spec of colours, type and components: `DESIGN.md`.
 
-**Status:** `src/styles/globals.css` holds the Violet Lime values (since S2), including the tokens marked *new* below, plus `--on-accent` (dark text on violet/lime/CT fills). Always style through the token names (`var(--accent)`, `var(--ct-blue)` …), never hard-coded hex. Reuse `src/components/ui/` (Button `cta`/`primary`/`secondary`/`ghost`/`danger`, Card, StatCard, Badge, Input, Checkbox, Tabs, Progress, FindingTag, useToast). Uppercase labels: class `label-overline`. Headings: `font-display` (h1–h3 get it automatically).
+Style through token names (`var(--accent)`, `var(--ct-blue)` …), never hex. Screens: `src/components/studio/` (Studio, StudioHeader, Panel, StudioColumns, InsightList, RoundAxis, RoundPreview, ReplayLink). Basics: `src/components/ui/` (PageHeader, Card, StatCard, EmptyState, SectionTitle, Button, Badge, Input, Checkbox, Tabs, LinkTabs, Progress, FindingTag, InfoPopover, useToast). Don't build your own version of any of these.
 
 ## Core Tokens (target values)
 
 ```css
 --canvas: #08070D;          /* Page background */
---surface-1: #100E19;       /* Cards, sidebar */
---surface-2: #181528;       /* Raised cards, dropdowns */
+--surface-1: #100E19;       /* Panels, cards, sidebar */
+--surface-2: #181528;       /* Inputs, row hover, dropdowns */
 --surface-3: #211C36;       /* Hover / selected */
---surface-4: #2A2442;       /* Inputs */
+--surface-4: #2A2442;       /* Progress / scrubber track */
 --text-primary: #F3F0FF;    /* Headlines, key numbers */
 --text-secondary: #B9B2D6;  /* Body */
 --text-tertiary: #8A83A8;   /* Metadata, labels */
---text-disabled: #4A4560;
+--text-disabled: #7A7399;    /* Disabled, separators; never content */
 --accent: #9B6BFF;          /* Violet: links, active nav, focus */
 --accent-2: #C6FF3D;        /* new — Lime: the one CTA per screen, "best" */
 --ct-blue: #5AA9FF;         /* CT */
@@ -36,34 +36,22 @@ Fixed meanings — never use CT, T, mistake, good or warning colors for decorati
 ## Typography
 
 - **Headings & short labels**: Chakra Petch 600/700 (`next/font/google`, `latin-ext` subset for Polish, CSS var `--font-display`, utility `font-display`)
-- **Body**: Geist 14px/400/1.6 (15px on mobile)
+- **Titles**: screen 26/20px, section 16px, panel/card 14px, all uppercase
+- **Body**: Geist 14px, small 13px
 - **All numbers/stats**: Geist Mono + `tabular-nums` — K/D, ADR, scores, money, ticks, times, %
 - **Labels**: Chakra Petch 12px/600, uppercase, 0.8px tracking
-- **Min text size**: 13px
+- **Min text size**: 12px
 
 ## Component Patterns
 
-### Buttons
-- CTA (lime, one per screen): `bg-[var(--accent-2)] text-[#08070D]` + lime glow on hover
-- Primary (violet): `bg-[var(--accent)] text-[#08070D]` — never white text on violet (3.5:1)
-- Secondary: `border border-[var(--border)] bg-[rgba(190,160,255,0.06)] text-[var(--text-secondary)]`
-- Ghost: `text-[var(--text-tertiary)]`, hover bg `rgba(190,160,255,0.06)`
-- Danger: `bg-[var(--error-muted)] text-[var(--error)]`
-- All: `rounded-lg transition-all duration-150`, min height 44px on touch
-
-### Cards
-- `rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-4 sm:p-5`
-- Hover: `hover:border-[var(--border-hover)]`
-- Stat card: `border-t-2` violet; the single best stat may be lime
-
-### Badges / Tags
-- `rounded-full px-2 py-0.5 text-xs font-semibold`, muted bg + bright text of the role color
-- Finding severity: high = mistake, medium = warning, tip = violet, good = good. Always with a text label.
-
-### Tables (Scoreboards)
-- Header `rgba(190,160,255,0.03)`, uppercase label style
-- Rows divided by `--divider`; CT/T left border 2px
-- Mobile: `overflow-x-auto` inside the card, sticky name column
+- **PageHeader**: one row. A string `description` goes under the (i); pass facts (score, date, links) as nodes so they stay visible. Same rule in `CardHeader` and `EmptyState`.
+- **Card**: flat, hairline, radius 6px, `p-4` (`p-0` for a table). No shadow, no card in a card, no coloured top bar. New screens use `Panel` instead.
+- **StatCard**: number big, label small, `hint` / `trend` beside it; `highlight` = lime number, one per screen.
+- **EmptyState**: one sentence, one action.
+- **Button**: `cta` lime, one per screen; `primary` violet; `secondary` outline; `ghost`; `danger`. 44px on touch. Into the replay: `ReplayLink`.
+- **Badge / FindingTag**: radius 4px, muted fill + bright text, always with a text label.
+- **Table**: `table-scroll` + `data-table` (dense with a mouse, 44px rows on touch, sticky name column).
+- **Focus**: global violet outline from `globals.css`; never remove it.
 
 ## Mobile (mandatory)
 
