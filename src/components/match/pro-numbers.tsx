@@ -23,9 +23,11 @@ export const nameOfMetric = (m: ReportMetric, { t }: I18n) => {
 /** What a shut numbers panel shows: the number farthest from the pros. */
 export const numbersSummary = (far: NumberRow[], i18n: I18n) => far[0] && `${nameOfMetric(far[0].metric, i18n)} ${metricText(far[0].metric, i18n)}`;
 
-/** "5/8" for a rate over a handful of tries, "z 40" otherwise. */
-const sampleText = (m: ReportMetric, { t }: I18n) =>
-  m.unit === "%" && m.samples <= 30 ? `${Math.round(((m.value ?? 0) * m.samples) / 100)}/${m.samples}` : t("raport.gora.numbers.sample", { n: m.samples });
+/** "5/8" for a rate over a handful of tries, "z 40" over more; an average says what the number counts ("próby: 10"). */
+const sampleText = (m: ReportMetric, { t }: I18n) => {
+  if (m.unit !== "%") return t("raport.mechanika.samples", { n: m.samples });
+  return m.samples <= 30 ? `${Math.round(((m.value ?? 0) * m.samples) / 100)}/${m.samples}` : t("raport.gora.numbers.sample", { n: m.samples });
+};
 
 /**
  * The numbers farthest from the pro median and the nearest ones, with the

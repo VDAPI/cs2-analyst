@@ -18,7 +18,7 @@ import { buildSituations, costlyCounts } from "@/lib/findings/situations";
 import { toFindingView } from "@/lib/findings/view";
 import { pl } from "@/lib/i18n/messages/pl";
 import { getT } from "@/lib/i18n/server";
-import { proNorm } from "@/lib/norms/norms";
+import { canJudge, proNorm } from "@/lib/norms/norms";
 import { getNormTable } from "@/lib/norms/persist";
 import { cn } from "@/lib/utils/cn";
 import { mapDisplayName } from "@/lib/utils/mapNames";
@@ -110,7 +110,12 @@ export default async function MechanicsPage({ params, searchParams }: Props) {
   const view = buildMechanicsView(
     team.map((p) => ({ steamId: p.steamId, mech: mechOf.get(p.steamId) ?? null, aim: aimOf.get(p.steamId) ?? null })),
     selected.steamId,
-    { rounds: match._count.rounds, normOf: (key) => proNorm(norms, key, { map: match.map }), costly: situations.costly }
+    {
+      rounds: match._count.rounds,
+      normOf: (key) => proNorm(norms, key, { map: match.map }),
+      judged: (key) => canJudge(norms, key, { map: match.map }),
+      costly: situations.costly,
+    }
   );
 
   const mine = mechOf.get(selected.steamId);

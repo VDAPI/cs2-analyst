@@ -268,13 +268,14 @@ check("every cause has a name and advice of at most 10 words, PL and EN", (["pl"
 const pro = (p25: number, p50: number, p75: number, source: "pro" | "reference" = "reference") => ({ p25, p50, p75, p10: null, p90: null, n: 0, source, metric: "", map: "all" });
 const mechOf = (over: Partial<MechanicsSummary>): MechanicsSummary => ({ firstShots: 14, firstShotsMoving: 5, firstShotHits: 7, hits: 25, headHits: 3, counterStrafes: 10, counterStrafeAvgMs: 43, ...over });
 const norms: Record<string, ReturnType<typeof pro>> = { moving_first: pro(8, 12, 17), first_bullet: pro(42, 48, 55), hs: pro(20, 24, 28), strafe: pro(45, 55, 68) };
-const mechView = (mine: Partial<MechanicsSummary>, normOf: (k: string) => ReturnType<typeof pro> | null = (k) => norms[k] ?? null, aim: AimSummary | null = null) =>
-  buildMechanicsView([{ steamId: E, mech: mechOf({ firstShots: 9, firstShotsMoving: 2 }), aim: null }, { steamId: P, mech: mechOf(mine), aim }], P, { rounds: 10, normOf, costly: sit.costly as unknown as Situation[] });
+const mechView = (mine: Partial<MechanicsSummary>, normOf: (k: string) => ReturnType<typeof pro> | null = (k) => norms[k] ?? null, aim: AimSummary | null = null, judged = true) =>
+  buildMechanicsView([{ steamId: E, mech: mechOf({ firstShots: 9, firstShotsMoving: 2 }), aim: null }, { steamId: P, mech: mechOf(mine), aim }], P, { rounds: 10, normOf, judged: () => judged, costly: sit.costly as unknown as Situation[] });
 const mechV1 = mechView({});
 check("mechanics: furthest from pro is first, with its costly situations", mechV1.farthest === "moving_first" && mechV1.main[0].metric.key === "moving_first" && mechV1.main[0].situations.length === 2 && !mechV1.allSmall);
 check("mechanics: tries behind each rate, small samples flagged", mechV1.main[0].me.part === 5 && mechV1.main[0].me.samples === 14 && !mechV1.main[0].me.small && mechV1.main[0].mates[0].small);
 check("mechanics: estimated norms give a place but no verdict", mechV1.main.every((r) => r.verdict === null && r.me.pos !== null));
 check("mechanics: measured norms give a verdict", mechView({}, () => pro(8, 12, 17, "pro")).main.find((r) => r.metric.key === "moving_first")!.verdict === "worse");
+check("mechanics: no verdict before the pools are big enough", mechView({}, () => pro(8, 12, 17, "pro"), null, false).main.every((r) => r.verdict === null && r.me.pos !== null));
 check("mechanics: a metric that isn't reported has no row", !mechV1.main.some((r) => r.metric.key === "spray" || r.metric.key === "crosshair") && mechV1.other.length === 0);
 const tiny = mechView({ firstShots: 4, firstShotsMoving: 4, firstShotHits: 0, hits: 3, headHits: 0, counterStrafes: 1 });
 check("mechanics: a tiny sample is never singled out", tiny.farthest === null && tiny.allSmall);

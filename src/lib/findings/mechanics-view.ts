@@ -59,7 +59,7 @@ export interface MechanicsRow {
   mates: MechanicsCell[];
   /** Pro median and middle half in this match's terms; null when nothing is known. */
   pro: { p25: number; p50: number; p75: number; measured: boolean; p50Pos: number } | null;
-  /** Only against measured pro norms and enough tries. */
+  /** Only against pro norms from enough matches (`canJudge`) and with enough tries. */
   verdict: "better" | "within" | "worse" | null;
   cause: Cause | null;
   /** Costly situations with that cause, in time order. */
@@ -101,7 +101,18 @@ export function scalePos(value: number, pro: { p25: number; p50: number; p75: nu
 export function buildMechanicsView(
   players: MechanicsPlayer[],
   steamId: string,
-  { rounds, normOf, costly }: { rounds: number; normOf: (key: string) => ProNorm | null; costly: Situation[] }
+  {
+    rounds,
+    normOf,
+    judged,
+    costly,
+  }: {
+    rounds: number;
+    normOf: (key: string) => ProNorm | null;
+    /** `canJudge`: enough matches in the pools to say "better / worse than pros". */
+    judged: (key: string) => boolean;
+    costly: Situation[];
+  }
 ): MechanicsView {
   const order = [...players].sort((a, b) => Number(b.steamId === steamId) - Number(a.steamId === steamId));
   const metricsOf = order.map((p) => new Map(playerMetrics(p.mech, p.aim).map((m) => [m.key, m] as const)));
@@ -134,7 +145,7 @@ export function buildMechanicsView(
       me,
       mates,
       pro: pro && { ...pro, measured: norm!.source === "pro", p50Pos: scalePos(pro.p50, pro, dir) },
-      verdict: norm?.source === "pro" && !me.small ? verdictVs(me.value, pro!, dir) : null,
+      verdict: norm?.source === "pro" && judged(key) && !me.small ? verdictVs(me.value, pro!, dir) : null,
       cause,
       situations: cause && LINKS_CAUSE.has(key) ? costly.filter((s) => s.causes.includes(cause)) : [],
       gap: pro && me.value != null && !me.small ? -gapOf(me.value, pro, dir).t : 0,
