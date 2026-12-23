@@ -1,11 +1,11 @@
 # Dział: Konto, płatności, wejście (`konto`)
 
-Wątek (kierownik): „Dział Konto: logowanie i subskrypcja” · wznowiony 2026-12-22 · stan: audyt gotowy, czeka na oceny właściciela (R00)
+Wątek (kierownik): „Dział Konto: logowanie i subskrypcja” · wznowiony 2026-12-22 · stan: wszystko zbudowane (R02), czeka na oceny właściciela
 
 ## Cel
 Drużyna wchodzi, wgrywa demo i kupuje jeden plan dla całego składu bez czytania instrukcji. Konto, ustawienia i płatności nie przeszkadzają.
 
-## Stan obecny (audyt 2026-12-22, zmierzone na lokalnej kopii main)
+## Stan przed przebudową (audyt 2026-12-22)
 | Ekran | Słów | Wysokość 1280 / 360 px | Co jest słabe |
 |---|---|---|---|
 | `/settings` | 380 | 2915 / 4049 px | 11 kart jedna pod drugą; „Plan i limity” powtarza `/billing`; surowe komunikaty dla admina (DISCORD_BOT_TOKEN) widzi gracz; przy Steam jest logo Facebooka (`settings-content.tsx:480`) |
@@ -24,11 +24,11 @@ Drużyna może mieć 10 członków (`MAX_MEMBERS`), a miejsc jest 5 (`TEAM_SEATS
 ## Budżet
 Ustawienia: jeden ekran telefonu na sekcję; tekst na wierzchu ≤ 1 linia na blok. Bez nowych bibliotek.
 
-## Rzeczy (runda R00: tylko makiety)
+## Rzeczy (makiety R00, kod w R02)
 | Id | Makieta | Pliki przyszłego kodu | Stan |
 |---|---|---|---|
-| `konto.cennik` | cennik i zawartość planu Drużyna, `/billing` | `src/app/pricing/`, `(dashboard)/billing/`, `src/lib/billing/` | R00 |
-| `konto.ustawienia` | `/settings` | `(dashboard)/settings/` | R00 |
-| `konto.upload` | upload + jedna lista meczów | `src/app/upload/`, `(dashboard)/{library,queue}/` | R00 |
-| `konto.rejestracja` (pliki `wejscie-*`) | logowanie, rejestracja, odzyskanie hasła, pierwsze kroki | `src/app/{login,register,welcome}/`, `src/components/auth/` | R00 |
-| `konto.admin` | panel admina | `(dashboard)/admin/`, `src/lib/admin/` | R00 |
+| `konto.cennik` | cennik i zawartość planu Drużyna, `/billing` | `src/app/pricing/`, `(dashboard)/billing/`, `src/lib/billing/` | w aplikacji |
+| `konto.ustawienia` | `/settings` | `(dashboard)/settings/` | w aplikacji |
+| `konto.upload` | upload + jedna lista meczów | `(dashboard)/matches/`, `src/components/match-list/` (wgrywanie: Integracje) | w aplikacji |
+| `konto.rejestracja` (pliki `wejscie-*`) | logowanie, rejestracja, odzyskanie hasła, pierwsze kroki | `src/app/{login,register,recover,welcome}/`, `src/components/auth/` | w aplikacji |
+| `konto.admin` | panel admina | `(dashboard)/admin/`, `src/lib/admin/` | w aplikacji |

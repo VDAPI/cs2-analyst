@@ -1,14 +1,18 @@
-# Dział Konto: stan (2026-12-22)
+# Dział Konto: stan (2026-12-23)
 
-Audyt (faza 0) gotowy, bez zmian w `src/`. 5 kart na stronie ocen, runda `konto-R00`: cennik, mecze i wgrywanie, wejście, ustawienia, panel admina.
-- Ustalenia audytu i liczby: `KARTA.md`. Oceny krytyka i lista „zanim powstanie kod”: `R00/krytyk.md`.
-- Makiety: `R00/makiety/`, wersje v3+ (wejście, admin) w `R01/makiety/`; zrzuty w `img/` obok.
-- Makiety odwołują się do czcionek z `.next/` i map z `public/`: przed zrzutem `npm run build`, potem `node zrzut.js <rzecz> <litera> <plik.html>`.
+Pięć polecanych wariantów z audytu jest w aplikacji: plan Drużyna i cennik (PR 76), lista meczów, wejście, ustawienia, panel admina.
+Karty: runda `konto-R02` na stronie ocen, zrzuty w `R02/img/`. Krytyk: ustawienia 4,2, pozostałe 4,0.
 
-## Czeka na właściciela
-1. Oceny na stronie. Najważniejsza: `konto.cennik` (plan Drużyna $19 / 7 miejsc, darmowe konta ograniczone do 3 meczów drużyny, 1 rywala i 3 tablic).
-2. Kod dopiero po ocenie ≥ 80.
+## Do sprawdzenia przez właściciela
+- Drużyny bez planu mają teraz 3 mecze, 1 rywala i 3 tablice. Swoje konto ustaw w panelu admina, Konta → plan Drużyna.
+- Po aktualizacji uruchom ponownie workery, inaczej panel pokaże „Worker nie działa”.
+- W Ustawieniach zrób kod zapasowy: to jedyna droga do nowego hasła, bo aplikacja nie wysyła maili.
+- Nie testowane na żywo: Stripe, logowanie Steam i FACEIT, wersja angielska na ekranie.
 
-## Dalej
-1. `db_list` kolekcji `oceny` → `R00/oceny.json` → `python tools/review/oceny.py docs/zespol/dzialy/konto/R00`.
-2. Uzgodnić przed kodem: `/matches` i foldery (Drużyna, UI, Integracje), przyjmowanie .zst/.bz2 i wysyłanie w częściach robi Parser.
+## Następny krok
+1. Oceny z kolekcji `oceny` (runda `konto-R02`) → poprawki.
+2. Brakuje adresu do kontaktu dla gracza bez kodu zapasowego i bez zalogowanego urządzenia.
+3. Drobiazg od krytyka: na `/admin/users` plan w stałej kolumnie na 1280 px.
+
+## Zrzuty
+Zrzuty robi się na lokalnej kopii z przykładowymi danymi; wzorce E2E: `scripts/e2e-snapshots.sh --update-snapshots=all`.
