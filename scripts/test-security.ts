@@ -21,8 +21,9 @@
  *
  * No database, Redis or network needed.
  */
+import { createRequire } from "node:module";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { classifyDemoHeader, CS2_DEMO_MAGIC, CSGO_DEMO_MAGIC, demoHeaderError } from "@/lib/security/demo-file";
 import { clientIp, decide, hitRateLimit, MemoryStore, RATE_RULES, windowStart } from "@/lib/security/rate-limit";
 import { bodyLimitFor, DEFAULT_BODY_LIMIT } from "@/lib/security/body-limit";
@@ -30,8 +31,6 @@ import { contentSecurityPolicy, securityHeaders } from "@/lib/security/headers";
 import { isDeleteConfirmation } from "@/lib/account/delete";
 import { legalDoc } from "@/lib/legal/content";
 import { fixtureDemoText } from "@/lib/parsers/fixture-demo";
-import { requestOrigin } from "@/lib/request-origin";
-import { faceitReturnOrigin } from "@/lib/faceit/oauth";
 import { inviteCodeIn, safeCallbackPath, withCallback } from "@/lib/safe-callback";
 import {
   findUserByEmail,
@@ -44,6 +43,9 @@ import {
 } from "@/lib/account/recovery";
 import type { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { followRequestAddress, requestOrigin } from "@/lib/request-origin";
+import { accountRow } from "@/lib/steam/account-row";
+import { faceitOAuthBaseUrl, faceitReturnOrigin } from "@/lib/faceit/oauth";
 
 const checks: [string, boolean][] = [];
 const check = (label: string, ok: boolean) => checks.push([label, ok]);
@@ -173,10 +175,28 @@ async function main() {
   check("origin: garbage host falls back", requestOrigin(hdr({ host: "a b/<" })) === "http://localhost:3000");
   delete process.env.AUTH_TRUST_HOST;
   check("origin: NEXTAUTH_URL without AUTH_TRUST_HOST", requestOrigin(hdr({ host: "evil.example" })) === "http://localhost:3000");
+  // next-auth itself must follow the request too (4.24.15 prefers NEXTAUTH_URL when it is set).
+  const { detectOrigin } = createRequire(import.meta.url)(resolve("node_modules/next-auth/utils/detect-origin.js")) as {
+    detectOrigin(host: string, proto: string): string | undefined;
+  };
+  const appUrlBefore = process.env.APP_URL;
+  delete process.env.APP_URL;
+  followRequestAddress();
+  check("next-auth: a fixed address stays without AUTH_TRUST_HOST", detectOrigin("evil.example", "http") === "http://localhost:3000");
+  process.env.AUTH_TRUST_HOST = "true";
+  followRequestAddress();
+  check("next-auth: signs in on the phone's address", detectOrigin("192.168.1.23:3000", "http") === "http://192.168.1.23:3000");
+  check("the configured address stays for links", process.env.APP_URL === "http://localhost:3000" && faceitOAuthBaseUrl() === "http://localhost:3000");
+  if (appUrlBefore === undefined) delete process.env.APP_URL;
+  else process.env.APP_URL = appUrlBefore;
   process.env.AUTH_TRUST_HOST = envBefore.trust;
   process.env.NEXTAUTH_URL = envBefore.url;
   if (envBefore.trust === undefined) delete process.env.AUTH_TRUST_HOST;
   if (envBefore.url === undefined) delete process.env.NEXTAUTH_URL;
+  // First Steam sign-in: only Account columns may reach the DB.
+  const steamAccount = { userId: "u", type: "oauth" as const, provider: "steam", providerAccountId: "7656", id_token: "t", steamId: "7656" };
+  const steamRow = accountRow(steamAccount);
+  check("first Steam sign-in: steamId is not an Account column", !("steamId" in steamRow) && steamRow.providerAccountId === "7656" && steamRow.id_token === "t");
   check("FACEIT return: another port of the same host", faceitReturnOrigin("http://localhost:3000", "https://localhost:3443") === "http://localhost:3000");
   check("FACEIT return: another host is refused", faceitReturnOrigin("https://evil.example", "https://localhost:3443") === "https://localhost:3443");
   check("FACEIT return: javascript: refused", faceitReturnOrigin("javascript:alert(1)", "https://localhost:3443") === "https://localhost:3443");

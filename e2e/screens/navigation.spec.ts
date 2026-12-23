@@ -4,7 +4,7 @@ import { expect, test } from "../fixtures";
 test("nawigacja prowadzi do ekranów", async ({ page, isMobile }) => {
   await page.goto("/matches");
   if (isMobile) {
-    await page.getByRole("button", { name: "Więcej" }).click();
+    await page.getByRole("button", { name: "Więcej", exact: true }).click();
     const drawer = page.getByRole("dialog");
     await expect(drawer).toBeVisible();
     await drawer.getByRole("button", { name: "Gracze", exact: true }).click();
