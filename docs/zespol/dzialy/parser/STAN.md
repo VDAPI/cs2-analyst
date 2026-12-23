@@ -19,3 +19,8 @@ Właściciel kazał budować polecane warianty. Wszystkie 7 kart z audytu R01 je
 
 ## Zostało
 - Ten sam mecz wgrany kilka razy tworzy kopie; ucięty plik .zst nie jest wykrywany przy wgrywaniu, tylko przy analizie.
+
+## Na następną rundę (prośby działu Raport, 2026-12-23, niepilne)
+- PR 94 dodaje `Round.liveTick` (może być puste), zapisywane przez parser: zegar rundy w raporcie liczy od niego. Pilnować przy zmianach rund.
+- Zapisać tick odczytu ekonomii rundy, żeby stary zapis sprzed końca zakupów rozpoznawać po nim, a nie po czasie (`recordedBeforeBuyEnd`).
+- Próg pełnego zakupu brać z `FULL_BUY_CASH` w `src/lib/match/economy.ts` (po scaleniu PR 94).
