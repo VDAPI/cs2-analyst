@@ -1,13 +1,13 @@
 "use client";
 
 import { Check, ChevronDown, ListChecks } from "lucide-react";
+import { GrenadeIcon } from "@/components/maps/utility-icons";
 import { useT } from "@/lib/i18n/client";
-import { KNOWS_FROM } from "@/lib/lineups/view";
+import { isRated, KNOWS_FROM } from "@/lib/lineups/view";
 import { cn } from "@/lib/utils/cn";
-import { GrenadeIcon, VERDICT_KEY, VERDICT_VAR } from "./grenade-icon";
 import { LineupDetail, type DetailContext } from "./lineup-detail";
 import { wayKey } from "./stand-tile";
-import type { LineupItem } from "./types";
+import { VERDICT_KEY, type LineupItem } from "./types";
 
 const TYPE_NAME = { SMOKE: "Smoke", FLASH: "Flash", HE: "HE", MOLOTOV: "Molotov", DECOY: "Decoy" };
 const MAX_ICONS = 5;
@@ -21,6 +21,7 @@ export function LineupRow({ id, item, open, onToggle, ctx, roster }: { id: strin
     item.way ? t(wayKey(item.way.technique, item.setpos != null)) : item.techniques.length > 1 ? t("lineups.ways", { n: item.techniques.length }) : t("lineups.otherStart"),
     item.total.throws > item.throws.length ? t("lineups.samples", { n: item.total.throws, matches: item.total.matches }) : item.total.matches > 1 && t("lineups.inMatches", { n: item.total.matches }),
     item.pros ? t("lineups.pros", { n: item.pros }) : null,
+    item.own && t("lineups.ownOnly"),
   ].filter(Boolean);
   const from = item.from && item.from !== item.to ? t("lineups.from", { place: item.from }) : null;
   const icons = item.throws.slice(-MAX_ICONS);
@@ -41,6 +42,7 @@ export function LineupRow({ id, item, open, onToggle, ctx, roster }: { id: strin
               {from && <span className="font-normal text-[var(--text-secondary)] max-sm:hidden"> {from}</span>}
             </span>
             <span className="block truncate text-[13px] leading-snug text-[var(--text-tertiary)]">
+              {item.change && <span className="font-semibold text-[var(--warning)]">{t("lineups.toChange")} · </span>}
               {from && <span className="sm:hidden">{from} · </span>}
               {facts.join(" · ")}
             </span>
@@ -49,13 +51,13 @@ export function LineupRow({ id, item, open, onToggle, ctx, roster }: { id: strin
             <span className="flex shrink-0 sm:gap-1">
               {icons.map((x, i) => (
                 <span key={`${x.matchId}|${x.steamId}|${x.tick}`} title={`R${x.round}: ${t(VERDICT_KEY[x.verdict])}`} className={cn("grid w-6 justify-items-center gap-0.5 font-mono text-xs leading-none text-[var(--text-tertiary)]", icons.length - i > 3 && "max-sm:hidden")}>
-                  <GrenadeIcon type={item.type} className="h-4 w-4" style={{ color: VERDICT_VAR[x.verdict] }} />R{x.round}
+                  <GrenadeIcon type={item.type} verdict={x.verdict} />R{x.round}
                 </span>
               ))}
             </span>
           )}
-          {!roster && item.effect && (
-            <span className="w-8 shrink-0 text-right font-mono text-[15px] font-semibold tabular-nums" aria-label={t("lineups.effect", item.effect)}>
+          {item.effect && (
+            <span className={cn("w-8 shrink-0 text-right font-mono text-[15px] font-semibold tabular-nums", item.change && "text-[var(--warning)]")} aria-label={t("lineups.effect", item.effect)}>
               {item.effect.worked}/{item.effect.judged}
             </span>
           )}
@@ -71,23 +73,27 @@ export function LineupRow({ id, item, open, onToggle, ctx, roster }: { id: strin
   );
 }
 
-/** How many times each player threw it; three makes "can throw it". */
+/** How many times each player threw it; green when they can: three throws or more, and it works. */
 function RosterCells({ item, roster }: { item: LineupItem; roster: Array<{ steamId: string; name: string }> }) {
   return (
     <span className="mt-1.5 grid grid-cols-[repeat(auto-fit,minmax(52px,1fr))] gap-1">
       {roster.map((p) => {
-        const n = item.players.find((x) => x.steamId === p.steamId)?.n ?? 0;
-        const known = n >= KNOWS_FROM;
+        const player = item.players.find((x) => x.steamId === p.steamId);
+        const n = player?.n ?? 0;
+        const known = player?.knows ?? false;
         return (
           <span key={p.steamId} className={cn("grid min-w-0 justify-items-center gap-1 rounded-md px-1 py-1.5", known ? "bg-[var(--good)]/10" : "bg-[var(--surface-2)]")}>
             <span className="max-w-full truncate text-xs text-[var(--text-secondary)]">{p.name}</span>
             <span className="flex items-center gap-1.5">
-              <b className={cn("font-mono text-sm font-semibold leading-none", known ? "text-[var(--good)]" : n === 0 && "text-[var(--text-tertiary)]")}>{n}</b>
-              <span aria-hidden className="flex gap-0.5">
-                {Array.from({ length: KNOWS_FROM }, (_, i) => (
-                  <i key={i} className={cn("h-1 w-2 rounded-full", i < n ? (known ? "bg-[var(--good)]" : "bg-[var(--text-secondary)]") : "bg-[var(--surface-4)]")} />
-                ))}
-              </span>
+              <b className={cn("font-mono text-sm font-semibold leading-none", known ? "text-[var(--good)]" : n === 0 && "text-[var(--text-tertiary)]")}>{n > 0 ? `${n}×` : "–"}</b>
+              {/* The way to "can throw it"; a smoke has none, it is never judged. */}
+              {isRated(item.type) && (
+                <span aria-hidden className="flex gap-0.5 max-sm:hidden">
+                  {Array.from({ length: KNOWS_FROM }, (_, i) => (
+                    <i key={i} className={cn("h-1 w-2 rounded-full", i < n ? (known ? "bg-[var(--good)]" : "bg-[var(--text-secondary)]") : "bg-[var(--surface-4)]")} />
+                  ))}
+                </span>
+              )}
             </span>
           </span>
         );

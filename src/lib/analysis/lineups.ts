@@ -10,8 +10,8 @@
  * - A group thrown often enough, in more than one match, is a lineup of the
  *   base. `matchLineup` recognises a throw as one; `suggestLineup` finds the
  *   one a player was probably going for when his smoke/molotov landed off it.
- * - `canTrain`: only a throw from standing (or a jump on the spot) can be
- *   repeated from one setpos; what is stored is where the grenade LEFT the hand.
+ * - `canTrain`: only a throw known to be from standing (or a jump on the spot)
+ *   can be repeated from one setpos; what is stored is where the grenade LEFT the hand.
  * - Names come from callouts: "Smoke Window · z T Spawn".
  *
  * Pure module, covered by `npm run test:lineups` and `npm run test:utility`.
@@ -65,6 +65,8 @@ export interface Lineup {
   players: number;
   /** Of `samples`, thrown in pro demos. */
   pros?: number;
+  /** Seen only by the viewer and their team: counted on their matches, not in the common base. */
+  own?: boolean;
   /** Callout of the landing / of the throw spot, when known. */
   landPlace: string | null;
   throwPlace: string | null;
@@ -73,9 +75,9 @@ export interface Lineup {
 const wrap = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
 const d2 = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
-/** Can the throw be repeated from one spot: thrown standing, or jumping on the spot. */
+/** Can the throw be repeated from one spot: thrown standing, or jumping on the spot. An unknown speed may have been a run-up: no. */
 export function canTrain(l: { technique: ThrowTechnique | string; speed?: number | null }): boolean {
-  return l.technique === "stand" || (l.technique === "jump" && (l.speed ?? 0) <= JUMP_ON_SPOT);
+  return l.speed != null && (l.technique === "stand" || (l.technique === "jump" && l.speed <= JUMP_ON_SPOT));
 }
 
 type GroupThrow = Pick<UtilityThrow, "type" | "technique" | "x" | "y" | "z" | "pitch" | "yaw" | "land"> & { speed?: number | null };

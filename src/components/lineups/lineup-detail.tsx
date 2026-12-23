@@ -4,21 +4,21 @@ import Link from "next/link";
 import { Check, ChevronDown, Download, Play } from "lucide-react";
 import { useState } from "react";
 import { ReplayLink, replayHref } from "@/components/studio";
+import { GrenadeIcon } from "@/components/maps/utility-icons";
 import { InfoPopover, buttonVariants } from "@/components/ui";
-import type { RadarConfig } from "@/lib/canvas/radar";
 import { fmtClock } from "@/lib/analysis/utility";
+import { isJudged } from "@/lib/analysis/utility-verdict";
+import type { RadarConfig } from "@/lib/canvas/radar";
 import { useT } from "@/lib/i18n/client";
-import { KNOWS_FROM } from "@/lib/lineups/view";
 import { cn } from "@/lib/utils/cn";
 import { CopySetpos } from "./copy-setpos";
-import { VERDICT_KEY, VERDICT_VAR } from "./grenade-icon";
 import { MasteryToggle } from "./mastery-toggle";
 import { SetButton } from "./set-button";
 import { StandTile, TECH_KEY } from "./stand-tile";
-import type { LineupItem, ItemThrow } from "./types";
+import { VERDICT_KEY, type LineupItem, type ItemThrow } from "./types";
 
-/** The replay opens this many ticks before the grenade leaves the hand. */
-const LEAD_TICKS = 96;
+/** The replay opens two seconds before the grenade leaves the hand (64 ticks a second), like on /grenades. */
+const LEAD_TICKS = 2 * 64;
 const MAX_CHIPS = 12;
 
 export interface DetailContext {
@@ -48,7 +48,6 @@ export function LineupDetail({ item, ctx, hidePlayers }: { item: LineupItem; ctx
       {!item.way && (
         <div className="flex items-center gap-1 text-[13px] text-[var(--text-secondary)]">
           {item.techniques.map((x) => `${x.n}× ${t(TECH_KEY[x.technique])}`).join(" · ")}
-          <InfoPopover label={t("lineups.mixed")}>{t("lineups.mixedInfo")}</InfoPopover>
         </div>
       )}
 
@@ -61,10 +60,11 @@ export function LineupDetail({ item, ctx, hidePlayers }: { item: LineupItem; ctx
                 aria-label={`${t("studio.openReplay", { moment: `R${x.round}${x.clock != null ? ` ${fmtClock(x.clock)}` : ""}` })}, ${x.name}, ${t(VERDICT_KEY[x.verdict])}`}
                 className="flex min-h-9 items-center gap-1.5 rounded-md border border-[var(--border)] px-2 font-mono text-[13px] transition-colors hover:border-[var(--border-hover)] hover:bg-[var(--surface-2)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:min-h-11"
               >
-                <Play aria-hidden className="h-3 w-3 fill-current" style={{ color: VERDICT_VAR[x.verdict] }} />
+                <Play aria-hidden className="h-3 w-3 fill-current text-[var(--accent-hover)]" />
                 {manyMatches && <span className="text-[var(--text-tertiary)]">{ctx.dates[x.matchId]}</span>}
                 <b className="font-semibold">R{x.round}</b>
                 {x.clock != null && <span className="text-[var(--text-tertiary)]">{fmtClock(x.clock)}</span>}
+                {isJudged(x.verdict) && <GrenadeIcon type={item.type} verdict={x.verdict} className="h-3.5 w-3.5" />}
               </Link>
             </li>
           ))}
@@ -77,7 +77,7 @@ export function LineupDetail({ item, ctx, hidePlayers }: { item: LineupItem; ctx
             <li key={p.steamId} className="flex min-w-0 items-center gap-1.5">
               <span className="max-w-40 truncate text-[var(--text-secondary)]">{p.name}</span>
               <span className="font-mono font-semibold">{p.n}×</span>
-              {item.way && p.n >= KNOWS_FROM && (
+              {item.way && p.knows && (
                 <span className="inline-flex items-center gap-0.5 text-[var(--good)]">
                   <Check aria-hidden className="h-3.5 w-3.5" />
                   {t("lineups.knows")}

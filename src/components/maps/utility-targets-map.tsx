@@ -61,7 +61,7 @@ interface Props {
 
 interface Node extends Circle {
   target: UtilityTarget;
-  /** Number in the middle; 0 = only smokes. */
+  /** Number in the middle; 0 = nothing rated here (mostly smokes). */
   count: number;
   big: boolean;
 }
@@ -147,6 +147,8 @@ function layout(targets: UtilityTarget[], project: WorldToCanvas, ui: number, wa
   return [...big, ...small];
 }
 
+const smokesIn = (target: UtilityTarget) => target.events.filter((e) => e.type === "SMOKE").length;
+
 const font = (weight: number, px: number, family: "display" | "mono") =>
   `${weight} ${px}px ${family === "display" ? '"Chakra Petch", sans-serif' : '"Geist Mono", monospace'}`;
 
@@ -205,12 +207,12 @@ function drawScene(
 
   // Captions: the picked target, its sources, then the rest in the given order.
   const h = 17 * px;
-  if (chosen) caption(ctx, chosen, chosen.target.name, sources, taken, px, h, narrow, "chosen", waste || narrow ? 0 : chosen.target.neutral);
+  if (chosen) caption(ctx, chosen, chosen.target.name, sources, taken, px, h, narrow, "chosen", waste || narrow ? 0 : smokesIn(chosen.target));
   if (chosen) {
     for (const s of sources) if (s.name) caption(ctx, s, fromLabel(s.name), [chosen, ...sources].filter((o) => o !== s), taken, px, h, narrow, "source", 0);
     return;
   }
-  for (const n of nodes) if (n.big) caption(ctx, n, n.target.name, nodes, taken, px, h, narrow, "plain", waste || narrow ? 0 : n.target.neutral);
+  for (const n of nodes) if (n.big) caption(ctx, n, n.target.name, nodes, taken, px, h, narrow, "plain", waste || narrow ? 0 : smokesIn(n.target));
 }
 
 function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) {
@@ -281,7 +283,7 @@ function drawRing(ctx: CanvasRenderingContext2D, n: Node, px: number, waste: boo
     ctx.strokeStyle = CANVAS_COLORS.textPrimary;
     ctx.stroke();
   }
-  if (n.count === 0) return drawIcon(ctx, "SMOKE", n.x, n.y, 13 * px, GRENADE_STYLE.SMOKE.line);
+  if (n.count === 0) return drawIcon(ctx, smokesIn(target) > 0 ? "SMOKE" : target.events[0].type, n.x, n.y, 13 * px, GRENADE_STYLE.SMOKE.line);
   ctx.fillStyle = CANVAS_COLORS.textPrimary;
   ctx.font = font(600, (narrow || target.judged < MIN_JUDGED ? 12 : 15) * px, "mono");
   ctx.textAlign = "center";

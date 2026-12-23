@@ -138,7 +138,7 @@ export function ZoneDetail({ place, detail, nameOf, matchLabel, tradeSeconds, ac
                 <li
                   key={`${d.match}|${d.round}|${d.tick}|${d.victim.id}`}
                   onPointerEnter={(e) => e.pointerType === "mouse" && onActive(d)}
-                  className={cn("flex items-center gap-3 pl-3 pr-3 sm:pl-5 sm:pr-5", on && "bg-[var(--surface-2)]")}
+                  className={cn("flex items-center gap-3 pl-3 pr-3 sm:pl-5 sm:pr-5", on && "bg-[var(--surface-2)] shadow-[inset_3px_0_0_var(--accent)]")}
                 >
                   <button
                     type="button"

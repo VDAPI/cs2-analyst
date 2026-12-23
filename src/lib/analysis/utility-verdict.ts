@@ -5,23 +5,36 @@
  * good call, so only `team` (the utility analysis' own moments) counts as one.
  *
  * - HE: works from HE_MIN_HP taken from enemies, or with a kill.
- * - Flash: works when an enemy was blind for 1 s or longer.
- * - Molotov: works when it hurt an enemy, or enemies stood at the fire or were
- *   known to be there (the analysis then stores no `molotov_no_effect`).
+ * - Flash: works when an enemy was blind for 1 s or longer. Matches parsed by
+ *   older rules counted shorter blinds too; the replay frames (`rounds`) sort them out.
+ * - Molotov: works when it hurt an enemy, or one stayed at the fire. Gave nothing
+ *   when the analysis says so (`molotov_no_effect`). Everything between, such as a
+ *   fire the team had a reason for but nobody met, has no verdict.
  * - Smoke, decoy: no verdict. What a smoke blocked can't be read from a demo.
  *
  * Everything unknown gives `none`, never a guess. Pure module, covered by
  * `npm run test:utility-verdict`.
  *
- * Usage: `const effects = throwEffects(match)`, then
+ * Usage: `const effects = throwEffects(match)`, with `rounds` and the landings
+ * wherever they are at hand (without them fewer grenades get a verdict), then
  * `throwVerdict(effects.get(effectKey(steamId, { roundNumber, tick: t.detTick, type: t.type })))`.
  */
-import { GRENADE_PRICE, type GrenadeKind, type UtilityMoment } from "./utility";
+import { BLIND_MIN_S, GRENADE_PRICE, type GrenadeKind, type UtilityFrame, type UtilityMoment } from "./utility";
 
 export type ThrowVerdict = "worked" | "wasted" | "team" | "none";
 
 /** Damage to enemies from which an HE counts as thrown at someone. */
 export const HE_MIN_HP = 20;
+/** An enemy this close to where a molotov broke is at the fire (flames spread to about 180 u)… */
+export const FIRE_REACH = 300;
+/** …on the same level… */
+const FIRE_REACH_Z = 128;
+/** …when he stays there this long: running past is not enough. */
+export const FIRE_STAY_S = 0.5;
+/** Longest burn of a molotov. */
+const FIRE_LIFE_S = 7;
+/** Frame blinds and the stored sum are the same blinds when they differ by no more. */
+const BLIND_SUM_TOL_S = 0.1;
 
 export interface ThrowEffect {
   type: GrenadeKind;
@@ -37,8 +50,10 @@ export interface ThrowEffect {
   teamHp?: number;
   /** Seconds teammates were blind (only what the analysis calls a mistake). */
   teamBlindSec?: number;
-  /** Molotov: no damage and no enemy at the fire; null = the match has no analysis. */
-  noEffect?: boolean | null;
+  /** Molotov: the analysis found nobody hurt, nobody near and no reason to expect anyone. */
+  noEffect?: boolean;
+  /** Molotov: an enemy stayed at the fire; absent = not seen, or no frames to look at. */
+  enemyAtFire?: boolean;
 }
 
 export function throwVerdict(t: ThrowEffect | null | undefined): ThrowVerdict {
@@ -55,8 +70,8 @@ export function throwVerdict(t: ThrowEffect | null | undefined): ThrowVerdict {
       return t.damage == null ? "none" : "wasted";
     case "MOLOTOV":
       if (hurtOwnMore(t)) return "team";
-      if (kills > 0 || damage > 0) return "worked";
-      return t.noEffect == null ? "none" : t.noEffect ? "wasted" : "worked";
+      if (kills > 0 || damage > 0 || t.enemyAtFire) return "worked";
+      return t.noEffect ? "wasted" : "none";
     default:
       return "none";
   }
@@ -88,6 +103,17 @@ export interface GrenadeRow {
   playersFlashed: number;
   /** ms; for a flash, the enemies' summed blind time. */
   duration: number | null;
+  /** Where it went off; without it nobody can be told to stand at a fire. */
+  landPosX?: number;
+  landPosY?: number;
+  landPosZ?: number;
+}
+
+/** One round's replay frames: who was blind for how long, who stood at a fire. */
+export interface VerdictRound {
+  number: number;
+  endTick: number;
+  frames: readonly UtilityFrame[];
 }
 
 /** Kill, as stored; only grenade kills matter. */
@@ -115,17 +141,21 @@ export function throwEffects(match: {
   utility: Array<{ steamId: string; moments: UtilityMoment[] }>;
   /** Kills of enemies with a grenade or fire. */
   kills?: GrenadeKillRow[];
+  /** Rounds with replay frames; without them short blinds and fires nobody burned in stay unknown. */
+  rounds?: readonly VerdictRound[];
   tickRate?: number;
 }): Map<string, ThrowEffect> {
-  const analysed = match.utility.length > 0;
+  const tickRate = match.tickRate ?? 64;
+  const rounds = new Map((match.rounds ?? []).map((r) => [r.number, r]));
   const out = new Map<string, ThrowEffect>();
   for (const g of match.grenades) {
     const type = asKind(g.grenadeType);
+    const round = rounds.get(g.roundNumber);
     out.set(effectKey(g.throwerSteamId, { roundNumber: g.roundNumber, tick: g.tick, type }), {
       type,
-      ...(type === "FLASH" ? { flashed: g.playersFlashed, blindSec: Math.round((g.duration ?? 0) / 100) / 10 } : {}),
+      ...(type === "FLASH" ? blinded(g, round) : {}),
       ...(type === "HE" || type === "MOLOTOV" ? { damage: g.damageDealt } : {}),
-      ...(type === "MOLOTOV" ? { noEffect: analysed ? false : null } : {}),
+      ...(type === "MOLOTOV" && round && enemyAtFire(g, round, tickRate) ? { enemyAtFire: true } : {}),
     });
   }
   for (const { steamId, moments } of match.utility) {
@@ -137,7 +167,7 @@ export function throwEffects(match: {
       else if (m.type === "nade_team_damage") e.teamHp = m.value;
     }
   }
-  const scale = (match.tickRate ?? 64) / 64;
+  const scale = tickRate / 64;
   for (const k of match.kills ?? []) {
     const kind = killKind(k.weapon);
     if (!kind) continue;
@@ -153,6 +183,58 @@ export function throwEffects(match: {
     if (e) e.kills = (e.kills ?? 0) + 1;
   }
   return out;
+}
+
+/** The thrower's side in the round, from the frames; undefined when he is in none. */
+const sideOf = (frames: readonly UtilityFrame[], steamId: string) => {
+  for (const f of frames) for (const p of f.players) if (p.steamId === steamId) return p.team;
+  return undefined;
+};
+
+/** Enemies blind for BLIND_MIN_S or longer; null when the stored row counted shorter blinds and nothing tells which. */
+function blinded(g: GrenadeRow, round: VerdictRound | undefined): Pick<ThrowEffect, "flashed" | "blindSec"> {
+  const n = g.playersFlashed;
+  const total = (g.duration ?? 0) / 1000;
+  const tenths = (s: number) => Math.round(s * 10) / 10;
+  const seen = round && n > 0 ? enemyBlinds(g, round) : [];
+  // The frames show the very blinds the row was counted from: keep the long ones.
+  if (n > 0 && seen.length === n && Math.abs(seen.reduce((a, b) => a + b, 0) - total) <= BLIND_SUM_TOL_S) {
+    const long = seen.filter((s) => s >= BLIND_MIN_S);
+    return { flashed: long.length, blindSec: tenths(long.reduce((a, b) => a + b, 0)) };
+  }
+  if (g.duration == null || total >= n * BLIND_MIN_S) return { flashed: n, blindSec: tenths(total) };
+  return n === 1 ? { flashed: 0, blindSec: 0 } : { flashed: null };
+}
+
+/** Enemies' blind lengths that appeared with this flash, seconds. */
+function enemyBlinds(g: GrenadeRow, { frames }: VerdictRound): number[] {
+  const i = frames.findIndex((f) => f.tick >= g.tick);
+  const side = sideOf(frames, g.throwerSteamId);
+  if (i < 0 || !side || frames[i].tick > g.tick + 12) return [];
+  const before = new Map(frames[i - 1]?.players.map((p) => [p.steamId, p.flashDuration]));
+  return frames[i].players.flatMap((p) =>
+    p.team !== side && p.flashDuration > 0 && Math.abs(p.flashDuration - (before.get(p.steamId) ?? 0)) > 0.02 ? [p.flashDuration] : []
+  );
+}
+
+/** Did a living enemy spend FIRE_STAY_S at the fire while it burned and the round was on? */
+function enemyAtFire(g: GrenadeRow, { frames, endTick }: VerdictRound, tickRate: number): boolean {
+  const { landPosX: x, landPosY: y, landPosZ: z } = g;
+  const side = sideOf(frames, g.throwerSteamId);
+  if (x == null || y == null || z == null || !side) return false;
+  const burn = Math.min(FIRE_LIFE_S, g.duration ? g.duration / 1000 : FIRE_LIFE_S);
+  const to = Math.min(endTick, g.tick + burn * tickRate);
+  const stayed = new Map<string, number>();
+  for (let i = 0; i + 1 < frames.length && frames[i].tick < to; i++) {
+    if (frames[i].tick < g.tick) continue;
+    for (const p of frames[i].players) {
+      if (!p.isAlive || p.team === side || Math.abs(p.z - z) > FIRE_REACH_Z || Math.hypot(p.x - x, p.y - y) > FIRE_REACH) continue;
+      const ticks = (stayed.get(p.steamId) ?? 0) + frames[i + 1].tick - frames[i].tick;
+      if (ticks >= FIRE_STAY_S * tickRate) return true;
+      stayed.set(p.steamId, ticks);
+    }
+  }
+  return false;
 }
 
 function killKind(weapon: string): GrenadeKind | null {

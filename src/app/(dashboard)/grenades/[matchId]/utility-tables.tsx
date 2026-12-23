@@ -149,7 +149,9 @@ export function ThrowTable({ events }: { events: UtilityEvent[] }) {
                 {e.fromPlace ?? "?"} → {e.place ?? "?"}
               </td>
               <td>
-                {e.verdict !== "none" && (
+                {e.verdict === "none" ? (
+                  <span className="font-sans text-[var(--text-secondary)]">{effectText(e, t, locale)}</span>
+                ) : (
                   <span className="flex items-center gap-2 font-sans">
                     <span style={{ color: VERDICT_TOKEN[e.verdict] }}>{t(`grenadesView.${VERDICT_KEY[e.verdict]}`)}</span>
                     <span className="font-mono">{effectText(e, t, locale)}</span>

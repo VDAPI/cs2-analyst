@@ -4,21 +4,20 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ArrowLeft, ChevronDown, Download, Target } from "lucide-react";
+import { GrenadeIcon } from "@/components/maps/utility-icons";
 import { Panel, Studio, StudioColumns, StudioHeader } from "@/components/studio";
 import { EmptyState, InfoPopover, LinkTabs, buttonVariants, type LinkTab } from "@/components/ui";
 import type { RadarConfig } from "@/lib/canvas/radar";
-import type { RadarCrop } from "@/lib/studio/radar-crop";
 import type { GrenadeKind } from "@/lib/analysis/utility";
 import { grenadeStyle } from "@/lib/canvas/palette";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
-import { GrenadeIcon } from "./grenade-icon";
 import type { DetailContext } from "./lineup-detail";
 import { LineupMap } from "./lineup-map";
 import { LineupRow } from "./lineup-row";
 import type { LineupItem, Px } from "./types";
 
-const TYPES: GrenadeKind[] = ["SMOKE", "FLASH", "MOLOTOV", "HE"];
+const TYPES: GrenadeKind[] = ["SMOKE", "FLASH", "HE", "MOLOTOV"];
 
 export interface Picker {
   label: string;
@@ -35,8 +34,23 @@ export interface ListSection {
   info?: string;
 }
 
+/** The big number of the header. */
+export interface Hero {
+  value: string;
+  /** "2/5". */
+  of?: number;
+  unit: string;
+  /** Whose: a lineup or a team. */
+  who?: string;
+}
+
 interface Props {
   title: string;
+  hero: Hero | null;
+  /** The one match on screen, ours (else the winners') first. */
+  result?: { score: [number, number]; won: boolean };
+  /** Matches whose throws are not counted yet. */
+  pending?: number;
   map: Picker;
   tabs: LinkTab[];
   /** Match, team: whatever narrows the open tab. */
@@ -44,11 +58,11 @@ interface Props {
   choices: Array<{ label: string; href: string; active: boolean }>;
   choicesLabel: string;
   sections: ListSection[];
+  mapName: string;
   /** Twice the same way: folded under the list. */
   pairs: LineupItem[];
   roster?: Array<{ steamId: string; name: string }>;
   config: RadarConfig | null;
-  crop: RadarCrop;
   mark: Px | null;
   mapLabel: string;
   ctx: DetailContext;
@@ -63,19 +77,19 @@ const field =
 /** /lineups: the list on the left, the same lineups on the map on the right; both share one selection. */
 export function LineupsView(p: Props) {
   const t = useT();
-  const [type, setType] = useState<GrenadeKind | null>(null);
+  const [hidden, setHidden] = useState<readonly GrenadeKind[]>([]);
   const [showPairs, setShowPairs] = useState(false);
   const first = p.sections.flatMap((s) => s.items)[0]?.key ?? null;
   const [picked, setPicked] = useState<string | null>(first);
 
   const every = useMemo(() => [...p.sections.flatMap((s) => s.items), ...p.pairs], [p.sections, p.pairs]);
-  const fits = (i: LineupItem) => !type || i.type === type;
+  const fits = (i: LineupItem) => !hidden.includes(i.type);
   const sections = p.sections.map((s) => ({ ...s, items: s.items.filter(fits) })).filter((s) => s.items.length > 0);
   const pairs = p.pairs.filter(fits);
   const items = sections.flatMap((s) => s.items);
   const selected = every.some((i) => i.key === picked && fits(i)) ? picked : null;
   const pairOpen = showPairs || pairs.some((i) => i.key === selected);
-  const count = (ty: GrenadeKind) => every.filter((i) => i.type === ty).length;
+  const counts = useMemo(() => throwCounts(every), [every]);
 
   const select = (key: string) => {
     setPicked(key);
@@ -86,23 +100,25 @@ export function LineupsView(p: Props) {
   );
 
   const typeFilter = (
-    <div role="group" aria-label={t("lineups.type")} className="ml-auto flex gap-1 py-1">
+    <div role="group" aria-label={t("lineups.type")} className="ml-auto flex gap-1 py-1 sm:gap-1.5">
       {TYPES.map((ty) => {
-        const n = count(ty);
+        const n = counts.get(ty) ?? 0;
+        const off = hidden.includes(ty);
         return (
           <button
             key={ty}
             type="button"
-            aria-pressed={type === ty}
-            aria-label={`${grenadeStyle(ty).label}: ${n}`}
+            aria-pressed={!off}
+            aria-label={`${grenadeStyle(ty).label}: ${t("lineups.throwCount", { n })}`}
+            title={`${grenadeStyle(ty).label}: ${t("lineups.throwCount", { n })}`}
             disabled={n === 0}
-            onClick={() => setType(type === ty ? null : ty)}
+            onClick={() => setHidden(off ? hidden.filter((x) => x !== ty) : [...hidden, ty])}
             className={cn(
-              "flex h-9 items-center gap-1.5 rounded-lg border px-2 sm:px-2.5 font-mono text-sm tabular-nums transition-colors focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none disabled:opacity-40 pointer-coarse:h-11",
-              type === ty ? "border-[var(--border-active)] bg-[var(--accent-muted)] text-[var(--text-primary)]" : "border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--border-hover)]"
+              "flex h-9 items-center gap-1.5 rounded-lg border px-2 font-mono text-sm tabular-nums transition-colors focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none sm:px-2.5 pointer-coarse:h-11",
+              off || n === 0 ? "border-[var(--border)] text-[var(--text-tertiary)] opacity-60" : "border-[var(--accent)] bg-[var(--accent-muted)] text-[var(--text-primary)]"
             )}
           >
-            <GrenadeIcon type={ty} className="h-4 w-4" />
+            <GrenadeIcon type={ty} />
             {n}
           </button>
         );
@@ -145,7 +161,20 @@ export function LineupsView(p: Props) {
 
   return (
     <Studio>
-      <StudioHeader title={p.title} meta={<PickerSelect picker={p.map} />} />
+      <StudioHeader
+        title={
+          <span className="flex items-baseline gap-3">
+            <span className="truncate">{p.title}</span>
+            {p.result && (
+              <span className="hidden shrink-0 font-mono text-lg tracking-normal tabular-nums text-[var(--text-secondary)] sm:inline">
+                <span className={cn(p.result.won && "text-[var(--accent-2)]")}>{p.result.score[0]}</span>:{p.result.score[1]}
+              </span>
+            )}
+          </span>
+        }
+        center={p.hero ? <HeroNumber hero={p.hero} /> : undefined}
+        meta={<PickerSelect picker={p.map} />}
+      />
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--border)] px-3 sm:px-5">
         <LinkTabs label={p.title} items={p.tabs} className="-mb-px border-b-0" />
         <div className="flex min-w-0 max-sm:w-full items-center gap-2 pb-2 empty:hidden sm:ml-auto md:py-1.5">
@@ -172,6 +201,7 @@ export function LineupsView(p: Props) {
           )}
         </div>
       </div>
+      {!!p.pending && <p className="border-b border-[var(--border)] px-3 py-2 text-[13px] text-[var(--text-secondary)] sm:px-5">{t("lineups.pending", { n: p.pending })}</p>}
       {p.back && (
         <div className="border-b border-[var(--border)] px-3 py-1.5 sm:px-5">
           <Link href={p.back.href} className={buttonVariants({ variant: "ghost", size: "sm", className: "-ml-2" })}>
@@ -226,7 +256,7 @@ export function LineupsView(p: Props) {
                 </>
               ) : (
                 <Panel id="lineups.list" title={p.title} className="grow-0" summary={0}>
-                  <p className="px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{every.length === 0 ? p.empty.text : type ? t("lineups.emptyFiltered") : t("lineups.noneRepeated")}</p>
+                  <p className="px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{every.length === 0 ? p.empty.text : hidden.length > 0 ? t("lineups.emptyFiltered") : t("lineups.noneRepeated")}</p>
                   {pairsBlock}
                 </Panel>
               ),
@@ -236,7 +266,7 @@ export function LineupsView(p: Props) {
             content: (
               <Panel id="lineups.map" title={t("lineups.map")} summary={items.length} actions={typeFilter}>
                 {p.config ? (
-                  <LineupMap config={p.config} crop={p.crop} items={items} minor={pairs} selected={selected} onSelect={select} mark={p.mark} label={p.mapLabel} />
+                  <LineupMap config={p.config} mapName={p.mapName} items={items} minor={pairs} selected={selected} onSelect={select} mark={p.mark} label={p.mapLabel} />
                 ) : (
                   <p className="px-5 py-4 text-sm text-[var(--text-secondary)]">{t("lineups.noRadar")}</p>
                 )}
@@ -246,6 +276,37 @@ export function LineupsView(p: Props) {
         />
       )}
     </Studio>
+  );
+}
+
+/** Throws behind the rows, each once: one can be both in a pair and in a mix. The base only knows how many. */
+function throwCounts(items: readonly LineupItem[]): Map<GrenadeKind, number> {
+  const seen = new Set<string>();
+  const out = new Map<GrenadeKind, number>();
+  const add = (type: GrenadeKind, n: number) => out.set(type, (out.get(type) ?? 0) + n);
+  for (const i of items) {
+    if (i.throws.length === 0) add(i.type, i.total.throws);
+    for (const x of i.throws) {
+      const id = `${x.matchId}|${x.steamId}|${x.tick}`;
+      if (!seen.has(id)) add(i.type, 1);
+      seen.add(id);
+    }
+  }
+  return out;
+}
+
+function HeroNumber({ hero }: { hero: Hero }) {
+  return (
+    <p className="flex min-w-0 items-center gap-2.5 whitespace-nowrap">
+      <span className="font-mono text-[34px] font-semibold leading-none tracking-[-0.04em] tabular-nums sm:text-[44px]">
+        {hero.value}
+        {hero.of !== undefined && <span className="text-[var(--text-tertiary)]">/{hero.of}</span>}
+      </span>
+      <span className="min-w-0 text-sm leading-tight text-[var(--text-secondary)]">
+        <span className="block">{hero.unit}</span>
+        {hero.who && <span className="block max-w-36 truncate text-[var(--text-primary)] sm:max-w-56">{hero.who}</span>}
+      </span>
+    </p>
   );
 }
 

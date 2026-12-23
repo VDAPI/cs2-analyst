@@ -17,6 +17,7 @@ export interface PlayerInfo {
   name: string;
   /** Side the player's team finished on. */
   team: "CT" | "T";
+  kills: number;
 }
 
 export interface UtilityFilter {
@@ -28,7 +29,8 @@ export interface UtilityFilter {
   who: string;
 }
 
-export const NO_FILTER: UtilityFilter = { hidden: [], side: "all", round: null, who: "all" };
+/** Nothing narrowed down but the lineup: two teams in one number would say nothing about either. */
+export const homeFilter = (home: "CT" | "T"): UtilityFilter => ({ hidden: [], side: "all", round: null, who: `team:${home}` });
 
 export function passes(e: UtilityEvent, f: UtilityFilter, teamOf: Map<string, "CT" | "T">, ignorePlayer = false): boolean {
   if ((f.hidden as readonly string[]).includes(e.type)) return false;
@@ -50,20 +52,19 @@ interface Props {
   counts: Record<FilterType, number>;
   players: PlayerInfo[];
   rounds: number;
-  myTeam: "CT" | "T" | null;
+  /** The lineup the screen opens on; listed first. */
+  home: "CT" | "T";
+  teamNames: Record<"CT" | "T", string>;
 }
 
-export function UtilityFilters({ filter, onChange, waste, onWaste, totals, counts, players, rounds, myTeam }: Props) {
+export function UtilityFilters({ filter, onChange, waste, onWaste, totals, counts, players, rounds, home, teamNames }: Props) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const active = [filter.side !== "all", filter.round != null, filter.who !== "all"].filter(Boolean).length;
+  const active = [filter.side !== "all", filter.round != null, filter.who !== `team:${home}`].filter(Boolean).length;
   const toggle = (type: FilterType) =>
     onChange({ ...filter, hidden: filter.hidden.includes(type) ? filter.hidden.filter((x) => x !== type) : [...filter.hidden, type] });
   const teams = (["CT", "T"] as const).map((side) => ({ side, list: players.filter((p) => p.team === side) })).filter((x) => x.list.length > 0);
-  // The viewer's own team first.
-  if (myTeam) teams.sort((a) => (a.side === myTeam ? -1 : 1));
-  const teamName = (side: "CT" | "T") =>
-    myTeam ? t(side === myTeam ? "grenadesView.myTeam" : "grenadesView.rivals") : t("grenadesView.teamEnd", { side });
+  teams.sort((a, b) => Number(b.side === home) - Number(a.side === home));
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-[var(--border)] px-3 py-2 sm:px-5 @[60rem]/studio:flex">
@@ -72,7 +73,7 @@ export function UtilityFilters({ filter, onChange, waste, onWaste, totals, count
         value={waste ? "waste" : "all"}
         onChange={(v) => onWaste(v === "waste")}
         options={[
-          { value: "all", label: <Counted text={t("grenadesView.all")} n={totals.judged} /> },
+          { value: "all", label: <Counted text={t("grenadesView.rated")} n={totals.judged} /> },
           { value: "waste", label: <Counted text={t("grenadesView.waste")} n={totals.waste} /> },
         ]}
         className="col-span-2 pointer-coarse:[&_button]:min-h-11"
@@ -151,10 +152,9 @@ export function UtilityFilters({ filter, onChange, waste, onWaste, totals, count
           onChange={(e) => onChange({ ...filter, who: e.target.value })}
           className="h-10 pointer-coarse:h-11 @[60rem]/studio:w-44"
         >
-          <option value="all">{t("grenadesView.everyone")}</option>
           {teams.map(({ side, list }) => (
-            <optgroup key={side} label={teamName(side)}>
-              <option value={`team:${side}`}>{teamName(side)}</option>
+            <optgroup key={side} label={teamNames[side]}>
+              <option value={`team:${side}`}>{teamNames[side]}</option>
               {list.map((p) => (
                 <option key={p.steamId} value={p.steamId}>
                   {p.name}
@@ -162,6 +162,7 @@ export function UtilityFilters({ filter, onChange, waste, onWaste, totals, count
               ))}
             </optgroup>
           ))}
+          <option value="all">{t("grenadesView.everyone")}</option>
         </ToolSelect>
       </div>
     </div>

@@ -62,6 +62,7 @@ export function outlineZone(ctx: CanvasRenderingContext2D, area: ZoneArea, stron
 
 export interface ZoneLabel {
   key: string;
+  /** Empty = the name alone. */
   value: string;
   /** Bigger text, and the name stays on a small map. */
   strong: boolean;
@@ -103,8 +104,8 @@ export function drawZoneLabels(ctx: CanvasRenderingContext2D, areas: readonly Zo
   };
   for (const { item, x, y } of placeLabels(requests, width, height)) {
     const fill = item.quiet ? CANVAS_COLORS.textSecondary : CANVAS_COLORS.textPrimary;
-    if (item.name) write(item.name, x, y - item.gap, item.nameFont, fill);
-    write(item.value, x, item.name ? y + 8 * ui : y, item.valueFont, fill);
+    if (item.name) write(item.name, x, item.value ? y - item.gap : y, item.nameFont, fill);
+    if (item.value) write(item.value, x, item.name ? y + 8 * ui : y, item.valueFont, fill);
   }
   ctx.restore();
 }

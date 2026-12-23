@@ -354,7 +354,7 @@ model Match {
   lineupThrows  LineupGroupThrow[]
 
   // LINEUPS_STAMP the match's throws were last put into lineup groups with
-  // (null = not yet; src/lib/lineups/persist.ts catches up when a map is read).
+  // (null = not yet; the parse worker catches up, src/lib/lineups/backfill.ts).
   lineupsVersion String?
 
   // FINDINGS_STAMP the stored findings were built with (null = never); a

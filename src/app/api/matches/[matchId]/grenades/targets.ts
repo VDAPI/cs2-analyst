@@ -7,14 +7,13 @@
 import type { PrismaClient } from "@prisma/client";
 import type { UtilityEvent } from "@/components/maps/utility-targets";
 import { getPlaceLookup, getUtilityStats } from "@/lib/analysis/persist-utility";
-import { freezeEndTick, ROUND_CLOCK_S, type Point3, type UtilityFrame, type UtilityMoment, type UtilityThrow } from "@/lib/analysis/utility";
+import { freezeEndTick, ROUND_CLOCK_S, type Point3, type ThrowTechnique, type UtilityFrame, type UtilityMoment, type UtilityThrow } from "@/lib/analysis/utility";
 import { asKind, effectKey, throwEffects, throwPrice, throwVerdict } from "@/lib/analysis/utility-verdict";
-import { floorOf } from "@/lib/canvas/radar";
+import { placeUnder } from "@/lib/analysis/utility-place";
 import { decodeRoundTicksCached } from "@/lib/replay/decode-cache";
 import { lanesKey, shortPlace } from "@/lib/team/map-lanes";
 import { loadMapLanes, positionsTeamId } from "@/lib/team/map-lanes-load";
 import { withZones } from "@/lib/team/zones";
-import { radarConfigFor } from "@/lib/utils/maps";
 import { createSideResolver } from "@/lib/utils/sideSplit";
 
 export interface UtilityTargetsData {
@@ -22,9 +21,6 @@ export interface UtilityTargetsData {
   /** $ of grenades left at death over the whole match, per player; null when the demo has no inventories. */
   pocket: Record<string, number | null>;
 }
-
-/** A flash or HE goes off in the air: look for the name of the ground below it. */
-const DROPS = [0, 160, 320, 480, 640, 800];
 
 export async function loadUtilityTargets(
   prisma: PrismaClient,
@@ -45,6 +41,7 @@ export async function loadUtilityTargets(
           ctScore: true,
           tScore: true,
           startTick: true,
+          endTick: true,
           ticks: true,
           grenades: {
             orderBy: { tick: "asc" },
@@ -70,17 +67,25 @@ export async function loadUtilityTargets(
     opts.viewerId ? getUtilityStats(prisma, matchId) : prisma.utilityStats.findMany({ where: { matchId } }),
     opts.viewerId ? positionsTeamId(prisma, opts.viewerId) : undefined,
   ]);
-  const [{ zones }, base] = await Promise.all([loadMapLanes(prisma, match.map, teamId), getPlaceLookup(prisma, match.map)]);
-  const config = radarConfigFor(match.map);
-  const zoned = withZones(zones, base, match.map);
+  const [{ zones }, base, grouped] = await Promise.all([
+    loadMapLanes(prisma, match.map, teamId),
+    getPlaceLookup(prisma, match.map),
+    prisma.lineupGroupThrow.findMany({
+      where: { matchId },
+      select: { steamId: true, roundNumber: true, detTick: true, groupId: true, group: { select: { type: true, technique: true } } },
+    }),
+  ]);
+  const zoned = placeUnder(match.map, withZones(zones, base, match.map));
   const placeOf = (p: Point3): string | null => {
-    for (const drop of DROPS) {
-      const at = { ...p, z: p.z - drop };
-      const name = floorOf(config, at.z) === floorOf(config, p.z) ? zoned(at) : null;
-      if (name) return shortPlace(lanesKey(match.map, teamId), name);
-    }
-    return null;
+    const name = zoned(p);
+    return name && shortPlace(lanesKey(match.map, teamId), name);
   };
+  const wayOf = new Map(
+    grouped.map((t) => [
+      effectKey(t.steamId, { roundNumber: t.roundNumber, tick: t.detTick, type: t.group.type }),
+      { id: t.groupId, technique: t.group.technique as ThrowTechnique },
+    ])
+  );
 
   const teamOf = new Map(match.players.map((p) => [p.steamId, p]));
   const sideOf = createSideResolver(match.rounds);
@@ -91,8 +96,15 @@ export async function loadUtilityTargets(
       )
     )
   );
+  const rounds = match.rounds.map((r) => ({
+    number: r.number,
+    endTick: r.endTick,
+    frames: r.ticks && r.grenades.length > 0 ? (decodeRoundTicksCached(r.ticks) as UtilityFrame[]) : [],
+  }));
+  const framesOf = new Map(rounds.map((r) => [r.number, r.frames]));
   const effects = throwEffects({
     tickRate: match.tickRate,
+    rounds,
     grenades: match.rounds.flatMap((r) => r.grenades.map((g) => ({ ...g, roundNumber: r.number }))),
     utility: stats.map((s) => ({ steamId: s.steamId, moments: Array.isArray(s.moments) ? (s.moments as unknown as UtilityMoment[]) : [] })),
     kills: match.rounds.flatMap((r) =>
@@ -105,7 +117,7 @@ export async function loadUtilityTargets(
   const events = match.rounds
     .filter((r) => opts.round == null || r.number === opts.round)
     .flatMap((r): UtilityEvent[] => {
-      const live = r.ticks && r.grenades.length > 0 ? freezeEndTick(decodeRoundTicksCached(r.ticks) as UtilityFrame[], NaN) : NaN;
+      const live = freezeEndTick(framesOf.get(r.number) ?? [], NaN);
       const plant = Math.min(Infinity, ...r.bombs.map((b) => b.tick));
       return r.grenades.map((g) => {
         const type = asKind(g.grenadeType);
@@ -116,7 +128,8 @@ export async function loadUtilityTargets(
         const side = thrown?.side ?? sideOf(player?.team === "T" ? "T" : "CT", r.number);
         const land = { x: g.landPosX, y: g.landPosY, z: g.landPosZ };
         const from = g.throwTick != null ? { x: g.throwPosX, y: g.throwPosY, z: g.throwPosZ } : thrown ? { x: thrown.x, y: thrown.y, z: thrown.z } : null;
-        const left = Math.round(ROUND_CLOCK_S - (g.tick - live) / match.tickRate);
+        const throwTick = g.throwTick ?? thrown?.throwTick ?? null;
+        const left = throwTick != null && throwTick < plant ? Math.round(ROUND_CLOCK_S - (throwTick - live) / match.tickRate) : NaN;
         return {
           id: g.id,
           matchId,
@@ -126,12 +139,13 @@ export async function loadUtilityTargets(
           steamId: g.throwerSteamId,
           player: player?.name ?? g.throwerName,
           tick: g.tick,
-          throwTick: g.throwTick ?? thrown?.throwTick ?? null,
-          clock: g.tick < plant && left >= 0 && left <= ROUND_CLOCK_S ? left : null,
+          throwTick,
+          clock: left >= 0 ? Math.min(ROUND_CLOCK_S, left) : null,
           land,
           place: placeOf(land),
           from,
           fromPlace: from ? placeOf(from) : null,
+          way: wayOf.get(key) ?? null,
           verdict: throwVerdict(effect),
           cost: throwPrice(type, side),
           damage: effect?.damage ?? 0,

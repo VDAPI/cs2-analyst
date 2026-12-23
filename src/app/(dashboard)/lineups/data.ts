@@ -2,8 +2,9 @@ import { canTrain, setposCommand, type Lineup } from "@/lib/analysis/lineups";
 import type { Point3 } from "@/lib/analysis/utility";
 import { makeWorldToCanvas, type RadarConfig } from "@/lib/canvas/radar";
 import type { SeenMatch } from "@/lib/lineups/load";
-import { clockRange, effectOf, worthKeeping, type MixedThrows, type SeenThrow, type WayInMatches } from "@/lib/lineups/view";
+import { clockRange, effectOf, knowsIt, worthKeeping, type MixedThrows, type SeenThrow, type WayInMatches } from "@/lib/lineups/view";
 import type { FinalSide } from "@/lib/team/roster";
+import { defaultLineup } from "@/lib/team/viewer-side";
 import type { ItemThrow, LineupItem, Px } from "@/components/lineups/types";
 
 export interface ItemContext {
@@ -11,6 +12,8 @@ export interface ItemContext {
   names: ReadonlyMap<string, string>;
   mastered: ReadonlySet<string>;
   inSet: ReadonlySet<string>;
+  /** The rivals' throws: facts only, no advice on what they should change. */
+  rivals?: boolean;
 }
 
 export const toPx = (config: RadarConfig | null, p: Point3): Px => {
@@ -41,8 +44,9 @@ export function wayItem(w: WayInMatches, ctx: ItemContext): LineupItem {
     effect: effectOf(w.throws),
     clock: clockRange(w.throws),
     total: w.total,
-    players: w.players.map((p) => ({ ...p, name: nameIn(ctx, p.steamId) })),
+    players: w.players.map((p) => ({ steamId: p.steamId, name: nameIn(ctx, p.steamId), n: p.n, knows: knowsIt(p) })),
     keep: worthKeeping(w),
+    change: w.change && !ctx.rivals,
     inSet: ctx.inSet.has(w.key),
     mastered: ctx.mastered.has(w.key),
   };
@@ -64,14 +68,15 @@ export function mixedItem(m: MixedThrows, ctx: ItemContext): LineupItem {
     effect: effectOf(m.throws),
     clock: clockRange(m.throws),
     total: { throws: m.throws.length, matches: new Set(m.throws.map((t) => t.matchId)).size },
-    players: [{ steamId: m.steamId, name: nameIn(ctx, m.steamId), n: m.throws.length }],
+    players: [{ steamId: m.steamId, name: nameIn(ctx, m.steamId), n: m.throws.length, knows: false }],
     keep: false,
+    change: m.change && !ctx.rivals,
     inSet: false,
     mastered: false,
   };
 }
 
-/** A lineup of the common base: the throw itself, nobody's name. */
+/** A lineup of the base: the throw itself, nobody's name. */
 export function baseItem(l: Lineup, ctx: ItemContext, note?: string): LineupItem {
   return {
     key: l.key,
@@ -89,8 +94,10 @@ export function baseItem(l: Lineup, ctx: ItemContext, note?: string): LineupItem
     clock: null,
     total: { throws: l.samples, matches: l.matches },
     pros: l.pros,
+    own: l.own,
     players: [],
     keep: canTrain(l),
+    change: false,
     note,
     inSet: ctx.inSet.has(l.key),
     mastered: ctx.mastered.has(l.key),
@@ -103,38 +110,59 @@ export interface SideChoice {
   active: boolean;
 }
 
+export interface ChosenSide {
+  keep: (t: SeenThrow) => boolean;
+  choices: SideChoice[];
+  /** Whose throws these are: "Nasi", "Rywale" or "nick +4". */
+  name: string;
+  rivals: boolean;
+}
+
+const other = (side: FinalSide): FinalSide => (side === "CT" ? "T" : "CT");
+
 /**
- * Whose throws to show. "We" is the team's roster, or the viewer's own player's
- * side; in a match without either, the two sides go by their score and a name.
+ * Whose throws to show: ours or the rivals', and in a match nobody of ours
+ * played, one of the two lineups by its name, the winners first. `chosen` is
+ * one match, or several with somebody of ours in each.
  */
-export function chooseSide(chosen: SeenMatch[], who: string | undefined, names: ReadonlyMap<string, string>, label: { us: string; them: string }): { keep: (t: SeenThrow) => boolean; choices: SideChoice[] } {
+export function chooseSide(chosen: SeenMatch[], who: string | undefined, label: { us: string; them: string }): ChosenSide {
   const only = chosen.length === 1 ? chosen[0] : null;
+  const playersOf = (m: SeenMatch, side: FinalSide) => new Set([...m.sideOf].filter(([, s]) => s === side).map(([id]) => id));
   if (only && !only.ourSide) {
-    const score: Record<FinalSide, number> = { CT: only.scoreCT, T: only.scoreT };
-    const pick: FinalSide = who === "CT" || who === "T" ? who : score.T > score.CT ? "T" : "CT";
-    const players = (s: FinalSide) => [...only.sideOf].filter(([, side]) => side === s).map(([id]) => id);
-    const ids = new Set(players(pick));
+    const first = defaultLineup(only);
+    const pick: FinalSide = who === "CT" || who === "T" ? who : first;
+    const ids = playersOf(only, pick);
     return {
       keep: (t) => ids.has(t.steamId),
-      choices: (["CT", "T"] as const)
-        .map((s) => ({ value: s, active: s === pick, score: score[s], label: `${score[s]} · ${names.get(players(s)[0]) ?? s}` }))
-        .sort((a, b) => b.score - a.score),
+      choices: [first, other(first)].map((s) => ({ value: s, active: s === pick, label: only.lineupNames[s] })),
+      name: only.lineupNames[pick],
+      rivals: false,
     };
   }
-  const known = chosen.filter((m) => m.ourSide);
-  if (known.length === 0) return { keep: () => true, choices: [] };
-  const them = who === "them";
-  const ids = new Set(known.flatMap((m) => [...m.sideOf].filter(([, side]) => (side === m.ourSide) !== them).map(([id]) => id)));
-  const chosenSides = new Map(known.map((m) => [m.id, m]));
+  const rivals = who === "them";
+  // One match's rivals are those five wherever we met them; other rivals are somebody else.
+  const five = rivals && only ? playersOf(only, other(only.ourSide!)) : null;
+  const sideIn = new Map(chosen.map((m) => [m.id, m]));
+  const ours = only && !rivals ? playersOf(only, only.ourSide!) : null;
   return {
     keep: (t) => {
-      const m = chosenSides.get(t.matchId);
-      // In the matches on screen by side; elsewhere the same players.
-      return m ? (m.sideOf.get(t.steamId) === m.ourSide) !== them : ids.has(t.steamId);
+      if (five) return five.has(t.steamId);
+      const m = sideIn.get(t.matchId);
+      if (m?.ourSide) return (m.sideOf.get(t.steamId) === m.ourSide) !== rivals;
+      return ours?.has(t.steamId) ?? false;
     },
     choices: [
-      { value: "us", label: label.us, active: !them },
-      { value: "them", label: label.them, active: them },
+      { value: "us", label: label.us, active: !rivals },
+      { value: "them", label: label.them, active: rivals },
     ],
+    name: rivals ? label.them : label.us,
+    rivals,
   };
+}
+
+/** The match's result as the screen tells it: ours first, else the winners'; lime only for our win. */
+export function matchResult(m: SeenMatch): { score: [number, number]; won: boolean } {
+  const first = m.ourSide ?? defaultLineup(m);
+  const score: [number, number] = first === "CT" ? [m.scoreCT, m.scoreT] : [m.scoreT, m.scoreCT];
+  return { score, won: m.ourSide !== null && score[0] > score[1] };
 }

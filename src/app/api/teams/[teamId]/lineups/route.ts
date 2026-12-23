@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { z } from "zod";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
+import { readableLineups } from "@/lib/lineups/base";
 import { rateLimit } from "@/lib/security/rate-limit-http";
 import { getTeamContext, withTeamLock } from "@/lib/team/load";
 import { canManageContent } from "@/lib/team/roster";
@@ -29,7 +30,9 @@ export async function POST(req: Request, { params }: Props) {
   const body = schema.safeParse(await req.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   const { groupId } = body.data;
-  if (!(await prisma.lineupGroup.findUnique({ where: { id: groupId }, select: { id: true } }))) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  // Somebody else's private lineup answers like one that doesn't exist.
+  const group = await prisma.lineupGroup.findUnique({ where: { id: groupId }, select: { map: true } });
+  if (!group || !(await readableLineups(prisma, session.user.id, group.map, [groupId])).has(groupId)) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const added = await withTeamLock(prisma, teamId, async (tx) => {
     if ((await tx.teamLineup.count({ where: { teamId, groupId: { not: groupId } } })) >= MAX_TEAM_LINEUPS) return false;

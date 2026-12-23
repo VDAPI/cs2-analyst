@@ -1,6 +1,7 @@
 import { getServerSession } from "next-auth";
 import { notFound } from "next/navigation";
 import { HeatmapExplorer } from "@/components/maps/heatmap-explorer";
+import { DEFAULT_MATCHES } from "@/lib/analysis/duel-zones";
 import { loadZoneShapes, mapScope } from "@/lib/analysis/duel-zones-load";
 import { TRADE_WINDOW_S } from "@/lib/analysis/tactics";
 import { authOptions } from "@/lib/auth";
@@ -20,5 +21,6 @@ export default async function MapHeatmapPage({ params }: Props) {
   const [scope, shapes] = await Promise.all([mapScope(prisma, userId, map), loadZoneShapes(prisma, userId, map)]);
   if (!scope) notFound();
 
-  return <HeatmapExplorer map={map} mapName={mapDisplayName(map)} scope={scope} shapes={shapes} tradeSeconds={TRADE_WINDOW_S} />;
+  const recent = Math.min(DEFAULT_MATCHES, scope.matches.filter((m) => m.side !== null).length);
+  return <HeatmapExplorer map={map} mapName={mapDisplayName(map)} scope={scope} shapes={shapes} recent={recent} tradeSeconds={TRADE_WINDOW_S} />;
 }

@@ -8,29 +8,32 @@
  * 3. the filters: lineup, rivals, side in the round, player, matches without us,
  * 4. balance, order of the list, one opened position,
  * 5. points view and the scale of its legend,
- * 6. whose duels: our team, two unknown lineups, the most frequent lineup.
+ * 6. whose duels: our team, two unknown lineups, the most frequent lineup,
+ * 7. parts of the map: every position in exactly one, sums, the same verdict rule.
  *
  * No demo file or database required — everything here is pure.
  */
 import {
   heatEvents,
   heatPoints,
-  lineupName,
   MIN_DUELS,
   outcomeOf,
   rankZones,
-  resolveFocus,
+  regionBalance,
   zoneBalance,
   zoneDetail,
   zoneVerdict,
+  type Balance,
   type HeatFilter,
   type KillRow,
-  type LineupMatch,
   type Side,
 } from "../src/lib/analysis/duel-zones";
+import { resolveFocus, type LineupMatch } from "../src/lib/analysis/duel-zones-focus";
+import { placeRegions, type RegionPlace } from "../src/lib/analysis/duel-zones-regions";
 import { density } from "../src/lib/canvas/heatmap-layer";
 import { balanceText } from "../src/lib/canvas/zone-balance";
 import { spotVerdict } from "../src/lib/team/spot-stats";
+import { zoneProposals } from "../src/lib/team/zone-proposals";
 import { createSideResolver } from "../src/lib/utils/sideSplit";
 
 const checks: Array<[string, boolean]> = [];
@@ -133,10 +136,10 @@ checks.push(
   ["positions add up to the total", zoneBalance(events, theirs).zones.reduce((n, z) => n + z.wins + z.losses, 0) === 6]
 );
 const z = (place: string | null, wins: number, losses: number) => ({ place, wins, losses, verdict: null });
-const ranked = rankZones([z("Dobra", 12, 3), z(null, 50, 50), z("Mała", 1, 2), z("Zła", 3, 12), z("Większa", 4, 5)]);
+const ranked = rankZones([z("Dobra", 12, 3), z(null, 50, 50), z("Mała", 1, 2), z("Zła", 3, 12), z("Większa", 4, 5), z("Stratna", 0, 3)]);
 checks.push(
   ["the list starts with the worst position", same(ranked.enough.map((r) => r.place), ["Zła", "Dobra"])],
-  ["positions with few duels go apart, busiest first; unnamed is not a position", same(ranked.few.map((r) => r.place), ["Większa", "Mała"])]
+  ["positions with few duels go apart, biggest net loss first; unnamed is not a position", same(ranked.few.map((r) => r.place), ["Stratna", "Większa", "Mała"])]
 );
 const detail = zoneDetail(events, ours, "A");
 checks.push(
@@ -166,6 +169,8 @@ checks.push(
 // ─── 6. Whose duels ──────────────────────────────────────
 const line = (id: string, ct: string[], t: string[]): LineupMatch => ({
   id,
+  scoreCT: 8,
+  scoreT: 13,
   players: [...ct.map((s, i) => ({ steamId: s, name: s.toUpperCase(), team: "CT" as const, kills: i })), ...t.map((s, i) => ({ steamId: s, name: s.toUpperCase(), team: "T" as const, kills: i }))],
 });
 const m1 = line("m1", ["a", "b"], ["x", "y"]);
@@ -177,10 +182,56 @@ const stranger = resolveFocus([m1], () => null, () => null);
 const strangers = resolveFocus([m1, m2], () => null, () => ({ side: (m) => (m.id === "m2" ? "T" : null), name: "S +1" }));
 checks.push(
   ["ours where we played, nothing where we did not", mine.mode === "ours" && mine.names === null && same(mine.side, { m1: "T", m2: null })],
-  ["a match without us: two lineups under their names, never \"ours\"", stranger.mode === "lineups" && same(stranger.names, ["B +1", "Y +1"])],
+  ["a match without us: two lineups under their names, the winners first", stranger.mode === "lineups" && same(stranger.names, ["Y +1", "B +1"]) && stranger.side.m1 === "T"],
   ["several matches without us: the most frequent lineup", strangers.mode === "lineups" && same(strangers.names, ["S +1", null]) && same(strangers.side, { m1: null, m2: "T" })],
-  ["no common lineup: nobody is followed", same(resolveFocus([m1, m2], () => null, () => null).side, { m1: null, m2: null })],
-  ["the name is the best fragger and the rest", lineupName(m1.players.slice(0, 1)) === "A" && lineupName([]) === "?"]
+  ["no common lineup: nobody is followed", same(resolveFocus([m1, m2], () => null, () => null).side, { m1: null, m2: null })]
+);
+
+// ─── 7. Parts of the map ─────────────────────────────────
+const sites = { A: { x: 0, y: 0, z: 0 }, B: { x: 4000, y: 0, z: 0 } };
+const place = (name: string, more: Partial<RegionPlace> = {}): RegionPlace => ({ name, ctSpot: null, laneA: null, laneB: null, at: { x: 2000, y: 3000, z: 0 }, ...more });
+const parts = placeRegions(
+  [
+    place("Site", { callout: "Bombsite A" }),
+    place("Kitchen", { ctSpot: "B" }),
+    place("Con", { ctSpot: "Con", laneA: "Con" }),
+    place("Chair", { ctSpot: "Con" }),
+    place("Window", { ctSpot: "Window", laneA: "Mid" }),
+    place("Top Mid"),
+    place("Rampa A"),
+    place("Pit", { at: { x: 500, y: 500, z: 0 } }),
+    place("CT Spawn", { at: { x: 500, y: 500, z: 0 } }),
+    place("Street"),
+    place("Vents", { ctSpot: "A" }),
+    place("Vents", { ctSpot: "B" }),
+  ],
+  sites
+)!;
+checks.push(
+  ["CT position and lanes decide first", parts.Site === "A" && parts.Kitchen === "B" && parts.Con === "A" && parts.Window === "mid"],
+  ["a position without lanes goes with its CT position", parts.Chair === "A"],
+  ["then its own name, then the distance to a bombsite", parts["Top Mid"] === "mid" && parts["Rampa A"] === "A" && parts.Pit === "A"],
+  ["a spawn, a far street and a name on both sites are the rest", parts["CT Spawn"] === "rest" && parts.Street === "rest" && parts.Vents === "rest"],
+  ["no split when a bombsite is unknown", placeRegions([place("Site", { callout: "Bombsite A" }), place("Mid")], {}) === null],
+  ["bombsites one above the other: no guess from the distance", placeRegions([place("A"), place("B"), place("Hut", { at: { x: 0, y: 0, z: 0 } })], { A: { x: 0, y: 0, z: 0 }, B: { x: 100, y: 200, z: -400 } })?.Hut === "rest"]
+);
+// The ready-made zones of every map, with nothing else known about it.
+const readyMade = ["de_ancient", "de_anubis", "de_cache", "de_dust2", "de_inferno", "de_mirage", "de_nuke"].map((map) => ({
+  map,
+  parts: placeRegions(zoneProposals(map).map((p) => place(p.name, { ctSpot: p.ctSpot, laneA: p.laneA, laneB: p.laneB })), {}),
+}));
+if (process.argv.includes("--regions"))
+  for (const { map, parts: of } of readyMade)
+    console.log(map, ["A", "B", "mid", "rest"].map((r) => `\n  ${r}: ${Object.keys(of ?? {}).filter((n) => of?.[n] === r).join(", ")}`).join(""));
+checks.push(["ready-made zones: A and B are told on every map", readyMade.every((m) => m.parts?.A === "A" && m.parts?.B === "B")]);
+
+const wide: Balance = { zones: [z("Site", 6, 4), z("Con", 0, 2), z("Kitchen", 2, 9), z("Street", 1, 1), z("Nowa", 1, 0), z(null, 0, 4)], wins: 10, losses: 20, mean: 1 / 3 };
+const summed = regionBalance(wide, parts);
+checks.push(
+  ["regions add up to the total, duels off every position included", summed.reduce((n, r) => n + r.wins, 0) === 10 && summed.reduce((n, r) => n + r.losses, 0) === 20],
+  ["every position is in exactly one region", summed.flatMap((r) => r.zones).length === wide.zones.length],
+  ["an unknown name is the rest; a region without duels is not shown", same(summed.map((r) => [r.region, r.wins, r.losses]), [["A", 6, 6], ["B", 2, 9], ["rest", 2, 5]])],
+  ["a region is judged like a position", summed.every((r) => r.verdict === zoneVerdict(r.wins, r.losses, wide.mean))]
 );
 
 let failed = 0;

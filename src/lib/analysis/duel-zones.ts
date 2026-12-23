@@ -197,13 +197,33 @@ export function zoneBalance(events: readonly HeatEvent[], filter: HeatFilter): B
   return { zones, wins, losses, mean };
 }
 
-/** Enough duels to read a share: worst first. Too few: the busiest first, numbers only. */
+/** A part of the map (`placeRegions`): a bombsite's side, mid, or none of them. */
+export type Region = "A" | "B" | "mid" | "rest";
+const REGIONS: readonly Region[] = ["A", "B", "mid", "rest"];
+
+export interface RegionBalance extends Omit<ZoneBalance, "place"> {
+  region: Region;
+  /** Its positions; duels off every position are in "rest". */
+  zones: ZoneBalance[];
+}
+
+/** The same duels summed per part of the map, by the same rule; every position is in exactly one. */
+export function regionBalance({ zones, mean }: Balance, regions: Readonly<Record<string, Region>>): RegionBalance[] {
+  return REGIONS.flatMap((region) => {
+    const own = zones.filter((z) => ((z.place !== null && regions[z.place]) || "rest") === region);
+    const wins = own.reduce((n, z) => n + z.wins, 0);
+    const losses = own.reduce((n, z) => n + z.losses, 0);
+    return own.length > 0 ? [{ region, zones: own, wins, losses, verdict: zoneVerdict(wins, losses, mean) }] : [];
+  });
+}
+
+/** Enough duels to read a share: worst first. Too few: the biggest net loss first, numbers only. */
 export function rankZones(zones: readonly ZoneBalance[]): { enough: ZoneBalance[]; few: ZoneBalance[] } {
   const n = (z: ZoneBalance) => z.wins + z.losses;
   const named = zones.filter((z) => z.place !== null);
   return {
     enough: named.filter((z) => n(z) >= MIN_DUELS).sort((a, b) => winShare(a.wins, a.losses) - winShare(b.wins, b.losses) || n(b) - n(a)),
-    few: named.filter((z) => n(z) < MIN_DUELS).sort((a, b) => n(b) - n(a) || b.losses - a.losses),
+    few: named.filter((z) => n(z) < MIN_DUELS).sort((a, b) => b.losses - b.wins - (a.losses - a.wins) || n(b) - n(a)),
   };
 }
 
@@ -292,55 +312,4 @@ export function heatPoints(
     }
     return [{ event, at, side: own }];
   });
-}
-
-// ─── Whose duels ─────────────────────────────────────────
-
-export interface LineupMatch {
-  id: string;
-  players: Array<{ steamId: string; name: string; team: Side; kills: number }>;
-}
-
-/**
- * Whose screen it is. "ours": the viewer's team or the viewer played, `side`
- * says on which end-of-match side (null = not in that match). "lineups": none
- * of the matches has them, so the two lineups go by their players' names and
- * nothing is called "ours".
- */
-export interface Focus {
-  mode: "ours" | "lineups";
-  side: Record<string, Side | null>;
-  /** Names of the followed lineup and, for a single match, of the other one ("lineups" only). */
-  names: [string, string | null] | null;
-}
-
-/** "nick +4": the lineup's best fragger and how many more. */
-export function lineupName(players: LineupMatch["players"]): string {
-  const [first, ...rest] = [...players].sort((a, b) => b.kills - a.kills || a.name.localeCompare(b.name));
-  return first ? (rest.length > 0 ? `${first.name} +${rest.length}` : first.name) : "?";
-}
-
-/**
- * `ourSide`: the end-of-match side of the viewer's team or the viewer, null
- * when they did not play. `mainLineup`: the most frequent lineup of several
- * matches (`detectTeams`), asked for only when nobody of ours played.
- */
-export function resolveFocus(
-  matches: LineupMatch[],
-  ourSide: (m: LineupMatch) => Side | null,
-  mainLineup: (matches: LineupMatch[]) => { side: (m: LineupMatch) => Side | null; name: string } | null
-): Focus {
-  const ours = matches.map((m) => [m.id, ourSide(m)] as const);
-  if (ours.some(([, s]) => s !== null)) return { mode: "ours", side: Object.fromEntries(ours), names: null };
-  if (matches.length === 1) {
-    const [m] = matches;
-    const name = (side: Side) => lineupName(m.players.filter((p) => p.team === side));
-    return { mode: "lineups", side: { [m.id]: "CT" }, names: [name("CT"), name("T")] };
-  }
-  const main = mainLineup(matches);
-  return {
-    mode: "lineups",
-    side: Object.fromEntries(matches.map((m) => [m.id, main?.side(m) ?? null])),
-    names: main && [main.name, null],
-  };
 }

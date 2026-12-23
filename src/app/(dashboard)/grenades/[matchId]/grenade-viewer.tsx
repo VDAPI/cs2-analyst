@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, ChevronLeft, X } from "lucide-react";
 import { UtilityTargetsMap } from "@/components/maps/utility-targets-map";
-import { groupTargets, MIN_JUDGED, playerRows, repeatedWaste, tally, throwerRoutes, wasteOf, type Repeat, type UtilityEvent } from "@/components/maps/utility-targets";
+import { groupTargets, MIN_JUDGED, playerRows, repeatedWaste, tally, throwerRoutes, wasteOf, type Repeat, type UtilityEvent, type UtilityTarget } from "@/components/maps/utility-targets";
 import { Panel, ReplayLink, Studio, StudioColumns, StudioHeader } from "@/components/studio";
 import { Button, InfoPopover, LazyDetails } from "@/components/ui";
 import { HE_MIN_HP, isWaste } from "@/lib/analysis/utility-verdict";
@@ -13,7 +13,7 @@ import { useT } from "@/lib/i18n/client";
 import type { UtilityTargetsData } from "@/app/api/matches/[matchId]/grenades/targets";
 import { RepeatList, TargetList, VerdictLegend } from "./target-list";
 import { clockText, money, replayTick } from "./throw-text";
-import { FILTER_TYPES, NO_FILTER, passes, UtilityFilters, type FilterType, type PlayerInfo, type UtilityFilter } from "./utility-filters";
+import { FILTER_TYPES, homeFilter, passes, UtilityFilters, type FilterType, type PlayerInfo, type UtilityFilter } from "./utility-filters";
 import { PlayerTable, ThrowTable } from "./utility-tables";
 
 const PANEL = { repeats: "grenades.repeats", targets: "grenades.targets", players: "grenades.players", map: "grenades.map" };
@@ -24,20 +24,23 @@ interface Props {
   mapConfig: RadarConfig | null;
   players: PlayerInfo[];
   rounds: number;
-  scoreCT: number;
-  scoreT: number;
-  /** Side the viewer's team finished on; null when the viewer didn't play. */
-  myTeam: "CT" | "T" | null;
+  score: { CT: number; T: number };
+  /** The lineup the screen opens on: ours, else the winners. */
+  home: "CT" | "T";
+  /** "Nasi" / "Rywale", or "nick +4" for both when nobody of ours played. */
+  teamNames: Record<"CT" | "T", string>;
+  /** We won. */
+  won: boolean;
 }
 
 type Load = { state: "loading" } | { state: "error" } | { state: "ready"; data: UtilityTargetsData };
 
 /** Where grenades land, how many did something, from where and by whom; "no effect" adds what it cost. */
-export function GrenadeViewer({ matchId, mapName, mapConfig, players, rounds, scoreCT, scoreT, myTeam }: Props) {
+export function GrenadeViewer({ matchId, mapName, mapConfig, players, rounds, score, home, teamNames, won }: Props) {
   const t = useT();
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
-  const [filter, setFilter] = useState<UtilityFilter>(() => ({ ...NO_FILTER, who: myTeam ? `team:${myTeam}` : "all" }));
+  const [filter, setFilter] = useState<UtilityFilter>(() => homeFilter(home));
   const [waste, setWaste] = useState(false);
   const [selected, setSelected] = useState<{ key: string; pinned: boolean } | null>(null);
   const [focused, setFocused] = useState<readonly UtilityEvent[]>([]);
@@ -84,7 +87,10 @@ export function GrenadeViewer({ matchId, mapName, mapConfig, players, rounds, sc
 
   const repeat = repeats.find((r) => focus.length > 1 && r.events[0].id === focus[0].id)?.key ?? null;
   const pickRepeat = (r: Repeat) => {
-    setSelected({ key: `place:${r.place}`, pinned: true });
+    // Landings at the edge of two callouts: the ring most of them are in.
+    const inside = (x: UtilityTarget) => x.events.filter((e) => r.events.includes(e)).length;
+    const ring = targets.reduce((best, x) => (inside(x) > inside(best) ? x : best), targets[0]);
+    setSelected({ key: ring.key, pinned: true });
     setFocused(r.events);
   };
 
@@ -102,9 +108,13 @@ export function GrenadeViewer({ matchId, mapName, mapConfig, players, rounds, sc
     ) : onMap.length === 0 || (waste && wasteOf(total) === 0) ? (
       <div className="flex flex-wrap items-center gap-3 px-3 py-6 text-sm text-[var(--text-secondary)] sm:px-5">
         {t("grenadesView.noneFiltered")}
-        <Button variant="secondary" size="sm" onClick={() => { setFilter(NO_FILTER); setWaste(false); }}>{t("grenadesView.clear")}</Button>
+        <Button variant="secondary" size="sm" onClick={() => { setFilter(homeFilter(home)); setWaste(false); }}>{t("grenadesView.clear")}</Button>
       </div>
     ) : null;
+
+  const away = home === "CT" ? "T" : "CT";
+  // Whose grenades the big number counts.
+  const who = filter.who === "all" ? t("grenadesView.everyone") : (players.find((p) => p.steamId === filter.who)?.name ?? teamNames[filter.who === "team:T" ? "T" : "CT"]);
 
   const share = (
     <>
@@ -134,12 +144,12 @@ export function GrenadeViewer({ matchId, mapName, mapConfig, players, rounds, sc
               {waste ? (
                 <>
                   <span className="[word-spacing:-0.35em]">{money(total.wasteCost)}</span>
-                  <span className="text-base font-normal tracking-normal text-[var(--text-secondary)]">{t("grenadesView.ofCost", { cost: money(total.cost) })}</span>
+                  <Unit text={t("grenadesView.ofCost", { cost: money(total.cost) })} who={who} />
                 </>
               ) : (
                 <>
                   <span>{share}</span>
-                  <span className="font-sans text-base font-normal tracking-normal text-[var(--text-secondary)]">{t("grenadesView.worked")}</span>
+                  <Unit text={t("grenadesView.worked")} who={who} />
                 </>
               )}
             </p>
@@ -147,9 +157,9 @@ export function GrenadeViewer({ matchId, mapName, mapConfig, players, rounds, sc
         }
         meta={
           <span className="font-mono text-base font-semibold tabular-nums">
-            <span className="text-[var(--ct-blue)]">{scoreCT}</span>
+            <span className={won ? "text-[var(--accent-2)]" : undefined}>{score[home]}</span>
             <span className="text-[var(--text-tertiary)]">:</span>
-            <span className="text-[var(--t-gold)]">{scoreT}</span>
+            <span className="text-[var(--text-secondary)]">{score[away]}</span>
           </span>
         }
       />
@@ -164,7 +174,8 @@ export function GrenadeViewer({ matchId, mapName, mapConfig, players, rounds, sc
             counts={counts}
             players={players}
             rounds={rounds}
-            myTeam={myTeam}
+            home={home}
+            teamNames={teamNames}
           />
         </div>
       )}
@@ -226,7 +237,7 @@ export function GrenadeViewer({ matchId, mapName, mapConfig, players, rounds, sc
                       pocket={wholeMatch ? (data?.pocket ?? null) : null}
                       teamOf={teamOf}
                       picked={teamOf.has(filter.who) ? filter.who : null}
-                      onPick={(who) => setFilter({ ...filter, who: who ?? "all" })}
+                      onPick={(who) => setFilter({ ...filter, who: who ?? `team:${teamOf.get(filter.who) ?? home}` })}
                     />
                   )}
                 </Panel>
@@ -300,6 +311,16 @@ export function GrenadeViewer({ matchId, mapName, mapConfig, players, rounds, sc
         </LazyDetails>
       )}
     </Studio>
+  );
+}
+
+/** What the big number counts, and whose. */
+function Unit({ text, who }: { text: string; who: string }) {
+  return (
+    <span className="min-w-0 self-center text-sm font-normal leading-tight tracking-normal text-[var(--text-secondary)]">
+      <span className="block font-sans">{text}</span>
+      <span className="block max-w-36 truncate font-sans text-[var(--text-primary)] sm:max-w-56">{who}</span>
+    </span>
   );
 }
 

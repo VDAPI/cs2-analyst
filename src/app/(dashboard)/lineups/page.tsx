@@ -2,19 +2,19 @@ import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
-import { LineupsView, type ListSection, type Picker } from "@/components/lineups/lineups-view";
+import { LineupsView, type Hero, type ListSection, type Picker } from "@/components/lineups/lineups-view";
 import type { DetailContext } from "@/components/lineups/lineup-detail";
 import type { LineupItem, Px } from "@/components/lineups/types";
 import { canTrain, LINEUP_MIN_MATCHES, LINEUP_MIN_SAMPLES } from "@/lib/analysis/lineups";
-import { computeAndPersistUtility } from "@/lib/analysis/persist-utility";
 import { findingCopy } from "@/lib/coach/copy";
 import { getT } from "@/lib/i18n/server";
-import type { MessageKey } from "@/lib/i18n/translate";
-import { loadSeenMatches, loadSeenThrows, loadWays, type SeenMatch } from "@/lib/lineups/load";
+import { pluralForm, type MessageKey } from "@/lib/i18n/translate";
+import { ensureMatchLineups } from "@/lib/lineups/backfill";
+import { loadLineupBase } from "@/lib/lineups/base";
+import { loadChosenThrows, loadSeenMatches, loadSeenThrows, loadWays, type SeenMatch } from "@/lib/lineups/load";
 import { lineupPlaces } from "@/lib/lineups/names";
-import { catchUpLineups, loadLineupBase, loadMastered } from "@/lib/lineups/persist";
-import { matchLineups, teamSet } from "@/lib/lineups/view";
-import { radarCrop } from "@/lib/studio/radar-crop";
+import { loadMastered } from "@/lib/lineups/persist";
+import { isRated, matchLineups, teamSet } from "@/lib/lineups/view";
 import { getTeamContext, type TeamContext } from "@/lib/team/load";
 import { canManageContent } from "@/lib/team/roster";
 import { cfgFileName, execName, MAX_CFG_LINEUPS } from "@/lib/training/cfg";
@@ -23,13 +23,14 @@ import { findingPractice } from "@/lib/training/persist";
 import { formatShortDate } from "@/lib/utils/formatters";
 import { MAP_CONFIGS, radarConfigFor } from "@/lib/utils/maps";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import { baseItem, chooseSide, mixedItem, toPx, wayItem, type ItemContext, type SideChoice } from "./data";
+import { baseItem, chooseSide, matchResult, mixedItem, toPx, wayItem, type ItemContext } from "./data";
 
 /**
  * /lineups — grenades worth repeating. "Z meczów": what our players threw the
  * same way in one match (or all of them), whether it worked and who can do it.
  * "Zestaw": the lineups the team keeps, and who has learned them. "Baza":
- * lineups repeated across every analysed match, without names (S11, S22).
+ * lineups repeated across matches, without names (S11, S22). Reads only what it
+ * shows; the parse worker keeps the throws of every match in groups.
  * `?finding=` (report, replay) shows the lineups to practise after a mistake.
  */
 
@@ -40,13 +41,12 @@ interface Props {
 type Tab = "matches" | "set" | "base";
 type Show = "all" | "todo" | "mastered";
 const SHOW_KEY: Record<Show, MessageKey> = { all: "lineups.showAll", todo: "lineups.showTodo", mastered: "lineups.showMastered" };
+const REPEATED_KEY: Record<"one" | "few" | "many", MessageKey> = { one: "lineups.repeatedOne", few: "lineups.repeatedFew", many: "lineups.repeatedMany" };
 const REASON_KEY: Record<LineupPick["reason"], MessageKey> = {
   target: "lineups.practiceTarget",
   same_spot: "lineups.practiceSame",
   nearby: "lineups.practiceNearby",
 };
-/** Matches from before the utility analysis computed per page view, at most. */
-const BACKFILL_PER_VIEW = 6;
 const MAX_BASE = 60;
 
 export default async function LineupsPage({ searchParams }: Props) {
@@ -96,7 +96,7 @@ export default async function LineupsPage({ searchParams }: Props) {
     title: t("lineups.title"),
     map: mapPicker,
     config,
-    crop: radarCrop(map),
+    mapName: mapDisplayName(map),
     mapLabel: t("lineups.radarLabel", { map: mapDisplayName(map) }),
     choicesLabel: t("lineups.whose"),
   };
@@ -111,6 +111,7 @@ export default async function LineupsPage({ searchParams }: Props) {
       <LineupsView
         {...screen}
         tabs={tabs(0)}
+        hero={null}
         pickers={[]}
         choices={[]}
         sections={[]}
@@ -126,7 +127,7 @@ export default async function LineupsPage({ searchParams }: Props) {
 
   const ctx: DetailContext = { map, config, editTeamId, dates: data.dates };
   // One spot is not enough for a run-up: those stay out of the config.
-  const trainable = data.sections.flatMap((s) => s.items).filter((i) => i.setpos);
+  const trainable = data.sections.flatMap((s) => s.items).filter((i) => i.setpos && !(i.change && tab === "matches"));
   const cfgFile = cfgFileName("lineups", map);
   const cfgKeys = trainable.slice(0, MAX_CFG_LINEUPS).map((i) => i.key);
   return (
@@ -134,6 +135,9 @@ export default async function LineupsPage({ searchParams }: Props) {
       key={[map, tab, params.match, params.who, params.finding, params.show, teamId].join("|")}
       {...screen}
       tabs={tabs(data.setSize)}
+      hero={data.hero ?? null}
+      result={data.result}
+      pending={data.pending}
       pickers={data.pickers}
       choices={data.choices}
       sections={data.sections}
@@ -172,7 +176,7 @@ export default async function LineupsPage({ searchParams }: Props) {
     const common = { setSize: set.length, pickers: [], choices: [], pairs: [], dates: {}, mark: null, back: null };
 
     if (tab === "base") {
-      const base = await loadLineupBase(prisma, map, placeOf);
+      const base = await loadLineupBase(prisma, map, placeOf, userId);
       const itemCtx: ItemContext = { config, names: new Map(), mastered: await loadMastered(prisma, userId, map), inSet };
       if (practice) {
         // The finding's picks with this screen's names.
@@ -191,8 +195,9 @@ export default async function LineupsPage({ searchParams }: Props) {
       const done = base.filter((l) => l.type !== "DECOY" && canTrain(l) && itemCtx.mastered.has(l.key)).length;
       return {
         ...common,
+        hero: shown.length > 0 && show === "all" ? { value: String(done), of: shown.length, unit: t("lineups.masteredUnit") } : null,
         choices: base.length > 0 ? (Object.keys(SHOW_KEY) as Show[]).map((s) => ({ href: href({ tab: "base", show: s === "all" ? null : s }), label: t(SHOW_KEY[s]), active: s === show })) : [],
-        sections: shown.length > 0 ? [{ id: "lineups.base", title: t("lineups.tabBase"), items: shown.slice(0, MAX_BASE).map((l) => baseItem(l, itemCtx)), summary: `${done}/${shown.length}`, info: t("lineups.baseInfo", { samples: LINEUP_MIN_SAMPLES, matches: LINEUP_MIN_MATCHES }) }] : [],
+        sections: shown.length > 0 ? [{ id: "lineups.base", title: t("lineups.tabBase"), items: shown.slice(0, MAX_BASE).map((l) => baseItem(l, itemCtx)), info: t("lineups.baseInfo", { samples: LINEUP_MIN_SAMPLES, matches: LINEUP_MIN_MATCHES }) }] : [],
         empty: params.finding
           ? { title: t("lineups.practiceTitle"), text: t("lineups.practiceNotFound"), href: href({ tab: "base", finding: null }), cta: t("lineups.tabBase") }
           : base.length > 0
@@ -202,7 +207,6 @@ export default async function LineupsPage({ searchParams }: Props) {
     }
 
     const { matches, names } = await loadSeenMatches(prisma, userId, map, team);
-    await backfill(matches);
     const itemCtx: ItemContext = { config, names, mastered: await loadMastered(prisma, userId, map), inSet };
     const dates = Object.fromEntries(matches.map((m) => [m.id, formatShortDate(m.date)]));
 
@@ -210,33 +214,45 @@ export default async function LineupsPage({ searchParams }: Props) {
       const teamPicker: Picker[] =
         memberships.length > 1 ? [{ label: t("lineups.team"), value: teamId!, options: memberships.map((m) => ({ value: m.team.id, label: m.team.name, href: href({ team: m.team.id }) })) }] : [];
       if (!team) return { ...common, sections: [], empty: { title: t("lineups.setNoTeam"), text: t("lineups.setNoTeamText"), href: "/team", cta: t("lineups.setCreateTeam") } };
-      const ids = matches.filter((m) => m.team).map((m) => m.id);
-      const [{ throws }, ways] = await Promise.all([loadSeenThrows(prisma, ids, placeOf), loadWays(prisma, set.map((s) => s.groupId), placeOf, map)]);
-      const entries = teamSet(set.flatMap((s) => ways.get(s.groupId) ?? []), throws, team.roster);
+      const ours = matches.filter((m) => m.team);
+      const kept = set.map((x) => x.groupId);
+      const [throws, ways] = await Promise.all([loadSeenThrows(prisma, ours.map((m) => m.id), kept), loadWays(prisma, kept, placeOf, map)]);
+      const entries = teamSet(kept.flatMap((id) => ways.get(id) ?? []), throws, team.roster);
       const items = entries.map((e): LineupItem => ({ ...wayItem(e, itemCtx), side: e.throws.length > 0 ? wayItem(e, itemCtx).side : "both" }));
+      // Smokes get no verdict, so nobody can be said to have learned them: they are only counted.
+      const rated = entries.filter((e) => isRated(e.type));
+      const known = rated.filter((e) => e.known > 0).length;
       return {
         ...common,
         dates,
+        pending: ours.filter((m) => !m.ready).length,
         pickers: teamPicker,
         roster: rosterNames(team, names),
-        sections: items.length > 0 ? [{ id: "lineups.set", title: t("lineups.someoneKnows"), items, summary: `${entries.filter((e) => e.known > 0).length}/${entries.length}`, info: t("lineups.setInfo") }] : [],
+        hero: rated.length > 0 ? { value: String(known), of: rated.length, unit: t("lineups.someoneKnows"), who: team.team.name } : null,
+        sections: items.length > 0 ? [{ id: "lineups.set", title: t("lineups.tabSet"), items, info: t("lineups.setInfo") }] : [],
         empty: { title: t("lineups.setEmpty"), text: t(editTeamId ? "lineups.setEmptyText" : "lineups.setEmptyPlayer"), href: href({ tab: null }), cta: t("lineups.tabMatches") },
       };
     }
 
     const noMatch = { title: t("lineups.noMatches", { map: mapDisplayName(map) }), text: t("lineups.noMatchesText"), href: "/upload", cta: t("lineups.addMatch") };
     if (matches.length === 0) return { ...common, sections: [], empty: noMatch };
-    const one = params.match === "all" ? null : (matches.find((m) => m.id === params.match) ?? matches[0]);
-    const chosen = one ? [one] : matches;
-    const { throws, ways } = await loadSeenThrows(prisma, matches.map((m) => m.id), placeOf);
-    const side = chooseSide(chosen, params.who, names, { us: t("lineups.us"), them: t("lineups.them") });
-    const found = matchLineups(throws.filter(side.keep), ways, new Set(chosen.map((m) => m.id)), placeOf);
+    const withUs = matches.filter((m) => m.ourSide);
+    const one = params.match === "all" && withUs.length > 1 ? null : (matches.find((m) => m.id === params.match) ?? matches[0]);
+    if (one && !one.ready) await ensureMatchLineups(prisma, one.id);
+    const chosen = one ? [one] : withUs;
+    const side = chooseSide(chosen, params.who, { us: t("lineups.us"), them: t("lineups.them") });
+    itemCtx.rivals = side.rivals;
+    const chosenIds = new Set(chosen.map((m) => m.id));
+    const throws = await loadChosenThrows(prisma, [...chosenIds], matches.filter((m) => !chosenIds.has(m.id)).map((m) => m.id), side.keep);
+    const ways = await loadWays(prisma, [...new Set(throws.map((x) => x.groupId))], placeOf);
+    const found = matchLineups(throws, ways, chosenIds, placeOf);
     const link = (next: { match?: string; who?: string }) => href({ match: params.match, who: params.who, ...next });
-    const score = (m: SeenMatch) => (m.ourSide === "T" ? `${m.scoreT}:${m.scoreCT}` : `${m.scoreCT}:${m.scoreT}`);
+    const score = (m: SeenMatch) => matchResult(m).score.join(":");
     const sections: ListSection[] = [
       { id: "lineups.repeated", title: t("lineups.repeated"), items: found.repeated.map((w) => wayItem(w, itemCtx)), info: t("lineups.repeatedInfo") },
-      { id: "lineups.mixed", title: t("lineups.mixed"), items: found.mixed.map((m) => mixedItem(m, itemCtx)), info: t("lineups.mixedInfo") },
+      { id: "lineups.mixed", title: t("lineups.mixed"), items: found.mixed.map((m) => mixedItem(m, itemCtx)), info: t(side.rivals ? "lineups.mixedInfoRivals" : "lineups.mixedInfo") },
     ];
+    const allMatches = { value: "all", label: t("lineups.allMatches", { n: withUs.length }), href: link({ match: "all", who: undefined }) };
     return {
       ...common,
       dates,
@@ -245,40 +261,29 @@ export default async function LineupsPage({ searchParams }: Props) {
           label: t("lineups.match"),
           value: one?.id ?? "all",
           options: [
-            ...(matches.length > 1 ? [{ value: "all", label: t("lineups.allMatches", { n: matches.length }), href: link({ match: "all", who: undefined }) }] : []),
+            ...(withUs.length > 1 ? [allMatches] : []),
             ...matches.map((m) => ({ value: m.id, label: `${formatShortDate(m.date)} · ${score(m)}`, href: link({ match: m.id, who: undefined }) })),
           ],
         },
       ],
-      choices: side.choices.map((c: SideChoice) => ({ href: link({ who: c.value }), label: c.label, active: c.active })),
+      hero: { value: String(found.repeated.length), unit: t(REPEATED_KEY[pluralForm(locale, found.repeated.length)]), who: side.name },
+      result: one ? matchResult(one) : undefined,
+      pending: one ? 0 : chosen.filter((m) => !m.ready).length,
+      choices: side.choices.map((c) => ({ href: link({ who: c.value }), label: c.label, active: c.active })),
       sections: sections.filter((s) => s.items.length > 0),
       pairs: found.pairs.map((w) => wayItem(w, itemCtx)),
-      empty: { title: t("lineups.noneTitle"), text: t(throws.length === 0 ? "lineups.noThrows" : "lineups.noneRepeated"), ...(matches.length > 1 && one && { href: link({ match: "all", who: undefined }), cta: t("lineups.allMatches", { n: matches.length }) }) },
+      empty: { title: t("lineups.noneTitle"), text: t(throws.length === 0 ? "lineups.noThrows" : "lineups.noneRepeated"), ...(withUs.length > 1 && one && { href: allMatches.href, cta: allMatches.label }) },
     };
-  }
-
-  /** Matches analysed before the utility analysis or before throws were grouped, a few per view. */
-  async function backfill(matches: SeenMatch[]) {
-    const ids = matches.map((m) => m.id);
-    const missing = await prisma.match.findMany({
-      where: { id: { in: ids }, utility: { none: {} }, rounds: { some: { ticks: { isNot: null } } } },
-      select: { id: true },
-      orderBy: { date: "desc" },
-      take: BACKFILL_PER_VIEW,
-    });
-    for (const m of missing) {
-      try {
-        await computeAndPersistUtility(prisma, m.id);
-      } catch (error) {
-        console.error(`[lineups] utility backfill failed match=${m.id}:`, error);
-      }
-    }
-    await catchUpLineups(prisma, map, ids);
   }
 }
 
 interface Loaded {
   setSize: number;
+  hero?: Hero | null;
+  /** The one match on screen. */
+  result?: { score: [number, number]; won: boolean };
+  /** Matches the parse worker has not put into groups yet. */
+  pending?: number;
   pickers: Picker[];
   choices: Array<{ label: string; href: string; active: boolean }>;
   sections: ListSection[];

@@ -4,8 +4,8 @@
  *
  * - `syncMatchLineups` runs whenever a match's UtilityStats are written. Doing
  *   it again changes nothing: throws keep their group, group ids never change.
- * - Matches analysed before this existed are caught up when their map is read
- *   (`catchUpLineups`, a few at a time), so screens only read.
+ * - Matches analysed before this existed are caught up by the parse worker
+ *   (backfill.ts), so screens only read. What a viewer may see: base.ts, load.ts.
  * - How often a lineup was thrown is counted from the throws, so a deleted
  *   match takes its own away (the FK cascades).
  * - Lineups never break an analysis or a page: callers use `trySync…`, which logs.
@@ -13,9 +13,7 @@
 import { randomUUID } from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import {
-  canTrain,
   groupCentre,
-  LINEUP_MIN_MATCHES,
   LINEUP_MIN_SAMPLES,
   placeThrow,
   START_TOL,
@@ -32,9 +30,7 @@ import { decodeRoundTicksCached } from "@/lib/replay/decode-cache";
 import { nearestLegacyGroup } from "./legacy";
 
 /** Bump when grouping, verdicts or the stored columns change: matches are put into groups again. */
-const LINEUPS_STAMP = "1";
-/** Time one page view or analysis may spend catching up older matches. */
-const CATCH_UP_MS = 2500;
+export const LINEUPS_STAMP = "2";
 
 interface NewThrow extends UtilityThrow {
   steamId: string;
@@ -58,8 +54,9 @@ async function loadThrows(prisma: PrismaClient, matchId: string): Promise<{ map:
         select: {
           number: true,
           startTick: true,
+          endTick: true,
           ticks: true,
-          grenades: { select: { throwerSteamId: true, tick: true, grenadeType: true, damageDealt: true, playersFlashed: true, duration: true } },
+          grenades: { select: { throwerSteamId: true, tick: true, grenadeType: true, damageDealt: true, playersFlashed: true, duration: true, landPosX: true, landPosY: true, landPosZ: true } },
           kills: { select: { attackerSteamId: true, victimSteamId: true, tick: true, weapon: true } },
           shots: { where: { weapon: { in: GRENADE_WEAPONS } }, select: { steamId: true, tick: true, velX: true, velY: true } },
           bombs: { where: { type: "PLANTED" }, select: { tick: true } },
@@ -69,7 +66,9 @@ async function loadThrows(prisma: PrismaClient, matchId: string): Promise<{ map:
   });
   if (!match || match.utility.length === 0) return null;
   const team = new Map(match.players.map((p) => [p.steamId, p.team]));
+  const frames = new Map(match.rounds.map((r) => [r.number, r.ticks ? (decodeRoundTicksCached(r.ticks) as UtilityFrame[]) : []]));
   const effects = throwEffects({
+    rounds: match.rounds.map((r) => ({ number: r.number, endTick: r.endTick, frames: frames.get(r.number)! })),
     grenades: match.rounds.flatMap((r) => r.grenades.map((g) => ({ ...g, roundNumber: r.number }))),
     utility: match.utility.map((u) => ({ steamId: u.steamId, moments: Array.isArray(u.moments) ? (u.moments as unknown as UtilityMoment[]) : [] })),
     kills: match.rounds.flatMap((r) => r.kills.filter((k) => team.get(k.attackerSteamId) !== team.get(k.victimSteamId)).map((k) => ({ ...k, roundNumber: r.number }))),
@@ -80,7 +79,7 @@ async function loadThrows(prisma: PrismaClient, matchId: string): Promise<{ map:
     match.rounds.map((r) => [
       r.number,
       {
-        freezeEnd: r.ticks ? freezeEndTick(decodeRoundTicksCached(r.ticks) as UtilityFrame[], r.startTick + 15 * match.tickRate) : null,
+        freezeEnd: r.ticks ? freezeEndTick(frames.get(r.number)!, r.startTick + 15 * match.tickRate) : null,
         plant: r.bombs.length ? Math.min(...r.bombs.map((b) => b.tick)) : Infinity,
       },
     ])
@@ -265,21 +264,6 @@ export async function trySyncMatchLineups(prisma: PrismaClient, matchId: string)
   }
 }
 
-/** Matches of a map not in groups yet (analysed earlier, or by older rules), newest first, within a time budget. */
-export async function catchUpLineups(prisma: PrismaClient, map: string, matchIds?: string[]): Promise<void> {
-  const until = Date.now() + CATCH_UP_MS;
-  const rows = await prisma.match.findMany({
-    where: { map, utility: { some: {} }, OR: [{ lineupsVersion: null }, { lineupsVersion: { not: LINEUPS_STAMP } }], ...(matchIds && { id: { in: matchIds } }) },
-    orderBy: { date: "desc" },
-    select: { id: true },
-    take: 50,
-  });
-  for (const m of rows) {
-    if (Date.now() > until) return;
-    await trySyncMatchLineups(prisma, m.id);
-  }
-}
-
 // ─── Reading ─────────────────────────────────────────────
 
 /** A stored group as a lineup, without counts. */
@@ -290,36 +274,6 @@ export function lineupOf(
   const best = bestOf(g);
   const land = { x: g.landX, y: g.landY, z: g.landZ };
   return { ...best, key: g.id, type: g.type as GrenadeKind, technique: g.technique as ThrowTechnique, land, landPlace: placeOf(land), throwPlace: placeOf(best) };
-}
-
-/**
- * The base of a map: groups thrown at least LINEUP_MIN_SAMPLES times in
- * LINEUP_MIN_MATCHES matches of any account. Only the lineup itself: no names,
- * no matches. One demo uploaded twice counts once.
- */
-export async function loadLineupBase(prisma: PrismaClient, map: string, placeOf: (p: Point3) => string | null): Promise<Lineup[]> {
-  await catchUpLineups(prisma, map);
-  const counts = await prisma.$queryRaw<Array<{ id: string; samples: number; matches: number; players: number; pros: number; ct: boolean; t: boolean }>>`
-    SELECT o."groupId" AS id,
-           COUNT(DISTINCT (o."steamId", o."throwTick", m."totalTicks"))::int AS samples,
-           COUNT(DISTINCT m."totalTicks")::int AS matches,
-           COUNT(DISTINCT o."steamId")::int AS players,
-           (COUNT(DISTINCT (o."steamId", o."throwTick", m."totalTicks")) FILTER (WHERE u."pro"))::int AS pros,
-           bool_or(o."side" = 'CT') AS ct, bool_or(o."side" = 'T') AS t
-    FROM "LineupGroupThrow" o
-    JOIN "Match" m ON m."id" = o."matchId"
-    JOIN "DemoUpload" u ON u."matchId" = m."id" AND u."deletedAt" IS NULL
-    WHERE m."map" = ${map}
-    GROUP BY o."groupId"
-    HAVING COUNT(DISTINCT (o."steamId", o."throwTick", m."totalTicks")) >= ${LINEUP_MIN_SAMPLES} AND COUNT(DISTINCT m."totalTicks") >= ${LINEUP_MIN_MATCHES}`;
-  const byId = new Map(counts.map((c) => [c.id, c]));
-  const groups = await prisma.lineupGroup.findMany({ where: { id: { in: [...byId.keys()] } } });
-  return groups
-    .map((g): Lineup => {
-      const c = byId.get(g.id)!;
-      return { ...lineupOf(g, placeOf), side: c.ct && c.t ? "both" : c.ct ? "CT" : "T", samples: c.samples, matches: c.matches, players: c.players, pros: c.pros };
-    })
-    .sort((a, b) => Number(canTrain(b)) - Number(canTrain(a)) || b.samples - a.samples || a.key.localeCompare(b.key));
 }
 
 /**

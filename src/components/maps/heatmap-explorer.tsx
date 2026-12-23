@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, X } from "lucide-react";
 import { Panel, Studio, StudioColumns, StudioHeader } from "@/components/studio";
 import { Button, InfoPopover } from "@/components/ui";
 import { Segmented, ToolSelect } from "@/components/tools/segmented";
@@ -16,9 +16,11 @@ import {
   zoneDetail,
   type HeatEvent,
   type HeatFilter,
+  type Region,
   type Side,
 } from "@/lib/analysis/duel-zones";
 import type { HeatScope, ZoneShapes } from "@/lib/analysis/duel-zones-load";
+import { balanceText } from "@/lib/canvas/zone-balance";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 import { formatShortDate } from "@/lib/utils/formatters";
@@ -41,6 +43,8 @@ interface HeatmapExplorerProps {
   mapName: string;
   scope: HeatScope;
   shapes: ZoneShapes;
+  /** Matches behind "Last n" on this map; 0 = nothing beyond this match. */
+  recent: number;
   tradeSeconds: number;
 }
 
@@ -49,7 +53,7 @@ interface HeatmapExplorerProps {
  * the opened position live in the address, so coming back from the replay
  * shows the same thing; they only recount what is already loaded.
  */
-export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, tradeSeconds }: HeatmapExplorerProps) {
+export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, tradeSeconds }: HeatmapExplorerProps) {
   const t = useT();
   const { matches, players, focus } = scope;
   const named = shapes.cells.length + shapes.zones.length > 0;
@@ -140,6 +144,13 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, tradeSec
   const [shot, setShot] = useState<HeatEvent | null>(null);
   const [point, setPoint] = useState<HeatEvent | null>(null);
   const [single, setSingle] = useState(true);
+  const [shut, setShut] = useState<ReadonlySet<Region>>(new Set());
+  const toggleRegion = (region: Region) =>
+    setShut((was) => {
+      const next = new Set(was);
+      if (!next.delete(region)) next.add(region);
+      return next;
+    });
   useEffect(() => {
     setShot(null);
     setPoint(null);
@@ -166,6 +177,13 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, tradeSec
     change({ zone: place }, zone ? "replace" : "push");
   };
   const close = () => change({ zone: null });
+  // Everything the player set goes along; an address ignores what it has no use for.
+  const scopeHref = (path: string, match: string | null) => {
+    const next = new URLSearchParams(query.toString());
+    if (match) next.set("from", match);
+    else next.delete("from");
+    return path + (next.size > 0 ? `?${next}` : "");
+  };
   const clear = () => change({ side: null, player: null });
 
   // ─── Pieces ─────────────────────────────────────────────
@@ -259,7 +277,7 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, tradeSec
                 </Link>
               </p>
             ) : events ? (
-              <ZoneList balance={balance} hover={hover} onHover={setHover} onPlace={open} />
+              <ZoneList balance={balance} regions={shapes.regions} shut={shut} onToggle={toggleRegion} hover={hover} onHover={setHover} onPlace={open} />
             ) : (
               <p role="status" className="px-3 py-4 text-sm text-[var(--text-tertiary)] sm:px-5">{t("heatmaps.loading")}</p>
             ))}
@@ -284,7 +302,7 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, tradeSec
             <span className="truncate">{mapName}</span>
             {only && (
               <span className="hidden shrink-0 font-mono text-lg tabular-nums text-[var(--text-secondary)] sm:inline">
-                {only.score[0]}:{only.score[1]}
+                <span className={cn(focus.mode === "ours" && only.score[0] > only.score[1] && "text-[var(--accent-2)]")}>{only.score[0]}</span>:{only.score[1]}
               </span>
             )}
           </span>
@@ -305,12 +323,13 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, tradeSec
           ) : undefined
         }
         meta={
-          cameFrom && (
+          cameFrom &&
+          recent > 0 && (
             <ScopeLinks
               label={t("heatmaps.scope")}
               items={[
-                { href: `/heatmaps/${cameFrom}`, label: t("heatmaps.thisMatch"), active: matchId !== undefined },
-                { href: `/heatmaps/map/${map}?from=${cameFrom}`, label: t("heatmaps.lastMatches", { n: DEFAULT_MATCHES }), active: matchId === undefined },
+                { href: scopeHref(`/heatmaps/${cameFrom}`, null), label: t("heatmaps.thisMatch"), active: matchId !== undefined },
+                { href: scopeHref(`/heatmaps/map/${map}`, cameFrom), label: recent > 1 ? t("heatmaps.lastMatches", { n: recent }) : t("heatmaps.lastOne"), active: matchId === undefined },
               ]}
             />
           )
@@ -359,7 +378,7 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, tradeSec
               id={MAP_PANEL}
               title={t("heatmaps.map")}
               actions={
-                <div className="ml-auto flex items-center gap-2 py-1">
+                <div className="ml-auto flex min-w-0 items-center gap-2 py-1">
                   {radar.mode === "switch" && (
                     <Segmented
                       size="sm"
@@ -373,12 +392,14 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, tradeSec
                       ]}
                     />
                   )}
+                  {/* One column: the answer to a tap is above the map, in place of the view switch, so the map does not move. */}
+                  {zone && detail && events && <OpenedZone place={zone} wins={detail.wins} losses={detail.losses} onClose={close} />}
                   <Segmented<"zones" | "points">
                     size="sm"
                     label={t("heatmaps.view")}
                     value={view}
                     onChange={(v) => change({ view: v === "points" ? v : named ? null : "zones", zone: null, ...(v === "zones" && who === "all" && { who: null }) })}
-                    className={touch}
+                    className={cn(touch, zone && events && "hidden @[60rem]/studio:flex")}
                     options={[
                       { value: "zones", label: t("heatmaps.zones") },
                       { value: "points", label: t("heatmaps.points") },
@@ -405,6 +426,31 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, tradeSec
         }}
       />
     </Studio>
+  );
+}
+
+/** "A 33% · 5–10 ✕": the opened position over the map, where its numbers are far below. */
+function OpenedZone({ place, wins, losses, onClose }: { place: string; wins: number; losses: number; onClose: () => void }) {
+  const t = useT();
+  const share = balanceText(wins, losses);
+  return (
+    <div role="status" className="flex min-w-0 items-center rounded-lg border border-[var(--accent)] bg-[var(--accent-muted)] py-1 pl-3 text-sm @[60rem]/studio:hidden">
+      <span className="truncate font-display font-semibold">{place}</span>
+      <span className="ml-2 shrink-0 font-mono font-semibold tabular-nums">{share}</span>
+      {share.endsWith("%") && (
+        <span className="ml-1.5 shrink-0 font-mono text-[13px] tabular-nums text-[var(--text-secondary)]">
+          · {wins}–{losses}
+        </span>
+      )}
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label={t("heatmaps.closeZone", { zone: place })}
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none"
+      >
+        <X className="h-4 w-4" aria-hidden />
+      </button>
+    </div>
   );
 }
 

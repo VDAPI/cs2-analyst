@@ -7,15 +7,19 @@ import type { PrismaClient } from "@prisma/client";
 import { ownScore } from "@/lib/match-score";
 import { detectTeams } from "@/lib/team/detect";
 import { findTeamMatches, getTeamContext, uniqueDemos } from "@/lib/team/load";
-import { lanesKey, shortPlace } from "@/lib/team/map-lanes";
+import { ctSpotOf, lanesKey, placeKey, shortPlace } from "@/lib/team/map-lanes";
 import { loadMapLanes, positionsTeamId } from "@/lib/team/map-lanes-load";
-import { rivalSideInMatch, teamSideInMatch } from "@/lib/team/roster";
+import { rivalSideInMatch } from "@/lib/team/roster";
+import { lineupName, loadViewerSide } from "@/lib/team/viewer-side";
 import { onZoneLevel, withZones, type Zone } from "@/lib/team/zones";
 import { MAP_CONFIGS } from "@/lib/utils/maps";
 import { createSideResolver } from "@/lib/utils/sideSplit";
-import { heatEvents, lineupName, resolveFocus, type Focus, type HeatEvent, type LineupMatch, type Side } from "./duel-zones";
+import { DEFAULT_MATCHES, heatEvents, type HeatEvent, type Region, type Side } from "./duel-zones";
+import { resolveFocus, type Focus } from "./duel-zones-focus";
+import { placeRegions, type RegionPlace } from "./duel-zones-regions";
 import { getPlaceLookup } from "./persist-utility";
 import { humanizePlace, PLACE_CELL } from "./places";
+import { siteCentresFromCells } from "./sites";
 import { TRADE_WINDOW_S } from "./tactics";
 
 /** Newest matches offered on a map. */
@@ -91,19 +95,12 @@ async function readableMatchIds(prisma: PrismaClient, userId: string, teams: Tea
 
 /** Matches with the side of the lineup the screen follows; `ids` must already be readable by the viewer. */
 export async function heatScope(prisma: PrismaClient, userId: string, ids: string[], knownTeams?: Teams): Promise<HeatScope> {
-  const [teams, user, rows] = await Promise.all([
+  const [teams, viewerSide, rows] = await Promise.all([
     knownTeams ?? viewerTeams(prisma, userId),
-    prisma.user.findUnique({ where: { id: userId }, select: { steamId: true } }),
+    loadViewerSide(prisma, userId),
     prisma.match.findMany({ where: { id: { in: ids } }, select: MATCH_SELECT, orderBy: { date: "desc" } }),
   ]);
-  const ourSide = (m: LineupMatch): Side | null => {
-    for (const { ctx } of teams) {
-      const side = teamSideInMatch(m.players, ctx.roster);
-      if (side) return side;
-    }
-    return m.players.find((p) => p.steamId === user?.steamId)?.team ?? null;
-  };
-  const focus = resolveFocus(rows, ourSide, (matches) => {
+  const focus = resolveFocus(rows, (m) => viewerSide(m.players), (matches) => {
     const main = detectTeams(
       matches.flatMap((m) =>
         (["CT", "T"] as const).map((side) => ({ matchId: m.id, map: "", date: "", side, players: m.players.filter((p) => p.team === side) }))
@@ -114,7 +111,7 @@ export async function heatScope(prisma: PrismaClient, userId: string, ids: strin
     const frags = (steamId: string) => matches.reduce((n, m) => n + (m.players.find((p) => p.steamId === steamId)?.kills ?? 0), 0);
     return {
       side: (m) => rivalSideInMatch(m.players, core),
-      name: lineupName(main.core.map((p) => ({ steamId: p.steamId, name: p.name, team: "CT", kills: frags(p.steamId) }))),
+      name: lineupName(main.core.map((p) => ({ name: p.name, kills: frags(p.steamId) }))),
     };
   });
 
@@ -147,6 +144,12 @@ export async function mapScope(prisma: PrismaClient, userId: string, map: string
   const teams = await viewerTeams(prisma, userId);
   const ids = (await readableMatchIds(prisma, userId, teams, map)).slice(0, MAP_MATCH_LIMIT);
   return ids.length > 0 ? heatScope(prisma, userId, ids, teams) : null;
+}
+
+/** How many matches "Last n" on this map would show, 0 when that is no more than this match. */
+export async function recentMatches(prisma: PrismaClient, userId: string, map: string, matchId: string): Promise<number> {
+  const usable = (await mapScope(prisma, userId, map))?.matches.filter((m) => m.side !== null) ?? [];
+  return usable.some((m) => m.id !== matchId) ? Math.min(usable.length, DEFAULT_MATCHES) : 0;
 }
 
 /** Every match with a heatmap for the viewer (the list screen). */
@@ -228,11 +231,13 @@ export interface ZoneShapes {
   cells: Array<{ x: number; y: number; place: string; count: number; level: string }>;
   places: Array<{ raw: string; short: string }>;
   zones: Zone[];
+  /** Part of the map per position name, null when they can't be told. */
+  regions: Record<string, Region> | null;
 }
 
 export async function loadZoneShapes(prisma: PrismaClient, userId: string, map: string): Promise<ZoneShapes> {
   const teamId = await positionsTeamId(prisma, userId);
-  const [{ zones }, rows] = await Promise.all([
+  const [{ lanes, zones }, rows] = await Promise.all([
     loadMapLanes(prisma, map, teamId),
     prisma.mapPlaceCell.findMany({ where: { map }, select: { cx: true, cy: true, cz: true, place: true, count: true } }),
   ]);
@@ -248,5 +253,33 @@ export async function loadZoneShapes(prisma: PrismaClient, userId: string, map: 
   }
   const cells = [...best.values()];
   const places = [...new Set(cells.map((c) => c.place))].map((raw) => ({ raw, short: shortPlace(key, humanizePlace(raw)) }));
-  return { cellSize: PLACE_CELL, cells, places, zones };
+
+  // Every callout and drawn zone under the name the duels carry.
+  const lane = (site: "A" | "B", callout: string) => lanes?.lanes[site].find((l) => l.places.includes(placeKey(callout)))?.name ?? null;
+  const sums = new Map<string, { x: number; y: number; z: number; n: number }>();
+  for (const r of rows) {
+    const s = sums.get(r.place) ?? { x: 0, y: 0, z: 0, n: 0 };
+    sums.set(r.place, s);
+    s.x += (r.cx + 0.5) * PLACE_CELL * r.count;
+    s.y += (r.cy + 0.5) * PLACE_CELL * r.count;
+    s.z += (r.cz + 0.5) * PLACE_CELL * r.count;
+    s.n += r.count;
+  }
+  const callouts = [...sums].map(([raw, s]): RegionPlace => {
+    const callout = humanizePlace(raw);
+    return {
+      name: shortPlace(key, callout),
+      callout,
+      ctSpot: ctSpotOf(key, callout),
+      laneA: lane("A", callout),
+      laneB: lane("B", callout),
+      at: { x: s.x / s.n, y: s.y / s.n, z: s.z / s.n },
+    };
+  });
+  const drawn = zones.map((z): RegionPlace => {
+    const middle = (axis: 0 | 1) => z.points.reduce((n, p) => n + p[axis], 0) / z.points.length;
+    return { name: shortPlace(key, z.name), ctSpot: z.ctSpot, laneA: z.laneA, laneB: z.laneB, at: { x: middle(0), y: middle(1), z: 0 } };
+  });
+  const regions = placeRegions([...callouts, ...drawn], siteCentresFromCells(rows));
+  return { cellSize: PLACE_CELL, cells, places, zones, regions };
 }

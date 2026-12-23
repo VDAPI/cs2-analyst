@@ -6,13 +6,13 @@ import type { PrismaClient } from "@prisma/client";
 import { canTrain } from "@/lib/analysis/lineups";
 import type { Point3 } from "@/lib/analysis/utility";
 import type { ThrowVerdict } from "@/lib/analysis/utility-verdict";
-import { resolvePlayer } from "@/lib/progress/identity";
 import { findTeamMatches, uniqueDemos, type TeamContext } from "@/lib/team/load";
-import { teamSideInMatch, type FinalSide } from "@/lib/team/roster";
-import { lineupOf } from "./persist";
+import type { FinalSide } from "@/lib/team/roster";
+import { lineupName, loadViewerSide } from "@/lib/team/viewer-side";
+import { LINEUPS_STAMP, lineupOf } from "./persist";
 import type { SeenThrow, Way } from "./view";
 
-/** Newest matches of a map the screen reads. */
+/** Newest matches of a map the screen offers. */
 const MATCH_LIMIT = 60;
 
 export interface SeenMatch {
@@ -20,37 +20,33 @@ export interface SeenMatch {
   date: Date;
   scoreCT: number;
   scoreT: number;
-  /** The side "we" finished on (roster, else the viewer's player); null = nobody of ours recognised. */
+  /** The side "we" finished on (src/lib/team/viewer-side.ts); null = nobody of ours played. */
   ourSide: FinalSide | null;
+  /** "nick +4" per final side. */
+  lineupNames: Record<FinalSide, string>;
   /** The team's match: what "can throw it" is counted on. */
   team: boolean;
   /** Final side per SteamID. */
   sideOf: Map<string, FinalSide>;
+  /** Its throws are in lineup groups by today's rules. */
+  ready: boolean;
 }
 
 export async function loadSeenMatches(prisma: PrismaClient, userId: string, map: string, team: TeamContext | null): Promise<{ matches: SeenMatch[]; names: Map<string, string> }> {
-  const [user, own, teamMatches] = await Promise.all([
-    prisma.user.findUnique({ where: { id: userId }, select: { steamId: true, faceitNickname: true } }),
+  const [own, teamMatches, sideOfUs] = await Promise.all([
     prisma.match.findMany({ where: { map, upload: { userId, deletedAt: null, pro: false, status: "COMPLETED" } }, orderBy: { date: "desc" }, take: MATCH_LIMIT, select: { id: true } }),
     team ? findTeamMatches(prisma, team, 400) : Promise.resolve([]),
+    loadViewerSide(prisma, userId),
   ]);
   const teamIds = new Set(teamMatches.filter((m) => m.map === map).map((m) => m.id));
   const rows = await prisma.match.findMany({
     where: { id: { in: [...new Set([...own.map((m) => m.id), ...teamIds])] } },
     orderBy: { date: "desc" },
-    select: { id: true, map: true, date: true, totalTicks: true, scoreCT: true, scoreT: true, players: { select: { steamId: true, name: true, team: true } } },
+    select: { id: true, map: true, date: true, totalTicks: true, scoreCT: true, scoreT: true, lineupsVersion: true, players: { select: { steamId: true, name: true, team: true, kills: true } } },
   });
   const seen = uniqueDemos([...rows].sort((a, b) => Number(teamIds.has(b.id)) - Number(teamIds.has(a.id)) || b.date.getTime() - a.date.getTime()))
     .sort((a, b) => b.date.getTime() - a.date.getTime())
     .slice(0, MATCH_LIMIT);
-  const ownIds = new Set(own.map((m) => m.id));
-  const mine = seen.filter((m) => ownIds.has(m.id));
-  const me = resolvePlayer({
-    sessionSteamId: user?.steamId,
-    faceitNickname: user?.faceitNickname,
-    appearances: mine.flatMap((m) => m.players.map((p) => ({ steamId: p.steamId, name: p.name, date: m.date.toISOString() }))),
-    totalMatches: mine.length,
-  }).steamId;
   const names = new Map<string, string>();
   for (const m of seen) for (const p of m.players) if (!names.has(p.steamId)) names.set(p.steamId, p.name);
   return {
@@ -60,20 +56,23 @@ export async function loadSeenMatches(prisma: PrismaClient, userId: string, map:
       date: m.date,
       scoreCT: m.scoreCT,
       scoreT: m.scoreT,
-      ourSide: (team && teamSideInMatch(m.players, team.roster)) ?? m.players.find((p) => p.steamId === me)?.team ?? null,
+      ourSide: sideOfUs(m.players),
+      lineupNames: { CT: lineupName(m.players.filter((p) => p.team === "CT")), T: lineupName(m.players.filter((p) => p.team === "T")) },
       team: teamIds.has(m.id),
       sideOf: new Map(m.players.map((p) => [p.steamId, p.team])),
+      ready: m.lineupsVersion === LINEUPS_STAMP,
     })),
   };
 }
 
-/** Every stored throw of those matches, and the ways they were thrown. */
-export async function loadSeenThrows(prisma: PrismaClient, matchIds: string[], placeOf: (p: Point3) => string | null): Promise<{ throws: SeenThrow[]; ways: Map<string, Way> }> {
+/** Stored throws of the matches, all of them or only of the given lineups. */
+export async function loadSeenThrows(prisma: PrismaClient, matchIds: string[], groupIds?: string[]): Promise<SeenThrow[]> {
+  if (matchIds.length === 0 || groupIds?.length === 0) return [];
   const rows = await prisma.lineupGroupThrow.findMany({
-    where: { matchId: { in: matchIds } },
+    where: { matchId: { in: matchIds }, ...(groupIds && { groupId: { in: groupIds } }) },
     select: { groupId: true, matchId: true, steamId: true, side: true, roundNumber: true, throwTick: true, clock: true, verdict: true, x: true, y: true, z: true, landX: true, landY: true, landZ: true },
   });
-  const throws = rows.map((r) => ({
+  return rows.map((r) => ({
     groupId: r.groupId,
     matchId: r.matchId,
     steamId: r.steamId,
@@ -87,7 +86,18 @@ export async function loadSeenThrows(prisma: PrismaClient, matchIds: string[], p
     z: r.z,
     land: { x: r.landX, y: r.landY, z: r.landZ },
   }));
-  return { throws, ways: await loadWays(prisma, [...new Set(rows.map((r) => r.groupId))], placeOf) };
+}
+
+/**
+ * The kept throws of the chosen matches, and those of the ways that repeat
+ * there in the viewer's other matches: for "9x in 4 matches" and who can do it.
+ */
+export async function loadChosenThrows(prisma: PrismaClient, chosen: string[], others: string[], keep: (t: SeenThrow) => boolean): Promise<SeenThrow[]> {
+  const here = (await loadSeenThrows(prisma, chosen)).filter(keep);
+  const times = new Map<string, number>();
+  for (const t of here) times.set(t.groupId, (times.get(t.groupId) ?? 0) + 1);
+  const repeated = [...times].flatMap(([id, n]) => (n > 1 ? [id] : []));
+  return [...here, ...(await loadSeenThrows(prisma, others, repeated)).filter(keep)];
 }
 
 export async function loadWays(prisma: PrismaClient, ids: string[], placeOf: (p: Point3) => string | null, map?: string): Promise<Map<string, Way>> {

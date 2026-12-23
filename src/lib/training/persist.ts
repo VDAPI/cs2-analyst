@@ -5,8 +5,9 @@
 import type { PrismaClient } from "@prisma/client";
 import type { Lineup } from "@/lib/analysis/lineups";
 import { UTILITY_VERSION, type UtilityThrow } from "@/lib/analysis/utility";
+import { loadLineupBase } from "@/lib/lineups/base";
 import { lineupPlaces } from "@/lib/lineups/names";
-import { loadLineupBase, loadMastered } from "@/lib/lineups/persist";
+import { loadMastered } from "@/lib/lineups/persist";
 import { MAP_CONFIGS } from "@/lib/utils/maps";
 import { hasLineupPractice, practiceLineups, routineLineups, throwForFinding, type LineupPick } from "./lineup-trainer";
 import type { Routine } from "./routine";
@@ -54,7 +55,7 @@ export async function findingPractice(
   });
   const throws = Array.isArray(stats?.throws) ? (stats.throws as unknown as UtilityThrow[]) : [];
   const thrown = throwForFinding(throws, f);
-  const base = thrown ? await loadLineupBase(prisma, f.match.map, await lineupPlaces(prisma, userId, f.match.map)) : [];
+  const base = thrown ? await loadLineupBase(prisma, f.match.map, await lineupPlaces(prisma, userId, f.match.map), userId) : [];
   return {
     findingId: f.id,
     type: f.type,
@@ -77,7 +78,7 @@ export async function loadRoutineLineups(
   routine: Pick<Routine, "lineupTypes">
 ): Promise<Lineup[]> {
   if (!map || !MAP_CONFIGS[map] || routine.lineupTypes.length === 0) return [];
-  const lineups = await loadLineupBase(prisma, map, await lineupPlaces(prisma, userId, map));
+  const lineups = await loadLineupBase(prisma, map, await lineupPlaces(prisma, userId, map), userId);
   const mastered = await loadMastered(prisma, userId, map);
   return routineLineups(lineups, mastered, { types: routine.lineupTypes });
 }

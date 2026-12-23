@@ -6,16 +6,18 @@
  * 2. a group can't creep along a wall, and the order of matches doesn't glue two ways together,
  * 3. only a throw that repeats from one spot can be trained,
  * 4. "mastered" marks from before group ids find their group,
- * 5. one match: repeated / different every time / twice, and only the chosen side and matches,
- * 6. the result: n of m judged, never for smokes; what is worth keeping,
- * 7. the team's set: who can throw it, roster players only,
- * 8. whose throws: roster side, the other side, a match without anybody of ours.
+ * 5. one match: repeated / different techniques / twice, and only the chosen side and matches,
+ * 6. the result: n of m judged, never for smokes; what is worth keeping, what needs a change,
+ * 7. the team's set: who can throw it (often enough and it works), roster players only,
+ * 8. whose throws: our side, the rivals, a match without anybody of ours,
+ * 9. the common base: a team's own lineup never gets there, independent accounts and pros do.
  */
 import { buildLineups, canTrain, fitsGroup, placeThrow, type LineupThrow, type ThrowGroup } from "@/lib/analysis/lineups";
 import { nearestLegacyGroup } from "@/lib/lineups/legacy";
 import type { SeenMatch } from "@/lib/lineups/load";
-import { clockRange, effectOf, matchLineups, teamSet, worthKeeping, type SeenThrow, type Way } from "@/lib/lineups/view";
-import { chooseSide } from "../src/app/(dashboard)/lineups/data";
+import { isCommonLineup, partiesOf, type PartyTeam } from "@/lib/lineups/shared";
+import { clockRange, effectOf, isRated, knowsIt, matchLineups, teamSet, worthKeeping, type SeenThrow, type Way } from "@/lib/lineups/view";
+import { chooseSide, matchResult, mixedItem, wayItem } from "../src/app/(dashboard)/lineups/data";
 
 const checks: [string, boolean][] = [];
 const check = (label: string, ok: boolean) => checks.push([label, ok]);
@@ -50,7 +52,8 @@ check("two ways 200 u apart are two lineups in any order", forward.length === 2 
 
 // ─── 3. Training ─────────────────────────────────────────
 
-check("standing and a jump on the spot can be trained", canTrain({ technique: "stand" }) && canTrain({ technique: "jump", speed: 20 }) && canTrain({ technique: "jump", speed: null }));
+check("standing and a jump on the spot can be trained", canTrain({ technique: "stand", speed: 0 }) && canTrain({ technique: "jump", speed: 20 }) && !canTrain({ technique: "jump", speed: 61 }));
+check("an unknown speed may have been a run: no training", !canTrain({ technique: "stand", speed: null }) && !canTrain({ technique: "jump", speed: null }) && !canTrain({ technique: "stand" }));
 check("walking, running and a run-up jump can't", !canTrain({ technique: "walk", speed: 100 }) && !canTrain({ technique: "run", speed: 240 }) && !canTrain({ technique: "jump", speed: 200 }));
 
 // ─── 4. Old marks ────────────────────────────────────────
@@ -80,10 +83,19 @@ const list = [
 const at = matchLineups(list, ways, new Set(["m1"]), () => "Mid");
 check("three times the same way = repeated", at.repeated.length === 1 && at.repeated[0].key === "rep" && at.repeated[0].throws.length === 3);
 check("totals and players reach over every match", at.repeated[0].total.throws === 4 && at.repeated[0].total.matches === 2 && at.repeated[0].players[0].steamId === "p1" && at.repeated[0].players[0].n === 3);
-check("one player, one spot, three ways = different every time", at.mixed.length === 1 && at.mixed[0].steamId === "p3" && at.mixed[0].techniques.length === 3);
+check("one player, one spot, three ways = different techniques", at.mixed.length === 1 && at.mixed[0].steamId === "p3" && at.mixed[0].techniques.length === 3);
 check("two throws the same way wait as a pair", at.pairs.map((p) => p.key).join() === "flash,s1" || at.pairs.map((p) => p.key).join() === "s1,flash");
 check("a throw without its group is skipped, not a crash", !JSON.stringify(at).includes("gone"));
 check("in the other match nothing repeats", matchLineups(list, ways, new Set(["m2"]), () => null).repeated.length === 0);
+const twice = [
+  ...[1, 2].map(() => seen("s1", "m1", "p5", { verdict: "none" })),
+  seen("s2", "m1", "p5", { verdict: "none" }), seen("s3", "m1", "p5", { verdict: "none" }),
+];
+check("two the same way and two others are a pair, not a mix", matchLineups(twice, ways, new Set(["m1"]), () => "Mid").mixed.length === 0 && matchLineups(twice, ways, new Set(["m1"]), () => "Mid").pairs.length === 1);
+const threeWays = (verdicts: SeenThrow["verdict"][]) => matchLineups(verdicts.map((verdict, i) => seen(`m${i}`, "m1", "p6", { verdict })), new Map([0, 1, 2].map((i) => [`m${i}`, way(`m${i}`)])), new Set(["m1"]), () => "Mid").mixed;
+check("different techniques that work need no section", threeWays(["worked", "worked", "wasted"]).length === 0 && threeWays(["worked", "wasted", "wasted"]).length === 1);
+check("different techniques that never work are to change", threeWays(["wasted", "team", "wasted"])[0].change && !threeWays(["none", "wasted", "wasted"])[0].change);
+check("a repeated decoy is not a lineup", matchLineups([1, 2, 3].map(() => seen("d", "m1", "p1")), new Map([["d", way("d", { type: "DECOY" })]]), new Set(["m1"]), () => null).repeated.length === 0);
 check("no throws → empty", matchLineups([], ways, new Set(["m1"]), () => null).repeated.length === 0);
 
 // ─── 6. Result ───────────────────────────────────────────
@@ -93,26 +105,49 @@ check("2 of 3 worked", effect?.worked === 2 && effect.judged === 3);
 check("smokes are never rated", effectOf(at.mixed[0].throws) === null);
 check("worth keeping: works at least half the time and can be trained", worthKeeping(at.repeated[0]) && !worthKeeping({ ...at.repeated[0], technique: "run" }) && !worthKeeping({ ...at.repeated[0], throws: [seen("rep", "m1", "p1", { verdict: "team" })] }));
 check("an unrated smoke may still be kept", worthKeeping({ technique: "stand", speed: 0, throws: at.mixed[0].throws }));
+const thrice = (verdicts: SeenThrow["verdict"][], elsewhere: SeenThrow["verdict"][] = []) =>
+  matchLineups([...verdicts.map((verdict) => seen("rep", "m1", "p1", { verdict })), ...elsewhere.map((verdict) => seen("rep", "m2", "p1", { verdict }))], ways, new Set(["m1"]), () => null).repeated[0];
+check("0 of 3 is to change, 1 of 3 and unrated are not", thrice(["wasted", "wasted", "team"]).change && !thrice(["worked", "wasted", "wasted"]).change && !thrice(["none", "none", "none"]).change && !thrice(["none", "wasted", "wasted"]).change);
+check("not to change when the player can throw it in other matches", !thrice(["wasted", "wasted", "wasted"], ["worked", "worked", "worked"]).change);
+check("can throw it: three times and half of the judged worked", knowsIt({ steamId: "p", n: 3, worked: 1, judged: 2 }) && !knowsIt({ steamId: "p", n: 3, worked: 0, judged: 3 }) && !knowsIt({ steamId: "p", n: 2, worked: 2, judged: 2 }));
+check("three smokes prove nothing", !knowsIt({ steamId: "p", n: 3, worked: 0, judged: 0 }) && !isRated("SMOKE") && isRated("MOLOTOV"));
+const itemCtx = { config: null, names: new Map([["p1", "Ala"]]), mastered: new Set<string>(), inSet: new Set<string>() };
+const failing = thrice(["wasted", "wasted", "wasted"]);
+check("rivals get facts, not advice", wayItem(failing, itemCtx).change && !wayItem(failing, { ...itemCtx, rivals: true }).change && !mixedItem(threeWays(["wasted", "wasted", "wasted"])[0], { ...itemCtx, rivals: true }).change);
 check("round clock runs down", JSON.stringify(clockRange([{ clock: 97 }, { clock: 105 }, { clock: null }])) === '{"from":105,"to":97}' && clockRange([{ clock: null }]) === null);
 
 // ─── 7. The set ──────────────────────────────────────────
 
 const set = teamSet([ways.get("rep")!, ways.get("s3")!], [...list, seen("rep", "m2", "rival"), seen("rep", "m2", "rival"), seen("rep", "m2", "rival")], ["p1", "p2"]);
-check("three throws = can throw it", set[0].known === 1 && set[0].players.find((p) => p.steamId === "p1")?.n === 3 && set[0].players.find((p) => p.steamId === "p2")?.n === 1);
+check("three throws that mostly work = can throw it", set[0].known === 1 && knowsIt(set[0].players[0]) && set[0].players.find((p) => p.steamId === "p1")?.n === 3 && set[0].players.find((p) => p.steamId === "p2")?.n === 1);
+check("three throws for nothing = nobody can", teamSet([ways.get("rep")!], [1, 2, 3].map(() => seen("rep", "m1", "p1", { verdict: "wasted" })), ["p1"])[0].known === 0);
 check("a rival in the same group isn't counted", !set[0].players.some((p) => p.steamId === "rival") && set[0].total.throws === 4);
 check("a lineup nobody of ours threw stays in the set", set[1].known === 0 && set[1].throws.length === 0);
 
 // ─── 8. Whose throws ─────────────────────────────────────
 
-const match = (id: string, ourSide: SeenMatch["ourSide"], sides: Record<string, "CT" | "T">): SeenMatch => ({ id, date: new Date(0), scoreCT: 5, scoreT: 13, ourSide, team: false, sideOf: new Map(Object.entries(sides)) });
-const names = new Map([["p1", "Ala"], ["r1", "Rywal"]]);
-const label = { us: "My", them: "Rywale" };
+const match = (id: string, ourSide: SeenMatch["ourSide"], sides: Record<string, "CT" | "T">): SeenMatch => ({ id, date: new Date(0), scoreCT: 5, scoreT: 13, ourSide, lineupNames: { CT: "Rywal +4", T: "Ala +4" }, team: false, sideOf: new Map(Object.entries(sides)), ready: true });
+const label = { us: "Nasi", them: "Rywale" };
 const ours = match("m1", "T", { p1: "T", r1: "CT" });
-check("ours by default, theirs on request", chooseSide([ours], undefined, names, label).keep(seen("rep", "m1", "p1")) && !chooseSide([ours], undefined, names, label).keep(seen("rep", "m1", "r1")) && chooseSide([ours], "them", names, label).keep(seen("rep", "m1", "r1")));
+check("ours by default, theirs on request", chooseSide([ours], undefined, label).keep(seen("rep", "m1", "p1")) && !chooseSide([ours], undefined, label).keep(seen("rep", "m1", "r1")) && chooseSide([ours], "them", label).keep(seen("rep", "m1", "r1")));
 const switched = match("m2", "CT", { p1: "CT", r1: "T" });
-check("over several matches the side is each match's own", [ours, switched].every((m) => chooseSide([ours, switched], undefined, names, label).keep(seen("rep", m.id, "p1"))));
-const strangers = chooseSide([match("m3", null, { p1: "T", r1: "CT" })], undefined, names, label);
-check("nobody of ours: the winner first, sides named by score and a player", strangers.keep(seen("rep", "m3", "p1")) && strangers.choices.map((c) => c.label).join("|") === "13 · Ala|5 · Rywal");
+check("over several matches the side is each match's own", [ours, switched].every((m) => chooseSide([ours, switched], undefined, label).keep(seen("rep", m.id, "p1"))));
+check("totals beyond the match follow its players", chooseSide([ours], "them", label).keep(seen("rep", "m9", "r1")) && !chooseSide([ours], "them", label).keep(seen("rep", "m9", "r2")) && !chooseSide([ours], undefined, label).keep(seen("rep", "m9", "r1")));
+const strangers = chooseSide([match("m3", null, { p1: "T", r1: "CT" })], undefined, label);
+check("nobody of ours: the winners first, both lineups by name", strangers.keep(seen("rep", "m3", "p1")) && !strangers.keep(seen("rep", "m3", "r1")) && strangers.choices.map((c) => c.label).join("|") === "Ala +4|Rywal +4" && strangers.name === "Ala +4");
+check("our result first, lime only for our win", matchResult(ours).score.join(":") === "13:5" && matchResult(ours).won && matchResult(switched).score.join(":") === "5:13" && !matchResult(switched).won && !matchResult(match("m3", null, {})).won);
+
+// ─── 9. Who may see a lineup ─────────────────────────────
+
+const accounts = [{ id: "ua", steamId: "sa" }, { id: "ub", steamId: "sb" }, { id: "uc", steamId: null }];
+const teams: PartyTeam[] = [{ id: "wolves", userIds: ["ua", "ub"], steamIds: ["extra"] }];
+const demo = (userIds: string[], steamIds: string[], pro = false) => ({ pro, parties: partiesOf({ userIds, steamIds }, accounts, teams) });
+check("two matches of one account stay private", !isCommonLineup([demo(["uc"], ["x"]), demo(["uc"], ["y"])]));
+check("two accounts of one team stay private", !isCommonLineup([demo(["ua"], ["x"]), demo(["ub"], ["y"]), demo(["ua"], ["z"])]));
+check("two independent accounts and players make it common", isCommonLineup([demo(["ua"], ["x"]), demo(["uc"], ["y"])]));
+check("one demo uploaded by two people is one demo", !isCommonLineup([demo(["ua", "uc"], ["x"])]) && !isCommonLineup([demo(["ua", "uc"], ["x"]), demo(["ua"], ["y"])]));
+check("a team's play in its rival's uploads stays private", !isCommonLineup([demo(["ua"], ["sb"]), demo(["uc"], ["sa"])]) && !isCommonLineup([demo(["ua"], ["x"]), demo(["uc"], ["extra"])]) && !isCommonLineup([demo(["uc"], ["x"]), demo(["ud"], ["x"])]));
+check("a pro demo makes it common", isCommonLineup([demo(["ua"], ["x"]), demo(["pool"], ["pro"], true)]) && !isCommonLineup([]));
 
 let failed = 0;
 for (const [labelText, ok] of checks) {

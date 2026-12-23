@@ -56,6 +56,7 @@ const lineup = (o: Partial<Lineup> & Pick<Lineup, "key">): Lineup => ({
   z: 0,
   pitch: -10,
   yaw: 45,
+  speed: 0,
   land: { x: 2000, y: 0, z: 0 },
   samples: 5,
   matches: 3,

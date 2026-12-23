@@ -117,7 +117,9 @@ export function ZoneMap({ mapName, radar, level, scene, layer, hover, onHover, o
       const at = active ? shown.indexOf(active) : -1;
       drawShots(ctx, shots, at < 0 ? null : at, ui);
       const labels: ZoneLabel[] = detail.from.flatMap((f) => (f.place === null || f.place === place ? [] : [{ key: f.place, value: String(f.here), strong: true }]));
-      drawZoneLabels(ctx, areas, [{ key: place, value: balanceText(detail.wins, detail.losses), strong: true }, ...labels], ui, fonts);
+      // One unit on this map: kills from there. The share of duels won is in the column.
+      const inside = here.get(place);
+      drawZoneLabels(ctx, areas, [{ key: place, value: inside ? String(inside) : "", strong: true }, ...labels], ui, fonts);
       return;
     }
 
@@ -218,6 +220,7 @@ function Legend({ layer, top }: { layer: ZoneMapLayer; top: number }) {
           </span>
           <span className={item}>{box("bg-[var(--ct-blue)]")}CT</span>
           <span className={item}>{box("bg-[var(--t-gold)]")}T</span>
+          <span>{t("heatmaps.killsFrom")}</span>
         </>
       )}
       {layer.kind === "points" && (

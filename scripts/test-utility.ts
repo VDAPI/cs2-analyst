@@ -392,7 +392,7 @@ check("throws linked to detonations", me.throws.length === 7 && me.throws.every(
 check("jump throw recognised", me.throws.find((t) => t.roundNumber === 4)?.technique === "jump");
 const smokeThrow = me.throws.find((t) => t.roundNumber === 1)!;
 const base: LineupThrow[] = ["m1", "m2", "m3"].flatMap((matchId, i) => [
-  { ...smokeThrow, matchId, steamId: `p${i}`, x: smokeThrow.x + i * 3, yaw: smokeThrow.yaw + i * 0.2 },
+  { ...smokeThrow, matchId, steamId: `p${i}`, x: smokeThrow.x + i * 3, yaw: smokeThrow.yaw + i * 0.2, speed: 0 },
 ]);
 const lineups = buildLineups(base, (p) => (Math.hypot(p.x - A_MAIN.x, p.y - A_MAIN.y) < 400 ? "A Main" : "CT Spawn"));
 check("3 throws from 3 matches → one lineup", lineups.length === 1 && lineups[0].samples === 3 && lineups[0].matches === 3);

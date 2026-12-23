@@ -9,16 +9,17 @@ import { weekStartOf } from "@/lib/coach/plan";
 import { getT } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { cfgFileName, lineupPracticeCfg, MAX_CFG_LINEUPS, routineCfg } from "@/lib/training/cfg";
+import { loadLineupBase, readableLineups } from "@/lib/lineups/base";
 import { loadTrainable } from "@/lib/lineups/load";
 import { lineupPlaces } from "@/lib/lineups/names";
-import { loadLineupBase, loadMastered } from "@/lib/lineups/persist";
+import { loadMastered } from "@/lib/lineups/persist";
 import { loadRoutineLineups } from "@/lib/training/persist";
 import { buildRoutine, planDayOf } from "@/lib/training/routine";
 import { formatDate } from "@/lib/utils/formatters";
 import { MAP_CONFIGS } from "@/lib/utils/maps";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 
-const TYPES: GrenadeKind[] = ["SMOKE", "FLASH", "MOLOTOV", "HE"];
+const TYPES: GrenadeKind[] = ["SMOKE", "FLASH", "HE", "MOLOTOV"];
 
 function file(name: string, body: string) {
   return new NextResponse(body, {
@@ -35,7 +36,7 @@ function file(name: string, body: string) {
  * - `?kind=lineups&map=de_mirage[&type=SMOKE][&keys=id1,id2][&all=1]`: grenade
  *   practice config with one alias per lineup: the given ones, in that order,
  *   else the map's library (without the mastered ones). Only lineups one spot
- *   is enough for, under the names the screen shows.
+ *   is enough for and the player may see, under the names the screen shows.
  * - `?kind=routine[&day=0-6]`: this week's plan day (default: today) as a config.
  */
 export async function GET(req: Request) {
@@ -71,9 +72,11 @@ export async function GET(req: Request) {
   const placeOf = await lineupPlaces(prisma, userId, map);
   let lineups: Awaited<ReturnType<typeof loadTrainable>>;
   if (keys) {
-    lineups = await loadTrainable(prisma, map, keys.slice(0, MAX_CFG_LINEUPS), placeOf);
+    const picked = keys.slice(0, MAX_CFG_LINEUPS);
+    const readable = await readableLineups(prisma, userId, map, picked);
+    lineups = await loadTrainable(prisma, map, picked.filter((k) => readable.has(k)), placeOf);
   } else {
-    const base = await loadLineupBase(prisma, map, placeOf);
+    const base = await loadLineupBase(prisma, map, placeOf, userId);
     const mastered = url.searchParams.get("all") === "1" ? null : await loadMastered(prisma, userId, map);
     lineups = base.filter((l) => l.type !== "DECOY" && canTrain(l) && (!type || !TYPES.includes(type) || l.type === type) && !mastered?.has(l.key));
   }

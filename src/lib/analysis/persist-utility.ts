@@ -13,7 +13,8 @@ import { siteCentresFromCells, type SiteCentres } from "./sites";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { decodeRoundTicksCached } from "@/lib/replay/decode-cache";
 import { analyzeUtility, UTILITY_VERSION, type GrenadeKind, type UtilityFrame, type UtilityInput } from "./utility";
-import { loadLineupBase, trySyncMatchLineups } from "@/lib/lineups/persist";
+import { loadLineupBase } from "@/lib/lineups/base";
+import { trySyncMatchLineups } from "@/lib/lineups/persist";
 import type { Lineup } from "./lineups";
 import { placeLookup, type PlaceCell } from "./places";
 import type { Point3 } from "./utility";
@@ -158,7 +159,11 @@ export async function getMapPlaces(
 
 // ─── Lineup base ─────────────────────────────────────────
 
-/** Every lineup learned on a map so far, named from the map's callouts (or `placeOf`). */
+/**
+ * The lineups everybody may know on a map, named from its callouts (or
+ * `placeOf`). For findings: a report can be shared, so a team's own lineups
+ * (with their setpos) stay out of it.
+ */
 export async function getMapLineups(
   prisma: PrismaClient,
   map: string,

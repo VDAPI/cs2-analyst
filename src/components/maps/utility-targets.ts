@@ -4,8 +4,9 @@
  * Pure (no React, no canvas, no DB); used by /grenades and meant for the team
  * screens too. Covered by `npm run test:utility-verdict`.
  */
-import type { GrenadeKind, Point3 } from "@/lib/analysis/utility";
+import type { GrenadeKind, Point3, ThrowTechnique } from "@/lib/analysis/utility";
 import { isJudged, isWaste, type ThrowVerdict } from "@/lib/analysis/utility-verdict";
+import { matchLineups, type SeenThrow, type Way } from "@/lib/lineups/view";
 
 /** One thrown grenade, ready to show: names, verdict and price already worked out. */
 export interface UtilityEvent {
@@ -20,7 +21,7 @@ export interface UtilityEvent {
   tick: number;
   /** Tick it left the hand; null when unknown. */
   throwTick: number | null;
-  /** Round clock when it went off, seconds left; null when unknown or after the plant. */
+  /** Round clock at the throw, seconds left; null when unknown or after the plant. */
   clock: number | null;
   land: Point3;
   /** Callout of the landing; null when the map has no name there. */
@@ -28,6 +29,8 @@ export interface UtilityEvent {
   /** Where it was thrown from; null when the throw is unknown. */
   from: Point3 | null;
   fromPlace: string | null;
+  /** The stored lineup group it belongs to (same start, view, technique and landing); null when it has none. */
+  way: { id: string; technique: ThrowTechnique } | null;
   verdict: ThrowVerdict;
   /** Buy price, $. */
   cost: number;
@@ -166,31 +169,59 @@ export function sourceBeams(events: readonly UtilityEvent[]): SourceBeam[] {
 
 export interface Repeat {
   key: string;
-  player: string;
+  /** Who threw it, most throws first. */
+  players: string[];
   type: GrenadeKind;
-  fromPlace: string;
-  place: string;
+  fromPlace: string | null;
+  place: string | null;
+  /** The throws that gave nothing. */
   events: UtilityEvent[];
   cost: number;
 }
 
-/** The same grenade by the same player from the same place to the same place, never working. */
+/**
+ * Repeated throws that never worked. What counts as repeated is decided by the
+ * same function as on /lineups: thrown the same way, or by one player from one
+ * place at one spot in different ways.
+ */
 export function repeatedWaste(events: readonly UtilityEvent[], min = 3): Repeat[] {
-  const out = new Map<string, Repeat & { judged: number }>();
-  for (const e of events) {
-    if (!isJudged(e.verdict) || !e.fromPlace || !e.place) continue;
-    const key = `${e.steamId}|${e.type}|${e.fromPlace}|${e.place}`;
-    const r = out.get(key) ?? { key, player: e.player, type: e.type, fromPlace: e.fromPlace, place: e.place, events: [], cost: 0, judged: 0 };
-    r.judged++;
-    if (isWaste(e.verdict)) {
-      r.events.push(e);
-      r.cost += e.cost;
-    }
-    out.set(key, r);
-  }
-  return [...out.values()]
-    .filter((r) => r.events.length >= min && r.events.length === r.judged)
+  const eventOf = new Map<Point3, UtilityEvent>();
+  const ways = new Map<string, Way>();
+  const seen = events.flatMap((e): SeenThrow[] => {
+    if (!e.way || !e.from || e.throwTick == null) return [];
+    const at = { ...e.from, land: e.land };
+    // Only the type and technique matter for grouping; the view is already in the group.
+    if (!ways.has(e.way.id)) ways.set(e.way.id, { key: e.way.id, type: e.type, technique: e.way.technique, ...at, pitch: 0, yaw: 0, landPlace: e.place, throwPlace: e.fromPlace });
+    const t: SeenThrow = { ...at, groupId: e.way.id, matchId: e.matchId, steamId: e.steamId, side: e.side, round: e.round, tick: e.throwTick, clock: e.clock, verdict: e.verdict };
+    eventOf.set(t, e);
+    return [t];
+  });
+  const { repeated, mixed } = matchLineups(seen, ways, new Set(events.map((e) => e.matchId)), (p) => eventOf.get(p)?.fromPlace ?? null);
+  return [...repeated, ...mixed]
+    .flatMap(({ key, throws }): Repeat[] => {
+      const all = throws.flatMap((t) => eventOf.get(t) ?? []);
+      const wasted = all.filter((e) => isWaste(e.verdict));
+      if (wasted.length < min || all.some((e) => e.verdict === "worked")) return [];
+      return [
+        {
+          key,
+          players: byCount(wasted.map((e) => e.player)),
+          type: wasted[0].type,
+          fromPlace: byCount(wasted.map((e) => e.fromPlace))[0],
+          place: byCount(wasted.map((e) => e.place))[0],
+          events: wasted,
+          cost: wasted.reduce((s, e) => s + e.cost, 0),
+        },
+      ];
+    })
     .sort((a, b) => b.events.length - a.events.length || b.cost - a.cost);
+}
+
+/** Different values, the most frequent first. */
+function byCount<T>(values: readonly T[]): T[] {
+  const n = new Map<T, number>();
+  for (const v of values) n.set(v, (n.get(v) ?? 0) + 1);
+  return [...n].sort((a, b) => b[1] - a[1]).map(([v]) => v);
 }
 
 export interface PlayerUtilityRow extends Tally {

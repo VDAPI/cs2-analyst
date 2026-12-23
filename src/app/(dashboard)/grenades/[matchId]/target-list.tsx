@@ -50,10 +50,7 @@ export function TargetList({ targets, waste, selected, pinned, onSelect, focus, 
         <span>{t("grenadesView.target")}</span>
         <span />
         <span className="text-right">{t(waste ? "grenadesView.waste" : "grenadesView.worked")}</span>
-        <span className="flex justify-end">
-          {waste ? t("grenadesView.cost") : <GrenadeIcon type="SMOKE" verdict="none" />}
-          {!waste && <span className="sr-only">Smoke</span>}
-        </span>
+        <span className="whitespace-nowrap text-right">{t(waste ? "grenadesView.cost" : "grenadesView.neutral")}</span>
       </div>
       <ul className="divide-y divide-[var(--border)]">
         {rows.map((x) => (
@@ -102,7 +99,7 @@ function TargetRow({
   const few = target.judged < MIN_JUDGED;
   const events = waste ? target.events.filter((e) => isWaste(e.verdict)) : target.events;
   return (
-    <li className={cn(open && "relative bg-[var(--surface-2)] before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-[var(--text-primary)] before:content-['']")}>
+    <li className={cn(open && "relative bg-[var(--surface-2)] before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-[var(--accent)] before:content-['']")}>
       <button
         type="button"
         onClick={onToggle}
@@ -180,6 +177,7 @@ export const VERDICT_KEY = { worked: "worked", wasted: "wasted", team: "team", n
 
 /** The same grenade thrown again and again for nothing: the first thing worth talking about. */
 export function RepeatList({ repeats, selected, onSelect }: { repeats: Repeat[]; selected: string | null; onSelect: (r: Repeat) => void }) {
+  const t = useT();
   return (
     <ul className="divide-y divide-[var(--border)]">
       {repeats.map((r) => (
@@ -190,7 +188,7 @@ export function RepeatList({ repeats, selected, onSelect }: { repeats: Repeat[];
             onClick={() => onSelect(r)}
             className={cn(
               "flex min-h-14 w-full items-center gap-3 px-3 py-1.5 text-left text-sm hover:bg-[var(--surface-2)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none sm:px-5",
-              r.key === selected && "bg-[var(--surface-2)]"
+              r.key === selected && "relative bg-[var(--surface-2)] before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-[var(--accent)] before:content-['']"
             )}
           >
             <span className="flex w-14 shrink-0 items-center gap-1.5 font-mono text-2xl font-semibold tabular-nums text-[var(--warning)]">
@@ -200,9 +198,9 @@ export function RepeatList({ repeats, selected, onSelect }: { repeats: Repeat[];
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate font-display text-[15px] font-semibold">
-                {r.fromPlace} → {r.place}
+                {r.fromPlace ?? "?"} → {r.place ?? t("grenadesView.unnamed")}
               </span>
-              <span className="block truncate text-[13px] text-[var(--text-secondary)]">{r.player}</span>
+              <span className="block truncate text-[13px] text-[var(--text-secondary)]">{r.players.join(", ")}</span>
             </span>
             <span className="shrink-0 text-right font-mono text-[13px] tabular-nums">
               <span className="block text-[var(--text-primary)]">{[...new Set(r.events.map((e) => `R${e.round}`))].join(" ")}</span>
