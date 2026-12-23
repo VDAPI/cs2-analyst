@@ -37,3 +37,4 @@ To główny powód zakupu planu Team.
 ## Dalej
 1. Oceny właściciela, poprawki rzeczy < 80.
 2. Kolejka dem rywala: czas do gotowości z `getQueueItems` (`readyInS`), Parser to udostępnia.
+3. Nuke i Vertigo: miejsce o tej samej nazwie na obu piętrach (np. Vents) dostaje w raportach drużyny jedną wspólną pozycję CT. `ctSpotOf(map, place, level)` zna już piętro (Mapy, PR 104), ale pozycje w raporcie go nie niosą: `antistrat.ts` (`ctx.ctSpot`), `plays.ts`, `prep.ts`, `map-view.ts`, `match-view.ts`, `breakdown-text.ts`. Zrobić razem ze sprawdzeniem na prawdziwym demie Nuke i podnieść `ANTISTRAT_VERSION`.
