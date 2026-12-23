@@ -65,7 +65,7 @@ export default async function EconomyPage({ params, searchParams }: Props) {
   if (!match) notFound();
 
   const me = match.players.find((p) => p.steamId === session.user.steamId);
-  const focus = match.players.find((p) => p.steamId === player) ?? me ?? match.players[0];
+  const focus = match.players.find((p) => p.steamId === player) ?? me; // nobody: the match screen's first team
   const team: Side = focus?.team === "T" ? "T" : "CT";
   const own = me?.team === team;
 

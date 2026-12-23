@@ -63,7 +63,7 @@ export function WeaponsCard({ weapons, t }: { weapons: WeaponMechanics[]; t: TFu
       <tbody>
         {rows.map((w) => (
           <tr key={w.weapon} className="border-t border-[var(--border)]">
-            <th scope="row" className={cn(CELL, "truncate")}>{weaponLabel(w.weapon)}</th>
+            <th scope="row" className={cn(CELL, "truncate")}>{w.weapon === "deagle" ? "Deagle" : weaponLabel(w.weapon)}</th>
             <td className={CELL}>{w.shots}</td>
             <Rate part={w.hits} of={w.shots} />
             <Rate part={w.headHits} of={w.hits} />

@@ -13,6 +13,8 @@ interface MapEntry {
   rating: string;
   mark: "best" | "worst" | null;
   positions: Array<{ side: "CT" | "T"; place: string; kills: number; deaths: number }>;
+  /** Kills and deaths outside the listed places, so the list adds up. */
+  others: { kills: number; deaths: number };
 }
 
 /** Results per map; the picked map's most used positions next to them. */
@@ -78,6 +80,12 @@ export function MapsCard({ maps, className }: { maps: MapEntry[]; className?: st
               <span className="font-mono text-sm font-semibold tabular-nums">{p.kills}/{p.deaths}</span>
             </li>
           ))}
+          {map.positions.length > 0 && map.others.kills + map.others.deaths > 0 && (
+            <li className="flex h-9 items-center gap-2 border-t border-[var(--border)] text-sm text-[var(--text-secondary)]">
+              <span className="min-w-0 flex-1 truncate">{t("raport.gracz.otherPlaces")}</span>
+              <span className="font-mono text-sm tabular-nums">{map.others.kills}/{map.others.deaths}</span>
+            </li>
+          )}
         </ul>
         {map.positions.length === 0 && <p className="py-2 text-[13px] text-[var(--text-tertiary)]">{t("raport.gracz.noPlaces")}</p>}
       </div>

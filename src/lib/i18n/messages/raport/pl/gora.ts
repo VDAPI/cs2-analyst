@@ -1,3 +1,5 @@
+import { miary } from "./miary";
+
 /** /report/[matchId]: header, tabs, costly situations and their clip window. */
 export const gora = {
   back: "Wróć do meczu",
@@ -49,6 +51,7 @@ export const gora = {
   },
   fix: { noCostly: "Bez kosztownych błędów", watchDeaths: "Obejrzyj śmierci" },
   dead: {
+    late: "koniec",
     title: "Śmierci",
     places: "Gdzie ginąłeś",
     name: "Śmierć",
@@ -63,11 +66,12 @@ export const gora = {
   },
   numbers: {
     title: "Liczby",
-    far: "Najdalej od pro",
-    near: "Na poziomie pro",
-    info: "Odległość od mediany pro. ≈ to szacunek z publicznych źródeł, więc nie oceniamy, czy to dobrze, czy źle. Pokazujemy tylko liczby z co najmniej 8 prób.",
+    far: "Gorzej niż pro",
+    near: "Jak pro lub lepiej",
+    info: "Porównanie z medianą pro. ≈ to szacunek z publicznych źródeł, więc traktuj go orientacyjnie. Tylko liczby z co najmniej 8 prób.",
     all: "Wszystkie liczby",
     few: "Za mało prób w tym meczu.",
+    sample: "z {n}",
   },
   noData: {
     title: "Brak danych do raportu",
@@ -97,16 +101,7 @@ export const gora = {
     inMatch: "W meczu",
     ofCostly: "w tym kosztownych",
     pro: "pro",
-    traded_deaths: "Odegrane śmierci",
-    moving_first: "Pierwsze strzały w ruchu",
-    dry_peek: "Przegrane peeki bez flasha",
-    crosshair: "Celownik od głowy",
-    spray: "Celność w serii",
-    trades: "Wykorzystane trade'y",
-    unused_utility: "Granaty na śmierć",
-    team_flash: "Ślepi koledzy na flash",
-    flash_follow: "Flashe z wejściem",
-    smoke_wasted: "Smoke'i bez wpływu",
+    ...miary,
   },
   /** What happened, in a few words (situation-view.ts). */
   fact: {

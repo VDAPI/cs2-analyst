@@ -53,10 +53,12 @@ export function insightNumber(
     costly: number;
     proOf: (metric: string) => ProNorm | null;
   }
-): InsightNumber {
+): InsightNumber | null {
   const key = metricOfCause(cause);
   const m = key ? metrics.find((x) => x.key === key) : undefined;
   if (!key || !m || m.value == null || m.samples === 0) {
+    // Every one of them was costly: the card already says how many.
+    if (times === costly) return null;
     return {
       label: t("raport.gora.metric.inMatch"),
       value: String(times),

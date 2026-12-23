@@ -92,23 +92,25 @@ export function CauseBoard(data: BoardData) {
   const shown = more ? data.causes : data.causes.slice(0, ROWS);
   const single = data.matches.length === 1;
   const anyStale = data.matches.some((m) => m.stale || m.costly == null);
+  // One analysed match without a situation: the "0" in its head is the whole answer.
+  const clean = single && !cause && data.matches[0].costly != null;
 
   return (
     <div className="@container/board">
       <div className={cn("grid gap-4 @4xl/board:gap-0", cause && "@4xl/board:grid-cols-[minmax(0,1.28fr)_minmax(0,1fr)]")}>
         <section aria-label={t("raport.gracz.grid")} className="@container min-w-0">
           {single ? <SingleHead {...data} /> : <GridHead {...data} />}
-          <div className="mt-2">
+          <div className={cn(cause && "mt-2")}>
             {shown.map((row, i) => (
               <CauseRow key={row.key} row={row} data={data} active={i === picked} onPick={() => setPicked(i)} />
             ))}
           </div>
-          {data.causes.length === 0 && (
+          {!cause && !clean && (
             <p className="px-3 py-6 text-sm text-[var(--text-secondary)]">
               {t(data.matches.some((m) => m.costly != null) ? "raport.gracz.noSituations" : "raport.gracz.noAnalysis")}
             </p>
           )}
-          <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 px-3 text-[13px] text-[var(--text-tertiary)]">
+          <div className={cn("flex min-h-11 flex-wrap items-center justify-between gap-x-4 px-3 text-[13px] text-[var(--text-tertiary)]", clean && !anyStale && "hidden")}>
             {data.causes.length > ROWS && (
               <button
                 type="button"
@@ -164,7 +166,7 @@ function GridHead({ steamId, matches, average, costlyTotal }: BoardData) {
             href={`/report/${m.id}?player=${steamId}`}
             title={`${m.name} · ${m.date} · ${m.score}`}
             aria-label={`${m.name}, ${m.date}, ${m.score}`}
-            className="flex min-h-11 min-w-0 flex-col items-center justify-center rounded-lg py-1 text-center text-[11px] leading-[1.35] transition-colors hover:bg-[var(--surface-2)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)]"
+            className="flex min-h-11 min-w-0 flex-col items-center justify-center rounded-lg py-1 text-center text-xs leading-[1.35] transition-colors hover:bg-[var(--surface-2)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)]"
           >
             <span className="font-medium text-[var(--text-primary)] @lg:hidden">{m.codeShort}</span>
             <span className="hidden font-medium text-[var(--text-primary)] @lg:block @2xl:hidden">{m.code}</span>
@@ -201,7 +203,7 @@ function GridHead({ steamId, matches, average, costlyTotal }: BoardData) {
               <span className="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--text-secondary)] shadow-[0_0_0_3px_var(--canvas)]" />
               <span
                 className={cn(
-                  "absolute -translate-x-1/2 font-mono text-[11px] font-semibold leading-none tabular-nums",
+                  "absolute -translate-x-1/2 font-mono text-xs font-semibold leading-none tabular-nums",
                   m.rating >= 1 ? "bottom-2" : "top-2",
                   i !== best && i !== worst && "hidden @lg:block"
                 )}
@@ -391,7 +393,7 @@ function CausePanel({ data, row }: { data: BoardData; row: BoardCause }) {
               className="flex h-11 flex-col items-center justify-center rounded-lg border border-[var(--border-hover)] bg-[var(--surface-1)] font-mono text-[13px] font-semibold leading-tight tabular-nums transition-colors hover:border-[var(--border-active)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)] aria-[current]:border-[var(--accent-2)]"
             >
               R{s.round}
-              <span className="font-sans text-[11px] font-normal text-[var(--text-secondary)]">
+              <span className="font-sans text-xs font-normal text-[var(--text-secondary)]">
                 {single ? s.clock ?? "–" : `${matches[s.m].code} ${matches[s.m].date}`}
               </span>
             </Link>
@@ -515,10 +517,10 @@ function CauseMap({
       {image && <span className="absolute inset-0 bg-cover opacity-75" style={{ backgroundImage: `url(${image})` }} />}
       <span className="absolute left-2 top-2 z-10 rounded-md bg-[var(--overlay)] px-2 py-0.5 text-[13px] font-semibold">
         {name} <span className="font-mono text-[var(--mistake)]">{perMatch ?? situations.length}</span>
-        {perMatch && <span className="ml-1 text-[11px] font-normal text-[var(--text-secondary)]">{t("raport.gracz.perMatch")}</span>}
+        {perMatch && <span className="ml-1 text-xs font-normal text-[var(--text-secondary)]">{t("raport.gracz.perMatch")}</span>}
       </span>
       {situations.length > visible.length && (
-        <span className="absolute bottom-2 left-2 z-10 rounded-md bg-[var(--overlay)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]">
+        <span className="absolute bottom-2 left-2 z-10 rounded-md bg-[var(--overlay)] px-2 py-0.5 text-xs text-[var(--text-secondary)]">
           {t("raport.gracz.offMap")} <span className="font-mono">{situations.length - visible.length}</span>
         </span>
       )}
@@ -528,14 +530,14 @@ function CauseMap({
           <span
             key={`${s.x}-${s.y}`}
             title={s.label ?? undefined}
-            className="absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-[color-mix(in_srgb,var(--mistake)_82%,transparent)] font-mono text-[11px] font-bold leading-none text-[var(--on-accent)] shadow-[0_0_0_3px_var(--mistake-muted)]"
+            className="absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-[color-mix(in_srgb,var(--mistake)_82%,transparent)] font-mono text-xs font-bold leading-none text-[var(--on-accent)] shadow-[0_0_0_3px_var(--mistake-muted)]"
             style={{ left: `${s.x}%`, top: `${s.y}%`, width: size, height: size }}
           >
             {s.n}
             {sides[i] && (
               <span
                 className={cn(
-                  "absolute whitespace-nowrap rounded bg-[var(--overlay)] px-1 font-sans text-[11px] font-semibold leading-[1.35] text-[var(--text-primary)]",
+                  "absolute whitespace-nowrap rounded bg-[var(--overlay)] px-1 font-sans text-xs font-semibold leading-[1.35] text-[var(--text-primary)]",
                   LABEL_SIDE[sides[i]]
                 )}
               >

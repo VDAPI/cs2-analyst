@@ -68,7 +68,7 @@ export function RoundPurchases({
           <ChevronRight className="h-4 w-4" aria-hidden />
         </Button>
         {advised.length > 0 && (
-          <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] max-md:order-last max-md:basis-full md:ml-4 md:flex-1">
+          <div className="flex min-w-0 items-center gap-1.5 max-md:order-last max-md:basis-full max-md:flex-wrap md:overflow-x-auto md:[scrollbar-width:none] md:ml-4 md:flex-1">
             <span className="shrink-0 text-[13px] text-[var(--text-secondary)]">{t("raport.ekonomia.advices")}</span>
             {advised.map((r) => (
               <button
@@ -76,7 +76,7 @@ export function RoundPurchases({
                 type="button"
                 aria-pressed={r.number === n}
                 onClick={() => onPick(r.number)}
-                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] px-2.5 text-[13px] text-[var(--text-secondary)] transition-colors duration-150 hover:border-[var(--border-hover)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)] aria-pressed:border-[var(--border-active)] aria-pressed:bg-[var(--accent-muted)] aria-pressed:text-[var(--text-primary)] max-md:h-11"
+                className="inline-flex h-8 max-w-full shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] px-2.5 text-[13px] text-[var(--text-secondary)] transition-colors duration-150 hover:border-[var(--border-hover)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)] aria-pressed:border-[var(--border-active)] aria-pressed:bg-[var(--accent-muted)] aria-pressed:text-[var(--text-primary)] max-md:h-11"
               >
                 <span className="font-mono font-semibold text-[var(--warning)]">R{r.number}</span>
                 {t(`raport.ekonomia.chip.${r.advice!.kind}`, { amount: money(r.advice!.amount) })}

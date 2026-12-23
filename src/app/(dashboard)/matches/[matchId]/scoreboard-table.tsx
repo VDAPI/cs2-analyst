@@ -69,11 +69,12 @@ function teamTotal(team: ScoreboardTeam): ScoreboardPlayer {
 export function ScoreboardTable({
   teams,
   viewerId,
-  bestSteamId,
+  bestRating,
 }: {
   teams: ScoreboardTeam[];
   viewerId: string | null;
-  bestSteamId: string | null;
+  /** Shared when it is a tie. */
+  bestRating: string | null;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -111,7 +112,7 @@ export function ScoreboardTable({
           <span
             className={cn(
               "font-semibold",
-              !team && p.steamId === bestSteamId
+              !team && dec(p.rating, 2) === bestRating
                 ? "text-[var(--accent-2)]"
                 : p.rating >= 1.2
                   ? "text-[var(--good)]"

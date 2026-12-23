@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocale, useT } from "@/lib/i18n/client";
 import type { EconomyRound, EconomyTeam, GearGroup } from "@/lib/match/economy";
 import { cn } from "@/lib/utils/cn";
@@ -36,6 +36,21 @@ export function EconomyChart({
   const t = useT();
   const locale = useLocale();
   const box = useRef<HTMLDivElement>(null);
+  // Rounds hidden to the right: the edge fades so the axis reads as scrollable.
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const update = () => setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => {
+      el.removeEventListener("scroll", update);
+      observer.disconnect();
+    };
+  }, []);
   const max = Math.max(1, ...rounds.flatMap((r) => [r.us?.gear ?? 0, r.them?.gear ?? 0]));
   const halves = [...new Set(rounds.map((r) => r.half))].map((half) => rounds.filter((r) => r.half === half));
 
@@ -52,11 +67,10 @@ export function EconomyChart({
 
   const describe = (team: EconomyTeam | null) =>
     team ? `${shortMoney(team.gear, locale)}, ${t(`raport.ekonomia.buy.${team.buy}`)}` : t("raport.ekonomia.none");
-  // 11 px only where 24+ rounds have to fit the desktop card.
-  const small = rounds.length > 13 ? "text-[13px] md:text-[11px]" : "text-[13px]";
+  const small = rounds.length > 13 ? "text-[13px] md:text-xs" : "text-[13px]";
 
   return (
-    <div ref={box} role="group" aria-label={t("raport.ekonomia.chart")} className="relative flex overflow-x-auto overscroll-x-contain p-3 pl-0">
+    <div ref={box} role="group" aria-label={t("raport.ekonomia.chart")} className={cn("relative flex overflow-x-auto overscroll-x-contain p-3 pl-0", more && "[mask-image:linear-gradient(to_right,black_calc(100%-40px),transparent)]")}>
       <div data-label className="sticky left-0 z-10 flex w-[76px] shrink-0 flex-col bg-[var(--surface-1)] pl-3 pr-2 text-sm font-semibold text-[var(--text-primary)] md:w-[88px]">
         <span className="flex h-[46px] items-end gap-1.5 text-xs font-normal leading-[22px] text-[var(--text-tertiary)]">
           <span className="mb-1.5 h-2.5 w-2.5 shrink-0 rounded-sm bg-[var(--good-muted)] shadow-[inset_0_0_0_1px_var(--good)]" />

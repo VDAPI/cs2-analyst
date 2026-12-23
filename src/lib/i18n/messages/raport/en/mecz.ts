@@ -45,6 +45,7 @@ export const mecz = {
   empty: "The demo has nothing from this round.",
   quiet: "No kills, no bomb.",
   fromHere: "Watch in the replay",
+  noRound: "Not in the demo",
   late: "end",
   plant: "plant",
   plantSite: "plant on {site}",

@@ -1,3 +1,5 @@
+import { miary } from "./miary";
+
 /** /mechanics/[matchId]. Definitions live under (i), never on the screen. */
 export const mechanika = {
   title: "Mechanics",
@@ -27,20 +29,20 @@ export const mechanika = {
   costlyFew: "{n} costly situations",
   costlyMany: "{n} costly situations",
   metric: {
-    moving_first: { name: "Shot while moving", info: "Duels whose first shot was fired while running or in the air." },
-    first_bullet: { name: "First bullet accuracy", info: "Duels in which the first bullet hit." },
-    spray: { name: "Spray", info: "Bullets from the 4th on that hit. Only bursts that hit an enemy count." },
-    hs: { name: "HS of hits", info: "How many hits were to the head." },
-    crosshair: { name: "Crosshair", info: "Angle from your crosshair to the enemy's head when you saw them (median)." },
-    strafe: { name: "Counter-strafe", info: "Average time from running to an accurate shot. Precise to about 20 ms." },
-    preaim: { name: "Pre-aim", info: "First hits without a big crosshair correction (up to 4°)." },
+    moving_first: { name: miary.moving_first, info: "Duels whose first shot was fired while running or in the air." },
+    first_bullet: { name: miary.first_bullet, info: "Duels in which the first bullet hit." },
+    spray: { name: miary.spray, info: "Bullets from the 4th on that hit. Only bursts that hit an enemy count." },
+    hs: { name: miary.hs, info: "How many hits were to the head." },
+    crosshair: { name: miary.crosshair, info: "Angle from your crosshair to the enemy's head when you saw them (median)." },
+    strafe: { name: miary.strafe, info: "Average time from running to an accurate shot. Precise to about 20 ms." },
+    preaim: { name: miary.preaim, info: "First hits without a big crosshair correction (up to 4°)." },
     ttd: { name: "Time to damage", info: "From seeing the enemy to the first hit (median)." },
-    dry_peek: { name: "Dry peek", info: "Peeks without a teammate's flash that ended in your death." },
+    dry_peek: { name: miary.dry_peek, info: "Peeks without a teammate's flash that ended in your death." },
     reload: { name: "Reload near an enemy", info: "Hit while reloading, or a reload with half a magazine near a known enemy." },
     noise: { name: "Running near an enemy", info: "Running within earshot of an enemy your team knew about." },
     jump: { name: "Jump near an enemy", info: "Jumps within earshot of an enemy." },
     reaction: { name: "Reaction", info: "From seeing the enemy to moving the crosshair at them or shooting. Median, precise to about 30 ms." },
-    overflick: { name: "Overflick", info: "Flicks that passed the head and needed a correction." },
+    overflick: { name: miary.overflick, info: "Flicks that passed the head and needed a correction." },
   },
   of: {
     moving_first: "duels",

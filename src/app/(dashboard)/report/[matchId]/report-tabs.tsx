@@ -18,6 +18,7 @@ import { formatMetric, type ReportIssue, type ReportMetric } from "@/lib/finding
 import { shownSituations } from "@/lib/findings/situations";
 import type { FindingView } from "@/lib/findings/view";
 import type { getT } from "@/lib/i18n/server";
+import type { MessageKey } from "@/lib/i18n/format";
 import { pluralForm } from "@/lib/i18n/translate";
 import { proNorm } from "@/lib/norms/norms";
 import { getNormTable } from "@/lib/norms/persist";
@@ -86,13 +87,24 @@ export async function FixTab({ report: r, ctx, i18n, situation }: TabProps & { s
       crop={radarCrop(match.map)}
       numbers={{
         content: <Numbers near={near} far={far} i18n={i18n} />,
-        summary: far[0] && `${far[0].metric.label} ${metricText(far[0].metric, i18n)}`,
+        summary: far[0] && `${nameOfMetric(far[0].metric, i18n)} ${metricText(far[0].metric, i18n)}`,
       }}
       source={{ matchId: ctx.matchId, steamId: player.steamId, mapName: ctx.mapName, mapConfig: ctx.mapConfig, share: ctx.share, readOnly: ctx.readOnly }}
       initialKey={situation}
     />
   );
 }
+
+/** The department's short name of a metric; the catalog's where there is none. */
+const nameOfMetric = (m: ReportMetric, { t }: TabProps["i18n"]) => {
+  const key = `raport.gora.metric.${m.key}`;
+  const name = t(key as MessageKey);
+  return name === key ? m.label : name;
+};
+
+/** "5/8" for a rate over a handful of tries, "z 40" otherwise. */
+const sampleText = (m: ReportMetric, { t }: TabProps["i18n"]) =>
+  m.unit === "%" && m.samples <= 30 ? `${Math.round(((m.value ?? 0) * m.samples) / 100)}/${m.samples}` : t("raport.gora.numbers.sample", { n: m.samples });
 
 /** The rates farthest from the pro median and the ones at its level, with the tries behind each. */
 function Numbers({ near, far, i18n }: { near: NumberRow[]; far: NumberRow[]; i18n: TabProps["i18n"] }) {
@@ -109,9 +121,11 @@ function Numbers({ near, far, i18n }: { near: NumberRow[]; far: NumberRow[]; i18
       <dl className="divide-y divide-[var(--border)]">
         {rows.map(({ metric: m, pro }) => (
           <div key={m.key} className="flex min-h-11 items-center gap-3 py-1.5">
-            <dt className="min-w-0 flex-1 text-sm leading-snug">{m.label}</dt>
+            <dt className="min-w-0 flex-1 text-sm leading-snug">{nameOfMetric(m, i18n)}</dt>
             <dd className="shrink-0 text-right font-mono tabular-nums">
-              <span className="block text-base font-semibold leading-tight">{metricText(m, i18n)}</span>
+              <span className="block text-base font-semibold leading-tight">
+                {metricText(m, i18n)} <span className="text-xs font-normal text-[var(--text-tertiary)]">{sampleText(m, i18n)}</span>
+              </span>
               <span className="block text-xs text-[var(--text-tertiary)]">
                 pro {pro.source === "reference" && "≈"}
                 {normText(pro.p50, m.unit, i18n)}

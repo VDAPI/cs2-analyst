@@ -15,7 +15,8 @@ export interface InsightView {
   cause: Cause;
   name: string;
   advice: string;
-  number: InsightNumber;
+  /** Null when it would only repeat the count. */
+  number: InsightNumber | null;
   /** Keys of its costly situations, in time order. */
   keys: string[];
   /** The one the card opens on. */
@@ -112,7 +113,7 @@ export function SituationCard({
           target={row.still.target}
           severity={s.clip.severity}
           playing={playing}
-          className={cn("pointer-events-none h-[190px] sm:h-[280px]", wide ? "lg:h-[300px]" : "lg:h-[clamp(200px,calc(100dvh_-_552px),360px)]")}
+          className={cn("pointer-events-none h-[190px] sm:h-[280px]", wide ? "lg:h-[240px]" : "lg:h-[clamp(200px,calc(100dvh_-_552px),360px)]")}
         />
         <span className="flex h-12 items-center gap-2.5 bg-[var(--surface-2)] pl-2 pr-3 text-sm text-[var(--text-secondary)]">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface-4)] text-[var(--text-primary)] transition-colors duration-150 group-hover:bg-[var(--accent)] group-hover:text-[var(--on-accent)] group-focus-visible:bg-[var(--accent)] group-focus-visible:text-[var(--on-accent)]">
@@ -138,7 +139,7 @@ export function SituationCard({
           <p data-tour={tour ? "advice" : undefined} data-testid="insight-advice" className="text-[15px] leading-snug text-[var(--text-primary)]">
             {insight.advice}
           </p>
-          <div className="mt-auto flex flex-wrap items-baseline justify-between gap-x-3 pt-1" data-tour={proTour ? "vs-pro" : undefined}>
+          {insight.number && <div className="mt-auto flex flex-wrap items-baseline justify-between gap-x-3 pt-1" data-tour={proTour ? "vs-pro" : undefined}>
             <span className="min-w-0 text-[13px] text-[var(--text-tertiary)]">{insight.number.label}</span>
             <span className="flex items-baseline gap-2 text-[13px] text-[var(--text-secondary)]">
               <b className="font-mono text-lg font-semibold leading-6 text-[var(--text-primary)]">{insight.number.value}</b>
@@ -148,7 +149,7 @@ export function SituationCard({
                 </span>
               )}
             </span>
-          </div>
+          </div>}
         </div>
         <div ref={rounds} role="group" aria-label={t("raport.gora.pickTitle")} className="relative flex overflow-x-auto border-t border-[var(--border)] [scrollbar-width:none]">
           {insight.keys.map((k) => {

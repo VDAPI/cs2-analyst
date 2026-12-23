@@ -67,7 +67,7 @@ export function DeathMap({
             onBlur={() => onActive(null)}
             aria-label={t("raport.gora.dead.open", { round: d.round, time: d.time, name: d.killer })}
             className={cn(
-              "absolute grid h-5 min-w-5 sm:h-6 sm:min-w-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full px-1 font-mono text-[11px] font-bold sm:text-xs tabular-nums text-[var(--on-accent)] shadow-[0_0_0_2px_var(--canvas)] transition-transform duration-150 after:absolute after:-inset-1.5 focus-visible:shadow-[0_0_0_2px_var(--canvas),0_0_0_4px_var(--text-primary)] focus-visible:outline-none",
+              "absolute grid h-5 min-w-5 sm:h-6 sm:min-w-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full px-1 font-mono text-xs font-bold sm:text-xs tabular-nums text-[var(--on-accent)] shadow-[0_0_0_2px_var(--canvas)] transition-transform duration-150 after:absolute after:-inset-1.5 focus-visible:shadow-[0_0_0_2px_var(--canvas),0_0_0_4px_var(--text-primary)] focus-visible:outline-none",
               d.side === "CT" ? "bg-[var(--ct-blue)]" : "bg-[var(--t-gold)]",
               d.mistake && "shadow-[0_0_0_2px_var(--canvas),0_0_0_4px_var(--mistake)]",
               i === shown && "z-10 scale-125 shadow-[0_0_0_2px_var(--canvas),0_0_0_4px_var(--text-primary)]"

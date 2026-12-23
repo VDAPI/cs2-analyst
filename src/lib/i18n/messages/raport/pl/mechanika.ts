@@ -1,3 +1,5 @@
+import { miary } from "./miary";
+
 /** /mechanics/[matchId]. Definitions live under (i), never on the screen. */
 export const mechanika = {
   title: "Mechanika",
@@ -27,20 +29,20 @@ export const mechanika = {
   costlyFew: "{n} kosztowne sytuacje",
   costlyMany: "{n} kosztownych sytuacji",
   metric: {
-    moving_first: { name: "Strzał w ruchu", info: "Pojedynki, w których pierwszy strzał padł w biegu albo w powietrzu." },
-    first_bullet: { name: "Celność 1. kuli", info: "Pojedynki, w których trafiła pierwsza kula." },
-    spray: { name: "Spray", info: "Kule od 4. w serii, które trafiły. Liczą się serie, które trafiły wroga." },
-    hs: { name: "HS z trafień", info: "Ile trafień było w głowę." },
-    crosshair: { name: "Celownik", info: "Kąt od celownika do głowy wroga, gdy go zobaczyłeś (mediana)." },
-    strafe: { name: "Counter-strafe", info: "Średni czas od biegu do celnego strzału. Dokładność ok. 20 ms." },
-    preaim: { name: "Pre-aim", info: "Pierwsze trafienia bez dużej korekty celownika (do 4°)." },
+    moving_first: { name: miary.moving_first, info: "Pojedynki, w których pierwszy strzał padł w biegu albo w powietrzu." },
+    first_bullet: { name: miary.first_bullet, info: "Pojedynki, w których trafiła pierwsza kula." },
+    spray: { name: miary.spray, info: "Kule od 4. w serii, które trafiły. Liczą się serie, które trafiły wroga." },
+    hs: { name: miary.hs, info: "Ile trafień było w głowę." },
+    crosshair: { name: miary.crosshair, info: "Kąt od celownika do głowy wroga, gdy go zobaczyłeś (mediana)." },
+    strafe: { name: miary.strafe, info: "Średni czas od biegu do celnego strzału. Dokładność ok. 20 ms." },
+    preaim: { name: miary.preaim, info: "Pierwsze trafienia bez dużej korekty celownika (do 4°)." },
     ttd: { name: "Czas do trafienia", info: "Od zobaczenia wroga do pierwszego trafienia (mediana)." },
-    dry_peek: { name: "Suchy peek", info: "Peeki bez flasha kolegi, po których zginąłeś." },
+    dry_peek: { name: miary.dry_peek, info: "Peeki bez flasha kolegi, po których zginąłeś." },
     reload: { name: "Reload przy wrogu", info: "Trafiony w trakcie reloadu albo reload z pół magazynkiem przy znanym wrogu." },
     noise: { name: "Bieg przy wrogu", info: "Bieg w zasięgu słuchu wroga, o którym wiedziała drużyna." },
     jump: { name: "Skok przy wrogu", info: "Skoki w zasięgu słuchu wroga." },
     reaction: { name: "Reakcja", info: "Od zobaczenia wroga do ruchu celownika w jego stronę albo strzału. Mediana, dokładność ok. 30 ms." },
-    overflick: { name: "Overflick", info: "Flicki, które minęły głowę i wymagały poprawki." },
+    overflick: { name: miary.overflick, info: "Flicki, które minęły głowę i wymagały poprawki." },
   },
   of: {
     moving_first: "pojedynków",

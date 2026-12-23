@@ -1,7 +1,7 @@
 /** Database side of /compare. Only the viewer's own uploads are ever read. */
 import type { Team_Side } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
-import { findingsStamp } from "@/lib/findings/persist";
+import { loadLiveStarts } from "@/lib/findings/persist";
 import { fmtRoundTime } from "@/lib/findings/clock";
 import { buildSituations } from "@/lib/findings/situations";
 import { resolvePlayer } from "@/lib/progress/identity";
@@ -198,15 +198,18 @@ export async function loadShared(a: PlayerRow[], b: PlayerRow[]): Promise<Shared
         bombs: { where: { type: "PLANTED" }, select: { tick: true } },
       },
     }),
-    // A finding knows its tick and its game time, so one per round gives the
-    // round's live start without reading replay data.
-    prisma.finding.findMany({
-      where: { matchId: { in: recent }, roundTime: { gt: 0 }, match: { findingsVersion: findingsStamp() } },
-      distinct: ["matchId", "roundNumber"],
-      select: { matchId: true, roundNumber: true, tick: true, roundTime: true },
-    }),
+    Promise.all(
+      pairs.slice(0, DETAILED_MATCHES).filter(against).map(async (p) => {
+        const { id } = p.a.match;
+        const duels = await prisma.round.findMany({
+          where: { matchId: id, kills: { some: { attackerSteamId: { in: both }, victimSteamId: { in: both } } } },
+          select: { number: true },
+        });
+        return [id, (await loadLiveStarts(prisma, id, duels.map((r) => r.number))).startOf] as const;
+      })
+    ),
   ]);
-  const clockOf = new Map(clocks.map((c) => [`${c.matchId}:${c.roundNumber}`, c]));
+  const startsOf = new Map(clocks);
   const line = (r: PlayerRow) => ({ rating: r.hltvRating, kills: r.kills, deaths: r.deaths });
 
   return pairs.map((p): SharedMatchView => {
@@ -228,11 +231,11 @@ export async function loadShared(a: PlayerRow[], b: PlayerRow[]): Promise<Shared
               r.kills
                 .filter((k) => k.attackerSteamId !== k.victimSteamId && both.includes(k.attackerSteamId) && both.includes(k.victimSteamId))
                 .map((k): Duel => {
-                  const c = clockOf.get(`${id}:${r.number}`);
-                  const at = (tick: number) => (c ? c.roundTime + (tick - c.tick) / tickRate : 0);
+                  const start = startsOf.get(id)?.get(r.number);
+                  const at = (tick: number) => (tick - (start ?? 0)) / tickRate;
                   return {
                     round: r.number, tick: k.tick, weapon: k.weapon, headshot: k.headshot,
-                    clock: c ? fmtRoundTime(at(k.tick), r.bombs[0] ? at(r.bombs[0].tick) : null) : null,
+                    clock: start != null ? fmtRoundTime(at(k.tick), r.bombs[0] ? at(r.bombs[0].tick) : null) : null,
                     winner: k.attackerSteamId === idA ? "a" : "b",
                   };
                 })

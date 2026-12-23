@@ -198,7 +198,7 @@ export default async function MatchDetailPage({ params, searchParams }: Props) {
               <p className="max-w-40 truncate text-xs text-[var(--text-tertiary)] max-md:ml-auto max-md:max-w-none">
                 {me
                   ? t("raport.mecz.place", { team: inTeam.indexOf(me) + 1, match: match.players.indexOf(me) + 1 })
-                  : rated.name}
+                  : match.players.filter((p) => p.hltvRating.toFixed(2) === rated.hltvRating.toFixed(2)).map((p) => p.name).join(", ")}
               </p>
             </div>
           )}
@@ -258,7 +258,7 @@ export default async function MatchDetailPage({ params, searchParams }: Props) {
           { name: names[1], score: opp, players: teamRows(oppTeam(overview)) },
         ]}
         viewerId={me?.steamId ?? null}
-        bestSteamId={best?.steamId ?? null}
+        bestRating={best?.hltvRating.toLocaleString(locale === "en" ? "en-US" : "pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) ?? null}
       />
     </div>
   );

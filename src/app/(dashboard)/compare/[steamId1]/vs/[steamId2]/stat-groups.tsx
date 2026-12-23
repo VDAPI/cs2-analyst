@@ -36,7 +36,6 @@ export function StatGroups({ rows, names, t, locale }: Text & {
     <div className="px-4 pb-2 md:px-5">
       <div className={cn(GRID, "h-11 text-[13px] font-semibold")}>
         <span className="hidden items-center justify-between gap-2 md:flex">
-          <span className="truncate font-display text-[15px] text-[var(--text-primary)]">{!certain && t("raport.porownanie.noneCertain")}</span>
           {info(t)}
         </span>
         <span className="truncate md:text-right" style={{ color: PLAYER_COLORS.p1 }}>{names[0]}</span>
@@ -44,7 +43,7 @@ export function StatGroups({ rows, names, t, locale }: Text & {
         <span className="truncate text-right" style={{ color: PLAYER_COLORS.p2 }}>{names[1]}</span>
       </div>
       {!certain && (
-        <p className="flex min-h-11 items-center border-t border-[var(--border)] font-display text-[15px] font-semibold text-[var(--text-primary)] md:hidden">
+        <p className="flex min-h-11 items-center border-t border-[var(--border)] font-display text-[15px] font-semibold text-[var(--text-primary)]">
           {t("raport.porownanie.noneCertain")}
         </p>
       )}
@@ -99,7 +98,7 @@ function Row({ row, t, locale }: Text & { row: CompareRow }) {
       <div className="order-2 min-w-0 text-center md:order-1 md:text-left">
         <p className="text-[13px] leading-tight text-[var(--text-secondary)] md:text-sm">{t(`raport.porownanie.stat.${row.key}`)}</p>
         {row.matchesNeeded != null && (
-          <p className="whitespace-nowrap text-[11px] leading-snug text-[var(--text-tertiary)] md:text-xs">
+          <p className="whitespace-nowrap text-xs leading-snug text-[var(--text-tertiary)] md:text-xs">
             <span className="max-md:hidden">{t("raport.porownanie.certain")} </span>
             {t("raport.porownanie.certainAfter", { n: row.matchesNeeded })}
           </p>
@@ -120,7 +119,7 @@ function Value({ row, side, t, locale }: Text & { row: CompareRow; side: "a" | "
       <span className={cn("whitespace-nowrap font-mono text-[15px] leading-tight tabular-nums", wins && "font-bold")} style={{ color }}>
         {value}
       </span>
-      <span className="block whitespace-nowrap text-[11px] leading-snug text-[var(--text-tertiary)] md:text-xs">{sample}</span>
+      <span className="block whitespace-nowrap text-xs leading-snug text-[var(--text-tertiary)] md:text-xs">{sample}</span>
     </p>
   );
 }
@@ -137,7 +136,7 @@ function describe(row: CompareRow, side: StatSide, t: TFunction, locale: Locale)
     value: (
       <>
         {number}
-        {unit ? <span className="ml-1 font-sans text-[11px] font-normal text-[var(--text-tertiary)]">{unit}</span> : row.unit}
+        {unit ? <span className="ml-1 font-sans text-xs font-normal text-[var(--text-tertiary)]">{unit}</span> : row.unit}
       </>
     ),
     sample:

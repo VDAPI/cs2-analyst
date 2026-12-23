@@ -92,6 +92,8 @@ export interface SituationMatch {
   kills: SituationKill[];
   /** Tick of the plant per round. */
   plants: Map<number, number>;
+  /** Tick at which each round was decided. */
+  ends?: Map<number, number>;
   /** Side in a round of a team that finished on `finalSide`. */
   sideAt?: (finalSide: "CT" | "T", round: number) => "CT" | "T";
 }

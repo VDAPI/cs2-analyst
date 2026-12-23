@@ -1,3 +1,5 @@
+import { miary } from "./miary";
+
 /** /report/[matchId]: header, tabs, costly situations and their clip window. */
 export const gora = {
   back: "Back to the match",
@@ -49,6 +51,7 @@ export const gora = {
   },
   fix: { noCostly: "No costly mistakes", watchDeaths: "Watch deaths" },
   dead: {
+    late: "over",
     title: "Deaths",
     places: "Where you died",
     name: "Death",
@@ -63,11 +66,12 @@ export const gora = {
   },
   numbers: {
     title: "Numbers",
-    far: "Farthest from pro",
-    near: "At pro level",
-    info: "Distance from the pro median. ≈ is an estimate from public sources, so we don't call it good or bad. Only numbers with at least 8 tries are shown.",
+    far: "Worse than pro",
+    near: "Pro level or better",
+    info: "Compared with the pro median. ≈ is an estimate from public sources, so take it as a rough guide. Only numbers with at least 8 tries.",
     all: "All numbers",
     few: "Too few tries in this match.",
+    sample: "of {n}",
   },
   noData: {
     title: "No data for a report",
@@ -97,16 +101,7 @@ export const gora = {
     inMatch: "In the match",
     ofCostly: "costly ones:",
     pro: "pro",
-    traded_deaths: "Traded deaths",
-    moving_first: "First shots while moving",
-    dry_peek: "Lost peeks without a flash",
-    crosshair: "Crosshair off the head",
-    spray: "Spray accuracy",
-    trades: "Trades taken",
-    unused_utility: "Unused grenades per death",
-    team_flash: "Teammates blinded per flash",
-    flash_follow: "Flashes followed up",
-    smoke_wasted: "Smokes without effect",
+    ...miary,
   },
   /** What happened, in a few words (situation-view.ts). */
   fact: {

@@ -108,7 +108,7 @@ export function MetricTable({ rows, farthest = null, matchId, steamId, nameOf, t
                 )}
               >
                 <th scope="row" className={cn("text-left align-middle font-normal md:pl-5 md:pr-3", first ? "md:py-4" : "md:py-1.5")}>
-                  {first && <span className="label-overline mb-1 block text-[var(--accent-2)]">{t("raport.mechanika.farthest")}</span>}
+                  {first && <span className="label-overline mb-1 block text-[var(--warning)]">{t("raport.mechanika.farthest")}</span>}
                   <span className="flex items-center gap-2 text-[15px] font-semibold leading-tight text-[var(--text-primary)]">
                     {name}
                     <InfoPopover label={t("raport.wspolne.info")}>{info}</InfoPopover>

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { BuyCoordinationGrid } from "@/components/charts/buy-coordination-grid";
 import { Card, InfoPopover, LazyDetails } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
+import { cn } from "@/lib/utils/cn";
 import type { Economy, GearGroup, economyTotals } from "@/lib/match/economy";
 import { EconomyChart } from "./economy-chart";
 import { EconomyNumbers } from "./economy-numbers";
@@ -61,7 +62,12 @@ export function EconomyView({
               {missing.length > 0 && <> {t("raport.ekonomia.missingInfo", { rounds: missing.join(", ") })}</>}
             </InfoPopover>
           </div>
-          <p className="font-display text-[28px] font-bold leading-tight text-[var(--text-primary)]">
+          <p
+            className={cn(
+              "font-display leading-tight",
+              verdict === "unknown" ? "text-base font-semibold text-[var(--text-secondary)]" : "text-[28px] font-bold text-[var(--text-primary)]"
+            )}
+          >
             {t(`raport.ekonomia.verdict.${verdict}`)}
           </p>
         </div>

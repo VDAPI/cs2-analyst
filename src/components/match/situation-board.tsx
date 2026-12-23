@@ -109,7 +109,7 @@ export function SituationBoard({
   const covered = new Set(insights.flatMap((i) => i.keys));
   const rest = costly.filter((k) => !covered.has(k)).map((k) => byKey.get(k) as SituationView);
   const shownRest = allRest ? rest : rest.slice(0, REST_SHOWN);
-  const proCard = insights.findIndex((i) => i.number.beside?.label === t("raport.gora.metric.pro"));
+  const proCard = insights.findIndex((i) => i.number?.beside?.label === t("raport.gora.metric.pro"));
 
   const dialog = watching && (
     <SituationDialog

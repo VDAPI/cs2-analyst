@@ -109,7 +109,7 @@ function Duels({ duels, matchId, steamId, t }: { duels: Duel[]; matchId: string;
       <span className={cn("flex min-w-0 items-center gap-1.5", side === "a" && "flex-row-reverse")}>
         <span className="truncate font-semibold" style={{ color: PLAYER_COLORS[side === "a" ? "p1" : "p2"] }}>{weaponShort(d.weapon)}</span>
         {d.headshot && (
-          <span className="rounded-[3px] border border-[var(--border-hover)] px-1 font-mono text-[11px] font-semibold leading-4 text-[var(--text-secondary)]">
+          <span className="rounded-[3px] border border-[var(--border-hover)] px-1 font-mono text-xs font-semibold leading-4 text-[var(--text-secondary)]">
             {t("raport.porownanie.hs")}
           </span>
         )}
@@ -158,7 +158,7 @@ function Rounds({ rounds, matchId, steamId, t }: { rounds: SharedRound[]; matchI
               className="block overflow-hidden rounded bg-[var(--surface-2)] transition-colors hover:bg-[var(--surface-3)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)]"
             >
               {cell(r.a, PLAYER_COLORS.p1)}
-              <span className="block bg-[var(--surface-3)] text-center font-mono text-[11px] leading-5 text-[var(--text-tertiary)]">{r.round}</span>
+              <span className="block bg-[var(--surface-3)] text-center font-mono text-xs leading-5 text-[var(--text-tertiary)]">{r.round}</span>
               {cell(r.b, PLAYER_COLORS.p2)}
             </Link>
           </li>

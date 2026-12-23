@@ -260,6 +260,8 @@ export function toDeathViews(
   c: SituationContext
 ): { list: DeathView[]; clips: SituationView[] } {
   const { t, match } = c;
+  // Killed after the bomb went off or the round was won: the game clock says nothing there.
+  const late = (d: PlayerDeath) => d.kill.tick > (match.ends?.get(d.kill.roundNumber) ?? Infinity);
   const clips: SituationView[] = [];
   const list = deaths.map((d): DeathView => {
     const { kill } = d;
@@ -272,7 +274,7 @@ export function toDeathViews(
       const start = startOf.get(kill.roundNumber) ?? kill.tick;
       const plant = match.plants.get(kill.roundNumber);
       const live = (tick: number) => (tick - start) / match.tickRate;
-      const time = fmtRoundTime(Math.max(0, live(kill.tick)), plant == null ? null : live(plant));
+      const time = late(d) ? t("raport.gora.dead.late") : fmtRoundTime(Math.max(0, live(kill.tick)), plant == null ? null : live(plant));
       const from = Math.max(0, start, kill.tick - DEATH_LEAD_S * match.tickRate);
       const range = situationClip({ from, to: kill.tick }, match.tickRate);
       clips.push({

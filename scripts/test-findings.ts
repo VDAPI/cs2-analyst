@@ -447,10 +447,11 @@ const rate = (samples: number, value = 36, unit = "%") => ({ key: "moving_first"
 const pro12 = { metric: "moving_first", p10: null, p25: 8, p50: 12, p75: 17, p90: null, n: 0, source: "reference" as const, map: "all" };
 const number = (cause: (typeof CAUSES)[number], metrics: ReturnType<typeof rate>[]) =>
   insightNumber(createT("pl"), "pl", cause, { metrics, times: 16, costly: 9, proOf: () => pro12 });
-check("card number: a small sample as a fraction, pro on the same scale", number("movingShot", [rate(14)]).value === "5/14" && number("movingShot", [rate(14)]).beside?.value === "≈2/14");
-check("card number: a big sample in percent", number("movingShot", [rate(80)]).value === "36%" && number("movingShot", [rate(80)]).beside?.value === "≈12%");
-check("card number: too few samples get no pro median", number("movingShot", [rate(3)]).beside === null);
-check("card number: a cause without a rate counts", number("noise", []).value === "16" && number("noise", []).beside?.value === "9");
+check("card number: a small sample as a fraction, pro on the same scale", number("movingShot", [rate(14)])?.value === "5/14" && number("movingShot", [rate(14)])?.beside?.value === "≈2/14");
+check("card number: a big sample in percent", number("movingShot", [rate(80)])?.value === "36%" && number("movingShot", [rate(80)])?.beside?.value === "≈12%");
+check("card number: too few samples get no pro median", number("movingShot", [rate(3)])?.beside === null);
+check("card number: a cause without a rate counts", number("noise", [])?.value === "16" && number("noise", [])?.beside?.value === "9");
+check("card number: nothing to say when every one was costly", insightNumber(createT("pl"), "pl", "noise", { metrics: [], times: 2, costly: 2, proOf: () => pro12 }) === null);
 check("every cause's metric exists and has a short name", CAUSES.every((c) => {
   const key = metricOfCause(c);
   return key == null || (key in METRIC_UNIT && createT("pl")(`raport.gora.metric.${key}` as MessageKey) !== `raport.gora.metric.${key}`);

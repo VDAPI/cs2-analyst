@@ -45,6 +45,7 @@ export const mecz = {
   empty: "Tej rundy nie ma w demie.",
   quiet: "Bez zabójstw i bomby.",
   fromHere: "Zobacz w replayu",
+  noRound: "Brak w demie",
   late: "koniec",
   plant: "plant",
   plantSite: "plant na {site}",

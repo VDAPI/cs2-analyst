@@ -175,7 +175,7 @@ function RoundBody({ matchId, round: r, viewerId, tickRate, replayRounds, extras
                 >
                   {row}
                   <Play
-                    className="h-3 w-3 text-[var(--text-tertiary)] md:absolute md:right-1.5 md:hidden md:text-[var(--accent)] md:group-hover:block md:group-focus-visible:block"
+                    className="h-3 w-3 text-[var(--text-tertiary)] md:absolute md:right-1.5 md:group-hover:text-[var(--accent)] md:group-focus-visible:text-[var(--accent)]"
                     aria-hidden
                   />
                 </Link>

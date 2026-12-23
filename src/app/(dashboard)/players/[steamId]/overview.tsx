@@ -70,6 +70,15 @@ export async function Overview({
     steamId,
     placeOf
   );
+  /** What the listed places leave out: rarer ones and spots without a name. */
+  const othersOf = (map: string) => {
+    const shown = positions.filter((p) => p.map === map).slice(0, POSITIONS);
+    const kills = matches.filter((m) => m.map === map).flatMap((m) => m.match.kills).filter((k) => k.attackerSteamId !== k.victimSteamId);
+    return {
+      kills: kills.filter((k) => k.attackerSteamId === steamId).length - shown.reduce((s, p) => s + p.kills, 0),
+      deaths: kills.filter((k) => k.victimSteamId === steamId).length - shown.reduce((s, p) => s + p.deaths, 0),
+    };
+  };
   const rows = mapRows(entries);
   const { best, worst } = bestAndWorstMap(rows);
 
@@ -136,6 +145,7 @@ export async function Overview({
         <MapsCard
           className="md:max-xl:col-span-2"
           maps={rows.map((r) => ({
+            others: othersOf(r.map),
             map: r.map,
             name: mapDisplayName(r.map),
             record: `${r.wins}:${r.losses}`,
@@ -206,25 +216,31 @@ function SidesCard({ matches, history, t, num }: { matches: WindowMatch[]; histo
     ["HS", ct.hs, tt.hs, ct.sample.hs, tt.sample.hs],
     [t("raport.gracz.costlyPerRound"), ct.costly, tt.costly],
   ];
+  // One half of a short match: a column of dashes would say nothing.
+  const both = ct.rounds > 0 && tt.rounds > 0;
   const value = "flex items-baseline gap-1.5 font-mono text-[15px] font-semibold tabular-nums";
-  const small = "text-[11px] font-normal text-[var(--text-tertiary)]";
+  const small = "text-xs font-normal text-[var(--text-tertiary)]";
   return (
     <Card>
       <div className="mb-1 flex items-center justify-between">
-        <Badge variant="ct" className={cn(!ct.rounds && "opacity-40")}>CT</Badge>
+        {ct.rounds > 0 && <Badge variant="ct">CT</Badge>}
         <h2 className="font-display text-base font-semibold">{t("raport.gracz.sides")}</h2>
-        <Badge variant="t" className={cn(!tt.rounds && "opacity-40")}>T</Badge>
+        {tt.rounds > 0 && <Badge variant="t">T</Badge>}
       </div>
       <dl>
         {rows.map(([label, a, b, sa, sb]) => (
-          <div key={label} className="grid h-10 grid-cols-[1fr_auto_1fr] items-center gap-2 border-t border-[var(--border)] first:border-0">
-            <dd className={value}>
-              {a} {sa && <span className={small}>{sa}</span>}
-            </dd>
-            <dt className="order-none text-center text-xs text-[var(--text-secondary)]">{label}</dt>
-            <dd className={cn(value, "justify-end")}>
-              {sb && <span className={small}>{sb}</span>} {b}
-            </dd>
+          <div key={label} className={cn("grid h-10 items-center gap-2 border-t border-[var(--border)] first:border-0", both ? "grid-cols-[1fr_auto_1fr]" : "grid-cols-[1fr_auto]")}>
+            {ct.rounds > 0 && (
+              <dd className={cn(value, !both && "order-1")}>
+                {a} {sa && <span className={small}>{sa}</span>}
+              </dd>
+            )}
+            <dt className={cn("text-xs text-[var(--text-secondary)]", both && "text-center")}>{label}</dt>
+            {tt.rounds > 0 && (
+              <dd className={cn(value, "justify-end")}>
+                {sb && <span className={small}>{sb}</span>} {b}
+              </dd>
+            )}
           </div>
         ))}
       </dl>
@@ -244,7 +260,7 @@ function RatesCard({ rates, t, num }: { rates: RateRow[]; t: TFunction; num: Num
         {rows.map((r) => (
           <div key={r.key} className="border-t border-[var(--border)] py-2.5">
             <dt className="truncate text-[13px] text-[var(--text-secondary)]">{rateLabel(t, r)}</dt>
-            <dd className="mt-0.5 flex items-baseline justify-between gap-1 whitespace-nowrap font-mono text-[11px] tabular-nums text-[var(--text-tertiary)]">
+            <dd className="mt-0.5 flex items-baseline justify-between gap-1 whitespace-nowrap font-mono text-xs tabular-nums text-[var(--text-tertiary)]">
               <span>
                 <span className="text-[15px] font-semibold text-[var(--text-primary)]">{num(r.pct)}%</span> {r.hits}/{r.of}
               </span>

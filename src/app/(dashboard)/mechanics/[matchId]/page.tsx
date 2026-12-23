@@ -100,6 +100,7 @@ export default async function MechanicsPage({ params, searchParams }: Props) {
 
   const counts = costlyCounts(findings, situationMatch, match.players.map((p) => p.steamId));
   const situations = buildSituations(findings, situationMatch, selected.steamId);
+  const moments = mechanicsMoments(situations.all);
   const team = match.players.filter((p) => p.team === selected.team);
   const view = buildMechanicsView(
     team.map((p) => ({ steamId: p.steamId, mech: mechOf.get(p.steamId) ?? null, aim: aimOf.get(p.steamId) ?? null })),
@@ -161,9 +162,9 @@ export default async function MechanicsPage({ params, searchParams }: Props) {
             <MetricTable rows={view.main} farthest={view.farthest} {...table} />
           </Card>
 
-          <div className="grid items-start gap-4 lg:grid-cols-2">
+          <div className={cn("grid items-start gap-4", moments.length > 0 && "lg:grid-cols-2")}>
             <WeaponsCard weapons={mine.weapons as unknown as WeaponMechanics[]} t={t} />
-            <MomentsCard moments={mechanicsMoments(situations.all)} allCostly={situations.costly.length} matchId={matchId} steamId={selected.steamId} t={t} />
+            {moments.length > 0 && <MomentsCard moments={moments} allCostly={situations.costly.length} matchId={matchId} steamId={selected.steamId} t={t} />}
           </div>
 
           <Card className="p-0 md:p-0">

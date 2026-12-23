@@ -27,7 +27,7 @@ export function ResultBadge({
     <span
       title={r.label}
       className={cn(
-        "inline-flex items-center rounded-full px-1.5 py-0.5 font-mono text-[11px] font-bold leading-none",
+        "inline-flex items-center rounded-full px-1.5 py-0.5 font-mono text-xs font-bold leading-none",
         r.className,
         className
       )}

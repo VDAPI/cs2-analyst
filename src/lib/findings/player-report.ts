@@ -54,6 +54,7 @@ export async function loadSituationMatch(prisma: PrismaClient, matchId: string):
         select: {
           number: true,
           winner: true,
+          endTick: true,
           ctScore: true,
           tScore: true,
           kills: {
@@ -72,6 +73,7 @@ export async function loadSituationMatch(prisma: PrismaClient, matchId: string):
     tickRate: match?.tickRate ?? 64,
     kills: rounds.flatMap((r) => r.kills.map((k) => ({ ...k, roundNumber: r.number }))),
     plants: new Map(rounds.flatMap((r) => r.bombs.map((b) => [r.number, b.tick] as const))),
+    ends: new Map(rounds.map((r) => [r.number, r.endTick])),
     sideAt: createSideResolver(rounds),
   };
 }

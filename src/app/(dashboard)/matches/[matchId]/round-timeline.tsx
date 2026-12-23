@@ -99,6 +99,12 @@ export function RoundTimeline({ segments, names, viewerId, initialRound, ...rest
                 </li>
               );
             })}
+          {rounds.some((r) => r.end == null) && (
+            <li className="flex items-center gap-1.5">
+              <Minus className="h-3.5 w-3.5" aria-hidden />
+              {t("raport.mecz.noRound")}
+            </li>
+          )}
         </ul>
       </div>
 
