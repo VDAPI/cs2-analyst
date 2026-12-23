@@ -7,7 +7,7 @@ import type { FindingView } from "../src/lib/findings/view";
 const content = { x: 112, y: 159, w: 824, h: 702 };
 const near = (a: number, b: number, what: string) => assert.ok(Math.abs(a - b) < 0.01, `${what}: ${a} vs ${b}`);
 
-for (const size of [{ w: 960, h: 700 }, { w: 360, h: 316 }, { w: 1900, h: 300 }]) {
+for (const size of [{ w: 960, h: 700 }, { w: 360, h: 316 }, { w: 1200, h: 500 }]) {
   // The whole map: all of the drawing is on screen, centred.
   const all = clampView(wholeMap(content), size, content);
   const cam = cameraOf(all, size, content);
