@@ -39,7 +39,7 @@ export default async function AdminAnalysesPage({
     userId ? prisma.user.findUnique({ where: { id: userId }, select: { email: true, name: true } }) : null,
   ]);
   const blocked = retryBlock(queue);
-  const badge: Partial<Record<AdminUploadFilter, number>> = { todo: counts.failed, failed: counts.failedAll };
+  const badge: Partial<Record<AdminUploadFilter, number>> = { failed: counts.failedAll };
 
   return (
     <Studio>
@@ -49,7 +49,7 @@ export default async function AdminAnalysesPage({
           only ? (
             <HeaderCount n={counts.failedAll} label={t(`admin.analyses.failedCount.${pluralForm(locale, counts.failedAll)}`)} />
           ) : (
-            <HeaderCount n={counts.failed} label={t("admin.analyses.toHandle")} tone={counts.failed > 0 ? undefined : "good"} />
+            <HeaderCount n={counts.failed} label={t("admin.analyses.toHandle")} tone={counts.failed > 0 ? "mistake" : "good"} />
           )
         }
       />

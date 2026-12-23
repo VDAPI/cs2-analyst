@@ -36,11 +36,25 @@ function UserEditor({
   const [admin, setAdmin] = useState(user.role === "ADMIN");
   const [saving, setSaving] = useState(false);
 
+  /** Admin reads every account, so handing it out takes a second press. */
+  const [confirming, setConfirming] = useState(false);
+
+  const trimmed = limit.trim();
+  const parsedLimit = trimmed === "" ? null : Number(trimmed);
+  // Only what changed here, so an old view can't undo another admin's edit.
+  const changes = {
+    ...(plan !== user.plan && { plan }),
+    ...(parsedLimit !== user.monthlyDemoLimit && { monthlyDemoLimit: parsedLimit }),
+    ...(admin !== (user.role === "ADMIN") && { role: admin ? "ADMIN" : "USER" }),
+  };
+
   async function save() {
-    const trimmed = limit.trim();
-    const parsedLimit = trimmed === "" ? null : Number(trimmed);
     if (parsedLimit !== null && (!Number.isInteger(parsedLimit) || parsedLimit < 0)) {
       toast({ title: t("admin.users.badLimit"), variant: "warning" });
+      return;
+    }
+    if (changes.role === "ADMIN" && !confirming) {
+      setConfirming(true);
       return;
     }
     setSaving(true);
@@ -48,12 +62,7 @@ function UserEditor({
       const res = await fetch(`/api/admin/users/${user.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        // Only what changed here, so an old view can't undo another admin's edit.
-        body: JSON.stringify({
-          ...(plan !== user.plan && { plan }),
-          ...(parsedLimit !== user.monthlyDemoLimit && { monthlyDemoLimit: parsedLimit }),
-          ...(admin !== (user.role === "ADMIN") && { role: admin ? "ADMIN" : "USER" }),
-        }),
+        body: JSON.stringify(changes),
       }).catch(() => null);
       if (!res?.ok) {
         toast({ title: t(res?.status === 409 ? "admin.users.planStripe" : "admin.users.saveFailed"), variant: "error" });
@@ -92,7 +101,7 @@ function UserEditor({
           min={0}
           value={limit}
           onChange={(e) => setLimit(e.target.value)}
-          placeholder={t("admin.users.fromPlan", { limit: planLimits[plan] })}
+          placeholder={t("admin.users.fromPlan", { limit: planLimits[(plan === "FREE" && user.seatPlan) || plan] })}
           className="font-mono max-md:h-11"
         />
       </label>
@@ -100,14 +109,17 @@ function UserEditor({
         id={`admin-${user.id}`}
         checked={admin}
         disabled={isSelf}
-        onChange={(e) => setAdmin(e.target.checked)}
+        onChange={(e) => {
+          setAdmin(e.target.checked);
+          setConfirming(false);
+        }}
         label={t("admin.users.role")}
         className="sm:h-9"
       />
       <div className="flex gap-2 sm:col-span-3">
-        <Button variant="primary" onClick={save} disabled={saving}>
+        <Button variant={confirming ? "danger" : "primary"} onClick={save} disabled={saving || Object.keys(changes).length === 0}>
           {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-          {t("admin.users.save")}
+          {t(confirming ? "admin.users.confirmAdmin" : "admin.users.save")}
         </Button>
         <Button variant="ghost" onClick={onDone} disabled={saving}>
           {t("admin.users.cancel")}
@@ -172,6 +184,7 @@ export function AdminUsersList({
                         {t("admin.users.admin")}
                       </Badge>
                     )}
+                    {u.seatPlan && u.plan === "FREE" && <Badge variant="neutral">{t("admin.users.teamSeat")}</Badge>}
                     {u.monthlyDemoLimit != null && <Badge variant="neutral">{t("admin.users.ownLimit")}</Badge>}
                   </div>
                   <p className="mt-0.5 text-xs text-[var(--text-tertiary)]">
@@ -192,10 +205,10 @@ export function AdminUsersList({
                     )}
                     {u.failedAnalyses > 0 && (
                       <>
-                        {", "}
+                        <span aria-hidden> · </span>
                         <Link
                           href={`/admin/analyses?filter=failed&user=${u.id}`}
-                          className="inline-flex items-center gap-1 text-[var(--mistake)] hover:underline max-md:min-h-11 pointer-coarse:min-h-11"
+                          className="relative whitespace-nowrap text-[var(--mistake)] after:absolute after:-inset-x-1 after:-inset-y-3.5 hover:underline"
                         >
                           {t("admin.users.failed")} <span className="font-mono tabular-nums">{u.failedAnalyses}</span>
                         </Link>

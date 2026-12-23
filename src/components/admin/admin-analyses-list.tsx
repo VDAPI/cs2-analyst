@@ -115,7 +115,7 @@ export async function AdminAnalysesList({
                 )}
                 <Link
                   href={`/admin/users?q=${encodeURIComponent(r.user.label)}`}
-                  className="inline-flex min-w-0 items-center truncate text-[var(--text-secondary)] max-md:min-h-11 pointer-coarse:min-h-11 hover:text-[var(--text-primary)] hover:underline"
+                  className="relative min-w-0 break-all text-[var(--text-secondary)] after:absolute after:-inset-x-1 after:-inset-y-3 hover:text-[var(--text-primary)] hover:underline"
                 >
                   {r.user.label}
                 </Link>

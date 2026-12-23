@@ -26,7 +26,7 @@ function IssueCount({ issues, now, t, locale }: { issues: IssueList; now: Date; 
   const hint = calm
     ? t("admin.kpi.calm")
     : !issues.since
-      ? t("admin.kpi.now")
+      ? null
       : day === "today"
         ? t("admin.kpi.sinceToday")
         : day === "yesterday"
@@ -36,7 +36,7 @@ function IssueCount({ issues, now, t, locale }: { issues: IssueList; now: Date; 
     <HeaderCount
       n={issues.total}
       label={t(`admin.kpi.issues${plural(locale, issues.total)}`)}
-      hint={<MonoDigits>{hint}</MonoDigits>}
+      hint={hint && <MonoDigits>{hint}</MonoDigits>}
       tone={calm ? "good" : "mistake"}
     />
   );

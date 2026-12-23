@@ -5,9 +5,9 @@ import type { ParseStatus, Plan, Prisma, UploadSource, UserRole } from "@prisma/
 import { cache } from "react";
 import { prisma } from "@/lib/db/prisma";
 import { PRO_POOL_EMAIL } from "@/lib/norms/pro-pool";
-import { countedThisMonth, effectiveMonthlyLimit, formatLimit, PLAN_LIMITS } from "@/lib/limits";
+import { countedThisMonth, effectiveMonthlyLimit, formatLimit, PLAN_LIMITS, teamSeatsFor } from "@/lib/limits";
 import { stripeConfig } from "@/lib/billing/stripe";
-import { GRANTING_STATUSES } from "@/lib/billing/state";
+import { effectivePlan, GRANTING_STATUSES } from "@/lib/billing/state";
 import { isPaidPlan, priceAmount, type PaidPlan } from "@/lib/billing/prices";
 import { failureReason, needsNewFile } from "@/lib/uploads/failure";
 import { billingSummary, OVERDUE_STATUSES, paidThisMonth, type BillingSummary, type MoneyAmount } from "./billing-summary";
@@ -306,7 +306,9 @@ export interface AdminUserRow {
   planFromStripe: boolean;
   role: UserRole;
   monthlyDemoLimit: number | null;
-  /** Limit in force: the override, or the plan default (null = no limit). */
+  /** Limits a seat in a paid team gives, null without one. */
+  seatPlan: Plan | null;
+  /** Limit in force: the override, or the default of the plan or team seat (null = no limit). */
   effectiveLimit: number | null;
   usedThisMonth: number;
   totalAnalyses: number;
@@ -374,7 +376,8 @@ export async function getAdminUsers(query: string): Promise<{ total: number; new
   const ids = users.map((u) => u.id);
   if (ids.length === 0) return { total, new7d, rows: [] };
 
-  const [month, all] = await Promise.all([
+  const [seats, month, all] = await Promise.all([
+    teamSeatsFor(ids),
     // Same rule as checkMonthlyDemoLimit: this calendar month, failed ones excluded.
     prisma.demoUpload.groupBy({
       by: ["userId"],
@@ -406,7 +409,8 @@ export async function getAdminUsers(query: string): Promise<{ total: number; new
     planFromStripe: u.subscriptions.length > 0,
     role: u.role,
     monthlyDemoLimit: u.monthlyDemoLimit,
-    effectiveLimit: finiteOrNull(effectiveMonthlyLimit(u.plan, u.monthlyDemoLimit)),
+    seatPlan: seats.get(u.id) ?? null,
+    effectiveLimit: finiteOrNull(effectiveMonthlyLimit(effectivePlan(u.plan, seats.get(u.id) ?? null), u.monthlyDemoLimit)),
     usedThisMonth: used.get(u.id) ?? 0,
     totalAnalyses: totals.get(u.id)?.total ?? 0,
     failedAnalyses: totals.get(u.id)?.failed ?? 0,
