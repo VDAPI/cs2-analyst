@@ -61,6 +61,8 @@ export function InfoPopover({
         ref={button}
         type="button"
         popoverTarget={id}
+        // The id can differ from the server's when a page streams in; both ends keep the server's.
+        suppressHydrationWarning
         aria-label={label}
         className={cn(
           "group/i relative inline-grid h-6 w-6 shrink-0 place-items-center align-middle focus-visible:outline-none after:absolute after:-inset-2.5 after:content-['']",
@@ -77,6 +79,7 @@ export function InfoPopover({
       <div
         ref={panel}
         id={id}
+        suppressHydrationWarning
         popover="auto"
         role="note"
         onToggle={(e) => setOpen(e.newState === "open")}
