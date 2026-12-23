@@ -19,4 +19,3 @@ Właściciel kazał budować polecane warianty. Wszystkie 7 kart z audytu R01 je
 
 ## Zostało
 - Ten sam mecz wgrany kilka razy tworzy kopie; ucięty plik .zst nie jest wykrywany przy wgrywaniu, tylko przy analizie.
-- Next.js 15.1.0 ma znaną lukę bezpieczeństwa (CVE-2025-66478), do podniesienia przed publicznym startem.
