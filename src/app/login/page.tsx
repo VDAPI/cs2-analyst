@@ -14,11 +14,11 @@ export async function generateMetadata(): Promise<Metadata> {
 
 interface Props {
   // NextAuth sends failed Steam sign-ins back here with ?error=<code>.
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; callbackUrl?: string }>;
 }
 
 export default async function LoginPage({ searchParams }: Props) {
-  const { error } = await searchParams;
+  const { error, callbackUrl } = await searchParams;
   const { t } = await getT();
   return (
     <AuthShell
@@ -27,7 +27,7 @@ export default async function LoginPage({ searchParams }: Props) {
       footer={
         <>
           {t("auth.noAccount")}{" "}
-          <Link href="/register" className="font-semibold text-[var(--accent)] hover:text-[var(--accent-hover)]">
+          <Link href={callbackUrl ? `/register?callbackUrl=${encodeURIComponent(callbackUrl)}` : "/register"} className="font-semibold text-[var(--accent)] hover:text-[var(--accent-hover)]">
             {t("auth.createAccount")}
           </Link>
         </>

@@ -51,7 +51,8 @@ export function LanguageSwitcher({ className, size = "md" }: { className?: strin
             title={t(`language.${locale}`)}
             className={cn(
               "rounded-md px-3 font-mono text-xs font-semibold uppercase transition-colors",
-              size === "sm" ? "min-h-9 md:min-h-7" : "min-h-11 md:min-h-9",
+              size === "sm" ? "min-h-7" : "min-h-9",
+              "pointer-coarse:min-h-11 pointer-coarse:min-w-11",
               active
                 ? "bg-[var(--accent)] text-[var(--on-accent)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"

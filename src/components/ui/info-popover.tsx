@@ -69,7 +69,7 @@ export function InfoPopover({
       >
         <span
           aria-hidden
-          className="grid h-[18px] w-[18px] place-items-center rounded-full border border-[var(--text-tertiary)] font-mono text-[11px] font-medium leading-none text-[var(--text-secondary)] group-hover/i:border-[var(--text-primary)] group-hover/i:text-[var(--text-primary)] group-focus-visible/i:shadow-[0_0_0_3px_var(--accent-glow)]"
+          className="grid h-[18px] w-[18px] place-items-center rounded-full border border-[var(--text-tertiary)] font-mono text-xs font-medium leading-none text-[var(--text-secondary)] group-hover/i:border-[var(--text-primary)] group-hover/i:text-[var(--text-primary)] group-focus-visible/i:shadow-[0_0_0_2px_var(--accent)]"
         >
           i
         </span>

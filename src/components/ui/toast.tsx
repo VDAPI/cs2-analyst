@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Info, X, XOctagon } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
+import { useT } from "@/lib/i18n/client";
 
 type ToastVariant = "info" | "success" | "warning" | "error";
 
@@ -40,7 +41,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     const id = nextId.current++;
     setToasts((prev) => [
       ...prev.slice(-2),
-      { id, variant: "info", duration: 5000, ...options },
+      { id, variant: "info", duration: options.variant === "error" ? 10_000 : 5000, ...options },
     ]);
   }, []);
 
@@ -60,6 +61,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 }
 
 function ToastView({ item, onDismiss }: { item: ToastItem; onDismiss: (id: number) => void }) {
+  const t = useT();
   const style = variantStyles[item.variant];
   const Icon = style.icon;
 
@@ -85,8 +87,8 @@ function ToastView({ item, onDismiss }: { item: ToastItem; onDismiss: (id: numbe
       <button
         type="button"
         onClick={() => onDismiss(item.id)}
-        aria-label="Zamknij"
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--text-tertiary)] transition-colors hover:bg-[rgba(190,160,255,0.08)] hover:text-[var(--text-primary)]"
+        aria-label={t("common.close")}
+        className="flex h-8 w-8 pointer-coarse:h-11 pointer-coarse:w-11 shrink-0 items-center justify-center rounded-md text-[var(--text-tertiary)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--text-primary)]"
       >
         <X className="h-4 w-4" />
       </button>

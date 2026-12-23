@@ -47,7 +47,7 @@ export function ReplayLink({
       href={replayHref(target)}
       aria-label={t("studio.openReplay", { moment })}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-[var(--accent)] font-display font-semibold text-[var(--on-accent)] transition-colors hover:bg-[var(--accent-hover)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none",
+        "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-[var(--accent)] font-display font-semibold text-[var(--on-accent)] transition-colors hover:bg-[var(--accent-hover)] ",
         size === "md" && "h-8 px-3 text-sm pointer-coarse:h-11",
         size === "icon" && "h-8 w-8 pointer-coarse:h-11 pointer-coarse:w-11",
         size === "block" && "h-12 w-full text-base",

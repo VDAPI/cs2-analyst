@@ -27,10 +27,13 @@ export function Studio({ children, inset, className }: { children: React.ReactNo
 
 /** Top line of a studio screen: what it is, the one big number, small facts. */
 export function StudioHeader({
+  as: Heading = "h1",
   title,
   center,
   meta,
 }: {
+  /** `h2` when the page already has its own h1. */
+  as?: "h1" | "h2";
   title: React.ReactNode;
   /** The big number of the screen, e.g. `<MatchScore />`. */
   center?: React.ReactNode;
@@ -43,7 +46,7 @@ export function StudioHeader({
         center && "@[45rem]/studio:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
       )}
     >
-      <h1 className="col-start-1 row-start-1 truncate font-display text-xl font-bold uppercase tracking-[0.04em] sm:text-[26px] sm:leading-tight">{title}</h1>
+      <Heading className="col-start-1 row-start-1 truncate font-display text-xl font-bold uppercase tracking-[0.04em] sm:text-[26px] sm:leading-tight">{title}</Heading>
       {center && <div className="col-span-2 row-start-2 justify-self-center @[45rem]/studio:col-span-1 @[45rem]/studio:col-start-2 @[45rem]/studio:row-start-1">{center}</div>}
       {meta && <div className="col-start-2 row-start-1 flex flex-wrap items-center gap-x-4 gap-y-1 justify-self-end text-[13px] text-[var(--text-secondary)] sm:text-sm @[45rem]/studio:col-start-3">{meta}</div>}
     </header>

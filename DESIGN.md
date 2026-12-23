@@ -1,7 +1,8 @@
 # CS2 Analyst — Design System (Violet Lime)
 
 > Paleta **Violet Lime (Esport Neon)** wybrana przez właściciela projektu 12.10.2026.
-> Tokeny w `src/styles/globals.css` mają wartości Violet Lime od sesji **S2** (`docs/SESSIONS.md`). Komponenty w `src/components/ui/`, nawigacja w `src/components/layout/`.
+> Styl **A „Studio taktyczne”** wybrany 23.12.2026: układ ekranów, zwijanie i teksty opisuje `docs/zespol/styl/STYL.md` (ważniejszy, gdy coś się różni). Ten plik to kolory, litery i klocki.
+> Tokeny: `src/styles/globals.css`. Klocki: `src/components/studio/` (ekrany) i `src/components/ui/` (podstawowe), nawigacja: `src/components/layout/`.
 
 ## 1. Visual Theme & Atmosphere
 
@@ -13,7 +14,8 @@ An **esport neon interface**: near-black violet-tinted surfaces, data glowing ou
 - Fonts: **Chakra Petch** (headings, angular esport feel) + **Geist** (body) + **Geist Mono** (every number)
 - Game colors with fixed meaning: CT `#5AA9FF`, T `#FFC23D`, mistake `#FF4D6A`, good decision `#3DF5A0`, warning `#FFB020`
 - Violet-tinted hairlines `rgba(190,160,255,0.12)` instead of white borders
-- Glow is used sparingly: focus rings, the lime CTA, the selected replay player — never on whole cards
+- Flat: one surface split by hairlines, small radius (4–8px), no shadows or glows on cards and buttons, no frame inside a frame
+- Dense: numbers first, explanations under the (i) (`InfoPopover`)
 - **Mobile first-class:** every screen works from 360 px with no horizontal page scroll
 
 ## 2. Color Palette & Roles
@@ -24,10 +26,10 @@ Token names match `src/styles/globals.css`. Values are the Violet Lime targets.
 | Token | Value | Use |
 |---|---|---|
 | `--canvas` | `#08070D` | Page background |
-| `--surface-1` | `#100E19` | Cards, sidebar, panels |
-| `--surface-2` | `#181528` | Raised cards, dropdowns, popovers |
+| `--surface-1` | `#100E19` | Panels, cards, sidebar |
+| `--surface-2` | `#181528` | Inputs, hovered table rows, dropdowns, popovers |
 | `--surface-3` | `#211C36` | Hover / selected rows |
-| `--surface-4` | `#2A2442` | Inputs, search fields, code blocks |
+| `--surface-4` | `#2A2442` | Tracks (progress, scrubber) |
 
 ### Text
 | Token | Value | Contrast on `#100E19` | Use |
@@ -35,7 +37,7 @@ Token names match `src/styles/globals.css`. Values are the Violet Lime targets.
 | `--text-primary` | `#F3F0FF` | 17:1 | Headlines, key numbers, names |
 | `--text-secondary` | `#B9B2D6` | 9.5:1 | Body, descriptions |
 | `--text-tertiary` | `#8A83A8` | 5.4:1 | Metadata, timestamps, labels |
-| `--text-disabled` | `#4A4560` | — | Disabled, placeholder |
+| `--text-disabled` | `#7A7399` | 4.3:1 | Disabled, separators; never content or placeholders |
 
 ### Accents
 | Token | Value | Use |
@@ -44,11 +46,10 @@ Token names match `src/styles/globals.css`. Values are the Violet Lime targets.
 | `--accent-hover` | `#B08CFF` | Violet hover |
 | `--accent-active` | `#8150F0` | Violet pressed |
 | `--accent-muted` | `rgba(155,107,255,0.15)` | Selected row / badge background |
-| `--accent-glow` | `rgba(155,107,255,0.35)` | Focus ring, glow |
+| `--accent-glow` | `rgba(155,107,255,0.35)` | Selected replay player |
 | `--accent-2` (new) | `#C6FF3D` | Lime: the primary CTA of a screen, "best" value, top advice |
 | `--accent-2-hover` (new) | `#D6FF73` | Lime hover |
 | `--accent-2-muted` (new) | `rgba(198,255,61,0.14)` | Lime badge background |
-| `--accent-2-glow` (new) | `rgba(198,255,61,0.35)` | CTA glow |
 
 Text on violet or lime fills is dark `#08070D` (5.7:1 on violet, 17:1 on lime). White on violet is only 3.5:1 — don't.
 
@@ -113,56 +114,55 @@ Chakra Petch must load with `latin-ext` subset (Polish diacritics).
 
 ### Hierarchy
 
-| Role | Font | Size (desktop / mobile) | Weight | Line Height | Letter Spacing |
-|------|------|------|--------|-------------|----------------|
-| Display | Chakra Petch | 56 / 36px | 700 | 1.05 | -0.5px |
-| H1 | Chakra Petch | 32 / 26px | 700 | 1.15 | -0.3px |
-| H2 | Chakra Petch | 24 / 20px | 600 | 1.25 | 0 |
-| H3 | Chakra Petch | 20 / 18px | 600 | 1.30 | 0 |
-| H4 | Geist | 16px | 600 | 1.40 | 0 |
-| Body | Geist | 14px (15px on mobile) | 400 | 1.60 | 0 |
-| Small | Geist | 13px | 400 | 1.50 | 0 |
-| Label / overline | Chakra Petch | 12px | 600 | 1.40 | 0.8px, uppercase |
-| Stat Number | Geist Mono | 28 / 24px | 700 | 1.10 | -0.5px |
-| Stat Small | Geist Mono | 16px | 600 | 1.20 | 0 |
-| Mono Body | Geist Mono | 13px | 400 | 1.50 | 0 |
+| Role | Font | Size | Weight | Notes |
+|------|------|------|--------|-------|
+| Display (landing) | Chakra Petch | 56 / 36px | 700 | |
+| Screen title (`PageHeader`, `StudioHeader`) | Chakra Petch | 26 / 20px | 700 | uppercase, 0.04em |
+| Section (`SectionTitle`) | Chakra Petch | 16px | 600 | uppercase, 0.06em |
+| Panel / card title (`Panel`, `CardHeader`) | Chakra Petch | 14px | 600 | uppercase, 0.08em |
+| Body | Geist | 14px | 400 | |
+| Small | Geist | 13px | 400 | secondary lines |
+| Label (`label-overline`, table header) | Chakra Petch | 12px | 600 | uppercase, 0.8px |
+| Stat number (`stat-number`) | Geist Mono | 28 / 24px | 700 | 18px for long values |
+| Stat small | Geist Mono | 16px | 600 | |
 
 ### Principles
 - **Every number is Geist Mono** (stats, scores, ticks, money, times, percentages) with `tabular-nums`
 - Chakra Petch only for headings and short labels — never for paragraphs or numbers
-- Body text never below 13px; on mobile prefer 15px
+- Nothing below 12px; text to read is 13–14px
 - Weight ladder: 400 reading → 500 emphasis → 600 headings → 700 display/stats
 
 ## 4. Component Stylings
 
 ### Buttons
-| Variant | Background | Text | Hover | Use |
-|---|---|---|---|---|
-| **CTA (lime)** | `--accent-2` | `#08070D` | `--accent-2-hover` + `0 0 24px var(--accent-2-glow)` | One per screen: "Wgraj demo", "Analizuj zaznaczone", "Połącz FACEIT" |
-| **Primary (violet)** | `--accent` | `#08070D` | `--accent-hover` + `0 0 20px var(--accent-glow)` | Other main actions |
-| **Secondary** | `rgba(190,160,255,0.06)` + `1px solid var(--border)` | `--text-secondary` | bg `0.10`, text `--text-primary` | Neutral actions |
-| **Ghost** | transparent | `--text-tertiary` | bg `rgba(190,160,255,0.06)`, text `--text-secondary` | Toolbars |
-| **Danger** | `--mistake-muted` | `--mistake` | bg `rgba(255,77,106,0.25)` | Delete analysis / unlink |
+| Variant | Look | Use |
+|---|---|---|
+| **cta** (lime) | `--accent-2`, text `--on-accent` | One per screen |
+| **primary** (violet) | `--accent`, text `--on-accent` | Other main actions |
+| **secondary** | `1px solid var(--border-hover)`, no fill | Neutral actions |
+| **ghost** | text only | Toolbars |
+| **danger** | `1px solid var(--mistake-muted)`, text `--mistake` | Delete, unlink |
 
-All: radius `8px`, padding `10px 18px`, font Geist 14px/600, min touch target `44px` high on mobile, `transition 150ms ease-out`, disabled `opacity: 0.4`. Focus-visible: `0 0 0 3px var(--accent-glow)`.
+Height 36px (`sm` 32, `lg` 44), at least 44px on touch; radius 6px; hover changes the fill only. The way into the 2D replay is always `ReplayLink`, never a button of your own.
 
-### Cards
-- **Standard**: `--surface-1`, `1px solid var(--border)`, radius `12px`, padding `20px` (`16px` on mobile); hover border `--border-hover`
-- **Stat card**: standard + `border-top: 2px solid var(--accent)`; number Stat Number, label Label/overline in `--text-tertiary`. The single best stat on a screen may use a lime top border.
-- **Match card**: map thumbnail, score, player line. Win `border-left: 3px solid var(--good)`, loss `--mistake`, draw `--text-tertiary`. On mobile stacks vertically.
-- **Finding card** (S10): severity tag, title, round + time in mono, one-sentence advice, mini 2D replay, "pro: X" comparison, "Pokaż w replayu" button.
+### Cards, headers, empty states
+- A new screen uses `Studio` + `Panel` (STYL.md §1–2), not a grid of cards. `Card` stays for screens not rebuilt yet and for real tiles.
+- **Card**: `--surface-1`, `1px solid var(--border)`, radius 6px, padding 16px, no shadow. Its border reacts to the pointer only when the card is inside a link. Full-bleed content: `p-0`.
+- **PageHeader**: one row (back arrow, title, (i), eyebrow, actions). `description` as a string goes under the (i); other content (score, date, links) stays visible, so pass facts as nodes. `CardHeader` and `EmptyState` follow the same rule.
+- **StatCard**: small label, big mono number, comparison (`trend`, `hint`) beside it. `highlight` = lime number, one per screen. `accentColor` = a small square by the label, only for a colour with a meaning.
+- **EmptyState**: one row with one sentence and one action; no frame inside a card.
 
 ### Inputs
-- Background `--surface-4`, border `1px solid var(--border)`, radius `8px`, padding `10px 14px`, text `--text-primary`, placeholder `--text-disabled`
-- Focus: border `--accent`, ring `0 0 0 3px var(--accent-glow)`
-- Checkbox (match selection, S7): 20px box, checked fill `--accent-2` with dark check
+- `--surface-2`, `1px solid var(--border-hover)`, radius 6px, placeholder `--text-tertiary`; focus: violet border
+- Checkbox: 20px box, checked fill `--accent-2` with dark check
 
-### Tables (Scoreboard)
-- Header: `rgba(190,160,255,0.03)` bg, Label/overline style, `--text-tertiary`
-- Row divider `--divider`, hover `--surface-3`
-- CT row: left border `2px solid var(--ct-blue)` at 60% alpha; T row: `--t-gold` at 60%
-- Positive stats `--good`, negative `--mistake`, neutral `--text-secondary`
-- **Mobile:** tables scroll horizontally *inside* their card (`overflow-x: auto`) with the player name column sticky; the page itself never scrolls horizontally
+### Focus
+- One ring for everything, from `globals.css`: `2px solid var(--accent)`, offset 2px. Don't switch it off; use a negative offset where a scroll box would clip it.
+
+### Tables
+- `<div className="table-scroll"><table className="data-table">`: hairlines, 12px header without a fill, 32px rows with a mouse and 44px on touch, hover `--surface-2`
+- The name column is sticky, opaque and ends with a hairline on phones; the page itself never scrolls sideways
+- Positive stats `--good`, negative `--mistake`, neutral `--text-secondary`; CT / T by colour of the number or a small badge
 
 ### Navigation
 - **Sidebar (≥1024px)**: `--surface-1`, width `240px` (collapsible to `64px`), border-right `--border`. Expandable categories (header: category icon, Chakra Petch uppercase label, chevron; active category icon lime; items indented under a 1px `--border` guide line): **Mecze**, **Rozwój**, **Mapa i taktyka**, **Gracze**, **Drużyna**, **Pro i plan**. Open state is remembered; the current screen's category opens by itself; a closed category holding the current screen shows a lime dot. Collapsed (64px) shows every screen icon, categories separated by a line. The mobile drawer uses the same categories. Item padding `8px 12px`, radius `6px`; active `--accent-muted` bg + `--accent` text + 2px violet left bar; icons 18px.
@@ -170,16 +170,16 @@ All: radius `8px`, padding `10px 18px`, font Geist 14px/600, min touch target `4
 - **Mobile (<768px)**: bottom bar (glass, `64px` + safe-area inset) with 4–5 main destinations and a "Więcej" drawer for the rest; sidebar hidden
 
 ### Badges / Tags
-- Pill: radius `9999px`, padding `2px 8px`, Geist 12px/600
+- Radius 4px, padding `2px 6px`, Geist 12px/600
 - Muted bg + bright text of the role color (win `--good`, loss `--mistake`, CT, T, severity)
 
 ### Tooltips
-- `--surface-2`, `1px solid var(--border-hover)`, shadow level 2, radius `8px`, padding `8px 12px`, 13px `--text-primary`
+- `InfoPopover`: `--surface-2`, `1px solid var(--border-hover)`, `--shadow-md`, 13px `--text-primary`
 - On touch devices tooltips must also open on tap
 
 ### Toast / Progress (S2)
 - Toast: `--surface-2`, left bar in role color, bottom-center on mobile, bottom-right on desktop
-- Progress: track `--surface-4`, fill `--accent` (analysis queue), `--accent-2` when complete
+- Progress: 4px, track `--surface-4`, fill `--accent` (analysis queue), `--accent-2` when complete
 
 ## 5. Layout Principles
 
@@ -201,11 +201,8 @@ All: radius `8px`, padding `10px 18px`, font Geist 14px/600, min touch target `4
 
 ## 6. Depth & Elevation
 
-- **Level 1**: `0 1px 3px rgba(0,0,0,0.5)` — cards
-- **Level 2**: `0 4px 12px rgba(0,0,0,0.6)` — dropdowns, popovers
-- **Level 3**: `0 8px 24px rgba(0,0,0,0.7)` — modals
-- **Level 4**: `0 16px 48px rgba(0,0,0,0.75)` — full-screen overlays
-- **Glows**: focus `0 0 0 3px var(--accent-glow)`; CTA `0 0 24px var(--accent-2-glow)`; kill flash in replay `0 0 30px rgba(255,77,106,0.45)`
+- Surfaces are flat: hairlines (`--border`), never shadows. Radius: `rounded-sm` 4px, `rounded-md` / `rounded-lg` 6px, `rounded-xl` / `rounded-2xl` 8px.
+- Shadows only for what floats: `--shadow-md` popovers and toasts, `--shadow-lg` / `--shadow-xl` dialogs and drawers.
 
 ## 7. Map & Replay Specific
 
@@ -239,7 +236,7 @@ All: radius `8px`, padding `10px 18px`, font Geist 14px/600, min touch target `4
 - ✅ Keep CT/T/mistake/good colors for their meaning only
 - ✅ WCAG AA (4.5:1) for body text; dark text on violet and lime fills
 - ✅ 150ms ease-out hovers, 200ms reveals; respect `prefers-reduced-motion`
-- ✅ Empty states with a CTA ("Wgraj pierwsze demo")
+- ✅ Empty states: one sentence, one action
 - ✅ Skeletons shaped like the final layout
 - ✅ Check every screen at 360px
 
@@ -249,8 +246,8 @@ All: radius `8px`, padding `10px 18px`, font Geist 14px/600, min touch target `4
 - ❌ No white text on violet fills
 - ❌ No lime for decoration or large areas — it loses its "look here" meaning
 - ❌ No color-only meaning — add text or an icon
-- ❌ No body text under 13px
-- ❌ No card radius above 12px
+- ❌ No text under 12px
+- ❌ No shadows, glows, coloured top bars or frames inside frames
 - ❌ No animated heatmaps
 - ❌ No horizontal page scroll on mobile
 
@@ -277,6 +274,6 @@ All: radius `8px`, padding `10px 18px`, font Geist 14px/600, min touch target `4
 ```
 
 ### Ready-to-Use Prompts
-- "Build a match scoreboard card in the Violet Lime design system: CT/T row accents, Geist Mono stats (K/D/A, ADR, HLTV rating), horizontal scroll inside the card at 360px with a sticky name column."
-- "Create a finding card for the 'co poprawić' report: severity tag, round and time in mono, one-sentence advice, mini 2D replay and a 'pro: X' comparison."
+- "Build a match scoreboard `Panel` in style A: CT/T row accents, Geist Mono stats (K/D/A, ADR, HLTV rating), horizontal scroll inside the card at 360px with a sticky name column."
+- "Show the match's findings with `InsightList` and `RoundPreview`: number, title up to 5 words, rounds, 'pro X', advice under the (i)."
 - "Design a mobile bottom navigation with 4 destinations and a 'Więcej' drawer, glass background, violet active state."

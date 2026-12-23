@@ -1,9 +1,11 @@
 import * as Sentry from "@sentry/nextjs";
 import { sentryBaseOptions, sentryEnabled } from "@/lib/monitoring/sentry-options";
 
-/** Long demo uploads, then server and edge Sentry (off unless SENTRY_DSN is set, see sentry-options.ts). */
+/** Sign-in address and long demo uploads, then server and edge Sentry (off unless SENTRY_DSN is set, see sentry-options.ts). */
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    const { followRequestAddress } = await import("@/lib/request-origin");
+    followRequestAddress();
     const { allowSlowUploads } = await import("@/lib/uploads/request-timeout");
     allowSlowUploads();
   }

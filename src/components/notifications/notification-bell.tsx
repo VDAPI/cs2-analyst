@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { Bell, CheckCircle, AlertCircle } from "lucide-react";
+import { Bell, CheckCircle, AlertCircle, UserRound, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { useT } from "@/lib/i18n/client";
 import type { TFunction } from "@/lib/i18n/translate";
@@ -25,6 +25,14 @@ interface Item {
 
 const POLL_MS = 60_000;
 
+/** Red only for a failed analysis; news about friends is neither good nor bad. */
+const LOOK: Record<string, { icon: LucideIcon; color: string }> = {
+  ANALYSIS_DONE: { icon: CheckCircle, color: "text-[var(--good)]" },
+  ANALYSIS_FAILED: { icon: AlertCircle, color: "text-[var(--mistake)]" },
+  FRIEND_REQUEST: { icon: UserRound, color: "text-[var(--accent-hover)]" },
+  FRIEND_ACCEPTED: { icon: UserRound, color: "text-[var(--accent-hover)]" },
+};
+
 function timeAgo(t: TFunction, iso: string): string {
   const min = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000);
   if (min < 1) return t("notifications.justNow");
@@ -34,7 +42,7 @@ function timeAgo(t: TFunction, iso: string): string {
 }
 
 /** Top bar bell: "analysis ready / failed" list (S18). Polls, and refreshes on push. */
-export function NotificationBell() {
+export function NotificationBell({ listClassName }: { listClassName?: string }) {
   const t = useT();
   const { status } = useSession();
   const [open, setOpen] = useState(false);
@@ -79,7 +87,9 @@ export function NotificationBell() {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      ref.current?.querySelector("button")?.focus();
     }
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
@@ -121,11 +131,11 @@ export function NotificationBell() {
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={unread > 0 ? t("notifications.unread", { count: unread }) : t("notifications.open")}
-        className="relative flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-tertiary)] transition-colors hover:bg-[rgba(190,160,255,0.06)] hover:text-[var(--text-secondary)] md:h-9 md:w-9"
+        className="relative flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-tertiary)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--text-secondary)] md:h-9 md:w-9 pointer-coarse:h-11 pointer-coarse:w-11"
       >
         <Bell className="h-4 w-4" />
         {unread > 0 && (
-          <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent-2)] px-1 font-mono text-[10px] font-bold leading-none text-[var(--on-accent)] md:right-0.5 md:top-0.5">
+          <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent)] px-1 font-mono text-xs font-bold leading-none text-[var(--on-accent)] md:right-0.5 md:top-0.5">
             {unread > 9 ? "9+" : unread}
           </span>
         )}
@@ -135,7 +145,10 @@ export function NotificationBell() {
         <div
           role="dialog"
           aria-label={t("notifications.title")}
-          className="fixed inset-x-2 top-[calc(var(--topbar-height)+4px)] z-50 rounded-xl border border-[var(--border-hover)] bg-[var(--surface-2)] shadow-[var(--shadow-md)] animate-scale-in sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96"
+          className={cn(
+            "fixed inset-x-2 top-[calc(var(--topbar-height)+4px)] z-50 rounded-lg border border-[var(--border-hover)] bg-[var(--surface-1)] animate-scale-in sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96",
+            listClassName
+          )}
         >
           <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3">
             <p className="font-display text-sm font-semibold text-[var(--text-primary)]">
@@ -145,7 +158,7 @@ export function NotificationBell() {
               <button
                 type="button"
                 onClick={markAllRead}
-                className="min-h-11 text-xs font-medium text-[var(--accent)] hover:text-[var(--accent-hover)] md:min-h-0"
+                className="min-h-11 text-xs font-medium text-[var(--accent)] hover:text-[var(--accent-hover)] md:min-h-0 pointer-coarse:min-h-11"
               >
                 {t("notifications.markAllRead")}
               </button>
@@ -164,8 +177,7 @@ export function NotificationBell() {
                   matchId: n.matchId,
                   data: toNotificationData(n.data),
                 });
-                const ok = n.type === "ANALYSIS_DONE";
-                const Icon = ok ? CheckCircle : AlertCircle;
+                const { icon: Icon, color } = LOOK[n.type] ?? LOOK.FRIEND_REQUEST;
                 return (
                   <li key={n.id}>
                     <Link
@@ -176,22 +188,19 @@ export function NotificationBell() {
                       }}
                       className={cn(
                         "flex gap-3 px-4 py-3 transition-colors hover:bg-[var(--surface-3)]",
-                        !n.readAt && "bg-[rgba(155,107,255,0.06)]"
+                        !n.readAt && "bg-[var(--accent-muted)]"
                       )}
                     >
                       <Icon
                         aria-hidden
-                        className={cn(
-                          "mt-0.5 h-4 w-4 shrink-0",
-                          ok ? "text-[var(--good)]" : "text-[var(--mistake)]"
-                        )}
+                        className={cn("mt-0.5 h-4 w-4 shrink-0", color)}
                       />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline justify-between gap-2">
                           <span className="truncate text-sm font-medium text-[var(--text-primary)]">
                             {view.title}
                           </span>
-                          <span className="shrink-0 text-[11px] text-[var(--text-tertiary)]">
+                          <span className="shrink-0 text-xs text-[var(--text-tertiary)]">
                             {timeAgo(t, n.createdAt)}
                           </span>
                         </span>
@@ -200,7 +209,7 @@ export function NotificationBell() {
                         </span>
                       </span>
                       {!n.readAt && (
-                        <span aria-hidden className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[var(--accent-2)]" />
+                        <span aria-hidden className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[var(--accent)]" />
                       )}
                     </Link>
                   </li>
@@ -212,7 +221,7 @@ export function NotificationBell() {
             <Link
               href="/queue"
               onClick={() => setOpen(false)}
-              className="inline-flex min-h-11 items-center text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] md:min-h-0"
+              className="inline-flex min-h-11 items-center text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] md:min-h-0 pointer-coarse:min-h-11"
             >
               {t("notifications.seeQueue")}
             </Link>

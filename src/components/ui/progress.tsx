@@ -11,7 +11,7 @@ interface ProgressProps {
   className?: string;
 }
 
-/** Violet while running, lime when complete (analysis queue). */
+/** Violet while running, green when complete (analysis queue). */
 export function Progress({ value, label, showValue, className }: ProgressProps) {
   const indeterminate = value === undefined || value === null;
   const clamped = indeterminate ? 0 : Math.min(100, Math.max(0, value));
@@ -20,7 +20,7 @@ export function Progress({ value, label, showValue, className }: ProgressProps) 
   return (
     <div className={cn("w-full", className)}>
       {(label || showValue) && (
-        <div className="mb-1.5 flex items-center justify-between gap-3 text-xs">
+        <div className="mb-1 flex items-center justify-between gap-3 text-xs">
           {label && <span className="truncate text-[var(--text-secondary)]">{label}</span>}
           {showValue && !indeterminate && (
             <span className="font-mono tabular-nums text-[var(--text-tertiary)]">
@@ -32,12 +32,12 @@ export function Progress({ value, label, showValue, className }: ProgressProps) 
       <ProgressPrimitive.Root
         value={indeterminate ? null : clamped}
         aria-label={label}
-        className="relative h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-4)]"
+        className="relative h-1 w-full overflow-hidden rounded-full bg-[var(--surface-4)]"
       >
         <ProgressPrimitive.Indicator
           className={cn(
             "h-full rounded-full transition-[width,background-color] duration-300 ease-out",
-            done ? "bg-[var(--accent-2)]" : "bg-[var(--accent)]",
+            done ? "bg-[var(--good)]" : "bg-[var(--accent)]",
             indeterminate && "w-2/5 animate-progress-indeterminate"
           )}
           style={indeterminate ? undefined : { width: `${clamped}%` }}
