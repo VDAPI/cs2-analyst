@@ -174,7 +174,7 @@ export function QueueList({ initialItems }: { initialItems: QueueItem[] }) {
           {inTime(allReadyInS)}
         </p>
       )}
-      <Card className="divide-y divide-[var(--border)] overflow-hidden p-0 sm:p-0">
+      <Card className="divide-y divide-[var(--border)] overflow-hidden p-0 md:p-0">
         {inReadingOrder(items).map((it) => {
           const active = ACTIVE.includes(it.stage);
           return (
