@@ -4,7 +4,7 @@
  * page and the public report link (S16).
  */
 import type { PrismaClient } from "@prisma/client";
-import { getMapConfig } from "@/lib/utils/maps";
+import { radarConfigFor } from "@/lib/utils/maps";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { createSideResolver } from "@/lib/utils/sideSplit";
 import type { RadarConfig } from "@/lib/canvas/radar";
@@ -99,16 +99,5 @@ export function reportClipContext(
   share: string | null = null,
   readOnly: boolean = share != null
 ) {
-  const mapConfig = getMapConfig(map);
-  const radar: RadarConfig | null = mapConfig
-    ? {
-        posX: mapConfig.posX,
-        posY: mapConfig.posY,
-        scale: mapConfig.scale,
-        width: mapConfig.width,
-        height: mapConfig.height,
-        radarImage: mapConfig.radarImage,
-      }
-    : null;
-  return { matchId, mapName: mapDisplayName(map), mapConfig: radar, share, readOnly };
+  return { matchId, mapName: mapDisplayName(map), mapConfig: radarConfigFor(map), share, readOnly };
 }

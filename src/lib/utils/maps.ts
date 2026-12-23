@@ -1,8 +1,13 @@
 import type { MapConfig } from "@/types";
+import { floorOrigin, type RadarConfig } from "@/lib/canvas/radar";
+import layouts from "./radar-layout.json";
+
+type GameRadar = Omit<MapConfig, "lower" | "content"> & { lowerBelow?: number };
 
 /**
- * Map radar coordinate configs for converting game-world positions
- * to pixel positions on the radar image.
+ * The game's own radar numbers for converting world positions to pixels of
+ * the 1024 px pictures in the game files (public/maps/*_radar.png). The app
+ * draws cropped pictures: use MAP_CONFIGS below, never these.
  *
  * Values sourced from CS2 map .txt files in:
  * steamapps/common/Counter-Strike Global Offensive/game/csgo/resource/overviews/
@@ -10,7 +15,7 @@ import type { MapConfig } from "@/types";
  * Formula:  pixelX = (gameX - posX) / scale
  *           pixelY = (posY - gameY) / scale
  */
-export const MAP_CONFIGS: Record<string, MapConfig> = {
+const GAME_RADARS: Record<string, GameRadar> = {
   de_dust2: {
     name: "de_dust2",
     displayName: "Dust II",
@@ -45,7 +50,7 @@ export const MAP_CONFIGS: Record<string, MapConfig> = {
     name: "de_nuke",
     displayName: "Nuke",
     radarImage: "/maps/de_nuke_radar.webp",
-    lower: { radarImage: "/maps/de_nuke_lower_radar.webp", below: -495 },
+    lowerBelow: -495,
     posX: -3453,
     posY: 2887,
     scale: 7.0,
@@ -66,7 +71,7 @@ export const MAP_CONFIGS: Record<string, MapConfig> = {
     name: "de_vertigo",
     displayName: "Vertigo",
     radarImage: "/maps/de_vertigo_radar.webp",
-    lower: { radarImage: "/maps/de_vertigo_lower_radar.webp", below: 11700 },
+    lowerBelow: 11700,
     posX: -3168,
     posY: 1762,
     scale: 4.0,
@@ -97,7 +102,7 @@ export const MAP_CONFIGS: Record<string, MapConfig> = {
     name: "de_train",
     displayName: "Train",
     radarImage: "/maps/de_train_radar.webp",
-    lower: { radarImage: "/maps/de_train_lower_radar.webp", below: -50 },
+    lowerBelow: -50,
     posX: -2308,
     posY: 2078,
     scale: 4.082077,
@@ -116,6 +121,59 @@ export const MAP_CONFIGS: Record<string, MapConfig> = {
   },
 };
 
+/** How scripts/build-radars.py laid a map out on its picture: out = game pixel * k + offset. */
+interface RadarLayout {
+  k: number;
+  upper: number[];
+  /** Box around everything drawn: x0, y0, x1, y1. */
+  content: number[];
+  /** Offset and box of a lower floor drawn next to the upper one. */
+  lower?: number[];
+  lowerBox?: number[];
+}
+const LAYOUTS: Record<string, RadarLayout | undefined> = layouts;
+
+function withLayout({ lowerBelow, ...game }: GameRadar): MapConfig {
+  const l = LAYOUTS[game.name];
+  if (!l) throw new Error(`${game.name}: no radar layout, run npm run maps:webp`);
+  const scale = game.scale / l.k;
+  const origin = ([dx, dy]: number[]) => ({ posX: game.posX - dx * scale, posY: game.posY + dy * scale });
+  return {
+    ...game,
+    ...origin(l.upper),
+    scale,
+    content: { x: l.content[0], y: l.content[1], w: l.content[2] - l.content[0], h: l.content[3] - l.content[1] },
+    ...(lowerBelow != null && {
+      lower:
+        l.lower && l.lowerBox
+          ? {
+              below: lowerBelow,
+              ...origin(l.lower),
+              box: { x: l.lowerBox[0], y: l.lowerBox[1], w: l.lowerBox[2] - l.lowerBox[0], h: l.lowerBox[3] - l.lowerBox[1] },
+            }
+          : { below: lowerBelow, radarImage: `/maps/${game.name}_lower_radar.webp` },
+    }),
+  };
+}
+
+/**
+ * Every map's radar as the app draws it: posX / posY / scale fit the cropped
+ * picture, and `lower` says where the second floor is.
+ */
+export const MAP_CONFIGS: Record<string, MapConfig> = Object.fromEntries(
+  Object.entries(GAME_RADARS).map(([name, game]) => [name, withLayout(game)])
+);
+
+/**
+ * A point saved as a fraction of the game's uncropped radar (tactic boards
+ * before version 2) as a fraction of the picture the app draws now.
+ */
+export function fromFullRadar(mapName: string, x: number, y: number): { x: number; y: number } {
+  const l = LAYOUTS[getMapConfig(mapName)?.name ?? ""];
+  if (!l) return { x, y };
+  return { x: x * l.k + l.upper[0] / 1024, y: y * l.k + l.upper[1] / 1024 };
+}
+
 /** The tournament (Active Duty) pool. Cache replaced Overpass on 2026-07-08. */
 export const ACTIVE_DUTY_MAPS = ["de_ancient", "de_anubis", "de_cache", "de_dust2", "de_inferno", "de_mirage", "de_nuke"];
 
@@ -125,11 +183,13 @@ export const ACTIVE_DUTY_MAPS = ["de_ancient", "de_anubis", "de_cache", "de_dust
 export function worldToRadar(
   map: MapConfig,
   gameX: number,
-  gameY: number
+  gameY: number,
+  gameZ?: number
 ): { x: number; y: number } {
+  const o = floorOrigin(map, gameZ);
   return {
-    x: (gameX - map.posX) / map.scale,
-    y: (map.posY - gameY) / map.scale,
+    x: (gameX - o.posX) / map.scale,
+    y: (o.posY - gameY) / map.scale,
   };
 }
 
@@ -140,6 +200,14 @@ export function getMapConfig(mapName: string): MapConfig | undefined {
   // Normalize: remove prefixes, handle variations
   const normalized = mapName.toLowerCase().replace(/^(cs_|de_|ar_)/, "de_");
   return MAP_CONFIGS[normalized] ?? MAP_CONFIGS[mapName];
+}
+
+/** What a map canvas needs (plain data, safe to pass to client components); null for a map without a radar. */
+export function radarConfigFor(mapName: string): RadarConfig | null {
+  const c = getMapConfig(mapName);
+  if (!c) return null;
+  const { posX, posY, scale, width, height, radarImage, content, lower } = c;
+  return { posX, posY, scale, width, height, radarImage, content, ...(lower && { lower }) };
 }
 
 /**

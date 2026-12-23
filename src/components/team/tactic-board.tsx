@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { Button, Input, useToast } from "@/components/ui";
 import { useCanvasUiScale, useRadarImage } from "@/components/maps/use-canvas";
-import { drawRadarBackground, TOOL_CANVAS_SIZE, type RadarConfig } from "@/lib/canvas/radar";
+import { drawFloorLabel, drawRadarBackground, TOOL_CANVAS_SIZE, type RadarConfig } from "@/lib/canvas/radar";
 import { boardColor, drawBoardItems, hitBoardItem, interpolateItems, moveBoardItem } from "@/lib/canvas/board-draw";
 import {
   BOARD_COLORS,
@@ -444,7 +444,8 @@ export function TacticBoard({ teamId, board, canEdit, maps }: Props) {
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
     const size = canvas.width;
-    drawRadarBackground(ctx, radar, 0.85, mapOption?.displayName ?? map);
+    drawRadarBackground(ctx, radar, mapOption?.displayName ?? map);
+    drawFloorLabel(ctx, mapOption?.radar ?? null, t("calloutMap.lower"), ui);
     const opts = { size, ui, unitPx: unitNorm * size, selectedId: anim ? null : selectedId };
     if (ghost && !anim && step > 0) {
       const prevItems = data.steps[step - 1].items.filter((i) => i.kind === "player" || i.kind === "util");
@@ -458,7 +459,7 @@ export function TacticBoard({ teamId, board, canEdit, maps }: Props) {
         opts
       );
     }
-  }, [anim, color, dashed, data.steps, draft, ghost, map, mapOption, radar, selectedId, shown, step, tool, ui, unitNorm]);
+  }, [anim, color, dashed, data.steps, draft, ghost, map, mapOption, radar, selectedId, shown, step, tool, ui, unitNorm, t]);
 
   const selected = items.find((i) => i.id === selectedId) ?? null;
   const stepCount = data.steps.length;
