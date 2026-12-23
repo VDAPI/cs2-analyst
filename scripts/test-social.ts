@@ -9,7 +9,8 @@
  *    long, no kill lost), marks and ranking,
  * 2. clips: film time ↔ tick, shared clip schema (range, focus, cap, links
  *    made before segments), finding/highlight share forms, export frame plan
- *    (fps, cuts, hold), file names, titles,
+ *    (fps, cuts, hold), file names, titles; the replay's "Klip": last 10 s,
+ *    handles, kills and top fragger, drawings on the film, GIF steps,
  * 3. friends ranking: direction, ties, too few matches, window,
  * 4. weekly challenges: deterministic, three groups, same week = same set,
  *    progress counts only this week's matches, by direction,
@@ -30,15 +31,24 @@ import {
   clipFileName,
   clipShareSchema,
   exportTicks,
+  drawingsFit,
   findingClipShare,
+  gifSettings,
   highlightClipShare,
   highlightTitle,
+  MAX_CLIP_DRAWINGS,
+  MAX_CLIP_SHAPES,
   parseClipShare,
+  replayClipText,
   sameClip,
   tickAtTime,
   timeAtTick,
+  type ClipDrawing,
   type ClipSegment,
 } from "@/lib/clips/clip";
+import { CLIP_SECONDS, drawingsIn, edgeLimits, killsIn, lastSeconds, moveEdge, replayClipShare, topFragger } from "@/lib/clips/range";
+import { NOTE_WINDOW_S } from "@/lib/replay/notes";
+import type { RoundData } from "@/lib/replay/types";
 import { MIN_RANKING_MATCHES, RANKING_METRICS, RANKING_WINDOW, isRankingMetric, rankPlayers } from "@/lib/friends/ranking";
 import { CHALLENGE_POOL, CHALLENGES_PER_WEEK, challengeWeek, challengesForWeek, evaluateChallenge } from "@/lib/friends/challenges";
 import { buildHistory, progressMetric, type MatchInput } from "@/lib/progress/metrics";
@@ -317,6 +327,58 @@ check("clutch ace title", highlightTitle(ten, { kind: "clutch", clutch: 5, kills
 check("retake and 2K titles", highlightTitle(tpl, { kind: "retake", retake: { ct: 2, t: 3 } }) === "Retake 2v3" && highlightTitle(tpl, { kind: "2k" }) === "2K");
 check("plain titles", highlightTitle(tpl, { kind: "4k" }) === "4K" && highlightTitle(ten, { kind: "ace" }) === "Ace");
 
+// The replay's "Klip": a round of 100 s from tick 1000.
+const ROUND = { from: 1000, to: 1000 + 100 * T };
+const secs = (r: ClipSegment) => (r.to - r.from) / T;
+const tenth = lastSeconds(5000.4, ROUND);
+check("Klip takes the last 10 s up to now", tenth.to === 5000 && secs(tenth) === CLIP_SECONDS);
+check("Klip at the start of the round is short but not empty", isDeepStrictEqual(lastSeconds(1000, ROUND), { from: 1000, to: 1000 + 3 * T }));
+check("Klip past the end of the round stays inside it", isDeepStrictEqual(lastSeconds(99999, ROUND), { from: ROUND.to - 10 * T, to: ROUND.to }));
+check("Klip in a round of 2 s takes all of it", isDeepStrictEqual(lastSeconds(1000, { from: 1000, to: 1128 }), { from: 1000, to: 1128 }));
+check("a handle never crosses the other one", secs(moveEdge(tenth, "from", 99999, ROUND)) === 1 && secs(moveEdge(tenth, "to", 0, ROUND)) === 1);
+check("a handle stops at the longest clip", secs(moveEdge(tenth, "from", 0, ROUND)) === MAX_CLIP_SECONDS && secs(moveEdge(tenth, "to", 99999, ROUND)) === MAX_CLIP_SECONDS);
+check("a handle stops at the ends of the round", moveEdge({ from: 1200, to: 1700 }, "from", 0, ROUND).from === ROUND.from && moveEdge({ from: 7000, to: 7200 }, "to", 99999, ROUND).to === ROUND.to);
+check("handle limits hold whole ticks", Object.values({ ...edgeLimits(tenth, "from", ROUND), ...edgeLimits(tenth, "to", ROUND) }).every(Number.isInteger));
+
+const stand = (steamId: string, team: "CT" | "T") => ({ steamId, team }) as RoundData["frames"][number]["players"][number];
+const shot = (tick: number, attackerSteamId: string, victimSteamId: string) => ({ tick, attackerSteamId, victimSteamId }) as RoundData["kills"][number];
+const played: Pick<RoundData, "frames" | "kills"> = {
+  frames: [{ tick: 1000, players: [stand("a1", "CT"), stand("a2", "CT"), stand("b1", "T"), stand("b2", "T")], grenades: [], bombState: null } as unknown as RoundData["frames"][number]],
+  kills: [shot(4500, "a1", "b1"), shot(4600, "a1", "a2"), shot(4700, "b2", "b2"), shot(4800, "a1", "b2"), shot(9000, "b2", "a1"), shot(4810, "", "a1")],
+};
+check("kills of a clip: enemies in the range only", isDeepStrictEqual(killsIn(played, tenth, "a1"), [4500, 4800]) && killsIn(played, tenth, "b2").length === 0);
+check("top fragger of a clip", topFragger(played, tenth) === "a1" && topFragger(played, { from: 1000, to: 1200 }) === null);
+check("no frames, no kills: a clip still works", topFragger({ frames: [], kills: [] }, tenth) === null && replayClipShare({ frames: [], kills: [] }, tenth, null, []).kills === 0);
+
+const line = (tick: number, shapes = 1): ClipDrawing => ({
+  tick,
+  shapes: Array.from({ length: shapes }, () => ({ type: "arrow" as const, color: "lime" as const, points: [[0, 0], [100, 100]] as [number, number][] })),
+});
+const pad = NOTE_WINDOW_S * T;
+check("drawings of the clip: near its range, never empty ones", isDeepStrictEqual(
+  drawingsIn([line(tenth.from - pad + 1), line(tenth.from - pad), line(tenth.to + pad), line(4700), line(4700, 0)], tenth).map((d) => d.tick),
+  [tenth.from - pad + 1, 4700]
+));
+check("drawings of a clip have a limit", drawingsIn(Array.from({ length: 30 }, () => line(4700)), tenth).length === MAX_CLIP_DRAWINGS);
+check("a drawing too big for a link is left out, the next one stays", isDeepStrictEqual(drawingsIn([line(4700, MAX_CLIP_SHAPES + 1), line(4701)], tenth).map((d) => d.tick), [4701]));
+
+const cutA = replayClipShare(played, tenth, "a1", [line(4700)]);
+const cutMap = replayClipShare(played, tenth, null, []);
+check("replay clip of a player: schema, kills, follow", clipShareSchema.safeParse(cutA).success && cutA.kills === 2 && cutA.follow === true && drawingsFit(cutA.drawings ?? []));
+check("replay clip of the whole map: schema, nobody followed", clipShareSchema.safeParse(cutMap).success && cutMap.follow === false && cutMap.marks.length === 0 && !("drawings" in cutMap));
+check("replay clip survives the database", isDeepStrictEqual(parseClipShare(JSON.parse(JSON.stringify(cutA)))?.drawings, cutA.drawings));
+check("another drawing = another link", sameClip(cutA, structuredClone(cutA)) && !sameClip(cutA, { ...cutA, drawings: [line(4702)] }) && !sameClip(cutA, { ...cutA, drawings: undefined }));
+check("schema refuses more drawings than the limit", !clipShareSchema.safeParse({ ...cutA, drawings: Array.from({ length: MAX_CLIP_DRAWINGS + 1 }, () => line(4700)) }).success);
+
+for (const seconds of [1, 10, 15, 16, 30]) {
+  const steps = gifSettings(seconds);
+  check(
+    `GIF of ${seconds} s: every next step is smaller`,
+    steps.length > 1 && steps.every((s, i) => i === 0 || s.size ** 2 * s.fps < steps[i - 1].size ** 2 * steps[i - 1].fps)
+  );
+}
+check("a short GIF starts at full quality", gifSettings(10)[0].size === EXPORT_SETTINGS.gif.size && gifSettings(30)[0].size < EXPORT_SETTINGS.gif.size);
+
 // ─── 3. Ranking ────────────────────────────────────────────
 
 let seq = 0;
@@ -420,6 +482,11 @@ const req = notificationView(tpl, { type: "FRIEND_REQUEST", matchId: null, data:
 check("friend request notification", req.body.includes("Ania") && req.url === "/friends");
 const acc = notificationView(ten, { type: "FRIEND_ACCEPTED", matchId: null, data: {} });
 check("friend accepted notification without a name", acc.body.includes(en.notifications.someone) && acc.url === "/friends");
+
+const third = { round: 3, clock: "1:02", map: "Mirage", player: "Ania" };
+check("replay clip title: round and clock", replayClipText(tpl, { ...third, kills: 1 }).title === "Runda 3, 1:02" && replayClipText(ten, { ...third, kills: 0, player: null }).title === "Round 3, 1:02");
+check("replay clip title: kills say more than a clock", replayClipText(tpl, { ...third, kills: 3 }).title === "3K" && replayClipText(tpl, { ...third, kills: 5 }).title === pl.clips.kind.ace);
+check("replay clip keys PL/EN", isDeepStrictEqual(keys(pl.replay2d.clips).sort(), keys(en.replay2d.clips).sort()));
 
 // ─── Report ────────────────────────────────────────────────
 let failed = 0;
