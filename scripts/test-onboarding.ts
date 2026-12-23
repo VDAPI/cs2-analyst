@@ -14,6 +14,7 @@
  *
  * No database, demo file or network needed.
  */
+import { publicNotesAllowed } from "../src/lib/replay/note-access";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { PrismaClient } from "@prisma/client";
@@ -138,7 +139,13 @@ async function main() {
   const access = readFileSync(join(process.cwd(), "src/lib/sharing/access.ts"), "utf8");
   check("replay data routes let the example through", /isDemoMatch\(prisma, matchId\)/.test(access));
   const notes = readFileSync(join(process.cwd(), "src/app/api/matches/[matchId]/notes/route.ts"), "utf8");
-  check("owner's notes stay private on the example", /access\.demo\) return NextResponse\.json\(\{ notes: \[\] \}\)/.test(notes));
+  check(
+    "owner's notes stay private on the example",
+    ["moment", "clip", "report", null].every((shareKind) => !publicNotesAllowed({ demo: true, shareKind })) &&
+      /if \(access\.demo \|\| access\.shareId\)/.test(notes) &&
+      /publicNotesAllowed\(\{ demo: access\.demo === true/.test(notes) &&
+      /const notes = allowed && .*: \[\];/.test(notes)
+  );
   check("example report is read-only", /reportClipContext\(match\.id, match\.map, null, true\)/.test(demoPage));
   check("example has no AI coach (costs per call)", !demoPage.includes("MatchCoach"));
   const middleware = readFileSync(join(process.cwd(), "src/middleware.ts"), "utf8");

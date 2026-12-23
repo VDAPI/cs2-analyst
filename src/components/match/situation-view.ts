@@ -239,7 +239,7 @@ export function toSituationView(s: Situation, c: SituationContext): SituationVie
     rows,
     points,
     clip,
-    share: { ...findingClipShare({ ...known, tick: s.tick, targetSteamId: target }, { before: 0, after: 1 }), ...range, marks, follow: true },
+    share: { ...findingClipShare({ ...known, tick: s.tick, targetSteamId: target }, { before: 0, after: 1 }), ...range, segments: [{ from: range.from, to: range.to }], marks, follow: true },
     replayHref: replayHref(c.matchId, { id: known.id, steamId: known.steamId, roundNumber: s.round, tick: range.from }),
   };
 }

@@ -1,4 +1,5 @@
 import type { pl } from "./messages/pl";
+import type { Locale } from "./config";
 
 /**
  * Dictionary-free half of translate.ts: the client gets only its own
@@ -36,4 +37,16 @@ export function fillVars(text: string, vars?: TranslateVars): string {
 /** A `t` over one dictionary; a missing key reads as the key itself. */
 export function createTFromMessages(messages: Messages): TFunction {
   return (key, vars) => fillVars(lookup(messages, key) ?? key, vars);
+}
+
+/**
+ * Plural form for a count. Polish: one / few (2–4, not 12–14) / many;
+ * English: one / many (few is never used).
+ */
+export function pluralForm(locale: Locale, n: number): "one" | "few" | "many" {
+  if (n === 1) return "one";
+  if (locale === "en") return "many";
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  return mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? "few" : "many";
 }

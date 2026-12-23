@@ -3,10 +3,11 @@
  * the pages the link flow returns to. FACEIT only accepts registered https
  * redirect URIs, so a deployment reached over plain http sets
  * FACEIT_OAUTH_BASE_URL to its https address (the local Docker setup of S20:
- * https://localhost:3443). Defaults to NEXTAUTH_URL.
+ * https://localhost:3443). Defaults to NEXTAUTH_URL
+ * (APP_URL with AUTH_TRUST_HOST, see followRequestAddress).
  */
 export function faceitOAuthBaseUrl(): string {
-  return (process.env.FACEIT_OAUTH_BASE_URL || process.env.NEXTAUTH_URL || "").replace(/\/+$/, "");
+  return (process.env.FACEIT_OAUTH_BASE_URL || process.env.NEXTAUTH_URL || process.env.APP_URL || "").replace(/\/+$/, "");
 }
 
 export function faceitRedirectUri(): string {

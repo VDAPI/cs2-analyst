@@ -1,11 +1,25 @@
 # Dział: Replay 2D (`replay`)
 
-Wątek (kierownik): „Dział Replay 2D: oglądanie dem” · start 2026-12-15 · audyt R01: 2026-12-22 · stan: 7 kart na stronie ocen (rundy `replay-R01`, `replay-R02`), czekają na ocenę właściciela, kod aplikacji bez zmian
+Wątek (kierownik): „Dział Replay 2D: oglądanie dem” · start 2026-12-15 · audyt R01: 2026-12-22 · stan 2026-12-23: wszystkie 7 rzeczy zbudowane w polecanych wariantach (`BUDOWA.md`), czekają na próbę właściciela
 
 ## Cel
 Drużyna ogląda razem demo 2D: widać całą mapę i sterowanie naraz, każdy patrzy na ten sam moment, rysuje, zapisuje wniosek i wraca do niego jednym kliknięciem. To główny powód, dla którego drużyna płaci za plan Team.
 
-## Stan obecny (zmierzone, nie zgadywane)
+## Po przebudowie (2026-12-23)
+| Co | Przed | Teraz |
+|---|---|---|
+| Play po otwarciu | pod ekranem | zawsze widoczny, od 360 px |
+| Start rundy | 20 s freeze time | od razu 1:55, zegar jak w grze |
+| Pierwsze ładowanie JS | 190 kB | 235 kB (sama rama aplikacji ok. 188), budżet 190 przekroczony |
+| Notatki | tylko wgrywający | cała drużyna, z rysunkiem |
+| Wspólne oglądanie | brak | na żywo, sprawdzone na dwóch kontach |
+| Klip z dowolnej chwili | brak | tak, MP4, GIF i link |
+
+Krytyk, druga ocena: odtwarzacz 4,0, radar 4,0, oś 4,2, rysunek 4,0, klip 4,0, akcje 4,0, na żywo 4,2.
+Do zrobienia: płynność na PC właściciela (dostępny ok. 2026-12-29). Drobne: rozmiar podglądu klipu, lista „Oglądają”.
+Tabela i lista błędów niżej to stan sprzed przebudowy.
+
+## Stan przed przebudową (zmierzone 2026-12-22)
 Prawdziwe demo Mirage (10 rund, `data/przyklad/de_mirage-przyklad.dem`), wersja produkcyjna, Chromium w chmurze bez karty graficznej.
 
 | Co | Dziś | Wniosek |

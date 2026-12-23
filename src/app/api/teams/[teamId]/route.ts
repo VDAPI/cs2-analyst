@@ -4,6 +4,7 @@ import { z } from "zod";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { normalizeWebhookUrl } from "@/lib/discord/link";
+import { deleteTeam } from "@/lib/team/membership";
 import { rateLimit } from "@/lib/security/rate-limit-http";
 import { getTeamContext } from "@/lib/team/load";
 import { newInviteCode } from "@/lib/team/invite";
@@ -79,6 +80,6 @@ export async function DELETE(_req: Request, { params }: Props) {
   const ctx = await getTeamContext(prisma, session.user.id, teamId);
   if (!ctx) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (!canManageTeam(ctx.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  await prisma.team.delete({ where: { id: teamId } });
+  await prisma.$transaction((tx) => deleteTeam(tx, teamId));
   return NextResponse.json({ ok: true });
 }

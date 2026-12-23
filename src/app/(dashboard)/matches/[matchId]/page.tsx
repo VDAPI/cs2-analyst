@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getServerSession } from "next-auth";
@@ -7,6 +8,7 @@ import { prisma } from "@/lib/db/prisma";
 import { ownMatchWhere } from "@/lib/sharing/access";
 import { ownScore } from "@/lib/match-score";
 import { MapThumb, resultFor, type MatchResult } from "@/components/match";
+import { MatchLiveStrip } from "@/components/replay/live/live-strip";
 import { Studio } from "@/components/studio";
 import { InfoPopover, buttonVariants } from "@/components/ui";
 import { getFindings, loadLiveStarts } from "@/lib/findings/persist";
@@ -133,6 +135,12 @@ export default async function MatchDetailPage({ params, searchParams }: Props) {
   const initialRound = views.some((v) => v.number === requested) ? requested : views[0]?.number ?? null;
 
   return (
+    <>
+    {session?.user?.id && (
+      <Suspense>
+        <MatchLiveStrip prisma={prisma} userId={session.user.id} matchId={matchId} />
+      </Suspense>
+    )}
     <Studio>
       <header className="grid items-center gap-4 border-b border-[var(--border)] px-3 py-3 sm:px-5 md:grid-cols-[auto_minmax(0,1fr)_auto]">
         <div className="flex min-w-0 items-center gap-3">
@@ -262,6 +270,7 @@ export default async function MatchDetailPage({ params, searchParams }: Props) {
         bestRating={best?.hltvRating.toLocaleString(locale === "en" ? "en-US" : "pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) ?? null}
       />
     </Studio>
+    </>
   );
 }
 

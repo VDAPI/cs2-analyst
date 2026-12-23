@@ -45,7 +45,7 @@ import { SITUATION_CLIP_S, buildSituations, costlyCounts, shownSituations, situa
 import type { FindingView } from "@/lib/findings/view";
 import { findingFact, toSituationView } from "@/components/match/situation-view";
 import { insightNumber, metricOfCause } from "@/components/match/situation-metric";
-import { clipShareSchema } from "@/lib/clips/clip";
+import { clipShareSchema } from "@/lib/clips/clip-schema";
 import { METRIC_UNIT } from "@/lib/norms/view";
 import { createT, type MessageKey } from "@/lib/i18n/translate";
 import type { MovementMoment } from "@/lib/analysis/movement";

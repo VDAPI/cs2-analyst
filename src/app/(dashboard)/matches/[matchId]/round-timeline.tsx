@@ -55,7 +55,7 @@ export function RoundTimeline({ segments, names, viewerId, initialRound, ...rest
     // On a phone the panel sits below 20+ rounds: bring it into view, and leave folding to its own button.
     const phone = window.matchMedia("(max-width: 767px)").matches;
     open(selected === n && !phone ? null : n);
-    if (phone) requestAnimationFrame(() => panel.current?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
+    if (phone) requestAnimationFrame(() => panel.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   };
 
   const step = (from: number, by: number) => rounds[rounds.findIndex((r) => r.number === from) + by]?.number ?? null;

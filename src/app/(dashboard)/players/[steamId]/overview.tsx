@@ -111,11 +111,11 @@ export async function Overview({
           round: k.roundNumber,
           other: kill ? null : k.attackerName,
           href: `/replay/${k.matchId}?round=${k.roundNumber}&tick=${k.tick - REPLAY_LEAD}&player=${steamId}`,
-          // Two events on one spot must both be in reach; over many matches the crowd itself is the message.
+        };
+      });
+    // Two events on one spot must both be in reach; over many matches the crowd itself is the message.
     const gap = spots.length <= SPREAD_MAX ? SPOT_GAP : 0;
     return spreadMarks(spots, gap).map((p, i) => ({ ...spots[i], x: Math.round(p.x), y: Math.round(p.y) }));
-  };
-      });
   };
   const bothSides = (["CT", "T"] as const).every((side) => matches.some((m) => m.rounds.some((r) => r.side === side)));
   const rows = mapRows(entries);

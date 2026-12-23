@@ -2,8 +2,6 @@
 import { expect, expectNoHorizontalScroll, test } from "../fixtures";
 
 test("mecz: wynik, runda z adresu i strzałki", async ({ page, seed }) => {
-  // No smooth scroll to the panel: a click during it would miss.
-  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`/matches/${seed.matchIds[0]}?r=3`);
   await expect(page.getByTestId("match-score")).toContainText(/Wygrana|Przegrana|Remis/);
 
@@ -18,8 +16,8 @@ test("mecz: wynik, runda z adresu i strzałki", async ({ page, seed }) => {
   await expect(panel).toHaveAccessibleName("Runda 4");
   await expect(page).toHaveURL(/[?&]r=4/);
 
-  // The same round again folds the panel.
-  await round(4).click();
+  // On a phone a tap on the round scrolls to its panel, so folding is the panel's own button.
+  await panel.getByRole("button", { name: "Zwiń rundę" }).click();
   await expect(panel).toHaveCount(0);
   await expect(page).not.toHaveURL(/[?&]r=/);
 });

@@ -1,9 +1,11 @@
 import type { AuthOptions } from "next-auth";
+import type { Adapter, AdapterAccount } from "next-auth/adapters";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { PrismaAdapter } from "@next-auth/prisma-adapter";
 import { prisma } from "@/lib/db/prisma";
 import bcrypt from "bcryptjs";
 import { normalizeEmail } from "@/lib/email";
+import { accountRow } from "@/lib/steam/account-row";
 import { clientIp, hitRateLimit } from "@/lib/security/rate-limit";
 
 const DEV_EMAIL = "dev@cs2analyst.local";
@@ -12,8 +14,15 @@ const DEV_EMAIL = "dev@cs2analyst.local";
 export const isSteamLoginEnabled = () => !!process.env.STEAM_API_KEY;
 const DEV_PASSWORD = "dev";
 
+const prismaAdapter = PrismaAdapter(prisma);
+
+const adapter: Adapter = {
+  ...prismaAdapter,
+  linkAccount: (account: AdapterAccount) => prismaAdapter.linkAccount!(accountRow(account)),
+};
+
 export const authOptions: AuthOptions = {
-  adapter: PrismaAdapter(prisma),
+  adapter,
   providers: [
     CredentialsProvider({
       name: "Credentials",

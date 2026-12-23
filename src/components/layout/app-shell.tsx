@@ -1,11 +1,15 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { useT } from "@/lib/i18n/client";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
 import { MobileDrawer } from "./mobile-drawer";
 import { BottomNav } from "./bottom-nav";
+
+/** Screens that take the whole window and bring their own way back (the 2D replay). */
+const FULL_WINDOW = /^\/replay\/[^/]+$/;
 
 /**
  * Signed-in app frame: sidebar ≥1024px, top bar + drawer below, bottom bar <768px.
@@ -15,6 +19,7 @@ import { BottomNav } from "./bottom-nav";
  */
 export function AppShell({ children, isAdmin = false }: { children: React.ReactNode; isAdmin?: boolean }) {
   const t = useT();
+  const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
   /** The button that opened the drawer; focus goes back to it. */
   const opener = useRef<HTMLElement | null>(null);
@@ -23,6 +28,9 @@ export function AppShell({ children, isAdmin = false }: { children: React.ReactN
     opener.current = document.activeElement as HTMLElement | null;
     setDrawerOpen(true);
   }
+
+  // The replay brings its own <main>.
+  if (FULL_WINDOW.test(pathname)) return <div className="h-dvh overflow-hidden">{children}</div>;
 
   return (
     <div className="flex h-dvh overflow-hidden">

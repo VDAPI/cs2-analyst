@@ -1,5 +1,5 @@
 /** The report of a seeded match: costly situations, their clip window, the tabs, the jump into the replay. */
-import { expect, expectCanvasPainted, expectNoHorizontalScroll, test } from "../fixtures";
+import { expect, expectCanvasPainted, expectNoHorizontalScroll, expectReplayRound, test } from "../fixtures";
 
 /** The account's player has costly situations in the second match and none in the first. */
 const COSTLY = 1;
@@ -41,7 +41,7 @@ test("okno klipu: klawiatura, adres i przejście do replayu", async ({ page, see
   await clip.getByRole("link", { name: "Replay" }).filter({ visible: true }).click();
   await expect(page).toHaveURL(new RegExp(`/replay/${matchId}\\?.*round=\\d+`));
   const round = new URL(page.url()).searchParams.get("round");
-  await expect(page.getByRole("button", { name: new RegExp(`^Runda ${round},`) })).toHaveAttribute("aria-current", "true");
+  await expectReplayRound(page, Number(round));
   await expectCanvasPainted(page);
 });
 

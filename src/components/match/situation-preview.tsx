@@ -3,14 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRadarImage } from "@/components/maps/use-canvas";
 import { drawClipFrame, fixedCamera, type ClipCamera, type ClipScene } from "@/lib/canvas/clip-render";
+import { createScene } from "@/lib/canvas/scene";
 import { TOOL_CANVAS_SIZE, makeWorldToCanvas, type RadarConfig } from "@/lib/canvas/radar";
 import { CLIP_TICK_RATE } from "@/lib/clips/clip";
 import { fetchRoundData, type RoundData } from "@/lib/replay/fetch-round";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 
-/** Player dot radius on screen, CSS px. */
-const DOT_CSS = 8;
 /** The still stops this long before the moment: a dead player has no view cone. */
 const STILL_BEFORE_TICKS = 12;
 const PLAY_BEFORE_S = 3;
@@ -25,6 +24,7 @@ const MIN_ZOOM = 1.6;
 
 export interface SituationPreviewProps {
   matchId: string;
+  mapName: string;
   mapConfig: RadarConfig | null;
   share?: string | null;
   round: number;
@@ -43,7 +43,7 @@ export interface SituationPreviewProps {
  * any aspect ratio, that comes alive while the card is pointed at. The clip
  * itself (controls, download) is in the window the card opens.
  */
-export function SituationPreview({ matchId, mapConfig, share, round, tick, steamId, target, severity, playing, className }: SituationPreviewProps) {
+export function SituationPreview({ matchId, mapName, mapConfig, share, round, tick, steamId, target, severity, playing, className }: SituationPreviewProps) {
   const t = useT();
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -90,16 +90,18 @@ export function SituationPreview({ matchId, mapConfig, share, round, tick, steam
   const scene = useMemo<ClipScene | null>(
     () =>
       data && ready
-        ? { data: data.round, worldToCanvas, radar, steamId, targetSteamId: target, severity, marker: true, focus: tick, from: tick - PLAY_BEFORE_S * CLIP_TICK_RATE }
+        ? { data: data.round, worldToCanvas, steamId, targetSteamId: target, severity, marker: true, focus: tick }
         : null,
-    [data, ready, worldToCanvas, radar, steamId, target, severity, tick]
+    [data, ready, worldToCanvas, steamId, target, severity, tick]
   );
+  // One per canvas (it remembers where the labels sit), and only once there is something to draw.
+  const painter = useMemo(() => (ready ? createScene({ map: mapConfig, radar, mapName }) : null), [ready, mapConfig, radar, mapName]);
   const camera = useMemo<ClipCamera | null>(() => {
     if (!scene || size.w === 0) return null;
     const at = scene.data.frames.filter((f) => f.tick <= still).at(-1) ?? scene.data.frames[0];
     const pos = (id: string | null) => {
       const p = at.players.find((q) => q.steamId === id);
-      return p ? worldToCanvas(p.x, p.y) : null;
+      return p ? worldToCanvas(p.x, p.y, p.z) : null;
     };
     const [me, foe] = [pos(steamId), pos(target)];
     if (!me || !foe) return fixedCamera({ ...scene, focus: still });
@@ -116,7 +118,7 @@ export function SituationPreview({ matchId, mapConfig, share, round, tick, steam
     (at: number) => {
       const el = canvas.current;
       const ctx = el?.getContext("2d");
-      if (!el || !ctx || !scene || !camera) return;
+      if (!el || !ctx || !scene || !camera || !painter) return;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const w = Math.round(size.w * dpr);
       const h = Math.round(size.h * dpr);
@@ -126,9 +128,14 @@ export function SituationPreview({ matchId, mapConfig, share, round, tick, steam
       }
       // The renderer centres on a w×w square; move the camera so its centre lands mid-card.
       const k = (w / TOOL_CANVAS_SIZE) * camera.zoom;
-      drawClipFrame(ctx, w, scene, at, { ...camera, cy: camera.cy + (w - h) / 2 / k }, DOT_CSS * dpr);
+      drawClipFrame(ctx, w, painter, scene, {
+        at,
+        camera: { ...camera, cy: camera.cy + (w - h) / 2 / k },
+        px: dpr,
+        inset: { top: 0, bottom: Math.max(0, w - h) / dpr },
+      });
     },
-    [scene, camera, size]
+    [scene, camera, painter, size]
   );
 
   useEffect(() => {

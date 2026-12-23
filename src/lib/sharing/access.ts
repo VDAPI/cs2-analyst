@@ -7,6 +7,10 @@
  * read a member's team and rival matches read-only (S17, `teamCanSeeMatch`).
  * The public example analysis (/demo, S21) is readable by everyone, signed in
  * or not.
+ *
+ * Who may *make* a link is `canShareMatch`: the uploader anything, a teammate
+ * a moment or a clip of a team match. A link asks the same rule about its
+ * author on every read, so leaving the team turns their links off.
  */
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -15,7 +19,8 @@ import { getAdminUser } from "@/lib/admin/session";
 import type { Prisma } from "@prisma/client";
 import { isDemoMatch } from "@/lib/demo/demo-match";
 import { teamCanSeeMatch } from "@/lib/team/load";
-import { isShareToken } from "./share";
+import { getReplayViewer } from "@/lib/replay/viewer-context";
+import { isShareToken, type ShareKind } from "./share";
 
 export interface MatchAccess {
   /** Signed-in uploader; null when reading through a share link. */
@@ -24,10 +29,21 @@ export interface MatchAccess {
   round: number | null;
   /** The share link used, when not the owner. */
   shareId: string | null;
-  /** Owner of the match (the one whose notes a share shows). */
+  /** Whose notes this access shows: the uploader's, or the author's of a share link. */
   uploaderId: string;
   /** Read through the public example analysis (/demo): the owner's notes stay private. */
   demo?: boolean;
+}
+
+/** May this user hand out a public link of this kind to the match? */
+export async function canShareMatch(userId: string, matchId: string, kind: ShareKind): Promise<boolean> {
+  const viewer = await getReplayViewer(prisma, userId, matchId);
+  return !!viewer && (viewer.isUploader || (kind !== "report" && viewer.team != null));
+}
+
+/** Is a link that wasn't turned off still good? Only a teammate's link needs a lookup. */
+export async function shareStands(share: { userId: string; matchId: string; kind: string }, uploaderId: string): Promise<boolean> {
+  return share.userId === uploaderId || canShareMatch(share.userId, share.matchId, share.kind === "report" ? "report" : "clip");
 }
 
 export async function getMatchAccess(req: Request, matchId: string): Promise<MatchAccess | null> {
@@ -57,12 +73,13 @@ export async function getMatchAccess(req: Request, matchId: string): Promise<Mat
   }
   const share = await prisma.share.findUnique({ where: { token } });
   if (!share || share.revokedAt || share.matchId !== matchId) return null;
+  if (!(await shareStands(share, upload.userId))) return null;
   return {
     ownerId: null,
     // Moment and clip links (S25) only open their own round.
     round: share.kind === "report" ? null : share.roundNumber ?? -1,
     shareId: share.id,
-    uploaderId: upload.userId,
+    uploaderId: share.userId,
   };
 }
 

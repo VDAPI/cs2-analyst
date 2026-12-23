@@ -105,6 +105,7 @@ export function SituationCard({
       >
         <SituationPreview
           matchId={source.matchId}
+          mapName={source.mapName}
           mapConfig={source.mapConfig}
           share={source.share}
           steamId={source.steamId}
