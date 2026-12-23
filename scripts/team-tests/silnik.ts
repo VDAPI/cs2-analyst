@@ -4,7 +4,16 @@
  * AWP. Run by `npm run test:team`.
  */
 import { analyzeRival, type AntiStratGrenade, type AntiStratMatch, type AntiStratMapContext, type RoundBreakdown } from "../../src/lib/team/antistrat";
-import { ctSpotOf, placeKey, sideOfPlace } from "../../src/lib/team/map-lanes";
+import { ctSpotOf, ctZoneOf, ctZoneOrder, mapLanes, placeKey, registerMapLanes, shortPlace, sideOfPlace } from "../../src/lib/team/map-lanes";
+import { deriveLanes } from "../../src/lib/team/map-lanes-derive";
+import { landingPlace } from "../../src/lib/team/landing";
+import { evenAtPlant, lossReason } from "../../src/lib/team/loss-reason";
+import { commonPlay, playKey, playName, playOf, setupSpots, setupZones } from "../../src/lib/team/plays";
+import { zoneProposals } from "../../src/lib/team/zone-proposals";
+import { createT } from "../../src/lib/i18n/translate";
+import { humanizePlace, placeLookup, PLACE_CELL, type PlaceCell } from "../../src/lib/analysis/places";
+import cellData from "../fixtures/callout-cells.json";
+import infernoCells from "../fixtures/inferno-cells.json";
 
 const TICK = 64;
 const START = 10_000;
@@ -82,6 +91,18 @@ export function play(scene: Scene): RoundBreakdown {
 }
 
 const nuke = (routes: Route[], over: Partial<Scene> = {}) => play({ map: "de_nuke", routes, ...over });
+const inferno = (routes: Route[], over: Partial<Scene> = {}) => play({ map: "de_inferno", routes, ...over });
+const t = createT("pl");
+
+/** "Split A: Vents 2, Mini 1": the play as a coach would write it down. */
+const told = (map: string, r: RoundBreakdown) => {
+  const p = playOf(map, r);
+  return `${playName(t, p)}: ${p.lanes.map((l) => `${l.lane} ${l.ids.length}`).join(", ")}`;
+};
+const setup = (map: string, places: string[]) =>
+  setupZones(map, { positions: places.map((place, i) => ({ steamId: US[i], place, x: undefined, y: undefined })) as never })
+    .map((z) => `${z.ids.length} ${z.zone}`)
+    .join(" · ");
 
 export function run(check: (label: string, ok: boolean) => void) {
   // ── Which bombsite the round was about.
@@ -107,4 +128,108 @@ export function run(check: (label: string, ok: boolean) => void) {
     check("AWP: never fired, but nothing else costs that much", play({ map: "de_nuke", side: "CT", routes: five, equip: [5000, 5700, 6600, 5000, 5000] }).awp === "c");
     check("AWP: rifles and full utility are no AWP", play({ map: "de_nuke", side: "CT", routes: five, equip: [5000, 5700, 6000, 5000, 5000] }).awp === null);
   }
+
+  // ── What the play was: Nuke, where five rounds had five wrong names.
+  {
+    const same = (label: string, got: string, want: string) => check(got === want ? label : `${label} (got "${got}")`, got === want);
+    const ramp = ["0 Lobby, 16 Trophy, 19 Control, 22 Ramp, 29 Bombsite B", "0 Lobby, 21 Trophy, 22 Control, 24 Ramp, 29 Bombsite B", "0 Lobby, 14 Trophy, 18 Control, 20 Ramp, 30 Bombsite B", "0 Lobby, 19 Control, 21 Ramp, 30 Bombsite B", "0 Lobby, 18 Trophy, 22 Ramp, 34 Bombsite B"];
+    same("Ramp: five through Lobby and Control are one way in", told("de_nuke", nuke(ramp, { plant: { s: 42, site: "B" } })), "Wejście B: Ramp 5");
+    const vents = nuke(["0 Outside, 34 †", "0 Lobby, 15 Squeaky, 27 Bombsite A, 30 †", "0 Lobby, 19 Outside, 38 Secret, 41 Tunnels, 53 Vents, 72 Bombsite A", "0 Outside, 37 Secret, 41 Tunnels, 74 Vents, 79 Bombsite A", "0 Lobby, 16 Outside, 60 Mini, 71 Bombsite A"], { plant: { s: 85, site: "A" }, end: 116 });
+    same("who died in the first fight 40 s earlier is no part of the hit", told("de_nuke", vents), "Default → Split A: Vents 2, Mini 1");
+    const lone = nuke(["0 Outside, 12 Silo, 39 †", "0 Outside, 53 Roof, 62 Lobby, 67 Hut, 68 Bombsite A, 73 †", "0 Lobby, 33 Trophy, 42 Control, 44 Ramp, 45 †", "0 Lobby, 41 Trophy, 43 Control, 46 Ramp, 56 Control, 61 †", "0 Lobby, 15 Trophy, 42 Control, 54 Trophy, 55 †"], { plant: { s: 71, site: "A" }, end: 97 });
+    same("three die on Ramp, the last one plants on A: a failed B, no split of Hut and Ramp", told("de_nuke", lone), "B: bez wejścia: Ramp 3");
+    check("that plant is no hit, but it is a plant", lone.site === null && lone.hitS === null && lone.plantSite === "A" && lone.plantS === 71);
+    const lobby = nuke(["0 Outside, 33 Lobby, 54 Hut, 55 Bombsite A", "0 Lobby, 10 Trophy, 21 Lobby, 40 Roof, 52 Lobby, 55 Hut, 57 Bombsite A", "0 Lobby, 14 Trophy, 20 Lobby, 51 Hut, 55 Bombsite A", "0 Outside, 57 Lobby, 60 Hut, 62 Bombsite A", "0 Lobby, 53 Squeaky"], { plant: { s: 69, site: "A" } });
+    same("Hut and Squeaky are two doors of Lobby", told("de_nuke", lobby), "Wejście A: Lobby 5");
+    const failed = nuke(["0 Outside, 28 Secret, 42 Tunnels, 61 Decon, 63 †", "0 Lobby, 46 Trophy, 61 Control, 65 †", "0 Outside, 40 Secret, 45 Tunnels, 62 Decon, 64 †", "0 Lobby, 28 Trophy, 55 Control, 68 †", "0 Lobby, 30 Trophy, 49 Control, 57 †"], { end: 68 });
+    same("nobody reached the bombsite: still the way they went", told("de_nuke", failed), "B: bez wejścia: Ramp 3, Secret 2");
+    const reached = nuke(["0 Outside, 28 Secret, 42 Tunnels, 61 Decon, 63 Bombsite B", "0 Lobby, 46 Trophy, 58 Control, 60 Ramp, 63 Bombsite B", "0 Outside, 40 Secret, 45 Tunnels, 62 Bombsite B", "0 Lobby, 28 Trophy, 55 Control, 60 Ramp, 64 Bombsite B", "0 Lobby, 30 Trophy, 49 Control, 57 †"], { plant: { s: 66, site: "B" }, end: 90 });
+    check("the same play with and without the hit has one key", playKey(playOf("de_nuke", reached)) === playKey(playOf("de_nuke", failed)));
+    const both = [playOf("de_nuke", failed), playOf("de_nuke", reached), playOf("de_nuke", reached)];
+    check("a group is named after most of its rounds, never the failed ones", commonPlay(both).kind === "split" && commonPlay([both[0], both[0], both[1]]).kind === "split" && commonPlay([both[0]]).kind === "none");
+  }
+
+  // ── Inferno: ways in, and no mid to hold.
+  {
+    const same = (label: string, got: string, want: string) => check(got === want ? label : `${label} (got "${got}")`, got === want);
+    const banana = (from: number, bySite: number, end = 110) => inferno([`0 Middle, 9 Banana, ${bySite} Bombsite B`, `0 T Ramp, ${from} Banana, ${bySite} Bombsite B`, `0 T Ramp, ${from + 2} Banana, ${bySite + 1} Bombsite B`, `0 Second Mid, 14 Apartments, 30 Middle, ${from + 8} Banana`, `0 T Ramp, ${from + 1} Banana, ${from + 6} †`], { plant: { s: bySite + 10, site: "B" }, end });
+    const early = playOf("de_inferno", banana(20, 42));
+    const late = playOf("de_inferno", banana(40, 94, 140));
+    check("Banana early and late is one play", early.lanes.map((l) => l.lane).join() === "Banana" && playKey(early) === playKey(late));
+    same("two through Apps, two through mid: a real split", told("de_inferno", inferno(["0 Second Mid, 15 Apartments, 41 Balcony, 60 Bombsite A", "0 Middle, 24 Top of Mid, 30 †", "0 Second Mid, 15 Apartments, 27 Top of Mid, 28 †", "0 Middle, 40 Top of Mid, 55 Arch, 62 Bombsite A", "0 Middle, 33 Top of Mid, 49 Second Mid, 51 Apartments, 58 Balcony, 61 Bombsite A"], { plant: { s: 67, site: "A" } })), "Split A: Apps 2, Mid 1");
+    same("Short and Arch both come from mid", told("de_inferno", inferno(["0 Middle, 77 Top of Mid, 91 Bombsite A", "0 Middle, 59 Top of Mid, 79 Arch, 95 Bombsite A", "0 Middle, 72 Top of Mid, 75 †", "0 Middle, 68 Top of Mid, 84 Quad, 90 Bombsite A", "0 Middle, 77 Top of Mid, 93 Quad, 95 Bombsite A"], { end: 113 })), "Default → Wejście A: Mid 4");
+    same("CT: three on A, two on B", setup("de_inferno", ["Top of Mid", "Bombsite B", "Balcony", "Bombsite B", "Quad"]), "3 A · 2 B");
+    same("CT: Banana is B, Arch and Apps are A", setup("de_inferno", ["Ruins", "Balcony", "Banana", "Arch", "Banana"]), "2 A · 3 B");
+    check("CT Spawn on Inferno belongs to A, never to a mid", setup("de_inferno", ["CT Spawn", "Bombsite B", "Bombsite A", "Bombsite B", "Arch"]) === "3 A · 2 B");
+    check("short names: CT, Top Mid, Alt mid, Apps", ["Ruins", "Top of Mid", "Second Mid", "Apartments", "Bombsite B", "Banana"].map((p) => shortPlace("de_inferno", p)).join() === "CT,Top Mid,Alt mid,Apps,B,Banana");
+    check("Mirage keeps its own words", shortPlace("de_mirage", "Apartments") === "B Apps" && shortPlace("de_overpass", "Top of Mid") === "Top Mid");
+  }
+
+  // ── CT setups by where they stand.
+  {
+    check("Nuke: Outside and Ramp, never mid", setup("de_nuke", ["Outside", "Catwalk", "Bombsite A", "Ramp", "Bombsite A"]) === "2 A · 2 Outside · 1 Ramp");
+    check("Nuke pistol: two on Ramp", setup("de_nuke", ["Ramp", "Ramp", "Catwalk", "Bombsite A", "Hut"]) === "2 A · 1 Outside · 2 Ramp");
+    check("Mirage still has a mid", setup("de_mirage", ["Bombsite B", "Connector", "Snipers Nest", "Stairs", "Bombsite A"]) === "2 A · 2 Mid · 1 B");
+    check("a map nobody described: what the callout says", setup("de_unknown", ["Bombsite A", "Pit", "Bombsite B", "Bombsite B", "Pit"]).startsWith("1 A · 2 B"));
+    // Vents: a hole over A, a room behind B.
+    check("Nuke Vents: A at the top, B at the bottom, unknown without a floor", ctZoneOf("de_nuke", "Vents", "upper")?.name === "A" && ctZoneOf("de_nuke", "Vents", "lower")?.name === "B" && sideOfPlace("de_nuke", "Vents") === null);
+    const zones = new Set(["de_mirage", "de_nuke", "de_inferno", "de_dust2", "de_ancient", "de_anubis", "de_cache"].flatMap((map) => zoneProposals(map).filter((p) => p.ctSpot && !describes(map, p.ctSpot)).map((p) => `${map} ${p.ctSpot}`)));
+    check(`every CT position of the proposals is in a part of the map (missing: ${[...zones].join()})`, zones.size === 0);
+    const spots = setupSpots("de_inferno", { positions: [{ steamId: "a", place: "Banana" }, { steamId: "b", place: "Ruins" }] } as never);
+    check("positions stay one step finer than parts", spots.map((s) => s.spot).join() === "Banana,B");
+  }
+
+  // ── One truth: the tables say what the zone proposals say.
+  {
+    type Packed = { places: string[]; cells: number[][] };
+    const packed = cellData as Record<string, Packed>;
+    // callout-cells.json keeps [cx, cy, place, count, 1 = the lower floor]; the Inferno file [cx, cy, cz, place, count].
+    const flat = (d: Packed): PlaceCell[] => d.cells.map(([cx, cy, place, count, low]) => ({ cx, cy, cz: low ? -6 : -2, place: d.places[place], count }));
+    const inferno3d: PlaceCell[] = (infernoCells as Packed).cells.map(([cx, cy, cz, place, count]) => ({ cx, cy, cz, place: infernoCells.places[place], count }));
+    const named = (groups: Array<{ name: string; places: string[] }>, key: string) => groups.find((g) => g.places.includes(key))?.name ?? "";
+    // The balcony hangs over Pit: on a grid 128 units high the two share cells.
+    const known = new Set(["de_inferno balcony"]);
+    for (const [map, cells] of [["de_mirage", flat(packed.de_mirage)], ["de_nuke", flat(packed.de_nuke)], ["de_inferno", inferno3d]] as const) {
+      const table = mapLanes(map)!;
+      const own = deriveLanes(map, cells, zoneProposals(map))!;
+      const wrong = [...new Set(cells.map((c) => placeKey(humanizePlace(c.place))))].filter((key) => {
+        if (known.has(`${map} ${key}`)) return false;
+        const a = named(table.ctSpots, key);
+        const b = named(own.ctSpots, key);
+        return a !== "" && b !== "" && a !== b;
+      });
+      check(`${map}: positions worked out from the proposals agree with the table (${wrong.join()})`, wrong.length === 0 && own.ctSpots.some((s) => s.places.length > 1));
+    }
+    check("no proposals or no demo of the map yet: no table", deriveLanes("de_train", inferno3d, []) === null && deriveLanes("de_dust2", [], zoneProposals("de_dust2")) === null);
+
+    // ── Grenades take the name of the ground under them.
+    const land = landingPlace("de_inferno", placeLookup(inferno3d), inferno3d);
+    const at = (place: string) => {
+      const c = inferno3d.filter((x) => x.place === place).sort((a, b) => b.count - a.count)[0];
+      return { x: (c.cx + 0.5) * PLACE_CELL, y: (c.cy + 0.5) * PLACE_CELL, z: (c.cz + 0.5) * PLACE_CELL };
+    };
+    const over = at("Banana");
+    check("a flash bursting over Banana is at Banana", land({ ...over, z: over.z + 300 }) === "Banana");
+    check("the smoke on CT is called CT", shortPlace("de_inferno", land(at("Ruins"))!) === "CT");
+    check("off every callout: the nearest one, no guess", land({ x: over.x, y: over.y + 5000, z: over.z }) !== null && landingPlace("de_inferno", () => null, [])(over) === null);
+  }
+
+  // ── After the plant: a round already lost says nothing about how they play it.
+  {
+    const planted = (ours: number, theirs: number, side: "T" | "CT" = "T") => ({ ...nuke(["0 Lobby", "0 Lobby", "0 Lobby", "0 Lobby", "0 Lobby"]), side, buy: "full" as const, won: false, duels: [], plantS: 60, aliveAtPlant: { ours, theirs }, retake: side === "CT" ? { alive: ours, result: "lost" as const } : null });
+    const why = (r: RoundBreakdown) => lossReason(r, () => undefined);
+    check("even or ahead at the plant counts, behind doesn't", evenAtPlant(planted(3, 3)) && evenAtPlant(planted(4, 2)) && !evenAtPlant(planted(4, 5)) && !evenAtPlant(planted(1, 3)));
+    check("a lone CT has no retake to run", !evenAtPlant(planted(1, 1, "CT")) && evenAtPlant(planted(2, 2, "CT")) && evenAtPlant(planted(1, 1)));
+    check("lost after the plant: 3v3 and 4v5 yes, 2v3 and 1v3 no", why(planted(3, 3)) === "postPlant" && why(planted(4, 5)) === "postPlant" && why(planted(2, 3)) === "other" && why(planted(1, 3)) === "other");
+    check("lost retake: 3v3 yes, 2v4 no", why(planted(3, 3, "CT")) === "retake" && why(planted(2, 4, "CT")) === "other");
+  }
+}
+
+/** The CT position is told as part of a setup, not left as a word of its own. */
+function describes(map: string, spot: string): boolean {
+  const key = `${map}@silnik`;
+  registerMapLanes(key, { names: {}, ctSpots: [{ name: spot, places: ["here"] }], lanes: { A: [], B: [] } });
+  const zone = ctZoneOf(key, "here")?.name;
+  registerMapLanes(key, null);
+  return zone != null && ctZoneOrder(map).includes(zone);
 }
