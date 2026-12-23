@@ -12,7 +12,7 @@
  *
  * No demo file or database required — everything here is pure.
  */
-import { playerMetrics, MIN_METRIC_SAMPLES, type ReportMetric } from "@/lib/findings/report";
+import { allPlayerMetrics, MIN_METRIC_SAMPLES, type ReportMetric } from "@/lib/findings/report";
 import type { TacticsInput, TacticsKill, TacticsRound } from "@/lib/analysis/tactics";
 import {
   aggregateNorms,
@@ -22,6 +22,7 @@ import {
   metricsToSample,
   MIN_COUNT_ROUNDS,
   MIN_NORM_N,
+  MIN_VERDICT_N,
   MIN_STORED_N,
   NormTable,
   percentile,
@@ -34,6 +35,7 @@ import {
   type NormSampleInput,
 } from "@/lib/norms/norms";
 import { REFERENCE_NORMS } from "@/lib/norms/reference";
+import { isHiddenMetric } from "@/lib/findings/hidden";
 import { METRIC_GROUPS, METRIC_UNIT, compareMetric, formatNormValue } from "@/lib/norms/view";
 import { buildNormSamples, onlyRounds, splitRoundsBySide } from "@/lib/norms/build";
 import { ranksFromTicks } from "@/lib/parsers/ranks";
@@ -45,7 +47,7 @@ const check = (label: string, ok: boolean) => checks.push([label, ok]);
 
 // ─── 1. Coverage of every report metric ──────────────────
 
-const full = playerMetrics(
+const full = allPlayerMetrics(
   {
     firstShots: 40, firstShotsMoving: 6, firstShotHits: 18, hits: 60, headHits: 15,
     counterStrafes: 30, counterStrafeAvgMs: 62,
@@ -68,13 +70,14 @@ const full = playerMetrics(
   }
 );
 const keys = full.map((m) => m.key);
-check("playerMetrics returns 26 metrics for a full summary", keys.length === 26);
+const shown = keys.filter((k) => !isHiddenMetric(k));
+check("26 metrics for a full summary, 19 of them shown", keys.length === 26 && shown.length === 19);
 check("every metric has a direction", keys.every((k) => k in METRIC_DIRECTION));
 check("every metric has a reference pro value", keys.every((k) => REFERENCE_NORMS[k] && REFERENCE_NORMS[k].p25 <= REFERENCE_NORMS[k].p75));
 check("reference medians sit inside their range", keys.every((k) => REFERENCE_NORMS[k].p25 <= REFERENCE_NORMS[k].p50 && REFERENCE_NORMS[k].p50 <= REFERENCE_NORMS[k].p75));
 check("METRIC_UNIT matches each metric's own unit", full.every((m) => METRIC_UNIT[m.key] === m.unit));
 const grouped = METRIC_GROUPS.flatMap((g) => g.metrics);
-check("/pro groups list every metric exactly once", grouped.length === keys.length && keys.every((k) => grouped.filter((g) => g === k).length === 1));
+check("/pro groups list every shown metric exactly once", grouped.length === shown.length && shown.every((k) => grouped.filter((g) => g === k).length === 1));
 check("no stray directions without a metric", Object.keys(METRIC_DIRECTION).every((k) => keys.includes(k)));
 check("PL and EN have a label per metric", keys.every((k) => k in pl.norms.metric && k in en.norms.metric));
 check("PL and EN have a label per category", METRIC_GROUPS.every((g) => g.category in pl.norms.category && g.category in en.norms.category));
@@ -162,7 +165,14 @@ const cmpTable = new NormTable(aggregateNorms(Array.from({ length: 10 }, (_, i) 
 const tiny = compareMetric({ key: "hs", value: 100, unit: "%", samples: 2 }, cmpTable, {}, null);
 check("rate over too few samples: norms shown, no standing", tiny.pro?.source === "pro" && tiny.betterThanPro === null && tiny.verdict === null);
 const jumps = compareMetric({ key: "jump", value: 1, unit: "", samples: 5 }, cmpTable, {}, null, 12);
-check("count compared per 24 rounds (1 in 12 rounds = 2)", jumps.betterThanPro === betterThan(2, jumps.pro!, "lower"));
+check("pro median shown, but no verdict before 8 pro and 8 ordinary matches", jumps.pro?.source === "pro" && jumps.betterThanPro === null && jumps.verdict === null);
+const poolOf = (pros: number, others: number) =>
+  new NormTable(aggregateNorms(Array.from({ length: pros + others }, (_, i) => ({ map: "de_mirage", side: "all" as const, pro: i < pros, rank: null, metrics: { "jump@all": [i % 3, 24] as [number, number] } }))));
+const jumpsVs = (t: NormTable) => compareMetric({ key: "jump", value: 1, unit: "", samples: 5 }, t, {}, null, 12);
+const judged = jumpsVs(poolOf(MIN_VERDICT_N, MIN_VERDICT_N));
+check("count compared per 24 rounds (1 in 12 rounds = 2)", judged.verdict !== null && judged.betterThanPro === betterThan(2, judged.pro!, "lower"));
+check("one pool still too small → no verdict", jumpsVs(poolOf(MIN_VERDICT_N, MIN_VERDICT_N - 1)).verdict === null && jumpsVs(poolOf(MIN_VERDICT_N - 1, MIN_VERDICT_N)).betterThanPro === null);
+check("reference values never give a verdict", compareMetric({ key: "hs", value: 100, unit: "%", samples: 50 }, null, {}, null).verdict === null);
 check("median per metric over matches", medianByMetric([{ "hs@all": [10, 9] }, { "hs@all": [30, 9] }, { "hs@all": [20, 9] }])["hs@all"]?.value === 20);
 check("formatNormValue rounds by unit", formatNormValue(1.46, "s") === "1.5 s" && formatNormValue(24.6, "%") === "25%" && formatNormValue(2.25, "") === "2.3");
 
@@ -249,8 +259,8 @@ check("whole-match sample for the opener", of("a1", "all")?.metrics["opening@all
 check("per-side samples for both halves", of("a1", "CT")?.metrics["opening@all"]?.[1] === 12 && of("a1", "T")?.metrics["opening@all"]?.[1] === 12);
 check("victim's side samples present", of("b1", "CT")?.metrics["opening@all"]?.[0] === 0 && of("b1", "T") !== undefined);
 check("samples carry map and pro flag", built.every((s) => s.map === "de_mirage" && s.pro));
-check("a player with no duels keeps only per-match counts", of("a2", "all") !== undefined && !("opening@all" in of("a2", "all")!.metrics) && of("a2", "all")!.metrics["bad_force@all"]?.[0] === 0);
-check("per-side counts carry the side's rounds", of("a2", "T")?.metrics["bad_force@all"]?.[1] === 12);
+check("a player with no duels has no duel metric", !("opening@all" in (of("a2", "all")?.metrics ?? {})));
+check("hidden metrics are not sampled", built.every((s) => Object.keys(s.metrics).every((k) => !isHiddenMetric(k.split("@")[0]))));
 
 // ─── Report ──────────────────────────────────────────────
 

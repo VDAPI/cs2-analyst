@@ -13,6 +13,7 @@
  *   and the findings (serious mistakes per 10 rounds), with thresholds here.
  */
 import type { MetricStatus } from "@/lib/analysis/aim";
+import { isHiddenMetric } from "@/lib/findings/hidden";
 import {
   playerMetrics,
   type AimSummary,
@@ -72,7 +73,7 @@ export interface ProgressMetricDef {
   headline?: boolean;
 }
 
-export const PROGRESS_METRICS: ProgressMetricDef[] = [
+const ALL_PROGRESS_METRICS: ProgressMetricDef[] = [
   { key: "rating", source: "core", direction: "higher", unit: "", decimals: 2, good: 1.1, warn: 0.9, goal: 1.1, headline: true },
   { key: "adr", source: "core", direction: "higher", unit: "", decimals: 0, good: 80, warn: 65, goal: 80, headline: true },
   { key: "kd", source: "core", direction: "higher", unit: "", decimals: 2, good: 1.1, warn: 0.9, goal: 1.1 },
@@ -85,10 +86,10 @@ export const PROGRESS_METRICS: ProgressMetricDef[] = [
   { key: "crosshair", source: "report", direction: "lower", unit: "°", decimals: 1, goal: 8, headline: true },
   { key: "reaction", source: "report", direction: "lower", unit: "ms", decimals: 0, goal: 350 },
   { key: "ttd", source: "report", direction: "lower", unit: "ms", decimals: 0, goal: 600 },
-  { key: "spray", source: "report", direction: "higher", unit: "%", decimals: 0, goal: 25 },
+  { key: "spray", source: "report", direction: "higher", unit: "%", decimals: 0, goal: 35 },
   { key: "preaim", source: "report", direction: "higher", unit: "%", decimals: 0 },
   { key: "overflick", source: "report", direction: "lower", unit: "%", decimals: 0 },
-  { key: "dry_peek", source: "report", direction: "lower", unit: "%", decimals: 0, goal: 50 },
+  { key: "dry_peek", source: "report", direction: "lower", unit: "%", decimals: 0, goal: 35 },
   { key: "noise", source: "report", direction: "lower", unit: "", decimals: 1, goal: 2 },
   { key: "jump", source: "report", direction: "lower", unit: "", decimals: 1 },
   { key: "reload", source: "report", direction: "lower", unit: "", decimals: 1 },
@@ -107,6 +108,9 @@ export const PROGRESS_METRICS: ProgressMetricDef[] = [
   { key: "same_spot", source: "report", direction: "lower", unit: "%", decimals: 0 },
   { key: "bad_force", source: "report", direction: "lower", unit: "", decimals: 1 },
 ];
+
+/** Metrics on the progress screens, goals and challenges; the ones hidden from the report are left out. */
+export const PROGRESS_METRICS = ALL_PROGRESS_METRICS.filter((m) => !isHiddenMetric(m.key));
 
 export const PROGRESS_METRIC_KEYS = PROGRESS_METRICS.map((m) => m.key);
 

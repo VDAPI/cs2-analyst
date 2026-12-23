@@ -3,4 +3,5 @@
 !ml/requirements.txt
 !ml/cs2ml/
 !src/lib/winprob/prior-model.json
+!src/lib/winprob/check-model.json
 **/__pycache__

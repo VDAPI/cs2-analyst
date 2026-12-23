@@ -6,12 +6,11 @@
  * on each side, bomb planted, time left, position and HP. Every pro demo
  * stores one row per alive player every SITUATION_STEP_S seconds
  * (`ProSituation`), with the action that player took in the next
- * ACTION_HORIZON_S seconds and how the team's win probability moved over
- * them. The search keeps rows with the same map, side, bomb state and alive
- * counts (widening the counts by one when there are too few), ranks them by
- * position, time and HP, and summarises the nearest ones: how often pros
- * held, pushed, fell back, used utility, planted or defused, and what each
- * did to the round on average. The closest example opens as a 2D clip.
+ * ACTION_HORIZON_S seconds. The search keeps rows with the same map, side, bomb state and alive
+ * counts, close in place and time, one per pro round, and counts what the pros
+ * did: held, pushed, fell back, used utility, planted or defused. Without
+ * MIN_PRO_ROUNDS rounds from MIN_PRO_MATCHES matches there is no answer (and
+ * the report shows no button). The closest examples open as 2D clips.
  *
  * Actions describe what the pro did, judged after the fact from positions
  * (closer to / farther from the nearest enemy); they are a description, not
@@ -20,7 +19,6 @@
  * Pure module, covered by `npm run test:winprob`.
  */
 import { BOMB_TIME_S, otherSide, playersAt, stateAt, type RoundContext, type Side, type Vec3 } from "./features";
-import { predictSide, type WinProbModelSpec } from "./model";
 
 export const SITUATIONS_VERSION = 2;
 export const SITUATION_STEP_S = 2;
@@ -61,9 +59,6 @@ export interface SituationRow extends Situation, ActionResult {
   roundNumber: number;
   tick: number;
   steamId: string;
-  /** Team win probability at the moment and ACTION_HORIZON_S later (0–1). */
-  wpBefore: number;
-  wpAfter: number;
 }
 
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -149,15 +144,13 @@ export function actionAfter(ctx: RoundContext, steamId: string, tick: number): A
 }
 
 /** Situation rows of one round of a pro demo (every alive player every SITUATION_STEP_S s). */
-export function roundSituations(ctx: RoundContext, model: WinProbModelSpec): SituationRow[] {
+export function roundSituations(ctx: RoundContext): SituationRow[] {
   const out: SituationRow[] = [];
   const tr = ctx.tickRate;
   const step = Math.round(SITUATION_STEP_S * tr);
   // Leave out the last seconds: nothing that follows them is a decision any more.
   const last = ctx.decided - ACTION_HORIZON_S * tr;
   for (let tick = ctx.freezeEnd + step; tick <= last; tick += step) {
-    const feats = stateAt(ctx, tick);
-    const featsLater = stateAt(ctx, Math.min(tick + ACTION_HORIZON_S * tr, ctx.decided - 1));
     for (const [steamId] of ctx.sideOf) {
       const s = situationAt(ctx, steamId, tick);
       if (!s) continue;
@@ -171,8 +164,6 @@ export function roundSituations(ctx: RoundContext, model: WinProbModelSpec): Sit
         roundNumber: ctx.round.number,
         tick,
         steamId,
-        wpBefore: predictSide(model, feats, s.side),
-        wpAfter: predictSide(model, featsLater, s.side),
       });
     }
   }
@@ -182,71 +173,68 @@ export function roundSituations(ctx: RoundContext, model: WinProbModelSpec): Sit
 // ─── Search ──────────────────────────────────────────────
 
 /** Rows the summary needs from a stored situation. */
-export interface Candidate extends Situation {
+export interface Candidate extends Situation, ActionResult {
   id: string;
-  action: ProAction;
-  kill: boolean;
-  died: boolean;
-  wpBefore: number;
-  wpAfter: number;
+  matchId: string;
+  roundNumber: number;
+  tick: number;
+  steamId: string;
 }
 
-/** Fewer exact matches than this widens the alive counts by one. */
-export const MIN_EXACT = 12;
-export const NEIGHBOURS = 25;
+/** A pro moment farther than this (units) or this many seconds away is another situation. */
+export const MAX_DISTANCE = 500;
+export const MAX_TIME_GAP_S = 10;
+/** An answer needs this many different pro rounds from this many pro matches. */
+export const MIN_PRO_ROUNDS = 5;
+export const MIN_PRO_MATCHES = 3;
+/** Rounds counted at most, the closest ones. */
+export const MAX_PRO_ROUNDS = 10;
 
-/** Distance between two situations; alive-count differences cost a lot, side and bomb state must match. */
+/** Distance between two situations; Infinity when they are not the same situation. */
 export function situationDistance(a: Situation, b: Situation): number {
   if (a.side !== b.side || a.planted !== b.planted) return Infinity;
-  const pos = Math.hypot(a.x - b.x, a.y - b.y, (a.z - b.z) * 2) / 500;
-  const time = (a.timeLeft - b.timeLeft) / (a.planted ? 8 : 20);
-  const hp = (a.hp - b.hp) / 60;
-  const alive = (Math.abs(a.aliveUs - b.aliveUs) + Math.abs(a.aliveThem - b.aliveThem)) * 1.5;
-  return Math.hypot(pos, time, hp) + alive;
+  if (a.aliveUs !== b.aliveUs || a.aliveThem !== b.aliveThem) return Infinity;
+  const place = Math.hypot(a.x - b.x, a.y - b.y, (a.z - b.z) * 2);
+  const time = Math.abs(a.timeLeft - b.timeLeft);
+  if (place > MAX_DISTANCE || time > MAX_TIME_GAP_S) return Infinity;
+  return Math.hypot(place / MAX_DISTANCE, time / MAX_TIME_GAP_S, (a.hp - b.hp) / 100);
 }
 
-export interface ActionSummary {
-  action: ProAction;
-  /** Share of neighbours (weighted), 0–1. */
-  share: number;
-  n: number;
-  /** Average change of the team's win probability over the next seconds, pp. */
-  avgDeltaPp: number;
-  /** Died within the horizon, share. */
-  diedShare: number;
+export interface ProAnswer {
+  /** Different pro rounds counted, and the matches they come from. */
+  rounds: number;
+  matches: number;
+  /** How many of those rounds each action was taken in, most common first. */
+  actions: Array<{ action: ProAction; n: number }>;
+  /** Ids of the counted rows, nearest first. */
+  nearest: string[];
 }
 
-export interface SimilarResult {
-  n: number;
-  exact: boolean;
-  actions: ActionSummary[];
-  /** The closest neighbours, nearest first. */
-  nearest: Array<Candidate & { distance: number }>;
-}
-
-export function similarSituations(query: Situation, candidates: Candidate[], k = NEIGHBOURS): SimilarResult {
-  const exact = candidates.filter((c) => c.aliveUs === query.aliveUs && c.aliveThem === query.aliveThem);
-  const pool = exact.length >= MIN_EXACT ? exact : candidates;
-  const ranked = pool
-    .map((c) => ({ ...c, distance: situationDistance(query, c) }))
-    .filter((c) => Number.isFinite(c.distance))
-    .sort((a, b) => a.distance - b.distance)
-    .slice(0, k);
-  const weight = (d: number) => 1 / (0.25 + d);
-  const total = ranked.reduce((a, c) => a + weight(c.distance), 0);
-  const actions: ActionSummary[] = [];
-  for (const action of PRO_ACTIONS) {
-    const rows = ranked.filter((c) => c.action === action);
-    if (rows.length === 0) continue;
-    const w = rows.reduce((a, c) => a + weight(c.distance), 0);
-    actions.push({
-      action,
-      share: total > 0 ? Math.round((w / total) * 100) / 100 : 0,
-      n: rows.length,
-      avgDeltaPp: r1((rows.reduce((a, c) => a + (c.wpAfter - c.wpBefore), 0) / rows.length) * 100),
-      diedShare: Math.round((rows.filter((c) => c.died).length / rows.length) * 100) / 100,
-    });
+/** What pros did in the same situation, or null when there are too few of them to say. */
+export function similarSituations(query: Situation, candidates: Candidate[]): ProAnswer | null {
+  const ranked = candidates
+    .map((c) => ({ c, d: situationDistance(query, c) }))
+    .filter((x) => Number.isFinite(x.d))
+    .sort((a, b) => a.d - b.d || a.c.matchId.localeCompare(b.c.matchId));
+  // One pro round is one decision, however many of its moments are close.
+  // The same player at the same tick in two matches is one demo added twice.
+  const seen = new Set<string>();
+  const picked: Candidate[] = [];
+  for (const { c } of ranked) {
+    const round = `${c.matchId}:${c.roundNumber}`;
+    const moment = `${c.steamId}@${c.tick}`;
+    if (seen.has(round)) continue;
+    // Also when skipped: the copy's other moments of this round must not count either.
+    seen.add(round);
+    if (seen.has(moment)) continue;
+    seen.add(moment);
+    picked.push(c);
+    if (picked.length === MAX_PRO_ROUNDS) break;
   }
-  actions.sort((a, b) => b.share - a.share);
-  return { n: ranked.length, exact: pool === exact, actions, nearest: ranked.slice(0, 5) };
+  const matches = new Set(picked.map((c) => c.matchId)).size;
+  if (picked.length < MIN_PRO_ROUNDS || matches < MIN_PRO_MATCHES) return null;
+  const actions = PRO_ACTIONS.map((action) => ({ action, n: picked.filter((c) => c.action === action).length }))
+    .filter((a) => a.n > 0)
+    .sort((a, b) => b.n - a.n);
+  return { rounds: picked.length, matches, actions, nearest: picked.map((c) => c.id) };
 }

@@ -21,7 +21,6 @@ import { loadReportRole } from "@/lib/roles/report-role";
 import { RoleCard } from "@/components/roles/role-card";
 import { ReportTour } from "@/components/onboarding/report-tour";
 import { ReportBody } from "./report-body";
-import { loadReportWinProb } from "@/lib/winprob/report";
 
 interface Props {
   params: Promise<{ matchId: string }>;
@@ -63,7 +62,7 @@ export default async function ReportPage({ params, searchParams }: Props) {
   const loaded = selected ? await loadPlayerReport(prisma, matchId, selected.steamId, all) : null;
   const report = loaded?.report ?? null;
   const hasData = loaded?.hasData ?? false;
-  const { t, locale } = await getT();
+  const { t } = await getT();
   const norms =
     selected && loaded?.hasData
       ? await loadReportNorms(prisma, {
@@ -81,7 +80,6 @@ export default async function ReportPage({ params, searchParams }: Props) {
   // The report guide (S21) opens by itself until the player finishes or skips it once.
   const tourDone =
     (await prisma.user.findUnique({ where: { id: session.user.id }, select: { reportTourAt: true } }))?.reportTourAt != null;
-  const winprob = hasData && selected ? await loadReportWinProb(prisma, matchId, selected.steamId, t, locale) : null;
 
   // AI coach (S15): cached notes or the standard text now; the client asks
   // the API for the AI's notes when they aren't written yet.
@@ -219,7 +217,6 @@ export default async function ReportPage({ params, searchParams }: Props) {
             nameOf={nameOf}
             norms={norms}
             normsHref={`/pro?map=${match.map}`}
-            winprob={winprob}
           />
         </>
       )}
