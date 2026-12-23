@@ -14,6 +14,7 @@ import {
   type EncodedRoundTicks,
 } from "@/lib/replay/round-ticks";
 import { loadDemoParser, parseTickRows } from "./load-parser";
+import { roundForTick } from "./round-bounds";
 
 // demoparser2 (native bindings), or the E2E fixture parser.
 const getParser = loadDemoParser;
@@ -113,16 +114,26 @@ export async function parseReplayData(
   const filePath = rawPath.replace(/\\/g, "/");
 
   const roundTicks = new Map<number, EncodedRoundTicks>();
-  // Visibility and clip (format v2) are best-effort: if the parser can't read
-  // them, fall back to the base props for the rest of the match.
+  // Visibility and clip (format v2) and the reload flag are best-effort: if the
+  // parser can't read them, drop them for the rest of the match.
   let withExtras = true;
+  let withReloads = true;
+  const tickReloads: ParsedReload[] = [];
   for (let i = 0; i < rounds.length; i += ROUNDS_PER_PASS) {
     const batch = rounds.slice(i, i + ROUNDS_PER_PASS);
     const wanted = batch.flatMap((r) =>
       sampleTickList(r.startTick, r.endTick, REPLAY_SAMPLE_INTERVAL)
     );
     let rows: Record<string, unknown>[] | null = null;
-    if (withExtras) {
+    if (withExtras && withReloads) {
+      try {
+        rows = parseTickRows(parser, filePath, [...REPLAY_TICK_PROPS, ...REPLAY_EXTRA_PROPS, RELOAD_PROP], wanted);
+      } catch (err) {
+        console.warn("[replay-data] is_in_reload unavailable:", err);
+        withReloads = false;
+      }
+    }
+    if (!rows && withExtras) {
       try {
         rows = parseTickRows(parser, filePath, [...REPLAY_TICK_PROPS, ...REPLAY_EXTRA_PROPS], wanted);
       } catch (err) {
@@ -146,6 +157,7 @@ export async function parseReplayData(
     for (const r of batch) {
       const inRound = byRound.get(r.number) ?? [];
       byRound.delete(r.number);
+      if (withReloads) tickReloads.push(...reloadsFromTicks(inRound, r.number));
       roundTicks.set(
         r.number,
         encodeRoundTicks(inRound, r.startTick, r.endTick, REPLAY_SAMPLE_INTERVAL, withExtras)
@@ -166,14 +178,18 @@ export async function parseReplayData(
     "X", "Y", "Z", "pitch", "yaw",
   ]) ?? []) as Record<string, unknown>[];
 
-  // Reloads feed the "reload at a bad moment" check; never fail the replay for them.
+  // Reloads feed the "reload at a bad moment" check; never fail the replay for
+  // them. The weapon_reload event is only the fallback: it is missing on
+  // tournament demos and fires for grenades and knives elsewhere.
   let reloadEvents: Record<string, unknown>[] = [];
-  try {
-    reloadEvents = (parser.parseEvent(filePath, "weapon_reload", [
-      "X", "Y", "Z", "active_weapon_name", "active_weapon_ammo",
-    ]) ?? []) as Record<string, unknown>[];
-  } catch (err) {
-    console.warn("[replay-data] weapon_reload unavailable:", err);
+  if (!withReloads) {
+    try {
+      reloadEvents = (parser.parseEvent(filePath, "weapon_reload", [
+        "X", "Y", "Z", "active_weapon_name", "active_weapon_ammo",
+      ]) ?? []) as Record<string, unknown>[];
+    } catch (err) {
+      console.warn("[replay-data] weapon_reload unavailable:", err);
+    }
   }
 
   // Same match-end cutoff as the parser's kills/damage/grenades/bombs, so late
@@ -198,7 +214,9 @@ export async function parseReplayData(
     roundTicks,
     shots: shotsFromEvents(fireEvents, rounds, matchEndTick, bulletEvents),
     damages: damagesFromEvents(hurtEvents, rounds, matchEndTick),
-    reloads: reloadsFromEvents(reloadEvents, rounds, matchEndTick),
+    reloads: withReloads
+      ? tickReloads.sort((a, b) => a.tick - b.tick)
+      : reloadsFromEvents(reloadEvents, rounds, matchEndTick),
   };
 }
 
@@ -220,28 +238,6 @@ export function matchEndTickFor(
   const panel = winPanelTicks.filter((t) => t >= lastRoundEndTick).sort((a, b) => a - b);
   if (panel.length > 0) return panel[0];
   return lastRoundEndTick + Math.round((tickRate > 0 ? tickRate : 64) * MATCH_END_GRACE_S);
-}
-
-/**
- * Round an event belongs to: the last round started at or before it (so
- * post-round-end events stay with their round, matching kills). Events before
- * the first round (warmup, knife) or after the match ends are dropped: after
- * `matchEndTick` when given (the parser's cutoff, see `matchEndTickFor`), else
- * after the last round's end.
- */
-export function roundForTick(
-  tick: number,
-  rounds: ReplayRoundWindow[],
-  matchEndTick?: number
-): number | null {
-  let found: ReplayRoundWindow | null = null;
-  for (const r of rounds) {
-    if (r.startTick <= tick && (!found || r.startTick > found.startTick)) found = r;
-  }
-  if (!found) return null;
-  const last = rounds.reduce((a, b) => (b.startTick > a.startTick ? b : a));
-  if (found === last && tick > (matchEndTick ?? last.endTick)) return null;
-  return found.number;
 }
 
 /** `bullets`: fire_bullets rows, one per gun shot on the same tick as its weapon_fire. */
@@ -288,6 +284,7 @@ export function damagesFromEvents(
   matchEndTick?: number
 ): ParsedDamage[] {
   const damages: ParsedDamage[] = [];
+  const startTicks = new Set(rounds.map((r) => r.startTick));
   for (const e of events) {
     const victimSteamId = str(e.user_steamid);
     if (!victimSteamId) continue;
@@ -296,6 +293,8 @@ export function damagesFromEvents(
     if (roundNumber === null) continue;
     // World / fall damage has no attacker; keep the event, null the attacker.
     const attackerSteamId = str(e.attacker_steamid) || null;
+    // A server restoring a round "kills" everyone on its first tick.
+    if (startTicks.has(tick) && (attackerSteamId ?? victimSteamId) === victimSteamId) continue;
     damages.push({
       tick,
       roundNumber,
@@ -318,6 +317,35 @@ export function damagesFromEvents(
     });
   }
   return damages.sort((a, b) => a.tick - b.tick);
+}
+
+/** The game's own "is reloading" flag of the held weapon. */
+const RELOAD_PROP = "is_in_reload";
+
+/** Reload starts in one round's tick rows (any order): the first sample of every stretch with the flag on. */
+export function reloadsFromTicks(rows: Record<string, unknown>[], roundNumber: number): ParsedReload[] {
+  const reloading = new Set<string>();
+  const out: ParsedReload[] = [];
+  for (const r of [...rows].sort((a, b) => num(a.tick) - num(b.tick))) {
+    const steamId = str(r.steamid);
+    if (r[RELOAD_PROP] !== true || r.is_alive === false) {
+      reloading.delete(steamId);
+      continue;
+    }
+    if (reloading.has(steamId)) continue;
+    reloading.add(steamId);
+    out.push({
+      tick: num(r.tick),
+      roundNumber,
+      steamId,
+      weapon: str(r.active_weapon_name),
+      clip: r.active_weapon_ammo == null ? null : num(r.active_weapon_ammo),
+      x: num(r.X),
+      y: num(r.Y),
+      z: num(r.Z),
+    });
+  }
+  return out;
 }
 
 export function reloadsFromEvents(
@@ -357,33 +385,4 @@ function str(val: unknown): string {
   if (typeof val === "string") return val;
   if (val != null) return String(val);
   return "";
-}
-
-/** Seconds between callout samples (one row per player per sample). */
-const PLACE_SAMPLE_INTERVAL_S = 1;
-
-/**
- * Every player's position and callout name (`last_place_name`) once per
- * second of every round, for the map's callout grid (S11, places.ts).
- * Best-effort: returns [] when the parser can't read the prop.
- */
-export async function parsePlaceSamples(
-  rawPath: string,
-  rounds: ReplayRoundWindow[],
-  tickRate: number
-): Promise<Array<{ x: number; y: number; z: number; place: string }>> {
-  const parser = await getParser();
-  const filePath = rawPath.replace(/\\/g, "/");
-  const step = Math.max(1, Math.round(tickRate * PLACE_SAMPLE_INTERVAL_S));
-  const wanted = rounds.flatMap((r) => sampleTickList(r.startTick, r.endTick, step));
-  if (wanted.length === 0) return [];
-  try {
-    const rows = parseTickRows(parser, filePath, ["X", "Y", "Z", "last_place_name"], wanted);
-    return rows
-      .map((r) => ({ x: num(r.X), y: num(r.Y), z: num(r.Z), place: str(r.last_place_name) }))
-      .filter((s) => s.place !== "");
-  } catch (err) {
-    console.warn("[replay-data] last_place_name unavailable, no callouts from this demo:", err);
-    return [];
-  }
 }

@@ -10,6 +10,8 @@
  *   ends before halftime has no swap, and OT halves swap correctly).
  * - Pages infer the same per-round sides from stored winners + scores.
  * - Grenade damage windows, bomb-site letters.
+ * - A round played again after the server restored a backup counts once.
+ * - The roster: no coaches, a team for everyone who left early.
  *
  * No demo file required — everything here is pure.
  */
@@ -21,6 +23,8 @@ import {
   scoreRounds,
 } from "@/lib/parsers/demo-parser";
 import { parseRoundWinner, parseWinReason } from "@/lib/parsers/round-end";
+import { resolveRounds, roundForTick } from "@/lib/parsers/round-bounds";
+import { resolveRoster } from "@/lib/parsers/roster";
 import {
   createSideResolver,
   halfIndex,
@@ -256,6 +260,55 @@ check("playerSideAtRound defaults to a 24-round match", playerSideAtRound("CT", 
   // A gap in the round list never fakes a swap.
   const gap = new Map<number, Side>([[1, "T"], [2, "T"], [4, "CT"], [5, "CT"]]);
   check("gap in rounds is not a swap", set(pistolRoundNumbers(gap)) === "1");
+}
+
+// ─── Restored rounds ─────────────────────────────────────────
+
+{
+  // Rounds 1-3 are played, then the server goes back to the start of round 2:
+  // round 2 and 3 are played again. Counter values as on a real demo.
+  const at = (tick: number) => ({ tick });
+  const end = (tick: number, winner: number, played: number | undefined) => ({ tick, winner, reason: 8, total_rounds_played: played });
+  const input = {
+    roundStarts: [100, 5000, 10000, 15000, 20000].map(at),
+    freezeEnds: [1400, 6300, 11300, 16300, 21300].map(at),
+    matchStartTick: 100,
+    roundEnds: [end(4500, 3, 1), end(9500, 3, 2), end(14500, 3, 3), end(14900, 0, 1), end(19500, 2, 2), end(24500, 2, 3)],
+  };
+  const rounds = resolveRounds(input);
+  check("restored rounds count once", rounds.length === 3 && rounds.map((r) => r.number).join() === "1,2,3");
+  check("the replayed version is the one kept", rounds.map((r) => r.winner).join() === "CT,T,T");
+  check("replayed rounds keep their own ticks", rounds[1].startTick === 15000 && rounds[1].freezeEndTick === 16300 && rounds[1].endTick === 19500);
+  check("events of void rounds belong to no round", roundForTick(7000, rounds) === null && roundForTick(12000, rounds) === null);
+  check("events just after a round end stay with it", roundForTick(4500 + 300, rounds) === 1);
+  check("events of the replayed round", roundForTick(17000, rounds) === 2);
+
+  const plain = resolveRounds({ ...input, roundEnds: input.roundEnds.map(({ tick, winner, reason }) => ({ tick, winner, reason })) });
+  check("without the game's counter every won round is kept", plain.length === 5);
+  check("a round before the match start is skipped", resolveRounds({ ...input, matchStartTick: 4600 }).every((r) => r.startTick >= 5000));
+}
+
+// ─── Roster ──────────────────────────────────────────────────
+
+{
+  const info = [
+    { name: "a", steamid: "a", team_number: 3 },
+    { name: "b", steamid: "b", team_number: 3 },
+    { name: "left", steamid: "left", team_number: 0 },
+    { name: "x", steamid: "x", team_number: 2 },
+    { name: "Coach", steamid: "coach", team_number: 2 },
+    { name: "GOTV", steamid: "", team_number: 1 },
+  ];
+  // "left" played round 1 with x, on CT; the sides swapped later (x finished on T).
+  const live = new Map([
+    [1, new Map([["a", 2], ["b", 2], ["left", 3], ["x", 3], ["coach", 3]])],
+    [2, new Map([["a", 3], ["b", 3], ["x", 2], ["coach", 2]])],
+  ]);
+  const roster = resolveRoster(info, new Set(["a", "b", "left", "x"]), live);
+  check("a coach is not a player", !roster.has("coach") && roster.size === 4);
+  check("who left early keeps their teammates' team", roster.get("left")?.team === "T");
+  check("final sides from the demo", roster.get("a")?.team === "CT" && roster.get("x")?.team === "T");
+  check("everyone counts when the ticks can't be read", resolveRoster(info, null, live).size === 5);
 }
 
 // ─── Report ──────────────────────────────────────────────────

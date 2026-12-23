@@ -105,7 +105,7 @@ const TICK_PROPS = new Set([
   "X", "Y", "Z", "velocity_X", "velocity_Y", "velocity_Z", "pitch", "yaw", "health", "armor_value",
   "is_alive", "team_num", "active_weapon_name", "flash_duration", "active_weapon_ammo",
   "approximate_spotted_by", "current_equip_value", "balance", "last_place_name", "rank", "comp_rank_type",
-  "team_rounds_total",
+  "team_rounds_total", "inventory", "is_in_reload",
 ]);
 
 const cache = new Map<string, Sim>();
@@ -238,6 +238,8 @@ interface SimRound {
   shots: Map<string, number[]>;
   reloads: Map<string, number[]>;
   loadout: Map<string, Loadout>;
+  /** Items held at death. */
+  inventory: Map<string, string[]>;
   armor: Map<string, number>;
   equip: Map<string, number>;
   balance: Map<string, number>;
@@ -365,6 +367,7 @@ function simulate(spec: FixtureSpec): Sim {
       shots: new Map(),
       reloads: new Map(),
       loadout: new Map(),
+      inventory: new Map(),
       armor: new Map(),
       equip: new Map(),
       balance: new Map(),
@@ -574,6 +577,7 @@ function simulate(spec: FixtureSpec): Sim {
       reason: REASON_CODE[reason],
       message: winnerSide === "T" ? "#SFUI_Notice_Terrorists_Win" : "#SFUI_Notice_CTs_Win",
       round: number,
+      total_rounds_played: number,
     });
 
     // Reload after shooting, for the players still alive.
@@ -654,6 +658,7 @@ function simulate(spec: FixtureSpec): Sim {
     const inventory = [vlo.display];
     if (rand() < 0.4) inventory.push("Flashbang");
     if (rand() < 0.25) inventory.push("Smoke Grenade");
+    r.inventory.set(victim.steamId, inventory);
     emit("player_death", {
       tick: k,
       attacker_steamid: attacker.steamId, attacker_name: attacker.name,
@@ -662,7 +667,6 @@ function simulate(spec: FixtureSpec): Sim {
       weapon: lo.code, headshot, penetrated: 0, thrusmoke: false, noscope: false, assistedflash: false,
       attacker_X: ap.x, attacker_Y: ap.y, attacker_Z: 0,
       user_X: vp.x, user_Y: vp.y, user_Z: 0,
-      user_inventory: inventory,
     });
   }
 
@@ -769,6 +773,10 @@ function simulate(spec: FixtureSpec): Sim {
           case "last_place_name": row.last_place_name = placeName(s.p); break;
           case "rank": row.rank = byId.get(p.steamId)!.rating; break;
           case "comp_rank_type": row.comp_rank_type = 11; break;
+          case "inventory": row.inventory = alive ? (r.inventory.get(p.steamId) ?? [lo.display]) : []; break;
+          case "is_in_reload":
+            row.is_in_reload = alive && r.reloads.get(p.steamId)!.some((x) => t >= x && t < x + 150);
+            break;
           case "team_rounds_total": row.team_rounds_total = roundsWonBy(p.finalTeam, t); break;
         }
       }

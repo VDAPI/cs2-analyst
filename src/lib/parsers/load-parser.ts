@@ -19,12 +19,18 @@ import { prefetchingParser } from "./event-prefetch";
 export interface DemoParser {
   parseHeader(path: string): Record<string, unknown> | null;
   parsePlayerInfo(path: string): unknown;
-  parseEvent(path: string, eventName: string, playerExtra?: string[] | null): unknown;
+  /** `otherExtra`: match-wide props (e.g. total_rounds_played), added to every row under their own name. */
+  parseEvent(path: string, eventName: string, playerExtra?: string[] | null, otherExtra?: string[] | null): unknown;
   /**
    * Several events in one pass over the demo; every row carries `event_name`
    * and the extra props asked for (the union, for every event).
    */
-  parseEvents(path: string, eventNames: string[], playerExtra?: string[] | null): unknown;
+  parseEvents(
+    path: string,
+    eventNames: string[],
+    playerExtra?: string[] | null,
+    otherExtra?: string[] | null
+  ): unknown;
   /**
    * `structOfArrays` returns `{ prop: values[] }` instead of one object per
    * player per tick (demoparser2 only; read through `parseTickRows`).
@@ -80,9 +86,9 @@ function profiled(base: DemoParser): DemoParser {
   return {
     parseHeader: (p) => time("parseHeader", "", () => base.parseHeader(p)),
     parsePlayerInfo: (p) => time("parsePlayerInfo", "", () => base.parsePlayerInfo(p)),
-    parseEvent: (p, name, extra) => time("parseEvent", name, () => base.parseEvent(p, name, extra)),
-    parseEvents: (p, names, extra) =>
-      time("parseEvents", names.join(","), () => base.parseEvents(p, names, extra)),
+    parseEvent: (p, name, extra, other) => time("parseEvent", name, () => base.parseEvent(p, name, extra, other)),
+    parseEvents: (p, names, extra, other) =>
+      time("parseEvents", names.join(","), () => base.parseEvents(p, names, extra, other)),
     parseTicks: (p, props, ticks, players, soa) =>
       time("parseTicks", `${props.length} props × ${ticks?.length ?? "all"} ticks`, () =>
         base.parseTicks(p, props, ticks, players, soa)

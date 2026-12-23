@@ -181,7 +181,7 @@ export function PlayerSelector({ players, initialSteamId }: PlayerSelectorProps)
                       {player.avgKd.toFixed(2)} <span className="text-[var(--text-tertiary)]">K/D</span>
                     </span>
                     <span className="font-mono tabular-nums text-[var(--text-secondary)]">
-                      {player.avgHltv.toFixed(2)} <span className="text-[var(--text-tertiary)]">HLTV</span>
+                      {player.avgHltv.toFixed(2)} <span className="text-[var(--text-tertiary)]">rating</span>
                     </span>
                   </div>
                 </div>
