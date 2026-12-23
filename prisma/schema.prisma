@@ -232,12 +232,16 @@ model DemoUpload {
   // player's own matches, stats and reports; filed in a TeamFolder.
   kind           UploadKind   @default(PLAYER)
   folderId       String?
+  // Dropped into a rival's prep (team screen): belongs to the rival even
+  // before its players are known (src/lib/team/rival-demos.ts).
+  rivalId        String?
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
   user        User         @relation(fields: [userId], references: [id])
   match       Match?       @relation(fields: [matchId], references: [id])
   folder      TeamFolder?  @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  rival       TeamRival?   @relation(fields: [rivalId], references: [id], onDelete: SetNull)
   faceitMatch FaceitMatch?
   steamMatch  SteamMatch?
 
@@ -247,6 +251,7 @@ model DemoUpload {
   @@index([status, updatedAt])
   @@index([createdAt])
   @@index([faceitMatchId])
+  @@index([rivalId])
 }
 
 enum UploadKind {
@@ -263,15 +268,20 @@ model TeamFolder {
   parentId  String?
   name      String
   steamIds  String[] @default([])
+  /// Shared with a team: every member sees it and it groups the team's rivals.
+  teamId    String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  team     Team?        @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  rivals   TeamRival[]
   user     User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   parent   TeamFolder?  @relation("FolderTree", fields: [parentId], references: [id], onDelete: Cascade)
   children TeamFolder[] @relation("FolderTree")
   uploads  DemoUpload[]
 
   @@index([userId, parentId])
+  @@index([teamId])
 }
 
 /// A public read-only link to one team's analysis (/s/team/<token>): the
@@ -1056,6 +1066,7 @@ model Team {
   rivals  TeamRival[]
   boards  TacticBoard[]
   zones   TeamMapZone[]
+  folders TeamFolder[]
 }
 
 model TeamMember {
@@ -1076,14 +1087,19 @@ model TeamMember {
 
 /// An opponent the team scouts (S17 anti-strat): its players' SteamIDs.
 /// Matches of any team member in which at least ANTISTRAT_MIN_TOGETHER of
-/// them played on one side are its sample. `report` caches the last analysis
-/// (src/lib/team/antistrat.ts) under `reportKey` (version + match ids).
+/// them played on one side are its sample. No SteamIDs yet = waiting for the
+/// first demos to show who they are. `report`/`reportKey` are no longer written
+/// (reports live in AnalysisCache).
 model TeamRival {
   id          String   @id @default(cuid())
   teamId      String
   name        String
   steamIds    String[]
   notes       String   @default("")
+  /// Match plan: up to a few short lines per map and side (src/lib/team/plan.ts).
+  plan        Json?
+  /// The team folder (league, tournament) the rival is filed in.
+  folderId    String?
   createdById String?
   reportKey   String?
   report      Json?
@@ -1092,9 +1108,12 @@ model TeamRival {
 
   team      Team          @relation(fields: [teamId], references: [id], onDelete: Cascade)
   createdBy User?         @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  folder    TeamFolder?   @relation(fields: [folderId], references: [id], onDelete: SetNull)
   boards    TacticBoard[]
+  uploads   DemoUpload[]
 
   @@index([teamId])
+  @@index([folderId])
 }
 
 /// A saved tactic board (S17): a map with steps of tokens, arrows, utility

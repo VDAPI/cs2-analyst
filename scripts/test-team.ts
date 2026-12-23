@@ -15,6 +15,7 @@
  *
  * No demo file or database required — everything here is pure.
  */
+import { MIN_FOCUS, focusCrop, placeLabels, radarPoint, routeMiddle } from "../src/lib/team/play-map";
 import { readFileSync } from "node:fs";
 import {
   ANTISTRAT_MIN_TOGETHER,
@@ -533,6 +534,22 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
   const spots = nadeSpots("de_mirage", rounds);
   check("same grenade: by type and landing point, counted once a round", spots[0].type === "SMOKE" && spots[0].n === 3 && spots[0].of === 3 && spots.length === 3 && spots[0].s === 32 && spots[0].from?.x === 10);
   check("spot verdict needs ten duels and a clear gap", spotVerdict({ kills: 4, deaths: 0 }) === null && spotVerdict({ kills: 9, deaths: 2 }) === "good" && spotVerdict({ kills: 2, deaths: 9 }) === "bad" && spotVerdict({ kills: 6, deaths: 5 }) === null);
+}
+
+// ─── 4d. Play map geometry ─────────────────────────────
+{
+  const at = radarPoint("de_mirage");
+  check("play map: world to radar pixels", at(-3230, 1713).join() === "0,0" && at(-3230 + 5120, 1713 - 5120).join() === "1024,1024");
+  const full = focusCrop("de_mirage", []);
+  const near = focusCrop("de_mirage", [[300, 400], [340, 420]], 1);
+  const wide = focusCrop("de_mirage", [[100, 160], [940, 890]], 16 / 9);
+  check("play map: no marks = whole map, few marks = a zoom no tighter than MIN_FOCUS", full.w === 865 && near.w === MIN_FOCUS && near.h === MIN_FOCUS);
+  check("play map: the zoom stays inside the map and keeps its shape", near.x >= full.x && near.x + near.w <= full.x + full.w && Math.abs(wide.w / wide.h - 16 / 9) < 0.01);
+  check("play map: every mark is inside the zoom", wide.x <= 100 && wide.x + wide.w >= 940 && wide.y <= 160 && wide.y + wide.h >= 890);
+  const box = (x: number, y: number) => ({ at: [x, y] as [number, number], w: 60, h: 14, r: 8 });
+  const sides = placeLabels([box(300, 400), box(340, 400), box(945, 500)], full);
+  check("play map: a label moves off its neighbour and off the edge", sides[0] !== "right" && sides[1] === "right" && sides[2] !== "right");
+  check("play map: a route's count sits on its longest stretch", routeMiddle([[0, 0], [10, 0], [10, 100]]).join() === "10,50");
 }
 
 // ─── 5. Copy and navigation ──────────────────────────────

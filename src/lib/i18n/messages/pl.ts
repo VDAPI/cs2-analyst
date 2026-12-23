@@ -1,3 +1,12 @@
+import { teamRivalPl } from "./team/rival.pl";
+import { teamRivalsPl } from "./team/rivals.pl";
+import { teamMatchPl } from "./team/match.pl";
+import { teamMapPl } from "./team/map.pl";
+import { teamOverviewPl } from "./team/overview.pl";
+import { teamSquadPl } from "./team/squad.pl";
+import { teamTacticsPl } from "./team/tactics.pl";
+import { playMapPl } from "./team/playmap.pl";
+
 /**
  * Polish UI copy — the source dictionary. Every key here must also exist in
  * en.ts (enforced by the `Messages` type). `{name}` is a placeholder.
@@ -1421,6 +1430,15 @@ export const pl = {
     noSide: "Ta drużyna nie grała tej strony w demie.",
     unavailable: "Nie udało się policzyć analizy drużynowej dla tego meczu.",
   },
+  // Team screens: one file per screen in ./team/.
+  teamRival: teamRivalPl,
+  teamRivals: teamRivalsPl,
+  teamMatch: teamMatchPl,
+  teamMap: teamMapPl,
+  teamOverview: teamOverviewPl,
+  teamSquad: teamSquadPl,
+  teamTactics: teamTacticsPl,
+  playMap: playMapPl,
   teamBoard: {
     title: "Tablica taktyczna",
     description: "Rozpisz taktykę krok po kroku: pozycje, utility, strzałki i notatki. Zapisuje się dla całej drużyny.",

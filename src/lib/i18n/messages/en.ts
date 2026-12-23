@@ -1,4 +1,12 @@
 import type { Messages } from "../translate";
+import { teamRivalEn } from "./team/rival.en";
+import { teamRivalsEn } from "./team/rivals.en";
+import { teamMatchEn } from "./team/match.en";
+import { teamMapEn } from "./team/map.en";
+import { teamOverviewEn } from "./team/overview.en";
+import { teamSquadEn } from "./team/squad.en";
+import { teamTacticsEn } from "./team/tactics.en";
+import { playMapEn } from "./team/playmap.en";
 
 /** English UI copy. Must have exactly the keys of pl.ts. */
 export const en: Messages = {
@@ -1418,6 +1426,15 @@ export const en: Messages = {
     noSide: "This team did not play this side in the demo.",
     unavailable: "Couldn't compute the team analysis for this match.",
   },
+  // Team screens: one file per screen in ./team/.
+  teamRival: teamRivalEn,
+  teamRivals: teamRivalsEn,
+  teamMatch: teamMatchEn,
+  teamMap: teamMapEn,
+  teamOverview: teamOverviewEn,
+  teamSquad: teamSquadEn,
+  teamTactics: teamTacticsEn,
+  playMap: playMapEn,
   teamBoard: {
     title: "Tactic board",
     description: "Draw up a tactic step by step: positions, utility, arrows and notes. Saved for the whole team.",
