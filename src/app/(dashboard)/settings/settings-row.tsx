@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronDown, Info } from "lucide-react";
-import { Card } from "@/components/ui";
+import { ChevronDown } from "lucide-react";
+import { Card, InfoPopover } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 
@@ -67,9 +67,7 @@ export function SettingsRow({
   const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   const panelId = useId();
-  const infoId = useId();
   const [open, setOpen] = useState(openWhen);
-  const [infoOpen, setInfoOpen] = useState(false);
 
   useEffect(() => {
     if (openWhen) setOpen(true);
@@ -94,16 +92,9 @@ export function SettingsRow({
           <div className="flex min-w-0 items-center text-sm font-semibold text-[var(--text-primary)]">
             {title}
             {info && (
-              <button
-                type="button"
-                aria-label={t("settings.infoAbout", { name: title })}
-                aria-expanded={infoOpen}
-                aria-controls={infoId}
-                onClick={() => setInfoOpen(!infoOpen)}
-                className="relative z-10 -my-3 -mr-2 grid h-11 w-9 place-items-center rounded-lg text-[var(--text-tertiary)] transition-colors hover:text-[var(--text-primary)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none"
-              >
-                <Info className="h-4 w-4" aria-hidden />
-              </button>
+              <InfoPopover label={t("settings.infoAbout", { name: title })} className="z-10 ml-1.5">
+                {info}
+              </InfoPopover>
             )}
           </div>
           {status}
@@ -125,11 +116,6 @@ export function SettingsRow({
           )}
         </div>
       </div>
-      {info && (
-        <p id={infoId} hidden={!infoOpen} className="px-4 pb-3 text-[13px] text-[var(--text-secondary)] sm:pl-[66px]">
-          {info}
-        </p>
-      )}
       {note && <div className="px-4 pb-3 text-[13px] text-[var(--text-secondary)] sm:pl-[66px]">{note}</div>}
       {/* Stays mounted when closed: a half-typed address or a Discord code must survive folding. */}
       {panel && (

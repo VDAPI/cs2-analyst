@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
-import { ChevronRight, Download, Gamepad2 } from "lucide-react";
+import { ChevronRight, Download, Gamepad2, KeyRound } from "lucide-react";
+import { RecoveryCodeDialog } from "@/components/auth/recovery-code-dialog";
 import { PageHeader, buttonVariants } from "@/components/ui";
 import { authOptions, isSteamLoginEnabled } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
@@ -50,6 +51,7 @@ export default async function SettingsPage({
         publicProfile: true,
         publicSlug: true,
         password: true,
+        recoveryCodeHash: true,
         discordUsername: true,
         discordId: true,
         discordNotify: true,
@@ -91,12 +93,19 @@ export default async function SettingsPage({
               info={t("settings.premierHint")}
               status={<StatusDot on={premierOn}>{t(premierOn ? "settings.premierOn" : "settings.premierOff")}</StatusDot>}
               action={
-                <Link href="/premier" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                <Link href="/upload?tab=premier" className={buttonVariants({ variant: "secondary", size: "sm" })}>
                   {t("settings.premierManage")}
                   <ChevronRight className="-mr-1 h-3.5 w-3.5" aria-hidden />
                 </Link>
               }
             />
+            {user.password && (
+              <SettingsRow
+                icon={<KeyRound className="h-[18px] w-[18px]" />}
+                title={t("auth.codeLabel")}
+                action={<RecoveryCodeDialog hasCode={Boolean(user.recoveryCodeHash)} />}
+              />
+            )}
           </SettingsGroup>
         </div>
 

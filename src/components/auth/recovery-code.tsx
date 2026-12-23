@@ -1,9 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Info } from "lucide-react";
-import { Button, Checkbox } from "@/components/ui";
-import { cn } from "@/lib/utils/cn";
+import { Button, Checkbox, InfoPopover } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { Field, FormError } from "./auth-fields";
 import { makeRecoveryCode, type CodeError } from "./account-api";
@@ -27,24 +25,10 @@ export function useCopy() {
 /** "Save the code" title with (i): tap or keyboard opens one line of detail. */
 export function CodeHeading({ title, as: Tag = "h1" }: { title: string; as?: "h1" | "h2" }) {
   const t = useT();
-  const [open, setOpen] = useState(false);
   return (
-    <div>
-      <div className="-my-2 flex items-center">
-        <Tag className="font-display text-xl font-semibold text-[var(--text-primary)] md:text-[22px]">{title}</Tag>
-        <button
-          type="button"
-          aria-label={t("auth.codeInfoLabel")}
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className={cn("grid h-11 w-11 place-items-center", open ? "text-[var(--accent)]" : "text-[var(--text-tertiary)]")}
-        >
-          <Info className="h-[18px] w-[18px]" aria-hidden />
-        </button>
-      </div>
-      {open && (
-        <p className="mt-3 rounded-lg bg-[var(--surface-3)] px-3 py-2 text-[13px] text-[var(--text-primary)]">{t("auth.codeInfo")}</p>
-      )}
+    <div className="flex items-center gap-2">
+      <Tag className="font-display text-xl font-semibold text-[var(--text-primary)] md:text-[22px]">{title}</Tag>
+      <InfoPopover label={t("auth.codeInfoLabel")}>{t("auth.codeInfo")}</InfoPopover>
     </div>
   );
 }

@@ -22,9 +22,18 @@ async function uploadDemo(page: Page, name: string, contents: string, opts: { ke
   await page.getByRole("button", { name: "Wgraj i analizuj" }).click();
 }
 
-/** The library card (actions row) of one match. */
-const libraryCard = (page: Page, matchId: string) =>
-  page.locator("div").filter({ has: page.locator(`a[href="/report/${matchId}"]`) }).last();
+/** One finished match on /matches. */
+const matchRow = (page: Page, matchId: string) =>
+  page.getByTestId("match-row").filter({ has: page.locator(`a[href="/report/${matchId}"]`) });
+
+/** Pick something from the row's ⋮ menu. */
+async function rowMenu(page: Page, matchId: string, item: string) {
+  await openRowMenu(page, matchId);
+  await page.getByRole("menuitem", { name: item }).click();
+}
+
+const openRowMenu = (page: Page, matchId: string) =>
+  matchRow(page, matchId).getByRole("button", { name: /^Więcej/ }).click();
 
 test("upload → analiza → raport → replay → usunięcie analizy", async ({ page }, testInfo) => {
   test.setTimeout(240_000);
@@ -37,9 +46,11 @@ test("upload → analiza → raport → replay → usunięcie analizy", async ({
   await expect(page.getByText("Mirage").first()).toBeVisible();
   await expect(page.getByText("e2e_player").first()).toBeVisible();
 
-  // Queue: finished, with a link to it.
+  // The old queue address leads to the one list, where it is a finished match now.
   await page.goto("/queue");
-  await expect(page.locator(`a[href="/matches/${matchId}"]`)).toBeVisible();
+  await expect(page).toHaveURL(/\/matches$/);
+  await expect(matchRow(page, matchId)).toBeVisible();
+  await expect(page.getByTestId("pending-row").filter({ hasText: name })).toHaveCount(0);
 
   // Report and replay come from the DB …
   await page.goto(`/report/${matchId}`);
@@ -49,13 +60,14 @@ test("upload → analiza → raport → replay → usunięcie analizy", async ({
 
   // … and the .dem is gone (deleted after analysis, S7).
   await page.goto("/library");
-  const card = libraryCard(page, matchId);
-  await expect(card.locator("xpath=..").getByText("Demo usunięte")).toBeVisible();
+  await expect(page).toHaveURL(/\/matches$/);
+  await openRowMenu(page, matchId);
+  await expect(page.getByRole("menuitem", { name: "Demo usunięte" })).toBeVisible();
 
   // Removing the analysis takes the match with it.
   page.once("dialog", (d) => void d.accept());
-  await card.getByRole("button", { name: "Usuń analizę" }).click();
-  await expect(page.locator(`a[href="/report/${matchId}"]`)).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Usuń analizę" }).click();
+  await expect(matchRow(page, matchId)).toHaveCount(0);
   const res = await page.goto(`/matches/${matchId}`);
   expect(res?.status()).toBe(404);
 });
@@ -67,20 +79,23 @@ test("„zachowaj demo”, potem ręczne usunięcie pliku", async ({ page }, tes
   await page.waitForURL(/\/matches\/[a-z0-9]+$/, { timeout: ANALYSIS_TIMEOUT });
   const matchId = page.url().split("/").pop()!;
 
-  await page.goto("/library");
-  const card = libraryCard(page, matchId);
-  await expect(card.locator("xpath=..").getByText("Demo zachowane")).toBeVisible();
+  await page.goto("/matches");
+  const keptIcon = matchRow(page, matchId).getByRole("img", { name: "Demo zachowane" }).filter({ visible: true });
+  await expect(keptIcon).toBeVisible();
+  await openRowMenu(page, matchId);
+  await expect(page.getByRole("menuitemcheckbox", { name: /Zachowaj demo/ })).toBeChecked();
+  await page.keyboard.press("Escape");
 
   page.once("dialog", (d) => void d.accept());
-  await card.getByRole("button", { name: "Usuń demo" }).click();
-  await expect(card.locator("xpath=..").getByText("Demo usunięte")).toBeVisible();
+  await rowMenu(page, matchId, "Usuń demo");
+  await expect(keptIcon).toHaveCount(0);
   // The analysis stays.
-  await expect(page.locator(`a[href="/report/${matchId}"]`)).toBeVisible();
+  await expect(matchRow(page, matchId)).toBeVisible();
 
   // Clean up so the other specs see only the seed.
   page.once("dialog", (d) => void d.accept());
-  await card.getByRole("button", { name: "Usuń analizę" }).click();
-  await expect(page.locator(`a[href="/report/${matchId}"]`)).toHaveCount(0);
+  await rowMenu(page, matchId, "Usuń analizę");
+  await expect(matchRow(page, matchId)).toHaveCount(0);
 });
 
 test("uszkodzone demo kończy się błędem w kolejce", async ({ page }, testInfo) => {
@@ -89,10 +104,11 @@ test("uszkodzone demo kończy się błędem w kolejce", async ({ page }, testInf
   await uploadDemo(page, name, "PBDEMS2\0 to nie jest demo CS2");
   await expect(page.getByText("Demo file is corrupt or not a CS2 demo")).toBeVisible({ timeout: ANALYSIS_TIMEOUT });
 
-  await page.goto("/queue");
-  const item = page.locator("div").filter({ hasText: name }).filter({ has: page.getByRole("button", { name: "Ponów" }) }).last();
-  await expect(item).toBeVisible();
-  await item.getByRole("button", { name: "Usuń" }).click();
+  await page.goto("/matches");
+  const item = page.getByTestId("pending-row").filter({ hasText: name });
+  await expect(item.getByRole("button", { name: "Ponów" })).toBeVisible();
+  await expect(item.getByText("Uszkodzony plik albo nie demo CS2").filter({ visible: true })).toBeVisible();
+  await item.getByRole("button", { name: /^Usuń z listy/ }).click();
   await expect(page.getByText(name)).toHaveCount(0);
 });
 
