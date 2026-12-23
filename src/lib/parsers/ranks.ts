@@ -4,7 +4,6 @@
  * rank (their levels come from the FACEIT match room, src/lib/norms/ranks.ts).
  */
 import type { RankType } from "@/lib/norms/norms";
-import { loadDemoParser, parseTickRows } from "./load-parser";
 
 /** m_iCompetitiveRankType values that carry a rank we can pool. */
 const RANK_TYPES: Record<number, RankType> = { 11: "premier", 12: "competitive" };
@@ -28,17 +27,4 @@ export function ranksFromTicks(rows: Array<Record<string, unknown>>): DemoRank[]
     if (!prev || tick >= prev.tick) best.set(steamId, { tick, rank: { steamId, type, value: Math.round(value) } });
   }
   return [...best.values()].map((b) => b.rank);
-}
-
-/** Ranks at the given ticks (e.g. round starts). Never throws: a demo without the props gives []. */
-export async function parsePlayerRanks(filePath: string, ticks: number[]): Promise<DemoRank[]> {
-  if (ticks.length === 0) return [];
-  try {
-    const parser = await loadDemoParser();
-    const rows = parseTickRows(parser, filePath.replace(/\\/g, "/"), ["rank", "comp_rank_type"], ticks);
-    return ranksFromTicks(rows);
-  } catch (err) {
-    console.warn("[ranks] rank props unavailable:", err instanceof Error ? err.message : err);
-    return [];
-  }
 }

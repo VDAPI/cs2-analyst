@@ -110,7 +110,7 @@ export const pl = {
     statsTitle: "Statystyki: {name}",
     statsDescription: "Ostatnie mecze: {count} · {from} – {to}",
     record: "Bilans W-P-R",
-    rating: "Rating HLTV",
+    rating: "Rating",
     kd: "K/D",
     bestMap: "Najlepsza mapa",
     bestMapValue: "{map} · {wins}/{matches} wygranych",

@@ -365,6 +365,8 @@ model MatchPlayer {
   deaths         Int   @default(0)
   assists        Int   @default(0)
   adr            Float @default(0)
+  /// % of rounds with a kill, an assist, survived or traded.
+  kast           Float?
   hltvRating     Float @default(0)
   hsPercent      Float @default(0)
   utilityDamage  Int   @default(0)

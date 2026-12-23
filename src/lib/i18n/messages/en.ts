@@ -109,7 +109,7 @@ export const en: Messages = {
     statsTitle: "Stats: {name}",
     statsDescription: "Recent matches: {count} · {from} – {to}",
     record: "Record W-L-D",
-    rating: "HLTV rating",
+    rating: "Rating",
     kd: "K/D",
     bestMap: "Best map",
     bestMapValue: "{map} · {wins}/{matches} won",
