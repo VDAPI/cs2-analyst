@@ -47,6 +47,7 @@ A round starts at the end of freeze time (`round.freezeEnd`) and stops on its la
 ```tsx
 const layer = useMemo<StageLayer>(() => ({
   draw: ({ ctx, tick, project, ui }) => { const p = project(x, y, z); ctx.arc(p.x, p.y, 6 * ui, 0, Math.PI * 2); ctx.stroke(); },
+  under: true, // below the players and their labels; leave out to draw on top
   pointer: active ? { down, move, up, cancel } : null, // takes one-finger drags while set
 }), [active]);
 useStageLayer("my-tool", layer); // state changed outside React: useStage().invalidate()
@@ -54,11 +55,12 @@ useStageLayer("my-tool", layer); // state changed outside React: useStage().inva
 
 ### Data
 - `fetchRoundData` → `/api/matches/[matchId]/ticks`, every 8th tick (`REPLAY_INTERVAL`); positions between frames are interpolated (`src/lib/replay/frames.ts`). Types: `src/lib/replay/types.ts`.
+- `RoundData.sites` (letters A/B) comes from the ticks route, so clips and shared pages have them too.
 - What happened in the round (kills with times, alive counts, mistakes grouped into moments, how it ended): `src/lib/replay/round-state.ts`. The list and the timeline both read it.
 - Who is "us": `getReplayViewer()` (`src/lib/replay/viewer-context.ts`) → `useReplayScreen()`. Sides are per round; the match score is never colored CT/T.
 
 ### Screen rules
-- Keys (`use-replay-keys.ts`): Space, ←/→ 5 s, Shift+←/→ round, F full screen, Esc. They are ignored in form fields, and playback keys while following a live session (`locked`).
+- Keys (`use-replay-keys.ts`): Space, ←/→ 5 s, Shift+←/→ round, F full screen, Esc. They are ignored in form fields.
 - Deep link: `?round=&tick=&player=&finding=` starts 2 s before the tick (`LEAD_S`); `pl` / `pi` = round playlist; `view` is ignored.
 - Side panels and phone lists fold; the state is in localStorage `cs2a:replay-folded` (`use-panels.ts`). Below 1024 px: map, tabs, and the bottom bar that is always visible.
 - The bottom bar sets `--toast-bottom` and `--bottom-nav-height`, so toasts stand above the controls.
