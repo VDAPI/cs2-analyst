@@ -6,7 +6,7 @@
 import type { Region, Side, ZoneBalance, ZoneVerdict } from "@/lib/analysis/duel-zones";
 import { MIN_DUELS, winShare } from "@/lib/analysis/duel-zones";
 import { CANVAS_COLORS } from "./palette";
-import { overlaps, placeLabels, type Anchor, type Box, type LabelRequest } from "./zone-regions";
+import { overlaps, placeLabels, type Anchor, type Box, type LabelRequest, type PlacedLabel } from "./zone-regions";
 
 /** A position as /callouts prepares it (`Scene.names`). */
 export interface ZoneArea {
@@ -90,9 +90,18 @@ export function ringZone(ctx: CanvasRenderingContext2D, at: Point, strong: boole
 
 /**
  * Where a region's tag goes: at the end of its outline that hides the fewest
- * numbers, on the outer side of it, inside the picture.
+ * numbers, on the outer side of it, inside the picture, and not on a position
+ * of another region (`foreign`): "Rejon A" over Market reads as Market's.
  */
-export function tagBox(ends: RegionArea["ends"], w: number, h: number, size: number, taken: readonly Box[], spots: readonly Point[]): Box {
+export function tagBox(
+  ends: RegionArea["ends"],
+  w: number,
+  h: number,
+  size: number,
+  taken: readonly Box[],
+  spots: readonly Point[],
+  foreign: (x: number, y: number) => boolean = () => false
+): Box {
   const gap = h * 0.7;
   const shift = [[0, -gap], [0, gap], [-(w / 2 + h * 0.2), 0], [w / 2 + h * 0.2, 0]];
   const inside = (v: number, half: number) => Math.min(size - half - 2, Math.max(half + 2, v));
@@ -100,8 +109,15 @@ export function tagBox(ends: RegionArea["ends"], w: number, h: number, size: num
     const [cx, cy] = [inside(x + shift[i][0], w / 2), inside(y + shift[i][1], h / 2)];
     return [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2];
   });
-  const cost = (b: Box) =>
-    10 * taken.filter((t) => overlaps(b, t)).length + spots.filter((p) => overlaps(b, [p.x - h, p.y - h * 0.8, p.x + h, p.y + h * 0.8])).length;
+  const cost = (b: Box) => {
+    let off = 0;
+    for (let i = 0; i <= 8; i++) for (const k of [0, 0.5, 1]) if (foreign(b[0] + (i / 8) * w, b[1] + k * h)) off++;
+    return (
+      10 * taken.filter((t) => overlaps(b, t)).length +
+      spots.filter((p) => overlaps(b, [p.x - h, p.y - h * 0.8, p.x + h, p.y + h * 0.8])).length +
+      (6 * off) / 27
+    );
+  };
   return boxes.reduce((best, b) => (cost(b) < cost(best) ? b : best));
 }
 
@@ -125,38 +141,65 @@ export function outlineRegions(ctx: CanvasRenderingContext2D, tags: readonly Reg
   ctx.restore();
 }
 
-/** Their tags "Rejon A 48%", `px` = one CSS pixel. Returns the tags' boxes. */
-export function drawRegionTags(ctx: CanvasRenderingContext2D, tags: readonly RegionTag[], spots: readonly Point[], covered: readonly Box[], px: number, family: string): Box[] {
+/** Text sizes and fonts: `px` = one CSS pixel, so no text is under 12 px on any screen. */
+export interface TextStyle {
+  px: number;
+  names: string;
+  numbers: string;
+  /** Width of a text in a font, canvas units. */
+  measure: (text: string, font: string) => number;
+}
+
+const tagFont = ({ px, names }: TextStyle) => `700 ${MIN_TEXT * px}px ${names}`;
+
+/** Boxes of the tags "Rejon A 48%". */
+export function layTags(
+  tags: readonly RegionTag[],
+  spots: readonly Point[],
+  covered: readonly Box[],
+  size: number,
+  text: TextStyle,
+  /** The region a point lies in, null = none. */
+  regionAt: (x: number, y: number) => Region | null
+): Box[] {
+  const boxes: Box[] = [];
+  for (const { area, text: label } of tags) {
+    const foreign = (x: number, y: number) => ![null, area.region].includes(regionAt(x, y));
+    boxes.push(tagBox(area.ends, text.measure(label, tagFont(text)) + 12 * text.px, 20 * text.px, size, [...covered, ...boxes], spots, foreign));
+  }
+  return boxes;
+}
+
+export function drawRegionTags(ctx: CanvasRenderingContext2D, tags: readonly RegionTag[], boxes: readonly Box[], text: TextStyle) {
+  const { px } = text;
   ctx.save();
-  ctx.font = `700 ${MIN_TEXT * px}px ${family}`;
+  ctx.font = tagFont(text);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const boxes: Box[] = [];
-  for (const { area, verdict, text } of tags) {
-    const box = tagBox(area.ends, ctx.measureText(text).width + 12 * px, 20 * px, ctx.canvas.width, [...covered, ...boxes], spots);
-    boxes.push(box);
+  tags.forEach(({ verdict, text: label }, i) => {
+    const box = boxes[i];
     ctx.beginPath();
     ctx.roundRect(box[0], box[1], box[2] - box[0], box[3] - box[1], 4 * px);
     ctx.fillStyle = VERDICT_COLOUR[verdict];
     ctx.fill();
     ctx.fillStyle = CANVAS_COLORS.canvas;
-    ctx.fillText(text, (box[0] + box[2]) / 2, (box[1] + box[3]) / 2 + px);
-  }
+    ctx.fillText(label, (box[0] + box[2]) / 2, (box[1] + box[3]) / 2 + px);
+  });
   ctx.restore();
-  return boxes;
 }
 
 /** Smallest text on the screen, CSS pixels. */
 export const MIN_TEXT = 12;
 
 /**
- * What a label gets when the map is full. "must": always with its name.
- * "may": its number, and the name while there is room. "last": after all the
- * others, whole or not at all (the list has it).
+ * Whose label comes first when the map is full. "must": placed also next to
+ * its position. "may": only on it. "last": after all the others. Always the
+ * name with its number, or nothing (the list has it): "4–1" alone over A says
+ * nobody knows what.
  */
 export type LabelRank = "must" | "may" | "last";
 
-/** By the number of duels: a position the list judges always has its name. */
+/** By the number of duels: a position the list judges comes first. */
 export const labelRank = (duels: number): LabelRank => (duels >= MIN_DUELS ? "must" : duels >= 4 ? "may" : "last");
 
 export interface ZoneLabel {
@@ -210,98 +253,81 @@ export function clearSpots(
   return out;
 }
 
-/**
- * Places the labels, first item first: every "must" with its name, every
- * "may" at least as a number, then names of the "may" ones that push nothing
- * off the map, then the "last" ones where there is still room. `request`:
- * places a label may take with or without its name, the best first.
- */
-export function layLabels<T>(
-  items: ReadonlyArray<{ item: T; rank: LabelRank }>,
-  request: (item: T, named: boolean) => Array<Omit<LabelRequest<T>, "item" | "once">>,
+const RANKS: readonly LabelRank[] = ["must", "may", "last"];
+
+/** Places the labels by rank, and inside one the first item first. `request`: places a label may take, the best first. */
+export function layLabels<T extends { rank: LabelRank }>(
+  items: readonly T[],
+  request: (item: T) => Array<Omit<LabelRequest<T>, "item" | "once">>,
   size: { width: number; height: number },
   { blocked = [], covered = [] }: { blocked?: Box[]; covered?: Box[] } = {}
-): Array<{ item: T; named: boolean; x: number; y: number; box: Box }> {
-  type Version = { item: T; named: boolean };
-  const versions = (item: T, i: string, named: boolean): LabelRequest<Version>[] => request(item, named).map((r) => ({ ...r, item: { item, named }, once: i }));
-  const main = items.filter((i) => i.rank !== "last");
-  const place = (names: ReadonlySet<T>) =>
-    placeLabels(main.flatMap(({ item }, i) => [...(names.has(item) ? versions(item, `${i}`, true) : []), ...versions(item, `${i}`, false)]), size.width, size.height, blocked, covered);
-  const names = new Set(items.filter((i) => i.rank === "must").map((i) => i.item));
-  let best = place(names);
-  for (const { item, rank } of main) {
-    if (rank !== "may") continue;
-    const next = place(new Set([...names, item]));
-    const named = new Map(next.map((l) => [l.item.item, l.item.named]));
-    if (!named.get(item) || best.some((l) => (l.item.named ? !named.get(l.item.item) : !named.has(l.item.item)))) continue;
-    names.add(item);
-    best = next;
-  }
-  const last = placeLabels(
-    items.flatMap(({ item, rank }, i) => (rank === "last" ? versions(item, `${i}`, true) : [])),
-    size.width,
-    size.height,
-    blocked,
-    [...covered, ...best.map((l) => l.box)]
-  );
-  return [...best, ...last].map(({ item, x, y, box }) => ({ ...item, x, y, box }));
+): Array<PlacedLabel<T>> {
+  const order = RANKS.flatMap((rank) => items.filter((i) => i.rank === rank));
+  return placeLabels(order.flatMap((item, i) => request(item).map((r) => ({ ...r, item, once: `${i}` }))), size.width, size.height, blocked, covered);
 }
 
-/**
- * Name over number; `px` = one CSS pixel, so no text is under 12 px on any
- * screen. Returns what is drawn, for taps: a position under another one has
- * only its label.
- */
-export function drawZoneLabels(
-  ctx: CanvasRenderingContext2D,
+function labelStyle(l: ZoneLabel, { px, names, numbers }: TextStyle) {
+  const [name, value] = l.strong ? [13, 15] : [MIN_TEXT, 13];
+  return { name: name * px, value: l.value ? value * px : 0, nameFont: `600 ${name * px}px ${names}`, valueFont: `700 ${value * px}px ${numbers}` };
+}
+
+export type LaidLabel = PlacedLabel<ZoneLabel>;
+
+/** Name over number: where each goes. Taps read the boxes too: a position under another one has only its label. */
+export function layZoneLabels(
   spots: ReadonlyMap<string, Point>,
   labels: readonly ZoneLabel[],
-  px: number,
-  families: { names: string; numbers: string },
+  size: number,
+  text: TextStyle,
   /** Name of the area under a point; a label stays on its own. */
   areaAt: (x: number, y: number) => string | null,
   /** How many times closer the map is. */
   reach: number,
   room: { blocked?: Box[]; covered?: Box[] } = {}
-): Array<{ key: string; box: Box }> {
+): LaidLabel[] {
+  const request = (l: ZoneLabel) => {
+    const { name, value, nameFont, valueFont } = labelStyle(l, text);
+    const { x, y } = spots.get(l.key)!;
+    const box = { x, y, w: Math.max(text.measure(l.key, nameFont), text.measure(l.value, valueFont)) + 5 * text.px, h: name + value + 2 * text.px };
+    // Off its own place a label would read as the neighbour's: better none, the list has it.
+    const own = areaAt(x, y) === l.key;
+    const home = (hx: number, hy: number) => (own ? areaAt(hx, hy) === l.key : Math.hypot(hx - x, hy - y) <= RING * reach);
+    return [...(own ? [{ ...box, home }] : []), { ...box, home, share: 0 }, ...(l.rank === "must" ? [box] : [])];
+  };
+  return layLabels(labels.filter((l) => spots.has(l.key)), request, { width: size, height: size }, room);
+}
+
+/** `at`: where a point of the laid out canvas is now, while the camera still moves. `plate`: on a dark plate, over other labels. */
+export function drawZoneLabels(ctx: CanvasRenderingContext2D, labels: readonly LaidLabel[], text: TextStyle, { at, plate }: { at?: (p: Point) => Point; plate?: boolean } = {}) {
+  const { px } = text;
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.lineJoin = "round";
-  const style = (l: ZoneLabel) => {
-    const [name, value] = l.strong ? [13, 15] : [MIN_TEXT, 13];
-    return { name: name * px, value: l.value ? value * px : 0, nameFont: `600 ${name * px}px ${families.names}`, valueFont: `700 ${value * px}px ${families.numbers}` };
-  };
-  const request = (l: ZoneLabel, named: boolean) => {
-    const { name, value, nameFont, valueFont } = style(l);
-    if (!named && !l.value) return [];
-    const { x, y } = spots.get(l.key)!;
-    ctx.font = nameFont;
-    const nameWidth = named ? ctx.measureText(l.key).width : 0;
-    ctx.font = valueFont;
-    const size = { x, y, w: Math.max(nameWidth, ctx.measureText(l.value).width) + 5 * px, h: (named ? name : 0) + value + 2 * px };
-    // Off its own place a label would read as the neighbour's: better none, the list has it.
-    const own = areaAt(x, y) === l.key;
-    const home = (hx: number, hy: number) => (own ? areaAt(hx, hy) === l.key : Math.hypot(hx - x, hy - y) <= RING * reach);
-    return [...(own ? [{ ...size, home }] : []), { ...size, home, share: 0 }, ...(l.rank === "must" ? [size] : [])];
-  };
-  const write = (text: string, x: number, y: number, font: string, fill: string) => {
+  const write = (line: string, x: number, y: number, font: string, fill: string) => {
     ctx.font = font;
     ctx.lineWidth = 3 * px;
     ctx.strokeStyle = "rgba(8, 7, 13, 0.85)";
-    ctx.strokeText(text, x, y);
+    ctx.strokeText(line, x, y);
     ctx.fillStyle = fill;
-    ctx.fillText(text, x, y);
+    ctx.fillText(line, x, y);
   };
-  const placed = layLabels(labels.filter((l) => spots.has(l.key)).map((item) => ({ item, rank: item.rank })), request, ctx.canvas, room);
-  for (const { item, named, x, box } of placed) {
-    const { name, value, nameFont, valueFont } = style(item);
+  for (const { item, box, ...middle } of labels) {
+    const { x, y } = at ? at(middle) : middle;
+    const { name, value, nameFont, valueFont } = labelStyle(item, text);
+    const half = (box[3] - box[1]) / 2;
     const fill = item.rank === "last" && !item.strong ? CANVAS_COLORS.textSecondary : CANVAS_COLORS.textPrimary;
-    if (named) write(item.key, x, box[1] + px + name / 2, nameFont, fill);
-    if (item.value) write(item.value, x, box[3] - px - value / 2, valueFont, item.verdict ? VERDICT_COLOUR[item.verdict] : fill);
+    if (plate) {
+      const w = box[2] - box[0] + 8 * px;
+      ctx.fillStyle = CANVAS_COLORS.surface2;
+      ctx.beginPath();
+      ctx.roundRect(x - w / 2, y - half - 3 * px, w, 2 * half + 6 * px, 4 * px);
+      ctx.fill();
+    }
+    write(item.key, x, y - half + px + name / 2, nameFont, fill);
+    if (item.value) write(item.value, x, y + half - px - value / 2, valueFont, item.verdict ? VERDICT_COLOUR[item.verdict] : fill);
   }
   ctx.restore();
-  return placed.map(({ item, box }) => ({ key: item.key, box }));
 }
 
 /** Part of the map on the canvas: `k` times bigger, (x, y) in its top left corner. */

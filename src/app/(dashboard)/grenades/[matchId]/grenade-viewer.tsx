@@ -4,10 +4,10 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import Link from "next/link";
 import { ChevronDown, ChevronLeft, X } from "lucide-react";
 import { UtilityTargetsMap } from "@/components/maps/utility-targets-map";
-import { groupTargets, MIN_JUDGED, playerRows, repeatedThrows, splitTarget, tally, throwerRoutes, wasteOf, wastedRepeats, type Repeat, type Tally, type UtilityEvent, type UtilityTarget } from "@/components/maps/utility-targets";
+import { groupTargets, listed, MIN_JUDGED, playerRows, repeatedThrows, splitTarget, tally, throwerRoutes, wasteOf, wastedRepeats, type Repeat, type Tally, type UtilityEvent, type UtilityTarget } from "@/components/maps/utility-targets";
 import { Panel, ReplayLink, Studio, StudioColumns, StudioHeader, usePanel } from "@/components/studio";
 import { Button, InfoPopover, LazyDetails } from "@/components/ui";
-import { CHANGE_FROM, FIRE_MIN_HP, HE_MIN_HP, isWaste } from "@/lib/analysis/utility-verdict";
+import { CHANGE_FROM, FIRE_MIN_HP, HE_MIN_HP, isJudged } from "@/lib/analysis/utility-verdict";
 import type { RadarConfig } from "@/lib/canvas/radar";
 import { useT } from "@/lib/i18n/client";
 import type { UtilityTargetsData } from "@/app/api/matches/[matchId]/grenades/targets";
@@ -71,6 +71,7 @@ export function GrenadeViewer({ matchId, map, mapName, mapConfig, players, round
   const compared = useMemo(() => (data?.events ?? []).filter((e) => passes(e, filter, teamOf, true)), [data, filter, teamOf]);
   const onMap = useMemo(() => events.filter((e) => e.type !== "DECOY"), [events]);
   const total = useMemo(() => tally(onMap), [onMap]);
+  const throws = useMemo(() => listed(events, waste), [events, waste]);
   const targets = useMemo(() => groupTargets(onMap, waste), [onMap, waste]);
   // The rings: a target with many grenades stands on the map as its real clusters.
   const rings = useMemo(() => targets.flatMap(splitTarget), [targets]);
@@ -93,13 +94,14 @@ export function GrenadeViewer({ matchId, map, mapName, mapConfig, players, round
   const target = targets.find((x) => x.key === (ring?.parent ?? selected?.key) && pickable(x)) ?? null;
   const part = ring?.parent && target ? ring : null;
   const shown = part ?? target;
-  const inTarget = shown ? (waste ? shown.events.filter((e) => isWaste(e.verdict)) : shown.events) : [];
+  const inTarget = shown ? listed(shown.events, waste) : [];
   const focus = useMemo(() => {
     const shown = new Set(events.map((e) => e.id));
     return focused.filter((e) => shown.has(e.id));
   }, [events, focused]);
   // The replay button opens the grenade under the pointer, else the first one listed.
-  const moment = target ? (focus[0] ?? throwerRoutes(inTarget)[0]?.events[0] ?? null) : null;
+  const judged = inTarget.filter((e) => isJudged(e.verdict));
+  const moment = target ? (focus[0] ?? throwerRoutes(judged.length > 0 ? judged : inTarget)[0]?.events[0] ?? null) : null;
 
   const select = useCallback((key: string | null, pinned: boolean) => {
     setSelected(key ? { key, pinned } : null);
@@ -344,18 +346,18 @@ export function GrenadeViewer({ matchId, map, mapName, mapConfig, players, round
           }}
         />
       )}
-      {events.length > 0 && (
+      {throws.length > 0 && (
         <LazyDetails
           className="group/throws"
           summary={
             <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-3 font-display text-sm font-semibold uppercase tracking-[0.08em] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none sm:px-5 [&::-webkit-details-marker]:hidden">
               <ChevronDown aria-hidden className="h-4 w-4 -rotate-90 text-[var(--text-secondary)] transition-transform group-open/throws:rotate-0" />
               {t("grenadesView.throws")}
-              <span className="font-mono tabular-nums text-[var(--text-secondary)]">{events.length}</span>
+              <span className="font-mono tabular-nums text-[var(--text-secondary)]">{throws.length}</span>
             </summary>
           }
         >
-          <ThrowTable events={events} mapConfig={mapConfig} />
+          <ThrowTable events={throws} mapConfig={mapConfig} />
         </LazyDetails>
       )}
     </Studio>

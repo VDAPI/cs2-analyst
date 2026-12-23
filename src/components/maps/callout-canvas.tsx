@@ -11,7 +11,7 @@ import type { ZoneProposal } from "@/lib/team/zone-proposals";
 import { zoneAt, zoneArea, insidePolygon, sameFloor, type Zone } from "@/lib/team/zones";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
-import { groupLabels, ownerAt, ownerIdAt, polygonPath, SIZE, sitesOf, type Area, type FloorMasks, type Scene } from "./callout-scene";
+import { besideLabel, groupLabels, ownerAt, ownerIdAt, polygonPath, SIZE, sitesOf, type Area, type FloorMasks, type GroupLabel, type Scene } from "./callout-scene";
 import { proposalZoneId, samePick, type CalloutPick, type CalloutSide } from "./callout-types";
 import type { ZoneDraft } from "./callout-draft";
 
@@ -75,6 +75,9 @@ type Gesture =
   | { kind: "pinch"; dist: number; mid: Pt };
 
 const byLabelRank = (a: Area, b: Area) => (b.anchors[0]?.area ?? 0) - (a.anchors[0]?.area ?? 0);
+const smallest = (a: Area) => Math.min(...a.anchors.map((p) => p.area));
+/** Where a name that fits nowhere on its own area looks for room, in screen pixels: on it, then around it. */
+const BESIDE: Pt[] = [[0, 0], ...[20, 34].flatMap((r) => Array.from({ length: 8 }, (_, i): Pt => [r * 1.6 * Math.cos((i * Math.PI) / 4), r * Math.sin((i * Math.PI) / 4)]))];
 
 /**
  * The callout map: areas coloured by CT position or T lane, names at a fixed
@@ -221,10 +224,12 @@ export function CalloutCanvas(props: Props) {
     const ids = new Map(scene.owners.flatMap((o, id) => (o.kind === "zone" ? [[o.zone.id, id] as const] : [])));
     return proposals.flatMap(({ proposal, ready }) => {
       const id = ids.get(proposalZoneId(proposal.id));
-      if (ready && id === undefined) return [];
-      return [{ proposal, ready, path: id !== undefined ? scene.pathOf(id) : polygonPath(proposal.points.map((p) => plane.toCanvas(p, plane.floorsOf(proposal.level)[0]))) }];
+      const path = id !== undefined ? scene.pathOf(id) : ready ? null : polygonPath(proposal.points.map((p) => plane.toCanvas(p, plane.floorsOf(proposal.level)[0])));
+      return path ? [{ proposal, ready, path }] : [];
     });
   }, [scene, proposals, plane]);
+  /** The drawn zones, the same way: the stored shape may cross walls, the picture shows the ground it gets. */
+  const zonePaths = useMemo(() => (scene ? scene.owners.flatMap((o, id) => (o.kind === "zone" && zones.some((z) => z.id === o.zone.id) ? (scene.pathOf(id) ?? []) : [])) : []), [scene, zones]);
   const zonePath = useCallback(
     (points: Pt[], level: string | undefined) => plane.floorsOf(level).map((f) => polygonPath(points.map((p) => plane.toCanvas(p, f)))),
     [plane]
@@ -239,7 +244,6 @@ export function CalloutCanvas(props: Props) {
       g.drawImage(backdrop, 0, 0, SIZE, SIZE);
     }
     g.lineJoin = "round";
-    const quiet = proposalPaths.length > 0 && !draft;
     if (scene) {
       for (const area of scene.groups) {
         g.globalAlpha = 0.2;
@@ -248,11 +252,13 @@ export function CalloutCanvas(props: Props) {
       }
       g.strokeStyle = colours.textPrimary;
       g.lineWidth = px;
-      const drawn = new Set(zones.map((z) => z.name));
-      for (const area of scene.names) {
-        g.globalAlpha = drawn.has(area.label) ? 0.6 : 0.26;
-        g.stroke(area.path);
-      }
+      g.globalAlpha = 0.26;
+      for (const area of scene.names) g.stroke(area.path);
+      // A drawn zone stands out from the game's own names by its line; where it is also the edge of a position, that line wins.
+      g.strokeStyle = draft ? colours.textPrimary : colours.accentHover;
+      g.lineWidth = 1.5 * px;
+      g.globalAlpha = draft ? 0.6 : 1;
+      for (const path of zonePaths) g.stroke(path);
       g.strokeStyle = tone;
       g.lineWidth = 2 * px;
       g.globalAlpha = 0.9;
@@ -276,17 +282,6 @@ export function CalloutCanvas(props: Props) {
       }
     }
     g.globalAlpha = 1;
-    // Drawn zones always stand out from the game's own names, also next to suggestions.
-    if (!draft)
-      for (const path of zones.flatMap((z) => zonePath(z.points, z.level))) {
-        g.fillStyle = colours.accent;
-        g.globalAlpha = quiet ? 0.28 : 0.12;
-        g.fill(path);
-        g.globalAlpha = 1;
-        g.strokeStyle = colours.accentHover;
-        g.lineWidth = (quiet ? 2.5 : 1.5) * px;
-        g.stroke(path);
-      }
     if (!draft)
       for (const p of proposalPaths) {
         const on = selected?.kind === "proposal" && selected.id === p.proposal.id;
@@ -376,17 +371,25 @@ export function CalloutCanvas(props: Props) {
       const drawn = new Set(zones.map((z) => z.name));
       const offered = new Set(draft ? [] : proposals.filter((p) => p.ready).map((p) => p.proposal.name));
       const groups = new Set(scene.groups.map((n) => n.label));
-      for (const label of new Set([...scene.groups].sort(byLabelRank).map((a) => a.label))) {
+      // The small ones first: a big area has room to move its name out of their way.
+      for (const label of new Set([...scene.groups].sort((a, b) => smallest(a) - smallest(b)).map((a) => a.label))) {
         if (label === own && edited) continue;
         const parts = scene.groups.filter((a) => a.label === label);
-        // "Con" is written on Con itself, not on the Jungle that plays with it.
-        const area = scene.names.find((n) => n.label === label && n.anchors.length > 0) ?? parts[0];
+        // "Con" is written on Con itself, not on the Jungle that plays with it; with no room there ("Window"), on the biggest piece of the position.
+        const named = scene.names.find((n) => n.label === label && n.anchors.length > 0);
+        const area = named ?? parts[0];
+        const pieces = parts.flatMap((part) => part.anchors.map((at) => ({ at, part }))).sort((p, q) => q.at.area - p.at.area);
         const floorOf = (p: { x: number; y: number }) => plane.toWorld([p.x, p.y]).level;
+        const write = (p: Pt, style: GroupLabel, once: string, home?: Area) => add(label, [p], style.big ? big : plain, 700, colours.textPrimary, { sub: style.sub, must: style.must, home: home && homeOf(home), once });
+        const sitesAt = (p: { x: number; y: number }) => sitesOf(parts, ownerIdAt(scene.regions, p.x, p.y));
         area.anchors.forEach((p, i) => {
-          // A lane is always named once on each floor, more often only where there is room.
-          const needed = i === 0 || floorOf(p) !== floorOf(area.anchors[0]);
-          for (const { big: large, sub, must, anywhere } of groupLabels(sitesOf(parts, ownerIdAt(scene.regions, p.x, p.y))))
-            if (!anywhere || needed) add(label, [[p.x, p.y]], large ? big : plain, 700, colours.textPrimary, { sub, must, home: anywhere ? undefined : homeOf(area), once: `group:${label}:${i}` });
+          const once = `group:${label}:${i}`;
+          for (const style of groupLabels(sitesAt(p))) write([p.x, p.y], style, once, area);
+          // Always named once on each floor, more often only where there is room.
+          if (i > 0 && floorOf(p) === floorOf(area.anchors[0])) return;
+          const other = named && pieces.find(({ at }) => floorOf(at) === floorOf(p));
+          if (other) for (const style of groupLabels(sitesAt(other.at))) write([other.at.x, other.at.y], style, once, other.part);
+          for (const [dx, dy] of BESIDE) write([p.x + dx / v.s, p.y + dy / v.s], besideLabel(sitesAt(p)), once);
         });
       }
       const rank = (a: Area) => (drawn.has(a.label) ? 2 : offered.has(a.label) ? 1 : 0);
@@ -394,7 +397,7 @@ export function CalloutCanvas(props: Props) {
         if (groups.has(a.label) || (a.label === own && edited)) continue;
         // Drawn zones are always named; the other names only where there is room.
         const level = rank(a);
-        const colour = level === 2 ? colours.accentHover : level === 1 ? colours.textPrimary : colours.textSecondary;
+        const colour = level > 0 ? colours.textPrimary : colours.textSecondary;
         add(a.label, a.anchors.map((p) => [p.x, p.y]), plain, level === 2 ? 700 : 600, colour, { must: level === 2, home: homeOf(a) });
       }
     }
@@ -590,7 +593,7 @@ export function CalloutCanvas(props: Props) {
   // ─── Pointers ───────────────────────────────────────────
   const local = (e: { clientX: number; clientY: number }): Pt => {
     const rect = boxRef.current!.getBoundingClientRect();
-    return [e.clientX - rect.left - 1, e.clientY - rect.top - 1];
+    return [e.clientX - rect.left - boxRef.current!.clientLeft, e.clientY - rect.top - boxRef.current!.clientTop];
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -745,7 +748,7 @@ export function CalloutCanvas(props: Props) {
       ref={boxRef}
       data-testid="callout-map"
       className={cn(
-        "relative w-full select-none overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--canvas)]",
+        "relative w-full select-none overflow-hidden bg-[var(--canvas)]",
         editing && (tool === "corners" ? "cursor-default" : "cursor-none"),
         !editing && zoomed && "cursor-grab",
         className

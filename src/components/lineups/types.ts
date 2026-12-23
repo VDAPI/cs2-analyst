@@ -20,8 +20,6 @@ export interface ItemThrow {
 export interface LineupItem {
   key: string;
   type: GrenadeKind;
-  /** "Smoke Outside #2", the same on every tab, only in the opened row (a list has the circle's number); null = the only one of its name. */
-  number: number | null;
   side: "CT" | "T" | "both";
   to: string | null;
   from: string | null;
@@ -43,12 +41,14 @@ export interface LineupItem {
   pros?: number;
   /** Base only: counted on the viewer's and their team's matches, nobody else sees it. */
   own?: boolean;
-  /** `knows`: threw it the same way often enough; whether it works is `effect`. */
+  /** `knows`: from `knowsIt`; how well it works is `effect`. */
   players: Array<{ steamId: string; name: string; n: number; knows: boolean; effect: { worked: number; judged: number } | null }>;
   /** Worth adding to the set. */
   keep: boolean;
   /** So many judged throws and none worked; 0 = no advice. */
   change: number;
+  /** To be changed: what to throw there instead; null = nothing better is known. `matchId` null = from the base. */
+  better?: { key: string; matchId: string | null; type: GrenadeKind; to: string | null; from: string | null; effect: { worked: number; judged: number } | null } | null;
   /** Why it is suggested (practice after a mistake). */
   note?: string;
   inSet: boolean;

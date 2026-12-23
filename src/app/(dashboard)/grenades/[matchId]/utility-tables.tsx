@@ -1,6 +1,7 @@
 "use client";
 
-import { EyeOff } from "lucide-react";
+import { useState } from "react";
+import { ChevronDown, EyeOff } from "lucide-react";
 import { GrenadeIcon, VERDICT_TOKEN, VerdictBar } from "@/components/maps/utility-icons";
 import { MiniPath } from "@/components/maps/utility-path";
 import { MIN_JUDGED, wasteOf, type PlayerUtilityRow, type UtilityEvent } from "@/components/maps/utility-targets";
@@ -9,7 +10,7 @@ import { GRENADE_STYLE } from "@/lib/canvas/palette";
 import type { RadarConfig } from "@/lib/canvas/radar";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
-import { clockText, effectText, money, replayTick, VERDICT_KEY } from "./throw-text";
+import { clockText, effectText, money, replayTick, verdictText } from "./throw-text";
 
 const COUNTED = ["SMOKE", "FLASH", "HE", "MOLOTOV"] as const;
 
@@ -132,10 +133,14 @@ export function PlayerTable({
   );
 }
 
+/** Throws listed before "show more": a whole match is a few hundred rows. */
+const ROWS = 50;
+
 /** Every grenade in order, for looking one up; decoys only live here. */
 export function ThrowTable({ events, mapConfig }: { events: UtilityEvent[]; mapConfig: RadarConfig | null }) {
   const t = useT();
   const locale = useLocale();
+  const [all, setAll] = useState(false);
   return (
     <div className="table-scroll max-h-[28rem] overflow-y-auto border-t border-[var(--border)]">
       <table className="data-table max-sm:[&_td]:!px-2 max-sm:[&_th]:!px-2 max-sm:[&_td:first-child]:!pl-3 max-sm:[&_th:first-child]:!pl-3 max-sm:[&_td:first-child]:max-w-28 max-sm:[&_td:first-child]:truncate [&_td]:!py-1 [&_td]:!text-left sm:[&_td:first-child]:!pl-5 sm:[&_th:first-child]:!pl-5 [&_th]:!text-left">
@@ -143,35 +148,37 @@ export function ThrowTable({ events, mapConfig }: { events: UtilityEvent[]; mapC
           <tr>
             <th scope="col">{t("grenadesView.player")}</th>
             <th scope="col">{t("grenadesView.round")}</th>
-            <th scope="col">{t("grenadesView.clock")}</th>
-            <th scope="col">{t("grenadesView.type")}</th>
-            <th scope="col">{t("grenadesView.path")}</th>
+            <th scope="col"><span className="max-sm:sr-only">{t("grenadesView.type")}</span></th>
             <th scope="col">{t("grenadesView.effect")}</th>
+            <th scope="col">{t("grenadesView.path")}</th>
             <th scope="col"><span className="sr-only">{t("grenadesView.replayAt")}</span></th>
           </tr>
         </thead>
         <tbody>
-          {events.map((e) => (
+          {(all ? events : events.slice(0, ROWS)).map((e) => (
             <tr key={e.id}>
               <td className="text-[var(--text-primary)]">{e.player}</td>
-              <td>R{e.round}</td>
-              <td>{e.clock != null ? clockText(e.clock) : "–"}</td>
+              <td>
+                R{e.round}
+                {e.clock != null && ` ${clockText(e.clock)}`}
+              </td>
               <td>
                 <span className="flex items-center gap-2 font-sans">
                   <GrenadeIcon type={e.type} verdict={e.verdict} />
                   <span className="max-sm:sr-only">{GRENADE_STYLE[e.type].label}</span>
                 </span>
               </td>
+              <td>
+                <span className="flex items-center gap-2 max-sm:flex-col max-sm:items-start max-sm:gap-0 max-sm:text-[13px] max-sm:leading-tight">
+                  <span className="font-sans" style={{ color: e.verdict === "none" ? "var(--text-secondary)" : VERDICT_TOKEN[e.verdict] }}>{verdictText(e, t)}</span>
+                  <span className="sm:hidden">{effectText(e, t, locale, true)}</span>
+                  <span className="max-sm:hidden">{effectText(e, t, locale)}</span>
+                </span>
+              </td>
               <td className="!font-sans">
                 <span className="flex items-center gap-2">
                   {e.fromPlace ?? "?"} → {e.place ?? "?"}
                   {e.fromPlace === e.place && <MiniPath events={[e]} mapConfig={mapConfig} className="-my-1 h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11" />}
-                </span>
-              </td>
-              <td>
-                <span className="flex items-center gap-2 font-sans">
-                  <span style={{ color: e.verdict === "none" ? "var(--text-secondary)" : VERDICT_TOKEN[e.verdict] }}>{t(`grenadesView.${VERDICT_KEY[e.verdict]}`)}</span>
-                  <span className="font-mono">{effectText(e, t, locale)}</span>
                 </span>
               </td>
               <td>
@@ -185,6 +192,16 @@ export function ThrowTable({ events, mapConfig }: { events: UtilityEvent[]; mapC
           ))}
         </tbody>
       </table>
+      {!all && events.length > ROWS && (
+        <button
+          type="button"
+          onClick={() => setAll(true)}
+          className="sticky left-0 flex min-h-11 w-full items-center gap-2 px-3 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none sm:px-5"
+        >
+          <ChevronDown aria-hidden className="h-4 w-4" />
+          {t("grenadesView.moreThrows", { n: events.length - ROWS })}
+        </button>
+      )}
     </div>
   );
 }

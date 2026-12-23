@@ -4,7 +4,7 @@
  * opens into a ring on a tap. Pure (no React, no canvas); covered by
  * `npm run test:lineups`.
  */
-import { inView, type Camera } from "@/components/maps/utility-layout";
+import { cameraOn, inView, WHOLE_MAP, type Camera } from "@/components/maps/utility-layout";
 import { spreadCircles, type Circle, type Spread } from "@/components/maps/utility-targets";
 import type { LineupItem, Px } from "./types";
 
@@ -38,6 +38,25 @@ export const hasChange = (n: Pick<Node, "members">) => n.members.some((m) => m.i
 
 /** Radar pixels → the part of them on screen. */
 export const through = (c: Camera, [x, y]: Px): { x: number; y: number } => ({ x: (x - c.x) * c.k, y: (y - c.y) * c.k });
+
+/** `cameraOn` keeps room for captions on each side; here the outermost thing is a circle or a dot, which needs this much less. */
+const TIGHTER = 0.87;
+
+function closeOn(points: Px[]): Camera {
+  const middle = (k: 0 | 1) => (Math.min(...points.map((p) => p[k])) + Math.max(...points.map((p) => p[k]))) / 2;
+  const [cx, cy] = [middle(0), middle(1)];
+  return cameraOn(points.map(([x, y]) => ({ x: cx + (x - cx) * TIGHTER, y: cy + (y - cy) * TIGHTER })), SIZE);
+}
+
+/**
+ * The view that holds every throw from the hand to the landing. Spread too wide
+ * for a closer one, the map opens whole (`cut`) and the button brings the landings near.
+ */
+export function openingCamera(area: ReadonlyArray<Pick<LineupItem, "start" | "land">>, mark: Px | null): { near: Camera; cut: boolean } {
+  const also = mark ? [mark] : [];
+  const fit = closeOn([...area.flatMap((i) => [i.start, i.land]), ...also]);
+  return fit === WHOLE_MAP ? { near: closeOn([...area.map((i) => i.land), ...also]), cut: true } : { near: fit, cut: false };
+}
 
 const gap = (a: Circle, b: Circle) => Math.hypot(a.x - b.x, a.y - b.y) - a.r - b.r;
 /** One lies on the other: a number or a result in the edge may be hidden. */

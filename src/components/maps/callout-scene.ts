@@ -120,8 +120,8 @@ export interface Scene {
   groups: Area[];
   /** Cells the draft really gets (a smaller zone inside it keeps its own). */
   draft: Path2D | null;
-  /** Outline of one owner: the ground it really gets. */
-  pathOf: (id: number) => Path2D;
+  /** Outline of one owner: the ground it really gets; null when it gets none (all of it under smaller zones, or outside the walls). */
+  pathOf: (id: number) => Path2D | null;
   /** Owner id → what it is. */
   owners: Array<{ kind: "place"; place: CalloutPlace } | { kind: "zone"; zone: Zone } | { kind: "draft" }>;
 }
@@ -164,6 +164,35 @@ const laneGroup = (g: Grouping) => {
   return g.laneA ? { label: g.laneA, sites: "A" } : g.laneB ? { label: g.laneB, sites: "B" } : null;
 };
 
+interface Ground {
+  level: string;
+  x: number;
+  y: number;
+  cells: number;
+}
+
+/** Below this many cells (n = 512) there is nothing to put a name on. */
+const MIN_GROUND = 40;
+
+/** The middle of every owner's ground on each floor, raster coordinates. */
+function groundOf({ n, own }: Regions, plane: Plane): Map<number, Ground[]> {
+  const out = new Map<number, Ground[]>();
+  for (let i = 0; i < own.length; i++) {
+    if (own[i] < 0) continue;
+    const [x, y] = [i % n, Math.floor(i / n)];
+    const level = plane.toWorld([(x + 0.5) * K, (y + 0.5) * K]).level;
+    let list = out.get(own[i]);
+    if (!list) out.set(own[i], (list = []));
+    let ground = list.find((g) => g.level === level);
+    if (!ground) list.push((ground = { level, x: 0, y: 0, cells: 0 }));
+    ground.x += x;
+    ground.y += y;
+    ground.cells++;
+  }
+  for (const list of out.values()) for (const g of list) [g.x, g.y] = [g.x / g.cells, g.y / g.cells];
+  return out;
+}
+
 /** `draft`: the zone being edited, with the fields typed so far; the stored one it stands for is left out. */
 export function makeScene(
   layer: GameLayer,
@@ -186,6 +215,18 @@ export function makeScene(
   }
   const regions = zoneRegions(layer, all, plane);
 
+  const ground = groundOf(regions, plane);
+  /** A label for the big pieces, and one on every floor the group is on, however small it is there (the vent over A on Nuke). */
+  const anchorsOf = (ids: Set<number>): Anchor[] => {
+    const anchors = groupAnchors(regions, ids);
+    const missing = [...ids]
+      .flatMap((id) => ground.get(id) ?? [])
+      .filter((g) => g.cells >= MIN_GROUND)
+      .sort((a, b) => b.cells - a.cells)
+      .filter((g, i, all) => all.findIndex((o) => o.level === g.level) === i && !anchors.some((a) => plane.toWorld([a.x * K, a.y * K]).level === g.level));
+    return [...anchors, ...missing.map((g) => ({ x: g.x, y: g.y, area: g.cells }))].map((a) => ({ x: a.x * K, y: a.y * K, area: a.area }));
+  };
+
   const names = new Map<string, Set<number>>();
   const groups = new Map<string, { label: string; sites?: string; ids: Set<number> }>();
   owners.forEach((o, id) => {
@@ -201,12 +242,12 @@ export function makeScene(
   const area = (key: string, label: string, ids: Set<number>, sites?: string): Area[] => {
     const loops = groupLoops(regions, ids, layer.floor);
     if (loops.length === 0) return [];
-    return [{ key, label, sites, ids, path: loopsPath(loops), anchors: groupAnchors(regions, ids).map((a) => ({ x: a.x * K, y: a.y * K, area: a.area })) }];
+    return [{ key, label, sites, ids, path: loopsPath(loops), anchors: anchorsOf(ids) }];
   };
   return {
     regions,
     owners,
-    pathOf: (id) => ownerPath(regions, id, layer.floor),
+    pathOf: (id) => (ground.has(id) ? ownerPath(regions, id, layer.floor) : null),
     names: [...names].flatMap(([name, ids]) => area(name, name, ids)),
     groups: [...groups].flatMap(([key, g]) => area(key, g.label, g.ids, g.sites)),
     draft: draftId >= 0 ? ownerPath(regions, draftId, layer.floor) : null,
@@ -218,8 +259,6 @@ export interface GroupLabel {
   /** The bombsite in the side's colour, "" for a CT position. */
   sub: string;
   must?: boolean;
-  /** Last resort: next to its area, better than leaving the name or the site out. */
-  anywhere?: boolean;
 }
 
 /** Ways to write a CT position or a T lane, best first. A lane never loses its bombsite: "Con → A", then "Con A". */
@@ -229,9 +268,11 @@ export const groupLabels = (sites: string): GroupLabel[] => {
     { big: true, sub: arrow },
     { big: false, sub: arrow },
     { big: false, sub: sites, must: true },
-    ...(sites ? [{ big: false, sub: sites, must: true, anywhere: true }] : []),
   ];
 };
+
+/** The last resort: the name next to its area is better than no name. */
+export const besideLabel = (sites: string): GroupLabel => ({ big: false, sub: sites, must: true });
 
 /**
  * Bombsites a lane's label names. Pieces of one name can lead to different ones

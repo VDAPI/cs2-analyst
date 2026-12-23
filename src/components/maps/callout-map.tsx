@@ -11,7 +11,8 @@ import { placeKey } from "@/lib/team/map-lanes";
 import type { ProposalSplit, ZoneProposal } from "@/lib/team/zone-proposals";
 import { insidePolygon, sameFloor, zoneArea, type Zone, type ZoneError } from "@/lib/team/zones";
 import { useT } from "@/lib/i18n/client";
-import { Button, InfoPopover, PageHeader, useToast } from "@/components/ui";
+import { Button, InfoPopover, useToast } from "@/components/ui";
+import { Panel, Studio, StudioColumns, StudioHeader, usePanel } from "@/components/studio";
 import { Segmented, ToolSelect } from "@/components/tools/segmented";
 import { cn } from "@/lib/utils/cn";
 import { useRadarImage } from "./use-canvas";
@@ -19,7 +20,7 @@ import { CalloutCanvas, type CalloutCanvasHandle, type CalloutNotice, type Callo
 import { fieldsChanged, isDirty, newDraft, redo, shapeChanged, undo, withShape, type DraftTarget, type ZoneDraft } from "./callout-draft";
 import { CalloutEditor, CalloutToolbar, type CalloutOptions } from "./callout-editor";
 import { CalloutConfirm, type CalloutQuestion } from "./callout-confirm";
-import { AcceptedBar, HiddenZones, PickCard, PlaceList, ProposalsCard, type Accepted } from "./callout-panel";
+import { AcceptedBar, CALLOUT_PANELS, HiddenZones, PickPanel, PlaceList, ProposalsPanel, type Accepted } from "./callout-panel";
 import { makeFloors, makeGameLayer, makeScene, ownerPath, polygonPath, SIZE, zoneRegions, type GameLayer, type Scene } from "./callout-scene";
 import { hasRole, proposalZoneId, type CalloutCell, type CalloutPick, type CalloutPlace, type CalloutSide } from "./callout-types";
 import { useLeaveGuard } from "./callout-leave-guard";
@@ -57,6 +58,9 @@ interface Reply {
   kept?: number;
 }
 
+/** Frame width from which `StudioColumns` puts the columns side by side. */
+const TWO_COLUMNS = 960;
+
 /**
  * /callouts: the map of position names and the zone editor. Admins paint zones
  * for everyone; with a team chosen its owner or coach paints the team's own
@@ -69,7 +73,16 @@ export function CalloutMap(props: Props) {
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
   const canvas = useRef<CalloutCanvasHandle>(null);
+  /** The map with its tools, and the frame both columns are in. */
   const workspace = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const toMap = (smooth: boolean) => {
+    if ((frame.current?.clientWidth ?? 0) < TWO_COLUMNS) workspace.current?.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "auto" });
+  };
+  const mapPanel = usePanel(CALLOUT_PANELS.map);
+  const pickPanel = usePanel(CALLOUT_PANELS.pick);
+  const proposalsPanel = usePanel(CALLOUT_PANELS.proposals);
+  const listPanel = usePanel(CALLOUT_PANELS.list);
 
   const [side, setSide] = useState<CalloutSide>("CT");
   const [selected, setSelected] = useState<CalloutPick>(null);
@@ -144,7 +157,13 @@ export function CalloutMap(props: Props) {
     const cache = new Map<string, Path2D[]>();
     const polygon = (points: Pt[], floor: string | undefined) => plane.floorsOf(floor).map((f) => polygonPath(points.map((p) => plane.toCanvas(p, f))));
     const make = (pick: NonNullable<CalloutPick>): Path2D[] => {
-      if (pick.kind === "zone") return zones.filter((z) => z.id === pick.id).flatMap((z) => polygon(z.points, z.level));
+      if (pick.kind === "zone") {
+        const i = zones.findIndex((z) => z.id === pick.id);
+        if (i < 0) return [];
+        // The ground the analysis gives it, inside the walls; a zone that gets none still shows its shape.
+        const ground = current && layer && current.own.includes(places.length + i) ? ownerPath(current, places.length + i, layer.floor) : null;
+        return ground ? [ground] : polygon(zones[i].points, zones[i].level);
+      }
       if (pick.kind === "proposal") {
         // A suggestion is accepted by name, with every piece of it.
         const ready = proposals.ready.find((p) => p.id === pick.id);
@@ -188,6 +207,7 @@ export function CalloutMap(props: Props) {
     const next = newDraft(target, floor, points);
     // A suggestion named like an existing zone is its second piece: same CT position and lanes.
     const twin = target.kind === "proposal" ? zones.find((z) => placeKey(z.name) === placeKey(target.proposal.name)) : undefined;
+    mapPanel.show();
     setDraft(twin ? { ...next, fields: { ...next.fields, ctSpot: twin.ctSpot, laneA: twin.laneA, laneB: twin.laneB } } : next);
     setTool("brush");
     setCorner(null);
@@ -204,7 +224,7 @@ export function CalloutMap(props: Props) {
       return;
     }
     const id = requestAnimationFrame(() => {
-      if (window.innerWidth < 1024) workspace.current?.scrollIntoView({ block: "start" });
+      toMap(false);
       requestAnimationFrame(() => (startPoints && startPoints.length >= 3 ? canvas.current?.focus(startPoints, draftLevel ?? "") : canvas.current?.fit()));
     });
     return () => cancelAnimationFrame(id);
@@ -341,10 +361,16 @@ export function CalloutMap(props: Props) {
     };
   })();
 
+  const choose = (pick: CalloutPick) => {
+    setSelected(pick);
+    if (pick) pickPanel.show();
+  };
   /** Picked from a list: on a phone the map is above it. */
   const show = (pick: CalloutPick) => {
-    setSelected(pick);
-    if (pick && window.innerWidth < 1024) workspace.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    choose(pick);
+    if (!pick) return;
+    mapPanel.show();
+    toMap(true);
   };
 
   const accept = (proposal?: ZoneProposal) =>
@@ -418,183 +444,216 @@ export function CalloutMap(props: Props) {
     laneB: merge(options.laneB, zones.map((z) => z.laneB)),
   };
 
+  const offersShown = editable && proposals.ready.length + proposals.skipped.length > 0;
+  const picked = selected !== null;
+  // The form has no arrow of its own, so its column never folds.
+  const leftPanels = draft ? ["callouts.edit"] : [...(picked ? [CALLOUT_PANELS.pick] : []), ...(offersShown ? [CALLOUT_PANELS.proposals] : []), CALLOUT_PANELS.list];
+  const bothOpen = mapPanel.open && (editing || (picked && pickPanel.open) || (offersShown && proposalsPanel.open) || listPanel.open);
+  const mapHeight = editing
+    ? "max-h-[52dvh] max-sm:max-h-[300px] @[60rem]/studio:h-[calc(100dvh-206px)] @[60rem]/studio:max-h-none @[60rem]/studio:min-h-[400px]"
+    : "@[60rem]/studio:h-[calc(100dvh-109px)] @[60rem]/studio:min-h-[460px]";
+
   return (
-    <div className="min-w-0 space-y-4">
-      <PageHeader
-        title={
-          <span className="flex items-center gap-2">
-            {t("calloutMap.title")}
-            <InfoPopover label={t("calloutMap.infoButton")}>
-              <span className="block space-y-2">
-                <span className="block">{t("calloutMap.info")}</span>
-                {teams.length > 0 && <span className="block">{t("calloutMap.infoTeam", { team: teams[0].name })}</span>}
-                {editable && <span className="block">{t(teamId ? "calloutMap.infoTeamEdit" : "calloutMap.infoShared")}</span>}
-              </span>
-            </InfoPopover>
-          </span>
+    <Studio>
+      <StudioHeader
+        title={t("calloutMap.title")}
+        center={
+          <div className="mt-2 flex max-w-full flex-wrap items-center justify-center gap-2 @[45rem]/studio:mt-0">
+            <ToolSelect aria-label={t("calloutMap.mapLabel")} className="!w-auto min-w-[104px] max-w-full" value={map} onChange={(e) => go({ map: e.target.value })}>
+              {maps.map((m) => (
+                <option key={m.name} value={m.name}>
+                  {m.label}
+                </option>
+              ))}
+            </ToolSelect>
+            {teams.length > 0 && (
+              <ToolSelect aria-label={t("calloutMap.whose")} className="!w-auto min-w-0 max-w-[132px] sm:max-w-[180px]" value={teamId ?? ""} onChange={(e) => go({ team: e.target.value })}>
+                <option value="">{t("calloutMap.shared")}</option>
+                {teams.map((team) => (
+                  <option key={team.id} value={team.id}>
+                    {team.name}
+                  </option>
+                ))}
+              </ToolSelect>
+            )}
+            {sided && (
+              <Segmented
+                size="sm"
+                label={t("calloutMap.side")}
+                value={side}
+                onChange={setSide}
+                options={[
+                  { value: "CT", label: "CT", tone: "ct" },
+                  { value: "T", label: "T", tone: "t" },
+                ]}
+                className="[&>button]:min-w-11 max-md:py-0 max-md:[&>button]:min-h-11"
+              />
+            )}
+          </div>
+        }
+        meta={
+          editable &&
+          !draft && (
+            <Button type="button" variant="cta" disabled={!layer || busy} onClick={() => start({ kind: "new" })}>
+              <Brush className="h-4 w-4" aria-hidden />
+              <span aria-hidden className="sm:hidden">{t("calloutMap.paintShort")}</span>
+              <span className="max-sm:sr-only">{t("calloutMap.paint")}</span>
+            </Button>
+          )
         }
       />
-      <div className="flex min-h-[42px] flex-wrap items-center gap-2">
-        <ToolSelect aria-label={t("calloutMap.mapLabel")} className="!w-auto min-w-[120px] flex-1 sm:flex-none" value={map} onChange={(e) => go({ map: e.target.value })}>
-          {maps.map((m) => (
-            <option key={m.name} value={m.name}>
-              {m.label}
-            </option>
-          ))}
-        </ToolSelect>
-        {teams.length > 0 && (
-          <ToolSelect aria-label={t("calloutMap.whose")} className="!w-auto min-w-[120px] max-w-full max-sm:flex-1" value={teamId ?? ""} onChange={(e) => go({ team: e.target.value })}>
-            <option value="">{t("calloutMap.shared")}</option>
-            {teams.map((team) => (
-              <option key={team.id} value={team.id}>
-                {team.name}
-              </option>
-            ))}
-          </ToolSelect>
-        )}
-        {sided && (
-          <Segmented
-            label={t("calloutMap.side")}
-            value={side}
-            onChange={setSide}
-            options={[
-              { value: "CT", label: "CT", tone: "ct" },
-              { value: "T", label: "T", tone: "t" },
-            ]}
-            className="[&>button]:min-w-11 max-md:[&>button]:min-h-11"
-          />
-        )}
-        {floorMode === "switch" && (
-          <Segmented
-            label={t("calloutMap.floor")}
-            value={level === "lower" ? "lower" : "upper"}
-            onChange={(l) => go({ level: l })}
-            options={[
-              { value: "upper", label: t("calloutMap.upper") },
-              { value: "lower", label: t("calloutMap.lower") },
-            ]}
-          />
-        )}
-        {editable && !draft && (
-          <Button type="button" variant="cta" className="min-w-[150px] max-sm:flex-1 sm:ml-auto" disabled={!layer || busy} onClick={() => start({ kind: "new" })}>
-            <Brush className="h-4 w-4" aria-hidden />
-            {t("calloutMap.paint")}
-          </Button>
-        )}
-      </div>
-
-      <div ref={workspace} className="grid scroll-mt-2 gap-3 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-4">
-        <div className="min-w-0 space-y-2">
-          <CalloutCanvas
-            ref={canvas}
-            label={t("calloutMap.canvas", { map: maps.find((m) => m.name === map)?.label ?? map })}
-            map={map}
-            radar={radar}
-            plane={plane}
-            floors={floors}
-            scene={scene}
-            side={side}
-            zones={zones}
-            selected={selected}
-            onPick={setSelected}
-            proposals={layerProposals}
-            outlineOf={outlineOf}
-            draft={draft}
-            tool={tool}
-            brush={brush}
-            walls={walls}
-            corner={corner}
-            onCorner={setCorner}
-            onShape={(points, floor) => setDraft((d) => d && withShape(d, points, floor))}
-            onNotice={setNotice}
-            hint={mapHint}
-            className={cn("lg:aspect-auto", editing ? "max-lg:aspect-[var(--map-aspect)] max-lg:max-h-[52dvh] max-sm:max-h-[300px] lg:h-[calc(100dvh-304px)] lg:min-h-[400px]" : "max-lg:aspect-[var(--map-aspect)] lg:h-[calc(100dvh-222px)] lg:min-h-[460px]")}
-          />
-          {draft && (
-            <CalloutToolbar
-              tool={tool}
-              onTool={(next) => {
-                setTool(next);
-                // Corners need room between them to be grabbed.
-                if (next === "corners") canvas.current?.focus(draft.points, draft.level);
-                setCorner(null);
-                setNotice(null);
-              }}
-              brush={brush}
-              onBrush={setBrush}
-              walls={walls}
-              onWalls={setWalls}
-              draft={draft}
-              corner={corner}
-              onUndo={() => step(undo)}
-              onRedo={() => step(redo)}
-              onDeleteCorner={deleteCorner}
-            />
-          )}
-        </div>
-        <div
+      <div ref={frame}>
+        <StudioColumns
+          // On a phone the map comes first. Beside the list it takes all the room that is left.
           className={cn(
-            "min-w-0 lg:max-h-[calc(100dvh-222px)] lg:self-start lg:overflow-y-auto",
-            draft ? "space-y-3" : "rounded-lg border border-[var(--border)] bg-[var(--surface-1)] empty:hidden"
+            "[&>*:last-child]:order-first [&>*:last-child]:border-b [&>*:last-child]:border-[var(--border)] [&>*:first-child]:border-b-0 @[60rem]/studio:[&>*:last-child]:order-none @[60rem]/studio:[&>*:last-child]:border-b-0",
+            bothOpen && "@[60rem]/studio:grid-cols-[340px_minmax(0,1fr)]"
           )}
-        >
-          {draft ? (
-            <CalloutEditor
-              key={targetKey}
-              draft={draft}
-              zones={zones}
-              places={places}
-              options={allOptions}
-              busy={busy}
-              error={error}
-              hints={hints}
-              onFields={(fields) => {
-                setError("");
-                setDraft((d) => d && { ...d, fields: { ...d.fields, ...fields } });
-              }}
-              onTarget={(value) => {
-                const zone = zones.find((z) => value === `zone:${z.id}`);
-                const place = places.find((p) => value === `place:${p.raw}`);
-                start(zone ? { kind: "zone", zone } : place ? { kind: "place", place } : { kind: "new" });
-              }}
-              onSave={save}
-              onCancel={() => guard(close)}
-              onRemove={removal}
-            />
-          ) : (
-            <>
-              {/* Always in view above the scrolling lists. */}
-              <div className="empty:hidden lg:sticky lg:top-0 lg:z-10 lg:bg-[var(--surface-1)]">
-                {accepted && <AcceptedBar accepted={accepted} busy={busy} onUndo={undoAccept} onClose={() => setAccepted(null)} />}
-                <PickCard pick={selected} zones={zones} places={places} proposals={proposals} editable={editable && !!layer} busy={busy} onEdit={start} onAccept={accept} />
-              </div>
-              {editable && (
-                <ProposalsCard
-                  split={proposals}
-                  shown={showProposals}
-                  selected={selected}
-                  busy={busy}
-                  onShown={(on) => {
-                    setShowProposals(on);
-                    if (selected?.kind === "proposal") setSelected(null);
-                  }}
-                  onPick={(id) => {
-                    setShowProposals(true);
-                    show({ kind: "proposal", id });
-                  }}
-                  onAccept={accept}
-                />
-              )}
-              {editable && teamId && hiddenZones.length > 0 && (
-                <HiddenZones zones={hiddenZones} busy={busy} onRestore={(z) => apply(() => send(`${base}/${z.id}`, "DELETE"), () => t("calloutMap.restored", { name: z.name }))} />
-              )}
-              <PlaceList zones={zones} places={places} selected={selected} onPick={show} />
-            </>
-          )}
-        </div>
+          left={{
+            panels: leftPanels,
+            content: draft ? (
+              <CalloutEditor
+                key={targetKey}
+                draft={draft}
+                zones={zones}
+                places={places}
+                options={allOptions}
+                busy={busy}
+                error={error}
+                hints={hints}
+                onFields={(fields) => {
+                  setError("");
+                  setDraft((d) => d && { ...d, fields: { ...d.fields, ...fields } });
+                }}
+                onTarget={(value) => {
+                  const zone = zones.find((z) => value === `zone:${z.id}`);
+                  const place = places.find((p) => value === `place:${p.raw}`);
+                  start(zone ? { kind: "zone", zone } : place ? { kind: "place", place } : { kind: "new" });
+                }}
+                onSave={save}
+                onCancel={() => guard(close)}
+                onRemove={removal}
+              />
+            ) : (
+              <>
+                <PickPanel pick={selected} zones={zones} places={places} proposals={proposals} editable={editable && !!layer} busy={busy} onEdit={start} onAccept={accept} />
+                {offersShown && (
+                  <ProposalsPanel
+                    split={proposals}
+                    info={layer !== null}
+                    shown={showProposals}
+                    selected={selected}
+                    busy={busy}
+                    onShown={(on) => {
+                      setShowProposals(on);
+                      if (selected?.kind === "proposal") setSelected(null);
+                    }}
+                    onPick={(id) => {
+                      setShowProposals(true);
+                      show({ kind: "proposal", id });
+                    }}
+                    onAccept={accept}
+                  />
+                )}
+                <PlaceList zones={zones} places={places} selected={selected} onPick={show}>
+                  {editable && teamId && hiddenZones.length > 0 && (
+                    <HiddenZones zones={hiddenZones} busy={busy} onRestore={(z) => apply(() => send(`${base}/${z.id}`, "DELETE"), () => t("calloutMap.restored", { name: z.name }))} />
+                  )}
+                </PlaceList>
+              </>
+            ),
+          }}
+          right={{
+            panels: [CALLOUT_PANELS.map],
+            content: (
+              <Panel
+                id={CALLOUT_PANELS.map}
+                title={t("calloutMap.mapLabel")}
+                className="@[60rem]/studio:sticky @[60rem]/studio:top-0 @[60rem]/studio:!grow-0"
+                actions={
+                  <span className="ml-auto flex min-w-0 items-center gap-2">
+                    {accepted && !draft && <AcceptedBar accepted={accepted} busy={busy} onUndo={undoAccept} onClose={() => setAccepted(null)} />}
+                    {floorMode === "switch" && (
+                      <Segmented
+                        size="sm"
+                        label={t("calloutMap.floor")}
+                        value={level === "lower" ? "lower" : "upper"}
+                        onChange={(l) => go({ level: l })}
+                        options={[
+                          { value: "upper", label: t("calloutMap.upper") },
+                          { value: "lower", label: t("calloutMap.lower") },
+                        ]}
+                        className="max-md:py-0 max-md:[&>button]:min-h-11"
+                      />
+                    )}
+                    {/* Not in the server's HTML: the popover's id there can differ from the browser's. */}
+                    {layer && (
+                      <InfoPopover label={t("calloutMap.infoButton")}>
+                        <span className="block space-y-2">
+                          <span className="block">{t("calloutMap.info")}</span>
+                          {teams.length > 0 && <span className="block">{t("calloutMap.infoTeam", { team: teams[0].name })}</span>}
+                          {editable && <span className="block">{t(teamId ? "calloutMap.infoTeamEdit" : "calloutMap.infoShared")}</span>}
+                        </span>
+                      </InfoPopover>
+                    )}
+                  </span>
+                }
+              >
+                <div ref={workspace}>
+                  <CalloutCanvas
+                    ref={canvas}
+                    label={t("calloutMap.canvas", { map: maps.find((m) => m.name === map)?.label ?? map })}
+                    map={map}
+                    radar={radar}
+                    plane={plane}
+                    floors={floors}
+                    scene={scene}
+                    side={side}
+                    zones={zones}
+                    selected={selected}
+                    onPick={choose}
+                    proposals={layerProposals}
+                    outlineOf={outlineOf}
+                    draft={draft}
+                    tool={tool}
+                    brush={brush}
+                    walls={walls}
+                    corner={corner}
+                    onCorner={setCorner}
+                    onShape={(points, floor) => setDraft((d) => d && withShape(d, points, floor))}
+                    onNotice={setNotice}
+                    hint={mapHint}
+                    className={cn("aspect-[var(--map-aspect)] @[60rem]/studio:aspect-auto", mapHeight)}
+                  />
+                  {draft && (
+                    <CalloutToolbar
+                      tool={tool}
+                      onTool={(next) => {
+                        setTool(next);
+                        // Corners need room between them to be grabbed.
+                        if (next === "corners") canvas.current?.focus(draft.points, draft.level);
+                        setCorner(null);
+                        setNotice(null);
+                      }}
+                      brush={brush}
+                      onBrush={setBrush}
+                      walls={walls}
+                      onWalls={setWalls}
+                      draft={draft}
+                      corner={corner}
+                      onUndo={() => step(undo)}
+                      onRedo={() => step(redo)}
+                      onDeleteCorner={deleteCorner}
+                    />
+                  )}
+                </div>
+              </Panel>
+            ),
+          }}
+        />
       </div>
       <CalloutConfirm question={question} onClose={() => setQuestion(null)} />
-    </div>
+    </Studio>
   );
 }
 

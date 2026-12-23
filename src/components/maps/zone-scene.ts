@@ -111,10 +111,12 @@ export function useZoneScene(map: string, level: string, { config, image, mode }
       regions: made.regions,
       spots,
       placeAt,
+      /** Region of the position under a canvas point, null off every position. */
+      regionAt: (x: number, y: number): Region | null => shapes.regions?.[placeAt(x, y) ?? ""] ?? null,
       /** Positions with no area of their own whose place on the map is this one's. */
       under: (place: string) => [...spots].flatMap(([name, p]) => (name !== place && placeAt(p.x, p.y) === place ? [name] : [])),
     };
-  }, [made, config, mode, level, shapes.spots]);
+  }, [made, config, mode, level, shapes.spots, shapes.regions]);
 }
 
 export type ZoneScene = NonNullable<ReturnType<typeof useZoneScene>>;

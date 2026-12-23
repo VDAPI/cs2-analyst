@@ -104,8 +104,12 @@ export function countPlayers(throws: readonly SeenThrow[]): PlayerCount[] {
 /** At least half of the judged throws worked; nothing judged is not a yes. */
 const worksWell = (e: Effect | null) => e !== null && e.judged > 0 && e.worked * 2 >= e.judged;
 
-/** "Can throw it": the same throw often enough, of any grenade (a group lands on one spot). Whether it works is another number. */
-export const knowsIt = (p: Pick<PlayerCount, "n">) => p.n >= KNOWS_FROM;
+/**
+ * "Can throw it", the one rule for the tick, the team's set and its number: the
+ * same throw often enough, of any grenade, unless it is to be changed. A low
+ * result alone ("0/3") is another number.
+ */
+export const knowsIt = (p: Pick<PlayerCount, "n">, way: Pick<WayInMatches, "change">) => p.n >= KNOWS_FROM && way.change === 0;
 
 /** How many judged throws say the way needs a change (none of them worked); 0 = nothing to say. */
 function changeOf(throws: readonly SeenThrow[]): number {
@@ -215,50 +219,29 @@ export function matchLineups(
   return { repeated, mixed, pairs };
 }
 
-/** A lineup by its name, "Smoke Outside". */
-export interface NamedLineup {
-  key: string;
-  type: GrenadeKind;
-  place: string | null;
-}
+/** A better way lands this close to the spot of the bad one (units)… */
+const SAME_TARGET = 350;
+/** …on the same level. */
+const SAME_LEVEL = 150;
 
-/** Where a way was thrown for the second time: from then on it is a lineup with a number. */
-export interface FirstRepeat extends NamedLineup {
-  /** Which of the viewer's matches. */
-  at: number;
-  /** Throws of the way in that match. */
-  here: number;
-  tick: number;
-}
-
-export interface LineupNames {
-  /** `n`: tells it from the others of its name ("Smoke Outside #2"); null when it is the only one. */
-  of: ReadonlyMap<string, { place: string | null; n: number | null }>;
-}
-
-const nameKey = (l: Pick<NamedLineup, "type" | "place">) => `${l.type}|${l.place ?? ""}`;
+export const nearTarget = (a: Point3, b: Point3) => Math.hypot(a.x - b.x, a.y - b.y) <= SAME_TARGET && Math.abs(a.z - b.z) <= SAME_LEVEL;
 
 /**
- * Numbers lineups of one name in the order they appeared, so a new match only
- * adds numbers; within a match the repeated ones come before the pairs.
- * `later` (in its order) follows.
+ * What to throw instead of a way that never works: the same grenade at the same
+ * target, thrown as often as a lineup is and working at least half the time;
+ * the best one, or null. Throws nobody rated are no proof.
  */
-export function numberLineups(seen: readonly FirstRepeat[], later: readonly NamedLineup[]): LineupNames {
-  const pair = (r: FirstRepeat) => Number(r.here < KNOWS_FROM);
-  const order = [...seen].sort((a, b) => a.at - b.at || pair(a) - pair(b) || a.tick - b.tick || a.key.localeCompare(b.key));
-  const count = new Map<string, number>();
-  const all = new Map<string, NamedLineup & { n: number }>();
-  for (const l of [...order, ...later]) {
-    if (all.has(l.key)) continue;
-    const n = (count.get(nameKey(l)) ?? 0) + 1;
-    count.set(nameKey(l), n);
-    all.set(l.key, { ...l, n });
-  }
-  return { of: new Map([...all].map(([key, l]) => [key, { place: l.place, n: count.get(nameKey(l)) === 1 ? null : l.n }])) };
+export function betterWay<T extends Pick<WayInMatches, "key" | "type" | "land" | "throws">>(bad: Pick<WayInMatches, "key" | "type" | "land">, others: readonly T[]): T | null {
+  const share = (w: T) => effectOf(w.throws)!.worked / effectOf(w.throws)!.judged;
+  return (
+    others
+      .filter((w) => w.key !== bad.key && w.type === bad.type && w.throws.length >= KNOWS_FROM && worksWell(effectOf(w.throws)) && nearTarget(bad.land, w.land))
+      .sort((a, b) => share(b) - share(a) || b.throws.length - a.throws.length || a.key.localeCompare(b.key))[0] ?? null
+  );
 }
 
 export interface SetEntry extends WayInMatches {
-  /** Roster players who can throw it (`knowsIt`). */
+  /** Roster players who can throw it (`knowsIt`); 0 = not ready. */
   known: number;
 }
 
@@ -266,15 +249,8 @@ export interface SetEntry extends WayInMatches {
 export function teamSet(ways: readonly Way[], throws: readonly SeenThrow[], roster: readonly string[]): SetEntry[] {
   const ours = new Set(roster);
   return ways.map((w) => {
-    const list = throws.filter((t) => t.groupId === w.key && ours.has(t.steamId)).sort(inOrder);
-    const players = countPlayers(list);
-    return {
-      ...w,
-      throws: list,
-      total: { throws: list.length, matches: new Set(list.map((t) => t.matchId)).size },
-      players,
-      change: changeOf(list),
-      known: players.filter(knowsIt).length,
-    };
+    const list = throws.filter((t) => t.groupId === w.key && ours.has(t.steamId));
+    const entry = wayInMatches(w, list, new Set(list.map((t) => t.matchId)));
+    return { ...entry, known: entry.players.filter((p) => knowsIt(p, entry)).length };
   });
 }

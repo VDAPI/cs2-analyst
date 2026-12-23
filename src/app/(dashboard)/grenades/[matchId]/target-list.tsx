@@ -6,7 +6,9 @@ import { ChevronDown, ChevronRight, Map as MapIcon, Play } from "lucide-react";
 import { GrenadeIcon, VerdictBar, VERDICT_TOKEN } from "@/components/maps/utility-icons";
 import { MiniPath } from "@/components/maps/utility-path";
 import {
+  listed,
   MIN_JUDGED,
+  tally,
   throwerRoutes,
   wasteOf,
   type Repeat,
@@ -17,11 +19,11 @@ import {
 import { replayHref } from "@/components/studio";
 import { LazyDetails } from "@/components/ui";
 import { GRENADE_STYLE } from "@/lib/canvas/palette";
-import { isJudged, isWaste } from "@/lib/analysis/utility-verdict";
+import { isJudged } from "@/lib/analysis/utility-verdict";
 import type { RadarConfig } from "@/lib/canvas/radar";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
-import { clockText, effectText, money, replayTick, roundLabels, VERDICT_KEY } from "./throw-text";
+import { clockText, effectText, money, replayTick, roundLabels, verdictText } from "./throw-text";
 
 /** Targets listed before "+n places". */
 const SHOWN = 8;
@@ -122,7 +124,7 @@ function TargetRow({
   const t = useT();
   const few = target.judged < MIN_JUDGED;
   const shown = part ?? target;
-  const judged = shown.events.filter((e) => (waste ? isWaste(e.verdict) : isJudged(e.verdict)));
+  const judged = listed(shown.events, waste).filter((e) => isJudged(e.verdict));
   const unjudged = waste ? [] : shown.events.filter((e) => !isJudged(e.verdict));
   return (
     <li className={cn(open && "relative bg-[var(--surface-2)] before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-[var(--accent)] before:content-['']")}>
@@ -185,7 +187,7 @@ function TargetRow({
               {t("grenadesView.onMap")}
             </button>
           </div>
-          {judged.length > 0 && <Routes events={judged} focus={focus} onFocus={onFocus} />}
+          {judged.length > 0 && <Routes events={judged} results={!waste} focus={focus} onFocus={onFocus} />}
           {unjudged.length > 0 && (
             <LazyDetails
               key={shown.key}
@@ -220,8 +222,8 @@ export function Unjudged({ n }: { n: number }) {
   );
 }
 
-/** Who threw from where, above his grenades; short groups share a line. */
-function Routes({ events, focus, onFocus }: { events: readonly UtilityEvent[]; focus: readonly UtilityEvent[]; onFocus: (e: UtilityEvent) => void }) {
+/** Who threw from where, with his result there in `results`, above his grenades; short groups share a line. */
+function Routes({ events, results = false, focus, onFocus }: { events: readonly UtilityEvent[]; results?: boolean; focus: readonly UtilityEvent[]; onFocus: (e: UtilityEvent) => void }) {
   const t = useT();
   const [opened, setOpened] = useState<readonly string[]>([]);
   // One more fits where the button would stand; what the map traces is never hidden.
@@ -232,6 +234,12 @@ function Routes({ events, focus, onFocus }: { events: readonly UtilityEvent[]; f
         <li key={r.key} className="min-w-0 max-w-full">
           <span className="mb-1 flex gap-2 text-[13px] leading-tight">
             <b className="min-w-0 truncate font-medium">{r.player}</b>
+            {results && (
+              <span className="shrink-0 font-mono tabular-nums">
+                {tally(r.events).worked}
+                <span className="text-[var(--text-secondary)]">/{r.events.length}</span>
+              </span>
+            )}
             {r.fromPlace && <span className="shrink-0 text-[var(--text-secondary)]">{t("grenadesView.from", { place: r.fromPlace })}</span>}
           </span>
           <span className="flex flex-wrap gap-1.5">
@@ -266,7 +274,7 @@ function ThrowChip({ event: e, active, onFocus }: { event: UtilityEvent; active?
       href={replayHref({ matchId: e.matchId, round: e.round, tick: replayTick(e), player: e.steamId })}
       onPointerEnter={() => onFocus?.(e)}
       onFocus={() => onFocus?.(e)}
-      aria-label={`${t("studio.openReplay", { moment })}. ${GRENADE_STYLE[e.type].label}, ${t(`grenadesView.${VERDICT_KEY[e.verdict]}`)}${effect ? `, ${effect}` : ""}`}
+      aria-label={`${t("studio.openReplay", { moment })}. ${GRENADE_STYLE[e.type].label}, ${verdictText(e, t)}${effect ? `, ${effect}` : ""}`}
       className={cn(
         "inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-md border bg-[var(--surface-1)] px-1.5 font-mono text-[13px] tabular-nums transition-colors hover:border-[var(--accent)] focus-visible:border-[var(--accent)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11",
         active ? "border-[var(--text-primary)]" : "border-[var(--border)]"

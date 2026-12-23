@@ -172,6 +172,8 @@ export interface Balance {
   losses: number;
   /** Share of duels won under the same filter: what a position is compared with. */
   mean: number;
+  /** Lost duels a teammate traded. */
+  traded: number;
 }
 
 /** Duels won and lost per position of the lineup's player. */
@@ -179,6 +181,7 @@ export function zoneBalance(events: readonly HeatEvent[], filter: HeatFilter): B
   const acc = new Map<string | null, { wins: number; losses: number }>();
   let wins = 0;
   let losses = 0;
+  let traded = 0;
   for (const e of events) {
     if (e.kind !== "duel") continue;
     const outcome = outcomeOf(e, filter);
@@ -192,11 +195,12 @@ export function zoneBalance(events: readonly HeatEvent[], filter: HeatFilter): B
     } else {
       z.losses++;
       losses++;
+      if (e.traded) traded++;
     }
   }
   const mean = winShare(wins, losses);
   const zones = [...acc].map(([place, z]) => ({ place, ...z, verdict: place === null ? null : zoneVerdict(z.wins, z.losses, mean) }));
-  return { zones, wins, losses, mean };
+  return { zones, wins, losses, mean, traded };
 }
 
 /** A part of the map (`placeRegions`): a bombsite's side, mid, Nuke's own ones, or none of them. */
@@ -218,7 +222,7 @@ export const regionVerdict = (wins: number, losses: number, mean: number): ZoneV
  * Worst first, like the positions; the ones too small to judge keep a fixed
  * order after them, and the rest is always last.
  */
-export function regionBalance({ zones, mean }: Balance, regions: Readonly<Record<string, Region>>): RegionBalance[] {
+export function regionBalance({ zones, mean }: Pick<Balance, "zones" | "mean">, regions: Readonly<Record<string, Region>>): RegionBalance[] {
   const rank = (r: RegionBalance) => (r.region === "rest" ? 2 : r.wins + r.losses < MIN_REGION_DUELS ? 1 : 0);
   return REGIONS.flatMap((region): RegionBalance[] => {
     const own = zones.filter((z) => ((z.place !== null && regions[z.place]) || "rest") === region);
@@ -234,6 +238,16 @@ export const onlyZone = (r: RegionBalance): (ZoneBalance & { place: string }) | 
   const [z] = r.zones;
   return r.zones.length === 1 && z.place !== null ? { ...z, place: z.place } : null;
 };
+
+/**
+ * Does a region's colour say something its positions don't? When its busiest
+ * position has the same one, an outline around both only repeats it, and next
+ * to a third red position it can't be told whose it is.
+ */
+export function regionAdds({ region, verdict, zones }: RegionBalance): boolean {
+  const busiest = zones.reduce((a, b) => (b.wins + b.losses > a.wins + a.losses ? b : a));
+  return region !== "rest" && verdict !== null && busiest.verdict !== verdict;
+}
 
 /** Enough duels to read a share: worst first. Too few: the biggest net loss first, numbers only. */
 export function rankZones(zones: readonly ZoneBalance[]): { enough: ZoneBalance[]; few: ZoneBalance[] } {

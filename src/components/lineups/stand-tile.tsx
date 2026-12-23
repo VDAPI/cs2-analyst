@@ -2,27 +2,12 @@
 
 import { useId } from "react";
 import { GRENADE_PATH } from "@/components/maps/utility-icons";
-import { fmtClock, type ThrowTechnique } from "@/lib/analysis/utility";
+import { fmtClock } from "@/lib/analysis/utility";
 import type { RadarConfig } from "@/lib/canvas/radar";
 import { useT } from "@/lib/i18n/client";
-import type { MessageKey, TFunction } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils/cn";
+import { degrees, wayKey } from "./row-text";
 import type { LineupItem } from "./types";
-
-export const TECH_KEY: Record<ThrowTechnique, MessageKey> = {
-  stand: "lineups.techStand",
-  walk: "lineups.techWalk",
-  run: "lineups.techRun",
-  jump: "lineups.techJump",
-};
-
-/** "z wyskoku" is a jump on the spot; with a run-up it is another skill. */
-export const wayKey = (technique: ThrowTechnique, onSpot: boolean): MessageKey => (technique === "jump" && !onSpot ? "lineups.techRunJump" : TECH_KEY[technique]);
-
-/** Degrees above the horizon; negative = down. */
-const degrees = (pitch: number) => -Math.round(pitch) || 0;
-/** "18° w górę". */
-export const aimOf = (pitch: number, t: TFunction) => `${Math.abs(degrees(pitch))}° ${t(degrees(pitch) >= 0 ? "lineups.up" : "lineups.down")}`;
 
 /** World units across the close-up of the start, the least across the throw, and a CS2 player's width. */
 const VIEW_UNITS = 700;

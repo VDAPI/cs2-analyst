@@ -86,6 +86,9 @@ export function tally(events: readonly UtilityEvent[]): Tally {
 /** Grenades that gave nothing. */
 export const wasteOf = (t: Tally) => t.wasted + t.team;
 
+/** The grenades a list shows: all of them, or in "no effect" only what gave nothing. */
+export const listed = (events: readonly UtilityEvent[], waste: boolean) => (waste ? events.filter((e) => isWaste(e.verdict)) : [...events]);
+
 export interface UtilityTarget extends Tally {
   key: string;
   /** Callout; null for a spot the map has no name for. */
@@ -192,7 +195,7 @@ export interface UtilityRoute {
   events: UtilityEvent[];
 }
 
-/** Who threw at a target and from where, most grenades first. */
+/** Who threw at a target and from where, most grenades first; of each, those that worked first, so a shortened list never hides them. */
 export function throwerRoutes(events: readonly UtilityEvent[]): UtilityRoute[] {
   const out = new Map<string, UtilityRoute>();
   for (const e of events) {
@@ -201,7 +204,10 @@ export function throwerRoutes(events: readonly UtilityEvent[]): UtilityRoute[] {
     if (r) r.events.push(e);
     else out.set(key, { key, steamId: e.steamId, player: e.player, fromPlace: e.fromPlace, events: [e] });
   }
-  return [...out.values()].sort((a, b) => b.events.length - a.events.length || a.events[0].round - b.events[0].round);
+  const empty = (e: UtilityEvent) => Number(e.verdict !== "worked");
+  return [...out.values()]
+    .sort((a, b) => b.events.length - a.events.length || a.events[0].round - b.events[0].round)
+    .map((r) => ({ ...r, events: [...r.events].sort((a, b) => empty(a) - empty(b)) }));
 }
 
 export interface SourceBeam {

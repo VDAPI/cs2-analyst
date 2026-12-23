@@ -28,6 +28,8 @@ interface ZoneDetailProps {
   /** "nick +4, 21 gru" on a screen with several matches, else null. */
   matchLabel: ((match: string) => string) | null;
   tradeSeconds: number;
+  /** "8/75": the same on the whole map, under the same filters. */
+  tradedEverywhere: string;
   active: HeatEvent | null;
   onActive: (event: HeatEvent | null) => void;
   /** Brings the map into view: on a phone it is above the list. */
@@ -38,7 +40,7 @@ interface ZoneDetailProps {
 export const DETAIL_PANELS = ["heatmapy.skad", "heatmapy.kto", "heatmapy.smierci"];
 
 /** One position opened: from where it gets hit, who dies there, and every death with its way into the replay. */
-export function ZoneDetail({ place, detail, verdict, under, onPlace, nameOf, matchLabel, tradeSeconds, active, onActive, onShowMap, onBack }: ZoneDetailProps) {
+export function ZoneDetail({ place, detail, verdict, under, onPlace, nameOf, matchLabel, tradeSeconds, tradedEverywhere, active, onActive, onShowMap, onBack }: ZoneDetailProps) {
   const t = useT();
   const [all, setAll] = useState(false);
   const { wins, losses, deaths, traded, players, from } = detail;
@@ -68,7 +70,7 @@ export function ZoneDetail({ place, detail, verdict, under, onPlace, nameOf, mat
               <b className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">
                 {traded}/{losses}
               </b>
-              <InfoPopover label={t("heatmaps.info")}>{t("heatmaps.tradeInfo", { s: tradeSeconds })}</InfoPopover>
+              <InfoPopover label={t("heatmaps.info")}>{t("heatmaps.tradeInfo", { s: tradeSeconds, all: tradedEverywhere })}</InfoPopover>
             </span>
           )}
         </div>

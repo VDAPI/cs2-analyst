@@ -13,11 +13,13 @@ import { cn } from "@/lib/utils/cn";
 import type { DraftTarget } from "./callout-draft";
 import type { CalloutPick, CalloutPlace } from "./callout-types";
 
-const sectionClass = "border-b border-[var(--border)] px-3 py-3 last:border-b-0 sm:px-4";
+export const CALLOUT_PANELS = { map: "callouts.map", pick: "callouts.pick", proposals: "callouts.proposals", list: "callouts.list" };
+
+const note = "text-[13px] text-[var(--text-tertiary)]";
 const laneText = (p: { laneA: string; laneB: string }) => [p.laneA && `A: ${p.laneA}`, p.laneB && `B: ${p.laneB}`].filter(Boolean).join(" · ");
 
-/** The name picked on the map: what the analysis makes of it, and the way to change it. */
-export function PickCard({
+/** The name picked on the map: what the analysis makes of it, and the way to change it. Stays in view above a long list. */
+export function PickPanel({
   pick,
   zones,
   places,
@@ -43,17 +45,20 @@ export function PickCard({
   const skipped = pick?.kind === "proposal" ? proposals.skipped.find((s) => s.proposal.id === pick.id) : undefined;
   const proposal = ready ?? skipped?.proposal;
   const item = zone ?? proposal ?? place;
-  if (!item) return places.length + zones.length === 0 ? <p className={cn(sectionClass, "text-sm text-[var(--text-tertiary)]")}>{t("calloutMap.noDemos")}</p> : null;
+  if (!item) return null;
   const target: DraftTarget = zone ? { kind: "zone", zone } : proposal ? { kind: "proposal", proposal } : { kind: "place", place: place! };
+  const name = place ? place.short : zone ? zone.name : proposal!.name;
+  const kind = zone ? t(zone.team ? "calloutMap.drawnTeam" : "calloutMap.drawn") : proposal ? t("calloutMap.suggested") : place!.human === place!.short ? "" : t("calloutMap.fromGame", { name: place!.human });
   return (
-    <section className={cn(sectionClass, "space-y-3 last:border-b")} aria-live="polite">
-      <div>
-        <h2 className="font-display text-xl font-semibold text-[var(--text-primary)]">{place ? place.short : zone ? zone.name : proposal!.name}</h2>
-        <p className="text-[13px] text-[var(--text-tertiary)]">
-          {zone ? t(zone.team ? "calloutMap.drawnTeam" : "calloutMap.drawn") : proposal ? t("calloutMap.suggested") : t("calloutMap.fromGame", { name: place!.human })}
-        </p>
-      </div>
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+    <Panel
+      id={CALLOUT_PANELS.pick}
+      title={name}
+      summary={item.ctSpot && <span className="font-sans text-[var(--ct-blue)]">{item.ctSpot}</span>}
+      actions={kind && <span className={cn("ml-auto min-w-0 truncate", note)}>{kind}</span>}
+      className="!grow-0 @[60rem]/studio:sticky @[60rem]/studio:top-0 @[60rem]/studio:z-10 @[60rem]/studio:bg-[var(--surface-1)]"
+      bodyClassName="gap-3 px-3 py-3 sm:px-5"
+    >
+      <dl aria-live="polite" className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
         <dt className="text-[var(--text-tertiary)]">{t("calloutMap.ct")}</dt>
         <dd className={item.ctSpot ? "font-semibold text-[var(--ct-blue)]" : "text-[var(--text-tertiary)]"}>{item.ctSpot || t("calloutMap.none")}</dd>
         <dt className="text-[var(--text-tertiary)]">{t("calloutMap.t")}</dt>
@@ -72,7 +77,7 @@ export function PickCard({
           </Button>
         </div>
       )}
-    </section>
+    </Panel>
   );
 }
 
@@ -82,7 +87,7 @@ export interface Accepted {
   at: string;
 }
 
-/** After accepting: how many zones were added, and the way back. Under the map on a phone it floats like a toast. */
+/** After accepting: how many zones were added, and the way back. In the map's bar; on small screens it floats like a toast. */
 export function AcceptedBar({ accepted, busy, onUndo, onClose }: { accepted: Accepted; busy: boolean; onUndo: () => void; onClose: () => void }) {
   const t = useT();
   const undo = useRef<HTMLButtonElement>(null);
@@ -93,16 +98,16 @@ export function AcceptedBar({ accepted, busy, onUndo, onClose }: { accepted: Acc
   return (
     <div
       role="status"
-      className="flex items-center gap-2 border-b border-[var(--border)] bg-[var(--surface-2)] py-1.5 pl-3 pr-1.5 text-sm sm:pl-4 max-lg:fixed max-lg:inset-x-3 max-lg:bottom-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom)+12px)] max-lg:z-40 max-lg:rounded-lg max-lg:border max-lg:border-[var(--border-hover)] max-lg:shadow-[var(--shadow-md)]"
+      className="flex items-center gap-2 text-sm max-lg:bg-[var(--surface-2)] max-lg:py-1.5 max-lg:pl-3 max-lg:pr-1.5 max-lg:fixed max-lg:inset-x-3 max-lg:bottom-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom)+12px)] max-lg:z-40 max-lg:rounded-lg max-lg:border max-lg:border-[var(--border-hover)] max-lg:shadow-[var(--shadow-md)]"
     >
       <Check className="h-4 w-4 shrink-0 text-[var(--good)]" aria-hidden />
       <span className="min-w-0 flex-1 font-semibold text-[var(--text-primary)]">
         {t("calloutMap.accepted")} <span className="font-mono">{accepted.ids.length}</span>
       </span>
-      <Button ref={undo} type="button" variant="secondary" disabled={busy} onClick={onUndo}>
+      <Button ref={undo} type="button" variant="secondary" size="sm" className="max-lg:h-11" disabled={busy} onClick={onUndo}>
         {t("calloutMap.undo")}
       </Button>
-      <Button type="button" variant="ghost" size="icon" aria-label={t("common.close")} onClick={onClose}>
+      <Button type="button" variant="ghost" size="icon" className="lg:h-9 lg:w-9" aria-label={t("common.close")} onClick={onClose}>
         <X className="h-4 w-4" aria-hidden />
       </Button>
     </div>
@@ -110,8 +115,9 @@ export function AcceptedBar({ accepted, busy, onUndo, onClose }: { accepted: Acc
 }
 
 /** Ready-made zones to accept: nothing here counts in the analysis before that. */
-export function ProposalsCard({
+export function ProposalsPanel({
   split,
+  info,
   shown,
   selected,
   busy,
@@ -120,6 +126,8 @@ export function ProposalsCard({
   onAccept,
 }: {
   split: ProposalSplit;
+  /** Draw the (i): only in the browser, its id in the server's HTML can differ. */
+  info: boolean;
   shown: boolean;
   selected: CalloutPick;
   busy: boolean;
@@ -139,7 +147,6 @@ export function ProposalsCard({
     rows?.[Math.min(acceptedRow.current, rows.length - 1)]?.focus({ preventScroll: true });
     acceptedRow.current = null;
   }, [ready]);
-  if (ready.length + skipped.length === 0) return null;
   const picked = selected?.kind === "proposal" ? selected.id : null;
   // Accepting takes a name whole, so a name in two pieces is one row.
   const names = new Map<string, ZoneProposal[]>();
@@ -147,26 +154,26 @@ export function ProposalsCard({
   const rows = [...names.values()].sort((a, b) => a[0].name.localeCompare(b[0].name));
   return (
     <Panel
-      id="callouts.proposals"
+      id={CALLOUT_PANELS.proposals}
       title={t("calloutMap.proposals")}
       summary={ready.length}
       actions={
         <span className="ml-auto flex items-center gap-2">
           <span className="font-mono text-sm text-[var(--text-secondary)]">{ready.length}</span>
-          <InfoPopover label={t("calloutMap.infoButton")}>{t("calloutMap.proposalsInfo")}</InfoPopover>
+          <span className="h-6 w-6">{info && <InfoPopover label={t("calloutMap.infoButton")}>{t("calloutMap.proposalsInfo")}</InfoPopover>}</span>
         </span>
       }
-      className="grow-0"
-      bodyClassName="gap-2 px-3 py-3 sm:px-4"
+      className="!grow-0"
+      bodyClassName="gap-2 px-3 py-3 sm:px-5"
     >
       {ready.length > 0 && <ToggleRow label={t("calloutMap.showProposals")} checked={shown} onChange={onShown} />}
       {shown && ready.length > 0 && (
         <Button type="button" className="w-full" disabled={busy} onClick={() => onAccept()}>
-          {t("calloutMap.acceptAll")} <span className="font-mono">({ready.length})</span>
+          {t("calloutMap.acceptAll")}
         </Button>
       )}
       {rows.length > 0 && (
-        <Fold title={t("calloutMap.oneByOne")} >
+        <Fold title={t("calloutMap.oneByOne")}>
           <ul ref={list} className="divide-y divide-[var(--divider)]">
             {rows.map((pieces, i) => (
               <li key={pieces[0].id} className="flex items-center gap-1 py-0.5">
@@ -231,8 +238,8 @@ function Fold({ title, count, children }: { title: string; count?: number; child
 export function HiddenZones({ zones, busy, onRestore }: { zones: Zone[]; busy: boolean; onRestore: (zone: Zone) => void }) {
   const t = useT();
   return (
-    <section className={cn(sectionClass, "space-y-1")}>
-      <h2 className="label-overline text-[var(--text-tertiary)]">{t("calloutMap.hidden")}</h2>
+    <section className="space-y-1 border-b border-[var(--border)] px-3 py-3 sm:px-5">
+      <h3 className="label-overline text-[var(--text-tertiary)]">{t("calloutMap.hidden")}</h3>
       {zones.map((z) => (
         <p key={z.id} className="flex min-h-11 items-center justify-between gap-2 text-sm text-[var(--text-secondary)]">
           <span className="min-w-0 truncate">{z.name}</span>
@@ -246,9 +253,21 @@ export function HiddenZones({ zones, busy, onRestore }: { zones: Zone[]; busy: b
 }
 
 /** Every name on the map as text: for the keyboard and screen readers, and to find one by name. */
-export function PlaceList({ zones, places, selected, onPick }: { zones: Zone[]; places: CalloutPlace[]; selected: CalloutPick; onPick: (pick: CalloutPick) => void }) {
+export function PlaceList({
+  zones,
+  places,
+  selected,
+  onPick,
+  children,
+}: {
+  zones: Zone[];
+  places: CalloutPlace[];
+  selected: CalloutPick;
+  onPick: (pick: CalloutPick) => void;
+  /** Above the names. */
+  children?: React.ReactNode;
+}) {
   const t = useT();
-  if (zones.length + places.length === 0) return null;
   const row = (key: string, name: string, note: string, item: { ctSpot: string; laneA: string; laneB: string }, pick: CalloutPick, on: boolean) => (
     <li key={key}>
       <RowButton pressed={on} onClick={() => onPick(on ? null : pick)}>
@@ -265,16 +284,18 @@ export function PlaceList({ zones, places, selected, onPick }: { zones: Zone[]; 
   );
   return (
     <Panel
-      id="callouts.list"
+      id={CALLOUT_PANELS.list}
       title={t("calloutMap.list")}
       summary={zones.length + places.length}
       actions={<span className="ml-auto font-mono text-sm text-[var(--text-secondary)]">{zones.length + places.length}</span>}
-      className="grow-0"
+      className="!grow-0"
     >
-      <ul className="divide-y divide-[var(--divider)] px-1 sm:px-2">
+      {children}
+      {zones.length + places.length === 0 && <p className="px-3 py-3 text-sm text-[var(--text-tertiary)] sm:px-5">{t("calloutMap.noDemos")}</p>}
+      <ul className="divide-y divide-[var(--divider)] px-1 sm:px-3">
         {[...zones]
           .sort((a, b) => a.name.localeCompare(b.name))
-          .map((z) => row(z.id, z.name, t(z.team ? "calloutMap.drawnTeam" : "calloutMap.drawn"), z, { kind: "zone", id: z.id }, selected?.kind === "zone" && selected.id === z.id))}
+          .map((z) => row(z.id, z.name, z.team ? t("calloutMap.drawnTeam") : "", z, { kind: "zone", id: z.id }, selected?.kind === "zone" && selected.id === z.id))}
         {places.map((p) => row(p.raw, p.short, p.short === p.human ? "" : p.human, p, { kind: "place", raw: p.raw }, selected?.kind === "place" && selected.raw === p.raw))}
       </ul>
     </Panel>

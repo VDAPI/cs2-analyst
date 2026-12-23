@@ -212,6 +212,9 @@ export function setposCommand(l: Pick<Lineup, "x" | "y" | "z" | "pitch" | "yaw">
   return `setpos ${l.x.toFixed(2)} ${l.y.toFixed(2)} ${l.z.toFixed(2)};setang ${l.pitch.toFixed(2)} ${l.yaw.toFixed(2)} 0`;
 }
 
+/** Metres over the ground from the hand to the landing (a CS2 unit is an inch). */
+export const flightMeters = (l: { x: number; y: number; land: Point3 }) => Math.round(d2(l, l.land) * 0.0254);
+
 const TYPE_NAME: Record<GrenadeKind, string> = {
   SMOKE: "Smoke",
   FLASH: "Flash",

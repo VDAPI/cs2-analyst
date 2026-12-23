@@ -32,7 +32,7 @@ import { HeatmapPoints, POINTS_PANEL, PointTypes, type PointType } from "./heatm
 import { DETAIL_PANELS, ZoneDetail } from "./zone-detail";
 import { VERDICT_TEXT, ZoneList } from "./zone-list";
 import { ZoneMap, type ZoneMapLayer } from "./zone-map";
-import { ZoneRegionStrip } from "./zone-region-strip";
+import { MAP_LINE, ZoneRegionStrip } from "./zone-region-strip";
 import { useMapRadar, useZoneScene } from "./zone-scene";
 
 const ZONES_PANEL = "heatmapy.strefy";
@@ -206,6 +206,8 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
   const clear = () => change({ side: null, player: null });
 
   // ─── Pieces ─────────────────────────────────────────────
+  const share = total > 0 ? `${Math.round(winShare(balance.wins, balance.losses) * 100)}%` : "–";
+  const headline = view === "zones" ? share : events ? `${counts.kills}–${counts.deaths}` : "–";
   const only = matchId ? matches[0] : null;
   // From the picked lineup's side, like every other number on the screen.
   const score = only && (who === "rivals" ? [only.score[1], only.score[0]] : only.score);
@@ -278,6 +280,7 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
                 }
           }
           tradeSeconds={tradeSeconds}
+          tradedEverywhere={`${balance.traded}/${balance.losses}`}
           active={shot}
           onActive={setShot}
           onShowMap={() => document.querySelector(`#panel-${MAP_PANEL.replace(".", "-")} canvas`)?.scrollIntoView({ block: "nearest", behavior: "smooth" })}
@@ -325,18 +328,21 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
             >
               <ChevronLeft className="h-5 w-5" />
             </Link>
-            <span className="truncate">{mapName}</span>
-            {score && (
-              <span className="hidden shrink-0 font-mono text-lg tabular-nums text-[var(--text-secondary)] sm:inline">
-                <span className={cn(focus.mode === "ours" && who !== "rivals" && score[0] > score[1] && "text-[var(--accent-2)]")}>{score[0]}</span>:{score[1]}
-              </span>
-            )}
+            {/* The score drops to a second line, out of sight, where the map's name leaves no room for it. */}
+            <span className="flex h-7 min-w-0 flex-1 flex-wrap items-center gap-x-2 overflow-hidden leading-7 sm:h-8 sm:leading-8">
+              <span className="max-w-full truncate">{mapName}</span>
+              {score && (
+                <span className="font-mono text-base tabular-nums tracking-normal text-[var(--text-secondary)] sm:text-lg">
+                  <span className={cn(focus.mode === "ours" && who !== "rivals" && score[0] > score[1] && "text-[var(--accent-2)]")}>{score[0]}</span>:{score[1]}
+                </span>
+              )}
+            </span>
           </span>
         }
         center={
-          view === "zones" ? (
-            <div className="flex items-center gap-2.5">
-              <b className="font-mono text-[34px] font-semibold leading-none tracking-[-0.04em] tabular-nums sm:text-[40px]">{total > 0 ? `${Math.round(winShare(balance.wins, balance.losses) * 100)}%` : "–"}</b>
+          <div className="flex items-center gap-2.5">
+            <b className="font-mono text-[34px] font-semibold leading-none tracking-[-0.04em] tabular-nums sm:text-[40px]">{headline}</b>
+            {view === "zones" ? (
               <span className="text-[13px] leading-tight text-[var(--text-secondary)]">
                 <span className="block font-semibold text-[var(--text-primary)]">{t(activePlayer ? "heatmaps.playerAverage" : "heatmaps.teamAverage")}</span>
                 {t("heatmaps.wonDuels")}{" "}
@@ -346,8 +352,16 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
                   </span>
                 )}
               </span>
-            </div>
-          ) : undefined
+            ) : (
+              <span className="flex items-center gap-1 text-[13px] font-semibold text-[var(--text-primary)]">
+                {t("heatmaps.killsDeaths")}
+                <InfoPopover label={t("heatmaps.info")}>
+                  {t("heatmaps.pointsInfo")}
+                  {who !== "all" && ` ${t("heatmaps.pointsDuels", { duels: `${balance.wins}–${balance.losses}` })}`}
+                </InfoPopover>
+              </span>
+            )}
+          </div>
         }
         meta={
           cameFrom &&
@@ -419,14 +433,12 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
                       ]}
                     />
                   )}
-                  {/* One column: the answer to a tap is above the map, in place of the view switch, so the map does not move. */}
-                  {zone && detail && events && <OpenedZone place={zone} wins={detail.wins} losses={detail.losses} verdict={verdict} onClose={close} />}
                   <Segmented<"zones" | "points">
                     size="sm"
                     label={t("heatmaps.view")}
                     value={view}
                     onChange={(v) => change({ view: v === "points" ? v : named ? null : "zones", zone: null, ...(v === "zones" && who === "all" && { who: null }) })}
-                    className={cn(touch, zone && events && "hidden @[60rem]/studio:flex")}
+                    className={touch}
                     options={[
                       { value: "zones", label: t("heatmaps.zones") },
                       { value: "points", label: t("heatmaps.points") },
@@ -435,8 +447,12 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
                 </div>
               }
             >
-              {/* One column only: next to the list it would say the same twice. */}
-              {view === "zones" && regions && <ZoneRegionStrip regions={regions} className="@[60rem]/studio:hidden" />}
+              {/* One column only: next to the list it would say the same twice. A tap is answered in the same line. */}
+              {zone && detail && events ? (
+                <OpenedZone place={zone} wins={detail.wins} losses={detail.losses} verdict={verdict} onClose={close} />
+              ) : (
+                view === "zones" && regions && <ZoneRegionStrip regions={regions} className="@[60rem]/studio:hidden" />
+              )}
               {view === "points" && (
                 <div className="border-b border-[var(--border)] px-3 py-2 sm:px-5 @[60rem]/studio:hidden">
                   <PointTypes type={type} onType={onType} counts={counts} />
@@ -463,24 +479,24 @@ export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, recent, 
   );
 }
 
-/** "A 33% · 5–10 ✕": the opened position over the map, where its numbers are far below. */
+/** "Strefa A 33% 5–10 ✕": the opened position over the map, where its numbers are far below. */
 function OpenedZone({ place, wins, losses, verdict, onClose }: { place: string; wins: number; losses: number; verdict: ZoneVerdict; onClose: () => void }) {
   const t = useT();
   const share = balanceText(wins, losses);
   return (
-    <div role="status" className="flex min-w-0 items-center rounded-lg border border-[var(--accent)] bg-[var(--accent-muted)] py-1 pl-3 text-sm @[60rem]/studio:hidden">
-      <span className="truncate font-display font-semibold">{place}</span>
+    <div role="status" className={cn(MAP_LINE, "flex min-w-0 items-center bg-[var(--accent-muted)] pl-3 text-sm sm:pl-5 @[60rem]/studio:hidden")}>
+      <span className="truncate font-display font-semibold">{t("heatmaps.zone", { name: place })}</span>
       <span className={cn("ml-2 shrink-0 font-mono font-semibold tabular-nums", verdict && VERDICT_TEXT[verdict])}>{share}</span>
       {share.endsWith("%") && (
-        <span className="ml-1.5 shrink-0 font-mono text-[13px] tabular-nums text-[var(--text-secondary)]">
-          · {wins}–{losses}
+        <span className="ml-2 shrink-0 font-mono text-[13px] tabular-nums text-[var(--text-secondary)]">
+          {wins}–{losses}
         </span>
       )}
       <button
         type="button"
         onClick={onClose}
         aria-label={t("heatmaps.closeZone", { zone: place })}
-        className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none"
+        className="ml-auto grid h-11 w-11 shrink-0 place-items-center rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none"
       >
         <X className="h-4 w-4" aria-hidden />
       </button>

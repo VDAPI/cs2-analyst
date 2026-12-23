@@ -31,6 +31,7 @@ import {
 import {
   byThrow,
   groupTargets,
+  listed,
   middlePoint,
   placeCaption,
   playerRows,
@@ -46,8 +47,9 @@ import {
   type ThrowElsewhere,
   type UtilityEvent,
 } from "@/components/maps/utility-targets";
-import { asRing, cameraOn, layoutTargets, MAX_BEAMS, placeCaptions, strongestBeams, WHOLE_MAP } from "@/components/maps/utility-layout";
-import { metAtFire, roundLabels } from "@/app/(dashboard)/grenades/[matchId]/throw-text";
+import { asRing, cameraOn, countOf, enterView, layoutTargets, MAX_BEAMS, placeCaptions, shareNames, strongestBeams, WHOLE_MAP } from "@/components/maps/utility-layout";
+import { metAtFire, roundLabels, verdictText } from "@/app/(dashboard)/grenades/[matchId]/throw-text";
+import { createT } from "@/lib/i18n/translate";
 
 let failed = 0;
 function check(name: string, ok: boolean, detail?: unknown) {
@@ -196,6 +198,10 @@ eq("most wasted first", groupTargets(events, true)[0].name, "Mid");
 eq("targets add up to the total", targets.reduce((s, t) => s + wasteOf(t), 0), wasteOf(total));
 eq("the marker sits on a real landing", middlePoint([{ x: 0, y: 0, z: 0 }, { x: 10, y: 0, z: 0 }, { x: 100, y: 0, z: 0 }]), { x: 10, y: 0, z: 0 });
 eq("routes: who and from where", throwerRoutes(targets[0].events).map((r) => [r.player, r.events.length]), [["Ala", 4], ["Bob", 1]]);
+eq("a list in no effect holds as many throws as its number says; otherwise all of them", [listed(events, true).length, listed(events, false).length], [wasteOf(total), events.length]);
+eq("what worked comes first in a player's throws, the rest in the order thrown", throwerRoutes([
+  ev({ id: "r1", round: 1 }), ev({ id: "r2", round: 2, verdict: "team" }), ev({ id: "r3", round: 3, verdict: "worked" }), ev({ id: "r4", round: 4, verdict: "worked" }),
+])[0].events.map((e) => e.id), ["r3", "r4", "r1", "r2"]);
 eq("an unknown throw draws no beam", sourceBeams(targets[2].events).reduce((s, b) => s + b.count, 0), 1);
 eq("in the order thrown, not the order they went off", [
   ev({ id: "late", round: 2, throwTick: 10, tick: 20 }), ev({ id: "smoke", tick: 300, throwTick: 100 }), ev({ id: "flash", tick: 200, throwTick: 150 }), ev({ id: "unknown", tick: 120, throwTick: null }),
@@ -275,11 +281,31 @@ check("every target with 5 judged is a ring, whatever the limit", layoutTargets(
 const dotNode = layoutTargets(groupTargets(crowded), plain, 2, true, SIZE).find((n) => !n.big)!;
 eq("a picked dot grows where it stands", [asRing(dotNode, 2, true).x, asRing(dotNode, 2, true).big, asRing(dotNode, 2, true).r > dotNode.r], [dotNode.x, true, true]);
 
-const ringBoxes = rings.map((c): [number, number, number, number] => [c.x - c.r, c.y - c.r, c.x + c.r, c.y + c.r]);
-const placedCaptions = placeCaptions(rings.map((own) => ({ own, w: 90 })), rings, ringBoxes, 34, 2, SIZE);
-const gap = ([x0, y0, x1, y1]: [number, number, number, number], c: { x: number; y: number; r: number }) => Math.hypot(Math.max(x0 - c.x, 0, c.x - x1), Math.max(y0 - c.y, 0, c.y - y1)) - c.r;
-check("a caption is always clearly nearest to its own ring", placedCaptions.every((box, i) => !box || rings.every((r, j) => i === j || gap(box, r) > gap(box, rings[i]) + 8)), placedCaptions);
-check("in a crowd a caption without room is left out, the others stay", placedCaptions.some((c) => !c) && placedCaptions.some(Boolean), placedCaptions);
+const placedCaptions = placeCaptions(rings.map((own) => ({ own, w: 90 })), { circles: rings }, 34, 2, SIZE);
+type Rect = [x0: number, y0: number, x1: number, y1: number];
+const gap = ([x0, y0, x1, y1]: Rect, c: { x: number; y: number; r: number }) => Math.hypot(Math.max(x0 - c.x, 0, c.x - x1), Math.max(y0 - c.y, 0, c.y - y1)) - c.r;
+const overlap = (a: Rect, b: Rect) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+check("a caption is always nearest to its own ring and covers none", placedCaptions.every((c, i) => !c || rings.every((r, j) => i === j || (gap(c.box, r) > gap(c.box, rings[i]) && gap(c.box, r) > 0))), placedCaptions);
+check("no two captions overlap", placedCaptions.every((a, i) => placedCaptions.every((b, j) => i >= j || !a || !b || !overlap(a.box, b.box))), placedCaptions);
+const ringAt = (x: number, y: number, name?: string) => ({ x, y, r: 26, name });
+const one = (own: ReturnType<typeof ringAt>, circles: ReturnType<typeof ringAt>[], more = {}) => placeCaptions([{ own, w: 90, must: true }], { circles, ...more }, 34, 2, SIZE)[0];
+const middle = ringAt(500, 500, "Window");
+eq("room beside the ring: no line", one(middle, [middle])?.lines, []);
+const walls = [[380, 0, 470, 1024], [530, 0, 620, 1024], [470, 420, 530, 580]] as Rect[];
+check("no room beside it: further away, with a line to it", (one(middle, [middle], { boxes: walls })?.lines.length ?? 0) === 1 && one(middle, [middle], { boxes: walls })!.lines[0].to === middle, one(middle, [middle], { boxes: walls }));
+const closed = Array.from({ length: 8 }, (_, i) => ringAt(500 + 62 * Math.cos((i * Math.PI) / 4), 500 + 62 * Math.sin((i * Math.PI) / 4), `P${i}`));
+eq("closed in by others: rather none than one that names a neighbour", one(middle, [middle, ...closed]), null);
+const cover = Array.from({ length: 72 }, (_, i) => ({ x: 380 + (i % 9) * 30, y: 395 + Math.floor(i / 9) * 30, r: 8 }));
+check("small dots all around don't take the caption away", one(middle, [middle], { dots: cover }) != null);
+const tight = [ringAt(500, 500, "Hut"), ringAt(500, 600, "Roof")];
+const only = [[0, 0, 1024, 560], [0, 640, 1024, 1024], [0, 560, 465, 640]] as Rect[];
+eq("a caption with one place left goes before one that has a choice", placeCaptions(tight.map((own) => ({ own, w: 90, must: true })), { circles: tight, boxes: only.slice(1) }, 34, 2, SIZE).map(Boolean), [true, true]);
+
+const spot = (name: string, x: number, y = 0) => ({ x, y, r: 7, name });
+eq("two spots of one name side by side share a caption, one far away has its own", shareNames([spot("Alley", 0), spot("Alley", 60), spot("Short", 80), spot("Alley", 600)], 2).map((g) => [g.names, 1 + g.twins.length]), [[["Alley"], 2], [["Short"], 1], [["Alley"], 1]]);
+eq("different names on one spot share it too", shareNames([spot("Heaven", 0), spot("Rafters", 6)], 2).map((g) => g.names), [["Heaven", "Rafters"]]);
+eq("a source outside the view is named where its line comes in", [[], [[900, 0, 1024, 700] as Rect]].map((boxes) => enterView({ x: 1200, y: 500 }, { x: 400, y: 500, r: 20 }, boxes, SIZE)).map((p) => p.x > 1000 && p.x <= SIZE ? "edge" : p.x > 880 && p.x <= 900 ? "past the button" : p), ["edge", "past the button"]);
+eq("a ring stands for judged grenades, in no effect for those that gave nothing", [groupTargets(crowd).reduce((n, x) => n + countOf(x, false), 0), groupTargets(crowd).reduce((n, x) => n + countOf(x, true), 0)], [tally(crowd).judged, wasteOf(tally(crowd))]);
 
 eq("spread over the map, or nothing: the whole map", [cameraOn([{ x: 100, y: 100 }, { x: 900, y: 900 }], SIZE) === WHOLE_MAP, cameraOn([], SIZE) === WHOLE_MAP], [true, true]);
 const busy = [{ x: 450, y: 100 }, { x: 800, y: 480 }];
@@ -296,6 +322,9 @@ const burnt = (over: Partial<UtilityEvent>) => metAtFire(ev({ type: "MOLOTOV", v
 eq("a molotov that only met an enemy says so; damage, a kill or no effect speak for themselves", [
   burnt({}), burnt({ damage: FIRE_MIN_HP - 1 }), burnt({ damage: FIRE_MIN_HP }), burnt({ kills: 1 }), burnt({ verdict: "wasted" }), burnt({ type: "HE" }),
 ], [true, true, false, false, false, false]);
+
+const said = (over: Partial<UtilityEvent>) => verdictText(ev({ type: "HE", ...over }), createT("pl"));
+eq("an HE that took a few HP is not called empty", [said({ damage: HE_MIN_HP - 1 }), said({}), said({ damage: HE_MIN_HP, verdict: "worked" }), said({ type: "FLASH" })], [`poniżej ${HE_MIN_HP} HP`, "puste", "działa", "puste"]);
 
 if (failed) {
   console.error(`\n${failed} failed`);

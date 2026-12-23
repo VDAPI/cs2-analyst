@@ -4,9 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MapViewport } from "./map-viewport";
 import { useCanvasUiScale, useRadarImage } from "./use-canvas";
 import { GRENADE_PATH } from "./utility-icons";
-import { asRing, cameraOn, inView, layoutTargets, placeCaptions, strongestBeams, WHOLE_MAP, type Camera, type TargetNode } from "./utility-layout";
-import { MIN_JUDGED, needsLeader, sourceBeams, wasteOf, type Circle, type UtilityEvent, type UtilityTarget } from "./utility-targets";
-import { isWaste, type ThrowVerdict } from "@/lib/analysis/utility-verdict";
+import { asRing, beamCurve, cameraOn, countOf, enterView, inView, layoutTargets, placeCaptions, shareNames, strongestBeams, WHOLE_MAP, type Camera, type TargetNode } from "./utility-layout";
+import { listed, MIN_JUDGED, needsLeader, sourceBeams, wasteOf, type Circle, type UtilityEvent, type UtilityTarget } from "./utility-targets";
+import { type ThrowVerdict } from "@/lib/analysis/utility-verdict";
 import { CANVAS_COLORS, GRENADE_STYLE } from "@/lib/canvas/palette";
 import { drawFloorLabel, drawRadarBackground, floorOf, makeWorldToCanvas, type RadarConfig, type WorldToCanvas } from "@/lib/canvas/radar";
 import type { Point3 } from "@/lib/analysis/utility";
@@ -100,8 +100,12 @@ export function UtilityTargetsMap({ targets, mapName, mapConfig, waste = false, 
   );
   // The button moves to the other corner when a ring stands under it.
   const right = nodes.some((n) => n.big && n.x - n.r < BUTTON.w * px && n.y + n.r > SIZE - BUTTON.h * px);
-  // Targets on the lower floor that the close view leaves out.
-  const below = camera === WHOLE_MAP ? 0 : targets.filter((x) => (!waste || wasteOf(x) > 0) && floorOf(mapConfig, x.at.z) === "lower" && !inView(project(x.at.x, x.at.y, x.at.z), SIZE)).length;
+  // Targets on the lower floor that the close view leaves out; their grenades are counted as in the rings.
+  const below = useMemo(
+    () => (camera === WHOLE_MAP ? [] : targets.filter((x) => (!waste || wasteOf(x) > 0) && floorOf(mapConfig, x.at.z) === "lower" && !inView(project(x.at.x, x.at.y, x.at.z), SIZE))),
+    [camera, targets, waste, mapConfig, project]
+  );
+  const belowCount = below.reduce((n, x) => n + countOf(x, waste), 0);
 
   useEffect(() => {
     const ctx = canvasRef.current?.getContext("2d");
@@ -139,9 +143,9 @@ export function UtilityTargetsMap({ targets, mapName, mapConfig, waste = false, 
           className={cn("absolute bottom-2 flex h-9 items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--glass-bg)] px-3 text-[13px] font-semibold text-[var(--text-secondary)] backdrop-blur-md hover:text-[var(--text-primary)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11", right ? "right-2" : "left-2")}
         >
           {t(whole ? "grenadesView.closeUp" : "grenadesView.wholeMap")}
-          {below > 0 && (
+          {below.length > 0 && (
             <span className="text-[var(--text-primary)]">
-              ▼ {lower} <span className="font-mono tabular-nums">{below}</span>
+              ▼ {lower} {belowCount > 0 && <span className="font-mono tabular-nums">{belowCount}</span>}
             </span>
           )}
         </button>
@@ -174,8 +178,10 @@ function useFontsReady(): boolean {
 
 const smokesIn = (target: UtilityTarget) => target.events.filter((e) => e.type === "SMOKE").length;
 
-const font = (weight: number, px: number, family: "display" | "mono") =>
-  `${weight} ${px}px ${family === "display" ? '"Chakra Petch", sans-serif' : '"Geist Mono", monospace'}`;
+type FontFamily = "display" | "mono";
+/** The one place that names the map's fonts. */
+const fontFamily = (family: FontFamily) => (family === "display" ? '"Chakra Petch", sans-serif' : '"Geist Mono", monospace');
+const font = (weight: number, px: number, family: FontFamily) => `${weight} ${px}px ${fontFamily(family)}`;
 
 interface Scene {
   nodes: TargetNode[];
@@ -201,39 +207,43 @@ function drawScene(ctx: CanvasRenderingContext2D, { nodes, project, px, narrow, 
     ctx.fillRect(0, 0, SIZE, SIZE);
   }
 
+  // The buttons in the corners cover whatever is under them.
+  const boxes: Array<[number, number, number, number]> = [[SIZE - 52 * px, 0, SIZE, 100 * px]];
+  if (button) boxes.push([button === "left" ? 0 : SIZE - BUTTON.w * px, SIZE - BUTTON.h * px, button === "left" ? BUTTON.w * px : SIZE, SIZE]);
+
   // Beams first, so every ring and caption stays on top of them.
   const traced = any && focus.length > 0;
-  const shown = (n: TargetNode) => ({ n, events: waste ? n.target.events.filter((e) => isWaste(e.verdict)) : n.target.events });
+  const shown = (n: TargetNode) => ({ n, events: listed(n.target.events, waste) });
   const beams = any
     ? traced
       ? sourceBeams(focus).map((beam) => ({ n: chosen[0], beam }))
       : chosen.flatMap((n) => sourceBeams(shown(n).events).map((beam) => ({ n, beam })))
     : strongestBeams(nodes.filter((n) => n.big).map(shown)).map(({ to, beam }) => ({ n: to.n, beam }));
-  const sources: Array<Circle & { name: string | null }> = [];
+  const sources: Array<Circle & { name: string | null; seen: boolean }> = [];
   for (const { n, beam } of beams) {
     const from = project(beam.at.x, beam.at.y, beam.at.z);
     if (Math.hypot(n.x - from.x, n.y - from.y) < n.r + 8 * px) continue;
     // The traced grenades draw their own exact lines.
     if (!traced) drawBeam(ctx, from, n, (1.2 + Math.min(beam.count, 8) * 0.9) * px * (narrow ? 0.8 : 1), any);
-    if (any && !sources.some((s) => s.name === beam.name && Math.hypot(s.x - from.x, s.y - from.y) < SAME_SOURCE * px)) sources.push({ ...from, r: 3.5 * px, name: beam.name });
+    if (any && !sources.some((s) => s.name === beam.name && Math.hypot(s.x - from.x, s.y - from.y) < SAME_SOURCE * px)) {
+      const seen = inView(from, SIZE);
+      sources.push({ ...(seen ? from : enterView(from, n, boxes, SIZE)), r: 3.5 * px, name: beam.name, seen });
+    }
   }
-  for (const s of sources) dot(ctx, s.x, s.y, s.r, CANVAS_COLORS.accent);
+  for (const s of sources) if (s.seen) dot(ctx, s.x, s.y, s.r, CANVAS_COLORS.accent);
 
   const landings = focus.map((e): Circle => ({ ...project(e.land.x, e.land.y, e.land.z), r: 10 * px }));
-  // Captions of a picked target may cover the rings that stepped back.
-  const circles: Circle[] = any ? [...chosen, ...sources, ...landings] : nodes;
-  const taken = circles.map((n): [number, number, number, number] => [n.x - n.r, n.y - n.r, n.x + n.r, n.y + n.r]);
-  // The buttons in the corners cover whatever is under them.
-  taken.push([SIZE - 52 * px, 0, SIZE, 100 * px]);
-  if (button) taken.push([button === "left" ? 0 : SIZE - BUTTON.w * px, SIZE - BUTTON.h * px, button === "left" ? BUTTON.w * px : SIZE, SIZE]);
-
   ctx.font = font(600, (narrow ? 12 : 13.5) * px, "display");
   const h = 17 * px;
-  const label = (own: Circle, text: string | null) => (text ? [{ own, text, w: ctx.measureText(text).width + 8 * px }] : []);
+  // A spot under a picked ring of the same name shows no dot: nothing to name.
+  const visible = sources.filter((s) => !chosen.some((n) => n.name === s.name && Math.hypot(n.x - s.x, n.y - s.y) < n.r));
+  const label = (own: Circle, text: string | null, must: boolean, twins: Circle[] = []) => (text ? [{ own, twins, text, must, w: ctx.measureText(text).width + 8 * px }] : []);
   const labels = any
-    ? [...label(chosen[0], chosen[0].target.name), ...sources.flatMap((s) => label(s, s.name && fromLabel(s.name)))]
-    : nodes.flatMap((n) => (n.big ? label(n, n.target.name) : []));
-  const captions = placeCaptions(labels, circles, taken, h, px, SIZE);
+    ? [...label(chosen[0], chosen[0].target.name, true), ...shareNames(visible, px).flatMap((s) => label(s.own, fromLabel(s.names.join(", ")), true, s.twins))]
+    : nodes.flatMap((n) => (n.big ? label(n, n.target.name, n.target.judged >= MIN_JUDGED) : []));
+  // Captions of a picked target may cover the rings that stepped back.
+  const obstacles = any ? { circles: [...chosen, ...sources, ...landings], boxes } : { circles: nodes.filter((n) => n.big), dots: nodes.filter((n) => !n.big), boxes };
+  const captions = placeCaptions(labels, obstacles, h, px, SIZE);
 
   // Thin lines under the rings, to the true spot of a ring pushed aside.
   ctx.strokeStyle = CANVAS_COLORS.textTertiary;
@@ -243,6 +253,8 @@ function drawScene(ctx: CanvasRenderingContext2D, { nodes, project, px, narrow, 
     line(ctx, n, n.home);
     dot(ctx, n.home.x, n.home.y, 2.5 * px, CANVAS_COLORS.textSecondary);
   }
+
+  for (const { from, to } of captions.flatMap((c) => c?.lines ?? [])) line(ctx, from, to);
 
   for (const n of nodes) {
     // Traced grenades land on the picked ring: it steps back for them.
@@ -256,9 +268,9 @@ function drawScene(ctx: CanvasRenderingContext2D, { nodes, project, px, narrow, 
   ctx.font = font(600, (narrow ? 12 : 13.5) * px, "display");
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  captions.forEach((box, i) => {
-    if (!box) return;
-    const [x0, y0, x1, y1] = box;
+  captions.forEach((caption, i) => {
+    if (!caption) return;
+    const [x0, y0, x1, y1] = caption.box;
     ctx.fillStyle = "rgba(8, 7, 13, 0.78)";
     ctx.beginPath();
     ctx.roundRect(x0, y0, x1 - x0, h, 4 * px);
@@ -287,10 +299,7 @@ function drawBeam(ctx: CanvasRenderingContext2D, from: { x: number; y: number },
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const len = Math.hypot(dx, dy) || 1;
-  const ex = to.x - (dx / len) * to.r;
-  const ey = to.y - (dy / len) * to.r;
-  const cx = (from.x + ex) / 2 - dy * 0.1;
-  const cy = (from.y + ey) / 2 + dx * 0.1;
+  const { bend: { x: cx, y: cy }, end: { x: ex, y: ey } } = beamCurve(from, to);
   const nx = -dy / len;
   const ny = dx / len;
   const paint = ctx.createLinearGradient(from.x, from.y, ex, ey);
@@ -308,7 +317,7 @@ function drawBeam(ctx: CanvasRenderingContext2D, from: { x: number; y: number },
 
 function drawRing(ctx: CanvasRenderingContext2D, n: TargetNode, px: number, waste: boolean, chosen: boolean, narrow: boolean) {
   const { target } = n;
-  const count = waste ? wasteOf(target) : target.judged;
+  const count = countOf(target, waste);
   dot(ctx, n.x, n.y, n.r, "rgba(8, 7, 13, 0.92)");
   if (target.judged >= MIN_JUDGED) {
     const w = (narrow ? 3.5 : 5) * px;

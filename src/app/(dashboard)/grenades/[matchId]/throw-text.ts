@@ -1,9 +1,12 @@
 import type { UtilityEvent } from "@/components/maps/utility-targets";
-import { FIRE_MIN_HP } from "@/lib/analysis/utility-verdict";
+import { FIRE_MIN_HP, HE_MIN_HP } from "@/lib/analysis/utility-verdict";
 import type { TFunction } from "@/lib/i18n/translate";
 
-/** Our key of each verdict's name. */
-export const VERDICT_KEY = { worked: "worked", wasted: "wasted", team: "team", none: "neutral" } as const;
+const VERDICT_KEY = { worked: "worked", wasted: "wasted", team: "team", none: "neutral" } as const;
+
+/** What a grenade came to; an HE that took a few HP was not empty, only under the bar. */
+export const verdictText = (e: Pick<UtilityEvent, "type" | "verdict" | "damage">, t: TFunction) =>
+  e.type === "HE" && e.verdict === "wasted" && e.damage > 0 ? t("grenadesView.lowHp", { hp: HE_MIN_HP }) : t(`grenadesView.${VERDICT_KEY[e.verdict]}`);
 
 /** "$2700", "$12 300": grouped from five digits, so the columns stay narrow. */
 export const money = (n: number) => "$" + (n < 10_000 ? String(n) : String(n).replace(/\B(?=(\d{3})+$)/g, "\u00a0"));

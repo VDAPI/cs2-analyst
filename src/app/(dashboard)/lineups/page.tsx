@@ -12,9 +12,9 @@ import { getT } from "@/lib/i18n/server";
 import { pluralForm, type MessageKey } from "@/lib/i18n/translate";
 import { ensureMatchLineups } from "@/lib/lineups/backfill";
 import { loadLineupBase, loadWays } from "@/lib/lineups/base";
+import { loadBetter } from "@/lib/lineups/better";
 import { loadChosenThrows, loadSeenMatches, loadSeenThrows } from "@/lib/lineups/load";
 import { lineupPlaces } from "@/lib/lineups/names";
-import { loadLineupNames } from "@/lib/lineups/numbers";
 import { loadMastered } from "@/lib/lineups/persist";
 import { matchLineups, rowOfLineup, teamSet, wayInMatches } from "@/lib/lineups/view";
 import { getTeamContext, type TeamContext } from "@/lib/team/load";
@@ -147,7 +147,7 @@ export default async function LineupsPage({ searchParams }: Props) {
       ctx={ctx}
       back={data.back}
       empty={data.empty}
-      cfg={{ file: cfgFile, exec: execName(cfgFile), failing: tab !== "matches" }}
+      cfg={{ file: cfgFile, exec: execName(cfgFile) }}
       open={data.open}
     />
   );
@@ -165,12 +165,11 @@ export default async function LineupsPage({ searchParams }: Props) {
     const set = teamId ? await prisma.teamLineup.findMany({ where: { teamId, group: { map } }, orderBy: { createdAt: "asc" }, select: { groupId: true } }) : [];
     const inSet = new Set(set.map((s) => s.groupId));
     const common = { setSize: set.length, pickers: [], choices: [], pairs: [], dates: {}, mark: null, back: null };
-    const [{ matches, names, order }, mastered] = await Promise.all([loadSeenMatches(prisma, userId, map, team), loadMastered(prisma, userId, map)]);
+    const [{ matches, names }, mastered] = await Promise.all([loadSeenMatches(prisma, userId, map, team), loadMastered(prisma, userId, map)]);
 
     if (tab === "base") {
       const base = await loadLineupBase(prisma, map, placeOf, userId);
-      const named = await loadLineupNames(prisma, order, placeOf, [...inSet, ...base.map((l) => l.key)]);
-      const itemCtx: ItemContext = { config, names: new Map(), mastered, inSet, named };
+      const itemCtx: ItemContext = { config, names: new Map(), mastered, inSet };
       if (practice) {
         // The finding's picks with this screen's names.
         const byKey = new Map(base.map((l) => [l.key, l]));
@@ -199,6 +198,7 @@ export default async function LineupsPage({ searchParams }: Props) {
         ...common,
         hero: shown.length > 0 && show === "all" ? { value: String(usable.filter((l) => mastered.has(l.key)).length), of: usable.length, unit: t("lineups.masteredUnit") } : null,
         choices: base.length > 0 ? (Object.keys(SHOW_KEY) as Show[]).map((s) => ({ href: href({ tab: "base", show: s === "all" ? null : s }), label: t(SHOW_KEY[s]), active: s === show })) : [],
+        open: params.lineup,
         sections: [...section("lineups.own", t("lineups.ownOnly"), true), ...section("lineups.base", t("lineups.baseCommon"), false)],
         empty: params.finding
           ? { title: t("lineups.practiceTitle"), text: t("lineups.practiceNotFound"), href: href({ tab: "base", finding: null }), cta: t("lineups.tabBase") }
@@ -208,7 +208,7 @@ export default async function LineupsPage({ searchParams }: Props) {
       };
     }
 
-    const itemCtx: Omit<ItemContext, "named"> = { config, names, mastered, inSet };
+    const itemCtx: ItemContext = { config, names, mastered, inSet };
     const dates = Object.fromEntries(matches.map((m) => [m.id, formatShortDate(m.date)]));
 
     if (tab === "set") {
@@ -219,11 +219,9 @@ export default async function LineupsPage({ searchParams }: Props) {
       const kept = set.map((x) => x.groupId);
       const [throws, ways] = await Promise.all([loadSeenThrows(prisma, ours.map((m) => m.id), kept), loadWays(prisma, userId, map, kept, placeOf)]);
       const entries = teamSet(kept.flatMap((id) => ways.get(id) ?? []), throws, team.roster);
-      let named = await loadLineupNames(prisma, order, placeOf);
-      // A lineup taken from the base has the base's number here too.
-      if (kept.some((id) => !named.of.has(id))) named = await loadLineupNames(prisma, order, placeOf, [...kept, ...(await loadLineupBase(prisma, map, placeOf, userId)).map((l) => l.key)]);
+      const better = await loadBetter(prisma, userId, map, matches.map((m) => m.id), entries.filter((e) => e.change > 0), placeOf);
       const items = entries.map((e): LineupItem => {
-        const item = wayItem(e, { ...itemCtx, named });
+        const item = wayItem(e, { ...itemCtx, better });
         return { ...item, side: e.throws.length > 0 ? item.side : "both" };
       });
       const known = entries.filter((e) => e.known > 0).length;
@@ -234,7 +232,7 @@ export default async function LineupsPage({ searchParams }: Props) {
         hidden: kept.length - entries.length,
         pickers: teamPicker,
         roster: rosterNames(team, names),
-        hero: kept.length > 0 ? { value: String(known), of: kept.length, unit: t("lineups.someoneKnows"), who: teamPicker.length === 0 ? team.team.name : undefined } : null,
+        hero: kept.length > 0 ? { value: String(known), of: kept.length, unit: t("lineups.setReady"), who: teamPicker.length === 0 ? team.team.name : undefined } : null,
         sections: items.length > 0 ? [{ id: "lineups.set", title: t("lineups.tabSet"), items, info: t("lineups.setInfo") }] : [],
         empty: { title: t("lineups.setEmpty"), text: t(editTeamId ? "lineups.setEmptyText" : "lineups.setEmptyPlayer"), href: href({ tab: null }), cta: t("lineups.tabMatches") },
       };
@@ -254,13 +252,24 @@ export default async function LineupsPage({ searchParams }: Props) {
     const ways = await loadWays(prisma, userId, map, [...new Set(throws.map((x) => x.groupId))], placeOf);
     const found = matchLineups(throws, ways, chosenIds, placeOf);
     const link = (next: { match?: string; who?: string }) => href({ match: params.match ?? (params.lineup && one?.id), who, ...next });
-    const matchCtx: ItemContext = { ...itemCtx, rivals: side.rivals, named: await loadLineupNames(prisma, order, placeOf) };
     // A link from /grenades to a throw nobody repeated: its row comes on top.
     const row = params.lineup ? rowOfLineup(found, params.lineup) : null;
-    const single = params.lineup && !row ? ways.get(params.lineup) : undefined;
+    const once = params.lineup && !row ? ways.get(params.lineup) : undefined;
+    const single = once && wayInMatches(once, throws.filter((x) => x.groupId === once.key), chosenIds);
+    const bad = side.rivals ? [] : [...(single ? [single] : []), ...found.repeated, ...found.mixed, ...found.pairs].filter((w) => w.change > 0);
+    const matchCtx: ItemContext = { ...itemCtx, rivals: side.rivals, better: await loadBetter(prisma, userId, map, matches.map((m) => m.id), bad, placeOf) };
+    const pairs = byResult(found.pairs.map((w) => wayItem(w, matchCtx)));
+    // Nothing thrown three times: the pairs are the list, not a line under an empty one.
+    const repeats = found.repeated.length > 0;
+    const main = [
+      { n: found.repeated.length, unit: t(REPEATED_KEY[pluralForm(locale, found.repeated.length)]) },
+      { n: pairs.length, unit: t("lineups.pairs") },
+      { n: found.mixed.length, unit: t("lineups.mixed").toLowerCase() },
+    ].find((x) => x.n > 0);
     const sections: ListSection[] = [
-      { id: "lineups.linked", title: t("lineups.linked"), items: single ? [wayItem(wayInMatches(single, throws.filter((x) => x.groupId === single.key), chosenIds), matchCtx)] : [] },
+      { id: "lineups.linked", title: t("lineups.linked"), items: single ? [wayItem(single, matchCtx)] : [] },
       { id: "lineups.repeated", title: t("lineups.repeated"), items: byResult(found.repeated.map((w) => wayItem(w, matchCtx))), info: t("lineups.repeatedInfo", { n: CHANGE_FROM }) },
+      { id: "lineups.twice", title: t("lineups.twice"), items: repeats ? [] : pairs, info: t("lineups.twiceInfo") },
       { id: "lineups.mixed", title: t("lineups.mixed"), items: byResult(found.mixed.map((m) => mixedItem(m, matchCtx))), count: String(found.mixed.length), info: t(side.rivals ? "lineups.mixedInfoRivals" : "lineups.mixedInfo") },
     ];
     const allMatches = { value: "all", label: t("lineups.allMatches", { n: withUs.length }), href: link({ match: "all", who: undefined }) };
@@ -277,11 +286,11 @@ export default async function LineupsPage({ searchParams }: Props) {
           ],
         },
       ],
-      hero: { value: String(found.repeated.length), unit: t(REPEATED_KEY[pluralForm(locale, found.repeated.length)]) },
+      hero: main ? { value: String(main.n), unit: main.unit } : null,
       pending: one ? 0 : chosen.filter((m) => !m.ready).length,
       choices: side.choices.map((c) => ({ href: link({ who: c.value }), label: c.label, active: c.active })),
       sections: sections.filter((s) => s.items.length > 0),
-      pairs: byResult(found.pairs.map((w) => wayItem(w, matchCtx))),
+      pairs: repeats ? pairs : [],
       open: row ?? single?.key,
       empty: { title: t("lineups.noneTitle"), text: t(throws.length === 0 ? "lineups.noThrows" : "lineups.noneRepeated"), ...(withUs.length > 1 && one && { href: allMatches.href, cta: allMatches.label }) },
     };

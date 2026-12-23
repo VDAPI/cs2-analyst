@@ -1,8 +1,9 @@
-import { canTrain, setposCommand, type Lineup } from "@/lib/analysis/lineups";
+import { canTrain, flightMeters, setposCommand, type Lineup } from "@/lib/analysis/lineups";
 import type { Point3 } from "@/lib/analysis/utility";
 import { makeWorldToCanvas, type RadarConfig } from "@/lib/canvas/radar";
+import type { Better } from "@/lib/lineups/better";
 import type { SeenMatch } from "@/lib/lineups/load";
-import { clockRange, effectOf, knowsIt, worthKeeping, type LineupNames, type MixedThrows, type SeenThrow, type WayInMatches } from "@/lib/lineups/view";
+import { clockRange, effectOf, knowsIt, worthKeeping, type MixedThrows, type SeenThrow, type WayInMatches } from "@/lib/lineups/view";
 import type { FinalSide } from "@/lib/team/roster";
 import { defaultLineup } from "@/lib/team/viewer-side";
 import type { ItemThrow, LineupItem, Px } from "@/components/lineups/types";
@@ -12,8 +13,8 @@ export interface ItemContext {
   names: ReadonlyMap<string, string>;
   mastered: ReadonlySet<string>;
   inSet: ReadonlySet<string>;
-  /** From `loadLineupNames`. */
-  named: LineupNames;
+  /** For the ways to be changed, by key: from `loadBetter`. */
+  better?: ReadonlyMap<string, Better | null>;
   /** The rivals' throws: facts only, no advice on what they should change. */
   rivals?: boolean;
 }
@@ -23,9 +24,6 @@ export const toPx = (config: RadarConfig | null, p: Point3): Px => {
   return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
 };
 
-/** A CS2 unit is an inch. */
-const metersOf = (from: Point3, to: Point3) => Math.round(Math.hypot(to.x - from.x, to.y - from.y) * 0.0254);
-
 const nameIn = (ctx: ItemContext, id: string) => ctx.names.get(id) ?? "?";
 
 const itemThrows = (throws: SeenThrow[], ctx: ItemContext): ItemThrow[] =>
@@ -33,17 +31,22 @@ const itemThrows = (throws: SeenThrow[], ctx: ItemContext): ItemThrow[] =>
 
 const sideOfThrows = (throws: SeenThrow[]): LineupItem["side"] => (throws.every((t) => t.side === throws[0]?.side) ? (throws[0]?.side ?? "both") : "both");
 
+const changeOf = ({ key, change }: { key: string; change: number }, ctx: ItemContext): Pick<LineupItem, "change" | "better"> => {
+  if (ctx.rivals || change === 0) return { change: 0 };
+  const b = ctx.better?.get(key);
+  return { change, better: b && { key: b.way.key, matchId: b.matchId, type: b.way.type, to: b.way.landPlace, from: b.way.throwPlace, effect: b.effect } };
+};
+
 export function wayItem(w: WayInMatches, ctx: ItemContext): LineupItem {
   return {
     key: w.key,
     type: w.type,
-    number: ctx.named.of.get(w.key)?.n ?? null,
     side: sideOfThrows(w.throws),
-    to: ctx.named.of.get(w.key)?.place ?? w.landPlace,
+    to: w.landPlace,
     from: w.throwPlace,
     start: toPx(ctx.config, w),
     land: toPx(ctx.config, w.land),
-    meters: metersOf(w, w.land),
+    meters: flightMeters(w),
     way: { technique: w.technique, pitch: w.pitch, yaw: w.yaw },
     techniques: [{ technique: w.technique, n: w.throws.length }],
     setpos: canTrain(w) ? setposCommand(w) : null,
@@ -51,19 +54,17 @@ export function wayItem(w: WayInMatches, ctx: ItemContext): LineupItem {
     effect: effectOf(w.throws),
     clock: clockRange(w.throws),
     total: w.total,
-    players: w.players.map((p) => ({ steamId: p.steamId, name: nameIn(ctx, p.steamId), n: p.n, knows: knowsIt(p), effect: p.judged > 0 ? { worked: p.worked, judged: p.judged } : null })),
+    players: w.players.map((p) => ({ steamId: p.steamId, name: nameIn(ctx, p.steamId), n: p.n, knows: knowsIt(p, w), effect: p.judged > 0 ? { worked: p.worked, judged: p.judged } : null })),
     keep: worthKeeping(w),
-    change: ctx.rivals ? 0 : w.change,
+    ...changeOf(w, ctx),
     inSet: ctx.inSet.has(w.key),
     mastered: ctx.mastered.has(w.key),
   };
 }
 
-/** No stored lineup, so no number of its own. */
 export function mixedItem(m: MixedThrows, ctx: ItemContext): LineupItem {
   return {
     key: m.key,
-    number: null,
     type: m.type,
     side: sideOfThrows(m.throws),
     to: m.landPlace,
@@ -80,7 +81,7 @@ export function mixedItem(m: MixedThrows, ctx: ItemContext): LineupItem {
     total: { throws: m.throws.length, matches: new Set(m.throws.map((t) => t.matchId)).size },
     players: [{ steamId: m.steamId, name: nameIn(ctx, m.steamId), n: m.throws.length, knows: false, effect: null }],
     keep: false,
-    change: ctx.rivals ? 0 : m.change,
+    ...changeOf(m, ctx),
     inSet: false,
     mastered: false,
   };
@@ -103,13 +104,12 @@ export function baseItem(l: Lineup, ctx: ItemContext, note?: string): LineupItem
   return {
     key: l.key,
     type: l.type,
-    number: ctx.named.of.get(l.key)?.n ?? null,
     side: l.side,
-    to: ctx.named.of.get(l.key)?.place ?? l.landPlace,
+    to: l.landPlace,
     from: l.throwPlace,
     start: toPx(ctx.config, l),
     land: toPx(ctx.config, l.land),
-    meters: metersOf(l, l.land),
+    meters: flightMeters(l),
     way: { technique: l.technique, pitch: l.pitch, yaw: l.yaw },
     techniques: [{ technique: l.technique, n: l.samples }],
     setpos: canTrain(l) ? setposCommand(l) : null,

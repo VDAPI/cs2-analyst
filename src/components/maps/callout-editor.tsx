@@ -45,7 +45,7 @@ export function CalloutToolbar({ tool, onTool, brush, onBrush, walls, onWalls, d
   const t = useT();
   const empty = draft.points.length < 3;
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-2">
+    <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] p-2">
       <div role="radiogroup" aria-label={t("calloutMap.tools")} className="flex gap-1">
         {TOOLS.map(({ value, icon: Icon, key }) => (
           <IconButton key={value} label={t(key)} role="radio" active={tool === value} disabled={value !== "brush" && empty} onClick={() => onTool(value)}>
@@ -212,7 +212,7 @@ export function CalloutEditor({ draft, zones, places, options, busy, error, hint
         // Brings the field and the message under it into view.
         if (!fields.name.trim()) name.current?.focus();
       }}
-      className="space-y-4 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-3 sm:p-4"
+      className="space-y-4 p-3 sm:px-5 sm:py-4"
     >
       <div className="space-y-2">
         <ToolSelect aria-label={t("calloutMap.what")} value={value} onChange={(e) => onTarget(e.target.value)}>

@@ -10,7 +10,7 @@
  * - echo/comment text is plain ASCII without quotes or semicolons (the console
  *   would split the line there).
  */
-import { lineupName, setposCommand, type Lineup } from "@/lib/analysis/lineups";
+import { flightMeters, lineupName, setposCommand, type Lineup } from "@/lib/analysis/lineups";
 import type { ThrowTechnique } from "@/lib/analysis/utility";
 import type { Locale } from "@/lib/i18n/config";
 import type { Routine } from "./routine";
@@ -81,6 +81,7 @@ const COPY = {
     aliasPractice: "cs2a_practice = ustawienia serwera do granatow (sv_cheats 1, nieskonczona amunicja, podglad trajektorii)",
     aliasShowpos: "cs2a_speed = predkosc na ekranie (cl_showpos) do counter-strafe",
     lineups: "Lineupy",
+    flight: "lot {n} m",
     technique: { stand: "z miejsca", walk: "w chodzie", run: "w biegu", jump: "z wyskoku (jumpthrow)" } as Record<ThrowTechnique, string>,
     routine: "Plan na dzis",
     total: "Razem",
@@ -103,6 +104,7 @@ const COPY = {
     aliasPractice: "cs2a_practice = grenade practice server settings (sv_cheats 1, infinite ammo, trajectory preview)",
     aliasShowpos: "cs2a_speed = velocity on screen (cl_showpos) for counter-strafing",
     lineups: "Lineups",
+    flight: "{n} m flight",
     technique: { stand: "standing", walk: "walking", run: "running", jump: "jump throw" } as Record<ThrowTechnique, string>,
     routine: "Today's plan",
     total: "Total",
@@ -115,7 +117,7 @@ const COPY = {
 
 const fill = (s: string, vars: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ""));
 
-type CfgLineup = Pick<Lineup, "type" | "technique" | "landPlace" | "throwPlace" | "x" | "y" | "z" | "pitch" | "yaw"> & {
+type CfgLineup = Pick<Lineup, "type" | "technique" | "landPlace" | "throwPlace" | "land" | "x" | "y" | "z" | "pitch" | "yaw"> & {
   /** Its number on /lineups, so cs2a_16 is circle 16; without it the place in the file. */
   no?: number;
 };
@@ -123,7 +125,9 @@ type CfgLineup = Pick<Lineup, "type" | "technique" | "landPlace" | "throwPlace" 
 function lineupBlock(lineups: CfgLineup[], c: (typeof COPY)[Locale]): { aliases: string[]; help: string[]; names: string } {
   const list = lineups.slice(0, MAX_CFG_LINEUPS).map((l, i) => ({ ...l, no: l.no ?? i + 1 }));
   const aliases = list.map((l) => `alias cs2a_${l.no} "${setposCommand(l)}"`);
-  const help = list.map((l) => `${fill(c.aliasLineup, { n: l.no })}: ${cfgText(lineupName(l, l.no - 1))}, ${c.technique[l.technique]}`);
+  // Thrown and landed in one place: the distance, as in its row, tells it from the others there.
+  const flight = (l: CfgLineup) => (l.throwPlace && l.throwPlace !== l.landPlace ? "" : ` - ${fill(c.flight, { n: flightMeters(l) })}`);
+  const help = list.map((l) => `${fill(c.aliasLineup, { n: l.no })}: ${cfgText(lineupName(l, l.no - 1) + flight(l))}, ${c.technique[l.technique]}`);
   const inRow = list.every((l, i) => l.no === i + 1);
   const names = inRow ? `cs2a_1 - cs2a_${Math.max(1, list.length)}` : list.map((l) => `cs2a_${l.no}`).join(", ");
   return { aliases, help, names };

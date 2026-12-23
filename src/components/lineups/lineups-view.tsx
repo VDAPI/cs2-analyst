@@ -15,8 +15,8 @@ import { cfgHref, MAX_CFG_LINEUPS } from "@/lib/training/cfg";
 import { cn } from "@/lib/utils/cn";
 import type { DetailContext } from "./lineup-detail";
 import { LineupMap } from "./lineup-map";
-import { LineupRow, rowFacts } from "./lineup-row";
-import { tellApart } from "./tell-apart";
+import { LineupRow } from "./lineup-row";
+import { rowFacts, tellApart } from "./row-text";
 import type { LineupItem, Px } from "./types";
 
 const TYPES: GrenadeKind[] = ["SMOKE", "FLASH", "HE", "MOLOTOV"];
@@ -72,8 +72,8 @@ interface Props {
   ctx: DetailContext;
   back: { href: string; label: string } | null;
   empty: { title: string; text: string; href?: string; cta?: string };
-  /** The download, made of the rows one can see; `failing`: also those to be changed. */
-  cfg: { file: string; exec: string; failing: boolean } | null;
+  /** The download, made of the rows one can see. */
+  cfg: { file: string; exec: string } | null;
   /** Key of the row to open and scroll to (a link from /grenades). */
   open?: string;
 }
@@ -87,7 +87,14 @@ export function LineupsView(p: Props) {
   const [hidden, setHidden] = useState<readonly GrenadeKind[]>([]);
   const [showPairs, setShowPairs] = useState(false);
   const listed = p.sections.flatMap((s) => s.items);
-  const [picked, setPicked] = useState<string | null>(p.open ?? (listed.length <= SHORT_LIST || listed[0].note ? (listed[0]?.key ?? null) : null));
+  // A phone has no room for an opened row before the list is seen: it starts shut there.
+  const [auto, setAuto] = useState(!p.open && listed.length > 0 && listed.length <= SHORT_LIST && !listed[0].note);
+  const [picked, setPicked] = useState<string | null>(p.open ?? (auto || listed[0]?.note ? listed[0].key : null));
+  useEffect(() => {
+    setAuto(false);
+    if (auto && matchMedia("(max-width: 639px)").matches) setPicked(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, after the first paint
+  }, []);
   useEffect(() => {
     if (p.open) document.getElementById(`lineup-${p.open}`)?.scrollIntoView({ block: "start" });
   }, [p.open]);
@@ -108,36 +115,36 @@ export function LineupsView(p: Props) {
   };
   // The map's circles carry the numbers of the rows, and a filter doesn't change them.
   const no = useMemo(() => new Map(every.map((i, n) => [i.key, n + 1])), [every]);
-  // The list is told apart on its own, whether the pairs are open or not; the pairs from both.
+  // The list needs no word because of a pair folded under it; the pairs are told apart from both.
   const tags = useMemo(() => {
-    const rows = every.map((i) => ({ key: i.key, name: [i.type, i.to, i.from].join("|"), facts: rowFacts(i, t, !!p.roster) }));
-    const main = rows.slice(0, rows.length - p.pairs.length);
+    const rows = every.map((i) => rowFacts(i, t, !!p.roster));
+    const list = rows.slice(0, rows.length - p.pairs.length);
     const all = tellApart(rows);
-    return new Map([...rows.slice(main.length).flatMap(({ key }): Array<[string, string]> => (all.has(key) ? [[key, all.get(key)!]] : [])), ...tellApart(main)]);
+    for (const { key } of list) all.delete(key);
+    return new Map([...all, ...tellApart(list)]);
   }, [every, t, p.roster, p.pairs]);
   const row = (i: LineupItem) => (
-    <LineupRow key={i.key} id={`lineup-${i.key}`} no={no.get(i.key)!} tag={tags.get(i.key)} item={i} open={i.key === selected} onToggle={() => setPicked(i.key === selected ? null : i.key)} ctx={p.ctx} roster={p.roster} />
+    <LineupRow key={i.key} id={`lineup-${i.key}`} no={no.get(i.key)!} tag={tags.get(i.key)} item={i} open={i.key === selected} shutOnPhone={auto} onToggle={() => setPicked(i.key === selected ? null : i.key)} ctx={p.ctx} roster={p.roster} />
   );
 
   const typeFilter = (
     <div role="group" aria-label={t("lineups.type")} className="ml-auto flex gap-1 py-1 sm:gap-1.5">
       {TYPES.map((ty) => {
         const n = onList.filter((i) => i.type === ty).length;
-        const none = !every.some((i) => i.type === ty);
         const off = hidden.includes(ty);
         const label = `${grenadeStyle(ty).label}: ${t("lineups.rowCount", { n })}`;
         return (
           <button
             key={ty}
             type="button"
-            aria-pressed={!off}
+            aria-pressed={!off && n > 0}
             aria-label={label}
             title={label}
-            disabled={none}
+            disabled={n === 0}
             onClick={() => setHidden(off ? hidden.filter((x) => x !== ty) : [...hidden, ty])}
             className={cn(
               "flex h-9 items-center gap-1.5 rounded-lg border px-2 font-mono text-sm tabular-nums transition-colors focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none sm:px-2.5 pointer-coarse:h-11",
-              off || none ? "border-[var(--border)] text-[var(--text-tertiary)] opacity-60" : "border-[var(--accent)] bg-[var(--accent-muted)] text-[var(--text-primary)]"
+              off || n === 0 ? "border-[var(--border)] text-[var(--text-tertiary)] opacity-60" : "border-[var(--accent)] bg-[var(--accent-muted)] text-[var(--text-primary)]"
             )}
           >
             <GrenadeIcon type={ty} />
@@ -164,8 +171,8 @@ export function LineupsView(p: Props) {
       {pairOpen && <ol className="border-t border-[var(--border)]">{pairs.map(row)}</ol>}
     </div>
   );
-  // One spot is not enough for a run-up: those stay out of the config.
-  const inCfg = [...items, ...(pairOpen ? pairs : [])].filter((i) => i.setpos && (p.cfg?.failing || i.change === 0)).map((i) => ({ key: i.key, no: no.get(i.key)! }));
+  // Out of the config: what one spot can't repeat (a run-up), and what is to be changed.
+  const inCfg = [...items, ...(pairOpen ? pairs : [])].filter((i) => i.setpos && i.change === 0).map((i) => ({ key: i.key, no: no.get(i.key)! }));
   const cfg = p.cfg && inCfg.length > 0 && (
     <details className="group border-t border-[var(--border)] px-3 text-sm sm:px-5">
       <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] [&::-webkit-details-marker]:hidden">
@@ -288,7 +295,10 @@ export function LineupsView(p: Props) {
             content: (
               <Panel id="lineups.map" title={t("lineups.map")} summary={items.length} actions={typeFilter}>
                 {p.config ? (
-                  <LineupMap config={p.config} mapName={p.mapName} items={items} minor={pairOpen ? pairs : undefined} area={onList} no={no} selected={selected} onSelect={select} mark={p.mark} label={p.mapLabel} />
+                  // Every type switched off: a phone keeps the switches, not an empty map.
+                  <div className={cn("flex grow flex-col", items.length === 0 && !p.mark && "max-sm:hidden")}>
+                    <LineupMap config={p.config} mapName={p.mapName} items={items} minor={pairOpen ? pairs : undefined} area={onList} no={no} selected={selected} onSelect={select} mark={p.mark} label={p.mapLabel} />
+                  </div>
                 ) : (
                   <p className="px-5 py-4 text-sm text-[var(--text-secondary)]">{t("lineups.noRadar")}</p>
                 )}

@@ -13,7 +13,7 @@
  * 9. the common base: a team's own lineup never gets there, with or without a Team here, whoever
  *    threw and uploaded; independent sides and pros do,
  * 10. setpos: from the throws the viewer may see, never the middle of everybody's,
- * 11. numbers: only where a name repeats, a new match only adds some,
+ * 11. what to throw instead of a way that never works: only a repeated one that does,
  * 12. the list: best result first, then "to change", then smokes; rows of one name told apart by a true fact,
  * 13. a link from /grenades: the match's right side and the right row,
  * 14. the map: on a real Nuke match no circle covers another at 360 px, and "to change" is never in a group.
@@ -22,10 +22,13 @@ import { buildLineups, canTrain, fitsGroup, placeThrow, type LineupThrow, type T
 import { nearestLegacyGroup } from "@/lib/lineups/legacy";
 import type { SeenMatch } from "@/lib/lineups/load";
 import { commonDemos, partiesOf, throwingSide, wayOf, type AimedThrow, type LineupDemo, type PartyTeam } from "@/lib/lineups/shared";
-import { clockRange, effectOf, knowsIt, matchLineups, numberLineups, rowOfLineup, teamSet, worthKeeping, type FirstRepeat, type LineupNames, type SeenThrow, type Way } from "@/lib/lineups/view";
-import { cameraOn, WHOLE_MAP } from "@/components/maps/utility-layout";
-import { collide, CSS_PX, isGroup, layoutNodes, openGroup, SIZE, type Member } from "@/components/lineups/map-layout";
-import { tellApart } from "@/components/lineups/tell-apart";
+import { betterWay, clockRange, effectOf, knowsIt, matchLineups, rowOfLineup, teamSet, worthKeeping, type SeenThrow, type Way } from "@/lib/lineups/view";
+import { cameraOn, inView, WHOLE_MAP } from "@/components/maps/utility-layout";
+import { collide, CSS_PX, isGroup, layoutNodes, openGroup, openingCamera, SIZE, through, type Member } from "@/components/lineups/map-layout";
+import { rowFacts, rowLabel, tellApart } from "@/components/lineups/row-text";
+import type { ThrowTechnique } from "@/lib/analysis/utility";
+import realRows from "./fixtures/lineup-rows.json";
+import { createT } from "@/lib/i18n/translate";
 import type { LineupItem, Px } from "@/components/lineups/types";
 import { byResult, chooseSide, matchScore, mixedItem, wayItem, whoThrew } from "../src/app/(dashboard)/lineups/data";
 
@@ -122,20 +125,21 @@ check("0 of 3 and 0 of 7 are plain numbers, 0 of 8 is to change", thrice(["waste
 check("one that worked, or unrated ones, are nothing to change", thrice([...empty(9), "worked"]).change === 0 && thrice(Array(9).fill("none")).change === 0);
 check("the count reaches over every match", thrice(empty(3), empty(5)).change === 8);
 check("not to change when it worked in another match", thrice(empty(8), ["worked"]).change === 0);
-check("can throw it: three times the same, whatever it gave", knowsIt({ n: 3 }) && !knowsIt({ n: 2 }));
-const itemCtx = { config: null, names: new Map([["p1", "Ala"]]), mastered: new Set<string>(), inSet: new Set<string>(), named: { of: new Map([["rep", { place: "Window", n: 2 }]]) } };
+check("can throw it: three times the same, whatever it gave, unless it is to be changed", knowsIt({ n: 3 }, { change: 0 }) && !knowsIt({ n: 2 }, { change: 0 }) && !knowsIt({ n: 9 }, { change: 9 }));
+const itemCtx = { config: null, names: new Map([["p1", "Ala"]]), mastered: new Set<string>(), inSet: new Set<string>() };
 const failing = thrice(empty(8));
 check("rivals get facts, not advice", wayItem(failing, itemCtx).change === 8 && wayItem(failing, { ...itemCtx, rivals: true }).change === 0 && mixedItem(threeWays(empty(8))[0], { ...itemCtx, rivals: true }).change === 0);
-check("a stored lineup has its fixed number, a mix has none", wayItem(failing, itemCtx).number === 2 && mixedItem(threeWays(empty(8))[0], itemCtx).number === null);
 check("round clock runs down", JSON.stringify(clockRange([{ clock: 97 }, { clock: 105 }, { clock: null }])) === '{"from":105,"to":97}' && clockRange([{ clock: null }]) === null);
 
 // ─── 7. The set ──────────────────────────────────────────
 
 const set = teamSet([ways.get("rep")!, ways.get("s3")!], [...list, seen("rep", "m2", "rival"), seen("rep", "m2", "rival"), seen("rep", "m2", "rival")], ["p1", "p2"]);
-check("three throws the same way = can throw it", set[0].known === 1 && knowsIt(set[0].players[0]) && set[0].players.find((p) => p.steamId === "p1")?.n === 3 && set[0].players.find((p) => p.steamId === "p2")?.n === 1);
+check("three throws the same way = can throw it", set[0].known === 1 && knowsIt(set[0].players[0], set[0]) && set[0].players.find((p) => p.steamId === "p1")?.n === 3 && set[0].players.find((p) => p.steamId === "p2")?.n === 1);
 const setOf = (id: string, verdict: SeenThrow["verdict"]) => teamSet([ways.get(id)!], [1, 2, 3].map(() => seen(id, "m1", "p1", { verdict })), ["p1"])[0];
 check("three smokes = can throw it, with no result", setOf("s1", "none").known === 1 && wayItem(setOf("s1", "none"), itemCtx).players[0].effect === null);
 check("three empty flashes = can throw it, the result says 0/3", setOf("flash", "wasted").known === 1 && wayItem(setOf("flash", "wasted"), itemCtx).players[0].effect?.worked === 0 && wayItem(setOf("flash", "wasted"), itemCtx).players[0].effect?.judged === 3);
+const failingSet = teamSet([ways.get("rep")!, ways.get("flash")!], [...empty(9).map((verdict) => seen("rep", "m1", "p1", { verdict })), ...[1, 2, 3].map(() => seen("flash", "m1", "p2"))], ["p1", "p2"]);
+check("nine throws that never worked are not ready: the header counts the rows with a tick", failingSet.filter((e) => e.known > 0).length === 1 && failingSet.every((e) => e.known === wayItem(e, itemCtx).players.filter((p) => p.knows).length));
 check("a rival in the same group isn't counted", !set[0].players.some((p) => p.steamId === "rival") && set[0].total.throws === 4);
 check("a lineup nobody of ours threw stays in the set", set[1].known === 0 && set[1].throws.length === 0);
 
@@ -187,21 +191,21 @@ const aimed = (x: number, yaw: number): AimedThrow => ({ x, y: 0, z: 0, pitch: -
 const spot = wayOf({ id: "g", type: "SMOKE", technique: "stand" }, [aimed(0, 10), aimed(4, 11), aimed(20, 12)], () => null);
 check("the setpos is one real throw of those given, the nearest to their middle", spot.key === "g" && spot.x === 4 && spot.yaw === 11 && spot.land.x === 1008);
 
-// ─── 11. Numbers ─────────────────────────────────────────
+// ─── 11. What to throw instead ───────────────────────────
 
-const again = (key: string, at: number, here: number, tick: number, over: Partial<FirstRepeat> = {}): FirstRepeat => ({ key, at, here, tick, type: "SMOKE", place: "Outside", ...over });
-const firstMatch = [again("late", 1, 3, 500), again("pair", 1, 2, 100), again("early", 1, 4, 200), again("he", 1, 3, 50, { type: "HE" }), again("else", 1, 3, 60, { place: "Squeaky" })];
-const numbered = numberLineups(firstMatch, []);
-const n = (names: LineupNames, ...keys: string[]) => keys.map((k) => names.of.get(k)?.n ?? "-").join();
-check("lineups of one name are numbered, repeated before pairs; the only one of its name isn't", n(numbered, "early", "late", "pair", "he", "else") === "1,2,3,-,-");
-const more = numberLineups([again("new", 2, 9, 1), ...firstMatch], [{ key: "base", type: "SMOKE", place: "Outside" }, { key: "early", type: "SMOKE", place: "Outside" }]);
-check("a newer match and the base only add numbers", n(more, "early", "late", "pair", "new", "base") === "1,2,3,4,5");
+const other = (key: string, verdicts: SeenThrow["verdict"][], over: Partial<Way> = {}) => ({ ...way(key, over), throws: verdicts.map((verdict) => seen(key, "m2", "r1", { verdict })) });
+const instead = (...others: ReturnType<typeof other>[]) => betterWay(failing, others)?.key ?? null;
+check("instead of 0/8: the best repeated way onto the same target", instead(other("half", ["worked", "worked", "wasted", "wasted"]), other("good", ["worked", "worked", "wasted"]), other("bad", ["worked", "wasted", "wasted"])) === "good");
+check("one lucky throw, an unrated one, another grenade or target is no advice", instead(other("once", ["worked"]), other("smoke", ["none", "none", "none"]), other("he", Array(3).fill("worked"), { type: "HE" }), other("far", Array(3).fill("worked"), { land: { x: 1400, y: 0, z: 0 } }), other("above", Array(3).fill("worked"), { land: { x: 1000, y: 0, z: 200 } }), other("rep", Array(3).fill("worked"))) === null);
 
 // ─── 12. The list ────────────────────────────────────────
 
 const listed = (key: string, effect: string | null, over: Partial<LineupItem> = {}): LineupItem => ({ ...wayItem(at.repeated[0], itemCtx), key, change: 0, effect: effect ? { worked: Number(effect.split("/")[0]), judged: Number(effect.split("/")[1]) } : null, ...over });
 const sorted = byResult([listed("smoke", null), listed("0/5", "0/5"), listed("3/4", "3/4"), listed("0/9", "0/9", { change: 9 }), listed("3/3", "3/3"), listed("1/3", "1/3"), listed("7/7", "7/7"), listed("1/2", "1/2")]);
 check("best result first, then to change, smokes, the rest", sorted.map((i) => i.key).join(" ") === "7/7 3/3 3/4 1/2 0/9 smoke 1/3 0/5");
+const tr = createT("pl");
+const said = (i: LineupItem) => rowLabel(i, tr, false);
+check("first line: from where, or how far when it stays in one place; who and how always in the second", said(listed("a", null, { from: "Mid", to: "Window", meters: 30 })).from === "z Mid" && said(listed("a", null, { from: "Mid", to: "Mid", meters: 30 })).from === "lot 30 m" && said(listed("a", null)).second.join("|") === "Ala +1|z miejsca");
 const apart = tellApart([
   { key: "a", name: "Smoke Outside", facts: ["drop +2", "z miejsca", "18"] },
   { key: "b", name: "Smoke Outside", facts: ["drop +2", "z miejsca", "22"] },
@@ -217,6 +221,28 @@ check("one name: told apart by who, else by the next fact nobody shares", apart.
 check("no such fact: two of them together", apart.get("a") === "drop +2 · 18" && apart.get("g") === "38 · 5" && apart.get("h") === "9" && apart.get("i") === "40");
 check("alike in everything, or alone with the name = no tag", ["d", "e", "f"].every((k) => !apart.has(k)));
 
+/** The rows of two real matches, both fives of each: what they say on the screen. Type, landing, start, meters, who, technique, pitch, setpos, ways, clock, px. */
+type Row = [LineupItem["type"], string, string | null, number | null, string[], ThrowTechnique | null, number, boolean, number, number | null, Px, Px];
+const REAL = realRows as unknown as Array<{ map: string; list: Row[]; twice: Row[] }>;
+const startOf = (r: Row) => r[10];
+const landOf = (r: Row) => r[11];
+const rowOf = ([type, to, from, meters, players, technique, pitch, setpos, ways, clock]: Row, i: number): LineupItem =>
+  listed(String(i), null, {
+    type, to, from, meters,
+    players: players.map((id) => ({ steamId: id, name: id, n: 1, knows: false, effect: null })),
+    way: technique && { technique, pitch, yaw: 0 },
+    techniques: Array.from({ length: ways }, () => ({ technique: "stand" as const, n: 1 })),
+    setpos: setpos ? "setpos" : null,
+    clock: clock == null ? null : { from: clock, to: clock },
+  });
+const texts = REAL.map((r) => {
+  const items = [...r.list, ...r.twice].map(rowOf);
+  const tags = tellApart(items.map((i) => rowFacts(i, tr, false)));
+  return items.map((i) => ({ i, line: rowLabel(i, tr, false), text: JSON.stringify([rowLabel(i, tr, false), tags.get(i.key)]) }));
+});
+check("Nuke and Mirage: no two rows say the same", texts.flat().length > 100 && texts.every((rows) => new Set(rows.map((r) => r.text)).size === rows.length));
+check("Nuke and Mirage: the first line has a place or a distance, never a nick; the nick is the first word of the second", texts.flat().every(({ i, line }) => /^(z .+|lot \d+ m|)$/.test(line.from) && line.second[0].startsWith(i.players[0].name)));
+
 // ─── 13. A link from /grenades ───────────────────────────
 
 check("the side that threw it opens", whoThrew(ours, ["p1"]) === undefined && whoThrew(ours, ["r1"]) === "them" && whoThrew(ours, ["r1", "p1"]) === undefined && whoThrew(ours, []) === undefined);
@@ -226,21 +252,22 @@ check("the row: its own, the mix it is a part of, or none", rowOfLineup(at, "rep
 
 // ─── 14. The map ─────────────────────────────────────────
 
-/** Landings of a real match on de_nuke, px of the radar picture: ours and the rivals' in the order of the list, and what was thrown twice. */
-const NUKE: Array<{ list: Px[]; twice: Px[]; change: number }> = [
-  { list: [[470.5, 547.1], [492.9, 521.3], [571.5, 301.4], [535.7, 375], [510.2, 390.3], [505.4, 397.9], [619.2, 480.2], [643.3, 513.6], [504.6, 390.1], [608.4, 541.8], [609.5, 534], [489.2, 244.4], [557.5, 501.1], [533.7, 406.6], [492.4, 406.9], [535, 157.5], [591.3, 522.6], [539.8, 394.2], [594.1, 518.2], [621.4, 482.9], [491.2, 234.8], [495.1, 205.1]], twice: [[535.8, 315.7], [549.2, 144.7], [543.7, 367.6], [614.6, 533.9], [650.2, 508.2], [582.7, 298.4], [543.2, 201.7], [567.4, 423.5], [505.1, 400.4], [645.5, 526], [642.6, 513.9], [536.2, 518.6], [490.1, 248.3], [557.6, 500.5], [489.3, 408.3], [567.4, 433.7], [627.9, 538.9], [495.6, 407.3], [530.6, 368.6], [514.3, 360.1], [506.5, 210.1], [506.1, 399.7], [530.8, 329.9], [652.1, 556.9], [497.5, 522.5], [517.4, 359.6]], change: 5 },
-  { list: [[494.7, 516.4], [448.5, 494], [533.8, 307.9], [535.9, 375.6], [505.4, 397.9], [643.3, 513.6], [619.2, 480.2], [504.5, 388.7], [580.1, 520.6], [495.6, 407.3], [526.8, 524.4], [533.9, 403.2], [491.1, 253.6], [490.1, 248.3], [497.5, 522.5], [471.7, 284.2], [473.5, 281.1], [510.2, 390.3], [539.8, 394.2], [535.8, 403.8], [514.5, 359.2], [591.3, 522.6], [499.3, 401.1]], twice: [[612.6, 416.3], [500.3, 513.7], [215.9, 753.4], [582.8, 297], [644, 529.4], [487.2, 391.3], [609.5, 534], [568.5, 437], [492.2, 260.8], [498.1, 391.6], [516.7, 356.6], [619.4, 476.6], [514.3, 360.1]], change: 4 },
-];
-/** The map is 312 CSS px wide on a 360 px phone, 513 on a 1280 px screen. */
-const uiAt = (width: number) => Math.min(2.4, Math.max(1, 720 / width));
+const NUKE = REAL.filter((r) => r.map === "de_nuke").map((r, i) => ({ list: r.list.map(landOf), twice: r.twice.map(landOf), change: [5, 4][i] }));
+/** The map is 240 CSS px wide on a phone, 513 on a 1280 px screen. */
+const PHONE = 240;
+const uiAt = (width: number) => Math.min(3, Math.max(1, 720 / width));
 const membersOf = (px: Px[], minor: Px[], change: number): Member[] => [...px, ...minor].map((land, i) => ({ item: listed(String(i), null, { land, change: i === change ? 9 : 0 }), no: i + 1, minor: i >= px.length }));
 const cameraFor = (px: Px[]) => cameraOn(px.map(([x, y]) => ({ x, y })), SIZE);
 const clear = (nodes: ReturnType<typeof layoutNodes>, ui: number) => nodes.every((a, i) => nodes.slice(i + 1).every((b) => !collide(a, b, ui * CSS_PX)));
-const maps = NUKE.flatMap(({ list, twice, change }) => [312, 513].flatMap((w) => [[], twice].flatMap((minor) => [cameraFor([...list, ...minor]), WHOLE_MAP].map((camera) => ({ members: membersOf(list, minor, change), camera, ui: uiAt(w), nodes: layoutNodes(membersOf(list, minor, change), camera, uiAt(w)) })))));
+const maps = NUKE.flatMap(({ list, twice, change }) => [PHONE, 513].flatMap((w) => [[], twice].flatMap((minor) => [cameraFor([...list, ...minor]), WHOLE_MAP].map((camera) => ({ members: membersOf(list, minor, change), camera, ui: uiAt(w), nodes: layoutNodes(membersOf(list, minor, change), camera, uiAt(w)) })))));
 check("Nuke: no number under another circle, on a phone and a desktop, close up and whole", maps.every((m) => clear(m.nodes, m.ui)));
 check("Nuke: every lineup is on the map once, alone or in a group", maps.every((m) => m.nodes.flatMap((n) => n.members.map((x) => x.no)).sort((a, b) => a - b).join() === m.members.map((x) => x.no).join()));
-const phone = NUKE.map(({ list, change }) => layoutNodes(membersOf(list, [], change), cameraFor(list), uiAt(312)));
-check("Nuke at 360 px opens close up: a circle for each of our 22, the rivals' 23 in at most one group", NUKE.every(({ list }) => cameraFor(list).k > 1.25) && phone[0].length === 22 && phone[1].filter(isGroup).length <= 1);
+const phone = REAL.slice(0, 2).map((r, i) => layoutNodes(membersOf(r.list.map(landOf), [], NUKE[i].change), openingCamera(r.list.map((x) => ({ start: startOf(x), land: landOf(x) })), null).near, uiAt(PHONE)));
+check("Nuke on a phone opens close up: 22 and 23 lineups with at most two groups", phone.every((nodes) => nodes.filter(isGroup).length <= 2));
+const opened = REAL.map((r) => ({ rows: [...r.list, ...r.twice], ...openingCamera([...r.list, ...r.twice].map((x) => ({ start: startOf(x), land: landOf(x) })), null) }));
+check("the map opens with every throw in view from the hand to the landing", opened.every(({ rows, near, cut }) => cut || rows.every((x) => [startOf(x), landOf(x)].every((p) => inView(through(near, p), SIZE)))));
+const [wide, tight] = [[100, 100], [500, 500]].map((start) => openingCamera([{ start: start as Px, land: [900, 900] }, { start: [800, 800], land: [820, 900] }], null));
+check("throws from across the map open it whole, and the button brings the landings near", wide.cut && wide.near.k === 2 && !tight.cut && tight.near.k > 1.25);
 check("what is to be changed keeps its own circle and is drawn last", maps.every((m) => m.nodes.at(-1)!.members.length === 1 && m.nodes.at(-1)!.members[0].item.change === 9));
 const groupsOf = maps.flatMap((m) => m.nodes.filter(isGroup).map((g) => ({ ...m, ring: openGroup(g, m.camera, m.ui), g })));
 check("a group opens into separate circles inside the picture", groupsOf.length > 0 && groupsOf.every(({ ring, g, ui }) => ring.length === g.members.length && clear(ring, ui) && ring.every((n) => n.x >= n.r - 1 && n.y >= n.r - 1 && n.x <= SIZE - n.r + 1 && n.y <= SIZE - n.r + 1)));

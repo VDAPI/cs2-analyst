@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, ZoomIn } from "lucide-react";
 import { TOOL_CANVAS_SIZE, drawFloorLabel, drawRadarBackground, floorOf, makeWorldToCanvas } from "@/lib/canvas/radar";
 import { density, drawHeatmapLayer, HEATMAP_LEGEND_GRADIENT } from "@/lib/canvas/heatmap-layer";
 import {
   balancePaint,
-  balanceText,
   cameraOn,
   clearSpots,
   dot,
@@ -14,25 +13,25 @@ import {
   drawShots,
   drawZoneLabels,
   drawZones,
-  labelRank,
+  layZoneLabels,
   mark,
+  MIN_TEXT,
   outlineRegions,
   outlineZone,
-  RING,
   ringZone,
   SIDE_COLOUR,
   WHOLE_MAP,
   type Camera,
-  type RegionTag,
-  type ZoneLabel,
+  type TextStyle,
 } from "@/lib/canvas/zone-balance";
 import type { Box } from "@/lib/canvas/zone-regions";
 import { CANVAS_COLORS } from "@/lib/canvas/palette";
-import { onlyZone, type Balance, type HeatEvent, type HeatPoint, type RegionBalance, type ZoneDetail, type ZoneVerdict } from "@/lib/analysis/duel-zones";
+import { regionAdds, type Balance, type HeatEvent, type HeatPoint, type RegionBalance, type ZoneDetail, type ZoneVerdict } from "@/lib/analysis/duel-zones";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 import { MapViewport } from "./map-viewport";
 import { useCanvasUiScale } from "./use-canvas";
+import { balanceLabel, canvasOf, layBalance, layZone, mapOf, NO_LAYOUT, type MapLayout } from "./zone-layout";
 import { regionName } from "./zone-list";
 import type { MapRadar, ZoneScene } from "./zone-scene";
 
@@ -40,8 +39,10 @@ import type { MapRadar, ZoneScene } from "./zone-scene";
 const TAP_RADIUS = 28;
 /** Under this width (CSS px, zoom included) the positions with 1–3 duels wait for a closer look. */
 const SMALL_MAP = 450;
-/** Kills from a position before it is filled: one shot doesn't light up all of A. */
-const MIN_SHOTS = 2;
+/** Kills from a position that fill it fully, at least: one shot doesn't light up all of A. */
+const FULL_FILL = 4;
+/** The viewer's zoom counts once it stops: pinching moves the ready picture. */
+const ZOOM_SETTLES_MS = 120;
 
 export type ZoneMapLayer =
   | { kind: "balance"; balance: Balance; regions: RegionBalance[] }
@@ -69,6 +70,12 @@ export function ZoneMap({ mapName, radar, level, scene, layer, hover, onHover, o
   const t = useT();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [zoom, setZoom] = useState(1);
+  const settling = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const onZoom = useCallback((scale: number) => {
+    clearTimeout(settling.current);
+    settling.current = setTimeout(() => setZoom(scale), ZOOM_SETTLES_MS);
+  }, []);
+  useEffect(() => () => clearTimeout(settling.current), []);
   const ui = useCanvasUiScale(canvasRef, zoom);
   /** Canvas units in a CSS pixel: text keeps its size on every screen. */
   const px = useCanvasUiScale(canvasRef, zoom, TOOL_CANVAS_SIZE, 8);
@@ -89,7 +96,6 @@ export function ZoneMap({ mapName, radar, level, scene, layer, hover, onHover, o
       scene && shares && clearSpots(scene.areas, scene.spots, new Map(shares.zones.flatMap((z) => (z.place === null ? [] : [[z.place, z.wins + z.losses]]))), scene.placeAt),
     [scene, shares]
   );
-  const labels = useRef<Array<{ key: string; box: Box }>>([]);
   const heat = useMemo(() => density(dots, TOOL_CANVAS_SIZE), [dots]);
 
   // ─── An opened position comes closer ────────────────────
@@ -112,15 +118,41 @@ export function ZoneMap({ mapName, radar, level, scene, layer, hover, onHover, o
     return cameraOn([...(spot ? [spot] : []), ...shots.flatMap((s) => [s.from, s.to])], TOOL_CANVAS_SIZE);
   }, [place, scene, shots]);
   const [wide, setWide] = useState(false);
-  const camera = useCamera(wide || place === null ? WHOLE_MAP : close);
+  const target = wide || place === null ? WHOLE_MAP : close;
+  const camera = useCamera(target);
   // The viewer's own zoom gives way to the camera's: a new viewport starts at the whole map.
   const [viewport, setViewport] = useState(0);
   const [seen, setSeen] = useState(place);
   if (seen !== place) {
     setSeen(place);
     setWide(false);
-    if (zoom !== 1) setViewport((n) => n + 1);
+    if (zoom !== 1) {
+      setViewport((n) => n + 1);
+      setZoom(1);
+    }
   }
+
+  // ─── What is written where, once per data and camera's end ─
+  const text = useMemo<TextStyle>(() => ({ px, ...fonts, measure: measureText }), [px, fonts]);
+  const floorSize = Math.max(14 * ui, MIN_TEXT * px);
+  const balance = layer.kind === "balance" ? layer.balance : null;
+  const regions = layer.kind === "balance" ? layer.regions : null;
+  const from = detail?.from ?? null;
+  const layout = useMemo<MapLayout>(() => {
+    if (!scene || hint) return NO_LAYOUT;
+    // The buttons cover two corners of the map; labels keep off them and off the floor's name.
+    const covered: Box[] = [[TOOL_CANVAS_SIZE - 52 * px, 0, TOOL_CANVAS_SIZE, 94 * px]];
+    if (place !== null) covered.push([0, 0, 150 * px, 52 * px]);
+    const floor = config && drawFloorLabel(measuring(), config, lower, 1, { k: TOOL_CANVAS_SIZE / config.width, px: floorSize / target.k });
+    if (floor) {
+      const at = canvasOf(target)(floor);
+      covered.push([at.x, at.y, at.x + floor.w * target.k, at.y + floor.h * target.k]);
+    }
+    const frame = { scene, camera: target, size: TOOL_CANVAS_SIZE, text, covered };
+    if (balance && regions) return layBalance(frame, { balance, regions, spots: roomy ?? scene.spots, small, regionName: (r) => regionName(t, r.region) });
+    if (place === null || !from) return NO_LAYOUT;
+    return layZone(frame, { place, from, shotEnds: shots.flatMap((s) => [s.from, s.to]), reach: 6 * ui });
+  }, [scene, hint, px, ui, place, config, lower, floorSize, target, text, balance, regions, roomy, small, t, from, shots]);
 
   useEffect(() => {
     const ctx = canvasRef.current?.getContext("2d");
@@ -128,13 +160,13 @@ export function ZoneMap({ mapName, radar, level, scene, layer, hover, onHover, o
     // Shapes are drawn on the map, `camera` closer; text on the canvas, in its own size.
     const { k } = camera;
     const pen = ui / k;
-    const view = ({ x, y }: { x: number; y: number }) => ({ x: (x - camera.x) * k, y: (y - camera.y) * k });
-    const areaAt = (x: number, y: number) => scene?.placeAt(x / k + camera.x, y / k + camera.y) ?? null;
+    // Laid out for where the camera ends, written where that spot is now.
+    const [see, back] = [canvasOf(camera), mapOf(target)];
+    const at = (p: { x: number; y: number }) => see(back(p));
     const onMap = () => ctx.setTransform(k, 0, 0, k, -camera.x * k, -camera.y * k);
     const onCanvas = () => ctx.resetTransform();
     onCanvas();
     drawRadarBackground(ctx, image, mapName);
-    labels.current = [];
     if (hint) return;
     onMap();
     if (image && k > 1) {
@@ -144,16 +176,8 @@ export function ZoneMap({ mapName, radar, level, scene, layer, hover, onHover, o
       ctx.imageSmoothingQuality = "high";
       ctx.drawImage(image, 0, 0, TOOL_CANVAS_SIZE, TOOL_CANVAS_SIZE);
     }
-    const floor = drawFloorLabel(ctx, config, lower, pen);
-    // The buttons cover two corners of the map; other labels keep off them and off the floor's name.
-    const covered: Box[] = [[TOOL_CANVAS_SIZE - 52 * px, 0, TOOL_CANVAS_SIZE, 94 * px]];
-    if (floor) {
-      const at = view(floor);
-      covered.push([at.x, at.y, at.x + floor.w * k, at.y + floor.h * k]);
-    }
-    if (place !== null) covered.push([0, 0, 150 * px, 52 * px]);
-    const { areas, regions, spots } = scene ?? { areas: [], regions: [], spots: new Map<string, { x: number; y: number }>() };
-    const filled = new Set(areas.map((a) => a.key));
+    if (config) drawFloorLabel(ctx, config, lower, 1, { k: TOOL_CANVAS_SIZE / config.width, px: floorSize / k });
+    const { areas, spots } = scene ?? { areas: [], spots: new Map<string, { x: number; y: number }>() };
     const outline = (key: string | null, strong: boolean) => {
       const area = areas.find((a) => a.key === key);
       const spot = key === null ? undefined : spots.get(key);
@@ -170,59 +194,31 @@ export function ZoneMap({ mapName, radar, level, scene, layer, hover, onHover, o
         return z ? balancePaint(z, busiest) : null;
       }, pen);
       outline(hover, false);
-      const wanted = zones
-        .flatMap((z): Array<ZoneLabel & { n: number }> => {
-          const n = z.wins + z.losses;
-          const on = z.place === hover;
-          if (z.place === null || (small && n < 4 && !on)) return [];
-          return [{ key: z.place, value: balanceText(z.wins, z.losses), strong: z.verdict !== null || on, rank: on ? "must" : labelRank(n), verdict: filled.has(z.place) ? null : z.verdict, n }];
-        })
-        .sort((a, b) => Number(b.rank === "must") - Number(a.rank === "must") || b.n - a.n);
-      const tags = layer.regions.flatMap((r): RegionTag[] => {
-        const area = regions.find((a) => a.region === r.region);
-        // A region of one position is that position: it already has the colour.
-        return r.verdict && area && !onlyZone(r) ? [{ area: { ...area, ends: area.ends.map(view) }, verdict: r.verdict, text: `${regionName(t, r.region)} ${balanceText(r.wins, r.losses)}` }] : [];
-      });
-      outlineRegions(ctx, tags, pen);
+      outlineRegions(ctx, layout.tags, pen);
       onCanvas();
-      const at = new Map([...(roomy ?? spots)].map(([key, p]) => [key, view(p)]));
-      const boxes = drawRegionTags(ctx, tags, wanted.flatMap((l) => at.get(l.key) ?? []), covered, px, fonts.names);
-      labels.current = drawZoneLabels(ctx, at, wanted, px, fonts, areaAt, k, { covered: [...covered, ...boxes] });
+      drawRegionTags(ctx, layout.tags, layout.tagBoxes, text);
+      drawZoneLabels(ctx, layout.labels, text, { at });
+      // A position without room for its label shows it while it is pointed at.
+      const hovered = hover !== null && !layout.labels.some((l) => l.item.key === hover) ? byPlace.get(hover) : undefined;
+      if (scene && hovered && hover !== null)
+        drawZoneLabels(ctx, layZoneLabels(spots, [{ ...balanceLabel({ ...hovered, place: hover }, scene), rank: "must" }], TOOL_CANVAS_SIZE, text, scene.placeAt, 1), text, { plate: true });
       return;
     }
 
     if (layer.kind === "zone") {
       const { detail, active } = layer;
-      const most = Math.max(MIN_SHOTS * 2, ...detail.from.map((f) => f.here));
-      const sides = new Set(detail.deaths.map((d) => d.side));
-      // One side shoots: its colour. Both halves together: neutral.
-      const colour = sides.size === 1 ? SIDE_COLOUR[sides.has("CT") ? "T" : "CT"] : CANVAS_COLORS.textSecondary;
+      const most = Math.max(FULL_FILL, ...detail.from.map((f) => f.here));
       const here = new Map(detail.from.map((f) => [f.place, f.here]));
+      // Never a side's colour: a blue area would read as "CT holds it".
       drawZones(ctx, areas, (key) => {
-        const n = here.get(key) ?? 0;
-        return n >= MIN_SHOTS ? { colour, alpha: 0.08 + (0.34 * n) / most } : key === layer.place ? { colour: CANVAS_COLORS.textSecondary, alpha: 0.25 } : null;
+        const n = here.get(key);
+        return n ? { colour: CANVAS_COLORS.textSecondary, alpha: 0.08 + (0.42 * n) / most } : null;
       }, pen);
       outline(layer.place, true);
-      const at = active ? shots.findIndex((s) => s.death === active) : -1;
-      drawShots(ctx, shots, at < 0 ? null : at, pen);
+      const on = active ? shots.findIndex((s) => s.death === active) : -1;
+      drawShots(ctx, shots, on < 0 ? null : on, pen);
       onCanvas();
-      const spotsNow = new Map([...spots].map(([key, p]) => [key, view(p)]));
-      const own = spotsNow.get(layer.place);
-      // Over the ring, not in it: the shots end there.
-      const ring: Box[] = [];
-      if (own && !filled.has(layer.place)) {
-        const r = RING * k + 3 * px;
-        ring.push([own.x - r, own.y - r, own.x + r, own.y + r]);
-        spotsNow.set(layer.place, { x: own.x, y: own.y - r - 14 * px });
-      }
-      const wanted: ZoneLabel[] = detail.from.flatMap((f) => (f.place === null || f.place === layer.place ? [] : [{ key: f.place, value: String(f.here), strong: false, rank: f.here >= MIN_SHOTS ? "must" : "last" }]));
-      // One unit on this map: kills from there. The share of duels won is in the column.
-      const inside = here.get(layer.place);
-      const blocked = shots.flatMap((s) => [s.from, s.to]).map((p): Box => {
-        const { x, y } = view(p);
-        return [x - 6 * ui, y - 6 * ui, x + 6 * ui, y + 6 * ui];
-      });
-      labels.current = drawZoneLabels(ctx, spotsNow, [{ key: layer.place, value: inside ? String(inside) : "", strong: true, rank: "must" }, ...wanted], px, fonts, areaAt, k, { blocked: [...blocked, ...ring], covered });
+      drawZoneLabels(ctx, layout.labels, text, { at });
       return;
     }
 
@@ -247,11 +243,11 @@ export function ZoneMap({ mapName, radar, level, scene, layer, hover, onHover, o
       ctx.lineWidth = 3.5 * pen;
       ctx.stroke();
     }
-  }, [image, config, mapName, lower, hint, scene, roomy, layer, place, hover, ui, px, small, fonts, dots, shots, heat, camera, viewport, t]);
+  }, [image, config, mapName, lower, hint, scene, layer, layout, hover, ui, floorSize, text, dots, shots, heat, camera, target, viewport]);
 
   /** The label first: a position under another one can only be reached by it. */
   const placeAt = (x: number, y: number) =>
-    labels.current.find(({ box }) => x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3])?.key ??
+    layout.labels.find(({ box }) => x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3])?.item.key ??
     scene?.placeAt(x / camera.k + camera.x, y / camera.k + camera.y) ??
     null;
 
@@ -289,7 +285,7 @@ export function ZoneMap({ mapName, radar, level, scene, layer, hover, onHover, o
           }}
           onPointerLeave={() => hover && onHover(null)}
         >
-          <MapViewport key={viewport} canvasRef={canvasRef} size={TOOL_CANVAS_SIZE} onTap={tap} onZoomChange={setZoom} label={label} className="rounded-none border-0 shadow-none">
+          <MapViewport key={viewport} canvasRef={canvasRef} size={TOOL_CANVAS_SIZE} onTap={tap} onZoomChange={onZoom} label={label} className="rounded-none border-0 shadow-none">
             {hint && <p className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-[var(--text-tertiary)]">{hint}</p>}
             {place !== null && close.k > 1 && (
               <button
@@ -315,7 +311,7 @@ function Legend({ layer, top, drawn }: { layer: ZoneMapLayer; top: number; drawn
   const box = (className: string) => <span aria-hidden className={cn("h-3 w-3 shrink-0 rounded-[3px]", className)} />;
   const item = "flex items-center gap-1.5";
   const zones = layer.kind === "balance" ? layer.balance.zones.filter((z) => z.place !== null && drawn?.has(z.place)) : [];
-  const outlined = layer.kind === "balance" ? layer.regions.filter((r) => !onlyZone(r)) : [];
+  const outlined = layer.kind === "balance" ? layer.regions.filter(regionAdds) : [];
   const has = (list: ReadonlyArray<{ verdict: ZoneVerdict }>, verdict: ZoneVerdict) => list.some((z) => z.verdict === verdict);
   const sides = layer.kind === "points" ? (["CT", "T"] as const).filter((s) => layer.points.some((p) => p.side === s)) : [];
   return (
@@ -337,7 +333,7 @@ function Legend({ layer, top, drawn }: { layer: ZoneMapLayer; top: number; drawn
           </span>
           <span className={item}>{box("bg-[var(--ct-blue)]")}CT</span>
           <span className={item}>{box("bg-[var(--t-gold)]")}T</span>
-          <span>{t("heatmaps.killsFrom")}</span>
+          <span className={item}>{box("bg-[var(--text-secondary)] opacity-60")}{t("heatmaps.killsFrom")}</span>
         </>
       )}
       {layer.kind === "points" && (
@@ -386,6 +382,15 @@ function useCamera(target: Camera): Camera {
   }, [target]);
   return camera;
 }
+
+let ruler: CanvasRenderingContext2D | null = null;
+/** A canvas nobody sees: texts are measured before the map is drawn. */
+const measuring = () => (ruler ??= document.createElement("canvas").getContext("2d")!);
+const measureText = (text: string, font: string) => {
+  const ctx = measuring();
+  ctx.font = font;
+  return ctx.measureText(text).width;
+};
 
 /** The page's own fonts for the canvas, again once they have loaded. */
 function useCanvasFonts() {

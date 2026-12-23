@@ -12,6 +12,8 @@
  *    the table in map-lanes.ts.
  * 6. Areas and labels: no covered labels, a name stays in its own area, game
  *    names give way to zones.
+ * 7. Roles: one name on two floors keeps both meanings, whatever order the rows
+ *    come in; Nuke's own table; which lane a route took.
  *
  * No database, browser or demo needed.
  */
@@ -38,9 +40,9 @@ import {
 } from "@/lib/canvas/zone-mask";
 import { gameRegions, groupAnchors, groupLoops, overlaps, placeLabels, regionMask, withZoneRegions, type Box } from "@/lib/canvas/zone-regions";
 import { floorModeOf, makePlane, zoneRadar } from "@/lib/canvas/zone-radar";
-import { groupLabels, makeFloors, SIZE, sitesOf } from "@/components/maps/callout-scene";
+import { besideLabel, groupLabels, makeFloors, SIZE, sitesOf } from "@/components/maps/callout-scene";
 import { floorLabelAt, makeCanvasToWorld, makeWorldToCanvas } from "@/lib/canvas/radar";
-import { mapLanes, placeKey, shortPlace } from "@/lib/team/map-lanes";
+import { applyOverrides, ctSpotOf, laneOf, mapLanes, placeKey, placeRole, registerMapLanes, shortPlace, type ZoneOverride } from "@/lib/team/map-lanes";
 import { acceptedRows, acceptSchema, clipToZones, overlapShare, parseProposals, shareGround, splitProposals, undoSchema, undoWhere, zoneProposals, type ZoneProposal } from "@/lib/team/zone-proposals";
 import { insidePolygon, mergeTeamZones, withZones, zoneArea, zoneAt, zoneErrorCode, type Zone } from "@/lib/team/zones";
 import { zoneFields } from "@/lib/team/zone-schema";
@@ -344,7 +346,7 @@ const zone = (id: string, name: string, x: number, y: number, s: number, extra: 
   const pushed = placeLabels([{ ...own, home: room(110, 100, 190, 200) }], 360, 360, [[110, 140, 190, 160]]);
   check("a name in the way moves inside its own area", pushed.length === 1 && Math.abs(pushed[0].x - 150) <= 40 && Math.abs(pushed[0].y - 150) >= 17 && room(110, 100, 190, 200)(pushed[0].x, pushed[0].y));
   check("a name that doesn't fit its area waits for a closer look", placeLabels([{ ...own, home: room(140, 145, 160, 155) }], 360, 360).length === 0);
-  check("a lane's label always names its bombsite, however small", groupLabels("A").length === 4 && groupLabels("A").every((l) => l.sub.endsWith("A")) && groupLabels("").every((l) => l.sub === "" && !l.anywhere));
+  check("a lane's label always names its bombsite, however small", [...groupLabels("A"), besideLabel("A")].every((l) => l.sub.endsWith("A")) && [...groupLabels(""), besideLabel("")].every((l) => l.sub === "") && besideLabel("").must === true);
   const ramp = [{ sites: "A+B", ids: new Set([1]) }, { sites: "B", ids: new Set([2]) }];
   check("two pieces of a lane each name their own bombsite", sitesOf(ramp, 1) === "A+B" && sitesOf(ramp, 2) === "B" && sitesOf(ramp, 9) === "A+B");
   check("the last way to write it needs no room of its own", placeLabels([{ ...own, must: true, home: room(145, 145, 150, 150), once: "con" }, { ...own, item: 1, must: true, once: "con" }], 360, 360)[0]?.item === 1);
@@ -354,7 +356,49 @@ const zone = (id: string, name: string, x: number, y: number, s: number, extra: 
   check("Polish plural: 1 strefę, 43 strefy, 38 stref", form(1) === "one" && form(43) === "few" && form(38) === "many" && form(12) === "many");
 }
 
-// ─── 7. Floors ───────────────────────────────────────────
+// ─── 7. Roles ────────────────────────────────────────────
+{
+  const list: ZoneOverride[] = zoneProposals("de_nuke");
+  const orders = (zones: ZoneOverride[]) => [zones, [...zones].reverse(), [...zones].sort((a, b) => a.name.length - b.name.length || (a.name < b.name ? 1 : -1))];
+  /** The zones of a name as `<CT position> <lane to A> <lane to B>`: unknown floor, upper, lower. */
+  const said = (map: string, name: string, zones: ZoneOverride[]) => {
+    registerMapLanes("test", applyOverrides(map, [], zones));
+    return [undefined, "upper", "lower"].map((level) => Object.values(placeRole("test", name, level)).map((v) => v || "-").join(" ")).join(" | ");
+  };
+  const everyOrder = (map: string, name: string, want: string, zones = list) => orders(zones).every((z) => said(map, name, z) === want);
+  for (const map of ["de_nuke", "no_table"]) {
+    check(`${map}: Ramp leads to A and B upstairs, only to B downstairs, in any order`, everyOrder(map, "Ramp", "Ramp Ramp Ramp | Ramp Ramp Ramp | Ramp - Ramp"));
+    check(`${map}: so does Headshot`, everyOrder(map, "Headshot", "Ramp Ramp Ramp | Ramp Ramp Ramp | Ramp - Ramp"));
+  }
+  check("Vents belongs to A upstairs and to B downstairs; without the floor the map's table decides", everyOrder("de_nuke", "Vents", "B Vents Vents | A Vents Vents | B Vents Vents"));
+  check("…and without a table the position stays unknown, the way in does not", everyOrder("no_table", "Vents", "- Vents Vents | A Vents Vents | B Vents Vents"));
+  const oneFloor: ZoneOverride[] = [{ name: "Ramp", level: "upper", ctSpot: "A", laneA: "", laneB: "" }];
+  check("a zone on one floor wins over the table there, the other floor keeps the table", everyOrder("de_nuke", "Ramp", "A - - | A - - | Ramp Ramp Ramp", oneFloor));
+  check("a zone without a floor wins on both", everyOrder("de_nuke", "Ramp", "A - - | A - - | A - -", [{ ...oneFloor[0], level: "" }]));
+  registerMapLanes("test", applyOverrides("de_nuke", [{ place: "ramp", name: "Rampa", ctSpot: "B", laneA: "", laneB: null }]));
+  check("an admin's correction of a game name still works", shortPlace("test", "Ramp") === "Rampa" && ctSpotOf("test", "Ramp") === "B" && placeRole("test", "Ramp").laneA === "" && placeRole("test", "Ramp").laneB === "Ramp" && ctSpotOf("de_nuke", "Ramp") === "Ramp");
+  check("CT positions are listed in one order", new Set(orders(list).map((zones) => applyOverrides("no_table", [], zones)?.ctSpots.map((s) => s.name).join())).size === 1);
+
+  // The table and the proposals say the same about a name they share.
+  const table = mapLanes("de_nuke")!;
+  const apart = list.filter((p) => {
+    const own = placeRole("de_nuke", p.name);
+    return Object.values(own).some(Boolean) && p.name !== "Vents" && !(p.name === "Ramp" && p.level === "lower") && (own.ctSpot !== p.ctSpot || own.laneA !== p.laneA || own.laneB !== p.laneB) && !(p.name === "Silo" && !own.ctSpot);
+  });
+  check(`Nuke: a name from the table means the same in the proposals ${apart.map((p) => p.name).join()}`, apart.length === 0);
+  const knows = (groups: Array<{ name: string }>, v: string) => !v || groups.some((g) => g.name === v);
+  check("Nuke: proposals use the table's CT positions and T lanes", list.every((p) => knows(table.ctSpots, p.ctSpot) && knows(table.lanes.A, p.laneA) && knows(table.lanes.B, p.laneB)));
+  check("Nuke: both bombsites and Heaven belong to a position, Lobby to none", ctSpotOf("de_nuke", "Bombsite A") === "A" && ctSpotOf("de_nuke", "Heaven") === "A" && ctSpotOf("de_nuke", "Bombsite B") === "B" && ctSpotOf("de_nuke", "Lobby") === null);
+
+  // Routes from a real demo.
+  const nuke = (site: "A" | "B", ...path: string[]) => laneOf("de_nuke", site, ["T Spawn", "Outside", ...path]);
+  check("Nuke: the door used, not the first one looked into", nuke("A", "Lobby", "Squeaky", "Lobby", "Hut", "Bombsite A") === "Hut" && nuke("A", "Lobby", "Hut", "Lobby", "Squeaky", "Bombsite A") === "Squeaky" && nuke("A", "Mini", "Bombsite A") === "Mini");
+  check("Nuke: Secret and Vents to B, Vents to A, Ramp", nuke("B", "Secret", "Tunnels", "Decon", "Bombsite B") === "Secret" && nuke("B", "Lobby", "Hut", "Bombsite A", "Vents", "Tunnels", "Bombsite B") === "Vents" && nuke("A", "Secret", "Tunnels", "Vents", "Bombsite A") === "Vents" && nuke("B", "Lobby", "Vending", "Trophy", "Control", "Ramp", "Bombsite B") === "Ramp");
+  check("Nuke: whoever stays outside or in Lobby is not part of the hit", nuke("A") === null && nuke("A", "Lobby") === null && nuke("A", "Lobby", "Bombsite A") === "Lobby");
+  check("Mirage: the first lane, Mid only when nothing else", laneOf("de_mirage", "A", ["T Spawn", "Top of Mid", "Connector", "Jungle"]) === "Con" && laneOf("de_mirage", "A", ["T Spawn", "Middle"]) === "Mid" && laneOf("de_mirage", "A", ["T Spawn", "T Ramp", "Palace"]) === "Rampa");
+}
+
+// ─── 8. Floors ───────────────────────────────────────────
 {
   // Both floors on one picture: the lower one drawn 512 px to the right.
   const to = (x: number, y: number, z?: number | null) => ({ x: x / 10 + (z != null && z < -495 ? 512 : 0), y: 300 - y / 10 });

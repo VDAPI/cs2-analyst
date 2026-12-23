@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MapViewport } from "@/components/maps/map-viewport";
 import { useCanvasUiScale, useRadarImage } from "@/components/maps/use-canvas";
 import { GRENADE_PATH, VERDICT_TOKEN } from "@/components/maps/utility-icons";
-import { cameraOn, inView, WHOLE_MAP } from "@/components/maps/utility-layout";
+import { inView, WHOLE_MAP } from "@/components/maps/utility-layout";
 import { needsLeader, placeCaption, type Circle } from "@/components/maps/utility-targets";
 import type { GrenadeKind } from "@/lib/analysis/utility";
 import type { ThrowVerdict } from "@/lib/analysis/utility-verdict";
@@ -12,7 +12,7 @@ import { CANVAS_COLORS, GRENADE_STYLE } from "@/lib/canvas/palette";
 import { drawFloorLabel, drawRadarBackground, floorLabelAt, type RadarConfig } from "@/lib/canvas/radar";
 import { useT } from "@/lib/i18n/client";
 import { ThrowIcon } from "./lineup-mark";
-import { collide, CSS_PX, hasChange, isGroup, layoutNodes, NARROW_UI, openGroup, SIZE, through, type Node } from "./map-layout";
+import { collide, CSS_PX, hasChange, isGroup, layoutNodes, NARROW_UI, openGroup, openingCamera, SIZE, through, type Node } from "./map-layout";
 import { VERDICT_KEY, type LineupItem, type Px } from "./types";
 
 /** The canvas is twice as dense as the radar's units, like the /grenades map. */
@@ -66,25 +66,26 @@ export function LineupMap({ config, mapName, items, minor = NO_ITEMS, area, no, 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const radar = useRadarImage(config.radarImage);
   const [zoom, setZoom] = useState(1);
-  const [whole, setWhole] = useState(false);
+  const [view, setView] = useState<"near" | "whole" | null>(null);
   const lastZoom = useRef(1);
   // Zooming all the way out, by any control, ends on the whole map, as on /grenades.
   const onZoom = useCallback((next: number) => {
-    if (next === 1 && lastZoom.current > 1) setWhole(true);
+    if (next === 1 && lastZoom.current > 1) setView("whole");
     lastZoom.current = next;
     setZoom(next);
   }, []);
-  const ui = useCanvasUiScale(canvasRef, zoom);
+  const ui = useCanvasUiScale(canvasRef, zoom, 720, 3);
   const [opened, setOpened] = useState<string | null>(null);
   const fonts = useFontsReady();
   const lower = t("calloutMap.lower");
 
-  const close = useMemo(() => cameraOn([...area.map((i) => i.land), ...(mark ? [mark] : [])].map(([x, y]) => ({ x, y })), SIZE), [area, mark]);
+  const { near, cut } = useMemo(() => openingCamera(area, mark ?? null), [area, mark]);
   const all = useMemo(() => [...items.map((item) => ({ item, minor: false })), ...minor.map((item) => ({ item, minor: true }))].map((m) => ({ ...m, no: no.get(m.item.key) ?? 0 })), [items, minor, no]);
   const picked = all.find((m) => m.item.key === selected);
   // The picked throw is always seen from the hand to the landing.
-  const pickedOut = picked != null && ![picked.item.start, picked.item.land].every((p) => inView(through(close, p), SIZE));
-  const camera = whole || pickedOut ? WHOLE_MAP : close;
+  const pickedOut = picked != null && ![picked.item.start, picked.item.land].every((p) => inView(through(near, p), SIZE));
+  const whole = pickedOut || (view ? view === "whole" : cut);
+  const camera = whole ? WHOLE_MAP : near;
   const rest = useMemo(() => layoutNodes(all, camera, ui), [all, camera, ui]);
   const { front, back } = useMemo(() => {
     const px = ui * CSS_PX;
@@ -93,7 +94,6 @@ export function LineupMap({ config, mapName, items, minor = NO_ITEMS, area, no, 
     // What lies under them is left out, not half covered.
     return { front, back: rest.filter((n) => n !== group && !(picked && !isGroup(n) && n.members[0].item === picked.item) && !front.some((f) => collide(f, n, px))) };
   }, [rest, picked, opened, camera, ui]);
-  const button = close !== WHOLE_MAP && !pickedOut;
 
   useEffect(() => {
     const ctx = canvasRef.current?.getContext("2d");
@@ -133,44 +133,62 @@ export function LineupMap({ config, mapName, items, minor = NO_ITEMS, area, no, 
   const mixed = items.some((i) => !i.way);
   const seen = new Set([...items, ...minor].flatMap((i) => i.throws.map((x) => x.verdict)));
   const groups = back.some(isGroup);
+  const legend = (seen.size > 0 || mixed || groups) && (
+    <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--text-secondary)] sm:grow">
+      {VERDICTS.filter((v) => seen.has(v)).map((v) => (
+        <li key={v} className="flex items-center gap-1.5">
+          <span aria-hidden className="grid w-3.5 justify-items-center">
+            {v === "none" ? <ThrowIcon type="SMOKE" verdict={v} className="h-3.5 w-3.5" /> : <span className="h-2 w-2 rounded-full" style={{ backgroundColor: VERDICT_TOKEN[v] }} />}
+          </span>
+          {t(VERDICT_KEY[v])}
+        </li>
+      ))}
+      {mixed && (
+        <li className="flex items-center gap-1.5 whitespace-nowrap">
+          <span aria-hidden className="h-3.5 w-3.5 rounded-full border-2 border-dashed border-[var(--text-secondary)]" />
+          <span className="lowercase">{t("lineups.mixed")}</span>
+        </li>
+      )}
+      {groups && (
+        <li className="flex items-center gap-1.5 whitespace-nowrap">
+          <span aria-hidden className="h-3.5 w-3.5 rounded-full bg-[var(--accent)]" />
+          {t("lineups.group")}
+        </li>
+      )}
+    </ul>
+  );
+  // Not on the map, where it would cover numbers.
+  const toggle = near !== WHOLE_MAP && !pickedOut && (
+    <button
+      type="button"
+      onClick={() => setView(whole ? "near" : "whole")}
+      className="h-9 shrink-0 rounded-lg border border-[var(--border)] px-3 text-[13px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none max-sm:px-1 pointer-coarse:h-11"
+    >
+      {t(whole ? "lineups.closeUp" : "lineups.wholeMap")}
+    </button>
+  );
   return (
     <div className="grow bg-[var(--canvas)]">
       <div className="@[60rem]/studio:sticky @[60rem]/studio:top-0">
-        {/* A little narrower on a low screen, so the legend stays in view. */}
-        <MapViewport canvasRef={canvasRef} size={SIZE * DENSITY} onZoomChange={onZoom} onTap={onTap} label={label} className="mx-auto max-w-[19.5rem] rounded-none border-0 shadow-none sm:max-w-none lg:max-w-[max(24rem,calc(100dvh-16rem))]" />
-        <div className="flex items-center gap-3 border-t border-[var(--border)] px-3 py-1.5 empty:hidden sm:px-5">
-          {(seen.size > 0 || mixed || groups) && (
-            <ul className="flex grow flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--text-secondary)]">
-              {VERDICTS.filter((v) => seen.has(v)).map((v) => (
-                <li key={v} className="flex items-center gap-1.5">
-                  {v === "none" ? <ThrowIcon type="SMOKE" verdict={v} className="h-3.5 w-3.5" /> : <span aria-hidden className="h-2 w-2 rounded-full" style={{ backgroundColor: VERDICT_TOKEN[v] }} />}
-                  {t(VERDICT_KEY[v])}
-                </li>
-              ))}
-              {mixed && (
-                <li className="flex items-center gap-1.5">
-                  <span aria-hidden className="h-3.5 w-3.5 rounded-full border-2 border-dashed border-[var(--text-secondary)]" />
-                  <span className="lowercase">{t("lineups.mixed")}</span>
-                </li>
-              )}
-              {groups && (
-                <li className="flex items-center gap-1.5">
-                  <span aria-hidden className="h-3.5 w-3.5 rounded-full bg-[var(--accent)]" />
-                  {t("lineups.group")}
-                </li>
-              )}
-            </ul>
+        {/* A little narrower on a low screen, so the legend stays in view. On a phone the map leaves room for the list, and what goes with it stands beside it. */}
+        <MapViewport
+          canvasRef={canvasRef}
+          size={SIZE * DENSITY}
+          onZoomChange={onZoom}
+          onTap={onTap}
+          label={label}
+          className="mx-auto rounded-none border-0 shadow-none max-sm:aspect-auto max-sm:h-60 max-sm:[&_canvas]:w-auto lg:max-w-[max(24rem,calc(100dvh-16rem))]"
+        >
+          {zoom === 1 && (
+            <div className="absolute bottom-2 left-61 right-2 grid gap-2 sm:hidden">
+              {legend}
+              {toggle}
+            </div>
           )}
-          {/* Not on the map, where it would cover numbers. */}
-          {button && (
-            <button
-              type="button"
-              onClick={() => setWhole(!whole)}
-              className="ml-auto h-9 shrink-0 rounded-lg border border-[var(--border)] px-3 text-[13px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11"
-            >
-              {t(whole ? "lineups.closeUp" : "lineups.wholeMap")}
-            </button>
-          )}
+        </MapViewport>
+        <div className="flex items-center gap-3 border-t border-[var(--border)] px-3 py-1.5 empty:hidden max-sm:hidden sm:px-5">
+          {legend}
+          {toggle}
         </div>
       </div>
     </div>
