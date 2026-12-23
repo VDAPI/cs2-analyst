@@ -85,9 +85,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { t, locale } = await getT();
   const map = mapDisplayName(share.match.map);
   const clip = share.kind === "clip" ? parseClipShare(share.clip) : null;
-  const title = clip?.kind === "replay"
-    ? `${(await replayText(t, share, clip)).title} · ${map} — CS2 Analyst`
-    : clip
+  if (clip?.kind === "replay") {
+    return { title: `${(await replayText(t, share, clip)).title} · ${map} — CS2 Analyst`, robots: { index: false, follow: false } };
+  }
+  const title = clip
     ? `${clipTitle(t, locale, clip)} · ${t("shared.momentTitle", { map, round: share.roundNumber ?? 1 })} — CS2 Analyst`
     : share.kind === "moment"
       ? `${t("shared.momentTitle", { map, round: share.roundNumber ?? 1 })} — CS2 Analyst`
@@ -137,7 +138,8 @@ export default async function SharedPage({ params }: Props) {
             </>
           }
         />
-        <div className="mx-auto w-full max-w-[640px] space-y-2">
+        {/* The picture and its buttons fit the window together. */}
+        <div className="mx-auto w-full max-w-[min(640px,max(320px,calc(100dvh-310px)))] space-y-2">
           {clip.kind === "finding" ? (
             <>
               <LazyFindingClip

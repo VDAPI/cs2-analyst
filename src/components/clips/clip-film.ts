@@ -7,7 +7,7 @@ import { EXPORT_INSET, clipClock, drawClipFrame, drawExportOverlay, followCamera
 import { STAGE_SIZE, createScene, type Scene } from "@/lib/canvas/scene";
 import { noteAlpha } from "@/lib/replay/sketch";
 import type { RoundData } from "@/lib/replay/types";
-import { contentBounds } from "@/components/replay/stage/camera";
+import { contentBounds, type Box } from "@/components/replay/stage/camera";
 import { drawNoteShapes } from "@/components/replay/notes/draw-shapes";
 import type { PlayableClip } from "./use-clip-scene";
 
@@ -39,19 +39,60 @@ function fontVar(name: string, fallback: string) {
   return v ? `${v}, ${fallback}` : fallback;
 }
 
+/** The words and fonts burned into a film. `weapon`: short name of a kill's weapon. */
+export function filmOverlay(text: { title: string; subtitle: string }, weapon: (key: string) => string) {
+  return {
+    ...text,
+    weapon,
+    brand: "CS2 ANALYST",
+    displayFont: fontVar("--font-chakra-petch", "sans-serif"),
+    sansFont: fontVar("--font-geist-sans", "sans-serif"),
+    monoFont: fontVar("--font-geist-mono", "monospace"),
+  };
+}
+
+const boxes = new WeakMap<HTMLImageElement, Box>();
+function mapBox(radar: HTMLImageElement): Box {
+  let box = boxes.get(radar);
+  if (!box) boxes.set(radar, (box = contentBounds(radar)));
+  return box;
+}
+
 /** The map without the radar's empty margins, between the title and the bottom line. */
 function wholeMapCamera(radar: HTMLImageElement | null): ClipCamera {
   if (!radar) return { cx: STAGE_SIZE / 2, cy: STAGE_SIZE / 2, zoom: 1 };
-  const box = contentBounds(radar);
+  const box = mapBox(radar);
   const { top, bottom } = EXPORT_INSET;
   const perPx = Math.max(box.w / (LAYOUT - 2 * MAP_MARGIN), box.h / (LAYOUT - top - bottom));
   return { cx: box.x + box.w / 2, cy: box.y + box.h / 2 - ((top - bottom) / 2) * perPx, zoom: STAGE_SIZE / (perPx * LAYOUT) };
 }
 
+/** Near the edge of the map the camera stops, instead of filling half of the film with nothing. */
+function onMap(camera: ClipCamera, radar: HTMLImageElement | null): ClipCamera {
+  if (!radar) return camera;
+  const box = mapBox(radar);
+  const side = STAGE_SIZE / camera.zoom;
+  const px = side / LAYOUT;
+  const axis = (c: number, from: number, length: number, before: number, after: number) => {
+    const lo = from - before * px + side / 2;
+    const hi = from + length + after * px - side / 2;
+    return lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, c));
+  };
+  return {
+    cx: axis(camera.cx, box.x, box.w, MAP_MARGIN, MAP_MARGIN),
+    cy: axis(camera.cy, box.y, box.h, EXPORT_INSET.top, EXPORT_INSET.bottom),
+    zoom: camera.zoom,
+  };
+}
+
 export const clipPainter = (c: Pick<PlayableClip, "mapConfig" | "mapName">, radar: HTMLImageElement | null): Scene =>
   createScene({ map: c.mapConfig, radar, mapName: c.mapName });
 
-export function createClipFilm(c: PlayableClip, data: RoundData, radar: HTMLImageElement | null, worldToCanvas: ClipScene["worldToCanvas"]): ClipFilm {
+export function createClipFilm(
+  c: PlayableClip,
+  data: RoundData,
+  { radar, worldToCanvas, weapon }: { radar: HTMLImageElement | null; worldToCanvas: ClipScene["worldToCanvas"]; weapon: (key: string) => string }
+): ClipFilm {
   const { clip } = c;
   const scene: ClipScene = {
     data,
@@ -70,20 +111,14 @@ export function createClipFilm(c: PlayableClip, data: RoundData, radar: HTMLImag
       (k) => (!heroes || heroes.includes(k.attackerSteamId)) && clip.segments.some((s) => k.tick >= s.from && k.tick <= s.to)
     ),
   };
-  const overlay = {
-    title: c.title,
-    subtitle: c.subtitle,
-    brand: "CS2 ANALYST",
-    displayFont: fontVar("--font-chakra-petch", "sans-serif"),
-    monoFont: fontVar("--font-geist-mono", "monospace"),
-  };
+  const overlay = filmOverlay({ title: c.title, subtitle: c.subtitle }, weapon);
   const map = heroes ? null : wholeMapCamera(radar);
   // A team play: halfway between everyone in it.
   const camera = (tick: number): ClipCamera => {
     if (map || !heroes) return map ?? wholeMapCamera(radar);
     const cams = heroes.map((steamId) => followCamera({ ...scene, steamId }, tick));
     const mean = (f: "cx" | "cy" | "zoom") => cams.reduce((s, x) => s + x[f], 0) / cams.length;
-    return { cx: mean("cx"), cy: mean("cy"), zoom: mean("zoom") };
+    return onMap({ cx: mean("cx"), cy: mean("cy"), zoom: mean("zoom") }, radar);
   };
   return {
     camera,

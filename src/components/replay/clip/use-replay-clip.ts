@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { weaponName } from "@/app/(dashboard)/replay/[matchId]/weapon-name";
 import { clipPainter, createClipFilm, type ClipFilm } from "@/components/clips/clip-film";
 import type { PlayableClip } from "@/components/clips/use-clip-scene";
 import { useRadarImage } from "@/components/maps/use-canvas";
@@ -10,8 +11,7 @@ import { drawingsIn, killsIn, replayClipShare, topFragger, type ClipRange } from
 import { useT } from "@/lib/i18n/client";
 import { clockAt } from "@/lib/replay/clock";
 import { noteShapes } from "@/lib/replay/notes";
-import type { LoadedRound } from "@/stores/replay-player";
-import { useReplayPlayer } from "@/stores/replay-player";
+import { useReplayPlayer, type LoadedRound } from "@/stores/replay-player";
 import { useNotes } from "../notes/notes-store";
 import { useClipStore } from "./clip-store";
 
@@ -77,7 +77,7 @@ export function useReplayClip(match: { matchId: string; mapName: string; mapConf
   // A teammate's new note must not stop the recording in progress.
   const [frozen, setFrozen] = useState<PlayableClip | null>(null);
   const clip = frozen ?? live;
-  const film = useMemo<ClipFilm>(() => createClipFilm(clip, round, radar, worldToCanvas), [clip, round, radar, worldToCanvas]);
+  const film = useMemo<ClipFilm>(() => createClipFilm(clip, round, { radar, worldToCanvas, weapon: (key) => weaponName(key, t) }), [clip, round, radar, worldToCanvas, t]);
   const painter = useMemo(() => clipPainter({ mapConfig, mapName }, radar), [mapConfig, mapName, radar]);
   const preview = useMemo(() => film.makeRender(painter), [film, painter]);
 

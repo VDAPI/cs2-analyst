@@ -16,6 +16,8 @@ import {
 } from "@/lib/canvas/clip-render";
 import { CANVAS_COLORS } from "@/lib/canvas/palette";
 import { createScene } from "@/lib/canvas/scene";
+import { weaponName } from "@/app/(dashboard)/replay/[matchId]/weapon-name";
+import { filmOverlay } from "@/components/clips/clip-film";
 import { useRadarImage } from "@/components/maps/use-canvas";
 import { TICK_RATE } from "@/lib/replay/types";
 import { clipFileName, type ClipFormat } from "@/lib/clips/clip";
@@ -84,11 +86,6 @@ function usePrefersReducedMotion() {
     setReduced(mq.matches);
   }, []);
   return reduced;
-}
-
-function fontVar(name: string, fallback: string) {
-  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return v ? `${v}, ${fallback}` : fallback;
 }
 
 /**
@@ -247,13 +244,7 @@ export function FindingClip({
     setExporting({ format, progress: 0 });
     try {
       const { exportClip, downloadBlob } = await import("@/lib/clips/export");
-      const overlay = {
-        title: exportInfo.title,
-        subtitle: exportInfo.subtitle,
-        brand: "CS2 ANALYST",
-        displayFont: fontVar("--font-chakra-petch", "sans-serif"),
-        monoFont: fontVar("--font-geist-mono", "monospace"),
-      };
+      const overlay = filmOverlay({ title: exportInfo.title, subtitle: exportInfo.subtitle }, (key) => weaponName(key, t));
       // A scene of its own: the preview keeps playing meanwhile.
       const painter = createScene({ map: mapConfig, radar, mapName });
       let lastPct = -1;

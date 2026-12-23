@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { weaponName } from "@/app/(dashboard)/replay/[matchId]/weapon-name";
 import { useRadarImage } from "@/components/maps/use-canvas";
 import { makeWorldToCanvas, type RadarConfig } from "@/lib/canvas/radar";
 import type { ClipShare } from "@/lib/clips/clip";
+import { useT } from "@/lib/i18n/client";
 import { fetchRoundData } from "@/lib/replay/fetch-round";
 import type { RoundData, Side } from "@/lib/replay/types";
 import { createClipFilm, type RenderClip } from "./clip-film";
@@ -53,6 +55,7 @@ function loadClipData(c: PlayableClip): Promise<RoundData> {
  * draws it; one per canvas, because the scene remembers where its labels are.
  */
 export function useClipScene(c: PlayableClip) {
+  const t = useT();
   const [loaded, setLoaded] = useState<{ clip: PlayableClip; data: RoundData | null } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const radar = useRadarImage(c.mapConfig?.radarImage);
@@ -77,7 +80,7 @@ export function useClipScene(c: PlayableClip) {
   const data = loaded?.clip === c ? loaded.data : null;
   const status: "loading" | "ready" | "error" = data ? "ready" : loaded?.clip === c ? "error" : "loading";
 
-  const film = useMemo(() => (data ? createClipFilm(c, data, radar, worldToCanvas) : null), [data, c, radar, worldToCanvas]);
+  const film = useMemo(() => (data ? createClipFilm(c, data, { radar, worldToCanvas, weapon: (key) => weaponName(key, t) }) : null), [data, c, radar, worldToCanvas, t]);
   const makeRender: (() => RenderClip) | null = film?.makeRender ?? null;
 
   /** Side of the player the clip follows, for the marks. */

@@ -8,7 +8,7 @@
 import { clockAt, plantAt } from "@/lib/replay/clock";
 import { playersAt } from "@/lib/replay/frames";
 import { TICK_RATE, type PlayerSnapshot, type RoundData } from "@/lib/replay/types";
-import { CANVAS_COLORS } from "./palette";
+import { CANVAS_COLORS, sideColor } from "./palette";
 import { drawNotePin } from "./replay-draw";
 import { STAGE_SIZE, type Scene } from "./scene";
 
@@ -167,16 +167,23 @@ export interface ClipOverlay {
   brand: string;
   displayFont: string;
   monoFont: string;
+  /** Nicks in the kill feed (`displayFont` without it). */
+  sansFont?: string;
+  /** Short name of a kill's weapon; an arrow without it. */
+  weapon?: (key: string) => string;
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+/** Headshot. */
+function crosshair(ctx: CanvasRenderingContext2D, x: number, y: number, u: number) {
+  ctx.strokeStyle = CANVAS_COLORS.accent2;
+  ctx.lineWidth = 1.1 * u;
   ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
+  ctx.arc(x, y, 3.2 * u, 0, Math.PI * 2);
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    ctx.moveTo(x + dx * 1.8 * u, y + dy * 1.8 * u);
+    ctx.lineTo(x + dx * 4.6 * u, y + dy * 4.6 * u);
+  }
+  ctx.stroke();
 }
 
 function fitText(ctx: CanvasRenderingContext2D, text: string, max: number): string {
@@ -199,57 +206,95 @@ export function drawExportOverlay(
 ) {
   const u = size / 360; // 1 unit = 1 px at 360 px
   const pad = 10 * u;
+  const plate = (x: number, y: number, w: number, h: number, r: number) => {
+    ctx.globalAlpha = 0.94;
+    ctx.fillStyle = CANVAS_COLORS.surface1;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  };
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.textBaseline = "middle";
 
-  // Title bar.
-  const barH = 44 * u;
-  const grad = ctx.createLinearGradient(0, 0, 0, barH * 1.6);
-  grad.addColorStop(0, "rgba(8,7,13,0.92)");
-  grad.addColorStop(1, "rgba(8,7,13,0)");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, barH * 1.6);
+  // Title: a plate from the very corner, so nothing of the map shows around it.
+  const titleFont = `600 ${15 * u}px ${overlay.displayFont}`;
+  const subtitleFont = `${10.5 * u}px ${overlay.monoFont}`;
+  ctx.font = titleFont;
+  const title = fitText(ctx, overlay.title, size * 0.55);
+  let titleW = ctx.measureText(title).width;
+  ctx.font = subtitleFont;
+  const subtitle = fitText(ctx, overlay.subtitle, size * 0.55);
+  titleW = Math.max(titleW, ctx.measureText(subtitle).width) + 22 * u;
+  const titleH = 44 * u;
+  ctx.globalAlpha = 0.94;
+  ctx.fillStyle = CANVAS_COLORS.surface1;
+  ctx.beginPath();
+  ctx.roundRect(0, 0, titleW, titleH, [0, 0, 7 * u, 0]);
+  ctx.fill();
+  ctx.globalAlpha = 1;
   ctx.fillStyle = CANVAS_COLORS.accent2;
-  ctx.fillRect(pad, pad, 3 * u, barH - 2 * pad + 8 * u);
-  ctx.font = `600 ${15 * u}px ${overlay.displayFont}`;
+  ctx.fillRect(0, 0, 3 * u, titleH);
+  ctx.font = titleFont;
   ctx.fillStyle = CANVAS_COLORS.textPrimary;
-  ctx.fillText(fitText(ctx, overlay.title, size - 3 * pad), pad + 9 * u, pad + 7 * u);
-  ctx.font = `${10.5 * u}px ${overlay.monoFont}`;
-  ctx.fillStyle = CANVAS_COLORS.textTertiary;
-  ctx.fillText(fitText(ctx, overlay.subtitle, size - 3 * pad), pad + 9 * u, pad + 22 * u);
+  ctx.fillText(title, 12 * u, 15 * u);
+  ctx.font = subtitleFont;
+  ctx.fillStyle = CANVAS_COLORS.textSecondary;
+  ctx.fillText(subtitle, 12 * u, 32 * u);
 
-  // Kill feed: kills of the last 4 s, newest at the bottom.
+  // Kill feed: kills of the last 4 s, newest at the bottom, under the title when they would meet.
   const feed = data.kills.filter((k) => k.tick <= at && at - k.tick <= 4 * TICK_RATE).slice(-4);
-  ctx.font = `${10 * u}px ${overlay.monoFont}`;
-  let y = barH + 6 * u;
+  const sides = new Map(data.frames[0]?.players.map((p) => [p.steamId, p.team]));
+  const nameFont = `600 ${10.5 * u}px ${overlay.sansFont ?? overlay.displayFont}`;
+  const gunFont = `${9.5 * u}px ${overlay.monoFont}`;
+  const rowH = 18 * u;
+  const gap = 5 * u;
+  let y = titleH + 6 * u;
   for (const k of feed) {
-    const text = `${k.attackerName} › ${k.victimName}${k.headshot ? " ◎" : ""}`;
-    const line = fitText(ctx, text, size * 0.6);
-    const w = ctx.measureText(line).width + 12 * u;
-    ctx.fillStyle = "rgba(16,14,25,0.82)";
-    roundRect(ctx, size - pad - w, y, w, 17 * u, 4 * u);
-    ctx.fill();
-    ctx.fillStyle = CANVAS_COLORS.textPrimary;
-    ctx.fillText(line, size - pad - w + 6 * u, y + 8.5 * u);
-    y += 20 * u;
+    ctx.font = nameFont;
+    const killer = fitText(ctx, k.attackerName, size * 0.24);
+    const victim = fitText(ctx, k.victimName, size * 0.24);
+    const wKiller = ctx.measureText(killer).width;
+    const wVictim = ctx.measureText(victim).width;
+    ctx.font = gunFont;
+    const gun = overlay.weapon?.(k.weapon) || "›";
+    const wGun = ctx.measureText(gun).width;
+    const wHead = k.headshot ? 9 * u + gap : 0;
+    const w = 12 * u + wKiller + gap + wGun + gap + wHead + wVictim;
+    let x = size - pad - w;
+    plate(x, y, w, rowH, 4 * u);
+    x += 6 * u;
+    const mid = y + rowH / 2;
+    ctx.font = nameFont;
+    ctx.fillStyle = sideColor(sides.get(k.attackerSteamId));
+    ctx.fillText(killer, x, mid);
+    x += wKiller + gap;
+    ctx.font = gunFont;
+    ctx.fillStyle = CANVAS_COLORS.textSecondary;
+    ctx.fillText(gun, x, mid);
+    x += wGun + gap;
+    if (k.headshot) {
+      crosshair(ctx, x + 4.5 * u, mid, u);
+      x += wHead;
+    }
+    ctx.font = nameFont;
+    ctx.fillStyle = sideColor(sides.get(k.victimSteamId));
+    ctx.fillText(victim, x, mid);
+    y += rowH + 3 * u;
   }
 
   // Timer (bottom-left) and wordmark (bottom-right).
   ctx.font = `${11 * u}px ${overlay.monoFont}`;
   const tw = ctx.measureText(overlay.clock).width + 12 * u;
-  ctx.fillStyle = "rgba(16,14,25,0.82)";
-  roundRect(ctx, pad, size - pad - 18 * u, tw, 18 * u, 4 * u);
-  ctx.fill();
+  plate(pad, size - pad - 18 * u, tw, 18 * u, 4 * u);
   ctx.fillStyle = CANVAS_COLORS.textPrimary;
   ctx.fillText(overlay.clock, pad + 6 * u, size - pad - 9 * u);
 
   ctx.font = `700 ${11 * u}px ${overlay.displayFont}`;
   ctx.textAlign = "right";
   const bw = ctx.measureText(overlay.brand).width + 12 * u;
-  ctx.fillStyle = "rgba(16,14,25,0.82)";
-  roundRect(ctx, size - pad - bw, size - pad - 18 * u, bw, 18 * u, 4 * u);
-  ctx.fill();
+  plate(size - pad - bw, size - pad - 18 * u, bw, 18 * u, 4 * u);
   ctx.fillStyle = CANVAS_COLORS.accent;
   ctx.fillText(overlay.brand, size - pad - 6 * u, size - pad - 9 * u);
   ctx.restore();

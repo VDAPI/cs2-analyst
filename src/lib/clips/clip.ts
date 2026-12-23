@@ -49,7 +49,7 @@ const GIF_STEPS: GifSettings[] = [
   { size: 300, fps: 6, colors: 32 },
 ];
 /** A clip up to this long (s) starts with that step. */
-const GIF_STEP_UP_TO_S = [12, 20, Infinity];
+const GIF_STEP_UP_TO_S = [15, Infinity];
 
 /** Settings to try for a GIF of this length, in order: the next one when the file grows past GIF_MAX_BYTES. */
 export function gifSettings(seconds: number): GifSettings[] {
