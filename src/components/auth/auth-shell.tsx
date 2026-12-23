@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronLeft, Crosshair } from "lucide-react";
+import { Crosshair } from "lucide-react";
 import { LanguageSwitcher } from "@/components/i18n/language-switcher";
 import { cn } from "@/lib/utils/cn";
 
@@ -60,25 +60,13 @@ export function AuthTitle({ children }: { children: React.ReactNode }) {
   return <h1 className="font-display text-balance text-xl font-semibold leading-tight text-[var(--text-primary)] md:text-[22px]">{children}</h1>;
 }
 
-/** "‹ Back" and the step count of a first-steps card; without "Back" the count sits beside the title. */
-export function StepBar({ onBack, backLabel, n, total, label }: { onBack?: () => void; backLabel: string; n: number; total: number; label: string }) {
+/** The step count of a first-steps card, beside its title. */
+export function StepBar({ n, total, label }: { n: number; total: number; label: string }) {
   if (total < 2) return null;
   return (
-    <div className={cn("flex items-center justify-between text-[13px]", onBack ? "-mt-2 min-h-11" : "absolute right-0 top-0 min-h-7")}>
-      {onBack && (
-        <button
-          type="button"
-          onClick={onBack}
-          className="-ml-1 flex min-h-11 items-center gap-1 pr-2 font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-        >
-          <ChevronLeft className="h-4 w-4" aria-hidden />
-          {backLabel}
-        </button>
-      )}
-      <span className="font-mono text-[var(--text-tertiary)]" aria-label={label}>
-        {n}/{total}
-      </span>
-    </div>
+    <span className="absolute right-0 top-1 font-mono text-[13px] text-[var(--text-tertiary)]" aria-label={label}>
+      {n}/{total}
+    </span>
   );
 }
 

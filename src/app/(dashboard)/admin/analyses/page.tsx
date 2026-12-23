@@ -16,8 +16,8 @@ import { getT } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/translate";
 
 const FILTERS: { key: AdminUploadFilter; label: MessageKey; empty: MessageKey }[] = [
+  { key: "todo", label: "admin.issues.title", empty: "admin.analyses.emptyTodo" },
   { key: "failed", label: "admin.analyses.failed", empty: "admin.analyses.emptyFailed" },
-  { key: "stuck", label: "admin.analyses.stuck", empty: "admin.analyses.emptyStuck" },
   { key: "all", label: "admin.analyses.all", empty: "admin.analyses.emptyAll" },
 ];
 
@@ -37,7 +37,7 @@ export default async function AdminAnalysesPage({
     getQueueStats(),
     userId ? prisma.user.findUnique({ where: { id: userId }, select: { email: true, name: true } }) : null,
   ]);
-  const badge: Partial<Record<AdminUploadFilter, number>> = { failed: counts.failedAll, stuck: counts.stuck };
+  const badge: Partial<Record<AdminUploadFilter, number>> = { todo: counts.failed, failed: counts.failedAll };
 
   return (
     <Studio>

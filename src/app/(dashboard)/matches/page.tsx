@@ -3,7 +3,6 @@ import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { Plus } from "lucide-react";
 import { matchesParams } from "@/components/match-list/format";
-import { MapFilter } from "@/components/match-list/map-filter";
 import { MatchList } from "@/components/match-list/match-list";
 import { GettingStarted } from "@/components/onboarding/getting-started";
 import { Studio, StudioHeader } from "@/components/studio";
@@ -15,6 +14,7 @@ import type { TFunction } from "@/lib/i18n/translate";
 import { getMatchList, getQueueItems, type MatchList as MatchListData } from "@/lib/library";
 import { formatLimit, getPlanUsage, type PlanUsage } from "@/lib/limits";
 import { demoRetention, isR2Enabled } from "@/lib/storage/demo-store";
+import { mapDisplayName } from "@/lib/utils/mapNames";
 import { cn } from "@/lib/utils/cn";
 
 type SearchParams = Record<"map" | "page" | "select", string | string[] | undefined>;
@@ -38,7 +38,7 @@ export default async function MatchesPage({ searchParams }: { searchParams: Prom
   const pending = list.page === 1 ? queue : [];
   const empty = list.all === 0 && queue.length === 0;
 
-  const averages = list.summary.total > 0 && <Averages summary={list.summary} steamLinked={Boolean(user.steamId)} t={t} />;
+  const averages = list.summary.total > 0 && <Averages summary={list.summary} map={map} steamLinked={Boolean(user.steamId)} t={t} />;
   return (
     // `relative` keeps the absolutely placed screen-reader texts below inside the app's scroll area.
     <Studio className="relative">
@@ -66,7 +66,7 @@ export default async function MatchesPage({ searchParams }: { searchParams: Prom
               label: (
                 <>
                   {t("matchList.mine")}
-                  <span className="font-mono text-xs tabular-nums text-[var(--accent-hover)]">{list.summary.total}</span>
+                  <span className="font-mono text-xs tabular-nums text-[var(--accent-hover)]">{list.all}</span>
                 </>
               ),
             },
@@ -75,7 +75,6 @@ export default async function MatchesPage({ searchParams }: { searchParams: Prom
         />
         <div className="ml-auto flex items-center gap-x-3 py-1">
           <Usage usage={usage} t={t} />
-          {(list.maps.length > 1 || map) && <MapFilter maps={list.maps} value={map} />}
         </div>
       </div>
       {/* A new player starts with the three steps (S21) instead of an empty list. */}
@@ -90,8 +89,18 @@ export default async function MatchesPage({ searchParams }: { searchParams: Prom
 
 const NUMBER = "font-mono font-semibold tabular-nums text-[var(--text-primary)]";
 
-/** "55% wygranych  rating 1.12  ADR 81.4" over all the player's matches. */
-function Averages({ summary, steamLinked, t }: { summary: MatchListData["summary"]; steamLinked: boolean; t: TFunction }) {
+/** "55% wygranych  rating 1.12  ADR 81.4" over the player's matches, named when they are of one map. */
+function Averages({
+  summary,
+  map,
+  steamLinked,
+  t,
+}: {
+  summary: MatchListData["summary"];
+  map?: string;
+  steamLinked: boolean;
+  t: TFunction;
+}) {
   if (!steamLinked) {
     return (
       <>
@@ -105,6 +114,7 @@ function Averages({ summary, steamLinked, t }: { summary: MatchListData["summary
   if (summary.played === 0) return null;
   return (
     <span className="flex flex-wrap gap-x-4 text-[13px] text-[var(--text-tertiary)]">
+      {map && <b className="font-semibold text-[var(--accent-hover)]">{mapDisplayName(map)}</b>}
       <span>
         <b className={NUMBER}>{Math.round((summary.wins / summary.played) * 100)}%</b> {t("matchList.wins")}
       </span>

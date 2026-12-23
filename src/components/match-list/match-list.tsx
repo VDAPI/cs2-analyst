@@ -7,7 +7,8 @@ import { getT } from "@/lib/i18n/server";
 import type { MatchList as MatchListData, MatchRow, QueueItem } from "@/lib/library";
 import { cn } from "@/lib/utils/cn";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import { matchesHref, rowDate } from "./format";
+import { canReplay, matchesHref, rowDate } from "./format";
+import { MapFilter } from "./map-filter";
 import { PendingPanel } from "./pending-rows";
 import { MATCH_COLUMNS, ROW } from "./row-grid";
 import { RowMenu } from "./row-menu";
@@ -36,14 +37,15 @@ export async function MatchList({
             title={t("matchList.listTitle")}
             summary={list.summary.total}
             actions={
-              list.rows.length > 0 && (
-                // The same columns as MATCH_COLUMNS, over a panel header with 8 px more padding.
-                <div aria-hidden className="ml-auto hidden grid-cols-[72px_60px_60px_168px] gap-x-3.5 text-right text-xs text-[var(--text-tertiary)] md:grid">
-                  <span>{t("matchList.score")}</span>
-                  <span className="first-letter:uppercase">{t("matchList.rating")}</span>
-                  <span>{t("matchList.adr")}</span>
-                </div>
-              )
+              // The same columns as MATCH_COLUMNS, over a panel header with 8 px more padding.
+              <div className="ml-auto grid items-center gap-x-3.5 md:grid-cols-[72px_60px_60px_168px]">
+                {[t("matchList.score"), t("matchList.rating"), t("matchList.adr")].map((label) => (
+                  <span key={label} aria-hidden className="text-right text-xs text-[var(--text-tertiary)] first-letter:uppercase max-md:hidden">
+                    {list.rows.length > 0 && label}
+                  </span>
+                ))}
+                {(list.maps.length > 1 || map) && <MapFilter maps={list.maps} value={map} />}
+              </div>
             }
           >
             <ul>
@@ -103,7 +105,7 @@ async function Row({ row, keptLimit }: { row: MatchRow; keptLimit: string }) {
           {row.result && <ResultBadge result={row.result} />}
           <SourceBadge source={row.source} />
           {row.ace && (
-            <Badge variant="default" className="min-w-0 max-md:hidden" title={t("matchList.round", { n: row.ace.round })}>
+            <Badge variant="neutral" className="min-w-0 max-md:hidden" title={t("matchList.round", { n: row.ace.round })}>
               <span className="truncate">
                 {row.ace.own ? t("matchList.yourAce") : t("matchList.ace", { name: row.ace.name })}
               </span>
@@ -125,6 +127,7 @@ async function Row({ row, keptLimit }: { row: MatchRow; keptLimit: string }) {
                 · {t("matchList.rating")} <span className="font-mono tabular-nums text-[var(--text-secondary)]">{rating}</span>
               </span>
             )}
+            {!row.replayStored && <span className="text-[var(--warning)] md:hidden"> · {t("matchList.noReplay")}</span>}
           </span>
           <span className="inline-flex md:hidden">{kept}</span>
         </p>
@@ -156,15 +159,17 @@ async function Row({ row, keptLimit }: { row: MatchRow; keptLimit: string }) {
         >
           {t("matchList.report")}
         </Link>
-        <Link
-          href={`/replay/${row.matchId}`}
-          prefetch={false}
-          aria-label={`${t("matchList.replay")}: ${map} ${own}:${other}, ${date}`}
-          title={t("matchList.replay")}
-          className={cn(buttonVariants({ variant: "secondary", size: "icon" }), "relative z-[1] shrink-0 text-[var(--accent-hover)] max-md:hidden")}
-        >
-          <Play className="h-4 w-4" aria-hidden />
-        </Link>
+        {canReplay(row) && (
+          <Link
+            href={`/replay/${row.matchId}`}
+            prefetch={false}
+            aria-label={`${t("matchList.replay")}: ${map} ${own}:${other}, ${date}`}
+            title={t("matchList.replay")}
+            className={cn(buttonVariants({ variant: "secondary", size: "icon" }), "relative z-[1] shrink-0 text-[var(--accent-hover)] max-md:hidden")}
+          >
+            <Play className="h-4 w-4" aria-hidden />
+          </Link>
+        )}
         <RowMenu row={row} keptLimit={keptLimit} />
       </div>
     </li>

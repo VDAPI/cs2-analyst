@@ -9,7 +9,7 @@ test("rejestracja, wejście do aplikacji i wylogowanie", async ({ page }, testIn
   const email = `nowy-${testInfo.project.name}-${Date.now()}@example.com`;
   await registerPlayer(page, { nick: "Nowy Gracz", email, password: "bardzo-tajne-1" });
 
-  // A fresh account starts with the three steps (S21) and empty states, not someone else's matches.
+  // A fresh account starts with what to do first (S21) and empty states, not someone else's matches.
   await page.goto("/matches");
   const start = page.getByTestId("getting-started");
   await expect(start).toBeVisible();
@@ -48,9 +48,14 @@ test("kapitan zaprasza, nowy gracz trafia do drużyny", async ({ page, browser }
   await page.getByLabel("Nick").fill("Kapitan");
   await page.getByRole("button", { name: "Dalej" }).click();
   await page.getByLabel("Nazwa drużyny").fill("Nocna Zmiana");
+  await page.getByRole("button", { name: "Załóż drużynę" }).click();
+  // The code comes before the squad's link; a reload can't show it again, so it offers a new one.
+  const lost = await page.getByTestId("recovery-code").textContent();
+  await page.reload();
   await page.getByRole("button", { name: "Dalej" }).click();
-  // The code comes before the squad's link.
-  await saveCode(page, "Dalej");
+  await page.getByLabel(/^Hasło/).fill("bardzo-tajne-1");
+  await page.getByRole("button", { name: "Pokaż kod" }).click();
+  expect(await saveCode(page, "Dalej")).not.toBe(lost);
   const link = page.getByTestId("squad-link");
   await expect(link).toContainText("/team/join/");
   const invite = new URL((await link.textContent()) ?? "").pathname;
@@ -146,7 +151,7 @@ test("nowy gracz bez linku dołącza kodem zaproszenia w pierwszych krokach", as
   await page.getByLabel("Nick").fill("Kapitan");
   await page.getByRole("button", { name: "Dalej" }).click();
   await page.getByLabel("Nazwa drużyny").fill("Dzienna Zmiana");
-  await page.getByRole("button", { name: "Dalej" }).click();
+  await page.getByRole("button", { name: "Załóż drużynę" }).click();
   await saveCode(page, "Dalej");
   const invite = (await page.getByTestId("squad-link").textContent()) ?? "";
 

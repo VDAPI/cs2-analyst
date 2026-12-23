@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { Copy } from "lucide-react";
+import { ChevronLeft, Copy } from "lucide-react";
 import { Button, InitialsAvatar } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
-import { AFTER_LOGIN, inviteCodeFrom, inviteCodeIn } from "@/lib/safe-callback";
+import { AFTER_LOGIN, inviteCodeFrom, inviteCodeIn, UNSAVED_CODE_COOKIE } from "@/lib/safe-callback";
 import { TEAM_NAME_MAX } from "@/lib/team/roster";
 import { AuthTitle, StepBar } from "./auth-shell";
 import { Field, FormError } from "./auth-fields";
@@ -22,6 +22,11 @@ interface FirstStepsProps {
   needsCode: boolean;
   /** Invite code of the team this player owns (after "team", and on a reload). */
   squadCode: string | null;
+}
+
+/** A reload can't show the code again (only its hash is stored), so /welcome offers a new one until the player has it. */
+function rememberUnsavedCode(unsaved: boolean) {
+  document.cookie = `${UNSAVED_CODE_COOKIE}=1; path=/welcome; samesite=lax; max-age=${unsaved ? 3600 : 0}`;
 }
 
 /** /welcome: nick, team or solo, backup code, link for the squad. */
@@ -52,6 +57,17 @@ export function FirstSteps(props: FirstStepsProps) {
   if (start.needsCode) steps.push("code");
   if (!invite && !solo) steps.push("squad");
 
+  function showCode(made: string) {
+    rememberUnsavedCode(true);
+    setCode(made);
+  }
+
+  /** The code is noted down, or put off to Settings. */
+  function leaveCode() {
+    rememberUnsavedCode(false);
+    void advance("code");
+  }
+
   /** Moves past `from`; `skipSquad` for "solo", whose state is not set yet. */
   async function advance(from: Step, skipSquad = solo, target = next) {
     let to = steps[steps.indexOf(from) + 1] as Step | undefined;
@@ -62,7 +78,7 @@ export function FirstSteps(props: FirstStepsProps) {
     }
     if (to === "code" && !code) {
       const made = password ? await makeRecoveryCode(password) : null;
-      if (made && "code" in made) setCode(made.code);
+      if (made && "code" in made) showCode(made.code);
     }
     setStep(to);
     setBusy(false);
@@ -145,8 +161,6 @@ export function FirstSteps(props: FirstStepsProps) {
         n={n}
         total={steps.length}
         label={t("auth.step", { n, total: steps.length })}
-        backLabel={t("auth.back")}
-        onBack={step === "team" && !busy ? () => setStep("nick") : undefined}
       />
 
       {step === "nick" && (
@@ -171,7 +185,19 @@ export function FirstSteps(props: FirstStepsProps) {
 
       {step === "team" && (
         <form key={joining ? "join" : "new"} onSubmit={submit(joining ? joinByCode : saveTeam)} className="space-y-3">
-          <AuthTitle>{t("auth.teamTitle")}</AuthTitle>
+          <div className="flex h-7 items-center">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setStep("nick")}
+              aria-label={t("auth.back")}
+              title={t("auth.back")}
+              className="-ml-3 grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              <ChevronLeft className="h-5 w-5" aria-hidden />
+            </button>
+            <AuthTitle>{t("auth.teamTitle")}</AuthTitle>
+          </div>
           {joining ? (
             <Field
               label={t("auth.inviteCodeField")}
@@ -186,7 +212,9 @@ export function FirstSteps(props: FirstStepsProps) {
             />
           ) : (
             <Field
+              bare
               label={t("auth.teamName")}
+              placeholder={t("auth.teamName")}
               autoComplete="off"
               value={team}
               onChange={(e) => setTeam(e.target.value)}
@@ -198,7 +226,7 @@ export function FirstSteps(props: FirstStepsProps) {
             />
           )}
           <Button type="submit" variant="cta" size="lg" className="w-full" disabled={busy}>
-            {t(joining ? "auth.inviteJoin" : "auth.next")}
+            {t(joining ? "auth.inviteJoin" : "auth.createTeam")}
           </Button>
           <div className="grid grid-cols-2 gap-2">
             <Button
@@ -225,9 +253,9 @@ export function FirstSteps(props: FirstStepsProps) {
           <CodeHeading title={t("auth.codeTitle")} />
           <p className="text-[13px] text-[var(--text-secondary)]">{t("auth.codeHint")}</p>
           {code ? (
-            <RecoveryCode code={code} onDone={() => advance("code")} doneLabel={t(n < steps.length ? "auth.next" : "auth.done")} />
+            <RecoveryCode code={code} onDone={leaveCode} doneLabel={t(n < steps.length ? "auth.next" : "auth.done")} />
           ) : (
-            <MakeRecoveryCode onCode={setCode} onCancel={() => advance("code")} cancelLabel={t("auth.later")} />
+            <MakeRecoveryCode onCode={showCode} onCancel={leaveCode} cancelLabel={t("auth.later")} />
           )}
         </>
       )}

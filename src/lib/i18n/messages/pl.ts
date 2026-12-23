@@ -1834,9 +1834,7 @@ export const pl = {
     },
     start: {
       title: "Pierwszy mecz",
-      step1: "Dodaj mecze",
-      step2: "Analiza: kilka minut",
-      step3: "Raport: 3 rzeczy do poprawy",
+      line: "Dodaj mecz, a po kilku minutach zobaczysz 3 rzeczy do poprawy.",
       upload: "Dodaj mecze",
       faceit: "Połącz FACEIT",
       example: "Zobacz przykładowy raport",

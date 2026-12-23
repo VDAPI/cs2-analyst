@@ -7,6 +7,7 @@ import { Loader2, Pencil, ShieldCheck, Users } from "lucide-react";
 import { Badge, Button, Checkbox, EmptyState, Input, useToast } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/format";
+import { MonoDigits } from "./mono-digits";
 import { formatDate } from "@/lib/utils/formatters";
 import type { AdminUserRow } from "@/lib/admin/data";
 import type { Plan } from "@prisma/client";
@@ -45,10 +46,15 @@ function UserEditor({
       const res = await fetch(`/api/admin/users/${user.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan, monthlyDemoLimit: parsedLimit, role: admin ? "ADMIN" : "USER" }),
+        // Only what changed here, so an old view can't undo another admin's edit.
+        body: JSON.stringify({
+          ...(plan !== user.plan && { plan }),
+          ...(parsedLimit !== user.monthlyDemoLimit && { monthlyDemoLimit: parsedLimit }),
+          ...(admin !== (user.role === "ADMIN") && { role: admin ? "ADMIN" : "USER" }),
+        }),
       }).catch(() => null);
       if (!res?.ok) {
-        toast({ title: t("admin.users.saveFailed"), variant: "error" });
+        toast({ title: t(res?.status === 409 ? "admin.users.planStripe" : "admin.users.saveFailed"), variant: "error" });
         return;
       }
       toast({ title: t("admin.users.saved"), variant: "success" });
@@ -67,7 +73,7 @@ function UserEditor({
           value={plan}
           onChange={(e) => setPlan(e.target.value as Plan)}
           disabled={user.planFromStripe}
-          className="h-11 rounded-lg border border-[var(--border)] bg-[var(--surface-4)] px-3 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-50 md:h-10"
+          className="h-11 rounded-lg border border-[var(--border)] bg-[var(--surface-4)] px-3 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-50 md:h-9"
         >
           {PLANS.map((p) => (
             <option key={p} value={p}>
@@ -85,7 +91,7 @@ function UserEditor({
           value={limit}
           onChange={(e) => setLimit(e.target.value)}
           placeholder={t("admin.users.fromPlan", { limit: planLimits[plan] })}
-          className="font-mono"
+          className="font-mono max-md:h-11"
         />
       </label>
       <Checkbox
@@ -94,7 +100,7 @@ function UserEditor({
         disabled={isSelf}
         onChange={(e) => setAdmin(e.target.checked)}
         label={t("admin.users.role")}
-        className="sm:h-10"
+        className="sm:h-9"
       />
       <div className="flex gap-2 sm:col-span-3">
         <Button variant="primary" onClick={save} disabled={saving}>
@@ -171,7 +177,7 @@ export function AdminUsersList({
                     </span>
                     {u.faceitNickname && u.faceitNickname !== u.label && <>FACEIT {u.faceitNickname} · </>}
                     {u.steamLinked && <>Steam · </>}
-                    {t("admin.users.since")} <span className="font-mono tabular-nums">{formatDate(u.createdAt)}</span>
+                    {t("admin.users.since")} <MonoDigits>{formatDate(u.createdAt)}</MonoDigits>
                     {u.totalAnalyses > 0 && (
                       <>
                         <span aria-hidden> · </span>

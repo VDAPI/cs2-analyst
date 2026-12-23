@@ -1,11 +1,12 @@
 import { getServerSession } from "next-auth";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import { callbackParam } from "@/lib/callback-param";
-import { withCallback } from "@/lib/safe-callback";
+import { UNSAVED_CODE_COOKIE, withCallback } from "@/lib/safe-callback";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { FirstSteps } from "@/components/auth/first-steps";
 
@@ -33,12 +34,13 @@ export default async function WelcomePage({ searchParams }: Props) {
     },
   });
   if (!user) redirect("/login");
+  const unsaved = (await cookies()).has(UNSAVED_CODE_COOKIE);
   return (
     <AuthShell>
       <FirstSteps
         callback={callback}
         name={user.name ?? ""}
-        needsCode={Boolean(user.password) && !user.recoveryCodeHash}
+        needsCode={Boolean(user.password) && (!user.recoveryCodeHash || unsaved)}
         squadCode={user.teams[0]?.team.inviteCode ?? null}
       />
     </AuthShell>

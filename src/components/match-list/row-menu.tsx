@@ -10,6 +10,7 @@ import { useT } from "@/lib/i18n/client";
 import type { MatchRow } from "@/lib/library";
 import { cn } from "@/lib/utils/cn";
 import { mapDisplayName } from "@/lib/utils/mapNames";
+import { canReplay } from "./format";
 
 const ITEM =
   "flex min-h-11 cursor-pointer select-none items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-[var(--text-secondary)] outline-none data-[disabled]:cursor-default data-[highlighted]:bg-[var(--surface-4)] data-[highlighted]:text-[var(--text-primary)] md:min-h-[38px]";
@@ -85,15 +86,16 @@ export function RowMenu({ row, keptLimit }: { row: MatchRow; keptLimit: string }
               )}
               <dt>{t("matchList.players")}</dt>
               <dd className="font-mono tabular-nums">{row.players}</dd>
-              {!row.replayStored && <dt className="col-span-2 !text-[var(--warning)] md:hidden">{t("matchList.noReplay")}</dt>}
             </dl>
           </Menu.Label>
 
-          <Menu.Item asChild className={cn(ITEM, "md:hidden")}>
-            <Link href={`/replay/${row.matchId}`}>
-              <Play className={cn(ICON, "text-[var(--accent-hover)]")} aria-hidden /> {t("matchList.replay")}
-            </Link>
-          </Menu.Item>
+          {canReplay(row) && (
+            <Menu.Item asChild className={cn(ITEM, "md:hidden")}>
+              <Link href={`/replay/${row.matchId}`}>
+                <Play className={cn(ICON, "text-[var(--accent-hover)]")} aria-hidden /> {t("matchList.replay")}
+              </Link>
+            </Menu.Item>
+          )}
           <Menu.Item asChild className={ITEM}>
             <Link href={`/matches/${row.matchId}`}>
               <BarChart3 className={ICON} aria-hidden /> {t("matchList.stats")}

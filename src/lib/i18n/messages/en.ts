@@ -1831,9 +1831,7 @@ export const en: Messages = {
     },
     start: {
       title: "Your first match",
-      step1: "Add matches",
-      step2: "Analysis: a few minutes",
-      step3: "Report: 3 things to fix",
+      line: "Add a match and in a few minutes see 3 things to fix.",
       upload: "Add matches",
       faceit: "Link FACEIT",
       example: "See an example report",

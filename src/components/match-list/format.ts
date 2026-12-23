@@ -1,4 +1,5 @@
 import { APP_TIME_ZONE } from "@/lib/utils/formatters";
+import type { MatchRow } from "@/lib/library";
 import { INTL_LOCALE, type Locale } from "@/lib/i18n/config";
 
 /** "/matches" with the map filter and page; page 1 and "every map" stay out of the address. */
@@ -9,6 +10,9 @@ export function matchesHref({ map, page }: { map?: string; page?: number }): str
   const query = q.toString();
   return query ? `/matches?${query}` : "/matches";
 }
+
+/** The replay opens from the stored data, or by reading a demo that is still here. */
+export const canReplay = (row: Pick<MatchRow, "replayStored" | "demo">): boolean => row.replayStored || row.demo !== "deleted";
 
 type Param = string | string[] | undefined;
 

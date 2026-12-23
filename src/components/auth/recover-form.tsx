@@ -73,7 +73,7 @@ export function RecoverForm({ callback, children }: { callback: string | null; c
         />
         <Field
           label={t("auth.codeLabel")}
-          info={<InfoPopover label={t("auth.codeInfoLabel")}>{t("auth.recoverNoCode")}</InfoPopover>}
+          info={<InfoPopover label={t("auth.codeInfoLabel")}>{`${t("auth.recoverNoCode")} ${t("auth.recoverNewCode")}`}</InfoPopover>}
           className="font-mono uppercase"
           placeholder="XXXXX-XXXXX-XXXXX-XXXXX"
           autoComplete="off"
@@ -82,7 +82,7 @@ export function RecoverForm({ callback, children }: { callback: string | null; c
           maxLength={64}
           value={code}
           onChange={(e) => setCode(e.target.value)}
-          error={badCode && t("auth.invalidCode")}
+          error={badCode && `${t("auth.invalidCode")} ${t("auth.recoverNewCode")}`}
           required
         />
         <Field

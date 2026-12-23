@@ -141,7 +141,7 @@ function rowFor(issue: AdminIssue, t: TFunction, now: Date, redisOk: boolean): R
           />
         ) : (
           <ActionLink
-            href={`/admin/analyses?filter=${stuck ? "stuck" : "failed"}#${issue.id}`}
+            href={`/admin/analyses#${issue.id}`}
             label={t("admin.issues.details")}
           />
         ),

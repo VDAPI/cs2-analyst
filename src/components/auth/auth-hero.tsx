@@ -41,7 +41,7 @@ export function AuthHero({ title, demoLabel, mapLabel }: { title: string; demoLa
   return (
     <>
       <div className="relative h-[150px] overflow-hidden bg-[var(--canvas)] md:h-72 lg:h-auto lg:min-h-[300px] lg:flex-1">
-        <Scene viewBox="425 645 514 220" ct={CT_CLOSE} label={mapLabel} className="md:hidden" />
+        <Scene viewBox="425 640 514 230" ct={CT_CLOSE} label={mapLabel} className="md:hidden" />
         <Scene viewBox="90 570 880 335" ct={CT_SIDE} label={mapLabel} className="max-md:hidden" />
       </div>
       <div className="flex flex-col px-4 pt-2 md:flex-row md:items-center md:justify-between md:gap-4 md:border-t md:border-[var(--border)] md:px-6 md:py-4">

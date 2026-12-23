@@ -47,12 +47,11 @@ const failuresToHandle = cache(async (now: Date) => {
 });
 
 export interface AdminOverview {
-  users: { total: number; new7d: number; admins: number };
+  users: { total: number; new7d: number };
   analyses: {
     today: number;
     last7d: number;
     failed7d: number;
-    stuck: number;
     daily: DailyCount[];
   };
   parse7d: ParseTimeSummary;
@@ -63,10 +62,9 @@ export async function getAdminOverview(now: Date = new Date()): Promise<AdminOve
   const since30 = new Date(now.getTime() - (METRIC_DAYS + 1) * DAY_MS);
   const since7 = new Date(now.getTime() - 7 * DAY_MS);
 
-  const [total, new7d, admins, recent, stuck] = await Promise.all([
+  const [total, new7d, recent] = await Promise.all([
     prisma.user.count({ where: REAL_USER }),
     prisma.user.count({ where: { AND: [REAL_USER, { createdAt: { gte: since7 } }] } }),
-    prisma.user.count({ where: { role: "ADMIN" } }),
     prisma.demoUpload.findMany({
       // Uploads cancelled before they finished keep their in-flight status
       // forever; leave them out (finished analyses deleted later still count).
@@ -76,7 +74,6 @@ export async function getAdminOverview(now: Date = new Date()): Promise<AdminOve
       },
       select: { createdAt: true, status: true, parseMs: true },
     }),
-    prisma.demoUpload.count({ where: stuckWhere(now) }),
   ]);
 
   const daily = dailyCounts(recent, METRIC_DAYS, now);
@@ -86,12 +83,11 @@ export async function getAdminOverview(now: Date = new Date()): Promise<AdminOve
     rows.filter((u) => u.status === "COMPLETED" && u.parseMs != null).map((u) => u.parseMs as number);
 
   return {
-    users: { total, new7d, admins },
+    users: { total, new7d },
     analyses: {
       today: recent.filter((u) => dayKey(u.createdAt) === todayKey).length,
       last7d: in7.length,
       failed7d: in7.filter((u) => u.status === "FAILED").length,
-      stuck,
       daily,
     },
     parse7d: parseTimeSummary(parseMs(in7)),
@@ -102,7 +98,8 @@ export async function getAdminOverview(now: Date = new Date()): Promise<AdminOve
 /** Rows on /admin/analyses. */
 export const ADMIN_UPLOAD_ROWS = 100;
 
-export type AdminUploadFilter = "failed" | "stuck" | "all";
+/** "todo" lists exactly what the navigation badge counts. */
+export type AdminUploadFilter = "todo" | "failed" | "all";
 
 export interface AdminUploadRow {
   id: string;
@@ -126,13 +123,12 @@ export interface AdminUploadRow {
 }
 
 /** `userId` narrows the list to one account. */
-export function getAdminUploads(filter: AdminUploadFilter, userId?: string, now: Date = new Date()): Promise<AdminUploadRow[]> {
-  const where: Record<AdminUploadFilter, Prisma.DemoUploadWhereInput> = {
-    failed: { deletedAt: null, status: "FAILED" },
-    stuck: stuckWhere(now),
-    all: { deletedAt: null },
-  };
-  return loadUploads({ AND: [where[filter], userId ? { userId } : {}] }, ADMIN_UPLOAD_ROWS, now);
+export async function getAdminUploads(filter: AdminUploadFilter, userId?: string, now: Date = new Date()): Promise<AdminUploadRow[]> {
+  const where: Prisma.DemoUploadWhereInput =
+    filter === "todo"
+      ? { OR: [stuckWhere(now), { id: { in: (await failuresToHandle(now)).map((u) => u.id) } }] }
+      : { deletedAt: null, ...(filter === "failed" ? { status: "FAILED" } : {}) };
+  return loadUploads({ AND: [where, userId ? { userId } : {}] }, ADMIN_UPLOAD_ROWS, now);
 }
 
 async function loadUploads(where: Prisma.DemoUploadWhereInput, take: number, now: Date): Promise<AdminUploadRow[]> {
@@ -337,7 +333,7 @@ const REAL_USER: Prisma.UserWhereInput = { OR: [{ email: null }, { email: { not:
 /** Rows on /admin/users, newest accounts first. */
 export const ADMIN_USER_ROWS = 200;
 
-export async function getAdminUsers(query: string): Promise<{ total: number; rows: AdminUserRow[] }> {
+export async function getAdminUsers(query: string): Promise<{ total: number; new7d: number; rows: AdminUserRow[] }> {
   const q = query.trim();
   const where: Prisma.UserWhereInput = q
     ? {
@@ -354,28 +350,29 @@ export async function getAdminUsers(query: string): Promise<{ total: number; row
         ],
       }
     : REAL_USER;
-  const [total, users] = await Promise.all([
+  const [total, new7d, users] = await Promise.all([
     prisma.user.count({ where }),
+    prisma.user.count({ where: { AND: [where, { createdAt: { gte: new Date(Date.now() - 7 * DAY_MS) } }] } }),
     prisma.user.findMany({
-    where,
-    orderBy: { createdAt: "desc" },
-    take: ADMIN_USER_ROWS,
-    select: {
-      id: true,
-      email: true,
-      name: true,
-      faceitNickname: true,
-      steamId: true,
-      plan: true,
-      role: true,
-      monthlyDemoLimit: true,
-      createdAt: true,
-      subscriptions: { where: { status: { in: [...GRANTING_STATUSES] } }, select: { id: true }, take: 1 },
-    },
-  }),
+      where,
+      orderBy: { createdAt: "desc" },
+      take: ADMIN_USER_ROWS,
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        faceitNickname: true,
+        steamId: true,
+        plan: true,
+        role: true,
+        monthlyDemoLimit: true,
+        createdAt: true,
+        subscriptions: { where: { status: { in: [...GRANTING_STATUSES] } }, select: { id: true }, take: 1 },
+      },
+    }),
   ]);
   const ids = users.map((u) => u.id);
-  if (ids.length === 0) return { total, rows: [] };
+  if (ids.length === 0) return { total, new7d, rows: [] };
 
   const [month, all] = await Promise.all([
     // Same rule as checkMonthlyDemoLimit: this calendar month, failed ones excluded.
@@ -415,5 +412,5 @@ export async function getAdminUsers(query: string): Promise<{ total: number; row
     failedAnalyses: totals.get(u.id)?.failed ?? 0,
     createdAt: u.createdAt.toISOString(),
   }));
-  return { total, rows };
+  return { total, new7d, rows };
 }

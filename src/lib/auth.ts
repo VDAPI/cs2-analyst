@@ -7,7 +7,12 @@ import bcrypt from "bcryptjs";
 import { normalizeEmail } from "@/lib/email";
 import { findUserByEmail, sessionStillValid } from "@/lib/account/recovery";
 import { accountRow } from "@/lib/steam/account-row";
+import { followRequestAddress } from "@/lib/request-origin";
 import { clientIp, hitRateLimit } from "@/lib/security/rate-limit";
+
+// Again after instrumentation.ts: `next start` reads .env once more and puts
+// NEXTAUTH_URL back, and signing out on a phone would lead to "localhost".
+followRequestAddress();
 
 const DEV_EMAIL = "dev@cs2analyst.local";
 

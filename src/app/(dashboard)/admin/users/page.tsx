@@ -7,6 +7,7 @@ import { countAdminUploads, getAdminUsers, planLimitLabels } from "@/lib/admin/d
 import { requireAdminPage } from "@/lib/admin/session";
 import { getT } from "@/lib/i18n/server";
 import { pluralForm } from "@/lib/i18n/translate";
+import { MonoDigits } from "@/components/admin/mono-digits";
 import { HeaderCount } from "@/components/admin/header-count";
 
 export default async function AdminUsersPage({
@@ -16,13 +17,13 @@ export default async function AdminUsersPage({
 }) {
   const { q = "" } = await searchParams;
   const admin = await requireAdminPage();
-  const [{ t, locale }, { total, rows }, counts] = await Promise.all([getT(), getAdminUsers(q), countAdminUploads()]);
+  const [{ t, locale }, { total, new7d, rows }, counts] = await Promise.all([getT(), getAdminUsers(q), countAdminUploads()]);
 
   return (
     <Studio>
       <StudioHeader
         title={t("admin.tabs.users")}
-        center={<HeaderCount n={total} label={t(`admin.users.count.${pluralForm(locale, total)}`)} />}
+        center={<HeaderCount n={total} label={t(`admin.users.count.${pluralForm(locale, total)}`)} hint={<MonoDigits>{t("admin.traffic.in7d", { n: `+${new7d}` })}</MonoDigits>} />}
       />
       <AdminNav failed={counts.failed} />
 
@@ -40,6 +41,7 @@ export default async function AdminUsersPage({
           defaultValue={q}
           placeholder={t("admin.users.placeholder")}
           autoComplete="off"
+          className="max-md:h-11"
         />
         <Button type="submit" variant="secondary" size="icon" aria-label={t("admin.users.search")} className="h-auto shrink-0">
           <Search className="h-4 w-4" aria-hidden />

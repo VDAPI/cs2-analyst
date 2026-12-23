@@ -39,3 +39,6 @@ export function inviteCodeFrom(text: string): string {
   const m = v.match(/\/team\/join\/([A-Za-z0-9_-]{12})/);
   return m ? m[1] : v;
 }
+
+/** Set on /welcome while a new backup code is on screen and not noted down yet. */
+export const UNSAVED_CODE_COOKIE = "cs2a-code-unsaved";

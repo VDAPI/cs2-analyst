@@ -5,6 +5,7 @@ import { RetryButton } from "@/components/admin/retry-button";
 import { MapThumb, SourceBadge } from "@/components/match";
 import { formatDateTime } from "@/lib/utils/formatters";
 import { mapDisplayName } from "@/lib/utils/mapNames";
+import { MonoDigits } from "./mono-digits";
 import { formatDuration } from "@/lib/admin/metrics";
 import { getT } from "@/lib/i18n/server";
 import { failureReason, needsNewFile } from "@/lib/uploads/failure";
@@ -108,16 +109,18 @@ export async function AdminAnalysesList({
                   {r.user.label}
                 </Link>
                 {added === changed ? (
-                  <span className={NUM}>{added}</span>
+                  <span>
+                    <MonoDigits>{added}</MonoDigits>
+                  </span>
                 ) : (
                   <span>
-                    {t("admin.analyses.added")} <span className={NUM}>{added}</span> · {t("admin.analyses.changed")}{" "}
-                    <span className={NUM}>{changed}</span>
+                    {t("admin.analyses.added")} <MonoDigits>{added}</MonoDigits> · {t("admin.analyses.changed")}{" "}
+                    <MonoDigits>{changed}</MonoDigits>
                   </span>
                 )}
                 {r.parseMs != null && (
                   <span>
-                    {t("admin.analyses.parsing")} <span className={NUM}>{formatDuration(r.parseMs)}</span>
+                    {t("admin.analyses.parsing")} <MonoDigits>{formatDuration(r.parseMs)}</MonoDigits>
                   </span>
                 )}
               </div>
