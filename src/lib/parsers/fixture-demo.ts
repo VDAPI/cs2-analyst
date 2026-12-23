@@ -437,7 +437,7 @@ function simulate(spec: FixtureSpec): Sim {
       emit("weapon_fire", {
         tick: throwTick, user_steamid: thrower.steamId, user_name: thrower.name, weapon,
         user_X: from.p.x, user_Y: from.p.y, user_Z: 0, user_pitch: -12, user_yaw: yaw,
-        user_velocity_X: 0, user_velocity_Y: 0, user_velocity_Z: 0,
+        user_velocity_X: 0, user_velocity_Y: 0, user_velocity_Z: 0, user_is_airborne: false,
       });
       const det = throwTick + (kind === "smoke" ? 110 : kind === "flash" ? 90 : 100);
       const atDet = posAt(thrower.steamId, det);
@@ -446,7 +446,10 @@ function simulate(spec: FixtureSpec): Sim {
         tick: det, user_steamid: thrower.steamId, user_name: thrower.name, entityid: eid,
         user_X: atDet.p.x, user_Y: atDet.p.y, user_Z: 0, x: land.x, y: land.y, z: 0,
       };
-      if (kind === "smoke") emit("smokegrenade_detonate", base);
+      if (kind === "smoke") {
+        emit("smokegrenade_detonate", base);
+        emit("smokegrenade_expired", { tick: det + 22 * TICK_RATE, entityid: eid, x: land.x, y: land.y, z: 0 });
+      }
       if (kind === "molotov") {
         emit("inferno_startburn", base);
         emit("inferno_expire", { tick: det + 7 * TICK_RATE, entityid: eid, x: land.x, y: land.y, z: 0 });
@@ -671,7 +674,12 @@ function simulate(spec: FixtureSpec): Sim {
     emit("weapon_fire", {
       tick: st, user_steamid: shooter.steamId, user_name: shooter.name, weapon: `weapon_${lo.code}`,
       user_X: s.p.x, user_Y: s.p.y, user_Z: 0, user_pitch: 1.5, user_yaw: yaw,
-      user_velocity_X: s.vel.x, user_velocity_Y: s.vel.y, user_velocity_Z: 0,
+      user_velocity_X: s.vel.x, user_velocity_Y: s.vel.y, user_velocity_Z: 0, user_is_airborne: false,
+    });
+    const speed = Math.hypot(s.vel.x, s.vel.y);
+    emit("fire_bullets", {
+      tick: st, user_steamid: shooter.steamId, user_name: shooter.name,
+      inaccuracy: 0.004 + (speed / FIXTURE_RUN_SPEED) * 0.12, spread: 0.0006,
     });
   }
 

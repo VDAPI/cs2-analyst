@@ -58,6 +58,10 @@ export interface ParsedShot {
   velX: number;
   velY: number;
   velZ: number;
+  /** The game's inaccuracy and spread for this shot (radians); null for non-guns. */
+  inaccuracy: number | null;
+  spread: number | null;
+  airborne: boolean | null;
 }
 
 export interface ParsedDamage {
@@ -150,8 +154,14 @@ export async function parseReplayData(
   }
 
   const fireEvents = (parser.parseEvent(filePath, "weapon_fire", [
-    "X", "Y", "Z", "pitch", "yaw", "velocity_X", "velocity_Y", "velocity_Z",
+    "X", "Y", "Z", "pitch", "yaw", "velocity_X", "velocity_Y", "velocity_Z", "is_airborne",
   ]) ?? []) as Record<string, unknown>[];
+  let bulletEvents: Record<string, unknown>[] = [];
+  try {
+    bulletEvents = (parser.parseEvent(filePath, "fire_bullets", []) ?? []) as Record<string, unknown>[];
+  } catch (err) {
+    console.warn("[replay-data] fire_bullets unavailable:", err);
+  }
   const hurtEvents = (parser.parseEvent(filePath, "player_hurt", [
     "X", "Y", "Z", "pitch", "yaw",
   ]) ?? []) as Record<string, unknown>[];
@@ -186,7 +196,7 @@ export async function parseReplayData(
 
   return {
     roundTicks,
-    shots: shotsFromEvents(fireEvents, rounds, matchEndTick),
+    shots: shotsFromEvents(fireEvents, rounds, matchEndTick, bulletEvents),
     damages: damagesFromEvents(hurtEvents, rounds, matchEndTick),
     reloads: reloadsFromEvents(reloadEvents, rounds, matchEndTick),
   };
@@ -234,11 +244,15 @@ export function roundForTick(
   return found.number;
 }
 
+/** `bullets`: fire_bullets rows, one per gun shot on the same tick as its weapon_fire. */
 export function shotsFromEvents(
   events: Record<string, unknown>[],
   rounds: ReplayRoundWindow[],
-  matchEndTick?: number
+  matchEndTick?: number,
+  bullets: Record<string, unknown>[] = []
 ): ParsedShot[] {
+  const bulletAt = new Map(bullets.map((b) => [`${num(b.tick)}|${str(b.user_steamid)}`, b]));
+  const numOrNull = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
   const shots: ParsedShot[] = [];
   for (const e of events) {
     const steamId = str(e.user_steamid);
@@ -246,6 +260,7 @@ export function shotsFromEvents(
     const tick = num(e.tick);
     const roundNumber = roundForTick(tick, rounds, matchEndTick);
     if (roundNumber === null) continue;
+    const bullet = bulletAt.get(`${tick}|${steamId}`);
     shots.push({
       tick,
       roundNumber,
@@ -259,6 +274,9 @@ export function shotsFromEvents(
       velX: num(e.user_velocity_X),
       velY: num(e.user_velocity_Y),
       velZ: num(e.user_velocity_Z),
+      inaccuracy: numOrNull(bullet?.inaccuracy),
+      spread: numOrNull(bullet?.spread),
+      airborne: typeof e.user_is_airborne === "boolean" ? e.user_is_airborne : null,
     });
   }
   return shots.sort((a, b) => a.tick - b.tick);

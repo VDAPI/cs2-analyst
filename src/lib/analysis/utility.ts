@@ -37,6 +37,7 @@
  *
  * Changing the analysis means bumping UTILITY_VERSION.
  */
+import { linkThrows } from "@/lib/parsers/grenade-throws";
 
 export const UTILITY_VERSION = 5;
 
@@ -545,30 +546,8 @@ export function analyzeUtility(input: UtilityInput): PlayerUtility[] {
   };
 
   // ── Throws → detonations (lineup base) ──
-  const throwsBy = new Map<string, UtilityThrowEvent[]>();
-  for (const t of input.throws) {
-    const kind = grenadeKind(t.weapon);
-    if (!kind) continue;
-    const key = `${t.steamId}|${kind}`;
-    const list = throwsBy.get(key) ?? [];
-    list.push(t);
-    throwsBy.set(key, list);
-  }
-  for (const list of throwsBy.values()) list.sort((a, b) => a.tick - b.tick);
-  const usedThrows = new Set<UtilityThrowEvent>();
-  const throwFor = (d: UtilityDetonation) => {
-    const list = throwsBy.get(`${d.throwerSteamId}|${d.type}`) ?? [];
-    let best: UtilityThrowEvent | null = null;
-    for (const t of list) {
-      if (t.tick > d.tick) break;
-      if (usedThrows.has(t) || d.tick - t.tick > s2t(20)) continue;
-      best = t;
-    }
-    if (best) usedThrows.add(best);
-    return best;
-  };
-
   const detonations = [...input.detonations].sort((a, b) => a.tick - b.tick);
+  const throwOf = linkThrows(input.throws, detonations, tickRate);
 
   // ── Grenade damage → the one HE / molotov that caused it ──
   // Two grenades of one thrower can have overlapping windows; each damage row
@@ -603,7 +582,7 @@ export function analyzeUtility(input: UtilityInput): PlayerUtility[] {
     const p = out(d.throwerSteamId);
     const land: Point3 = { x: d.x, y: d.y, z: d.z };
 
-    const thr = throwFor(d);
+    const thr = throwOf.get(d);
     if (thr && d.type !== "DECOY") {
       const speed = Math.hypot(thr.velX, thr.velY);
       p.throws.push({

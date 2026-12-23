@@ -15,6 +15,7 @@
 import { readdir, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { PrismaClient } from "@prisma/client";
+import { playedAtHint } from "../src/lib/parsers/match-date";
 import { parseAndPersistDemo } from "../src/lib/parsers/persist-demo";
 import { getProPoolUserId, labelFromFileName, sanitizeLabel } from "../src/lib/norms/pro-pool";
 import { backfillNormSamples, proPoolSize, refreshNorms } from "../src/lib/norms/persist";
@@ -54,7 +55,7 @@ async function main() {
       continue;
     }
     const path = join(folder, file);
-    const { size } = await stat(path);
+    const { size, mtimeMs } = await stat(path);
     const label = [prefix, labelFromFileName(file)].filter(Boolean).join(" · ");
     const upload = await prisma.demoUpload.create({
       // demoDeletedAt from the start: the .dem is the admin's file, so deleting
@@ -62,6 +63,7 @@ async function main() {
       data: {
         userId, fileName, fileSize: size, fileUrl: path, status: "QUEUED", pro: true, proLabel: label, keepDemo: true,
         demoDeletedAt: new Date(),
+        playedAt: playedAtHint(mtimeMs),
       },
     });
     const started = Date.now();

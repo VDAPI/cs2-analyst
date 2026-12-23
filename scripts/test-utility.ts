@@ -17,6 +17,7 @@
  * 9. callouts: aggregation, lookup, humanised names,
  * 10. utility metrics in the report.
  */
+import { linkThrows } from "@/lib/parsers/grenade-throws";
 import { analyzeUtility, freezeEndTick, smokeBlocksLine, type UtilityFramePlayer, type UtilityInput, type UtilityRound } from "@/lib/analysis/utility";
 import { buildLineups, matchLineup, setposCommand, suggestLineup, type LineupThrow } from "@/lib/analysis/lineups";
 import { aggregatePlaces, humanizePlace, placeLookup } from "@/lib/analysis/places";
@@ -313,6 +314,18 @@ check("every utility finding has a catalog type, round, tick, advice", findings.
 
 // ─── 8. Throws and lineups ───────────────────────────────
 
+{
+  const P2 = "p2";
+  const t = (tick: number, weapon: string, steamId = P) => ({ tick, weapon, steamId });
+  const d = (tick: number, type: "FLASH" | "MOLOTOV" | "SMOKE", throwerSteamId = P) => ({ tick, type, throwerSteamId });
+  const [f1, f2, f3, m1] = [t(100, "weapon_flashbang"), t(150, "weapon_flashbang"), t(100, "weapon_flashbang", P2), t(1000, "weapon_incgrenade")];
+  const [d1, d2, d3, dm, lone] = [d(205, "FLASH"), d(255, "FLASH"), d(206, "FLASH", P2), d(3000, "MOLOTOV"), d(500, "SMOKE")];
+  const m2 = t(2900, "molotov");
+  const links = linkThrows([m2, m1, f3, f2, f1], [d2, dm, d1, d3, lone], 64);
+  check("two flashes in the air: first thrown goes off first", links.get(d1) === f1 && links.get(d2) === f2 && links.get(d3) === f3);
+  check("a molotov that never burned isn't linked to the next fire", links.get(dm) === m2);
+  check("a detonation without a throw stays unlinked", !links.has(lone) && links.size === 4);
+}
 check("throws linked to detonations", me.throws.length === 7 && me.throws.every((t) => t.detTick >= t.throwTick));
 check("jump throw recognised", me.throws.find((t) => t.roundNumber === 4)?.technique === "jump");
 const smokeThrow = me.throws.find((t) => t.roundNumber === 1)!;
