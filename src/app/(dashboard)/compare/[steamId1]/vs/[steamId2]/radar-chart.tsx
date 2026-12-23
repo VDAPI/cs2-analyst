@@ -8,9 +8,17 @@ import {
   ResponsiveContainer,
   Tooltip,
 } from "recharts";
-import { Card, SectionTitle } from "@/components/ui";
-import { PLAYER_COLORS } from "../../../compare-ui";
-import type { RadarDataPoint } from "../../../types";
+import { PLAYER_COLORS } from "../../../player-colors";
+
+export interface RadarDataPoint {
+  stat: string;
+  /** Shape on the chart, 0–100. */
+  player1: number;
+  player2: number;
+  /** The numbers as they read. */
+  raw1: string;
+  raw2: string;
+}
 
 interface RadarComparisonChartProps {
   player1Name: string;
@@ -57,8 +65,7 @@ export function RadarComparisonChart({
   data,
 }: RadarComparisonChartProps) {
   return (
-    <Card>
-      <SectionTitle>Radar statystyk</SectionTitle>
+    <div>
       <div className="mb-2 flex flex-wrap items-center justify-center gap-x-6 gap-y-1">
         <div className="flex min-w-0 items-center gap-2 text-xs">
           <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: PLAYER_COLORS.p1 }} />
@@ -69,7 +76,7 @@ export function RadarComparisonChart({
           <span className="max-w-[10rem] truncate text-[var(--text-secondary)]">{player2Name}</span>
         </div>
       </div>
-      <div className="h-[280px] sm:h-[360px]">
+      <div className="h-[260px] sm:h-[320px]">
         <ResponsiveContainer width="100%" height="100%">
           <RadarChart data={data} cx="50%" cy="50%" outerRadius="62%" margin={{ top: 8, right: 28, bottom: 8, left: 28 }}>
             <PolarGrid stroke="var(--border)" strokeDasharray="3 3" />
@@ -112,6 +119,6 @@ export function RadarComparisonChart({
           </div>
         ))}
       </dl>
-    </Card>
+    </div>
   );
 }

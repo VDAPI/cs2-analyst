@@ -11,7 +11,8 @@
  * 5. metrics: too few samples are not judged,
  * 6. the report: ranking, top 3, metric-only issues, strengths, categories, totals,
  * 7. costly situations: grouping, the death that ends one, main cause, insights, game clock,
- * 8. the mechanics screen: furthest metric, small samples, scale, moments.
+ * 8. the mechanics screen: furthest metric, small samples, scale, moments,
+ * 9. comparing two players: the 99% test, the three groups, who won the matches they shared.
  *
  * No demo file or database required — everything here is pure.
  */
@@ -30,6 +31,7 @@ import { fmtRoundTime } from "@/lib/findings/clock";
 import { CAUSES, causeAdvice, causeName, causeOf } from "@/lib/findings/causes";
 import { buildSituations, costlyCounts, type Situation, type SituationKill } from "@/lib/findings/situations";
 import { buildMechanicsView, mechanicsMoments, PRO_BAND, scalePos } from "@/lib/findings/mechanics-view";
+import { compareStats, COMPARE_STATS, summarizeShared, Z_CERTAIN, type CompareMatch, type SharedMatch } from "@/lib/match/compare";
 import { createT } from "@/lib/i18n/translate";
 import type { MovementMoment } from "@/lib/analysis/movement";
 import type { AimMoment } from "@/lib/analysis/aim";
@@ -266,6 +268,67 @@ check("mechanics: scale keeps the pro range in place and the worse side left", s
   scalePos(36, norms.moving_first, "lower") < PRO_BAND.from && scalePos(0, norms.moving_first, "lower") > PRO_BAND.to && scalePos(12, norms.hs, "higher") < PRO_BAND.from && scalePos(0, pro(0, 0, 0), "lower") === 50 && scalePos(3, pro(0, 0, 0), "lower") < PRO_BAND.from);
 const moments8 = mechanicsMoments(sit.all.map((s) => ({ ...s, findings: s.findings.map((f) => ({ ...f, category: FINDING_TYPES[f.type as FindingType].category })) })) as unknown as Situation[]);
 check("mechanics: moments keep only mechanical causes", moments8.length === 4 && moments8.every((m) => !m.causes.includes("alone") && !m.causes.includes("missedTrade")));
+// ─── 9. Two players compared ─────────────────────────────
+
+const game = (over: Partial<CompareMatch> = {}): CompareMatch => ({
+  rounds: 20, kills: 14, deaths: 14, adr: 75, utilityDamage: 100, flashAssists: 1, firstKills: 2, firstDeaths: 2,
+  clutchWins: 0, clutchAttempts: 1, costly: 10, mech: null, aim: null, tactics: null, ...over,
+});
+const times = (n: number, m: CompareMatch) => Array.from({ length: n }, () => m);
+const statOf = (a: CompareMatch[], b: CompareMatch[], key: string) => compareStats(a, b).find((r) => r.key === key)!;
+/** Exact two-sided binomial p-value of a split of events between two equal samples. */
+const exactP = (few: number, total: number) => {
+  let term = 0.5 ** total;
+  let tail = term;
+  for (let i = 1; i <= few; i++) tail += term = (term * (total - i + 1)) / i;
+  return Math.min(1, 2 * tail);
+};
+check("identical players: nothing is certain, equal numbers with enough events are similar", (() => {
+  const rows = compareStats(times(3, game()), times(3, game()));
+  return rows.length === COMPARE_STATS.length && rows.every((r) => r.group === "similar" || r.group === "unsure") &&
+    rows.find((r) => r.key === "kills")!.group === "similar";
+})());
+check("the count test agrees with the exact 99% test (small counts included)", (() => {
+  for (let total = 1; total <= 60; total++) {
+    for (let few = 0; few * 2 <= total; few++) {
+      const z = statOf([game({ flashAssists: few })], [game({ flashAssists: total - few })], "flashAssists").z;
+      const p = exactP(few, total);
+      if (z >= Z_CERTAIN && p > 0.0125) return false;
+      if (z < Z_CERTAIN && p < 0.005) return false;
+    }
+  }
+  return true;
+})());
+const clear = statOf(times(10, game({ kills: 20 })), times(10, game({ kills: 10 })), "kills");
+check("a clear gap over ten matches is certain and names the better one", clear.group === "a" && clear.matchesNeeded === null && clear.a.sum === 200);
+check("fewer is better for deaths", statOf(times(10, game({ deaths: 9 })), times(10, game({ deaths: 15 })), "deaths").group === "a");
+const early = statOf([game({ rounds: 10, firstDeaths: 0 })], [game({ rounds: 10, firstDeaths: 2 })], "firstDeath");
+check("dying first 0 against 2 times in one match is not enough data", early.group === "unsure" && early.matchesNeeded != null && early.matchesNeeded > 1);
+check("0 against 0 in one match is not 'similar' either", statOf([game({ rounds: 10, firstDeaths: 0 })], [game({ rounds: 10, firstDeaths: 0 })], "firstDeath").group === "unsure");
+const peeky = (won: number, peeks: number) => [game({ aim: { crosshairSamples: 0, crosshairMedianDeg: null, peeks, peeksWon: won } })];
+check("under ten tries nothing is judged, whatever the gap", statOf(peeky(0, 9), peeky(9, 9), "peeks").z === 0);
+check("no analysis = no value, not zero", statOf([game()], peeky(5, 12), "peeks").a.value === null);
+check("4% against 8% is not 'similar', 29% against 33% is", (() => {
+  const trades = (made: number) => [game({ tactics: { deaths: 10, tradedDeaths: 0, tradeChances: 100, tradesMade: made } })];
+  return statOf(trades(4), trades(8), "trades").group === "unsure" && statOf(trades(29), trades(33), "trades").group === "similar";
+})());
+const wild = Array.from({ length: 10 }, (_, i) => game({ kills: i % 2 ? 30 : 4 }));
+check("a player who swings between matches needs more proof", statOf(wild, times(10, game({ kills: 12 })), "kills").group === "unsure" &&
+  statOf(times(10, game({ kills: 17 })), times(10, game({ kills: 12 })), "kills").group === "a");
+check("clutch wins without stored attempts are left out", statOf([game({ clutchWins: 2, clutchAttempts: 0 }), game({ clutchWins: 1, clutchAttempts: 4 })], [game()], "clutches").a.tries === 4);
+const shared = (over: Partial<SharedMatch>): SharedMatch => ({
+  a: { rating: 1.1, kills: 8, deaths: 8 }, b: { rating: 1.68, kills: 11, deaths: 4 }, opponents: true, duels: { a: 1, b: 6 }, ...over,
+});
+const met = summarizeShared([shared({})]);
+check("opponents: duels lead and the better one is named", met.opponents && met.duels.b === 6 && met.winner === "b");
+check("close ratings, or a K/D that disagrees: played alike", summarizeShared([shared({ b: { rating: 1.2, kills: 11, deaths: 4 } })]).winner === null &&
+  summarizeShared([shared({ b: { rating: 1.4, kills: 7, deaths: 9 } })]).winner === null);
+const even = shared({ b: { rating: 1.1, kills: 8, deaths: 8 }, opponents: false, duels: { a: 3, b: 0 } });
+check("teammates: no duels; better in 1 of 3 matches is not a winner, 2 of 3 is", (() => {
+  const once = summarizeShared([shared({ opponents: false }), even, even]);
+  const twice = summarizeShared([shared({ opponents: false }), shared({ opponents: false }), even]);
+  return !once.opponents && once.duels.a === 0 && once.winner === null && once.better.b === 1 && twice.winner === "b";
+})());
 
 // ─── Report ──────────────────────────────────────────────
 

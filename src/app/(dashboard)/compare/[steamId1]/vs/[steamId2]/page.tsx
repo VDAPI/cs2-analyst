@@ -1,526 +1,262 @@
-import { prisma } from "@/lib/db/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import type { ReactNode } from "react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { getServerSession } from "next-auth";
+import { ArrowLeft, ArrowRightLeft, Repeat2, UserX, Users } from "lucide-react";
+import { authOptions } from "@/lib/auth";
+import { RadarComparisonChart, RecentFormChart } from "@/components/charts/lazy-charts";
+import { InfoPopover, LinkTabs } from "@/components/match";
+import { Card, EmptyState, buttonVariants } from "@/components/ui";
+import type { Locale } from "@/lib/i18n/config";
+import { getT } from "@/lib/i18n/server";
+import type { TFunction } from "@/lib/i18n/translate";
+import { compareStats, summarizeShared, type Side } from "@/lib/match/compare";
+import { cn } from "@/lib/utils/cn";
+import { formatDate } from "@/lib/utils/formatters";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { normalizeStat } from "@/lib/utils/normalize-stat";
-import Link from "next/link";
-import { ArrowRightLeft } from "lucide-react";
-import {
-  Card,
-  PageHeader,
-  SectionTitle,
-  InitialsAvatar,
-  buttonVariants,
-} from "@/components/ui";
-import { formatDate } from "@/lib/utils/formatters";
-import { PLAYER_COLORS, matchesLabel } from "../../../compare-ui";
-import { RadarComparisonChart } from "@/components/charts/lazy-charts";
-import { StatComparison } from "./stat-comparison";
-import { HeadToHead } from "./head-to-head";
+import { fmtNumber, matchesLabel } from "../../../compare-ui";
+import { loadCompareMatches, loadPair, loadShared, type PlayerRow, type SharedMatchView } from "../../../load";
+import { PLAYER_COLORS } from "../../../player-colors";
+import { averages } from "./averages";
 import { MapBreakdown } from "./map-breakdown";
-import { RecentFormChart } from "@/components/charts/lazy-charts";
-import type { RadarDataPoint, StatRow } from "../../../types";
+import type { RadarDataPoint } from "./radar-chart";
+import { SharedMatches } from "./shared-matches";
+import { StatGroups } from "./stat-groups";
+
+const TABS = { stats: "tabStats", maps: "tabMaps", form: "tabForm", radar: "tabRadar" } as const;
+type Tab = keyof typeof TABS;
+/** Latest matches on the form chart. */
+const FORM_MATCHES = 5;
 
 interface Props {
   params: Promise<{ steamId1: string; steamId2: string }>;
+  searchParams: Promise<{ tab?: string }>;
 }
 
-interface MatchEntry {
-  kills: number;
-  deaths: number;
-  assists: number;
-  adr: number;
-  hltvRating: number;
-  hsPercent: number;
-  utilityDamage: number;
-  flashAssists: number;
-  firstKills: number;
-  firstDeaths: number;
-  clutchWins: number;
-  clutchAttempts: number;
-  match: {
-    id: string;
-    map: string;
-    date: Date;
-    scoreCT: number;
-    scoreT: number;
-  };
-}
-
-function aggregateStats(entries: MatchEntry[]) {
-  const n = entries.length;
-  let totalKills = 0,
-    totalDeaths = 0,
-    totalAssists = 0,
-    totalAdr = 0,
-    totalHltv = 0,
-    totalHs = 0,
-    totalUtilDmg = 0,
-    totalFlashAssists = 0,
-    totalFk = 0,
-    totalFd = 0,
-    totalClutchWins = 0,
-    totalClutchAttempts = 0;
-
-  for (const e of entries) {
-    totalKills += e.kills;
-    totalDeaths += e.deaths;
-    totalAssists += e.assists;
-    totalAdr += e.adr;
-    totalHltv += e.hltvRating;
-    totalHs += e.hsPercent;
-    totalUtilDmg += e.utilityDamage;
-    totalFlashAssists += e.flashAssists;
-    totalFk += e.firstKills;
-    totalFd += e.firstDeaths;
-    // Matches parsed before clutch attempts were stored have wins but 0
-    // attempts — leave them out of Clutch% instead of skewing it.
-    if (e.clutchAttempts > 0 || e.clutchWins === 0) {
-      totalClutchWins += e.clutchWins;
-      totalClutchAttempts += e.clutchAttempts;
-    }
-  }
-
-  const kd = totalDeaths > 0 ? totalKills / totalDeaths : totalKills;
-  const avgAdr = totalAdr / n;
-  const avgHltv = totalHltv / n;
-  const avgHs = totalHs / n;
-  const clutchPct =
-    totalClutchAttempts > 0
-      ? (totalClutchWins / totalClutchAttempts) * 100
-      : null;
-  const fkPerMatch = totalFk / n;
-
-  return {
-    totalKills,
-    totalDeaths,
-    totalAssists,
-    kd,
-    avgAdr,
-    avgHltv,
-    avgHs,
-    totalUtilDmg,
-    totalFlashAssists,
-    totalFk,
-    totalFd,
-    clutchPct,
-    fkPerMatch,
-  };
-}
-
-function computeMapStats(entries: MatchEntry[]) {
-  const byMap = new Map<
-    string,
-    { kills: number; deaths: number; adr: number; hltv: number; count: number }
-  >();
-
-  for (const e of entries) {
-    const map = e.match.map;
-    const existing = byMap.get(map);
-    if (existing) {
-      existing.kills += e.kills;
-      existing.deaths += e.deaths;
-      existing.adr += e.adr;
-      existing.hltv += e.hltvRating;
-      existing.count++;
-    } else {
-      byMap.set(map, {
-        kills: e.kills,
-        deaths: e.deaths,
-        adr: e.adr,
-        hltv: e.hltvRating,
-        count: 1,
-      });
-    }
-  }
-
-  const result: Record<
-    string,
-    { matches: number; kd: number; avgAdr: number; avgHltv: number }
-  > = {};
-
-  for (const [map, data] of byMap) {
-    result[map] = {
-      matches: data.count,
-      kd: data.deaths > 0 ? data.kills / data.deaths : data.kills,
-      avgAdr: data.adr / data.count,
-      avgHltv: data.hltv / data.count,
-    };
-  }
-
-  return result;
-}
-
-export default async function ComparisonPage({ params }: Props) {
-  const { steamId1, steamId2 } = await params;
-  const session = await getServerSession(authOptions);
-  const userId = session?.user?.id;
-
-  if (!userId) notFound();
-
-  const uploadFilter = { match: { upload: { kind: "PLAYER" as const, userId } } };
-
-  // Parallel data fetching
-  const [entries1, entries2, p1KillsOnP2, p2KillsOnP1] = await Promise.all([
-    prisma.matchPlayer.findMany({
-      where: { steamId: steamId1, ...uploadFilter },
-      select: {
-        kills: true,
-        deaths: true,
-        assists: true,
-        adr: true,
-        hltvRating: true,
-        hsPercent: true,
-        utilityDamage: true,
-        flashAssists: true,
-        firstKills: true,
-        firstDeaths: true,
-        clutchWins: true,
-        clutchAttempts: true,
-        match: {
-          select: {
-            id: true,
-            map: true,
-            date: true,
-            scoreCT: true,
-            scoreT: true,
-          },
-        },
-      },
-      orderBy: { match: { date: "desc" } },
-    }),
-    prisma.matchPlayer.findMany({
-      where: { steamId: steamId2, ...uploadFilter },
-      select: {
-        kills: true,
-        deaths: true,
-        assists: true,
-        adr: true,
-        hltvRating: true,
-        hsPercent: true,
-        utilityDamage: true,
-        flashAssists: true,
-        firstKills: true,
-        firstDeaths: true,
-        clutchWins: true,
-        clutchAttempts: true,
-        match: {
-          select: {
-            id: true,
-            map: true,
-            date: true,
-            scoreCT: true,
-            scoreT: true,
-          },
-        },
-      },
-      orderBy: { match: { date: "desc" } },
-    }),
-    prisma.kill.count({
-      where: {
-        attackerSteamId: steamId1,
-        victimSteamId: steamId2,
-        round: { match: { upload: { kind: "PLAYER" as const, userId } } },
-      },
-    }),
-    prisma.kill.count({
-      where: {
-        attackerSteamId: steamId2,
-        victimSteamId: steamId1,
-        round: { match: { upload: { kind: "PLAYER" as const, userId } } },
-      },
-    }),
+export default async function ComparisonPage({ params, searchParams }: Props) {
+  const [{ steamId1, steamId2 }, query, { t, locale }, session] = await Promise.all([
+    params,
+    searchParams,
+    getT(),
+    getServerSession(authOptions),
   ]);
+  const userId = session?.user?.id;
+  if (!userId) notFound();
+  const tab: Tab = query.tab && query.tab in TABS ? (query.tab as Tab) : "stats";
 
-  if (entries1.length === 0 || entries2.length === 0) notFound();
+  const { a, b } = await loadPair(userId, steamId1, steamId2);
+  const same = steamId1 === steamId2;
+  if (same || a.length === 0 || b.length === 0) {
+    const known = a[0] ?? b[0];
+    return (
+      <div className="space-y-4">
+        <TopBar t={t} />
+        <EmptyState
+          icon={same && known ? Users : UserX}
+          title={t(same && known ? "raport.porownanie.samePlayer" : "raport.porownanie.noPlayer")}
+          description={
+            same && known
+              ? t("raport.porownanie.samePlayerText", { name: known.name })
+              : t("raport.porownanie.noPlayerText")
+          }
+          action={
+            <Link href={known ? `/compare?p1=${known.steamId}` : "/compare"} className={buttonVariants({ variant: "primary" })}>
+              {t("raport.porownanie.pickOther")}
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
 
-  // Get player names from most recent entry
-  const name1 = await prisma.matchPlayer.findFirst({
-    where: { steamId: steamId1, ...uploadFilter },
-    select: { name: true },
-    orderBy: { match: { date: "desc" } },
-  });
-  const name2 = await prisma.matchPlayer.findFirst({
-    where: { steamId: steamId2, ...uploadFilter },
-    select: { name: true },
-    orderBy: { match: { date: "desc" } },
-  });
-
-  const player1Name = name1?.name ?? steamId1;
-  const player2Name = name2?.name ?? steamId2;
-
-  // Compute stats
-  const s1 = aggregateStats(entries1);
-  const s2 = aggregateStats(entries2);
-
-  // Radar chart data
-  const radarData: RadarDataPoint[] = [
-    {
-      stat: "K/D",
-      player1: normalizeStat("kd", s1.kd),
-      player2: normalizeStat("kd", s2.kd),
-      raw1: s1.kd.toFixed(2),
-      raw2: s2.kd.toFixed(2),
-    },
-    {
-      stat: "ADR",
-      player1: normalizeStat("adr", s1.avgAdr),
-      player2: normalizeStat("adr", s2.avgAdr),
-      raw1: s1.avgAdr.toFixed(1),
-      raw2: s2.avgAdr.toFixed(1),
-    },
-    {
-      stat: "Rating",
-      player1: normalizeStat("hltv", s1.avgHltv),
-      player2: normalizeStat("hltv", s2.avgHltv),
-      raw1: s1.avgHltv.toFixed(2),
-      raw2: s2.avgHltv.toFixed(2),
-    },
-    {
-      stat: "HS%",
-      player1: normalizeStat("hsPercent", s1.avgHs),
-      player2: normalizeStat("hsPercent", s2.avgHs),
-      raw1: `${s1.avgHs.toFixed(0)}%`,
-      raw2: `${s2.avgHs.toFixed(0)}%`,
-    },
-    {
-      stat: "Clutch%",
-      player1: normalizeStat("clutchWinPercent", s1.clutchPct ?? 0),
-      player2: normalizeStat("clutchWinPercent", s2.clutchPct ?? 0),
-      raw1: s1.clutchPct === null ? "—" : `${s1.clutchPct.toFixed(0)}%`,
-      raw2: s2.clutchPct === null ? "—" : `${s2.clutchPct.toFixed(0)}%`,
-    },
-    {
-      stat: "Entry/mecz",
-      player1: normalizeStat("firstKillsPerMatch", s1.fkPerMatch),
-      player2: normalizeStat("firstKillsPerMatch", s2.fkPerMatch),
-      raw1: s1.fkPerMatch.toFixed(1),
-      raw2: s2.fkPerMatch.toFixed(1),
-    },
-  ];
-
-  // Stat comparison rows
-  const statRows: StatRow[] = [
-    {
-      label: "K/D",
-      p1Value: s1.kd,
-      p2Value: s2.kd,
-      format: (v: number) => v.toFixed(2),
-      higherIsBetter: true,
-    },
-    {
-      label: "ADR",
-      p1Value: s1.avgAdr,
-      p2Value: s2.avgAdr,
-      format: (v: number) => v.toFixed(1),
-      higherIsBetter: true,
-    },
-    {
-      label: "Rating",
-      p1Value: s1.avgHltv,
-      p2Value: s2.avgHltv,
-      format: (v: number) => v.toFixed(2),
-      higherIsBetter: true,
-    },
-    {
-      label: "HS%",
-      p1Value: s1.avgHs,
-      p2Value: s2.avgHs,
-      format: (v: number) => `${v.toFixed(0)}%`,
-      higherIsBetter: true,
-    },
-    {
-      label: "Zabójstwa (suma)",
-      p1Value: s1.totalKills,
-      p2Value: s2.totalKills,
-      format: (v: number) => v.toString(),
-      higherIsBetter: true,
-    },
-    {
-      label: "Zgony (suma)",
-      p1Value: s1.totalDeaths,
-      p2Value: s2.totalDeaths,
-      format: (v: number) => v.toString(),
-      higherIsBetter: false,
-    },
-    {
-      label: "Asysty flashem",
-      p1Value: s1.totalFlashAssists,
-      p2Value: s2.totalFlashAssists,
-      format: (v: number) => v.toString(),
-      higherIsBetter: true,
-    },
-    {
-      label: "Obrażenia z granatów",
-      p1Value: s1.totalUtilDmg,
-      p2Value: s2.totalUtilDmg,
-      format: (v: number) => v.toString(),
-      higherIsBetter: true,
-    },
-    {
-      label: "Otwierające zabójstwa",
-      p1Value: s1.totalFk,
-      p2Value: s2.totalFk,
-      format: (v: number) => v.toString(),
-      higherIsBetter: true,
-    },
-    {
-      label: "Otwierające zgony",
-      p1Value: s1.totalFd,
-      p2Value: s2.totalFd,
-      format: (v: number) => v.toString(),
-      higherIsBetter: false,
-    },
-  ];
-
-  // Map breakdown
-  const p1MapStats = computeMapStats(entries1);
-  const p2MapStats = computeMapStats(entries2);
-
-  // Head-to-head: count shared matches
-  const p1MatchIds = new Set(entries1.map((e) => e.match.id));
-  const sharedMatchCount = entries2.filter((e) => p1MatchIds.has(e.match.id)).length;
-
-  // Recent form (last 5)
-  const p1Form = entries1.slice(0, 5).map((e) => ({
-    date: formatDate(e.match.date),
-    hltv: e.hltvRating,
-    map: mapDisplayName(e.match.map),
-  }));
-  const p2Form = entries2.slice(0, 5).map((e) => ({
-    date: formatDate(e.match.date),
-    hltv: e.hltvRating,
-    map: mapDisplayName(e.match.map),
-  }));
+  const names: [string, string] = [a[0].name, b[0].name];
+  const [shared, stats] = await Promise.all([
+    loadShared(a, b),
+    tab === "stats" ? Promise.all([loadCompareMatches(a), loadCompareMatches(b)]) : null,
+  ]);
+  const base = `/compare/${steamId1}/vs/${steamId2}`;
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        back={{ href: "/compare", label: "Wróć do wyboru graczy" }}
-        eyebrow="Porównanie"
-        title="Gracz kontra gracz"
-      />
+    <div className="space-y-3 md:space-y-4">
+      <TopBar t={t} swapHref={`/compare/${steamId2}/vs/${steamId1}${tab === "stats" ? "" : `?tab=${tab}`}`} />
 
-      {/* Players facing each other */}
-      <Card className="grid grid-cols-1 items-center gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-4">
-        <PlayerHeader
-          name={player1Name}
-          steamId={steamId1}
-          matchCount={entries1.length}
-          slot="p1"
-        />
-        <div className="flex items-center justify-center gap-3 sm:flex-col sm:gap-2">
-          <span className="font-display text-sm font-bold uppercase tracking-wider text-[var(--text-tertiary)]">
-            vs
-          </span>
-          <Link
-            href={`/compare/${steamId2}/vs/${steamId1}`}
-            className={buttonVariants({ variant: "secondary", size: "icon" })}
-            title="Zamień graczy"
-            aria-label="Zamień graczy"
-          >
-            <ArrowRightLeft className="h-4 w-4" aria-hidden />
-          </Link>
-        </div>
-        <PlayerHeader
-          name={player2Name}
-          steamId={steamId2}
-          matchCount={entries2.length}
-          slot="p2"
-          align="end"
-        />
+      <Card className="grid grid-cols-2 items-center gap-x-4 gap-y-3 p-4 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:px-5 md:py-4">
+        <PlayerHead rows={a} side="a" changeHref={`/compare?p2=${steamId2}`} t={t} locale={locale} />
+        <Verdict shared={shared} names={names} t={t} />
+        <PlayerHead rows={b} side="b" changeHref={`/compare?p1=${steamId1}`} t={t} locale={locale} />
       </Card>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        {/* Radar Chart */}
-        <RadarComparisonChart
-          player1Name={player1Name}
-          player2Name={player2Name}
-          data={radarData}
-        />
-
-        {/* Stat Comparison */}
-        <StatComparison
-          player1Name={player1Name}
-          player2Name={player2Name}
-          stats={statRows}
-        />
-      </div>
-
-      {/* Head-to-Head */}
-      {sharedMatchCount > 0 ? (
-        <HeadToHead
-          player1Name={player1Name}
-          player2Name={player2Name}
-          p1KillsOnP2={p1KillsOnP2}
-          p2KillsOnP1={p2KillsOnP1}
-          sharedMatchCount={sharedMatchCount}
-        />
-      ) : (
-        <Card>
-          <SectionTitle>Bezpośrednie starcia</SectionTitle>
-          <p className="text-sm text-[var(--text-tertiary)]">
-            Ci gracze nie grali jeszcze w tym samym meczu — bilans zabójstw pojawi się po
-            wspólnym meczu.
-          </p>
+      <div className={cn("grid items-start gap-3 md:gap-4", shared.length > 0 && "lg:grid-cols-[minmax(0,1fr)_360px]")}>
+        <Card className="p-0 md:p-0">
+          <LinkTabs
+            label={t("raport.porownanie.tabs")}
+            className="mx-0 px-2 md:px-2"
+            items={(Object.keys(TABS) as Tab[]).map((key) => ({
+              href: key === "stats" ? base : `${base}?tab=${key}`,
+              label: t(`raport.porownanie.${TABS[key]}`),
+              active: key === tab,
+            }))}
+          />
+          {stats ? (
+            <StatGroups
+              rows={compareStats(stats[0], stats[1])}
+              names={names}
+              t={t}
+              locale={locale}
+            />
+          ) : (
+            <div className="p-4 pt-3 md:px-5">
+              {tab === "maps" && <MapBreakdown a={a} b={b} names={names} t={t} locale={locale} />}
+              {tab === "form" && (
+                <>
+                  <p className="mb-3 text-xs text-[var(--text-tertiary)]">{t("raport.porownanie.formHint", { n: FORM_MATCHES })}</p>
+                  <RecentFormChart player1Name={names[0]} player2Name={names[1]} player1Form={form(a)} player2Form={form(b)} />
+                </>
+              )}
+              {tab === "radar" && <RadarComparisonChart player1Name={names[0]} player2Name={names[1]} data={radar(a, b, t, locale)} />}
+            </div>
+          )}
         </Card>
-      )}
-
-      {/* Map Breakdown */}
-      <MapBreakdown
-        player1Name={player1Name}
-        player2Name={player2Name}
-        player1Maps={p1MapStats}
-        player2Maps={p2MapStats}
-      />
-
-      {/* Recent Form */}
-      <RecentFormChart
-        player1Name={player1Name}
-        player2Name={player2Name}
-        player1Form={p1Form}
-        player2Form={p2Form}
-      />
+        {shared.length > 0 && <SharedMatches shared={shared} steamId={steamId1} t={t} locale={locale} />}
+      </div>
     </div>
   );
 }
 
-function PlayerHeader({
-  name,
-  steamId,
-  matchCount,
-  slot,
-  align = "start",
-}: {
-  name: string;
-  steamId: string;
-  matchCount: number;
-  slot: "p1" | "p2";
-  align?: "start" | "end";
-}) {
-  const color = PLAYER_COLORS[slot];
+function TopBar({ t, swapHref }: { t: TFunction; swapHref?: string }) {
+  const icon = "flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)]";
   return (
-    <div
-      className={`flex min-w-0 items-center gap-3 rounded-lg border-l-2 py-1 pl-3 sm:border-l-0 sm:pl-0 ${
-        align === "end" ? "sm:flex-row-reverse sm:text-right" : ""
-      }`}
-      style={{ borderColor: color }}
-    >
-      <InitialsAvatar name={name} size="lg" />
-      <div className="min-w-0">
-        <p className="label-overline" style={{ color }}>
-          {slot === "p1" ? "Gracz 1" : "Gracz 2"}
-        </p>
-        <Link
-          href={`/players/${steamId}`}
-          className="block truncate font-display text-xl font-bold transition-opacity hover:opacity-80 md:text-2xl"
-          style={{ color }}
-        >
-          {name}
+    <header className="flex items-center gap-1">
+      <Link href="/compare" aria-label={t("raport.porownanie.back")} title={t("raport.porownanie.back")} className={cn(icon, "-ml-3")}>
+        <ArrowLeft className="h-5 w-5" aria-hidden />
+      </Link>
+      <h1 className="font-display text-xl font-bold text-[var(--text-primary)]">{t("raport.porownanie.title")}</h1>
+      {swapHref && (
+        <Link href={swapHref} aria-label={t("raport.porownanie.swap")} title={t("raport.porownanie.swap")} className={cn(icon, "-mr-3 ml-auto")}>
+          <ArrowRightLeft className="h-[18px] w-[18px]" aria-hidden />
         </Link>
-        <p className="stat-inline text-sm text-[var(--text-secondary)]">{matchesLabel(matchCount)}</p>
+      )}
+    </header>
+  );
+}
+
+function PlayerHead({ rows, side, changeHref, t, locale }: {
+  rows: PlayerRow[];
+  side: Side;
+  changeHref: string;
+  t: TFunction;
+  locale: Locale;
+}) {
+  const { rating, kd } = averages(rows);
+  const { steamId, name } = rows[0];
+  const right = side === "b";
+  const color = PLAYER_COLORS[right ? "p2" : "p1"];
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-2", right && "items-end text-right md:order-3")}>
+      <div className="min-w-0 max-w-full">
+        <div className={cn("flex items-center", right && "justify-end")}>
+          <Link
+            href={`/players/${steamId}`}
+            className="flex min-h-11 min-w-0 items-center rounded font-display text-xl font-bold hover:underline focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)] md:text-[22px]"
+            style={{ color }}
+          >
+            <span className="truncate">{name}</span>
+          </Link>
+          <Link
+            href={changeHref}
+            aria-label={t("raport.porownanie.change", { name })}
+            title={t("raport.porownanie.change", { name })}
+            className={cn("flex h-11 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-tertiary)] transition-colors hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)]", right && "-mr-2.5")}
+          >
+            <Repeat2 className="h-4 w-4" aria-hidden />
+          </Link>
+        </div>
+        <p className="-mt-1.5 text-xs text-[var(--text-tertiary)]">{matchesLabel(t, locale, rows.length)}</p>
       </div>
+      <dl className={cn("flex gap-5", right && "justify-end")}>
+        {([["rating", rating], ["kd", kd]] as const).map(([key, value]) => (
+          <div key={key} className="flex flex-col-reverse">
+            <dt className="text-xs text-[var(--text-tertiary)]">{t(`raport.porownanie.${key}`)}</dt>
+            <dd className="font-mono text-[21px] font-semibold tabular-nums md:text-2xl" style={{ color }}>{fmtNumber(locale, value, 2)}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
+}
+
+/**
+ * The middle of the header: duels when they met as opponents; otherwise who
+ * played better in the matches they won or lost together.
+ */
+function Verdict({ shared, names, t }: { shared: SharedMatchView[]; names: [string, string]; t: TFunction }) {
+  const wrap = (children: ReactNode) => (
+    <div className="col-span-2 max-md:order-3 max-md:border-t max-md:border-[var(--border)] max-md:pt-3 md:order-2 md:col-span-1 md:px-2">
+      <div className="flex flex-col items-center text-center">{children}</div>
+    </div>
+  );
+  if (shared.length === 0) {
+    return wrap(<p className="font-display text-[15px] font-semibold text-[var(--text-secondary)]">{t("raport.porownanie.noShared")}</p>);
+  }
+  const s = summarizeShared(shared);
+  const [score, caption] = s.opponents
+    ? [s.duels, t("raport.porownanie.duels")]
+    : s.matches === 1
+      ? [{ a: shared[0].a.kills, b: shared[0].b.kills }, t("raport.porownanie.kills")]
+      : [s.better, t("raport.porownanie.betterMatches", { of: s.matches })];
+  // Lime only when the winner of the match also leads the number under it.
+  const lime = (side: Side) => s.winner === side && score[side] > score[side === "a" ? "b" : "a"];
+  const digit = (side: Side) => (
+    <span className={lime(side) ? "text-[var(--accent-2)]" : "text-[var(--text-secondary)]"}>{score[side]}</span>
+  );
+  return wrap(
+    <>
+      <p className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+        <span>
+          {s.winner ? (
+            <>
+              {s.matches === 1
+                ? t("raport.porownanie.betterOne")
+                : t("raport.porownanie.betterMore", { n: s.better[s.winner], of: s.matches })}{" "}
+              <b className="font-semibold text-[var(--text-primary)]">{names[s.winner === "a" ? 0 : 1]}</b>
+            </>
+          ) : (
+            <b className="font-semibold text-[var(--text-primary)]">{t("raport.porownanie.even")}</b>
+          )}
+        </span>
+        <InfoPopover label={t("raport.porownanie.infoLabel")}>{t("raport.porownanie.betterInfo")}</InfoPopover>
+      </p>
+      <p className="grid grid-cols-[1fr_auto_1fr] gap-3 font-mono text-[42px] font-bold leading-[1.15] tabular-nums">
+        <span className="text-right">{digit("a")}</span>
+        <span className="font-normal text-[var(--text-tertiary)]">:</span>
+        <span className="text-left">{digit("b")}</span>
+      </p>
+      <p className="font-display text-[15px] font-semibold text-[var(--text-primary)]">
+        {caption}
+      </p>
+    </>
+  );
+}
+
+const form = (rows: PlayerRow[]) =>
+  rows
+    .slice(0, FORM_MATCHES)
+    .reverse()
+    .map((r) => ({ date: formatDate(r.match.date), hltv: r.hltvRating, map: mapDisplayName(r.match.map) }));
+
+function radar(a: PlayerRow[], b: PlayerRow[], t: TFunction, locale: Locale): RadarDataPoint[] {
+  const [s1, s2] = [averages(a), averages(b)];
+  const point = (stat: string, range: string, v1: number | null, v2: number | null, digits: number, unit = ""): RadarDataPoint => {
+    const raw = (v: number | null) => (v == null ? "–" : `${fmtNumber(locale, v, digits)}${unit}`);
+    return { stat, player1: normalizeStat(range, v1 ?? 0), player2: normalizeStat(range, v2 ?? 0), raw1: raw(v1), raw2: raw(v2) };
+  };
+  return [
+    point(t("raport.porownanie.kd"), "kd", s1.kd, s2.kd, 2),
+    point(t("raport.porownanie.adr"), "adr", s1.adr, s2.adr, 1),
+    point(t("raport.porownanie.rating"), "hltv", s1.rating, s2.rating, 2),
+    point(t("raport.porownanie.hs"), "hsPercent", s1.hs, s2.hs, 0, "%"),
+    point(t("raport.porownanie.clutch"), "clutchWinPercent", s1.clutch, s2.clutch, 0, "%"),
+    point(t("raport.porownanie.entry"), "firstKillsPerMatch", s1.firstKills, s2.firstKills, 1),
+  ];
 }
