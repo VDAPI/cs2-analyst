@@ -35,7 +35,7 @@ export const matchList: Messages["matchList"] = {
   demoDeleted: "Demo deleted",
   deleteDemo: "Delete demo",
   deleteAnalysis: "Delete analysis",
-  noReplay: "No stored replay",
+  noReplay: "No replay",
   yourAce: "Your ace",
   ace: "Ace: {name}",
   round: "round {n}",

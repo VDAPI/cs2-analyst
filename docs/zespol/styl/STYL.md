@@ -12,6 +12,7 @@ Klocki: `src/components/studio/` i `src/components/ui/`. Nie buduj własnych odp
 
 ## 2. Zwijanie (życzenie właściciela)
 - Każda sekcja to `Panel` z id `<ekran>.<sekcja>`. Stan pamiętany w ciasteczku, więc nic nie skacze po wczytaniu.
+- Wyjątek: ekran z jedną sekcją (wybór meczu w Replay 2D, Raporcie, Granatach, Ekonomii; Gracze) nie ma `Panel`, bo nie ma czego zwijać. Liczba idzie do nagłówka ekranu. Gotowe klocki: `ToolScreen` i `MatchRows` w `src/components/tools/`.
 - Zwinięty pasek pokazuje wynik (`summary`), nigdy opis: „1 4 · 2 3”, „R17 0:43”.
 - Kolumna ze zwiniętymi sekcjami robi się paskiem 48 px i oddaje miejsce drugiej.
 - Zawsze zostaje otwarta co najmniej jedna sekcja.

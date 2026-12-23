@@ -1,0 +1,55 @@
+{
+  "id": "ui-R02",
+  "tytul": "Listy meczów i graczy",
+  "obszar": "ui",
+  "opis": "Ekrany, od których zaczynają się narzędzia, wyglądają teraz tak samo. Dane na zrzutach są zmyślone.",
+  "data": "2026-12-23",
+  "karty": [
+    {
+      "id": "ui.listy",
+      "dzial": "Styl i UI",
+      "tytul": "Listy meczów w narzędziach",
+      "autor": "ui.listy",
+      "etap": "W aplikacji",
+      "wersja": "v3",
+      "opis": "Jedna lista w Replayu 2D, Raporcie, Ekonomii, Granatach i Heatmapach: mapa, wynik, rywal i data. W Replayu są też mecze drużyny.",
+      "gdzie": "Menu: Replay 2D, Raport albo Taktyka",
+      "obrazy": [
+        "/mnt/project-files/zespol/ui/R02/replay-komputer.jpg",
+        "/mnt/project-files/zespol/ui/R02/telefon.jpg"
+      ],
+      "sekcje": [
+        {
+          "tytul": "Co się zmieniło",
+          "punkty": [
+            "Mecz bez zapisanego replayu jest oznaczony, zamiast prowadzić do pustego ekranu.",
+            "U nowego gracza przegrany mecz nie wygląda już na wygrany."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ui.gracze",
+      "dzial": "Styl i UI",
+      "tytul": "Lista graczy",
+      "autor": "ui.gracze",
+      "etap": "W aplikacji",
+      "wersja": "v3",
+      "opis": "Ranking według ratingu. Gracze z mniej niż 3 meczami są pod spodem, więc jeden dobry mecz nikogo nie winduje na górę.",
+      "gdzie": "Menu: Gracze, Lista graczy",
+      "obrazy": [
+        "/mnt/project-files/zespol/ui/R02/gracze-komputer.jpg",
+        "/mnt/project-files/zespol/ui/R02/telefon.jpg"
+      ],
+      "sekcje": [
+        {
+          "tytul": "Co się zmieniło",
+          "punkty": [
+            "Pierwsze zabójstwa i śmierci liczone na mecz, więc da się porównać graczy.",
+            "To samo demo wgrane dwa razy liczy się raz."
+          ]
+        }
+      ]
+    }
+  ]
+}
