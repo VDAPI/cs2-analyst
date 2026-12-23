@@ -67,7 +67,7 @@ function report(rounds: RoundBreakdown[], map = "de_mirage"): AntiStratReport {
     matches: matches.map((matchId, i) => ({ matchId, map, date: `2026-12-${String(10 + i)}T12:00:00.000Z`, rivalScore: 13, oppScore: 5 })),
     maps: [],
     players: [],
-    insights: [],
+   
     names: { ...Object.fromEntries(ids.map((id) => [id, `p${id}`])), e1: "enemy" },
     rounds,
   };

@@ -89,14 +89,14 @@ export function run(check: (label: string, ok: boolean) => void): void {
     ct(8, {}),
     ct(9, {}),
   ];
-  const alone1 = buildWatch({ version: 1, matches: [], maps: [], players: [], insights: [], rounds: stats, names: {} }, MAP).find((w) => w.kind === "alone");
+  const alone1 = buildWatch({ version: 1, matches: [], maps: [], players: [], rounds: stats, names: {} }, MAP).find((w) => w.kind === "alone");
   check("watch: full rounds are the sheet's full rounds", alone1?.of === 7 && alone1.n === 7);
   check("watch: an entry beaten before the plant counts, a fight outside or a plant elsewhere doesn't", alone1?.effect?.n === 1 && alone1.effect.of === 2);
 
   check("watch: an answer needs six tries and more than half of them", alone1 != null && !alone1.proven && watchAnswer(MAP, alone1) === null);
 
   const many = (lost: number) => [1, 2, 3, 4, 5, 6, 7, 8].map((nr) => ct(nr, { plantS: 40, plantSite: "B", won: nr > lost }));
-  const watchIn = (rounds: RoundBreakdown[]) => buildWatch({ version: 1, matches: [], maps: [], players: [], insights: [], rounds, names: {} }, MAP);
+  const watchIn = (rounds: RoundBreakdown[]) => buildWatch({ version: 1, matches: [], maps: [], players: [], rounds, names: {} }, MAP);
   check("watch: half is not a proof, more than half is", watchIn(many(4)).find((w) => w.kind === "alone")?.proven === false && watchIn(many(5)).find((w) => w.kind === "alone")?.proven === true);
 
   // The AWPer: his opening kills are counted in the very rounds his spot is.
@@ -115,7 +115,7 @@ export function run(check: (label: string, ok: boolean) => void): void {
 
   // ── The cell and the "watch" next to it tell one story.
   const fulls = [ct(1, { buy: "pistol" }), ct(2, { buy: "eco" }), ...[3, 4, 5].map((nr) => ct(nr, { setup: { A: 2, mid: 1, B: 2 } })), ct(6, {}), ct(7, { setup: { A: 1, mid: 3, B: 1 } }), ct(8, { setup: { A: 0, mid: 4, B: 1 } }), ct(9, {})];
-  const fullCt = buildPrep({ version: 1, matches: [], maps: [], players: [], insights: [], rounds: fulls, names: {} }, MAP).find((c) => c.moment === "full" && c.side === "CT")!;
+  const fullCt = buildPrep({ version: 1, matches: [], maps: [], players: [], rounds: fulls, names: {} }, MAP).find((c) => c.moment === "full" && c.side === "CT")!;
   check("cell: one man on B in more rounds than their usual two", fullCt.setup?.B === 2 && fullCt.setup.n === 3 && JSON.stringify(fullCt.lone) === '[{"site":"B","n":4,"of":7}]' && cellView(t, "pl", MAP, fullCt).facts.includes("na B najwyżej jeden 4/7"));
 
   // ── Rounds to watch: typical ones once each, no eco without a hit.

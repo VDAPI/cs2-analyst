@@ -8,10 +8,10 @@
  *    retakes, round-weighted player lines, mistakes per 10 rounds,
  * 3. anti-strat on a simulated rival: site preference, execute pace and
  *    utility, CT setups and stacks, retakes, buys after a lost pistol,
- *    insights with their numbers, typical positions for the board,
+ *    typical positions for the board,
  * 4. tactic board data: validation and size bounds, world → board positions,
  *    strokes, steps, ids,
- * 5. PL/EN copy for every insight, navigation.
+ * 5. navigation, then every team screen (scripts/team-tests).
  *
  * No demo file or database required — everything here is pure.
  */
@@ -50,7 +50,6 @@ import {
   type AntiStratGrenade,
   type AntiStratMatch,
   type AntiStratMapContext,
-  type Insight,
   type RoundBreakdown,
 } from "@/lib/team/antistrat";
 import { PREP_MOMENTS, buildPrep, buildWatch } from "@/lib/team/prep";
@@ -75,8 +74,6 @@ import { makeWorldToCanvas } from "@/lib/canvas/radar";
 import { ACTIVE_DUTY_MAPS, getMapConfig, radarConfigFor } from "@/lib/utils/maps";
 import { lanesKey } from "@/lib/team/map-lanes";
 import { mergeTeamZones, withZones } from "@/lib/team/zones";
-import { pl } from "@/lib/i18n/messages/pl";
-import { en } from "@/lib/i18n/messages/en";
 import { navGroups } from "@/components/layout/nav-items";
 
 const checks: [string, boolean][] = [];
@@ -367,15 +364,6 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
   check("AWPer and anchor roles", awper.awpKills === 6 && awper.roles.includes("awp") && awper.roles.includes("anchor") && awper.ctSpot?.place === "Bombsite A");
   check("lurker role", report.players.find((p) => p.steamId === THEM[4])!.roles.includes("lurk"));
 
-  const has = (key: Insight["key"]) => report.insights.find((i) => i.key === key);
-  const tSite = has("tSite");
-  check("insight: they hit B, with the numbers", tSite?.params.site === "B" && tSite.params.n === 8 && tSite.params.of === 10 && tSite.params.pct === 80);
-  check("insight: fast hits", has("tFast")?.params.n === 8);
-  check("insight: main execute with its smoke and a replay moment", has("tExecute")?.params.type === "SMOKE" && !!has("tExecute")?.example);
-  check("insight: weak retakes", has("retakeWeak")?.params.n === 1 && has("retakeWeak")?.params.of === 5);
-  check("insight: CT setup", has("ctSetup")?.params.setup === "2-1-2");
-  check("insight: AWPer named", has("awp")?.params.name === "rival_1");
-  check("insights capped and sorted", report.insights.length <= 12 && report.insights.every((x, i, a) => i === 0 || a[i - 1].weight >= x.weight));
   check("board tokens: five CT spots, median positions", m.ct.board.length === 5 && m.ct.board.some((tkn) => tkn.x === SITES.A.x && tkn.y === SITES.A.y));
 
   const r3 = report.rounds.find((r) => r.round === 3)!;
@@ -453,7 +441,7 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
   const two = analyzeRival({ rival: THEM.slice(0, 2), matches: [{ ...match }], maps: { de_mirage: ctx } });
   check("partial rival roster still splits sides", two.maps[0].t.rounds === 12 && two.maps[0].ct.rounds === 12);
   const empty = analyzeRival({ rival: THEM, matches: [], maps: {} });
-  check("no matches: empty report", empty.matches.length === 0 && empty.maps.length === 0 && empty.insights.length === 0);
+  check("no matches: empty report", empty.matches.length === 0 && empty.maps.length === 0);
   // No frames at all (old matches): rounds still count from the stored scores, no positions.
   const noFrames = analyzeRival({ rival: THEM, matches: [{ ...match, rounds: match.rounds.map((r) => ({ ...r, frames: [] })) }], maps: { de_mirage: ctx } });
   check("rounds without frames: sides from scores, plants still give sites", noFrames.maps[0].t.rounds === 12 && noFrames.maps[0].t.sites.B === 8 && noFrames.maps[0].ct.setups.length === 0);
@@ -589,12 +577,6 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
 
 // ─── 5. Copy and navigation ──────────────────────────────
 {
-  const keys: Insight["key"][] = ["tSite", "tFast", "tLate", "tExecute", "ctSetup", "ctStack", "ctAggro", "retakeWeak", "retakeStrong", "forceAfterPistol", "ecoAfterPistol", "pistolSite", "anchor", "awp", "lurk", "entry"];
-  const missing = keys.filter((k) => !pl.antistrat.insight[k] || !en.antistrat.insight[k]);
-  check(`every insight has PL and EN copy${missing.length ? `: ${missing.join(", ")}` : ""}`, missing.length === 0);
-  const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(",");
-  const differ = keys.filter((k) => placeholders(pl.antistrat.insight[k]) !== placeholders(en.antistrat.insight[k]));
-  check(`PL and EN insights use the same numbers${differ.length ? `: ${differ.join(", ")}` : ""}`, differ.length === 0);
   const team = navGroups.flatMap((g) => g.items).find((i) => i.href === "/team");
   check("Drużyna is in the menu", !!team);
 }

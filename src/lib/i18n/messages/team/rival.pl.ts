@@ -101,5 +101,4 @@ export const teamRivalPl = {
   tooManyPlayers: "Najwyżej {n} graczy.",
   noPlayers: "Nie ma jeszcze żadnego dema tego rywala.",
   noDemos: "Nie ma jeszcze dema, w którym gra co najmniej trzech z nich.",
-  addDemos: "Dodaj dema",
 };

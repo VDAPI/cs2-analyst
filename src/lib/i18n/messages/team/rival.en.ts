@@ -103,5 +103,4 @@ export const teamRivalEn: Messages["teamRival"] = {
   tooManyPlayers: "At most {n} players.",
   noPlayers: "There is no demo of this rival yet.",
   noDemos: "There is no demo yet with at least three of them.",
-  addDemos: "Add demos",
 };
