@@ -5,4 +5,5 @@ export { NotesProvider, useNoteMarks, useNotesCount, useSketch, type NoteMark, t
 export { DrawButton } from "./draw-button";
 export { DrawOverlay } from "./draw-overlay";
 export { NotesList } from "./notes-list";
+export { NoteMarks } from "./note-marks";
 export { drawNoteShapes } from "./draw-shapes";
