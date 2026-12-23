@@ -7,7 +7,8 @@
  * `npm run test:social`.
  */
 import { weekStartOf } from "@/lib/coach/plan";
-import { meets, progressMetric, type MatchPoint, type ProgressMetricKey } from "@/lib/progress/metrics";
+import { matchValues, meets, progressMetric, type MatchInput, type ProgressMetricKey } from "@/lib/progress/metrics";
+import { enoughTries } from "./ranking";
 
 export type ChallengeGroup = "aim" | "core" | "utility" | "team";
 
@@ -66,15 +67,32 @@ export function challengeWeek(date: Date): string {
   return weekStartOf(date);
 }
 
-/** This week's challenges: one per group, three different groups, same for everyone. */
-export function challengesForWeek(week: string): ChallengeDef[] {
-  const next = rng(hash(`cs2a-challenges-${week}`));
-  const shuffled = CHALLENGE_POOL.map((c) => ({ c, k: next() }))
+/** Reading matches from here on never misses one of the week: the Sunday before, whatever the time zone. */
+export const weekReadFrom = (week: string): Date => new Date(Date.parse(week) - 86_400_000);
+
+/** Days left in `date`'s week, that day included (Monday 7, Sunday 1). */
+export function challengeDaysLeft(date: Date): number {
+  const week = challengeWeek(date);
+  let days = 1;
+  while (days < 7 && challengeWeek(new Date(date.getTime() + days * 86_400_000)) === week) days++;
+  return days;
+}
+
+/**
+ * This week's challenges: one per group, three different groups, same for
+ * everyone. Each entry's place in the draw depends only on the week and its own
+ * id, and metrics that no longer exist drop out after the draw, so losing one
+ * challenge never changes the others.
+ */
+export function challengesForWeek(week: string, pool: ChallengeDef[] = CHALLENGE_POOL, exists = (key: string) => !!progressMetric(key)): ChallengeDef[] {
+  const drawn = pool
+    .map((c) => ({ c, k: rng(hash(`cs2a-challenges-${week}:${c.id}`))() }))
     .sort((a, b) => a.k - b.k)
-    .map((x) => x.c);
+    .map((x) => x.c)
+    .filter((c) => exists(c.metric));
   const out: ChallengeDef[] = [];
   const groups = new Set<ChallengeGroup>();
-  for (const c of shuffled) {
+  for (const c of drawn) {
     if (groups.has(c.group)) continue;
     groups.add(c.group);
     out.push(c);
@@ -91,18 +109,22 @@ export interface ChallengeProgress {
   /** Matches of the week that met the target (capped at `needed`). */
   done: number;
   completed: boolean;
-  /** Best value of the week, null without a value. */
+  /** Best value of the week, null without a judged match. */
   best: number | null;
 }
 
-/** Progress on one challenge from the player's matches; only matches of `week` count. */
-export function evaluateChallenge(def: ChallengeDef, points: MatchPoint[], week: string): ChallengeProgress {
+/** Progress on one challenge from the player's matches; only matches of `week` with enough tries count. */
+export function evaluateChallenge(def: ChallengeDef, matches: MatchInput[], week: string): ChallengeProgress {
   const metric = progressMetric(def.metric);
   const direction = metric?.direction ?? "higher";
-  const values = points
-    .filter((p) => challengeWeek(new Date(p.date)) === week)
-    .map((p) => p.values[def.metric]?.value ?? null)
-    .filter((v): v is number => v != null);
+  // Older ones are cheap to skip, the time zone check is not.
+  const from = weekReadFrom(week).toISOString();
+  const values = matches
+    .filter((m) => m.date >= from && challengeWeek(new Date(m.date)) === week)
+    .flatMap((m) => {
+      const v = matchValues(m)[def.metric];
+      return metric && enoughTries(metric, v, [m]) ? [v.value] : [];
+    });
   const hits = values.filter((v) => meets(direction, v, def.target)).length;
   const best = values.length === 0 ? null : direction === "higher" ? Math.max(...values) : Math.min(...values);
   return {

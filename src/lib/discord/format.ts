@@ -173,7 +173,7 @@ export function statsMessage(locale: Locale, s: StatsSummary, appUrl: string): D
     embeds: [
       {
         title: t("discord.statsTitle", { name: s.name }),
-        url: absolute(appUrl, "/progress"),
+        url: absolute(appUrl, "/training?tab=postep"),
         description: t("discord.statsDescription", { count: s.count, from: dateIn(locale, s.from), to: dateIn(locale, s.to) }),
         color: EMBED_COLOR.accent,
         fields,

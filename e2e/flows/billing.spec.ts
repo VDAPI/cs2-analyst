@@ -71,7 +71,7 @@ test("testowa płatność podnosi limit", async ({ page, seed }, testInfo) => {
   await page.getByRole("button", { name: "Twój plan" }).click();
   // The account's monthly limit is an admin override (seed), so the kept-demos
   // limit shows the plan: Free 3, Pro 50.
-  await expect(page.getByText(/^\d+\/50$/)).toBeVisible();
+  await expect(page.locator("#content").getByText(/^\d+\/50$/)).toBeVisible();
 
   await page.goto("/settings");
   await expect(page.getByTestId("settings-plan").getByRole("heading", { name: "Pro" })).toBeVisible();
@@ -83,5 +83,5 @@ test("testowa płatność podnosi limit", async ({ page, seed }, testInfo) => {
   await expect(page.getByTestId("billing-current")).toContainText("Darmowy");
   await expect(page.getByTestId("billing-current")).toContainText("Subskrypcja Pro: anulowana");
   await expect(page.locator('[data-plan="FREE"]')).toContainText("Twój plan");
-  await expect(page.getByText(/^\d+\/3$/)).toBeVisible();
+  await expect(page.locator("#content").getByText(/^\d+\/3$/)).toBeVisible();
 });

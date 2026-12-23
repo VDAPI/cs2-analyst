@@ -22,9 +22,6 @@ function lazyChart<P extends object>(load: () => Promise<ComponentType<P>>) {
 export const DailyAnalysesChart = lazyChart(() =>
   import("@/components/admin/daily-analyses-chart").then((m) => m.DailyAnalysesChart)
 );
-export const MetricTrendCard = lazyChart(() =>
-  import("@/components/progress/metric-trend-card").then((m) => m.MetricTrendCard)
-);
 export const WeaponBarChart = lazyChart(() =>
   import("@/components/charts/weapon-bar-chart").then((m) => m.WeaponBarChart)
 );

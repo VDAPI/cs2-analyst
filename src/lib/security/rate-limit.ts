@@ -54,6 +54,13 @@ export const RATE_RULES = {
   /** Live replay session: the leader's position and drawing, up to 10 a second. */
   replayLive: { max: 900, windowMs: MIN },
   avatar: { max: 10, windowMs: 10 * MIN },
+  /**
+   * Public profile's link image per IP (drawing one takes most of a second).
+   * Generous: Discord fetches every preview from a handful of its own addresses.
+   */
+  profileImage: { max: 300, windowMs: 10 * MIN },
+  /** Playing a clip on a public profile. */
+  profileClip: { max: 300, windowMs: 10 * MIN },
   /** Stripe checkout / portal / status sync (each one calls the Stripe API). */
   billing: { max: 20, windowMs: 10 * MIN },
   /** Discord (S26): /polacz attempts per Discord account (guessing link codes). */

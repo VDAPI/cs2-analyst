@@ -76,13 +76,28 @@ test("znajomi: link zaproszenia dodaje znajomego do rankingu", async ({ page, br
   await expect(friend.page.getByText("E2E Gracz").first()).toBeVisible();
   await friend.ctx.close();
 
-  // The inviter sees the friend in the list and a place in the ranking.
+  // The inviter sees the friend in the ranking without a place: no account linked, no matches.
   await page.goto("/friends");
-  await expect(page.getByText("Kumpel E2E").first()).toBeVisible();
-  await expect(page.getByText("Twoje miejsce:")).toBeVisible();
+  const ranking = page.getByRole("region", { name: "Ranking", exact: true });
+  await expect(ranking.getByRole("listitem").filter({ hasText: "Kumpel E2E" }).first()).toContainText("bez Steama/FACEIT");
+  await ranking.locator("summary", { hasText: "Znajomi" }).click();
+  // One place with the invite link and one button that copies it.
+  await expect(page.locator("[data-invite-link]")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Kopiuj link" })).toHaveCount(1);
+
+  // Switching the metric is instant and keeps the address, without a page load.
+  await ranking.getByRole("combobox", { name: "Metryka rankingu" }).selectOption("adr");
+  await expect(page).toHaveURL(/\/friends\?metric=adr$/);
 
   // Remove again, so the other project's run starts from the same state.
   page.on("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: /Usuń: Kumpel E2E/ }).first().click();
   await expect(page.getByText("Kumpel E2E")).toHaveCount(0);
+});
+
+test("znajomi: nieaktualny link zaproszenia mówi, co zrobić", async ({ page }) => {
+  await page.goto("/friends/add/AAAAAAAAAAAA");
+  await expect(page.getByText("Ten link już nie działa. Poproś o nowy.")).toBeVisible();
+  await page.getByRole("main").getByRole("link", { name: "Znajomi", exact: true }).click();
+  await expect(page).toHaveURL(/\/friends$/);
 });

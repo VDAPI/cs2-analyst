@@ -3,14 +3,16 @@
  * worker, all on the E2E database and Redis DB, with the fixture parser.
  */
 import { execSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import IORedis from "ioredis";
-import { e2eEnv } from "./env";
+import { PROFILE_LOCK_DIR, e2eEnv } from "./env";
 
 export const WORKER_PID_FILE = "e2e/.state/worker.pid";
 
 export default async function globalSetup() {
   mkdirSync("e2e/.state", { recursive: true });
+  // Left behind by a run that was stopped halfway.
+  rmSync(PROFILE_LOCK_DIR, { recursive: true, force: true });
   // A worker left over from an interrupted run would steal this run's jobs.
   if (existsSync(WORKER_PID_FILE)) {
     try {

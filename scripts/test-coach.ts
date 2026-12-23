@@ -10,7 +10,8 @@
  * 5. weekly plan: focuses, targets, drills, examples, schedule, determinism,
  * 6. "no invented facts": numbers in AI text must come from the facts,
  * 7. facts sent to the AI and the standard text / merge with AI text,
- * 8. PL/EN copy of the coach screens.
+ * 8. PL/EN copy of the coach screens,
+ * 9. short advice (≤ 10 words, every finding type) and the preview of a moment.
  *
  * No demo file, database or API key required — everything here is pure.
  */
@@ -36,6 +37,10 @@ import {
 } from "@/lib/coach/plan";
 import { factNumbers, isGrounded, numbersIn, ungroundedNumbers } from "@/lib/coach/grounding";
 import { matchFacts, planFacts } from "@/lib/coach/facts";
+import { SHORT_ADVICE, SHORT_WHY, shortAdvice, shortWhy } from "@/lib/coach/short-advice";
+import { ADVICE_MAX_WORDS, WHY_MAX_WORDS, wordCount } from "@/lib/coach/words";
+import { frameAt, momentPicture, orderMoments, pictureCrop, type PictureInput } from "@/components/training/advice-moment";
+import { barScale, furtherGoal, usefulPro, worthBars } from "@/components/training/advice-numbers";
 import { joinList, mergeMatchText, mergePlanText, rulesMatchText, rulesPlanText } from "@/lib/coach/text";
 import { groundMatchText, groundPlanText } from "@/lib/coach/ai";
 import { createT } from "@/lib/i18n/translate";
@@ -68,6 +73,7 @@ check("findingCopy: unknown type falls back", findingCopy("nope", "en").title ==
 
 // ─── 2. Drill library ──────────────────────────────────────
 
+check("quiet-contact drill only answers noise and jumps", FINDING_TYPE_KEYS.every((k) => k === "noise" || k === "jump" || !drillsFor(k).some((d) => d.id === "walk_discipline")));
 const noDrill = FINDING_TYPE_KEYS.filter((k) => drillsFor(k).length === 0);
 if (noDrill.length > 0) console.log("  types without a drill:", noDrill.join(", "));
 check("every finding type has at least one drill", noDrill.length === 0);
@@ -76,7 +82,7 @@ check(
   "drills have PL and EN text and a duration",
   DRILL_IDS.every((id) => {
     const d = DRILLS[id];
-    return d.minutes > 0 && [d.pl, d.en].every((x) => x.name && x.how && x.measure);
+    return d.minutes > 0 && [d.pl, d.en].every((x) => x.name && x.how && x.measure && /\d/.test(x.goal));
   })
 );
 check("drills only name known finding types", DRILL_IDS.every((id) => DRILLS[id].types.every((t) => t in FINDING_TYPES)));
@@ -89,7 +95,14 @@ const pre = drillText("prefire", "pl", "Mirage");
 check("drillText fills the map", pre.name === "Prefire Mirage" && pre.workshop === "Yprac Mirage Prefire");
 const preNone = drillText("prefire", "en", null);
 check("drillText without a map drops the placeholder", !preNone.name.includes("{map}") && preNone.workshop === "Yprac Prefire");
+check("every drill has one text everywhere: the short goal's number is in the measure too", DRILL_IDS.every((id) => (["pl", "en"] as const).every((l) => {
+  const tx = drillText(id, l, null);
+  return numbersIn(tx.goal).every((n) => ["0", "1", "5", "50"].includes(n) || numbersIn(tx.measure).includes(n)) && !/\{\w+\}/.test(Object.values(tx).join(" "));
+})));
+check("prefire allows a few misses", drillText("prefire", "pl", "Mirage").goal === "≤ 5 pudeł" && drillText("prefire", "en", "Mirage").measure.includes("at most 5"));
+check("a deathmatch says the rule of its mistake, or the free one", drillText("dm_discipline", "pl", null, "moving_shot").measure.includes(shortAdvice("moving_shot", "pl")) && drillText("dm_discipline", "en", null).measure.includes("Shoot only while standing still."));
 check("workshop search link is encoded", workshopUrl("Aim Botz - Training") === "https://steamcommunity.com/workshop/browse/?appid=730&searchtext=Aim%20Botz%20-%20Training");
+check("no drill opens the bare match list", DRILL_IDS.every((id) => DRILLS[id].appPath !== "/replay"));
 check("best drill for spray is Recoil Master", drillsFor("spray")[0].id === "recoil");
 
 // ─── 3. Ratings → order ────────────────────────────────────
@@ -201,7 +214,7 @@ for (const m of matches) {
   findings.push(finding(m.matchId, "moving_shot", "medium", 11, false));
   findings.push(finding(m.matchId, "untraded_death", "medium", 5));
 }
-findings.push(finding(matches[4].matchId, "smoke_early", "high", 9));
+findings.push(finding(matches[4].matchId, "postplant_death", "high", 9));
 findings.push(finding("other-match", "spray", "high", 1));
 
 const plan = buildTrainingPlan({ weekStart: "2026-10-12", matches, findings });
@@ -214,7 +227,7 @@ check("plan: worst habit first", plan.focuses[0].type === "moving_shot");
 check("plan: findings of other matches are ignored", plan.focuses.every((f) => f.type !== "spray"));
 const mv = plan.focuses[0];
 check("plan: metric target from the window (45% moving → 30%)", mv.metric?.metric === "moving_first" && mv.metric.current === 45 && mv.metric.target === 30 && mv.metric.goal === 15);
-check("plan: moments per match and a lower target", mv.moments.total === 15 && mv.moments.perMatch === 3 && mv.moments.target === 1.8);
+check("plan: moments per match and a lower target", mv.moments.total === 15 && mv.moments.start === 3 && mv.moments.perMatch === 3 && mv.moments.target === 1.8);
 check("plan: focus drills come from the library", plan.focuses.every((f) => f.drills.length > 0 && f.drills.every((d) => (DRILLS[d].types as string[]).includes(f.type))));
 check("plan: examples are the worst moments, newest match first", mv.examples.length === 2 && mv.examples.every((e) => e.matchId === matches[4].matchId && e.roundNumber !== 11));
 check("plan: at most two focuses per category", (() => {
@@ -233,16 +246,132 @@ check("plan: first focus gets the most days", (() => {
   return plan.focuses.every((f) => n(plan.focuses[0].type) >= n(f.type));
 })());
 check("plan: deterministic", JSON.stringify(plan) === JSON.stringify(buildTrainingPlan({ weekStart: "2026-10-12", matches: [...matches].reverse(), findings })));
+// The week is frozen: focuses, start and target stay, only "now" moves.
+{
+  const better = [6, 7, 8, 9, 10].map((n) => match(n + 6, "de_mirage", { mech: mech({ firstShotsMoving: 2 }) })); // 12–16 Oct
+  const midweek = [...matches, ...better];
+  const next = buildTrainingPlan({ weekStart: "2026-10-12", matches: midweek, findings, stored: plan });
+  check("frozen week: same focuses in the same order", next.focuses.map((f) => f.type).join() === plan.focuses.map((f) => f.type).join());
+  const m = next.focuses[0].metric!;
+  check("frozen week: start and target stay, now moves", m.start === 45 && m.target === 30 && m.current === 10);
+  check("frozen week: moment target stays", next.focuses[0].moments.target === plan.focuses[0].moments.target);
+  check("frozen week: the schedule stays", JSON.stringify(next.days) === JSON.stringify(plan.days));
+  const gone = buildTrainingPlan({ weekStart: "2026-10-12", matches: midweek, findings: [], stored: plan });
+  check("frozen week: a fixed habit keeps its goal", gone.focuses[0].type === "moving_shot" && gone.focuses[0].moments.total === 0);
+  const old = buildTrainingPlan({ weekStart: "2026-10-12", matches, findings, stored: plan, weights: feedbackWeights([{ type: "moving_shot", helpful: 0, total: 3 }], []) });
+  check("frozen week: ratings from earlier weeks don't swap a focus", old.focuses.map((f) => f.type).join() === plan.focuses.map((f) => f.type).join());
+  const monday = buildTrainingPlan({ weekStart: "2026-10-19", matches: midweek, findings, stored: plan });
+  check("a new week starts over", monday.focuses[0]?.metric?.start !== 45);
+  // Turned down this week, even after earlier "helpful" votes: gone, and it doesn't come back on the next open.
+  const liked = feedbackWeights([{ type: "moving_shot", helpful: 5, total: 6 }], []);
+  const turned = buildTrainingPlan({ weekStart: "2026-10-12", matches, findings, stored: plan, weights: liked, rejected: ["moving_shot"] });
+  const again = buildTrainingPlan({ weekStart: "2026-10-12", matches, findings, stored: turned, weights: liked, rejected: ["moving_shot"] });
+  check("rejected advice makes room and stays away for the week", [turned, again].every((p) => p.focuses.length > 0 && p.focuses.every((f) => f.type !== "moving_shot")));
+  check("rejected advice waits aside with its goal", again.aside.length === 1 && again.aside[0].type === "moving_shot" && again.picked[0] === "moving_shot" && JSON.stringify(again) === JSON.stringify(turned));
+  const back = buildTrainingPlan({ weekStart: "2026-10-12", matches, findings, stored: again, weights: liked });
+  check("taken back, it returns to its place with the same goal", JSON.stringify(back.focuses) === JSON.stringify(plan.focuses));
+  const stood = buildTrainingPlan({ weekStart: "2026-10-12", matches, findings, stored: back, weights: liked, rejected: ["moving_shot"] });
+  check("rejected again: the same stand-in comes back", stood.focuses.map((f) => f.type).join() === turned.focuses.map((f) => f.type).join());
+  const young = matches.slice(0, 2);
+  const youngPlan = buildTrainingPlan({ weekStart: "2026-10-12", matches: young, findings });
+  const youngOff = buildTrainingPlan({ weekStart: "2026-10-12", matches: young, findings, stored: youngPlan, rejected: ["moving_shot"] });
+  check("rejected and taken back before the week is frozen", youngOff.aside[0]?.type === "moving_shot" && buildTrainingPlan({ weekStart: "2026-10-12", matches: young, findings, stored: youngOff }).focuses.some((f) => f.type === "moving_shot"));
+  const late = buildTrainingPlan({ weekStart: "2026-10-12", matches: midweek, findings });
+  check("first opened midweek: the start is the form from before Monday", late.focuses.find((f) => f.type === "moving_shot")?.metric?.start === 45);
+  // Eight older matches, the first three far better: "start" and "now" are the same five until a match is played.
+  const longer = [-2, -1, 0].map((n) => match(n, "de_mirage", { mech: mech({ firstShotsMoving: 2 }) }));
+  const idle = buildTrainingPlan({ weekStart: "2026-10-12", matches: [...longer, ...matches], findings });
+  check("no match this week: no made-up progress", idle.played === 0 && idle.focuses.every((f) => (!f.metric || f.metric.start === f.metric.current) && f.moments.start === f.moments.perMatch));
+  check("matches since Monday are counted", late.played === better.length);
+  const newcomer = buildTrainingPlan({ weekStart: "2026-09-28", matches: matches.slice(0, 3), findings });
+  check("too few matches before the week: no start", newcomer.played > 0 && newcomer.focuses.every((f) => f.metric?.start == null && f.moments.start === null));
+  const thin = buildTrainingPlan({ weekStart: "2026-10-12", matches: matches.slice(0, 1), findings });
+  const grown = buildTrainingPlan({ weekStart: "2026-10-12", matches, findings, stored: thin });
+  check("a plan from one match may still change", JSON.stringify(grown) === JSON.stringify(plan));
+  const own = buildTrainingPlan({ weekStart: "2026-10-12", matches, findings, goals: { moving_first: 25 } });
+  check("the player's own goal sets the direction", own.focuses[0].metric?.goal === 25 && own.focuses[0].metric.target === 35);
+  const perMetric = new Map<string, string>();
+  check("one target per metric", plan.focuses.every((f) => {
+    if (!f.metric) return true;
+    const v = `${f.metric.start}/${f.metric.target}`;
+    const seen = perMetric.get(f.metric.metric);
+    perMetric.set(f.metric.metric, v);
+    return seen == null || seen === v;
+  }));
+}
+// A hidden type gives no moments, whatever is stored: its metric alone may still be a goal.
+{
+  const crosshair = { mech: mech({ firstShotsMoving: 1, firstShotHits: 12 }), aim: aim({ crosshairAvgDeg: 24, crosshairMedianDeg: 24, dryPeeks: 0, dryPeeksLost: 0 }), tactics: tactics({ tradeChances: 8, tradesMade: 0 }), utility: null };
+  const list = [1, 2, 3, 4, 5].map((d) => match(d, "de_mirage", crosshair));
+  const old = list.flatMap((m) => ["crosshair", "missed_trade"].flatMap((type) => [finding(m.matchId, type, "high", 3), finding(m.matchId, type, "high", 8)]));
+  const p = buildTrainingPlan({ weekStart: "2026-10-12", matches: list, findings: old });
+  const bare = p.focuses.filter((f) => ["crosshair", "missed_trade"].includes(f.type));
+  check("hidden types: the metric is a goal", bare.length === 2 && bare.every((f) => f.metric != null));
+  check("hidden types: no example, no count", bare.every((f) => f.examples.length === 0 && f.moments.total === 0 && f.moments.perMatch === 0));
+  check("hidden types: stored moments don't move the score", JSON.stringify(p) === JSON.stringify(buildTrainingPlan({ weekStart: "2026-10-12", matches: list, findings: [] })));
+  check("no moments: no drill that needs one is planned", bare.every((f) => f.drills.length > 0 && f.drills.every((d) => !DRILLS[d].moments)) && p.days.every((d) => d.items.every((i) => i.kind !== "drill" || !DRILLS[i.drill].moments)));
+  check("a trade goal without moments is practised on retake servers", bare.find((f) => f.type === "missed_trade")!.drills.join() === "retake_trades");
+  check("with moments the review stays the first drill", drillsFor("untraded_death")[0].id === "trade_review");
+  const orphans = FINDING_TYPE_KEYS.filter((k) => drillsFor(k, false).length === 0);
+  if (orphans.length > 0) console.log("  types with no drill once their moments are gone:", orphans.join(", "));
+  check("every finding type has a drill that needs no moment", orphans.length === 0);
+}
+// How many of the last five matches are on target, next to the average.
+{
+  const share = (moving: number) => mech({ firstShots: 20, firstShotsMoving: moving });
+  const past = [1, 2, 3, 4, 5].map((d) => match(d));
+  const start = buildTrainingPlan({ weekStart: "2026-10-12", matches: past, findings });
+  const now = (moving: number[]) =>
+    buildTrainingPlan({ weekStart: "2026-10-12", matches: [...past, ...moving.map((n, i) => match(12 + i, "de_mirage", { mech: share(n) }))], findings, stored: start }).focuses[0].metric!;
+  const lucky = now([0, 0, 7, 7, 7]); // target 30%: 0, 0, 35, 35, 35 → average 21%
+  check("on target: the average may be there with only 2 of 5 matches", lucky.current === 21 && lucky.onTarget === 2 && lucky.matches === 5);
+  const held = now([5, 5, 5, 9, 6]);
+  check("on target: 4 of 5 matches", held.onTarget === 4 && held.matches === 5);
+  check("on target: mistakes without a metric are counted per match", (() => {
+    const f = plan.focuses.find((x) => !x.metric);
+    return !!f && f.moments.matches === 5 && f.moments.onTarget === 4;
+  })());
+}
+// Findings of a type that isn't shown any more may still be stored: the plan is the same on the first look and the next.
+{
+  const old = [...findings, ...matches.flatMap((m) => [finding(m.matchId, "noise", "high", 2), finding(m.matchId, "noise", "high", 4)])];
+  const first = buildTrainingPlan({ weekStart: "2026-10-12", matches, findings: old });
+  const second = buildTrainingPlan({ weekStart: "2026-10-12", matches, findings: old, stored: first });
+  check("hidden types never enter the plan, so a second look changes nothing", first.focuses.every((f) => f.type !== "noise") && JSON.stringify(second) === JSON.stringify(first));
+}
+// Too few tries say nothing: they set neither the start nor the target.
+{
+  // 1 first shot a match, always moving: 5 matches = 5 tries, 4 matches = 4, below MIN_METRIC_SAMPLES.
+  const few = (day: number) => match(day, "de_mirage", { mech: mech({ firstShots: 1, firstShotsMoving: 1 }) });
+  const few4 = [few(1), few(2), few(3), few(4)];
+  const moved = few4.map((m) => finding(m.matchId, "moving_shot", "high", 3));
+  const build = (list: MatchInput[], stored?: typeof plan) => buildTrainingPlan({ weekStart: "2026-10-12", matches: list, findings: moved, stored });
+  const metricOf = (p: typeof plan) => p.focuses.find((f) => f.type === "moving_shot")!.metric!;
+  const unsure = build(few4);
+  const a = metricOf(unsure);
+  check("few tries: no start, no now, the target is the long-term goal", a.status === "none" && a.start === null && a.current === null && a.target === a.goal && a.goal === 15 && !a.settled);
+  const still = metricOf(build(few4, unsure));
+  check("few tries: nothing is frozen yet", !still.settled && still.target === 15);
+  // Two real matches this week: 4 + 40 tries, 4 + 18 moving = 50%.
+  const known = build([...few4, match(12), match(13)], unsure);
+  const b = metricOf(known);
+  check("the first value that can be judged sets the week's target", b.start === null && b.current != null && b.settled && b.target === weeklyTarget(moving, b.current) && b.target > 15);
+  const later = metricOf(build([...few4, match(12), match(13), match(14, "de_mirage", { mech: mech({ firstShotsMoving: 0 }) })], known));
+  check("from then on the target stays", later.settled && later.target === b.target && later.current! < b.current!);
+  const thinAgain = metricOf(build(few4, known));
+  check("a set target survives a week with few tries", thinAgain.current === null && thinAgain.target === b.target && thinAgain.settled);
+  check("few tries never reach the AI's facts", planFacts(unsure, { locale: "pl", playerName: "x", mapName: null }).focuses[0].metric?.now === "–");
+}
 const rated = buildTrainingPlan({
   weekStart: "2026-10-12",
   matches,
   findings,
-  weights: feedbackWeights([{ type: "smoke_early", helpful: 0, total: 6 }], []),
+  weights: feedbackWeights([{ type: "postplant_death", helpful: 0, total: 6 }], []),
 });
 const rank = (p: typeof plan, type: string) => p.focuses.findIndex((f) => f.type === type);
 check(
   "plan: 'not helpful' ratings move an issue down",
-  rank(plan, "smoke_early") === 1 && rank(rated, "smoke_early") > 1 && rated.focuses[0].type === "moving_shot"
+  rank(plan, "postplant_death") === 1 && rank(rated, "postplant_death") > 1 && rated.focuses[0].type === "moving_shot"
 );
 const clean = buildTrainingPlan({
   weekStart: "2026-10-12",
@@ -313,6 +442,11 @@ const goodAi = groundMatchText(
 check("AI text: grounded item kept", goodAi.text.items?.length === 1 && goodAi.text.items[0].type === mf.issues[0].type);
 check("AI text: item with an invented round dropped", goodAi.rejected === 1);
 check("AI text: grounded summary kept", goodAi.text.summary === "Most rounds go when you shoot at 180 u/s.");
+const longItem = groundMatchText(
+  { summary: "", items: [{ type: mf.issues[0].type, headline: "Stop", explanation: "It costs rounds.", action: "one two three four five six seven eight nine ten eleven" }] },
+  mf
+);
+check("AI text: an action over the word limit is dropped, not cut", longItem.text.items?.length === 0 && longItem.rejected === 2);
 const badSummary = groundMatchText({ summary: "You lost 7 of 16 duels.", items: [] }, mf);
 check("AI text: invented summary dropped", badSummary.text.summary === undefined && badSummary.rejected === 1);
 const dup = groundMatchText(
@@ -325,6 +459,7 @@ const tEn = createT("en");
 const tPl = createT("pl");
 const rulesEn = rulesMatchText(mf.issues.map((i) => i.type), "en", tEn);
 check("standard match text: one item per issue in English", rulesEn.items.length === 2 && rulesEn.items[0].action === FINDING_TYPES_EN[rulesEn.items[0].type as "moving_shot"].advice);
+check("standard match summary reads as a sentence", rulesMatchText(["missed_trade", "he_no_effect"], "pl", tPl).summary.includes("brak trade'u kolegi i HE bez efektu"));
 check("standard match text: nothing to fix", rulesMatchText([], "pl", tPl).summary === pl.coach.matchNothing);
 const merged = mergeMatchText(rulesEn, goodAi.text);
 check("merge: AI item replaces standard, missing one keeps standard", merged.items[0].headline === "Stop before you shoot" && merged.items[1].headline === rulesEn.items[1].headline);
@@ -335,9 +470,12 @@ const pf = planFacts(plan, { locale: "pl", playerName: "gracz", mapName: "Mirage
 check("plan facts: focuses with targets and drills", pf.focuses.length === plan.focuses.length && pf.focuses[0].metric?.week_target === "30%" && pf.focuses[0].drills.length > 0);
 const pfNums = factNumbers(pf);
 check("plan facts carry the targets", pfNums.has("30") && pfNums.has("45") && pfNums.has("1.8"));
+check("plan facts: start, now and the week's target", (() => {
+  const m = pf.focuses[0].metric;
+  return m?.start === "45%" && m.now === "45%" && m.week_target === "30%";
+})());
 const planAi = groundPlanText(
   {
-    intro: "Ten tydzień: strzały w ruchu z 45% do 30%.",
     focus: [
       { type: plan.focuses[0].type, why: "Teraz 45%, cel 30%.", action: "Counter-strafe w każdym pojedynku." },
       { type: plan.focuses[1]?.type ?? "x", why: "Masz 99% złych trade'ów.", action: "Graj bliżej." },
@@ -345,23 +483,117 @@ const planAi = groundPlanText(
   },
   pf
 );
-check("plan AI text: grounded focus kept, invented one dropped", planAi.text.focus?.length === 1 && planAi.rejected === 1);
-const rulesPl = rulesPlanText(plan, "pl", tPl);
-check("standard plan text: intro lists the focuses", rulesPl.intro.includes(findingCopy(plan.focuses[0].type, "pl").title.toLowerCase()));
-check("standard plan text: nothing to fix", rulesPlanText(clean, "en", tEn).intro === en.coach.rulesIntroNone);
+check("plan AI text: grounded focus kept, invented one dropped", planAi.text.focus.length === 1 && planAi.rejected === 1);
+const words = (n: number) => Array.from({ length: n }, () => "słowo").join(" ");
+const planLong = (why: number, action: number) =>
+  groundPlanText({ focus: [{ type: plan.focuses[0].type, why: words(why), action: words(action) }] }, pf).text.focus.length;
+check("plan AI text: exactly at the limits is kept", planLong(WHY_MAX_WORDS, ADVICE_MAX_WORDS) === 1);
+check("plan AI text: one word over is dropped whole", planLong(WHY_MAX_WORDS + 1, ADVICE_MAX_WORDS) === 0 && planLong(WHY_MAX_WORDS, ADVICE_MAX_WORDS + 1) === 0);
+const rulesPl = rulesPlanText(plan, "pl");
+check("standard plan text: one short line per focus", rulesPl.focus.length === plan.focuses.length && rulesPl.focus.every((f) => f.why && wordCount(f.action) <= ADVICE_MAX_WORDS));
+check("standard plan text: nothing to fix", rulesPlanText(clean, "en").focus.length === 0);
 const mergedPlan = mergePlanText(rulesPl, planAi.text);
-check("plan merge: AI intro, standard for dropped focus", mergedPlan.intro === planAi.text.intro && (plan.focuses.length < 2 || mergedPlan.focus[1].why === rulesPl.focus[1].why));
+check(
+  "plan merge: AI focus marked, standard for the dropped one",
+  mergedPlan.focus[0].ai === true && mergedPlan.focus[0].action === planAi.text.focus[0].action &&
+    (plan.focuses.length < 2 || (!mergedPlan.focus[1].ai && mergedPlan.focus[1].why === rulesPl.focus[1].why))
+);
 check("joinList PL/EN", joinList(["a", "b", "c"], "pl") === "a, b i c" && joinList(["a", "b"], "en") === "a and b" && joinList(["a"], "en") === "a");
 
 // ─── 8. PL/EN copy ─────────────────────────────────────────
 
 check("coach copy has the same keys in PL and EN", JSON.stringify(Object.keys(pl.coach).sort()) === JSON.stringify(Object.keys(en.coach).sort()));
-check("coach copy: seven day names", [0, 1, 2, 3, 4, 5, 6].every((d) => `day${d}` in pl.coach && `day${d}` in en.coach));
-check("nav has the coach", pl.nav.coach === "Trener" && en.nav.coach === "Coach");
+check("nav has the training screen (plan, advice and progress in one)", pl.nav.training === "Trening" && en.nav.training === "Training");
 check("placeholders match between PL and EN", (Object.keys(pl.coach) as Array<keyof typeof pl.coach>).every((k) => {
   const vars = (s: string) => sorted(s.match(/\{\w+\}/g) ?? []).join();
   return vars(pl.coach[k]) === vars(en.coach[k]);
 }));
+
+// ─── 9. Short advice and the preview ───────────────────────
+
+check("word count: ranges and hyphens are one word, a lone dash none", wordCount("co 2–3 rundy – counter-strafe") === 4);
+const badShort = FINDING_TYPE_KEYS.filter((k) => {
+  const s = SHORT_ADVICE[k];
+  return !s || !s.pl || !s.en || !sameNumbers(s.pl, s.en) || [s.pl, s.en, shortAdvice(k, "pl"), shortAdvice(k, "en")].some((x) => wordCount(x) > ADVICE_MAX_WORDS);
+});
+if (badShort.length > 0) console.log("  short advice missing or too long:", badShort.join(", "));
+check("every finding type has a short line in PL and EN, at most 10 words", badShort.length === 0);
+check("short advice says refrag, never odegrać", Object.values(SHORT_ADVICE).every((s) => !/odegr|odgryw/i.test(s.pl)));
+const badWhy = FINDING_TYPE_KEYS.filter((k) => {
+  const s = SHORT_WHY[k];
+  return (s != null && !sameNumbers(s.pl, s.en)) || [shortWhy(k, "pl"), shortWhy(k, "en"), s?.pl ?? "", s?.en ?? ""].some((x) => wordCount(x) > WHY_MAX_WORDS);
+});
+if (badWhy.length > 0) console.log("  short why missing or too long:", badWhy.join(", "));
+check("every finding type says why in at most 15 words, PL and EN", badWhy.length === 0);
+
+{
+  const pct = { direction: "higher" as const, unit: "%", decimals: 0 };
+  const bar = (value: number | null, met: boolean | null) => ({ value, met });
+  check("chart: none when neither the average nor a match can be judged", worthBars([bar(9, null), bar(null, null)], false).length === 0 && worthBars([bar(null, null)], true).length === 0);
+  check("chart: shown once something is judged", worthBars([bar(9, null)], true).length === 1 && worthBars([bar(9, true), bar(null, null)], false).length === 2);
+  const pro = (p50: number, o: object = {}) => usefulPro({ ...pct, target: 20, ...o }, { p50, n: 30, source: "pro" });
+  check("pro: shown when better than the week's target", pro(38)?.value === 38 && pro(38)?.n === 30 && pro(7, { direction: "lower" })?.value === 7);
+  check("pro: hidden when worse than the target or counted per 24 rounds", pro(0) === null && pro(69, { direction: "lower" }) === null && pro(38, { unit: "" }) === null);
+  check("pro: an estimate has no samples", usefulPro({ ...pct, target: 20 }, { p50: 38, n: 9, source: "reference" })?.n === 0);
+  check("long-term goal: only a stricter one", furtherGoal("higher", 38, 20) === 38 && furtherGoal("higher", 15, 20) === null && furtherGoal("lower", 8, 8) === null && furtherGoal("lower", 7, 12) === 7);
+  const down = barScale("lower", [100, 54, 20]);
+  const up = barScale("higher", [0, 38, 21]);
+  check("bars: up is always better", down(20) > down(54) && down(54) > down(100) && down(100) > 0 && up(38) > up(21) && up(0) === 0);
+  check("bars: equal values still have a height", [barScale("lower", [5, 5])(5), barScale("higher", [5, 5])(5), barScale("lower", [0, 0])(0)].every((h) => h > 0 && h < 100));
+}
+
+{
+  const p = (steamId: string, team: "CT" | "T", x: number, y: number, over: object = {}) => ({
+    steamId, name: steamId, team, x, y, z: 0, velX: 0, velY: 0, velZ: 0, pitch: 0, yaw: 0, health: 100, armor: 100, isAlive: true, weapon: "ak47", flashDuration: 0, spottedBy: [] as string[], ...over,
+  });
+  const base: PictureInput = {
+    type: "missed_trade", steamId: "me", targetSteamId: "foe", tick: 1000, values: [],
+    frames: [
+      { tick: 996, players: [p("me", "T", 0, 0), p("mate", "T", 200, 0), p("foe", "CT", 400, 0, { spottedBy: ["mate"] }), p("hidden", "CT", 100, 50)] },
+      { tick: 1004, players: [p("me", "T", 0, 0), p("mate", "T", 200, 0, { isAlive: false }), p("foe", "CT", 400, 0)] },
+    ],
+    kills: [{ tick: 1000, attackerSteamId: "foe", victimSteamId: "mate" }],
+    grenades: [], config: { posX: -2560, posY: 2560, scale: 5, width: 1024, height: 1024, radarImage: "/r.webp" }, you: "ty",
+  };
+  check("preview: last frame before the tick", frameAt(base.frames, 1000)?.tick === 996);
+  const pic = momentPicture(base)!;
+  check("preview: missed trade shows the player, the fallen mate and the killer", pic.players.length === 3 && ["alive", "dead", "killer"].every((s) => pic.players.some((x) => x.state === s)));
+  check("preview: distance to the mate in metres", pic.tags.some((x) => x.text === "5 m"));
+  check("preview: an enemy the finding isn't about is never drawn", pic.players.filter((x) => x.side === "CT").length === 1);
+  const unseen = momentPicture({ ...base, type: "noise", kills: [], frames: [{ tick: 996, players: [p("me", "T", 0, 0), p("foe", "CT", 400, 0)] }] })!;
+  check("preview: an enemy the team hadn't seen is marked", unseen.players.some((x) => x.state === "unseen"));
+  // Two dots on one level, our long name: it goes under our dot and stays in the picture.
+  const row = { ...base, type: "noise", you: "a_long_nickname", kills: [] };
+  const pair = (foe: object, me: object = {}) => [{ tick: 996, players: [p("me", "T", 1500, 0, me), { ...p("foe", "CT", 0, 0), ...foe }] }];
+  const wide = momentPicture({ ...row, frames: pair({}) })!;
+  const mine = wide.players[wide.players.length - 1];
+  const name = wide.tags.find((x) => x.kind === "name")!;
+  check("preview: the name is under the dot, off the line, in the picture", name.at[1] > mine.y + 5 && name.at[0] < wide.crop.x + wide.crop.w && name.text === "a_long_nickname");
+  check("preview: the name goes above when the line runs down", (() => {
+    const down = momentPicture({ ...row, you: "ty", frames: pair({ x: 1500, y: -1500 }) })!;
+    return down.tags.find((x) => x.kind === "name")!.at[1] < down.players[down.players.length - 1].y;
+  })());
+  check("preview: distance counts the height", momentPicture({ ...row, frames: pair({ z: 2000 }) })!.tags.some((x) => x.text === "64 m") && wide.tags.some((x) => x.text === "38 m"));
+  check("preview: dots on one another are no picture", momentPicture({ ...row, frames: pair({ x: 1480, z: 900 }) }) === null);
+  const aim = momentPicture({ ...row, type: "crosshair", values: [{ label: "Od głowy", value: 90, unit: "°" }], frames: pair({}, { yaw: 90 }) })!;
+  check("preview: crosshair draws the wedge between the look and the enemy", !!aim.look?.wedge && aim.look.to[1] < aim.look.from[1] && aim.tags.some((x) => x.text === "90°" && x.at[1] < aim.look!.from[1] && x.at[0] < aim.look!.from[0]));
+  check("preview: only aim findings show where the player looked", wide.look === null);
+  // Nuke-like: the lower floor is drawn 400 px to the right and has its own origin.
+  const floors = { ...row, config: { ...base.config, lower: { below: -400, posX: -2560 - 400 * 5, posY: 2560 } } };
+  const [up, low] = [momentPicture({ ...floors, frames: pair({ x: 300, y: -900 }) })!, momentPicture({ ...floors, frames: pair({ x: 300, y: -900, z: -800 }) })!];
+  const foeX = (o: typeof up) => o.players.find((x) => x.side === "CT")!.x;
+  check("preview: an enemy on the lower floor is drawn on that floor", Math.round(foeX(low) - foeX(up)) === 400);
+  const train = { ...row, config: { ...base.config, lower: { below: -400, radarImage: "/low.webp" } } };
+  check("preview: the picture is of the player's own floor", momentPicture({ ...train, frames: pair({}, { z: -500 }) })!.radarImage === "/low.webp" && momentPicture({ ...train, frames: pair({ z: -500 }) })!.radarImage === "/r.webp");
+  const far = { id: "far", picture: wide };
+  const close = { id: "close", picture: momentPicture({ ...row, frames: pair({ x: 900 }) }) };
+  const none = { id: "none", picture: null };
+  check("preview: noise picks the nearest enemy, a round without a picture goes last", orderMoments("noise", [none, far, close]).map((m) => m.id).join() === "close,far,none");
+  check("preview: other advice keeps the order", orderMoments("crosshair", [none, far, close]).map((m) => m.id).join() === "far,close,none");
+  const crop = pictureCrop([[10, 10], [60, 900]]);
+  check("preview: tall scenes still fit", crop.y <= 10 && crop.y + crop.h >= 900 && Math.abs(crop.w / crop.h - 16 / 9) < 0.01);
+  check("preview: no frame of the player, no picture", momentPicture({ ...base, steamId: "x" }) === null);
+}
 
 // ─── Report ────────────────────────────────────────────────
 

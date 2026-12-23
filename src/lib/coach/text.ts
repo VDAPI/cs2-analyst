@@ -8,6 +8,7 @@ import type { Locale } from "@/lib/i18n/config";
 import type { TFunction } from "@/lib/i18n/translate";
 import { findingCopy } from "./copy";
 import type { TrainingPlanContent } from "./plan";
+import { shortAdvice } from "./short-advice";
 
 /**
  * Why the text is (or isn't) the AI's: written by it, API off, daily limit,
@@ -30,11 +31,13 @@ export interface CoachMatchText {
 export interface CoachPlanFocusText {
   type: string;
   why: string;
+  /** One line, at most ADVICE_MAX_WORDS words. */
   action: string;
+  /** Written by the AI; absent for the standard text. */
+  ai?: boolean;
 }
 
 export interface CoachPlanText {
-  intro: string;
   focus: CoachPlanFocusText[];
 }
 
@@ -43,6 +46,11 @@ export function joinList(items: string[], locale: Locale): string {
   if (items.length <= 1) return items.join("");
   const last = items[items.length - 1];
   return `${items.slice(0, -1).join(", ")} ${locale === "en" ? "and" : "i"} ${last}`;
+}
+
+/** A label inside a sentence: "Brak trade'u" → "brak trade'u", but "HE bez efektu" stays. */
+function inSentence(label: string): string {
+  return /^\p{Lu}\p{Lu}/u.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1);
 }
 
 export function rulesMatchText(types: string[], locale: Locale, t: TFunction): CoachMatchText {
@@ -54,27 +62,14 @@ export function rulesMatchText(types: string[], locale: Locale, t: TFunction): C
     summary:
       items.length === 0
         ? t("coach.matchNothing")
-        : t("coach.matchRulesSummary", { list: joinList(items.map((i) => i.headline.toLowerCase()), locale) }),
+        : t("coach.matchRulesSummary", { list: joinList(types.map((type) => inSentence(findingCopy(type, locale).label)), locale) }),
     items,
   };
 }
 
-export function rulesPlanText(plan: Pick<TrainingPlanContent, "focuses" | "days">, locale: Locale, t: TFunction): CoachPlanText {
-  const focus = plan.focuses.map((f) => {
-    const c = findingCopy(f.type, locale);
-    return { type: f.type, why: c.why, action: c.advice };
-  });
-  const drillDays = plan.days.map((d) => d.items.filter((i) => i.kind === "drill").reduce((s, i) => s + i.minutes, 0));
+export function rulesPlanText(plan: Pick<TrainingPlanContent, "focuses">, locale: Locale): CoachPlanText {
   return {
-    intro:
-      focus.length === 0
-        ? t("coach.rulesIntroNone")
-        : t("coach.rulesIntro", {
-            list: joinList(plan.focuses.map((f) => findingCopy(f.type, locale).title.toLowerCase()), locale),
-            min: Math.min(...drillDays),
-            max: Math.max(...drillDays),
-          }),
-    focus,
+    focus: plan.focuses.map((f) => ({ type: f.type, why: findingCopy(f.type, locale).why, action: shortAdvice(f.type, locale) })),
   };
 }
 
@@ -95,7 +90,9 @@ export function mergePlanText(rules: CoachPlanText, ai: Partial<CoachPlanText> |
   if (!ai) return rules;
   const byType = new Map((ai.focus ?? []).map((f) => [f.type, f]));
   return {
-    intro: ai.intro || rules.intro,
-    focus: rules.focus.map((r) => byType.get(r.type) ?? r),
+    focus: rules.focus.map((r) => {
+      const own = byType.get(r.type);
+      return own ? { type: r.type, why: own.why, action: own.action, ai: true } : r;
+    }),
   };
 }

@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { BADGE_RULES, type Badge, type BadgeKey } from "@/lib/progress/badges";
 import { useT } from "@/lib/i18n/client";
-import type { MessageKey, TranslateVars } from "@/lib/i18n/translate";
+import type { MessageKey, TFunction, TranslateVars } from "@/lib/i18n/translate";
 import { formatDate } from "@/lib/utils/formatters";
 import { cn } from "@/lib/utils/cn";
 
@@ -49,54 +49,54 @@ const VARS: Partial<Record<BadgeKey, TranslateVars>> = {
   improver: { pct: Math.round(R.improverDrop * 100), n: R.improverWindow },
 };
 
-/** Earned badges first (lime), then the locked ones with how close the player is. */
-export function BadgeGrid({ badges, className }: { badges: Badge[]; className?: string }) {
-  const t = useT();
-  const ordered = [...badges].sort((a, b) => Number(b.earned) - Number(a.earned) || b.progress - a.progress);
+export function BadgeIcon({ badge: b, className }: { badge: Badge; className?: string }) {
+  const Icon = ICON[b.key];
   return (
-    <ul className={cn("grid grid-cols-1 gap-2 min-[400px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4", className)}>
-      {ordered.map((b) => {
-        const Icon = ICON[b.key];
-        return (
-          <li
-            key={b.key}
-            className={cn(
-              "flex min-w-0 items-start gap-3 rounded-xl border p-3",
-              b.earned
-                ? "border-[rgba(198,255,61,0.35)] bg-[var(--accent-2-muted)]"
-                : "border-[var(--border)] bg-[var(--surface-1)]"
-            )}
-          >
-            <span
-              className={cn(
-                "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg",
-                b.earned ? "bg-[var(--accent-2)] text-[var(--on-accent)]" : "bg-[var(--surface-3)] text-[var(--text-tertiary)]"
-              )}
-            >
-              <Icon className="h-5 w-5" aria-hidden />
+    <span
+      aria-hidden
+      className={cn(
+        "grid h-9 w-9 shrink-0 place-items-center rounded-lg",
+        b.earned ? "bg-[var(--accent-2-muted)] text-[var(--accent-2)]" : "bg-[var(--surface-3)] text-[var(--text-tertiary)]",
+        className
+      )}
+    >
+      <Icon className="h-5 w-5" />
+    </span>
+  );
+}
+
+export const badgeTitle = (t: TFunction, key: BadgeKey) => t(`badges.${key}.title` as MessageKey);
+
+/** Every badge on a line: what it is for, then the day it was earned or how close the player is. In the order given. */
+export function BadgeList({ badges, className }: { badges: Badge[]; className?: string }) {
+  const t = useT();
+  return (
+    <ul className={cn("-mb-px grid grid-cols-1", className)}>
+      {badges.map((b) => (
+        <li key={b.key} className="flex min-h-14 min-w-0 items-center gap-3 border-b border-[var(--border)] px-3 py-2.5 sm:px-5">
+          <BadgeIcon badge={b} />
+          <div className="min-w-0 flex-1">
+            <p className={cn("text-sm font-semibold leading-tight", b.earned ? "text-[var(--text-primary)]" : "text-[var(--text-secondary)]")}>{badgeTitle(t, b.key)}</p>
+            <p className="mt-0.5 text-xs text-[var(--text-tertiary)]">{t(`badges.${b.key}.desc` as MessageKey, VARS[b.key])}</p>
+          </div>
+          {b.earned ? (
+            b.earnedAt && (
+              <span className="shrink-0 font-mono text-xs tabular-nums text-[var(--text-secondary)]">
+                <span className="sr-only">{t("progress.badgeEarnedOn", { date: formatDate(b.earnedAt) })}</span>
+                <span aria-hidden>{formatDate(b.earnedAt)}</span>
+              </span>
+            )
+          ) : (
+            <span className="w-14 shrink-0 text-right font-mono text-xs tabular-nums text-[var(--text-tertiary)]">
+              <span className="sr-only">{t("progress.badgeLocked")}: </span>
+              {Math.round(b.progress * 100)}%
+              <span aria-hidden className="mt-1 block h-1 overflow-hidden rounded-full bg-[var(--surface-3)]">
+                <span className="block h-full bg-[var(--text-tertiary)]" style={{ width: `${Math.round(b.progress * 100)}%` }} />
+              </span>
             </span>
-            <div className="min-w-0 flex-1">
-              <p className={cn("text-sm font-semibold", b.earned ? "text-[var(--text-primary)]" : "text-[var(--text-secondary)]")}>
-                {t(`badges.${b.key}.title` as MessageKey)}
-              </p>
-              <p className="text-xs text-[var(--text-tertiary)]">{t(`badges.${b.key}.desc` as MessageKey, VARS[b.key])}</p>
-              {b.earned ? (
-                <p className="mt-1 text-xs font-medium text-[var(--accent-2)]">
-                  {b.earnedAt ? t("progress.badgeEarnedOn", { date: formatDate(b.earnedAt) }) : null}
-                </p>
-              ) : (
-                <div className="mt-1.5 flex items-center gap-2">
-                  <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--surface-3)]" aria-hidden>
-                    <span className="block h-full rounded-full bg-[var(--accent)]" style={{ width: `${Math.round(b.progress * 100)}%` }} />
-                  </span>
-                  <span className="font-mono text-[11px] tabular-nums text-[var(--text-tertiary)]">{Math.round(b.progress * 100)}%</span>
-                  <span className="sr-only">{t("progress.badgeLocked")}</span>
-                </div>
-              )}
-            </div>
-          </li>
-        );
-      })}
+          )}
+        </li>
+      ))}
     </ul>
   );
 }

@@ -10,14 +10,17 @@
  * 3. the day's lineups (mastered skipped, grenade types, side) and mastery %,
  * 4. the daily routine from the weekly plan (Workshop maps, minutes, numeric
  *    targets, lineup days, PL/EN), the weekday in Europe/Warsaw,
+ *    and the advice giving the same drill as that day,
  * 5. the "smoke too early" card leads to the trainer (done-criterion of S22).
  *
  * No demo file, database or network required — everything here is pure.
  */
+import { shortAdvice } from "@/lib/coach/short-advice";
 import { buildLineups, setposCommand, type Lineup, type LineupThrow } from "@/lib/analysis/lineups";
 import type { UtilityThrow } from "@/lib/analysis/utility";
-import { FINDING_TYPES } from "@/lib/findings/catalog";
-import { drillsFor, DRILLS } from "@/lib/coach/drills";
+import { FINDING_TYPES, FINDING_TYPE_KEYS, findingDef } from "@/lib/findings/catalog";
+import { isHiddenType } from "@/lib/findings/hidden";
+import { drillsFor, DRILL_IDS, DRILLS } from "@/lib/coach/drills";
 import { buildSchedule, type PlanFocus, type TrainingPlanContent } from "@/lib/coach/plan";
 import { createT } from "@/lib/i18n/translate";
 import {
@@ -28,6 +31,7 @@ import {
   execName,
   lineupPracticeCfg,
   routineCfg,
+  routineShortcuts,
 } from "@/lib/training/cfg";
 import {
   LINEUP_FINDING_TYPES,
@@ -40,7 +44,7 @@ import {
   routineLineups,
   throwForFinding,
 } from "@/lib/training/lineup-trainer";
-import { buildRoutine, planDayOf } from "@/lib/training/routine";
+import { buildRoutine, drillHref, nextDrill, planDayOf, routineMoments, weekGoals, weekdayName } from "@/lib/training/routine";
 
 const checks: [string, boolean][] = [];
 const check = (label: string, ok: boolean) => checks.push([label, ok]);
@@ -130,7 +134,7 @@ check("lineup cfg: a callout can't inject a command", !lcfg.includes("; quit") &
 check("lineup cfg: says how to exec it", lcfg.includes("exec cs2a_lineups_mirage") && lcfg.includes("map de_mirage"));
 check("lineup cfg: rethrow shortcut", lcfg.includes('alias cs2a_rethrow "sv_rethrow_last_grenade"'));
 const empty = lineupPracticeCfg({ map: "de_nuke", mapName: "Nuke", lineups: [], locale: "en", date: "12 Oct 2026" });
-check("lineup cfg: empty base still a valid file", cfgSafe(empty).length === 0 && empty.includes("No lineups yet") && !/alias cs2a_\d/.test(empty));
+check("lineup cfg: empty base still a valid file", cfgSafe(empty).length === 0 && empty.includes("No lineups yet") && !/cs2a_\d/.test(empty));
 
 // ─── 2. Better lineups for a finding ────────────────────
 
@@ -186,16 +190,27 @@ const focus = (type: string, category: PlanFocus["category"]): PlanFocus => ({
   severity: "high",
   metric:
     type === "moving_shot"
-      ? { metric: "moving_first", unit: "%", direction: "lower", decimals: 0, current: 30, target: 20, goal: 15, status: "bad", samples: 50 }
+      ? { metric: "moving_first", unit: "%", direction: "lower", decimals: 0, start: 32, current: 30, target: 20, goal: 15, settled: true, status: "bad", samples: 50, unclear: false, onTarget: 2, matches: 5 }
       : null,
-  moments: { total: 12, high: 4, matches: 5, perMatch: 2.4, target: 1.4 },
+  moments: { total: 12, high: 4, matches: 5, onTarget: 2, start: 2.4, perMatch: 2.4, target: 1.4, unclear: false },
   drills: drillsFor(type).slice(0, 2).map((d) => d.id),
   examples: [],
 });
 const focuses = [focus("moving_shot", "shooting"), focus("smoke_early", "utility"), focus("untraded_death", "teamplay")];
-const plan: Pick<TrainingPlanContent, "days" | "focuses"> = { focuses, days: buildSchedule(focuses) };
+const plan: Pick<TrainingPlanContent, "days" | "focuses" | "map" | "played"> = { focuses, days: buildSchedule(focuses), map: "de_mirage", played: 2 };
 const tPl = createT("pl");
 const tEn = createT("en");
+
+const goalsOf = (list: PlanFocus[], played = 2) => weekGoals(list, "pl", tPl, played);
+
+{
+  const [f] = focuses;
+  const goal = (change: Partial<NonNullable<PlanFocus["metric"]>>) => goalsOf([{ ...f, metric: { ...f.metric!, ...change } }])[0];
+  const [plain, unclear, oneMatch, noStart, lucky] = [goal({}), goal({ unclear: true }), goal({ current: 10, onTarget: 1, matches: 1 }), goal({ unclear: true, start: null }), goal({ current: 10, unclear: true })];
+  check("goals: a week that can't show a change says so and draws no way made, as on Postęp", !plain.few && plain.progress != null && unclear.few && unclear.progress === null);
+  check("goals: on target in the only judged match is too little data, not nearly there", oneMatch.few && !oneMatch.met && oneMatch.progress === null);
+  check("goals: without a start the number stands alone; on target needs no comparison", !noStart.few && noStart.progress === null && !lucky.few);
+}
 
 const mon = buildRoutine(plan, 0, "pl", "Mirage", tPl);
 check("routine: one item per plan item", mon.items.length === plan.days[0].items.length);
@@ -203,7 +218,7 @@ check("routine: minutes add up to the plan day", mon.minutes === plan.days[0].mi
 check("routine: starts with the warm-up", mon.items[0].warmup && mon.items[0].kind === "drill");
 check(
   "routine: Workshop drills name the map and link the Workshop search",
-  mon.items.filter((i) => i.where === "workshop").every((i) => i.workshop && i.workshopUrl?.startsWith("https://steamcommunity.com/workshop/browse/?appid=730&searchtext="))
+  mon.items.filter((i) => i.place === "workshop").every((i) => i.workshop && i.href?.startsWith("https://steamcommunity.com/workshop/browse/?appid=730&searchtext="))
 );
 check("routine: every item has a target", [0, 1, 2, 3, 4, 5, 6].every((d) => buildRoutine(plan, d, "pl", "Mirage", tPl).items.every((i) => i.target.length > 0)));
 check("routine: drill target is a number", mon.items.filter((i) => i.kind === "drill").every((i) => /\d/.test(i.target)));
@@ -211,19 +226,108 @@ check("routine: {map} filled in", [0, 1, 2, 3, 4, 5].every((d) => buildRoutine(p
 
 const tue = buildRoutine(plan, 1, "pl", "Mirage", tPl);
 const match = tue.items.find((i) => i.kind === "match");
-check("routine: match day has a numeric focus target", !!match && match.target.includes("1.4") && match.target.includes("2.4"));
+check("routine: match day has a numeric focus target", !!match && match.target.endsWith("≤ 1.4 / mecz"));
 check("routine: match target includes the metric target", (() => {
   const d = [0, 1, 2, 3, 4, 5].map((n) => buildRoutine(plan, n, "pl", "Mirage", tPl)).find((r) => r.items.some((i) => i.kind === "match" && i.focus === "moving_shot"));
   return !!d && d.items.some((i) => i.kind === "match" && i.target.includes("≤ 20%"));
 })());
 check("routine: a utility day practises lineups", tue.lineupTypes.includes("SMOKE"));
-const shootingOnly = buildRoutine({ focuses: [focuses[0]], days: buildSchedule([focuses[0]]) }, 0, "pl", "Mirage", tPl);
+check("routine: a flash day gives flash lineups", buildRoutine({ ...plan, focuses: [{ ...focus("team_flash", "utility") }], days: buildSchedule([focus("team_flash", "utility")]) }, 0, "pl", "Mirage", tPl).lineupTypes.join() === "FLASH");
+const shootingOnly = buildRoutine({ focuses: [focuses[0]], days: buildSchedule([focuses[0]]), map: null, played: 0 }, 0, "pl", "Mirage", tPl);
 check("routine: a shooting-only day has no lineups", shootingOnly.lineupTypes.length === 0);
 const sun = buildRoutine(plan, 6, "pl", "Mirage", tPl);
-check("routine: Sunday is review", sun.items.some((i) => i.kind === "review" && i.appPath === "/progress"));
+check("routine: Sunday is review", sun.items.some((i) => i.kind === "review" && i.href === "/training?tab=postep"));
 const en = buildRoutine(plan, 1, "en", "Mirage", tEn);
-check("routine: English text", en.items[0].how !== tue.items[0].how && en.items.some((i) => i.kind === "match" && i.target.includes("per match")));
+check("routine: English text", en.items[0].how !== tue.items[0].how && en.items.some((i) => i.kind === "match" && i.target.includes("/ match")));
 check("routine: unknown day → empty", buildRoutine(plan, 9, "pl", null, tPl).items.length === 0);
+
+check("routine: every step has a short goal", [0, 1, 2, 3, 4, 5, 6].every((d) => buildRoutine(plan, d, "pl", "Mirage", tPl).items.every((i) => /\d/.test(i.goal) && (i.kind === "match" || i.goal.length <= 24))));
+check("routine: a match is played in the game, its goal says which one", match?.href === null && match.goal.endsWith(" ≤ 1.4 / mecz") && match.goal.startsWith(goalsOf([focuses[1]])[0].name) && match.name === "Mecz" && match.purpose === "Sprawdzian");
+check("routine: topic of the day", mon.topic === "shooting" && tue.topic === "utility" && sun.topic === "review");
+const nade = [0, 1, 2, 3, 4, 5].flatMap((n) => buildRoutine(plan, n, "pl", "Mirage", tPl).items).find((i) => i.drill === "lineups");
+check("routine: the lineup step opens the player's map", nade?.href === "/lineups?map=de_mirage&tab=base&show=todo");
+
+// Reviewing trades opens the moment itself, not the list of matches.
+const moment = { id: "f1", matchId: "m1", map: "de_mirage", date: "2026-12-12T20:00:00Z", steamId: "765", roundNumber: 7, tick: 4200 };
+const only = (f: PlanFocus) => ({ focuses: [f], days: buildSchedule([f]), map: "de_mirage", played: 2 });
+const tradeStep = (examples: PlanFocus["examples"]) =>
+  buildRoutine(only({ ...focuses[2], drills: ["trade_review"], examples }), 0, "pl", "Mirage", tPl).items.find((i) => i.drill === "trade_review");
+check("routine: trade review opens the moment in the replay", tradeStep([moment])?.href === "/replay/m1?round=7&tick=4200&player=765&finding=f1");
+check("routine: trade review without a moment opens the mistakes, never the match list", tradeStep([])?.href === "/clips?tab=mistakes" && tradeStep([])?.place === "clips" && tradeStep([moment])?.place === "replay");
+const other = { ...moment, id: "f2", matchId: "m2", roundNumber: 3, date: "2026-12-13T23:30:00Z" };
+check("moments: named by map and round", routineMoments([moment], "pl")[0].map === "Mirage" && routineMoments([moment], "pl")[0].date === null);
+check("moments: one match needs no date, nor do two maps", [[moment, { ...moment, id: "f3" }], [moment, { ...other, map: "de_nuke" }]].every((l) => routineMoments(l, "pl").every((m) => m.date === null)));
+check("moments: two matches on one map get their day, in Polish time", routineMoments([moment, other], "pl").map((m) => m.date).join() === "12 gru,14 gru" && routineMoments([moment, other], "en")[0].date === "12 Dec");
+check("moments: the step carries them", tradeStep([moment, other])?.moments.length === 2);
+check("routine: a bad grenade opens its own lineup", drillHref("lineups", "de_mirage", { type: "smoke_early", examples: [moment] }, null) === "/lineups?finding=f1" && drillHref("flash_practice", "de_mirage", { type: "dry_peek", examples: [moment] }, null) === "/lineups?map=de_mirage&tab=base&show=todo");
+const peek = { ...focus("dry_peek", "duels") };
+check("routine: a dry peek is trained with flashes first", peek.drills[0] === "flash_practice" && buildRoutine(only(peek), 0, "pl", "Mirage", tPl).lineupTypes.join() === "FLASH");
+
+// Advice and "Dziś" give the same drill, on the same day, for every type a plan can hold.
+{
+  const plannable = FINDING_TYPE_KEYS.filter((k) => !isHiddenType(k) || ["crosshair", "missed_trade"].includes(k));
+  const wrong = plannable.flatMap((type) => [true, false].flatMap((withMoments) => {
+    const mine: PlanFocus = { ...focus(type, findingDef(type).category), drills: drillsFor(type, withMoments).slice(0, 2).map((d) => d.id), examples: withMoments ? [moment] : [] };
+    const list = [mine, ...focuses.filter((f) => f.type !== type).slice(0, 2)];
+    const p = { focuses: list, days: buildSchedule(list), map: "de_mirage", played: 2 };
+    return [0, 1, 2, 3, 4, 5, 6].flatMap((today) => {
+      const next = nextDrill(p, type, today);
+      const step = next && buildRoutine(p, next.day, "pl", "Mirage", tPl).items.find((i) => i.kind === "drill" && i.focus === type);
+      const link = next && drillHref(next.drill, p.map, mine, DRILLS[next.drill].where === "workshop" ? step?.workshop ?? null : null);
+      const soonest = [0, 1, 2, 3, 4, 5, 6].map((n) => (today + n) % 7).find((d) => p.days[d].items.some((i) => i.kind === "drill" && i.focus === type));
+      return next && step?.drill === next.drill && step.href === link && next.day === soonest && (withMoments || !DRILLS[next.drill].moments) ? [] : [`${type}@${today}`];
+    });
+  }));
+  if (wrong.length > 0) console.log("  advice and the day disagree:", wrong.join(", "));
+  check("next drill: advice and Today agree for every type, with and without moments", plannable.length > 10 && wrong.length === 0);
+  check("next drill: a type the plan doesn't train has none", nextDrill(plan, "spray", 0) === null);
+}
+
+// Nothing to fix: still a full week; days without items are rest days.
+const free = buildRoutine({ focuses: [], days: buildSchedule([]), map: null, played: 2 }, 1, "pl", null, tPl);
+check("routine: nothing to fix → warm-up, deathmatch and a match", free.items.length === 3 && free.topic === null && free.items.every((i) => i.target && !i.focus));
+check("routine: no focus → review without a count", buildRoutine({ focuses: [], days: buildSchedule([]), map: null, played: 2 }, 6, "pl", null, tPl).items.at(-1)?.goal === "");
+
+// Every step says what it is for, with the same name the goal has.
+const week = [0, 1, 2, 3, 4, 5, 6].map((d) => buildRoutine(plan, d, "pl", "Mirage", tPl));
+const goalNames = new Map(weekGoals(focuses, "pl", tPl).map((g) => [g.key, g.name]));
+check("routine: the warm-up is a warm-up", week.every((r) => r.items[0].warmup && r.items[0].purpose === "Rozgrzewka" && r.items[0].goalKey === null));
+check("routine: a step names the goal it serves", week.flatMap((r) => r.items).filter((i) => i.focus && i.kind === "drill").every((i) => i.goalKey && i.purpose === goalNames.get(i.goalKey)));
+check("routine: the day's goal is one of the week's", week.slice(0, 6).every((r) => r.goalKey && goalNames.has(r.goalKey)) && week[6].goalKey === null);
+check("routine: free training isn't called a warm-up", free.items.map((i) => i.purpose).join() === "Rozgrzewka,Forma,Forma");
+
+// The "how" doesn't repeat the row's number; a deathmatch names its rule, the prefire goal can be reached.
+const withDrill = (type: string, category: PlanFocus["category"], drill: PlanFocus["drills"][number], locale: "pl" | "en" = "pl") =>
+  buildRoutine(only({ ...focus(type, category), drills: [drill] }), 0, locale, "Mirage", locale === "pl" ? tPl : tEn).items.find((i) => i.drill === drill)!;
+check("drill: no goal inside the check line", DRILL_IDS.every((id) => (["pl", "en"] as const).every((l) => {
+  const i = withDrill(DRILLS[id].types[0], "aim", id, l);
+  return !!i.check && !/\b(cel|target):/i.test(i.check) && /[.?]$/.test(i.check);
+})));
+check("drill: tap goal reads as words", withDrill("crosshair", "aim", "aim_botz_tap").goal === "< 30 pudeł na 100");
+check("drill: prefire allows a few misses", withDrill("preaim", "aim", "prefire").goal === "≤ 5 pudeł" && withDrill("preaim", "aim", "prefire").target.includes("5"));
+check("drill: deathmatch says the rule", withDrill("moving_shot", "shooting", "dm_discipline").check!.includes(shortAdvice("moving_shot", "pl")) && free.items[1].check!.includes("Strzelaj tylko z miejsca."));
+
+// The week's targets: one row per metric.
+const goalRows = goalsOf([focuses[0], { ...focuses[0], type: "air_shot" }, focuses[1]]);
+check("goals: two focuses with one metric are one goal", goalRows.length === 2 && goalRows[0].key === "moving_first");
+check("goals: start → now → target and the way made", goalRows[0].start === "32%" && goalRows[0].current === "30%" && goalRows[0].target === "≤ 20%" && goalRows[0].progress === 17 && !goalRows[0].met);
+const momentGoal = (m: Partial<PlanFocus["moments"]>, played = 2) => goalsOf([{ ...focuses[1], moments: { ...focuses[1].moments, ...m } }], played)[0];
+check("goals: no metric → mistakes per match", (({ start, current, target, progress }) => start === "2.4" && current === "1.9" && target === "≤ 1.4 / mecz" && progress === 50)(momentGoal({ perMatch: 1.9 })));
+check("goals: no metric, met", momentGoal({ perMatch: 1.2, onTarget: 3 }).met && momentGoal({ start: null, perMatch: 1.2 }).start === null);
+check("goals: only counted mistakes are per match", momentGoal({}).perMatch && !goalRows[0].perMatch);
+check("goals: no analysed match → never met", (({ met, current, progress }) => !met && current === null && progress === null)(momentGoal({ matches: 0, perMatch: 0 })));
+const withMetric = (m: Partial<NonNullable<PlanFocus["metric"]>>, played = 2) => goalsOf([{ ...focuses[0], metric: { ...focuses[0].metric!, ...m } }], played)[0];
+check("goals: met", withMetric({ current: 20, onTarget: 3 }).met && withMetric({ current: 12, onTarget: 3 }).progress === 100);
+check("goals: the average alone isn't enough: 2 of 5 matches on target, or 2 matches in all", [withMetric({ current: 12 }), withMetric({ current: 12, onTarget: 2, matches: 2 }), momentGoal({ perMatch: 1 })].every((g) => g.average && !g.met));
+check("goals: matches on target without the average don't make it either", (({ average, met, onTarget, matches }) => !average && !met && onTarget === 4 && matches === 5)(withMetric({ current: 25, onTarget: 4 })));
+check("goals: no way made, or away from the target → an empty track", withMetric({ current: 32 }).progress === 0 && withMetric({ current: 40 }).progress === 0);
+check("goals: higher is better", withMetric({ direction: "higher", start: 20, current: 25, target: 30 }).progress === 50 && withMetric({ direction: "higher", target: 30 }).target === "≥ 30%");
+check("goals: too little data isn't judged", [withMetric({ current: null }), withMetric({ current: 5, status: "none" })].every((g) => g.current === null && !g.met && g.progress === null));
+check("goals: start unknown", (({ start, current, progress }) => start === null && current === "30%" && progress === null)(withMetric({ start: null })));
+check("goals: nothing is judged before the week's first match", [withMetric({ current: 5 }, 0), momentGoal({ perMatch: 0 }, 0)].every((g) => g.start !== null && g.current === null && !g.met && g.progress === null));
+check("goals: before the first match and without a start, the number we have", (({ start, current, met, progress }) => start === null && current === "5%" && !met && progress === null)(withMetric({ start: null, current: 5 }, 0)));
+check("goals: the order is the plan's", goalsOf([focuses[1], focuses[0]]).map((g) => g.key).join() === "smoke_early,moving_first");
+check("goals: the review counts none before the first match", buildRoutine({ ...plan, played: 0, focuses: [{ ...focuses[0], metric: { ...focuses[0].metric!, current: 5, onTarget: 5 } }] }, 6, "pl", "Mirage", tPl).items.at(-1)?.goal === "0 / 1 celów");
 
 const rcfg = routineCfg({ routine: tue, dayName: "Wtorek", date: "13 paź 2026", mapName: "Mirage", lineups: day, locale: "pl" });
 check("routine cfg: every line safe", cfgSafe(rcfg).length === 0);
@@ -233,8 +337,17 @@ check("routine cfg: practice server only on demand (alias, not run)", !rcfg.spli
 check("routine cfg: velocity shortcut on a counter-strafe day", rcfg.includes("cs2a_speed") === tue.items.some((i) => i.drill === "aim_botz_strafe"));
 check("routine cfg: Workshop map named", tue.items.filter((i) => i.workshop).every((i) => rcfg.includes(cfgText(i.workshop!))));
 
+const aliasesOf = (cfg: string) => [...cfg.matchAll(/^alias (cs2a_\w+)/gm)].map((m) => m[1]);
+const listed = (names: string[]) => names.flatMap((n) => (/^cs2a_1–\d+$/.test(n) ? Array.from({ length: Number(n.split("–")[1]) }, (_, i) => `cs2a_${i + 1}`) : [n]));
+const noLineups = routineCfg({ routine: mon, dayName: "Poniedziałek", date: "12 paź 2026", mapName: "Mirage", lineups: [], locale: "pl" });
+check("shortcuts: the screen lists exactly the file's aliases", [[rcfg, tue, day.length], [noLineups, mon, 0]].every(([cfg, r, n]) =>
+  aliasesOf(cfg as string).sort().join() === listed(routineShortcuts(r as typeof tue, n as number)).sort().join()));
+check("shortcuts: no lineups → no cs2a_N anywhere", !/cs2a_\d/.test(noLineups) && !routineShortcuts(mon, 0).some((s) => /\d$/.test(s)));
+check("shortcuts: capped like the file", routineShortcuts(tue, 40).includes(`cs2a_1–${MAX_CFG_LINEUPS}`) && routineShortcuts(tue, 1).includes("cs2a_1"));
+
 check("planDayOf: Monday 12 Oct 2026", planDayOf(new Date("2026-10-12T10:00:00Z")) === 0);
 check("planDayOf: Sunday 23:30 UTC is Monday in Warsaw", planDayOf(new Date("2026-10-11T22:30:00Z")) === 0);
+check("weekdayName: PL and EN", weekdayName(0, "pl") === "Poniedziałek" && weekdayName(6, "en") === "Sunday");
 check("planDayOf: Sunday", planDayOf(new Date("2026-10-18T12:00:00Z")) === 6);
 
 // ─── 5. Finding cards → trainer ─────────────────────────

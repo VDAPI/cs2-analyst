@@ -154,7 +154,7 @@ export async function ProTab(props: TabProps & { own: boolean }) {
         <InfoPopover label={t("raport.wspolne.info")}>{t("raport.gora.pro.info")}</InfoPopover>
         {props.own && (
           <Link
-            href={`/pro?map=${props.report.match.map}`}
+            href={`/play-like-pro?tab=normy&map=${props.report.match.map}`}
             className="ml-auto flex min-h-11 items-center text-sm text-[var(--accent-hover)] underline-offset-4 hover:underline"
           >
             {t("raport.gora.pro.all")}

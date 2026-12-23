@@ -44,13 +44,13 @@ import {
   type ClipDrawing,
   type ClipSegment,
 } from "@/lib/clips/clip";
+import { MIN_RANKING_MATCHES, RANKING_METRICS, RANKING_WINDOW, MIN_RANKING_TRIES, axisPositions, axisSpan, buildBoard, isRankingMetric, myPlace, rankPlayers, rankingTries } from "@/lib/friends/ranking";
+import { CHALLENGE_POOL, CHALLENGES_PER_WEEK, challengeDaysLeft, challengeWeek, challengesForWeek, evaluateChallenge, weekReadFrom } from "@/lib/friends/challenges";
 import { clipShareSchema, parseClipShare } from "@/lib/clips/clip-schema";
 import { CLIP_SECONDS, drawingsIn, edgeLimits, killsIn, lastSeconds, moveEdge, replayClipShare, topFragger } from "@/lib/clips/range";
 import { NOTE_WINDOW_S } from "@/lib/replay/notes";
 import type { RoundData } from "@/lib/replay/types";
-import { MIN_RANKING_MATCHES, RANKING_METRICS, RANKING_WINDOW, isRankingMetric, rankPlayers } from "@/lib/friends/ranking";
-import { CHALLENGE_POOL, CHALLENGES_PER_WEEK, challengeWeek, challengesForWeek, evaluateChallenge } from "@/lib/friends/challenges";
-import { buildHistory, progressMetric, type MatchInput } from "@/lib/progress/metrics";
+import { progressMetric, type MatchInput } from "@/lib/progress/metrics";
 import { isFriendCode, newFriendCode, friendPath } from "@/lib/friends/load";
 import { notificationView, toNotificationData } from "@/lib/notifications/text";
 import { createT } from "@/lib/i18n/translate";
@@ -425,18 +425,117 @@ const windowed = rankPlayers(
 check("only the latest RANKING_WINDOW matches count", windowed[0].value === 100 && windowed[0].matches === RANKING_WINDOW);
 check("ranking metrics are known progress metrics", RANKING_METRICS.every((k) => !!progressMetric(k)) && isRankingMetric("adr") && !isRankingMetric("x"));
 
+// Too few tries, no linked account, no rival: no place, and no number that looks like one.
+const shots = (firstShots: number, firstShotHits: number) => ({
+  firstShots, firstShotsMoving: 0, firstShotHits, hits: 30, headHits: 12, counterStrafes: 15, counterStrafeAvgMs: 120,
+});
+const tries = rankPlayers(
+  [
+    { userId: "few", name: "Few", isMe: false, matches: days(3, {}).map((x, i) => ({ ...x, mech: i === 0 ? shots(2, 2) : null })) },
+    { userId: "me", name: "Me", isMe: true, matches: days(3, {}).map((x) => ({ ...x, mech: shots(20, 6) })) },
+  ],
+  "first_bullet"
+);
+check("a rate from 2 tries does not win the ranking", tries[0].userId === "me" && tries[0].rank === 1);
+const percent = (perMatch: number) =>
+  rankPlayers([{ userId: "a", name: "A", isMe: true, matches: days(4, {}).map((x) => ({ ...x, mech: shots(perMatch, 2) })) }], "first_bullet")[0];
+check("a percentage gives a place from MIN_RANKING_TRIES tries in the window, not one fewer", percent(MIN_RANKING_TRIES / 4).state === "ranked" && percent(MIN_RANKING_TRIES / 4 - 1).state === "samples");
+check("too few tries → state and no value", tries[1].state === "samples" && tries[1].value === null && tries[1].rank === null);
+const oneKill = rankPlayers([{ userId: "a", name: "A", isMe: true, matches: days(3, { kills: 1, hsPercent: 100 }) }], "kill_hs");
+check("HS% of 3 kills is not judged", oneKill[0].value === null && oneKill[0].state === "samples");
+const partial = rankPlayers(
+  [{ userId: "a", name: "A", isMe: true, matches: days(4, {}).map((x, i) => (i === 0 ? x : { ...x, findings: null })) }],
+  "serious"
+);
+check("a scoreboard metric needs its value in enough matches", partial[0].state === "samples");
+const noAccount = rankPlayers(
+  [
+    { userId: "me", name: "Me", isMe: true, linked: false, matches: [] },
+    { userId: "f", name: "F", isMe: false, linked: false, matches: [] },
+    { userId: "g", name: "G", isMe: false, linked: true, matches: [] },
+  ],
+  "adr"
+);
+const stateOf = (id: string) => noAccount.find((r) => r.userId === id)?.state;
+check("without a linked account the row says so, also the player's own; linked without matches → matches", stateOf("f") === "unlinked" && stateOf("me") === "unlinked" && stateOf("g") === "matches");
+check("alone in the ranking → no place 1/1", myPlace(windowed) === null && myPlace([...windowed, ...noAccount.filter((r) => !r.isMe)]) === null);
+
+const behind = myPlace(ranking);
+check("place behind: rank, field and the change needed", behind?.rank === 2 && behind.of === 3 && behind.gap?.kind === "behind" && behind.gap.to === 1 && behind.gap.delta === 5);
+const three = (me: number, a: number, b: number, metricHigh = false) =>
+  rankPlayers(
+    ([["me", me], ["a", a], ["b", b]] as const).map(([id, v]) => ({
+      userId: id, name: id, isMe: id === "me",
+      matches: days(3, { adr: v }).map((x) => ({ ...x, findings: { high: metricHigh ? v : 0, medium: 0, low: 0 } })),
+    })),
+    metricHigh ? "serious" : "adr"
+  );
+const lead = myPlace(three(90, 80, 70));
+check("place first: the lead over the next player", lead?.rank === 1 && lead.gap?.kind === "lead" && lead.gap.to === 2 && lead.gap.delta === 10);
+check("everyone ties → no gap", myPlace(three(80, 80, 80))?.gap === null);
+const lowerPlace = myPlace(three(11, 4, 22, true));
+check("lower is better: the gap is a drop", lowerPlace?.rank === 2 && (lowerPlace.gap?.delta ?? 0) < 0);
+
+const axisHigh = axisPositions(three(80, 90, 70), "higher", 20);
+check("axis: better sits further right", axisHigh[0]! > axisHigh[1]! && axisHigh[1]! > axisHigh[2]! && Math.round(axisHigh[1]!) === 50);
+const axisLow = axisPositions(three(11, 4, 22, true), "lower", 1.5);
+check("axis flips for lower-is-better", axisLow[0]! > axisLow[1]! && axisLow[1]! > axisLow[2]!);
+check("axis: ties in the middle, nobody to compare with → none", axisPositions(three(80, 80, 80), "higher", 20).every((p) => p === 50) && axisPositions(windowed, "higher", 20)[0] === null);
+const close = axisPositions(three(80, 81, 79), "higher", 20);
+check("axis: a small difference stays small, in the middle", close[0]! - close[2]! > 5 && close[0]! - close[2]! < 10 && Math.round(close[1]!) === 50);
+const ratings = buildBoard(
+  [["me", 1.35], ["a", 1.36]].map(([id, hltvRating]) => ({ userId: `${id}`, name: `${id}`, isMe: id === "me", matches: days(3, { hltvRating: Number(hltvRating) }) }))
+).find((b) => b.key === "rating")!.rows.map((r) => r.pos!);
+check("axis: ratings 1.36 and 1.35 stand side by side", ratings[0] > ratings[1] && ratings[0] - ratings[1] < 4);
+check("axis: every ranking metric has a span; 0.30 rating, 20 pp, 20 ADR",
+  RANKING_METRICS.every((k) => axisSpan(progressMetric(k)!) > 0) && axisSpan(progressMetric("rating")!) === 0.3 &&
+    axisSpan(progressMetric("first_bullet")!) === 20 && axisSpan(progressMetric("adr")!) === 20);
+
+const boardPlayers = [
+  { userId: "me", name: "Me", isMe: true, matches: days(4, { adr: 90 }) },
+  { userId: "f1", name: "F", isMe: false, matches: days(5, { adr: 95 }) },
+];
+const board = buildBoard(boardPlayers);
+check("board has every ranking metric, in the picker's order", board.map((b) => b.key).join() === RANKING_METRICS.join());
+check(
+  "board rows equal ranking one metric at a time",
+  board.every((b) => JSON.stringify(b.rows) === JSON.stringify(rankPlayers(boardPlayers, b.key).map((r, i) => ({ ...r, pos: b.rows[i].pos }))))
+);
+
+check(
+  "the tries rule is shown only for metrics that have it",
+  board.every((b) => b.tries === rankingTries(progressMetric(b.key)!)) && board.find((b) => b.key === "rating")?.tries === null && board.find((b) => b.key === "kill_hs")?.tries === MIN_RANKING_TRIES
+);
+
 // ─── 4. Weekly challenges ─────────────────────────────────
 
 const week = challengeWeek(new Date("2026-10-14T12:00:00Z")); // Wednesday
 check("week is its Monday (Warsaw)", week === "2026-10-12");
 check("Sunday night in Warsaw is still the same week", challengeWeek(new Date("2026-10-18T21:30:00Z")) === "2026-10-12");
 check("Monday 00:30 Warsaw starts a new week", challengeWeek(new Date("2026-10-18T22:30:00Z")) === "2026-10-19");
+check("matches are read from before Monday 00:00 in Warsaw", weekReadFrom(week) < new Date("2026-10-11T22:00:00Z") && challengeWeek(weekReadFrom(week)) !== week);
 const set = challengesForWeek(week);
 check("three challenges a week", set.length === CHALLENGES_PER_WEEK);
 check("from three different groups", new Set(set.map((c) => c.group)).size === CHALLENGES_PER_WEEK);
 check("same week, same challenges", JSON.stringify(challengesForWeek(week)) === JSON.stringify(set));
 const weeks = Array.from({ length: 12 }, (_, i) => challengesForWeek(`2026-${String(1 + i).padStart(2, "0")}-05`).map((c) => c.id).join());
 check("challenges change between weeks", new Set(weeks).size > 6);
+const survives = Array.from({ length: 30 }, (_, i) => `2026-01-${String(i + 1).padStart(2, "0")}`).every((w) => {
+  const full = challengesForWeek(w);
+  return CHALLENGE_POOL.every((gone) => {
+    const kept = full.filter((c) => c.metric !== gone.metric).map((c) => c.id);
+    // The metric disappears while the pool still names it, or both are gone.
+    const noMetric = challengesForWeek(w, CHALLENGE_POOL, (k) => k !== gone.metric);
+    const noEntry = challengesForWeek(w, CHALLENGE_POOL.filter((c) => c.metric !== gone.metric));
+    return (
+      JSON.stringify(noMetric) === JSON.stringify(noEntry) &&
+      noMetric.length === CHALLENGES_PER_WEEK &&
+      noMetric.every((c) => c.metric !== gone.metric) &&
+      kept.every((id) => noMetric.some((c) => c.id === id))
+    );
+  });
+});
+check("a metric that disappears changes only its own challenge", survives);
 check("pool metrics are progress metrics", CHALLENGE_POOL.every((c) => !!progressMetric(c.metric) && c.matches >= 1));
 
 const adrChallenge = CHALLENGE_POOL.find((c) => c.id === "adr-80")!;
@@ -446,20 +545,40 @@ const thisWeek = [
   m("2026-10-14T18:00:00Z", { adr: 92 }),
 ];
 const lastWeek = [m("2026-10-10T18:00:00Z", { adr: 120 }), m("2026-10-09T18:00:00Z", { adr: 120 })];
-const prog = evaluateChallenge(adrChallenge, buildHistory([...lastWeek, ...thisWeek]), week);
+const prog = evaluateChallenge(adrChallenge, [...lastWeek, ...thisWeek], week);
 check("only this week's matches count", prog.done === 2 && !prog.completed && prog.best === 92);
-const done = evaluateChallenge(adrChallenge, buildHistory([...thisWeek, m("2026-10-15T18:00:00Z", { adr: 81 })]), week);
+const done = evaluateChallenge(adrChallenge, [...thisWeek, m("2026-10-15T18:00:00Z", { adr: 81 })], week);
 check("completed at the needed count", done.completed && done.done === adrChallenge.matches);
+const many = Array.from({ length: 30 }, (_, i) => m(new Date(Date.UTC(2026, 9, 12, 8 + i)).toISOString(), { adr: i < 3 ? 95 : 50 }));
+check("every match of the week counts, not only the latest", evaluateChallenge(adrChallenge, many, week).completed);
 const still = CHALLENGE_POOL.find((c) => c.id === "serious-1")!;
 const lowerProg = evaluateChallenge(
   still,
-  buildHistory([
+  [
     { ...m("2026-10-12T18:00:00Z"), findings: { high: 0, medium: 0, low: 0 } },
     { ...m("2026-10-13T18:00:00Z"), findings: { high: 5, medium: 0, low: 0 } },
-  ]),
+  ],
   week
 );
 check("lower-is-better challenge counts values at or under the target", lowerProg.done === 1 && lowerProg.best === 0);
+
+const hsChallenge = CHALLENGE_POOL.find((c) => c.metric === "kill_hs")!;
+const hs = evaluateChallenge(hsChallenge, [m("2026-10-12T18:00:00Z", { kills: 2, hsPercent: 100 }), m("2026-10-13T18:00:00Z", { kills: 18, hsPercent: 60 })], week);
+check("a match with 2 kills does not count towards an HS% challenge", hs.done === 1 && hs.best === 60);
+const rate = evaluateChallenge(
+  { id: "t", group: "aim", metric: "first_bullet", target: 30, matches: 2 },
+  [{ ...m("2026-10-12T18:00:00Z"), mech: shots(2, 2) }, { ...m("2026-10-13T18:00:00Z"), mech: shots(10, 4) }],
+  week
+);
+check("a rate from 2 tries does not count towards a challenge", rate.done === 1 && rate.best === 40);
+const oneMatch = (firstShots: number) => evaluateChallenge(CHALLENGE_POOL.find((c) => c.metric === "first_bullet")!, [{ ...m("2026-10-13T18:00:00Z"), mech: shots(firstShots, 4) }], week).done;
+check("a challenge judges one match, so it still counts from 5 tries", oneMatch(5) === 1 && oneMatch(4) === 0);
+check(
+  "days left: Monday 7, Wednesday 5, Sunday 1",
+  challengeDaysLeft(new Date("2026-10-12T10:00:00Z")) === 7 &&
+    challengeDaysLeft(new Date("2026-10-14T12:00:00Z")) === 5 &&
+    challengeDaysLeft(new Date("2026-10-18T21:30:00Z")) === 1
+);
 
 // ─── 5. Codes, copy, notifications ────────────────────────
 
@@ -474,6 +593,7 @@ for (const ns of ["clips", "friends"] as const) {
   const b = keys(en[ns]).sort();
   check(`PL/EN ${ns}: same keys`, JSON.stringify(a) === JSON.stringify(b) && a.length > 15);
 }
+check("invite: a link that no longer works has copy, PL and EN", !!pl.friends.inviteGone && !!en.friends.inviteGone);
 check("nav labels", !!pl.nav.clips && !!en.nav.clips && !!pl.nav.friends && !!en.nav.friends);
 check("shares label for clips", pl.shares.clip.includes("{round}") && en.shares.clip.includes("{round}"));
 

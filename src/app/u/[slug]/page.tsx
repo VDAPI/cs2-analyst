@@ -1,150 +1,115 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { getServerSession } from "next-auth";
 import { TrendingUp } from "lucide-react";
-import { prisma } from "@/lib/db/prisma";
-import { getT } from "@/lib/i18n/server";
-import { EmptyState, SectionTitle, UserAvatar } from "@/components/ui";
-import { MapThumb, ResultBadge } from "@/components/match";
+import { EmptyState, buttonVariants } from "@/components/ui";
+import { PlayerCard } from "@/components/profile/player-card";
+import { ProfileAim } from "@/components/profile/profile-aim";
+import { ProfileBadges } from "@/components/profile/profile-badges";
+import { ProfileClips } from "@/components/profile/profile-clips";
+import { ProfileMatches } from "@/components/profile/profile-matches";
+import { PanelGroup, Studio, StudioColumns } from "@/components/studio";
 import { PublicShell } from "@/components/share/public-shell";
-import { MetricTrendCard } from "@/components/charts/lazy-charts";
-import { BadgeGrid } from "@/components/progress/badge-grid";
-import { loadProgress } from "@/lib/progress/load";
-import { buildProgressView } from "@/lib/progress/view";
-import { computeBadges } from "@/lib/progress/badges";
-import { PROGRESS_WINDOW, formatProgressValue, progressMetric } from "@/lib/progress/metrics";
-import { isValidSlug } from "@/lib/sharing/share";
-import { formatDate } from "@/lib/utils/formatters";
+import { authOptions } from "@/lib/auth";
+import { getT } from "@/lib/i18n/server";
+import { createT } from "@/lib/i18n/translate";
+import { formatProgressValue } from "@/lib/progress/format";
+import { capitalize, emptyProfileOwner, loadPublicProfile, profileRoleList } from "@/lib/progress/public-profile";
+import { roleKey } from "@/lib/roles/view";
 import { mapDisplayName } from "@/lib/utils/mapNames";
+
+/** On the card itself, each with its line; the rest of the form has its own panel. */
+const CARD_METRICS = ["rating", "adr", "kd"];
 
 interface Props {
   params: Promise<{ slug: string }>;
 }
 
-/** Metrics shown on a public profile: results and mechanics, no mistake details. */
-const PROFILE_METRICS = ["rating", "adr", "kd", "first_bullet", "moving_first", "crosshair"];
-const RECENT = 10;
-
-async function loadUser(slug: string) {
-  if (!isValidSlug(slug)) return null;
-  return prisma.user.findFirst({
-    where: { publicSlug: slug, publicProfile: true },
-    select: { id: true, name: true, image: true, steamId: true, faceitNickname: true },
-  });
-}
-
+/** What Discord shows above the image: only what the player agreed to show, in their language, as the image. */
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const user = await loadUser(slug);
-  const { t } = await getT();
-  if (!user) return { title: "CS2 Analyst", robots: { index: false } };
-  return { title: `${user.name ?? slug} · ${t("profile.eyebrow")} — CS2 Analyst`, robots: { index: false, follow: false } };
+  const profile = await loadPublicProfile(slug);
+  if (!profile) return { title: "CS2 Analyst", robots: { index: false } };
+  const t = createT(profile.locale);
+  const roles = profileRoleList(profile.roles).map((r) => capitalize(t(roleKey(r.role))));
+  const title = `${profile.name} · ${roles.join(" / ") || t("profile.eyebrow")}`;
+  const { rating, adr, kd } = profile.stats;
+  const description =
+    profile.maps.map((m) => mapDisplayName(m.map)).join(", ") ||
+    [
+      ["Rating", rating, 2] as const,
+      ["ADR", adr, 0] as const,
+      ["K/D", kd, 2] as const,
+    ]
+      .flatMap(([label, value, decimals]) => (value == null ? [] : [`${label} ${formatProgressValue({ unit: "", decimals }, value)}`]))
+      .join(" · ") ||
+    t("profile.eyebrow");
+  return {
+    title: `${title} — CS2 Analyst`,
+    description,
+    robots: { index: false, follow: false },
+    openGraph: { type: "profile", siteName: "CS2 Analyst", title, description },
+    twitter: { card: "summary_large_image", title, description },
+  };
 }
 
-/** Public player profile (S16): badges, form and recent matches, opt-in from Settings. */
+/** Public player profile (S16): opt-in from Settings, each extra (role, level, maps, clips) with its own switch. */
 export default async function PublicProfilePage({ params }: Props) {
   const { slug } = await params;
-  const user = await loadUser(slug);
-  if (!user) notFound();
-  const { t } = await getT();
+  const profile = await loadPublicProfile(slug);
+  if (!profile) notFound();
 
-  const all = await loadProgress(prisma, {
-    userId: user.id,
-    sessionSteamId: user.steamId,
-    faceitNickname: user.faceitNickname,
-    confirmedOnly: true,
-    limit: 200,
-  });
-  const matches = all.matches;
-  const recent = matches.slice(-PROGRESS_WINDOW);
-  const view = buildProgressView(recent);
-  const goals = await prisma.goal.findMany({ where: { userId: user.id, achievedAt: { not: null } }, select: { achievedAt: true } });
-  const badges = computeBadges(matches, goals.map((g) => g.achievedAt!.toISOString()));
-  // Earned badges only: progress towards "clean match" would give away the number of serious mistakes.
-  const earned = badges.filter((b) => b.earned);
-  const name = user.name ?? matches[matches.length - 1]?.player.name ?? slug;
-  const ratingDef = progressMetric("rating")!;
+  const aimed = profile.form.filter((m) => !CARD_METRICS.includes(m.key));
+  const matches = profile.matches.length > 0 && { id: "profile.matches", panel: <ProfileMatches key="matches" matches={profile.matches} /> };
+  const aim = aimed.length > 0 && { id: "profile.aim", panel: <ProfileAim key="aim" metrics={aimed} /> };
+  const badges = profile.badges.length > 0 && { id: "profile.badges", panel: <ProfileBadges key="badges" badges={profile.badges} /> };
+  const clips = profile.clips.length > 0 && { id: "profile.clips", panel: <ProfileClips key="clips" slug={profile.slug} player={profile.name} clips={profile.clips} /> };
+  // The badges go where they leave both columns about equally tall.
+  const left = [matches, clips && badges].filter((x) => x !== false);
+  const right = [clips, aim, !clips && badges].filter((x) => x !== false);
 
   return (
     <PublicShell>
-      <header className="flex min-w-0 items-center gap-4">
-        <UserAvatar name={name} image={user.image} size="lg" />
-        <div className="min-w-0">
-          <p className="label-overline text-[var(--accent)]">{t("profile.eyebrow")}</p>
-          <h1 className="truncate font-display text-2xl font-bold text-[var(--text-primary)] md:text-[28px]">{name}</h1>
-          <p className="text-sm text-[var(--text-secondary)]">
-            <span className="font-mono">{t("profile.analysed", { n: all.playerMatches })}</span>
-            {user.faceitNickname && <> · {t("profile.faceit", { nick: user.faceitNickname })}</>}
-          </p>
-        </div>
-      </header>
-
-      {matches.length === 0 ? (
-        <EmptyState icon={TrendingUp} title={t("profile.empty")} />
-      ) : (
-        <>
-          <section aria-labelledby="forma" className="space-y-3">
-            <SectionTitle>
-              <span id="forma">{t("profile.form", { n: recent.length })}</span>
-            </SectionTitle>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {view.series
-                .filter((s) => PROFILE_METRICS.includes(s.key) && s.hasData)
-                .map((s) => (
-                  <MetricTrendCard key={s.key} series={s} height={90} verdicts={false} />
-                ))}
-            </div>
-          </section>
-
-          {earned.length > 0 && (
-            <section aria-labelledby="odznaki" className="space-y-3">
-              <SectionTitle>
-                <span id="odznaki">
-                  {t("profile.badges")}{" "}
-                  <span className="font-mono text-sm font-normal text-[var(--text-tertiary)]">
-                    {t("progress.badgesCount", { n: earned.length, total: badges.length })}
-                  </span>
-                </span>
-              </SectionTitle>
-              <BadgeGrid badges={earned} />
-            </section>
-          )}
-
-          <section aria-labelledby="ostatnie" className="space-y-3">
-            <SectionTitle>
-              <span id="ostatnie">{t("profile.recent")}</span>
-            </SectionTitle>
-            <ul className="space-y-2">
-              {[...view.history]
-                .reverse()
-                .slice(0, RECENT)
-                .map((h) => (
-                    <li
-                      key={h.matchId}
-                      className="flex min-h-14 items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-2.5"
-                    >
-                      <MapThumb map={h.map} size="sm" />
-                      <div className="min-w-0 flex-1">
-                        <p className="flex items-center gap-2 text-sm font-medium text-[var(--text-primary)]">
-                          <span className="truncate">{mapDisplayName(h.map)}</span>
-                          <ResultBadge result={h.result} />
-                          <span className="font-mono text-xs tabular-nums text-[var(--text-secondary)]">
-                            {h.own}:{h.opp}
-                          </span>
-                        </p>
-                        <p className="font-mono text-xs text-[var(--text-tertiary)]">{formatDate(h.date)}</p>
-                      </div>
-                      <div className="text-right">
-                        <p className="font-mono text-sm tabular-nums text-[var(--text-primary)]">
-                          {formatProgressValue(ratingDef, h.values.rating.value)}
-                        </p>
-                        <p className="text-[11px] text-[var(--text-tertiary)]">{t("progressMetrics.rating")}</p>
-                      </div>
-                    </li>
-                ))}
-            </ul>
-          </section>
-        </>
-      )}
+      <Studio inset>
+        <PlayerCard profile={profile} />
+        {left.length === 0 ? (
+          <EmptyProfile slug={profile.slug} />
+        ) : right.length > 0 ? (
+          <StudioColumns
+            left={{ panels: left.map((x) => x.id), content: left.map((x) => x.panel) }}
+            right={{ panels: right.map((x) => x.id), content: right.map((x) => x.panel) }}
+            // On a phone the clip comes right after the card.
+            className={
+              clips
+                ? "@max-[60rem]/studio:[&>div:first-child]:border-b-0 @max-[60rem]/studio:[&>div:last-child]:order-first @max-[60rem]/studio:[&>div:last-child]:border-b @max-[60rem]/studio:[&>div:last-child]:border-[var(--border)]"
+                : undefined
+            }
+          />
+        ) : (
+          <PanelGroup panels={left.map((x) => x.id)}>{left.map((x) => x.panel)}</PanelGroup>
+        )}
+      </Studio>
     </PublicShell>
+  );
+}
+
+/** One sentence for a guest; the owner also gets the next step. */
+async function EmptyProfile({ slug }: { slug: string }) {
+  const [{ t }, session] = await Promise.all([getT(), getServerSession(authOptions)]);
+  const owner = await emptyProfileOwner(slug, session?.user?.id);
+  return (
+    <EmptyState
+      icon={TrendingUp}
+      className="rounded-none border-0 bg-transparent sm:py-14"
+      title={t(!owner ? "profile.empty" : owner.linked ? "profile.emptyOwn" : "profile.emptyUnlinked")}
+      action={
+        owner && (
+          <Link href={owner.linked ? "/upload" : "/settings"} className={buttonVariants({ variant: "primary" })}>
+            {t(owner.linked ? "addMatches.title" : "profile.linkAccount")}
+          </Link>
+        )
+      }
+    />
   );
 }

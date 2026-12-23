@@ -190,7 +190,7 @@ export function allPlayerMetrics(
         hint: `${tactics.tradedDeaths} z ${tactics.deaths} śmierci odegrane w ${TRADE_WINDOW_S} s; ${tactics.isolatedDeaths} bez kolegi w zasięgu.`,
       },
       {
-        key: "trades", type: "missed_trade", label: "Wykorzystane trade'y", value: trades, unit: "%",
+        key: "trades", type: "missed_trade", label: "Refragi", value: trades, unit: "%",
         threshold: "≥ 45% dobrze, < 20% źle", status: higher(trades, 45, 20), samples: tactics.tradeChances,
         hint: `${tactics.tradesMade} z ${tactics.tradeChances} sytuacji, w których mogłeś odegrać kolegę.`,
       },

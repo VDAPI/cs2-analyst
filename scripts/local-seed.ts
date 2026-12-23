@@ -12,7 +12,9 @@
  *     report, replay, mechanics and the rest work right after setup. The
  *     fixture parser is switched on for this process only; the app and the
  *     workers parse real demos with demoparser2.
- *  3. Downloads a real CS2 demo (de_mirage, 60 MB, demoparser2's test demo)
+ *  3. Gives the test account three friends (its teammates in those demos) with
+ *     3–6 analysed matches each, so /friends has a ranking to show.
+ *  4. Downloads a real CS2 demo (de_mirage, 60 MB, demoparser2's test demo)
  *     to data/przyklad/ for testing the upload. SKIP_SAMPLE_DEMO=1 skips it.
  */
 import { createHash } from "node:crypto";
@@ -75,6 +77,21 @@ const SAMPLES = [
   { seed: 4, rounds: CLOSE_WIN_ROUNDS, daysAgo: 3, fileName: "przyklad-mirage-blisko.dem" },
 ];
 
+type Sample = (typeof SAMPLES)[number];
+
+/** Teammates of the sample player: accounts nobody can sign in to. They analysed the same matches, and up to three more. */
+const FRIEND_SAMPLES: Sample[] = [
+  ...SAMPLES,
+  { seed: 5, rounds: CLOSE_WIN_ROUNDS, daysAgo: 4, fileName: "przyklad-mirage-4.dem" },
+  { seed: 6, rounds: LOSS_ROUNDS, daysAgo: 6, fileName: "przyklad-mirage-5.dem" },
+  { seed: 7, rounds: DEFAULT_FIXTURE_ROUNDS, daysAgo: 8, fileName: "przyklad-mirage-6.dem" },
+];
+const FRIENDS = [
+  { email: "bartek@cs2analyst.local", name: "Bartek", steamId: "76561198000000002", matches: 6 },
+  { email: "czarek@cs2analyst.local", name: "Czarek", steamId: "76561198000000003", matches: 4 },
+  { email: "dawid@cs2analyst.local", name: "Dawid", steamId: "76561198000000004", matches: 3 },
+];
+
 const prisma = new PrismaClient();
 
 function daysAgo(days: number): Date {
@@ -100,7 +117,7 @@ async function ensureBucket() {
   }
 }
 
-async function analyseSample(userId: string, s: (typeof SAMPLES)[number]): Promise<string> {
+async function analyseSample(userId: string, s: Sample): Promise<string> {
   const date = daysAgo(s.daysAgo);
   const text = fixtureDemoText(s.seed, s.rounds);
   const upload = await prisma.demoUpload.create({
@@ -197,6 +214,29 @@ async function seedAccount() {
   );
 }
 
+/** Skips what is there; a friend the player removed stays removed (the friendship is only made with the account). */
+async function seedFriends() {
+  const me = await prisma.user.findUniqueOrThrow({ where: { email: LOCAL_USER.email }, select: { id: true } });
+  let added = 0;
+  for (const { email, name, steamId, matches } of FRIENDS) {
+    const holder = await prisma.user.findUnique({ where: { steamId }, select: { email: true } });
+    if (holder && holder.email !== email) continue;
+    const friend = await prisma.user.upsert({
+      where: { email },
+      update: {},
+      create: { email, name, steamId, friendsAnswered: { create: { requesterId: me.id, status: "accepted", source: "match", acceptedAt: new Date() } } },
+      select: { id: true, uploads: { where: { status: "COMPLETED" }, select: { fileName: true } } },
+    });
+    const have = new Set(friend.uploads.map((u) => u.fileName));
+    for (const s of FRIEND_SAMPLES.slice(0, matches)) {
+      if (have.has(s.fileName)) continue;
+      await analyseSample(friend.id, s);
+      added++;
+    }
+  }
+  if (added > 0) console.log(`setup: znajomi konta testowego (${FRIENDS.map((f) => f.name).join(", ")}), ${added} analiz`);
+}
+
 async function fileSha256(path: string): Promise<string> {
   const hash = createHash("sha256");
   await pipeline(createReadStream(path), hash);
@@ -274,6 +314,7 @@ async function main() {
   await ensureBucket();
   await importMapZones();
   await seedAccount();
+  await seedFriends();
   await ensureDemoMatch();
   await downloadSampleDemo();
   console.log("setup: gotowe");

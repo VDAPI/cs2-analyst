@@ -12,6 +12,7 @@ import { formatProgressValue } from "@/lib/progress/format";
 import { categoryLabel, findingCopy } from "./copy";
 import { drillText } from "./drills";
 import type { TrainingPlanContent } from "./plan";
+import { shortAdvice } from "./short-advice";
 
 const EXAMPLES = 3;
 
@@ -89,10 +90,12 @@ export function planFacts(plan: TrainingPlanContent, input: { locale: Locale; pl
         severity_over_window: f.severity,
         why_it_costs_rounds: c.why,
         standard_advice: c.advice,
+        short_advice: shortAdvice(f.type, locale),
         pro_reference: c.pro,
         metric: m
           ? {
               key: m.metric,
+              start: formatProgressValue(m, m.start),
               now: formatProgressValue(m, m.current),
               week_target: formatProgressValue(m, m.target),
               long_term_goal: m.goal != null ? formatProgressValue(m, m.goal) : null,
@@ -107,7 +110,7 @@ export function planFacts(plan: TrainingPlanContent, input: { locale: Locale; pl
           week_target_per_match: f.moments.target,
         },
         drills: f.drills.map((d) => {
-          const tx = drillText(d, locale, input.mapName);
+          const tx = drillText(d, locale, input.mapName, f.type);
           return { name: tx.name, how: tx.how, measure: tx.measure };
         }),
       };

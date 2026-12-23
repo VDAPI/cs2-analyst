@@ -4,14 +4,14 @@ import { useState } from "react";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { pluralForm } from "@/lib/i18n/translate";
 import { useKeptState } from "./kept-state";
-import { PublicProfileRow } from "./public-profile-row";
+import { PublicProfileRow, type PublicProfileSettings } from "./public-profile-row";
 import { SettingsPanel } from "./settings-panel";
 import { SharesRow, type ShareRow } from "./shares-row";
 
 const LINKS = { one: "settings.linksOne", few: "settings.linksFew", many: "settings.linksMany" } as const;
 
 /** What other people can open: the public profile and shared links (S16). */
-export function OthersPanel({ profile, shares, shareCount }: { profile: { enabled: boolean; slug: string }; shares: ShareRow[]; shareCount: number }) {
+export function OthersPanel({ profile, shares, shareCount }: { profile: PublicProfileSettings; shares: ShareRow[]; shareCount: number }) {
   const t = useT();
   const locale = useLocale();
   const [profileOn] = useKeptState("profile.on", profile.enabled);
@@ -27,7 +27,7 @@ export function OthersPanel({ profile, shares, shareCount }: { profile: { enable
       stripSummary={shareCount}
       anchors={["profil-publiczny"]}
     >
-      <PublicProfileRow enabled={profile.enabled} slug={slug} />
+      <PublicProfileRow {...profile} slug={slug} />
       <SharesRow shares={shares} count={shareCount} />
     </SettingsPanel>
   );
