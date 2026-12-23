@@ -1,11 +1,11 @@
 /** Tactics: board edits across steps, playback, label room, autosave without races; run by `npm run test:team`. */
 import { BoardSaver, type SaveState, type SendResult } from "../../src/components/team/tactics/board-saver";
 import { WHOLE, between, closeUp, fitSize, placeMap } from "../../src/components/team/tactics/board-camera";
-import { nadeLeft, planLabels, playClock, playFrame, stepMs, throwSpot } from "../../src/lib/canvas/board-draw";
+import { nadeLeft, planLabels, playClock, playFrame, spreadTokens, stepMs, throwSpot, tokenGap } from "../../src/lib/canvas/board-draw";
 import {
   MAX_BOARD_BYTES, MAX_ITEMS, MAX_POINTS, MAX_STEPS,
   addPlayer, boardBytes, boardFromPlay, boardFromTokens, clockText, deleteStep, emptyBoard, endOf, fitBoard, insertStep, movePlayer, nextStep, parseBoardData, parseClock,
-  playerIn, removeItem, renamePlayer, setWay, simplifyStroke, spawnSpots, stepName, wayOf, worldToBoard,
+  playerIn, removeItem, renamePlayer, setThrower, setWay, simplifyStroke, spawnSpots, stepName, wayOf, worldToBoard,
   type BoardArrow, type BoardData, type BoardItem, type BoardStep, type XY,
 } from "../../src/lib/team/board";
 import { placeAt } from "../../src/lib/team/board-place-name";
@@ -24,6 +24,7 @@ export function run(check: Check) {
   data(check);
   editing(check);
   playback(check);
+  labels(check);
   camera(check);
   size(check);
   saver(check);
@@ -105,6 +106,9 @@ function editing(check: Check) {
   check("tactics: a removed player leaves later steps too, his smoke stays", gone.every((s) => !playerIn(s, "a")) && !gone[0].items.some((i) => i.id === "aw") && gone[0].items.some((i) => i.id === "s" && i.kind === "util" && !i.by));
   check("tactics: removing from a later step keeps the earlier ones", !!playerIn(removeItem(steps, 1, "b")[0], "b") && !playerIn(removeItem(steps, 1, "b")[2], "b"));
   check("tactics: a new player joins from the open step on", addPlayer(steps, 1, { id: "r1", kind: "player", side: "CT", label: "1", x: 0.8, y: 0.8 }).map((s) => !!playerIn(s, "r1")).join() === "false,true,true");
+  const thrown = (s: BoardStep, id: string) => { const n = s.items.find((i) => i.id === id); return n?.kind === "util" ? `${n.by ?? "-"} ${n.from ? "spot" : "-"}` : null; };
+  const fromSpot: BoardStep = { name: "", items: [...first.items, { id: "h", kind: "util", type: "HE", x: 0.2, y: 0.2, by: "a", from: [0.9, 0.9] }] };
+  check("tactics: a grenade gets, changes and loses its thrower; the old throw spot goes with him", thrown(setThrower(first, "f", "b"), "f") === "b -" && thrown(setThrower(fromSpot, "h", "b"), "h") === "b -" && thrown(setThrower(first, "s", null), "s") === "- -" && first.items.length === setThrower(first, "f", "b").items.length);
   check("tactics: one name on all steps", renamePlayer(steps, "b", "Olo").every((s) => playerIn(s, "b")!.label === "Olo"));
 }
 
@@ -126,7 +130,27 @@ function playback(check: Check) {
   const said = (items: BoardItem[]) => planLabels(items, new Map(stairs.map((s) => [s.id, "Stairs"])), { size: 360, ui: 1, unitPx: 0.07, visible: { x: 0, y: 0, w: 360, h: 360 } }).callouts;
   check("tactics: smokes next to each other say their place once, one under a player says nothing", said(stairs).size === 2 && said(stairs).has("s3") && !said([...stairs, player("a", 0.8, 0.86)]).has("s3"));
   const edge = planLabels([player("a", 0.99, 0.5, "Zoob1119"), player("b", 0.9, 0.5, "daMAGE")], new Map(), { size: 340, ui: 1, unitPx: 0.07, visible: { x: 0, y: 0, w: 340, h: 340 } }).names.get("a");
-  check("tactics: a name at the edge moves back onto the screen", !edge || edge.side === "left" || edge.dx < 0);
+  check("tactics: a name at the edge moves back onto the screen", !edge || edge[0] < 0);
+}
+
+function labels(check: Check) {
+  const o = { size: 360, ui: 1, unitPx: 0.07, visible: { x: 0, y: 0, w: 360, h: 360 } };
+  // Arrows to the right and to the left of him: the name goes above or below.
+  const between = planLabels([player("a", 0.5, 0.5, "longnick10"), way("w", "a", [0.5, 0.5], [0.95, 0.5]), way("v", "z", [0.05, 0.51], [0.47, 0.51])], new Map(), o).names.get("a")!;
+  check("tactics: a name stays off the whole arrow, not only its tip", Math.abs(between[1]) > 15);
+  const smoke = (id: string, x: number, y: number): BoardItem => ({ id, kind: "util", type: "SMOKE", x, y });
+  const crossed = planLabels([smoke("s", 0.5, 0.5), way("w", "a", [0.2, 0.56], [0.8, 0.56])], new Map([["s", "Con"]]), o).callouts;
+  check("tactics: no callout under the middle of an arrow", !crossed.has("s") && planLabels([smoke("s", 0.5, 0.5)], new Map([["s", "Con"]]), o).callouts.has("s"));
+  const pile: BoardItem[] = [{ id: "f", kind: "util", type: "FLASH", x: 0.5, y: 0.5 }, { id: "h", kind: "util", type: "HE", x: 0.52, y: 0.5 }, smoke("s1", 0.2, 0.2), smoke("s2", 0.2, 0.21), smoke("s3", 0.8, 0.8)];
+  const { marks } = planLabels(pile, new Map(), o);
+  check("tactics: grenades on top of each other share one mark", marks.get("f")?.text === "F+HE" && marks.get("h")?.text === "" && Math.round(marks.get("f")!.at[0]) === 184 && marks.get("s1")?.text === "S×2" && !marks.has("s3"));
+
+  const crowd: BoardItem[] = [...[0, 1, 2, 3, 4].map((i) => player(`p${i}`, 0.5 + (i > 2 ? 0.01 : 0), 0.5)), way("w0", "p0", [0.5, 0.5], [0.7, 0.7]), player("far", 0.9, 0.9)];
+  const gap = tokenGap(360);
+  const apart = spreadTokens(crowd, gap);
+  const spots = apart.flatMap((i): XY[] => (i.kind === "player" ? [[i.x, i.y]] : []));
+  check("tactics: tokens on one spot stand next to each other, their arrow starts at them", spots.every((a, i) => spots.every((b, k) => k <= i || Math.hypot(a[0] - b[0], a[1] - b[1]) > gap * 0.9)) && wayOf({ name: "", items: apart }, "p0")!.points[0].join() === spots[0].join() && spots.slice(0, 5).every(([x, y]) => Math.hypot(x - 0.5, y - 0.5) < 2 * gap));
+  check("tactics: tokens with room are not moved", spots[5].join() === "0.9,0.9" && spreadTokens([crowd[0], crowd[6]], gap).every((i, n) => i === [crowd[0], crowd[6]][n]));
 }
 
 function camera(check: Check) {

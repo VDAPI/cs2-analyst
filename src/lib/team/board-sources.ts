@@ -12,7 +12,7 @@ import { rivalSideInMatch } from "./roster";
 
 export interface BoardSources {
   rivals: Array<{ id: string; name: string; maps: Array<{ map: string; demos: number }> }>;
-  matches: Array<{ id: string; map: string; rival: string | null; score: [number, number]; rounds: Array<{ n: number; side: BoardSide; won: boolean }> }>;
+  matches: Array<{ id: string; map: string; date: string; rival: string | null; score: [number, number]; rounds: Array<{ n: number; side: BoardSide; won: boolean }> }>;
 }
 
 const MATCHES = 8;
@@ -42,6 +42,7 @@ export async function loadBoardSources(prisma: PrismaClient, ctx: TeamContext): 
       return {
         id: m.id,
         map: m.map,
+        date: m.date.toISOString(),
         rival: opponent(m, rivals, m.teamSide)?.name ?? null,
         score: m.teamSide === "CT" ? [m.scoreCT, m.scoreT] : [m.scoreT, m.scoreCT],
         rounds: own.map((r) => {

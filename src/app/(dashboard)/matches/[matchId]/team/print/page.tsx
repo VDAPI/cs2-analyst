@@ -68,7 +68,10 @@ export default async function MatchTeamPrintPage({ params, searchParams }: Props
           const text = roundText(t, map, r, nameOf);
           return (
             <li key={r.round} className="grid break-inside-avoid grid-cols-[48px_minmax(0,1fr)] gap-x-3 px-3 py-3 text-sm sm:grid-cols-[48px_minmax(0,1fr)_minmax(0,1.2fr)] sm:px-5">
-              <b className="font-mono tabular-nums">R{r.round}</b>
+              <span className="font-mono tabular-nums">
+                <b>R{r.round}</b>
+                <span className="block text-[var(--text-secondary)]">{r.score.join(":")}</span>
+              </span>
               <div className="min-w-0">
                 <p>
                   <b className="font-semibold">
@@ -76,7 +79,7 @@ export default async function MatchTeamPrintPage({ params, searchParams }: Props
                   </b>{" "}
                   <span className="text-[var(--text-secondary)]">
                     {view.rounds[i].name === t(BUY_KEY[r.buy]) ? "" : `${t(BUY_KEY[r.buy])} · `}
-                    {r.won ? t("teamDemo.won") : view.rounds[i].why} · <span className="font-mono">{r.score.join(":")}</span>
+                    {r.won ? t("teamDemo.won") : view.rounds[i].why}
                   </span>
                 </p>
                 <p className="text-[var(--text-secondary)]">{[...text.groups, text.outcome].filter(Boolean).join(" · ")}</p>

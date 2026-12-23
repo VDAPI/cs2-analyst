@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, ZoomIn } from "lucide-react";
 import { useRadarImage } from "@/components/maps/use-canvas";
-import { drawBoardItems, hasAction, nadeLeft, pageFont, planLabels, playClock, playFrame, stepMs, thrownIn, type BoardLabels, type PlayFrame } from "@/lib/canvas/board-draw";
+import { drawBoardItems, hasAction, nadeCallouts, nadeLeft, pageFont, planLabels, playClock, playFrame, spreadTokens, stepMs, thrownIn, tokenGap, type BoardLabels, type PlayFrame } from "@/lib/canvas/board-draw";
 import { CANVAS_COLORS } from "@/lib/canvas/palette";
 import type { RadarConfig } from "@/lib/canvas/radar";
 import { clockText, type BoardItem, type BoardSide, type BoardStep, type XY } from "@/lib/team/board";
@@ -91,9 +91,9 @@ export function paintBoard(ctx: CanvasRenderingContext2D, o: PaintOptions & { la
     ctx.fillText(o.mapName.toUpperCase(), size / 2, size / 2);
   }
   const own = steps[step].items;
-  const items = [...(o.frame?.items ?? own), ...(o.draft ? [o.draft] : [])];
+  const items = [...spreadTokens(o.frame?.items ?? own, tokenGap(size, o.ui)), ...(o.draft ? [o.draft] : [])];
   const nades = own.filter((i) => i.kind === "util");
-  const left = new Map(nades.flatMap((n) => { const s = nadeLeft(steps, step, n); return s == null ? [] : [[n.id, s] as const]; }));
+  const left = leftOf(steps, step);
   const thrown = new Set(nades.filter((n) => thrownIn(steps, step, n.id)).map((n) => n.id));
   if (o.draft) thrown.add(o.draft.id);
   drawBoardItems(ctx, items, {
@@ -105,7 +105,7 @@ export function paintBoard(ctx: CanvasRenderingContext2D, o: PaintOptions & { la
     thrown,
     flying: o.frame?.flying,
     left,
-    places: placesOf(own, o.places),
+    callouts: nadeCallouts(nades, placesOf(own, o.places), left),
     labels: o.labels ?? labelsOf(o),
     playing: !!o.frame,
   });
@@ -113,12 +113,19 @@ export function paintBoard(ctx: CanvasRenderingContext2D, o: PaintOptions & { la
 
 const unitPxOf = (config: RadarConfig | null, size: number) => (config ? size / (config.scale * config.width) : size / 5120);
 
+/** Seconds left of the smokes and fires thrown earlier. */
+const leftOf = (steps: BoardStep[], step: number) =>
+  new Map(steps[step].items.flatMap((i) => { const s = i.kind === "util" ? nadeLeft(steps, step, i) : null; return s == null ? [] : [[i.id, s] as const]; }));
+
 const placesOf = (items: BoardItem[], places: BoardPlace[]) =>
   new Map(items.flatMap((i) => { const name = i.kind === "util" && placeAt(places, [i.x, i.y]); return name ? [[i.id, name] as const] : []; }));
 
 function labelsOf({ config, steps, step, places, size, ui, visible }: Pick<PaintOptions, "config" | "steps" | "step" | "places" | "size" | "ui" | "visible">): BoardLabels {
-  const { items } = steps[step];
-  return planLabels(items, placesOf(items, places), { size, ui, unitPx: unitPxOf(config, size), visible: visible ?? { x: 0, y: 0, w: size, h: size } });
+  const left = leftOf(steps, step);
+  // What is gone is only a trace: it needs no room.
+  const items = spreadTokens(steps[step].items, tokenGap(size, ui)).filter((i) => left.get(i.id) !== 0);
+  const callouts = nadeCallouts(items.filter((i) => i.kind === "util"), placesOf(items, places), left);
+  return planLabels(items, callouts, { size, ui, unitPx: unitPxOf(config, size), visible: visible ?? { x: 0, y: 0, w: size, h: size } });
 }
 
 /**

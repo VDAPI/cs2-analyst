@@ -5,11 +5,10 @@ import { siteCallouts } from "@/lib/team/play-map";
 import { getMapPlaces } from "@/lib/analysis/persist-utility";
 import { getT } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/translate";
-import { reportLanes, topUtility, utilName } from "@/lib/team/breakdown-text";
-import { matchView, usualSpot } from "@/lib/team/match-view";
+import { matchNades, matchView, usualSpot } from "@/lib/team/match-view";
 import { formatDate } from "@/lib/utils/formatters";
 import { EmptyState, buttonVariants } from "@/components/ui";
-import { MatchScreen, type PlayerSpot, type SideUtility } from "@/components/team/match/match-screen";
+import { MatchScreen, type PlayerSpot } from "@/components/team/match/match-screen";
 import { Users } from "lucide-react";
 import { loadTeamMatch } from "./load";
 
@@ -20,7 +19,8 @@ interface Props {
   searchParams: Promise<{ side?: string; round?: string }>;
 }
 
-const UTILITY_ROWS = 6;
+/** Grenades per side. */
+const NADE_ROWS = 5;
 
 const ROLE_KEY: Record<string, MessageKey> = {
   awp: "antistrat.roleAwp",
@@ -50,7 +50,6 @@ export default async function MatchTeamPage({ params, searchParams }: Props) {
     );
   }
 
-  const map = reportLanes(report);
   const { sites } = await getMapPlaces(prisma, match.map);
   const spot = (steamId: string, side: "CT" | "T") => {
     const s = usualSpot(report, steamId, side);
@@ -64,16 +63,6 @@ export default async function MatchTeamPage({ params, searchParams }: Props) {
     ct: spot(p.steamId, "CT"),
     kd: `${p.kills}/${p.deaths}`,
   }));
-  const utility: SideUtility[] = (["T", "CT"] as const)
-    .map((side) => ({
-      side,
-      top: topUtility(
-        map,
-        report.rounds.filter((r) => r.side === side),
-        UTILITY_ROWS
-      ).map((u) => ({ name: utilName(t, u.type), place: u.place, count: u.count })),
-    }))
-    .filter((u) => u.top.length > 0);
   const asked = Number(query.round);
 
   return (
@@ -89,7 +78,7 @@ export default async function MatchTeamPage({ params, searchParams }: Props) {
       view={matchView(t, report, { tickRate: match.tickRate, whose: data.whose })}
       // Without stored positions there is no "where".
       players={report.rounds.some((r) => r.positions.length > 0) ? players : []}
-      utility={utility}
+      nades={matchNades(t, report, { tickRate: match.tickRate, rows: NADE_ROWS })}
       round={report.rounds.some((r) => r.round === asked) ? asked : null}
       callouts={siteCallouts(match.map, sites)}
       boardTeams={data.teams}

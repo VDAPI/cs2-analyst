@@ -123,6 +123,8 @@ function ClockField({ value, onChange }: { value: number | undefined; onChange: 
   );
 }
 
+const ROW = "col-span-2 grid min-h-11 min-w-0 grid-cols-subgrid items-center gap-x-3 px-3 sm:px-5";
+
 /** One line per player of ours: what he throws where, and where he goes. */
 function WhoDoesWhat({ steps, step, ours, places, selectedId, onSelect }: { steps: BoardStep[]; step: number; ours: BoardSide | null; places: BoardPlace[]; selectedId: string | null; onSelect: (id: string) => void }) {
   const t = useT();
@@ -145,40 +147,41 @@ function WhoDoesWhat({ steps, step, ours, places, selectedId, onSelect }: { step
   );
 
   return (
-    <ul aria-label={t("teamTactics.who")} className="divide-y divide-[var(--border)]">
+    // One name column for all rows, as wide as the longest nick.
+    <ul aria-label={t("teamTactics.who")} className="grid grid-cols-[fit-content(62%)_minmax(0,1fr)] divide-y divide-[var(--border)]">
       {rows.map((p) => {
         const way = wayOf(steps[step], p.id);
         const to = way && placeAt(places, endOf(steps[step], p.id)!);
-        const here = placeAt(places, [p.x, p.y]);
+        const mine = nades.filter((n) => n.by === p.id);
+        // Waiting at the spawn is no news, five times over.
+        const at = placeAt(places, [p.x, p.y]);
+        const here = mine.length === 0 && at && !/spawn/i.test(at) ? at : null;
         return (
-          <li key={p.id} className={cn("flex min-h-11 min-w-0 items-center gap-2.5 px-3 sm:px-5", selectedId === p.id && "bg-[var(--accent-muted)]")}>
-            <button type="button" onClick={() => onSelect(p.id)} aria-pressed={selectedId === p.id} className="flex min-h-11 min-w-0 shrink-0 basis-[124px] items-center gap-2.5 text-left focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none">
+          <li key={p.id} className={cn(ROW, selectedId === p.id && "bg-[var(--accent-muted)]")}>
+            <button type="button" onClick={() => onSelect(p.id)} aria-pressed={selectedId === p.id} title={p.label.length > 2 ? p.label : undefined} className="flex min-h-11 min-w-0 items-center gap-2.5 text-left focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none">
               <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full font-mono text-xs font-bold text-[var(--on-accent)]" style={{ background: SIDE_VAR[p.side] }}>
                 {numbers.get(p.id)}
               </span>
               {p.label.length > 2 && <span className="truncate text-sm font-semibold">{p.label}</span>}
             </button>
-            <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 text-[13px] text-[var(--text-secondary)]">
-              {nades.filter((n) => n.by === p.id).map(nadeText)}
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-[13px] text-[var(--text-secondary)]">
+              {mine.map(nadeText)}
               {way ? (
                 <span className="flex min-w-0 items-center gap-0.5 text-[var(--text-primary)]">
                   <ChevronRight className="h-3.5 w-3.5 shrink-0" style={{ color: SIDE_VAR[p.side] }} aria-hidden />
                   <span className="truncate">{to ?? t("teamTactics.moves")}</span>
                 </span>
               ) : (
-                <span className="truncate text-[var(--text-tertiary)]">{here}</span>
+                here && <span className="truncate text-[var(--text-tertiary)]">{here}</span>
               )}
             </span>
           </li>
         );
       })}
       {loose.length > 0 && (
-        <li className="flex min-h-11 items-center gap-2.5 px-3 sm:px-5">
-          <span aria-hidden className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-dashed border-[var(--text-tertiary)] font-mono text-xs text-[var(--text-secondary)]">
-            ?
-          </span>
-          <span className="sr-only">{t("teamTactics.nobody")}</span>
-          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 text-[13px] text-[var(--text-secondary)]">{loose.map(nadeText)}</span>
+        <li className={ROW}>
+          <span className="text-sm text-[var(--warning)]">{t("teamTactics.thrower")}</span>
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-[13px] text-[var(--text-secondary)]">{loose.map(nadeText)}</span>
         </li>
       )}
     </ul>

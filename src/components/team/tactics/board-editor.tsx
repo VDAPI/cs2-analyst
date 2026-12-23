@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -10,8 +10,8 @@ import { useToast } from "@/components/ui";
 import { ReplayLink, replayHref, Studio, usePanel } from "@/components/studio";
 import { SIDE_VAR } from "@/components/studio/tones";
 import type { RadarConfig } from "@/lib/canvas/radar";
-import { deleteStep, insertStep, movePlayer, renamePlayer, type BoardSide, type BoardStep, type BoardUtility } from "@/lib/team/board";
-import { hasAction, moveBoardItem } from "@/lib/canvas/board-draw";
+import { deleteStep, insertStep, movePlayer, renamePlayer, setThrower, type BoardSide, type BoardStep, type BoardUtility } from "@/lib/team/board";
+import { hasAction, moveBoardItem, thrownIn, tokenNumbers } from "@/lib/canvas/board-draw";
 import type { BoardPlace } from "@/lib/team/board-place-name";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { useT } from "@/lib/i18n/client";
@@ -79,6 +79,10 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
   const tools = useTools({ step, current, change, preview: board.preview, unitNorm: config ? 1 / (config.scale * config.width) : 1 / 5120, newText: t("teamTactics.newText"), onFull });
   const { select } = tools;
   const selected = steps[step].items.find((i) => i.id === tools.selectedId) ?? null;
+
+  const shownItems = steps[step].items;
+  const numbers = tokenNumbers(shownItems);
+  const mapBox = useRef<HTMLDivElement>(null);
 
   const goTo = useCallback(
     (next: number) => {
@@ -159,7 +163,7 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
       <div
         className={cn(
           // relative: hidden texts far down must not stretch the page
-          "relative grid min-w-0 grid-cols-[minmax(0,1fr)] lg:h-[calc(100dvh-var(--topbar-height))] lg:min-h-[520px] lg:grid-rows-[auto_minmax(0,1fr)_auto]",
+          "relative grid min-w-0 grid-cols-[minmax(0,1fr)] lg:h-dvh lg:min-h-[520px] lg:grid-rows-[auto_minmax(0,1fr)_auto]",
           canEdit ? (panelOpen ? "lg:grid-cols-[64px_minmax(0,1fr)_304px]" : "lg:grid-cols-[64px_minmax(0,1fr)_48px]") : panelOpen ? "lg:grid-cols-[0_minmax(0,1fr)_304px]" : "lg:grid-cols-[0_minmax(0,1fr)_48px]"
         )}
       >
@@ -260,7 +264,7 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
         </header>
 
         {/* On phones the map takes the screen that is left, with the step's first line peeking out below. */}
-        <div className="relative flex h-[calc(100dvh-var(--topbar-height)-var(--bottom-nav-height)-env(safe-area-inset-bottom)-52px-72px-52px-48px)] min-h-[260px] min-w-0 flex-col md:max-lg:h-[calc(100dvh-var(--topbar-height)-52px-72px-52px-48px)] lg:col-start-2 lg:row-start-2 lg:h-auto lg:min-h-0">
+        <div ref={mapBox} className="relative flex h-[calc(100dvh-var(--topbar-height)-var(--bottom-nav-height)-env(safe-area-inset-bottom)-52px-72px-52px-48px)] min-h-[260px] min-w-0 flex-col md:max-lg:h-[calc(100dvh-var(--topbar-height)-52px-72px-52px-48px)] lg:col-start-2 lg:row-start-2 lg:h-auto lg:min-h-0">
           {(board.save === "conflict" || board.save === "gone") && <ConflictBar gone={board.save === "gone"} busy={creating} onTheirs={board.takeTheirs} onCopy={saveCopy} />}
           <BoardStage
             {...stage}
@@ -275,10 +279,17 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
             precise={canEdit && tools.tool !== "select"}
             overlay={(view) =>
               // With "Ruch" and "Granat" the selected player is who goes or throws, not something to change.
-              canEdit && selected && !tools.draft && tools.tool !== "way" && tools.tool !== "nade" ? (
+              canEdit && selected && !tools.draft && (tools.tool === "nade" ? selected.kind === "util" : tools.tool !== "way") ? (
                 <SelectionBar
                   item={selected}
                   view={view}
+                  raised={tools.tool !== "select"}
+                  throwers={
+                    selected.kind === "util" && thrownIn(steps, step, selected.id)
+                      ? shownItems.flatMap((i) => (i.kind === "player" && (!doc.side || i.side === doc.side) ? [{ id: i.id, side: i.side, number: numbers.get(i.id) ?? "", name: i.label }] : []))
+                      : []
+                  }
+                  onThrower={(by) => setSteps(steps.map((s, i) => (i === step ? setThrower(s, selected.id, by) : s)))}
                   renaming={tools.renaming}
                   onRenaming={tools.setRenaming}
                   onRemove={tools.remove}
@@ -320,6 +331,8 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
             onSelect={(id) => {
               setRun(null);
               select(tools.selectedId === id ? null : id);
+              // On a phone the list is under the map, and what can be done with it is on the map.
+              mapBox.current?.scrollIntoView({ block: "nearest" });
             }}
             onChange={canEdit ? (patch, key) => setSteps(steps.map((s, i) => (i === step ? { ...s, ...patch } : s)), key || undefined) : null}
             onDelete={canEdit ? () => setSteps(deleteStep(steps, step)) && goTo(step - 1) : null}

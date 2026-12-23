@@ -8,6 +8,7 @@ import { BOARD_NAME_MAX, type BoardSide } from "@/lib/team/board";
 import type { BoardSources } from "@/lib/team/board-sources";
 import { ACTIVE_DUTY_MAPS, mapThumbUrl } from "@/lib/utils/maps";
 import { mapDisplayName } from "@/lib/utils/mapNames";
+import { formatShortDate } from "@/lib/utils/formatters";
 import { useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils/cn";
@@ -16,31 +17,31 @@ import { useCreateBoard } from "./use-create-board";
 
 type Start = "empty" | "rival" | "round";
 const STARTS: Array<[Start, MessageKey]> = [
-  ["empty", "teamTactics.startEmpty"],
-  ["rival", "teamTactics.startRival"],
   ["round", "teamTactics.startRound"],
+  ["rival", "teamTactics.startRival"],
+  ["empty", "teamTactics.startEmpty"],
 ];
 const SIDES: BoardSide[] = ["T", "CT"];
 
-/** "Nowa taktyka": the second click, a map's T or CT (or a played round), already makes it. */
-export function NewTactic({ teamId, maps, secondary }: { teamId: string; maps: string[]; secondary?: boolean }) {
+/** "Nowa taktyka": the second click, a played round or a map's T or CT, already makes it. Opens on the rounds when there are any. */
+export function NewTactic({ teamId, maps, played }: { teamId: string; maps: string[]; played: boolean }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant={secondary ? "secondary" : "cta"} onClick={() => setOpen(true)} className="pointer-coarse:h-11">
+      <Button variant="cta" onClick={() => setOpen(true)} className="pointer-coarse:h-11">
         <Plus className="h-4 w-4" aria-hidden />
         {t("teamTactics.new")}
       </Button>
-      {open && <NewTacticDialog teamId={teamId} maps={maps} onClose={() => setOpen(false)} />}
+      {open && <NewTacticDialog teamId={teamId} maps={maps} played={played} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function NewTacticDialog({ teamId, maps, onClose }: { teamId: string; maps: string[]; onClose: () => void }) {
+function NewTacticDialog({ teamId, maps, played, onClose }: { teamId: string; maps: string[]; played: boolean; onClose: () => void }) {
   const t = useT();
   const { create, busy } = useCreateBoard(teamId);
-  const [start, setStart] = useState<Start>("empty");
+  const [start, setStart] = useState<Start>(played ? "round" : "empty");
   const [name, setName] = useState("");
   const [sources, setSources] = useState<BoardSources | null | "failed">(null);
   const [rivalId, setRivalId] = useState<string | null>(null);
@@ -122,6 +123,7 @@ function NewTacticDialog({ teamId, maps, onClose }: { teamId: string; maps: stri
                   <b className="font-semibold">{mapDisplayName(m.map)}</b>
                   <span className={cn("font-mono tabular-nums", m.score[0] > m.score[1] && "text-[var(--accent-2)]")}>{m.score.join(":")}</span>
                   {m.rival && <span className="truncate text-[var(--text-secondary)]">{t("teamTactics.vs", { name: m.rival })}</span>}
+                  <span className="ml-auto shrink-0 text-[13px] text-[var(--text-tertiary)]">{formatShortDate(m.date)}</span>
                 </p>
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(38px,1fr))] gap-1 pointer-coarse:grid-cols-[repeat(auto-fill,minmax(44px,1fr))]">
                   {m.rounds.map((r) => (

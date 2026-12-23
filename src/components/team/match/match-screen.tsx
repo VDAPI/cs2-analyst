@@ -2,13 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, ListVideo } from "lucide-react";
+import { ChevronLeft, ListVideo, Play } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { useT } from "@/lib/i18n/client";
 import { playlistHref } from "@/lib/replay/playlist";
-import type { MatchViewData } from "@/lib/team/match-view";
+import type { MatchViewData, SideNades } from "@/lib/team/match-view";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import { buttonVariants } from "@/components/ui";
+import { buttonVariants, InfoPopover } from "@/components/ui";
 import {
   InsightList,
   InsightSummary,
@@ -18,12 +18,14 @@ import {
   RoundAxisLegend,
   RoundPreview,
   RoundSummary,
+  replayHref,
   Studio,
   StudioColumns,
   StudioHeader,
   useRoundSelection,
 } from "@/components/studio";
-import type { PlayMapCallout } from "../play-map";
+import { SIDE_VAR } from "@/components/studio/tones";
+import { NADE_VAR, type PlayMapCallout } from "../play-map";
 import { RoundView } from "../round-view";
 import { MatchMenu, type MatchFiling } from "./match-menu";
 
@@ -38,12 +40,6 @@ export interface PlayerSpot {
   kd: string;
 }
 
-/** Grenades thrown most often on one side. */
-export interface SideUtility {
-  side: Side;
-  top: Array<{ name: string; place: string; count: number }>;
-}
-
 export interface MatchScreenProps {
   matchId: string;
   map: string;
@@ -55,7 +51,7 @@ export interface MatchScreenProps {
   score: [number, number];
   view: MatchViewData;
   players: PlayerSpot[];
-  utility: SideUtility[];
+  nades: SideNades[];
   /** Round from the address, when the match has it. */
   round: number | null;
   callouts: PlayMapCallout[];
@@ -68,9 +64,11 @@ const ROUNDS = "team-match.rounds";
 const PREVIEW = "team-match.preview";
 const PLAYERS = "team-match.players";
 const UTILITY = "team-match.utility";
+/** Grenades per side on a phone; the wide screen has room for all of them. */
+const PHONE_NADES = 3;
 
 /** One match of a team: why rounds were lost, what was played, and the selected round on the map. */
-export function MatchScreen({ matchId, map, date, teams, side, score, view, players, utility, round: asked, callouts, boardTeams, filing }: MatchScreenProps) {
+export function MatchScreen({ matchId, map, date, teams, side, score, view, players, nades, round: asked, callouts, boardTeams, filing }: MatchScreenProps) {
   const t = useT();
   const [tab, setTab] = useState<"why" | "plays">(view.why.length ? "why" : "plays");
   const insights = tab === "why" ? view.why : view.plays;
@@ -101,59 +99,103 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
 
   const playersPanel = players.length > 0 ? (
     <Panel id={PLAYERS} title={t("teamMatch.players")}>
-      <div className="table-scroll">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>{t("team.colPlayer")}</th>
-              <th>T</th>
-              <th>CT</th>
-              <th>K/D</th>
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>{t("team.colPlayer")}</th>
+            <th className="max-sm:hidden">T</th>
+            <th className="max-sm:hidden">CT</th>
+            <th>K/D</th>
+          </tr>
+        </thead>
+        <tbody>
+          {players.map((p) => (
+            <tr key={p.steamId}>
+              {/* On a phone both spots go under the name, so K/D is always on the screen. */}
+              <td className="max-sm:!max-w-none max-sm:!whitespace-normal max-sm:!border-r-0">
+                <span className="font-medium">{p.name}</span>
+                <span className="block text-xs text-[var(--text-tertiary)] max-sm:ml-2 max-sm:inline">{p.roles.join(" · ")}</span>
+                <span className="flex flex-wrap gap-x-4 font-mono text-[13px] text-[var(--text-secondary)] sm:hidden">
+                  {(["T", "CT"] as const).map((s) => (
+                    <span key={s}>
+                      <b className="font-semibold" style={{ color: SIDE_VAR[s] }}>
+                        {s}
+                      </b>{" "}
+                      {s === "T" ? p.t : p.ct}
+                    </span>
+                  ))}
+                </span>
+              </td>
+              <td className="max-sm:hidden">{p.t}</td>
+              <td className="max-sm:hidden">{p.ct}</td>
+              <td>{p.kd}</td>
             </tr>
-          </thead>
-          <tbody>
-            {players.map((p) => (
-              <tr key={p.steamId}>
-                <td>
-                  <span className="font-medium">{p.name}</span>
-                  <span className="block text-xs text-[var(--text-tertiary)]">{p.roles.join(" · ")}</span>
-                </td>
-                <td>{p.t}</td>
-                <td>{p.ct}</td>
-                <td className="font-mono">{p.kd}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+          ))}
+        </tbody>
+      </table>
     </Panel>
   ) : null;
-  const utilityPanel = utility.length > 0 ? (
+  const top = nades[0]?.top[0];
+  const nadesPanel = top ? (
     <Panel
       id={UTILITY}
       title={t("teamMatch.utility")}
       summary={
-        <span className="text-xs text-[var(--text-secondary)]">
-          {utility[0].side} {utility[0].top[0].name} {utility[0].top[0].place} <b className="font-mono">×{utility[0].top[0].count}</b>
+        <span className="truncate text-xs text-[var(--text-secondary)]">
+          {nades[0].side} {top.name} {top.place}{" "}
+          <b className="font-mono">
+            {top.n}/{nades[0].of}
+          </b>
         </span>
       }
     >
-      <div className="grid gap-x-8 px-3 py-3 sm:grid-cols-2 sm:px-5">
-        {utility.map((u) => (
-          <ul key={u.side} aria-label={u.side}>
-            {u.top.map((g) => (
-              <li key={`${g.name}|${g.place}`} className="flex min-h-8 items-center gap-2 text-sm">
-                <b className={cn("w-6 shrink-0 font-mono text-xs", u.side === "CT" ? "text-[var(--ct-blue)]" : "text-[var(--t-gold)]")}>{u.side}</b>
-                <span className="shrink-0 text-[var(--text-secondary)]">{g.name}</span>
-                <span className="min-w-0 flex-1 truncate">{g.place}</span>
-                <span className="font-mono tabular-nums">×{g.count}</span>
-              </li>
-            ))}
-          </ul>
+      <div className="grid sm:grid-cols-2 sm:divide-x sm:divide-[var(--border)]">
+        {nades.map((u) => (
+          <section key={u.side} aria-label={u.side} className="min-w-0 max-sm:[&:not(:first-child)]:border-t max-sm:[&:not(:first-child)]:border-[var(--border)]">
+            <h3 className="flex items-baseline gap-2 px-3 pb-0.5 pt-2.5 font-mono text-sm font-semibold sm:px-5" style={{ color: SIDE_VAR[u.side] }}>
+              {u.side}
+              <span className="ml-auto pr-6 font-sans text-xs font-normal text-[var(--text-tertiary)]">{t("teamMatch.nadeRounds")}</span>
+            </h3>
+            <ul>
+              {u.top.map((g, i) => (
+                <li key={i} className={cn(i >= PHONE_NADES && "max-sm:hidden")}>
+                  <Link
+                    href={replayHref(g.first)}
+                    aria-label={t("teamMatch.openNade", { name: `${g.name} ${g.place}`, nr: g.first.round })}
+                    title={`R${g.first.round}`}
+                    className="group/nade flex min-h-11 items-center py-1 leading-tight gap-2.5 px-3 text-sm hover:bg-[var(--surface-2)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none sm:px-5"
+                  >
+                    <i aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: NADE_VAR[g.type] }} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">
+                        {g.name} <b className="font-semibold">{g.place}</b>
+                      </span>
+                      <span className="block truncate text-[13px] text-[var(--text-tertiary)]">
+                        {g.by} <span className="font-mono tabular-nums">{g.clock}</span>
+                      </span>
+                    </span>
+                    <span className="shrink-0 font-mono tabular-nums">
+                      <b className="font-semibold">{g.n}</b>
+                      <span className="text-[var(--text-secondary)]">/{u.of}</span>
+                    </span>
+                    <Play aria-hidden className="h-3.5 w-3.5 shrink-0 fill-current text-[var(--accent)] group-hover/nade:text-[var(--accent-hover)]" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
         ))}
       </div>
     </Panel>
   ) : null;
+  const playLost = (className: string) =>
+    view.lost.length > 0 && (
+      <Link href={playlistHref(view.lost, 0, true)} className={cn(buttonVariants({ variant: "cta" }), "h-9 pointer-coarse:h-11", className)}>
+        <ListVideo className="h-4 w-4" aria-hidden />
+        {t("teamMatch.playLost")}
+        <span className="font-mono tabular-nums">{view.lost.length}</span>
+      </Link>
+    );
 
   return (
     <Studio>
@@ -190,13 +232,7 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
         <div className="sm:order-3">
           <MatchMenu matchId={matchId} map={map} side={side} round={shown} teams={boardTeams} filing={filing} />
         </div>
-        {view.lost.length > 0 && (
-          <Link href={playlistHref(view.lost, 0, true)} className={cn(buttonVariants({ variant: "cta" }), "h-9 max-sm:w-full sm:ml-auto pointer-coarse:h-11")}>
-            <ListVideo className="h-4 w-4" aria-hidden />
-            {t("teamMatch.playLost")}
-            <span className="font-mono tabular-nums">{view.lost.length}</span>
-          </Link>
-        )}
+        {playLost("ml-auto max-sm:hidden")}
       </div>
       <StudioColumns
         left={{
@@ -210,7 +246,14 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
                 summary={<RoundSummary rounds={view.axis} />}
                 stripSummary={<RoundSummary rounds={view.axis} stacked />}
                 className="grow-0"
-                actions={<RoundAxisLegend />}
+                actions={
+                  <>
+                    <RoundAxisLegend className="max-sm:hidden" />
+                    <InfoPopover label={t("teamMatch.legend")} className="sm:hidden">
+                      <RoundAxisLegend className="!w-auto flex-col !items-start gap-1 !pb-0" />
+                    </InfoPopover>
+                  </>
+                }
               >
                 <RoundAxis rounds={view.axis} insights={tab === "why" ? insights : []} openNr={insight} currentRound={round} onRound={pickRound} />
               </Panel>
@@ -244,6 +287,8 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
                 ) : (
                   <p className="px-3 py-6 text-sm text-[var(--text-secondary)] sm:px-5">{t(tab === "why" ? "teamMatch.noLost" : "teamMatch.noPlays")}</p>
                 )}
+                {/* On a phone after the reasons: above them it would push the first one off the screen. */}
+                <div className="border-t border-[var(--border)] p-3 empty:hidden sm:hidden">{playLost("w-full")}</div>
               </Panel>
             </>
           ),
@@ -267,10 +312,10 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
           ),
         }}
       />
-      {playersPanel && utilityPanel ? (
-        <StudioColumns className="border-t border-[var(--border)]" left={{ panels: [PLAYERS], content: playersPanel }} right={{ panels: [UTILITY], content: utilityPanel }} />
+      {playersPanel && nadesPanel ? (
+        <StudioColumns className="border-t border-[var(--border)]" left={{ panels: [PLAYERS], content: playersPanel }} right={{ panels: [UTILITY], content: nadesPanel }} />
       ) : (
-        (playersPanel ?? utilityPanel) && <div className="border-t border-[var(--border)]">{playersPanel ?? utilityPanel}</div>
+        (playersPanel ?? nadesPanel) && <div className="border-t border-[var(--border)]">{playersPanel ?? nadesPanel}</div>
       )}
     </Studio>
   );
