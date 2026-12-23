@@ -45,6 +45,8 @@ export const RATE_RULES = {
   friendAdd: { max: 30, windowMs: 10 * MIN },
   /** Small writes: notes, goals, shares, settings, push, feedback, teams. */
   write: { max: 120, windowMs: 10 * MIN },
+  /** Live replay session: the leader's position and drawing, up to 10 a second. */
+  replayLive: { max: 900, windowMs: MIN },
   avatar: { max: 10, windowMs: 10 * MIN },
   /** Stripe checkout / portal / status sync (each one calls the Stripe API). */
   billing: { max: 20, windowMs: 10 * MIN },
