@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
+import { GRANTING_STATUSES } from "@/lib/billing/state";
 import { getAdminUser } from "@/lib/admin/session";
 
 const patchSchema = z
@@ -27,8 +28,13 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     return NextResponse.json({ error: "Nie możesz odebrać admina samemu sobie" }, { status: 409 });
   }
 
-  const exists = await prisma.user.findUnique({ where: { id }, select: { id: true } });
+  const exists = await prisma.user.findUnique({ where: { id }, select: { plan: true } });
   if (!exists) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  // A live subscription sets the plan: a change by hand would vanish on the next Stripe sync.
+  if (data.plan && data.plan !== exists.plan) {
+    const live = await prisma.billingSubscription.count({ where: { userId: id, status: { in: [...GRANTING_STATUSES] } } });
+    if (live > 0) return NextResponse.json({ error: "Plan ustawia Stripe" }, { status: 409 });
+  }
 
   const user = await prisma.user.update({
     where: { id },

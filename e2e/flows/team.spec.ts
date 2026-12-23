@@ -5,6 +5,7 @@ test("tablica taktyczna zapisuje kroki", async ({ page, seed }, testInfo) => {
   const name = `Execute A ${testInfo.project.name}`;
   await page.goto(`/team/${seed.teamId}/boards`);
   await page.getByRole("button", { name: "Nowa taktyka" }).first().click();
+  await page.getByRole("tab", { name: "Pusta mapa" }).click();
   await page.getByRole("textbox", { name: "Nazwa" }).fill(name);
   await page.getByRole("button", { name: "Mirage T", exact: true }).click();
   await page.waitForURL(/\/boards\/[\w-]+$/);
@@ -26,7 +27,7 @@ test("tablica taktyczna zapisuje kroki", async ({ page, seed }, testInfo) => {
 
 test("scouting rywala z meczu drużyny", async ({ page, seed }) => {
   await page.goto(`/team/${seed.teamId}/rivals`);
-  await page.getByText("Dodaj inaczej").click();
+  await page.getByRole("button", { name: "Bez pliku" }).click();
   await page.getByRole("button", { name: "Scoutuj tę drużynę" }).first().click();
   await page.waitForURL(/\/rivals\/[\w-]+$/);
   await expectScreen(page);

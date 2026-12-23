@@ -9,6 +9,8 @@
  *    DEMO_RETENTION=keep.
  * 3. parseDemoLocation() / deleteStoredDemo() for local and R2 fileUrls.
  * 4. allowedBatch(), filterHistory(), userResult(), demoState().
+ * 5. The /matches list: address, order of uploads in progress, when "retry"
+ *    has something to run, whose ace is shown, readable failure reasons.
  *
  * No database, demo file or network needed.
  */
@@ -33,7 +35,8 @@ import {
 } from "@/lib/limits";
 import { filterHistory, historyMaps } from "@/lib/faceit/filters";
 import { userResult } from "@/lib/faceit/sync";
-import { demoState, queueForecast, queueStage } from "@/lib/library";
+import { canRetry, demoState, pickAce, queueForecast, queueStage, sortQueue, type QueueItem } from "@/lib/library";
+import { matchesHref, matchesParams, rowDate, waitParts } from "@/components/match-list/format";
 import { failureReason, isTransient, needsNewFile } from "@/lib/uploads/failure";
 import { claimAnalysis, deadJobs, type AliveStore } from "@/lib/uploads/queue-watch";
 import type { FaceitMatchDetail } from "@/lib/faceit/types";
@@ -194,6 +197,56 @@ async function main() {
   check("kept demo state", demoState({ demoDeletedAt: null, keepDemo: true, status: "COMPLETED" }) === "kept");
   check("DOWNLOADING maps to the downloading stage", queueStage("DOWNLOADING") === "downloading");
 
+  // ─── 5. The /matches list ──────────────────────────────
+  check("plain list has a plain address", matchesHref({}) === "/matches" && matchesHref({ page: 1 }) === "/matches");
+  check("map and page live in the address", matchesHref({ map: "de_nuke", page: 3 }) === "/matches?map=de_nuke&page=3");
+  const parsed = matchesParams({ map: "de_nuke", page: "3" });
+  check("address reads back", parsed.map === "de_nuke" && parsed.page === 3);
+  check(
+    "a broken address falls back to the first page of everything",
+    ["0", "-2", "1.5", "abc", "1e99", undefined, ["2", "3"]].every((page) => matchesParams({ page }).page === 1) &&
+      matchesParams({ map: "x&page=2" }).map === undefined &&
+      matchesParams({ map: ["de_nuke", "de_mirage"] }).map === undefined
+  );
+  const row = (id: string, stage: QueueItem["stage"], createdAt: string, readyInS: number | null = null) => ({ id, stage, createdAt, readyInS });
+  const order = sortQueue([
+    row("downloading", "downloading", "2026-10-01"),
+    row("queued-2nd", "queued", "2026-10-02", 50),
+    row("failed-old", "failed", "2026-10-01"),
+    row("queued-1st", "queued", "2026-10-04", 30),
+    row("parsing", "parsing", "2026-10-03", 10),
+    row("failed-new", "failed", "2026-10-05"),
+  ]).map((i) => i.id);
+  check(
+    "failures first (they need a click), then what is ready soonest, downloads last",
+    order.join(",") === "failed-new,failed-old,parsing,queued-1st,queued-2nd,downloading"
+  );
+  const unknownTimes = sortQueue([
+    row("b", "queued", "2026-10-02"),
+    row("down", "downloading", "2026-10-01"),
+    row("a", "queued", "2026-10-01"),
+    row("run", "parsing", "2026-10-03"),
+  ]).map((i) => i.id);
+  check("without times: running, then the queue in its order", unknownTimes.join(",") === "run,a,b,down");
+  check(
+    "waits are rounded up, minutes from two on",
+    waitParts(3).n === 5 && waitParts(61).n === 70 && waitParts(61).unit === "seconds" && waitParts(170).unit === "minutes" && waitParts(170).n === 3
+  );
+  const gone = { fileUrl: "", demoDeletedAt: null, faceitMatchId: null, steamMatch: null };
+  check("retry: the stored demo is parsed again", canRetry({ ...gone, fileUrl: "data/x.dem" }, false));
+  check("retry: not once the demo is deleted", !canRetry({ ...gone, fileUrl: "data/x.dem", demoDeletedAt: now }, true));
+  check("retry: FACEIT only with the Downloads API", canRetry({ ...gone, faceitMatchId: "1-a" }, true) && !canRetry({ ...gone, faceitMatchId: "1-a" }, false));
+  check("retry: Premier only with a replay link", canRetry({ ...gone, steamMatch: { demoUrl: "http://x" } }, false) && !canRetry({ ...gone, steamMatch: { demoUrl: null } }, false));
+  const aces = [
+    { attackerSteamId: "me", name: "ja", round: 9 },
+    { attackerSteamId: "x", name: "ktoś", round: 4 },
+  ];
+  check("own ace comes before an earlier one of someone else", pickAce(aces, "me")?.own === true && pickAce(aces, "me")?.round === 9);
+  check("without an own ace the first one, with its player", pickAce(aces, null)?.name === "ktoś" && pickAce([], "me") === null);
+  check(
+    "the year shows only on matches from another year",
+    rowDate("2026-10-01T19:00:00Z", "pl", now) === "1 paź" && rowDate("2025-10-01T19:00:00Z", "pl", now) === "1 paź 2025"
+  );
   await uploads();
   await queueRecovery();
 }

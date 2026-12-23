@@ -3,177 +3,156 @@
 import { useState } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { Button, Input } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
+import { AFTER_LOGIN, inviteCodeIn, invitedPlayerIn, withCallback } from "@/lib/safe-callback";
+import { AuthLink, AuthTitle } from "./auth-shell";
+import { Field, FormError } from "./auth-fields";
+import { CodeHeading, MakeRecoveryCode, RecoveryCode } from "./recovery-code";
+import { joinTeam, keepPassword, makeRecoveryCode } from "./account-api";
+import { Consent } from "./consent";
 
 /** The error code authorize() throws when sign-ins hit the rate limit (src/lib/auth.ts). */
 const RATE_LIMITED = "RATE_LIMITED";
 
-interface CredentialsFormProps {
-  mode: "login" | "register";
-}
+type Problem = { field: "nick" | "email" | "password" | "form"; text: React.ReactNode } | null;
 
-export function CredentialsForm({ mode }: CredentialsFormProps) {
+/**
+ * Email and password. After "register" the player goes on to /welcome (nick,
+ * team, backup code); someone with a team invite gives the nick here, joins
+ * at once and only saves the code.
+ */
+export function CredentialsForm({ mode, callback }: { mode: "login" | "register"; callback: string | null }) {
   const router = useRouter();
   const t = useT();
-  const [name, setName] = useState("");
+  const inviteCode = mode === "register" ? inviteCodeIn(callback) : null;
+  const [nick, setNick] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [error, setError] = useState("");
+  const [problem, setProblem] = useState<Problem>(null);
   const [loading, setLoading] = useState(false);
+  // Invited players: the backup code (null = making it failed, ask again) and the team's address.
+  const [joined, setJoined] = useState<{ code: string | null; next: string } | null>(null);
+  const at = (field: NonNullable<Problem>["field"]) => (problem?.field === field ? problem.text : null);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError("");
-    setLoading(true);
-
-    try {
-      if (mode === "register") {
-        if (password !== confirmPassword) {
-          setError(t("auth.passwordsDiffer"));
-          setLoading(false);
-          return;
-        }
-
-        const res = await fetch("/api/auth/register", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: name || undefined, email, password }),
-        });
-
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          setError(res.status === 429 ? t("auth.tooManyAttempts") : (data.error ?? t("auth.registerFailed")));
-          setLoading(false);
-          return;
-        }
-      }
-
-      const result = await signIn("credentials", {
-        email,
-        password,
-        redirect: false,
-      });
-
-      if (result?.error) {
-        setError(result.error === RATE_LIMITED ? t("auth.tooManyAttempts") : t("auth.invalidCredentials"));
-        setLoading(false);
-        return;
-      }
-
-      router.push(safeCallbackUrl());
-    } catch {
-      setError(t("common.error"));
-      setLoading(false);
+  async function register(): Promise<Problem> {
+    const name = nick.trim();
+    if (inviteCode && !name) return { field: "nick", text: t("auth.nickInvalid") };
+    const res = await fetch("/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: name || undefined, email, password }),
+    });
+    if (res.ok) return null;
+    if (res.status === 429) return { field: "form", text: t("auth.tooManyAttempts") };
+    if (res.status === 409) {
+      return {
+        field: "email",
+        text: (
+          <div className="-my-2.5">
+            {t("auth.emailTaken")} <AuthLink href={withCallback("/login", callback)}>{t("auth.signIn")}</AuthLink>
+          </div>
+        ),
+      };
     }
+    const body = (await res.json().catch(() => ({}))) as { code?: string };
+    return body.code === "email_refused"
+      ? { field: "email", text: t("auth.emailRefused") }
+      : { field: "form", text: t("auth.registerFailed") };
+  }
+
+  async function enter(): Promise<Problem> {
+    if (mode === "register") {
+      const refused = await register();
+      if (refused) return refused;
+    }
+    const result = await signIn("credentials", { email, password, redirect: false });
+    if (result?.error) {
+      return result.error === RATE_LIMITED
+        ? { field: "form", text: t("auth.tooManyAttempts") }
+        : { field: "password", text: t("auth.invalidCredentials") };
+    }
+    if (mode === "login") {
+      router.push(callback ?? AFTER_LOGIN);
+    } else if (inviteCode && callback) {
+      // Not joined (full, link replaced): the invite page says why.
+      const next = (await joinTeam(inviteCode, invitedPlayerIn(callback))) ?? callback;
+      const made = await makeRecoveryCode(password);
+      setJoined({ code: "code" in made ? made.code : null, next });
+    } else {
+      keepPassword(password);
+      router.push(withCallback("/welcome", callback));
+    }
+    return null;
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    setProblem(null);
+    const found = await enter().catch((): Problem => ({ field: "form", text: t("common.error") }));
+    setProblem(found);
+    // On success the button stays busy until the next screen.
+    if (found) setLoading(false);
+  }
+
+  if (joined) {
+    const done = () => router.push(joined.next);
+    return (
+      <div className="space-y-3">
+        <CodeHeading title={t("auth.codeTitle")} />
+        <p className="text-[13px] text-[var(--text-secondary)]">{t("auth.codeHint")}</p>
+        {joined.code ? (
+          <RecoveryCode code={joined.code} onDone={done} doneLabel={t("auth.done")} />
+        ) : (
+          <MakeRecoveryCode onCode={(code) => setJoined({ ...joined, code })} onCancel={done} cancelLabel={t("auth.later")} />
+        )}
+      </div>
+    );
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      {mode === "register" && (
-        <div>
-          <label htmlFor="name" className="mb-1.5 block text-sm font-medium text-[var(--text-secondary)]">
-            {t("auth.name")}
-          </label>
-          <Input
-            id="name"
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={t("auth.namePlaceholder")}
-          />
-        </div>
-      )}
-
-      <div>
-        <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-[var(--text-secondary)]">
-          {t("auth.email")}
-        </label>
-        <Input
-          id="email"
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder={t("auth.emailPlaceholder")}
+    <form onSubmit={submit} className="space-y-3">
+      {inviteCode && <AuthTitle>{t("auth.registerInvitedTitle")}</AuthTitle>}
+      {inviteCode && (
+        <Field
+          label={t("auth.nick")}
+          autoComplete="nickname"
+          value={nick}
+          onChange={(e) => setNick(e.target.value)}
+          maxLength={50}
+          error={at("nick")}
           required
         />
-      </div>
-
-      <div>
-        <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-[var(--text-secondary)]">
-          {t("auth.password")}
-        </label>
-        <Input
-          id="password"
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder={mode === "register" ? t("auth.passwordPlaceholderRegister") : t("auth.passwordPlaceholderLogin")}
-          required
-          minLength={mode === "register" ? 8 : undefined}
-        />
-      </div>
-
-      {mode === "register" && (
-        <div>
-          <label htmlFor="confirmPassword" className="mb-1.5 block text-sm font-medium text-[var(--text-secondary)]">
-            {t("auth.confirmPassword")}
-          </label>
-          <Input
-            id="confirmPassword"
-            type="password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            placeholder={t("auth.confirmPassword")}
-            required
-          />
-        </div>
       )}
-
-      {error && (
-        <p role="alert" className="rounded-lg border-l-[3px] border-[var(--mistake)] bg-[var(--mistake-muted)] px-3 py-2 text-sm text-[var(--mistake)]">
-          {error}
-        </p>
-      )}
-
-      {mode === "register" && (
-        <p className="text-xs leading-relaxed text-[var(--text-tertiary)]">
-          {t("auth.consentBefore")}{" "}
-          <Link href="/terms" className="font-medium text-[var(--accent)] hover:text-[var(--accent-hover)]">
-            {t("legal.termsLink")}
-          </Link>{" "}
-          {t("auth.consentAnd")}{" "}
-          <Link href="/privacy" className="font-medium text-[var(--accent)] hover:text-[var(--accent-hover)]">
-            {t("legal.privacyLink")}
-          </Link>
-          .
-        </p>
-      )}
-
+      <Field
+        label={t("auth.email")}
+        type="email"
+        autoComplete="email"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        placeholder={t("auth.emailPlaceholder")}
+        error={at("email")}
+        required
+      />
+      <Field
+        label={t(mode === "register" ? "auth.passwordNew" : "auth.password")}
+        type="password"
+        autoComplete={mode === "register" ? "new-password" : "current-password"}
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        minLength={mode === "register" ? 8 : undefined}
+        maxLength={200}
+        error={at("password")}
+        required
+      />
       <Button type="submit" variant="cta" size="lg" className="w-full" disabled={loading}>
-        {loading
-          ? mode === "register"
-            ? t("auth.creatingAccount")
-            : t("auth.signingIn")
-          : mode === "register"
-            ? t("auth.createAccount")
-            : t("auth.signIn")}
+        {mode === "login"
+          ? t(loading ? "auth.signingIn" : "auth.signIn")
+          : t(loading ? "auth.creatingAccount" : inviteCode ? "auth.inviteJoin" : "auth.createAccount")}
       </Button>
+      <FormError>{at("form")}</FormError>
+      {inviteCode && <Consent />}
     </form>
   );
-}
-
-/** Where to go after login: the middleware's `callbackUrl` when it is a same-site path. */
-export function safeCallbackUrl(): string {
-  const raw = new URLSearchParams(window.location.search).get("callbackUrl");
-  if (!raw) return "/matches";
-  try {
-    const url = new URL(raw, window.location.origin);
-    if (url.origin !== window.location.origin || url.pathname.startsWith("/api/")) return "/matches";
-    return url.pathname + url.search + url.hash;
-  } catch {
-    return "/matches";
-  }
 }

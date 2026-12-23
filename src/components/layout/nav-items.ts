@@ -12,7 +12,6 @@ import {
   Trophy,
   Shield,
   ListOrdered,
-  Library,
   Binoculars,
   ClipboardCheck,
   Target,
@@ -24,7 +23,6 @@ import {
   Clapperboard,
   UserRound,
   CreditCard,
-  Film,
   Sparkles,
   Map as MapIcon,
   type LucideIcon,
@@ -101,15 +99,6 @@ export const navGroups: NavGroup[] = [
       { href: "/players", labelKey: "nav.players", icon: ListOrdered },
       { href: "/compare", labelKey: "nav.compare", icon: GitCompare },
       { href: "/friends", labelKey: "nav.friends", icon: UserRound },
-    ],
-  },
-  {
-    id: "demos",
-    labelKey: "nav.groupDemos",
-    icon: Film,
-    items: [
-      { href: "/library", labelKey: "nav.library", icon: Library },
-      { href: "/queue", labelKey: "nav.queue", icon: ListOrdered },
     ],
   },
   {

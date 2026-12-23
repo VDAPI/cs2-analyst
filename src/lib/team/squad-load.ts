@@ -1,7 +1,7 @@
 /** Roster screen from the DB: one scan of the members' libraries gives the team matches and who plays with us. */
 import type { PrismaClient } from "@prisma/client";
 import { anchorSite, isRole, type SideProfile } from "@/lib/roles/roles";
-import { memberCandidates, uniqueDemos, type TeamContext } from "./load";
+import { guessMemberSteamId, memberCandidates, uniqueDemos, type TeamContext } from "./load";
 import { loadOverviewMatches, openingsBySide } from "./overview";
 import { minTogether, teamSideInMatch, type FinalSide } from "./roster";
 import { countRoles, identityChoices, squadPeers, type Squad, type SquadPlayer, type Suggestion } from "./squad";
@@ -20,6 +20,25 @@ export async function inGameNames(prisma: PrismaClient, steamIds: string[]): Pro
     select: { steamId: true, name: true },
   });
   return new Map(rows.map((r) => [r.steamId, r.name]));
+}
+
+/**
+ * An invitation: the players the team lists without an account, whom the
+ * visitor may be. Null when there is nothing to pick: nobody is listed, or the
+ * demos already know the visitor as somebody else.
+ */
+export async function joinChoices(prisma: PrismaClient, teamId: string, userId: string, invited: string | null) {
+  const [team, user, guess] = await Promise.all([
+    prisma.team.findUnique({ where: { id: teamId }, select: { extraSteamIds: true, members: { select: { steamId: true, user: { select: { steamId: true } } } } } }),
+    prisma.user.findUnique({ where: { id: userId }, select: { steamId: true } }),
+    guessMemberSteamId(prisma, userId),
+  ]);
+  const taken = new Set(team?.members.map((m) => m.steamId ?? m.user.steamId));
+  const names = await inGameNames(prisma, (team?.extraSteamIds ?? []).filter((id) => !taken.has(id)));
+  const known = user?.steamId ?? guess;
+  const preset = [invited, known].find((id) => id != null && names.has(id)) ?? null;
+  if (names.size === 0 || (known !== null && preset === null)) return null;
+  return { players: [...names].map(([steamId, name]) => ({ steamId, name })), preset };
 }
 
 /** `limit`: newest team matches the numbers come from. */

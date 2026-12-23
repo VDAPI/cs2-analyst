@@ -67,17 +67,27 @@ export function radarPoint(map: string): (x: number, y: number) => XY {
 /** Never zoom in further than this many radar pixels across: the viewer must still know where on the map it is. */
 export const MIN_FOCUS = 420;
 const FOCUS_PAD = 56;
+/** Room for a whole mark past the edge of the drawn map, for one that stands right at it. */
+const EDGE_PAD = 24;
 
 /**
  * The part of the radar around `points` at `aspect` (width / height), inside
  * the map's drawn box. No points = the whole drawn map.
  */
 export function focusCrop(map: string, points: XY[], aspect?: number): RadarCrop {
-  const full = getMapConfig(map) ? radarCrop(map) : FULL_RADAR;
-  if (points.length === 0) return full;
-  const ratio = aspect ?? full.w / full.h;
+  const drawn = getMapConfig(map) ? radarCrop(map) : FULL_RADAR;
+  if (points.length === 0) return drawn;
+  const ratio = aspect ?? drawn.w / drawn.h;
   const xs = points.map((p) => p[0]);
   const ys = points.map((p) => p[1]);
+  const left = Math.min(drawn.x, Math.min(...xs) - EDGE_PAD);
+  const top = Math.min(drawn.y, Math.min(...ys) - EDGE_PAD);
+  const full = {
+    x: left,
+    y: top,
+    w: Math.max(drawn.x + drawn.w, Math.max(...xs) + EDGE_PAD) - left,
+    h: Math.max(drawn.y + drawn.h, Math.max(...ys) + EDGE_PAD) - top,
+  };
   const x0 = Math.min(...xs) - FOCUS_PAD;
   const x1 = Math.max(...xs) + FOCUS_PAD;
   const y0 = Math.min(...ys) - FOCUS_PAD;

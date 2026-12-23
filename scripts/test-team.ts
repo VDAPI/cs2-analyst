@@ -572,6 +572,8 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
   const wide = focusCrop("de_mirage", [[100, 160], [940, 890]], 16 / 9);
   check("play map: no marks = whole map, few marks = a zoom no tighter than MIN_FOCUS", full.w === getMapConfig("de_mirage")!.content!.w && zoom.w === MIN_FOCUS && zoom.h === MIN_FOCUS);
   check("play map: the zoom stays inside the map and keeps its shape", zoom.x >= full.x && zoom.x + zoom.w <= full.x + full.w && Math.abs(wide.w / wide.h - 16 / 9) < 0.01);
+  const edge = focusCrop("de_mirage", [[300, full.y + 4], [600, full.y + full.h - 60]], 1.18);
+  check("play map: a mark at the edge of the map is not cut", edge.y <= full.y + 4 - 20 && Math.abs(edge.w / edge.h - 1.18) < 0.01);
   check("play map: every mark is inside the zoom", wide.x <= 100 && wide.x + wide.w >= 940 && wide.y <= 160 && wide.y + wide.h >= 890);
   const box = (x: number, y: number) => ({ at: [x, y] as [number, number], w: 60, h: 14, r: 8 });
   const sides = placeLabels([box(300, 400), box(340, 400), box(945, 500)], full);

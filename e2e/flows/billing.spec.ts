@@ -57,17 +57,31 @@ test("testowa płatność podnosi limit", async ({ page, seed }, testInfo) => {
   const current = page.getByTestId("billing-current");
   await expect(current).toContainText("Pro");
   await expect(current).toContainText("Aktywna");
+  await expect(current).toContainText(/odnawia się \d/);
+  await expect(page.locator('[data-plan="PRO"]')).toContainText("Twój plan");
+  // The own plan, billed monthly: only the yearly period offers a change (dimmed here, payments are off).
+  const pro = page.locator('[data-plan="PRO"]');
+  await expect(pro.getByRole("button")).toHaveCount(0);
+  await page.getByRole("radio", { name: /Rocznie/ }).click();
+  await expect(pro.getByRole("button", { name: "Przejdź na roczny" })).toBeVisible();
+  // A shut panel shows its result.
+  await page.getByRole("button", { name: "Twój plan" }).click();
+  await expect(current).toBeHidden();
+  await expect(page.getByRole("region", { name: "Twój plan" })).toContainText(/Pro\s*\d+\/\d+/);
+  await page.getByRole("button", { name: "Twój plan" }).click();
   // The account's monthly limit is an admin override (seed), so the kept-demos
   // limit shows the plan: Free 3, Pro 50.
   await expect(page.getByText(/^\d+\/50$/)).toBeVisible();
 
   await page.goto("/settings");
-  await expect(page.getByText(/^\d+\/50$/)).toBeVisible();
+  await expect(page.getByTestId("settings-plan").getByRole("heading", { name: "Pro" })).toBeVisible();
 
   // Cancelled: back to the free plan's limit.
   const deleted = await send(subscriptionEvent("customer.subscription.deleted", seed.userId, "canceled", runId));
   expect(deleted.ok()).toBe(true);
   await page.goto("/billing");
   await expect(page.getByTestId("billing-current")).toContainText("Darmowy");
+  await expect(page.getByTestId("billing-current")).toContainText("Subskrypcja Pro: anulowana");
+  await expect(page.locator('[data-plan="FREE"]')).toContainText("Twój plan");
   await expect(page.getByText(/^\d+\/3$/)).toBeVisible();
 });

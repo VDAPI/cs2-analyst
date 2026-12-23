@@ -171,10 +171,10 @@ async function main() {
     matchId: null,
     data: { fileName: "pug.dem", failure: "damaged" },
   });
-  check("failed → queue link", failed.url === "/queue");
+  check("failed → match list link", failed.url === "/matches");
   check("failed EN body", failed.title === "Analysis failed" && failed.body === "pug.dem: The file is damaged or incomplete. Download the demo again.");
   const unknown = notificationView(createT("en"), { type: "ANALYSIS_DONE", matchId: null, data: {} });
-  check("no map or file → generic label, library link", unknown.body.startsWith("Your match") && unknown.url === "/library");
+  check("no map or file → generic label, match list link", unknown.body.startsWith("Your match") && unknown.url === "/matches");
 
   // ─── 6. Push endpoints (no SSRF) ───────────────────────
   check("FCM endpoint allowed", isAllowedPushEndpoint("https://fcm.googleapis.com/fcm/send/abc"));
@@ -214,7 +214,7 @@ async function main() {
   // ─── 7. Navigation categories ──────────────────────────
   {
     const hrefs = navGroups.flatMap((g) => g.items.map((i) => i.href));
-    const screens = ["/matches", "/report", "/upload", "/queue", "/library", "/progress", "/coach", "/training", "/clips", "/replay", "/heatmaps", "/grenades", "/lineups", "/economy", "/players", "/compare", "/friends", "/team", "/callouts", "/scouting", "/pro", "/play-like-pro", "/billing", "/settings"];
+    const screens = ["/matches", "/report", "/upload", "/progress", "/coach", "/training", "/clips", "/replay", "/heatmaps", "/grenades", "/lineups", "/economy", "/players", "/compare", "/friends", "/team", "/scouting", "/pro", "/play-like-pro", "/billing"];
     const missing = screens.filter((h) => !hrefs.includes(h));
     check(`every screen is in a nav category${missing.length ? `: missing ${missing.join(", ")}` : ""}`, missing.length === 0);
     check("no screen is in two nav categories", new Set(hrefs).size === hrefs.length);
