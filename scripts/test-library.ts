@@ -257,7 +257,7 @@ async function queueRecovery() {
     "failure reasons",
     failureReason("This is a CS:GO demo. Only CS2 demos can be analysed.") === "csgo" &&
       failureReason("This file is not a CS2 demo") === "notDemo" &&
-      failureReason("Demo file is corrupt or not a CS2 demo") === "notDemo" &&
+      failureReason("Demo file is corrupt or not a CS2 demo") === "damaged" &&
       failureReason("The packed file is damaged") === "damaged" &&
       failureReason("job stalled more than allowable limit") === "interrupted" &&
       failureReason("The replay is no longer available on Valve's servers") === "gone" &&

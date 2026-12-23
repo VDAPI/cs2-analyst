@@ -433,7 +433,7 @@ export const en: Messages = {
     ahead: "{n} before it",
     readyIn: "ready in {time}",
     allReadyIn: "All ready in {time}",
-    underMinute: "under a minute",
+    seconds: "about {n} s",
     minutes: "about {n} min",
     uploadAgain: "Upload again",
     failure: {

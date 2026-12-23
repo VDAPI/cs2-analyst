@@ -87,10 +87,10 @@ test("uszkodzone demo kończy się błędem w kolejce", async ({ page }, testInf
   const name = `e2e-zepsute-${testInfo.project.name}.dem`;
   // CS2 magic, so it passes the upload's header check and fails in the parser.
   await uploadDemo(page, name, "PBDEMS2\0 to nie jest demo CS2");
-  await expect(page.getByText("Demo file is corrupt or not a CS2 demo")).toBeVisible({ timeout: ANALYSIS_TIMEOUT });
+  await expect(page.getByText("Plik jest uszkodzony albo niepełny.")).toBeVisible({ timeout: ANALYSIS_TIMEOUT });
 
   await page.goto("/queue");
-  const item = page.locator("div").filter({ hasText: name }).filter({ has: page.getByRole("button", { name: "Ponów" }) }).last();
+  const item = page.locator("div").filter({ hasText: name }).filter({ has: page.getByRole("link", { name: "Wgraj ponownie" }) }).last();
   await expect(item).toBeVisible();
   await item.getByRole("button", { name: "Usuń" }).click();
   await expect(page.getByText(name)).toHaveCount(0);
@@ -99,5 +99,5 @@ test("uszkodzone demo kończy się błędem w kolejce", async ({ page }, testInf
 test("plik, który nie jest demem CS2, jest odrzucony przy wysyłaniu", async ({ page }, testInfo) => {
   const name = `e2e-nie-demo-${testInfo.project.name}.dem`;
   await uploadDemo(page, name, "PK\u0003\u0004 archiwum zip z inną nazwą");
-  await expect(page.getByText("This file is not a CS2 demo")).toBeVisible();
+  await expect(page.getByText("To nie jest demo z CS2.")).toBeVisible();
 });

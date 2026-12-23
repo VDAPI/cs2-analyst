@@ -11,8 +11,8 @@ export function isFailureReason(value: unknown): value is FailureReason {
 
 const RULES: Array<[RegExp, FailureReason]> = [
   [/CS:GO demo/i, "csgo"],
-  [/not (a|an) CS2 demo|not a Source ?2|Only \.dem/i, "notDemo"],
   [/corrupt|damaged|unexpected end|malformed|out of bounds|EntityNotFound|DemoEndsEarly|no rounds|OutOfB(ytes|its)Error|FailedByteRead|DecompressionFailure|OutOfBounds|UnknownDemoCmd|ClassMapperNotFound/i, "damaged"],
+  [/not (a|an) CS2 demo|not a Source ?2|Only \.dem/i, "notDemo"],
   [/larger than|too large/i, "tooLarge"],
   [/no longer available|is gone/i, "gone"],
   [/file is missing|ENOENT|NoSuchKey|R2 GET .* 404/i, "missing"],

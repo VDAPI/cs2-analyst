@@ -132,7 +132,7 @@ export function QueueList({ initialItems }: { initialItems: QueueItem[] }) {
   const waits = items.filter((i) => ACTIVE.includes(i.stage)).map((i) => i.readyInS);
   const allReadyInS = waits.length > 1 && waits.every((w) => w !== null) ? Math.max(...(waits as number[])) : null;
   const inTime = (s: number) =>
-    s < 60 ? t("queue.underMinute") : t("queue.minutes", { n: Math.ceil(s / 60) });
+    s <= 55 ? t("queue.seconds", { n: Math.max(5, Math.ceil(s / 5) * 5) }) : t("queue.minutes", { n: Math.ceil(s / 60) });
 
   return (
     <div className="space-y-3">
@@ -171,7 +171,7 @@ export function QueueList({ initialItems }: { initialItems: QueueItem[] }) {
             className="border-l-[3px] p-3 sm:p-4"
             style={{ borderLeftColor: STAGE_BORDER[it.stage] }}
           >
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className={`flex gap-3 sm:flex-row sm:items-center ${it.stage === "queued" ? "items-center" : "flex-col"}`}>
               <div className="flex min-w-0 flex-1 items-start gap-3">
                 {it.map ? (
                   <MapThumb map={it.map} size="sm" />
@@ -185,8 +185,8 @@ export function QueueList({ initialItems }: { initialItems: QueueItem[] }) {
                 )}
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <p className="font-display font-semibold text-[var(--text-primary)]">
-                      {it.map ? mapDisplayName(it.map) : "Demo"}
+                    <p className="min-w-0 truncate font-display font-semibold text-[var(--text-primary)]">
+                      {it.map ? mapDisplayName(it.map) : it.label}
                     </p>
                     <SourceBadge source={it.source} />
                     <Badge variant={STAGE_BADGE[it.stage]}>
@@ -198,31 +198,33 @@ export function QueueList({ initialItems }: { initialItems: QueueItem[] }) {
                     </Badge>
                   </div>
                   <p className="mt-0.5 truncate text-xs text-[var(--text-tertiary)]">
-                    {it.label}
-                    <span aria-hidden> · </span>
-                    <span className="font-mono tabular-nums">{formatDateTime(it.createdAt)}</span>
+                    {it.map && (
+                      <>
+                        {it.label}
+                        <span aria-hidden> · </span>
+                      </>
+                    )}
+                    {active && it.readyInS !== null ? (
+                      <span className="text-[var(--text-secondary)]">{t("queue.readyIn", { time: inTime(it.readyInS) })}</span>
+                    ) : active && it.ahead ? (
+                      <span className="text-[var(--text-secondary)]">{t("queue.ahead", { n: it.ahead })}</span>
+                    ) : (
+                      <span className="font-mono tabular-nums">{formatDateTime(it.createdAt)}</span>
+                    )}
                   </p>
                   {it.failure && (
                     <p className="mt-1 text-xs text-[var(--mistake)]">{t(`queue.failure.${it.failure}`)}</p>
                   )}
-                  {active && it.readyInS !== null && (
-                    <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                      {it.ahead ? `${t("queue.ahead", { n: it.ahead })} · ` : ""}
-                      {t("queue.readyIn", { time: inTime(it.readyInS) })}
-                    </p>
-                  )}
-                  {active && it.readyInS === null && !!it.ahead && (
-                    <p className="mt-1 text-xs text-[var(--text-secondary)]">{t("queue.ahead", { n: it.ahead })}</p>
-                  )}
                   {it.stage === "parsing" && (
-                    <Progress value={it.progress} label="Postęp analizy" className="mt-2" />
+                    // The badge above says the same in words.
+                    <div aria-hidden className="mt-2">
+                      <Progress value={it.progress} />
+                    </div>
                   )}
-                  {(it.stage === "queued" || it.stage === "downloading") && (
-                    <Progress label={STAGE_LABEL[it.stage]} className="mt-2" />
-                  )}
+                  {it.stage === "downloading" && <Progress label={STAGE_LABEL.downloading} className="mt-2" />}
                 </div>
               </div>
-              <div className="flex flex-shrink-0 flex-wrap items-center gap-2 pl-12 sm:pl-0">
+              <div className={`flex flex-shrink-0 flex-wrap items-center gap-2 sm:pl-0 ${it.stage === "queued" ? "" : "pl-12"}`}>
                 {it.stage === "done" && it.matchId && (
                   <Link
                     href={`/matches/${it.matchId}`}

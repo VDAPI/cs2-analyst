@@ -436,7 +436,7 @@ export const pl = {
     ahead: "przed nim: {n}",
     readyIn: "gotowe za {time}",
     allReadyIn: "Wszystkie gotowe za {time}",
-    underMinute: "niecałą minutę",
+    seconds: "ok. {n} s",
     minutes: "ok. {n} min",
     uploadAgain: "Wgraj ponownie",
     failure: {
