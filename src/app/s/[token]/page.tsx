@@ -7,9 +7,7 @@ import { EmptyState, PageHeader } from "@/components/ui";
 import { PublicShell } from "@/components/share/public-shell";
 import { ClipPlayer } from "@/components/clips/clip-player";
 import { LazyFindingClip } from "@/components/replay/finding-clip-lazy";
-import { getFindings } from "@/lib/findings/persist";
-import { loadPlayerReport, reportClipContext } from "@/lib/findings/player-report";
-import { toFindingView } from "@/lib/findings/view";
+import { reportClipContext } from "@/lib/findings/player-report";
 import { noteShapes } from "@/lib/replay/notes";
 import { fmtClock } from "@/lib/replay/clock";
 import { clockByNote, loadPublicNotes } from "@/lib/replay/notes-load";
@@ -17,8 +15,8 @@ import { shareStands } from "@/lib/sharing/access";
 import { MOMENT_CLIP, isShareToken } from "@/lib/sharing/share";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { formatDate } from "@/lib/utils/formatters";
-import { loadReportNorms } from "@/lib/norms/report-norms";
 import { ReportBody } from "@/app/(dashboard)/report/[matchId]/report-body";
+import { REPORT_MATCH_SELECT, asReportTab, loadReport } from "@/app/(dashboard)/report/[matchId]/report-data";
 import { highlightTitle, replayClipText, type ClipShare } from "@/lib/clips/clip";
 import { parseClipShare } from "@/lib/clips/clip-schema";
 import { findingDef, isFindingType } from "@/lib/findings/catalog";
@@ -28,9 +26,8 @@ import type { TFunction } from "@/lib/i18n/translate";
 
 interface Props {
   params: Promise<{ token: string }>;
+  searchParams: Promise<{ tab?: string; s?: string }>;
 }
-
-const TICK_RATE = 64;
 
 /** Title of a shared clip: the highlight ("Clutch 1v3") or the mistake's name. */
 function clipTitle(t: TFunction, locale: Locale, clip: ClipShare): string {
@@ -61,13 +58,8 @@ async function loadShare(token: string) {
       user: { select: { name: true, publicProfile: true, publicSlug: true } },
       match: {
         select: {
-          id: true,
-          map: true,
+          ...REPORT_MATCH_SELECT,
           date: true,
-          scoreCT: true,
-          scoreT: true,
-          players: { select: { steamId: true, name: true, team: true } },
-          rounds: { select: { number: true, startTick: true } },
           upload: { select: { deletedAt: true, userId: true } },
         },
       },
@@ -78,7 +70,7 @@ async function loadShare(token: string) {
   return share;
 }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params }: Pick<Props, "params">): Promise<Metadata> {
   const { token } = await params;
   const share = await loadShare(token);
   if (!share) return { title: "CS2 Analyst", robots: { index: false } };
@@ -97,11 +89,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 /** A public link (S16): one player's report of a match, one replay moment, or a 2D clip (S25). Read-only, no login. */
-export default async function SharedPage({ params }: Props) {
+export default async function SharedPage({ params, searchParams }: Props) {
   const { token } = await params;
   const share = await loadShare(token);
   if (!share) notFound();
-  const { t, locale } = await getT();
+  const i18n = await getT();
+  const { t, locale } = i18n;
   await prisma.share.update({ where: { id: share.id }, data: { views: { increment: 1 } } });
 
   const match = share.match;
@@ -121,8 +114,8 @@ export default async function SharedPage({ params }: Props) {
     const round = share.roundNumber;
     const cut = clip.kind === "replay" ? await replayText(t, share, clip) : null;
     const title = cut?.title ?? clipTitle(t, locale, clip);
-    const startTick = match.rounds.find((r) => r.number === round)?.startTick ?? 0;
-    const at = Math.max(0, (clip.focus - startTick) / TICK_RATE);
+    const clocks = await clockByNote(prisma, match.id, [{ id: "clip", roundNumber: round, tick: clip.focus }]);
+    const at = fmtClock(clocks.get("clip") ?? 0);
     const where = t("shared.momentTitle", { map: ctx.mapName, round });
     // A team play names everyone in it.
     const names = clip.players?.map((id) => nameOf.get(id) ?? id).join(", ") || player;
@@ -256,30 +249,24 @@ export default async function SharedPage({ params }: Props) {
   }
 
   // Report link.
-  const steamId = share.steamId;
-  const all = (await getFindings(prisma, match.id)).map(toFindingView);
-  const loaded = steamId ? await loadPlayerReport(prisma, match.id, steamId, all) : null;
-  const norms =
-    steamId && loaded?.hasData
-      ? await loadReportNorms(prisma, { matchId: match.id, steamId, map: match.map, metrics: loaded.metrics, rounds: loaded.rounds, t })
-      : null;
+  const { tab, s } = await searchParams;
+  const report = share.steamId ? await loadReport(prisma, match, [share.steamId]) : null;
 
   return (
     <PublicShell>
-      <PageHeader
-        eyebrow={<>{t("shared.reportEyebrow")}</>}
-        title={`${ctx.mapName}`}
-        description={
-          <>
-            {scoreline} · <span className="font-mono">{formatDate(match.date)}</span>
-            {player && <> · {t("shared.player", { name: player })}</>} · {sharedBy}
-          </>
-        }
-      />
-      {loaded?.hasData ? (
-        <div className="min-w-0 space-y-8">
-          <ReportBody report={loaded.report} ctx={ctx} nameOf={nameOf} norms={norms} />
-        </div>
+      <p className="mb-2 text-sm text-[var(--text-tertiary)]">
+        {t("shared.reportEyebrow")} · <span className="font-mono">{formatDate(match.date)}</span> · {sharedBy}
+      </p>
+      {report ? (
+        <ReportBody
+          report={report}
+          tab={asReportTab(tab)}
+          situation={s ?? null}
+          ctx={ctx}
+          base={`/s/${share.token}`}
+          pickable={false}
+          i18n={i18n}
+        />
       ) : (
         <EmptyState title={t("shared.noData")} />
       )}

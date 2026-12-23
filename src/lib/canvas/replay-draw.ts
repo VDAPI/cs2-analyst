@@ -1,4 +1,5 @@
 /** Map note pin of the 2D clips. Everything else on the replay's map is drawn by `scene.ts`. */
+import { pageFont } from "./page-font";
 import { CANVAS_COLORS } from "./palette";
 
 /**
@@ -33,7 +34,7 @@ export function drawNotePin(
   ctx.strokeStyle = CANVAS_COLORS.canvas;
   ctx.stroke();
   ctx.fillStyle = CANVAS_COLORS.canvas;
-  ctx.font = `bold ${Math.round(12 * ui)}px "Geist Mono", monospace`;
+  ctx.font = `bold ${Math.round(12 * ui)}px ${pageFont("mono")}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(label, x, cy + 0.5);

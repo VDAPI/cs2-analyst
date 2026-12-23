@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, ZoomIn } from "lucide-react";
 import { useRadarImage } from "@/components/maps/use-canvas";
-import { drawBoardItems, hasAction, nadeCallouts, nadeLeft, pageFont, planLabels, playClock, playFrame, spreadTokens, stepMs, thrownIn, tokenGap, tokenNumbers, type BoardLabels, type PlayFrame } from "@/lib/canvas/board-draw";
+import { drawBoardItems, hasAction, nadeCallouts, nadeLeft, planLabels, playClock, playFrame, spreadTokens, stepMs, thrownIn, tokenGap, tokenNumbers, type BoardLabels, type PlayFrame } from "@/lib/canvas/board-draw";
+import { pageFont } from "@/lib/canvas/page-font";
 import { CANVAS_COLORS } from "@/lib/canvas/palette";
 import type { RadarConfig } from "@/lib/canvas/radar";
 import { clockText, type BoardItem, type BoardSide, type BoardStep, type XY } from "@/lib/team/board";

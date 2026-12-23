@@ -1,282 +1,326 @@
 import { Suspense } from "react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
 import { getServerSession } from "next-auth";
+import { ArrowLeft, Clapperboard, ClipboardCheck, Crosshair, DollarSign, Flame, Footprints, Play, Users } from "lucide-react";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { ownMatchWhere } from "@/lib/sharing/access";
-import { notFound } from "next/navigation";
-import { Card, PageHeader, buttonVariants } from "@/components/ui";
-import { MapThumb } from "@/components/match";
+import { ownScore } from "@/lib/match-score";
+import { MapThumb, resultFor, type MatchResult } from "@/components/match";
 import { MatchLiveStrip } from "@/components/replay/live/live-strip";
-import Link from "next/link";
-import { ClipboardCheck, Crosshair, DollarSign, Flame, Footprints, Play, Clapperboard, Users } from "lucide-react";
-import { RoundTimeline } from "./round-timeline";
-import { ScoreboardLegend, ScoreboardTable } from "./scoreboard-table";
+import { Studio } from "@/components/studio";
+import { InfoPopover, buttonVariants } from "@/components/ui";
+import { getFindings, loadLiveStarts } from "@/lib/findings/persist";
+import { causeName } from "@/lib/findings/causes";
+import { buildSituations, situationHref } from "@/lib/findings/situations";
+import { toFindingView } from "@/lib/findings/view";
+import type { TFunction } from "@/lib/i18n/format";
+import { getT } from "@/lib/i18n/server";
+import { buildMatchOverview, liveStartsOf, oppTeam, type RoundView } from "@/lib/match/overview";
+import { cn } from "@/lib/utils/cn";
 import { formatDate } from "@/lib/utils/formatters";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import { detectMultiKills, multiKillsByRound } from "@/lib/utils/multiKills";
-import { detectTradeKills } from "@/lib/utils/tradeKills";
-import { detectClutchesBySide } from "@/lib/utils/clutches";
-import { createSideResolver } from "@/lib/utils/sideSplit";
+import type { Side } from "@/lib/utils/sideSplit";
+import { RoundTimeline } from "./round-timeline";
+import type { RoundExtras } from "./round-panel";
+import { SideTag } from "./side-tag";
+import { ScoreboardTable, type ScoreboardPlayer } from "./scoreboard-table";
 
 interface Props {
   params: Promise<{ matchId: string }>;
+  searchParams: Promise<{ r?: string }>;
 }
 
-function formatDuration(seconds: number): string {
-  const m = Math.floor(seconds / 60);
-  const s = Math.round(seconds % 60);
-  return `${m}:${s.toString().padStart(2, "0")}`;
-}
+const RESULT_CLASS: Record<MatchResult, string> = {
+  W: "bg-[var(--accent-2-muted)] text-[var(--accent-2)]",
+  L: "bg-[var(--surface-4)] text-[var(--text-primary)]",
+  D: "bg-[var(--surface-3)] text-[var(--text-secondary)]",
+};
 
-export default async function MatchDetailPage({ params }: Props) {
-  const { matchId } = await params;
+export default async function MatchDetailPage({ params, searchParams }: Props) {
+  const [{ matchId }, { r }, session, { t, locale }] = await Promise.all([
+    params,
+    searchParams,
+    getServerSession(authOptions),
+    getT(),
+  ]);
 
   // The uploader's own match (admins may open any; share links use /s/[token]).
   const where = await ownMatchWhere(matchId, { allowAdmin: true });
   if (!where) notFound();
-  const session = await getServerSession(authOptions);
 
   const match = await prisma.match.findFirst({
     where,
     include: {
+      upload: { select: { fileUrl: true, demoDeletedAt: true } },
       players: { orderBy: { hltvRating: "desc" } },
       rounds: {
         orderBy: { number: "asc" },
         include: {
           kills: { orderBy: { tick: "asc" } },
+          bombs: { orderBy: { tick: "asc" } },
+          ticks: { select: { id: true } },
         },
       },
     },
   });
-
   if (!match) notFound();
 
-  const ctPlayers = match.players.filter((p) => p.team === "CT");
-  const tPlayers = match.players.filter((p) => p.team === "T");
-  const ctWon = match.scoreCT >= match.scoreT;
-  const tWon = match.scoreT >= match.scoreCT;
-  // Players are ordered by rating, so the first one is the match MVP.
-  const bestSteamId = match.players[0]?.steamId ?? null;
+  const me = match.players.find((p) => p.steamId === session?.user?.steamId) ?? null;
+  const overview = buildMatchOverview({ ...match, viewerId: me?.steamId ?? null });
+  const views = overview.segments.flatMap((s) => s.rounds);
 
-  // Team mapping for trade / clutch detection
-  const teamBySteamId = new Map<string, "CT" | "T">();
-  for (const p of match.players) {
-    teamBySteamId.set(p.steamId, p.team as "CT" | "T");
-  }
+  // Rounds analysed before replay data was stored still open while the .dem is on disk.
+  const demoOnDisk = !!match.upload?.fileUrl && match.upload.demoDeletedAt == null;
+  const replayRounds = match.rounds.filter((x) => demoOnDisk || x.ticks).map((x) => x.number);
 
-  const allKills = match.rounds.flatMap((r) =>
-    r.kills.map((k) => ({ ...k, roundId: r.id }))
-  );
+  const [own, opp] = ownScore(overview.ownTeam, match.scoreCT, match.scoreT);
+  const result = me ? resultFor(me.team, match.scoreCT, match.scoreT) : null;
+  const names: [string, string] = me
+    ? [t("raport.mecz.us"), t("raport.mecz.them")]
+    : [t("raport.mecz.teamA"), t("raport.mecz.teamB")];
 
-  // Per-player wallbang / smoke / no-scope kill counts
-  const specialsBySteamId = new Map<
-    string,
-    { wallbangs: number; smokeKills: number; noScopeKills: number }
-  >();
-  for (const k of allKills) {
-    if (!k.wallbang && !k.throughSmoke && !k.noScope) continue;
-    let s = specialsBySteamId.get(k.attackerSteamId);
-    if (!s) {
-      s = { wallbangs: 0, smokeKills: 0, noScopeKills: 0 };
-      specialsBySteamId.set(k.attackerSteamId, s);
-    }
+  // Halves, then every overtime as one.
+  const overtimes = overview.segments.filter((s) => s.kind === "overtime");
+  const scoreParts: { side: Side | null; score: [number, number] }[] = overview.segments.filter((s) => s.kind === "half");
+  if (overtimes.length > 0)
+    scoreParts.push({ side: null, score: [0, 1].map((i) => overtimes.reduce((n, s) => n + s.score[i], 0)) as [number, number] });
+
+  // Players come ordered by rating, so a place is a position in the list.
+  const best = match.players[0];
+  const rated = me ?? best;
+  const inTeam = match.players.filter((p) => p.team === rated?.team);
+  const rating = rated?.hltvRating.toLocaleString(locale === "en" ? "en-US" : "pl-PL", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+
+  const specials = new Map<string, { wallbangs: number; smokeKills: number }>();
+  for (const k of match.rounds.flatMap((x) => x.kills)) {
+    const s = specials.get(k.attackerSteamId) ?? { wallbangs: 0, smokeKills: 0 };
     if (k.wallbang) s.wallbangs++;
     if (k.throughSmoke) s.smokeKills++;
-    if (k.noScope) s.noScopeKills++;
+    specials.set(k.attackerSteamId, s);
   }
+  const teamRows = (team: string): ScoreboardPlayer[] =>
+    match.players
+      .filter((p) => p.team === team)
+      .map((p) => ({
+        steamId: p.steamId,
+        name: p.name,
+        kills: p.kills,
+        deaths: p.deaths,
+        assists: p.assists,
+        adr: p.adr,
+        rating: p.hltvRating,
+        hsPercent: p.hsPercent,
+        firstKills: p.firstKills,
+        firstDeaths: p.firstDeaths,
+        tradedDeaths: overview.tradedDeaths[p.steamId] ?? 0,
+        wallbangs: specials.get(p.steamId)?.wallbangs ?? 0,
+        smokeKills: specials.get(p.steamId)?.smokeKills ?? 0,
+      }));
 
-  const augmentPlayer = (p: (typeof match.players)[number]) => ({
-    ...p,
-    wallbangs: specialsBySteamId.get(p.steamId)?.wallbangs ?? 0,
-    smokeKills: specialsBySteamId.get(p.steamId)?.smokeKills ?? 0,
-  });
-
-  const trade = detectTradeKills({
-    kills: allKills,
-    teamBySteamId,
-    tickRate: match.tickRate,
-  });
-
-  // MatchPlayer.team is the side a player finished on; resolve the side
-  // actually played in each round before comparing with round.winner.
-  const sideAt = createSideResolver(match.rounds);
-
-  const clutches = detectClutchesBySide({
-    rounds: match.rounds.map((r) => ({
-      id: r.id,
-      number: r.number,
-      winner: r.winner as "CT" | "T",
-      kills: r.kills,
-    })),
-    finalTeamBySteamId: teamBySteamId,
-    sideAt,
-  });
-
-  const clutchByRoundNumber: Record<
-    number,
-    { steamId: string; playerName: string; team: "CT" | "T"; size: 1 | 2 | 3 | 4 | 5; won: boolean }
-  > = {};
-  for (const c of clutches) {
-    const player = match.players.find((p) => p.steamId === c.clutcherSteamId);
-    clutchByRoundNumber[c.roundNumber] = {
-      steamId: c.clutcherSteamId,
-      playerName: player?.name ?? c.clutcherSteamId,
-      team: c.clutcherTeam,
-      size: c.size,
-      won: c.won,
-    };
-  }
-
-  // Serialize rounds + kills for client component
-  const roundsData = match.rounds.map((r) => ({
-    number: r.number,
-    winner: r.winner as "CT" | "T",
-    winReason: r.winReason,
-    buyTypeCT: r.buyType_CT as string,
-    buyTypeT: r.buyType_T as string,
-    kills: r.kills.map((k) => ({
-      attackerSteamId: k.attackerSteamId,
-      attackerName: k.attackerName,
-      victimName: k.victimName,
-      victimSteamId: k.victimSteamId,
-      weapon: k.weapon,
-      headshot: k.headshot,
-      wallbang: k.wallbang,
-      throughSmoke: k.throughSmoke,
-      noScope: k.noScope,
-      isFirstKill: k.isFirstKill,
-      traded: trade.tradedKillIds.has(k.id),
-      tradeKill: trade.tradeKillIds.has(k.id),
-      attackerTeam: (() => {
-        const team = teamBySteamId.get(k.attackerSteamId);
-        return team ? sideAt(team, r.number) : null;
-      })(),
-      // Suicides / world deaths and team kills are not frags (multi-kills).
-      teamKill:
-        k.attackerSteamId === k.victimSteamId ||
-        (teamBySteamId.get(k.attackerSteamId) !== undefined &&
-          teamBySteamId.get(k.attackerSteamId) === teamBySteamId.get(k.victimSteamId)),
-    })),
-  }));
-
-  // Detect multi-kills (3K, 4K, ace)
-  const multiKills = detectMultiKills(roundsData);
-  const multiKillMap = Object.fromEntries(multiKillsByRound(multiKills));
-
-  const toolLinks = [
-    { href: `/report/${matchId}`, label: "Co poprawić", icon: ClipboardCheck, primary: true },
-    { href: `/matches/${matchId}/team`, label: "Analiza drużynowa", icon: Users },
-    { href: `/economy/${matchId}`, label: "Ekonomia", icon: DollarSign },
-    { href: `/heatmaps/${matchId}`, label: "Heatmapa", icon: Flame },
-    { href: `/replay/${matchId}`, label: "Replay 2D", icon: Play },
-    { href: `/grenades/${matchId}`, label: "Granaty", icon: Crosshair },
-    { href: `/mechanics/${matchId}`, label: "Mechanika", icon: Footprints },
-    { href: `/clips?match=${matchId}`, label: "Akcje", icon: Clapperboard },
+  const tools = [
+    { href: `/matches/${matchId}/team`, label: t("raport.mecz.team"), icon: Users },
+    { href: `/economy/${matchId}`, label: t("raport.mecz.economy"), icon: DollarSign },
+    { href: `/mechanics/${matchId}`, label: t("raport.mecz.mechanics"), icon: Footprints },
+    { href: `/grenades/${matchId}`, label: t("raport.mecz.grenades"), icon: Crosshair },
+    { href: `/heatmaps/${matchId}`, label: t("raport.mecz.heatmap"), icon: Flame },
+    { href: `/clips?match=${matchId}`, label: t("raport.mecz.clips"), icon: Clapperboard },
   ];
 
-  const meta = [
-    formatDate(match.date),
-    match.duration > 0 ? formatDuration(match.duration) : null,
-    match.server || null,
-  ].filter((x): x is string => !!x);
+  const requested = Number(r);
+  const initialRound = views.some((v) => v.number === requested) ? requested : views[0]?.number ?? null;
 
   return (
-    <div className="space-y-6">
-      {session?.user?.id && (
-        <Suspense>
-          <MatchLiveStrip prisma={prisma} userId={session.user.id} matchId={matchId} />
-        </Suspense>
-      )}
-      <PageHeader
-        back={{ href: "/matches", label: "Wróć do meczów" }}
-        eyebrow="Analiza meczu"
-        title={mapDisplayName(match.map)}
-        description={
-          <span className="flex flex-wrap gap-x-2">
-            {meta.map((m, i) => (
-              <span key={i} className={i === 1 ? "font-mono tabular-nums" : undefined}>
-                {i > 0 && <span className="mr-2 text-[var(--text-disabled)]">·</span>}
-                {m}
-              </span>
-            ))}
-          </span>
-        }
-      />
-
-      {/* Match hero: score, tools, round timeline */}
-      <Card>
-        <div className="flex items-center justify-between gap-4">
-          <MapThumb map={match.map} size="lg" className="hidden sm:block" />
-          <div className="flex flex-1 items-center justify-center gap-4 sm:gap-6">
-            <div className="text-center">
-              <p className="label-overline text-[var(--ct-blue)]">CT</p>
-              <p
-                className="font-mono text-4xl font-bold leading-none tabular-nums sm:text-5xl"
-                style={{ color: ctWon ? "var(--ct-blue)" : "var(--text-tertiary)" }}
-              >
-                {match.scoreCT}
-              </p>
-            </div>
-            <span className="text-2xl text-[var(--text-disabled)]" aria-hidden>
-              :
-            </span>
-            <div className="text-center">
-              <p className="label-overline text-[var(--t-gold)]">T</p>
-              <p
-                className="font-mono text-4xl font-bold leading-none tabular-nums sm:text-5xl"
-                style={{ color: tWon ? "var(--t-gold)" : "var(--text-tertiary)" }}
-              >
-                {match.scoreT}
-              </p>
+    <>
+    {session?.user?.id && (
+      <Suspense>
+        <MatchLiveStrip prisma={prisma} userId={session.user.id} matchId={matchId} />
+      </Suspense>
+    )}
+    <Studio>
+      <header className="grid items-center gap-4 border-b border-[var(--border)] px-3 py-3 sm:px-5 md:grid-cols-[auto_minmax(0,1fr)_auto]">
+        <div className="flex min-w-0 items-center gap-3">
+          <Link
+            href="/matches"
+            aria-label={t("raport.mecz.back")}
+            className={buttonVariants({ variant: "secondary", size: "icon", className: "shrink-0 px-0" })}
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden />
+          </Link>
+          <MapThumb map={match.map} size="lg" />
+          <div className="min-w-0">
+            <h1 className="truncate font-display text-xl font-semibold leading-tight">{mapDisplayName(match.map)}</h1>
+            <div className="flex items-center gap-1.5 whitespace-nowrap text-[13px] text-[var(--text-secondary)]">
+              {formatDate(match.date)}
+              {match.duration > 0 && (
+                <span className="font-mono">· {t("raport.mecz.minutes", { n: Math.round(match.duration / 60) })}</span>
+              )}
+              {match.server && (
+                <InfoPopover label={t("raport.mecz.aboutMatch")} className="ml-1">
+                  {t("raport.mecz.server", { name: match.server })}
+                </InfoPopover>
+              )}
             </div>
           </div>
-          <div className="hidden w-14 sm:block" aria-hidden />
         </div>
 
-        {/* Tool links: one scrollable chip row on phones */}
-        <nav aria-label="Narzędzia meczu" className="-mx-4 mt-5 md:mx-0">
-          <div className="flex gap-2 overflow-x-auto px-4 pb-1 md:flex-wrap md:overflow-visible md:px-0 md:pb-0">
-            {toolLinks.map(({ href, label, icon: Icon, primary }) => (
-              <Link
-                key={href}
-                href={href}
-                className={buttonVariants({ variant: primary ? "primary" : "secondary", size: "sm", className: "shrink-0" })}
-              >
-                <Icon className="h-3.5 w-3.5" aria-hidden />
-                {label}
-              </Link>
-            ))}
+        <div className="text-center max-md:order-first" data-testid="match-score">
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-sm font-semibold leading-tight md:gap-4">
+            <span className="text-right md:whitespace-nowrap">{names[0]}</span>
+            <span className="font-mono text-[44px] font-bold leading-none tracking-tight tabular-nums">
+              {/* Nobody's match: the losing score steps back instead of a win / loss label. */}
+              <span className={cn(!me && own < opp && "text-[var(--text-tertiary)]")}>{own}</span>
+              <span className="px-1 text-[var(--text-tertiary)]">:</span>
+              <span className={cn(!me && opp < own && "text-[var(--text-tertiary)]")}>{opp}</span>
+            </span>
+            <span className="text-left text-[var(--text-secondary)]">{names[1]}</span>
           </div>
-        </nav>
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+            {result && (
+              <span className={cn("rounded-md px-2.5 py-0.5 font-display text-sm font-semibold", RESULT_CLASS[result])}>
+                {t(`raport.mecz.result.${result}`)}
+              </span>
+            )}
+            {scoreParts.length > 1 &&
+              scoreParts.map((s) => (
+                <span key={s.side ?? "overtime"} className="inline-flex items-center gap-1.5 text-[13px] text-[var(--text-secondary)]">
+                  {s.side ? <SideTag side={s.side} /> : t("raport.mecz.overtime")}
+                  <b className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">
+                    {s.score[0]}:{s.score[1]}
+                  </b>
+                </span>
+              ))}
+          </div>
+        </div>
 
-        {/* Interactive round timeline */}
-        {roundsData.length > 0 && (
-          <RoundTimeline
-            rounds={roundsData}
-            multiKillMap={multiKillMap}
-            clutchMap={clutchByRoundNumber}
-          />
-        )}
-      </Card>
+        <div className="flex items-center justify-between gap-4 max-md:flex-col max-md:items-stretch md:justify-end lg:gap-6">
+          {rated && (
+            <div className="max-md:flex max-md:items-baseline max-md:gap-2">
+              <p className="text-xs text-[var(--text-secondary)]">
+                {t(me ? "raport.mecz.yourRating" : "raport.mecz.bestRating")}
+              </p>
+              <p className="font-mono text-2xl font-semibold leading-tight tabular-nums">{rating}</p>
+              <p className="max-w-40 truncate text-xs text-[var(--text-tertiary)] max-md:ml-auto max-md:max-w-none">
+                {me
+                  ? t("raport.mecz.place", { team: inTeam.indexOf(me) + 1, match: match.players.indexOf(me) + 1 })
+                  : match.players.filter((p) => p.hltvRating.toFixed(2) === rated.hltvRating.toFixed(2)).map((p) => p.name).join(", ")}
+              </p>
+            </div>
+          )}
+          <div className="grid shrink-0 grid-cols-2 gap-2 md:w-[164px] md:grid-cols-1">
+            <Link href={`/report/${matchId}`} className={buttonVariants({ variant: "cta", className: "gap-1.5 whitespace-nowrap px-2" })}>
+              <ClipboardCheck className="h-4 w-4 shrink-0" aria-hidden />
+              {t("raport.mecz.report")}
+            </Link>
+            {replayRounds.length > 0 || match.rounds.length === 0 ? (
+              <Link href={`/replay/${matchId}`} className={buttonVariants({ variant: "primary", className: "gap-1.5 whitespace-nowrap px-2" })}>
+                <Play className="h-4 w-4 shrink-0" aria-hidden />
+                {t("raport.mecz.replay")}
+              </Link>
+            ) : (
+              <span className="inline-flex min-h-10 items-center justify-center text-[13px] text-[var(--text-tertiary)]">
+                {t("raport.mecz.noReplay")}
+              </span>
+            )}
+          </div>
+        </div>
+      </header>
 
-      {/* Scoreboards */}
-      <div className="space-y-4">
-        <ScoreboardTable
-          title="Antyterroryści"
-          team="CT"
-          score={match.scoreCT}
-          players={ctPlayers.map(augmentPlayer)}
-          bestSteamId={bestSteamId}
+      <nav
+        aria-label={t("raport.mecz.tools")}
+        className="grid grid-cols-3 border-b border-[var(--border)] px-1 sm:px-3 md:grid-cols-6"
+      >
+        {tools.map(({ href, label, icon: Icon }) => (
+          <Link
+            key={href}
+            href={href}
+            className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none md:text-sm"
+          >
+            <Icon className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden />
+            {label}
+          </Link>
+        ))}
+      </nav>
+
+      {views.length > 0 && initialRound != null ? (
+        <RoundTimeline
+          matchId={matchId}
+          segments={overview.segments}
+          names={names}
+          viewerId={me?.steamId ?? null}
+          tickRate={match.tickRate}
+          replayRounds={replayRounds}
+          initialRound={initialRound}
+          extras={loadRoundExtras(matchId, match.tickRate, views, me?.steamId ?? null, t)}
         />
-        <ScoreboardTable
-          title="Terroryści"
-          team="T"
-          score={match.scoreT}
-          players={tPlayers.map(augmentPlayer)}
-          bestSteamId={bestSteamId}
-        />
-        <ScoreboardLegend />
-      </div>
-    </div>
+      ) : (
+        <p className="border-b border-[var(--border)] px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{t("raport.mecz.noRounds")}</p>
+      )}
+
+      <ScoreboardTable
+        teams={[
+          { name: names[0], score: own, players: teamRows(overview.ownTeam) },
+          { name: names[1], score: opp, players: teamRows(oppTeam(overview)) },
+        ]}
+        viewerId={me?.steamId ?? null}
+        bestRating={best?.hltvRating.toLocaleString(locale === "en" ? "en-US" : "pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) ?? null}
+      />
+    </Studio>
+    </>
   );
+}
+
+/**
+ * The game clock of every round and the viewer's costly situations. Streamed
+ * after the page: an old match may have to rebuild its findings first.
+ */
+async function loadRoundExtras(
+  matchId: string,
+  tickRate: number,
+  rounds: RoundView[],
+  viewerId: string | null,
+  t: TFunction
+): Promise<RoundExtras> {
+  try {
+    const findings = (await getFindings(prisma, matchId)).map(toFindingView);
+    const starts = liveStartsOf(findings, tickRate);
+    const missing = rounds.filter((x) => x.events.length > 0 && !starts.has(x.number)).map((x) => x.number);
+    if (missing.length > 0) {
+      const { startOf } = await loadLiveStarts(prisma, matchId, missing);
+      for (const [n, tick] of startOf) starts.set(n, tick);
+    }
+    const situations: RoundExtras["situations"] = {};
+    if (viewerId) {
+      const kills = rounds.flatMap((x) =>
+        x.events.flatMap((e) =>
+          e.kind === "kill"
+            ? {
+                ...e,
+                roundNumber: x.number,
+                victimSteamId: e.victim.steamId,
+                attackerSteamId: e.attacker?.steamId ?? "",
+                attackerName: e.attacker?.name ?? "",
+              }
+            : []
+        )
+      );
+      const plants = new Map(rounds.flatMap((x) => (x.plantTick == null ? [] : [[x.number, x.plantTick] as const])));
+      for (const s of buildSituations(findings, { tickRate, kills, plants }, viewerId).costly)
+        (situations[s.round] ??= []).push({
+          key: s.key,
+          href: situationHref(matchId, viewerId, s.key),
+          name: t(causeName(s.main)),
+          tick: s.tick,
+        });
+    }
+    return { liveStarts: Object.fromEntries(starts), situations };
+  } catch (err) {
+    // The kill feed works without the clock; the rest of the page is already out.
+    console.error("[match] round extras failed", err);
+    return { liveStarts: {}, situations: {} };
+  }
 }

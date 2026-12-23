@@ -6,8 +6,10 @@
 import type { PrismaClient } from "@prisma/client";
 import { radarConfigFor } from "@/lib/utils/maps";
 import { mapDisplayName } from "@/lib/utils/mapNames";
+import { createSideResolver } from "@/lib/utils/sideSplit";
 import { buildReport, playerMetrics, type AimSummary, type PlayerReport, type ReportMetric } from "./report";
 import type { FindingView } from "./view";
+import type { SituationMatch } from "./situations";
 
 export async function loadPlayerReport(
   prisma: PrismaClient,
@@ -38,6 +40,56 @@ export async function loadPlayerReport(
     metrics,
     rounds: tactics?.rounds ?? 0,
   };
+}
+
+/** Kills and plants of the match, for `buildSituations`. */
+export async function loadSituationMatch(prisma: PrismaClient, matchId: string): Promise<SituationMatch> {
+  const match = await prisma.match.findUnique({
+    where: { id: matchId },
+    select: {
+      tickRate: true,
+      rounds: {
+        orderBy: { number: "asc" },
+        select: {
+          number: true,
+          winner: true,
+          endTick: true,
+          ctScore: true,
+          tScore: true,
+          kills: {
+            select: {
+              tick: true, victimSteamId: true, attackerSteamId: true, attackerName: true, weapon: true, headshot: true,
+              throughSmoke: true, wallbang: true, victimPosX: true, victimPosY: true, victimPosZ: true,
+              attackerPosX: true, attackerPosY: true, attackerPosZ: true,
+            },
+          },
+          bombs: { where: { type: "PLANTED" }, select: { tick: true } },
+        },
+      },
+    },
+  });
+  const rounds = match?.rounds ?? [];
+  return {
+    tickRate: match?.tickRate ?? 64,
+    kills: rounds.flatMap((r) => r.kills.map((k) => ({ ...k, roundNumber: r.number }))),
+    plants: new Map(rounds.flatMap((r) => r.bombs.map((b) => [r.number, b.tick] as const))),
+    ends: new Map(rounds.map((r) => [r.number, r.endTick])),
+    sideAt: createSideResolver(rounds),
+  };
+}
+
+/** Every enemy hit the player took, in order: who punished a noisy run or a jump. */
+export async function loadHitsTaken(
+  prisma: PrismaClient,
+  matchId: string,
+  steamId: string
+): Promise<Array<{ roundNumber: number; tick: number; attackerSteamId: string }>> {
+  const rows = await prisma.damageEvent.findMany({
+    where: { victimSteamId: steamId, round: { matchId }, attackerSteamId: { not: null } },
+    orderBy: { tick: "asc" },
+    select: { tick: true, attackerSteamId: true, round: { select: { number: true } } },
+  });
+  return rows.map((r) => ({ roundNumber: r.round.number, tick: r.tick, attackerSteamId: r.attackerSteamId as string }));
 }
 
 /** What the 2D clips on a report need about the match's map. */

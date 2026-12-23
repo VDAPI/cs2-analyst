@@ -1,0 +1,20 @@
+/** One short name per match metric, the same on every screen of the Report department. */
+export const miary = {
+  moving_first: "Shots on the move",
+  first_bullet: "First bullet accuracy",
+  hs: "Headshot hits",
+  spray: "Spray accuracy",
+  crosshair: "Crosshair placement",
+  strafe: "Counter-strafe",
+  preaim: "Pre-aimed hits",
+  overflick: "Overflicks",
+  dry_peek: "Lost without a flash",
+  traded_deaths: "Traded deaths",
+  trades: "Trades made",
+  opening: "Opening duels",
+  same_spot: "Same CT spot",
+  unused_utility: "Unused grenades per death",
+  team_flash: "Teammates blinded per flash",
+  flash_follow: "Flashes followed up",
+  smoke_wasted: "Wasted smokes",
+} as const;

@@ -864,10 +864,10 @@ const CORRIDORS: Array<[number, number]> = [[0, 0], [1500, 0], [1500, 800], [0, 
     tickRate: 64,
     teamBySteamId: team,
     kills: [
-      k("k2", "r1", 1000 + 64 * 5, "a2", "b1"), // trade at exactly 5 s (unsorted input)
+      k("k2", "r1", 1000 + 64 * 3, "a2", "b1"), // trade at exactly 3 s (unsorted input)
       k("k1", "r1", 1000, "b1", "a1"),
       k("k3", "r2", 1000, "b2", "a1"),
-      k("k4", "r2", 1000 + 64 * 5 + 1, "a2", "b2"), // one tick too late
+      k("k4", "r2", 1000 + 64 * 3 + 1, "a2", "b2"), // one tick too late
       k("k5", "r3", 1000, "b1", "a1"),
       k("k6", "r4", 1100, "a2", "b1"), // other round: never a trade
     ],

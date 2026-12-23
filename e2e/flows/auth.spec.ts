@@ -58,7 +58,14 @@ test("kapitan zaprasza, nowy gracz trafia do drużyny", async ({ page, browser }
   expect(await saveCode(page, "Dalej")).not.toBe(lost);
   const link = page.getByTestId("squad-link");
   await expect(link).toContainText("/team/join/");
-  const invite = new URL((await link.textContent()) ?? "").pathname;
+  // A personal invite: the team lists this player, the link says which one the guest is.
+  const steamId = "76561198000000042";
+  const invite = `${new URL((await link.textContent()) ?? "").pathname}?gracz=${steamId}`;
+  await page.goto("/team");
+  await page.waitForURL((url) => /^\/team\/[\w-]+$/.test(url.pathname));
+  const teamApi = `/api/teams/${new URL(page.url()).pathname.split("/")[2]}`;
+  const listed = async (data: object) => ((await (await page.request.patch(teamApi, { data })).json()) as { team: { extraSteamIds: string[] } }).team.extraSteamIds;
+  expect(await listed({ extraSteamIds: [steamId] })).toEqual([steamId]);
 
   const ctx = await browser.newContext(visitor());
   const guest = await ctx.newPage();
@@ -76,6 +83,8 @@ test("kapitan zaprasza, nowy gracz trafia do drużyny", async ({ page, browser }
   await saveCode(guest, "Gotowe");
   await guest.waitForURL((url) => /^\/team\/[\w-]+$/.test(url.pathname));
   await expect(guest.getByText("Nocna Zmiana").first()).toBeVisible();
+  // Joined as that player: the team no longer lists them as someone without an account.
+  expect(await listed({ name: "Nocna Zmiana" })).toEqual([]);
   await ctx.close();
 });
 

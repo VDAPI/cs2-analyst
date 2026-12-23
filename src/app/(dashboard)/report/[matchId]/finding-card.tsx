@@ -48,6 +48,8 @@ export function FindingCard({
   const [open, setOpen] = useState(false);
   const [pro, setPro] = useState(false);
   const role = asRole(f.role);
+  // The one place that decides about "Co zrobiłby pro?": it needs enough pro rounds like this one.
+  const canAskPro = !ctx.readOnly && f.proReady;
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -115,7 +117,7 @@ export function FindingCard({
           <Eye className="h-3.5 w-3.5" aria-hidden />
           {open ? "Ukryj 2D" : "Podgląd 2D"}
         </button>
-        {!ctx.readOnly && f.proReady && (
+        {canAskPro && (
           <button
             type="button"
             onClick={() => setPro((o) => !o)}

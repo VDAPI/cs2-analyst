@@ -2,11 +2,12 @@ import { prisma } from "@/lib/db/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { PageHeader } from "@/components/ui";
+import { getT } from "@/lib/i18n/server";
 import { DollarSign } from "lucide-react";
 import { ToolEmptyState, ToolMatchGrid } from "@/components/tools/tool-match-grid";
 
 export default async function EconomyListPage() {
-  const session = await getServerSession(authOptions);
+  const [session, { t }] = await Promise.all([getServerSession(authOptions), getT()]);
   const userId = session?.user?.id;
 
   const matches = userId
@@ -19,15 +20,11 @@ export default async function EconomyListPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        eyebrow="Narzędzia"
-        title="Ekonomia"
-        description="Wartość ekwipunku i gotówka w każdej rundzie, typy zakupów i to, czy drużyna kupuje razem."
-      />
+      <PageHeader title={t("raport.ekonomia.title")} />
       {matches.length === 0 ? (
-        <ToolEmptyState icon={DollarSign} title="Brak meczów do analizy" text="Wgraj demo, aby śledzić ekonomię drużyn." />
+        <ToolEmptyState icon={DollarSign} title={t("raport.ekonomia.listEmpty")} text={t("raport.ekonomia.listEmptyText")} />
       ) : (
-        <ToolMatchGrid matches={matches} hrefBase="/economy" icon={DollarSign} actionLabel="Otwórz ekonomię" />
+        <ToolMatchGrid matches={matches} hrefBase="/economy" icon={DollarSign} actionLabel={t("raport.ekonomia.listOpen")} />
       )}
     </div>
   );

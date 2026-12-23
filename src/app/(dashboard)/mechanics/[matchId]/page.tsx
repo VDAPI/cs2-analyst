@@ -1,385 +1,203 @@
-import { prisma } from "@/lib/db/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Play } from "lucide-react";
-import { Card, Badge } from "@/components/ui";
-import { mapDisplayName } from "@/lib/utils/mapNames";
-import { getMechanicsStats } from "@/lib/analysis/persist-mechanics";
-import { pct, type MovementMoment, type WeaponMechanics } from "@/lib/analysis/movement";
+import { notFound } from "next/navigation";
+import { getServerSession } from "next-auth";
+import { ArrowLeft, ClipboardCheck, Crosshair } from "lucide-react";
+import { Panel, Studio } from "@/components/studio";
+import { EmptyState, buttonVariants } from "@/components/ui";
+import { MapThumb, resultColor, resultFor } from "@/components/match";
+import { authOptions } from "@/lib/auth";
+import { prisma } from "@/lib/db/prisma";
+import { PEEK_TYPES } from "@/lib/analysis/aim";
+import type { WeaponMechanics } from "@/lib/analysis/movement";
 import { getAimStats } from "@/lib/analysis/persist-aim";
-import type { AimMomentType } from "@/lib/analysis/aim";
-import { AimSection, type AimRow } from "./aim-section";
-import { isHiddenType } from "@/lib/findings/hidden";
+import { getMechanicsStats } from "@/lib/analysis/persist-mechanics";
+import { buildMechanicsView, mechanicsMoments } from "@/lib/findings/mechanics-view";
+import { getFindings } from "@/lib/findings/persist";
+import { loadSituationMatch } from "@/lib/findings/player-report";
+import { buildSituations, costlyCounts } from "@/lib/findings/situations";
+import { toFindingView } from "@/lib/findings/view";
+import { pl } from "@/lib/i18n/messages/pl";
+import { getT } from "@/lib/i18n/server";
+import { canJudge, proNorm } from "@/lib/norms/norms";
+import { getNormTable } from "@/lib/norms/persist";
 import { cn } from "@/lib/utils/cn";
-import { weaponLabel } from "@/lib/utils/weapons";
+import { mapDisplayName } from "@/lib/utils/mapNames";
+import { Fold } from "./fold";
+import { MetricTable } from "./metric-table";
+import { PlayerPicker } from "./player-picker";
+import { MomentsPanel, PeeksDetails, WeaponsPanel, type PeekData } from "./sections";
+
+const METRICS = pl.raport.mechanika.metric;
 
 interface Props {
   params: Promise<{ matchId: string }>;
-  searchParams: Promise<{ player?: string; aim?: string }>;
-}
-
-
-const AIM_FILTERS = new Set<AimMomentType>(
-  (["crosshair", "reaction", "spray", "overflick", "dry_peek", "noise", "jump", "air_shot", "reload"] as const).filter((t) => !isHiddenType(t))
-);
-
-const fmtPct = (v: number | null) => (v == null ? "–" : `${v.toFixed(0)}%`);
-
-/** Share of engagement first shots fired while moving: lower is better. */
-function movingTone(v: number | null): string {
-  if (v == null) return "text-[var(--text-tertiary)]";
-  if (v <= 10) return "text-[var(--good)]";
-  if (v <= 25) return "text-[var(--warning)]";
-  return "text-[var(--mistake)]";
-}
-
-function fmtRoundTime(s: number): string {
-  const m = Math.floor(s / 60);
-  const sec = Math.floor(s % 60);
-  return `${m}:${sec.toString().padStart(2, "0")}`;
+  searchParams: Promise<{ player?: string }>;
 }
 
 export default async function MechanicsPage({ params, searchParams }: Props) {
   const { matchId } = await params;
-  const { player, aim: aimFilter } = await searchParams;
+  const { player } = await searchParams;
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) notFound();
 
   const match = await prisma.match.findFirst({
     where: { id: matchId, upload: { userId: session.user.id } },
     select: {
-      id: true,
       map: true,
       scoreCT: true,
       scoreT: true,
-      players: { select: { steamId: true, name: true, team: true } },
+      _count: { select: { rounds: true } },
+      players: { select: { steamId: true, name: true, team: true }, orderBy: { name: "asc" } },
     },
   });
   if (!match) notFound();
+  const { t, locale } = await getT();
 
-  const [stats, aimStats] = await Promise.all([
+  // Stale findings rebuild the stats too, so they go first and nothing is computed twice.
+  const findings = (await getFindings(prisma, matchId)).map(toFindingView);
+  const [mech, aim, situationMatch, norms] = await Promise.all([
     getMechanicsStats(prisma, matchId),
     getAimStats(prisma, matchId),
+    loadSituationMatch(prisma, matchId),
+    getNormTable(prisma, { pools: ["pro"], map: match.map }),
   ]);
-  const aimOf = new Map(
-    aimStats.map((a) => [a.steamId, a as unknown as AimRow])
-  );
-  const nameOf = new Map(match.players.map((p) => [p.steamId, p.name]));
-  const teamOf = new Map(match.players.map((p) => [p.steamId, p.team as "CT" | "T"]));
-  const rows = stats
-    .filter((s) => nameOf.has(s.steamId))
-    .map((s) => ({
-      ...s,
-      name: nameOf.get(s.steamId)!,
-      team: teamOf.get(s.steamId)!,
-      movingFirstPct: pct(s.firstShotsMoving, s.firstShots),
-      movingSprayPct: pct(s.sprayShotsMoving, s.sprayShots),
-      firstAccPct: pct(s.firstShotHits, s.firstShots),
-      hsPct: pct(s.headHits, s.hits),
-      weaponRows: s.weapons as unknown as WeaponMechanics[],
-      momentRows: s.moments as unknown as MovementMoment[],
-      aim: aimOf.get(s.steamId) ?? null,
-    }))
-    .sort((a, b) => (a.team === b.team ? a.name.localeCompare(b.name) : a.team === "CT" ? -1 : 1));
+  const mechOf = new Map(mech.map((m) => [m.steamId, m]));
+  const aimOf = new Map(aim.map((a) => [a.steamId, a as unknown as PeekData]));
 
+  const mySteamId = session.user.steamId;
   const selected =
-    rows.find((r) => r.steamId === player) ??
-    rows.find((r) => r.steamId === session.user.steamId) ??
-    [...rows].sort((a, b) => b.shots - a.shots)[0];
+    match.players.find((p) => p.steamId === player) ??
+    match.players.find((p) => p.steamId === mySteamId) ??
+    [...match.players].sort((a, b) => (mechOf.get(b.steamId)?.shots ?? 0) - (mechOf.get(a.steamId)?.shots ?? 0))[0];
+
+  const back = (
+    <Link
+      href={`/matches/${matchId}`}
+      aria-label={t("raport.mechanika.back")}
+      title={t("raport.mechanika.back")}
+      className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] max-md:-mr-2"
+    >
+      <ArrowLeft className="h-5 w-5" aria-hidden />
+    </Link>
+  );
+  const title = <h1 className="font-display text-xl font-bold text-[var(--text-primary)] md:text-[26px]">{t("raport.mechanika.title")}</h1>;
+
+  if (!selected || mech.length === 0) {
+    return (
+      <div className="min-w-0 space-y-4">
+        <header className="flex items-center gap-3">
+          {back}
+          {title}
+        </header>
+        <EmptyState
+          icon={Crosshair}
+          title={t("raport.mechanika.emptyTitle")}
+          description={t("raport.mechanika.emptyText")}
+          action={
+            <Link href="/upload" className={buttonVariants({ variant: "cta" })}>
+              {t("raport.mechanika.upload")}
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
+
+  const counts = costlyCounts(findings, situationMatch, match.players.map((p) => p.steamId));
+  const situations = buildSituations(findings, situationMatch, selected.steamId);
+  const moments = mechanicsMoments(situations.all);
+  const team = match.players.filter((p) => p.team === selected.team);
+  const view = buildMechanicsView(
+    team.map((p) => ({ steamId: p.steamId, mech: mechOf.get(p.steamId) ?? null, aim: aimOf.get(p.steamId) ?? null })),
+    selected.steamId,
+    {
+      rounds: match._count.rounds,
+      normOf: (key) => proNorm(norms, key, { map: match.map }),
+      judged: (key) => canJudge(norms, key, { map: match.map }),
+      costly: situations.costly,
+    }
+  );
+
+  const mine = mechOf.get(selected.steamId);
+  const myAim = aimOf.get(selected.steamId) ?? null;
+  const nameOf = new Map(match.players.map((p) => [p.steamId, p.name]));
+  const table = { matchId, steamId: selected.steamId, nameOf, t, locale };
+
+  // The viewer's team first, whoever is picked.
+  const home = match.players.find((p) => p.steamId === mySteamId)?.team ?? selected.team;
+  const pickerOf = (p: (typeof match.players)[number]) => ({
+    steamId: p.steamId,
+    name: p.name,
+    costly: counts.get(p.steamId) ?? 0,
+    me: p.steamId === mySteamId,
+  });
+  const [own, enemy] = selected.team === "CT" ? [match.scoreCT, match.scoreT] : [match.scoreT, match.scoreCT];
+  const note = view.allSmall ? t("raport.mechanika.allSmall") : view.farthest == null ? t("raport.mechanika.allInRange") : null;
+
+  /** Our short name of a metric; the analysis' own where this screen has none. */
+  const copyName = ({ key, label }: { key: string; label: string }) => (key in METRICS ? t(`raport.mechanika.metric.${key as keyof typeof METRICS}.name`) : label);
+  const far = view.main.find((r) => r.metric.key === view.farthest);
+  const worst = far && { name: copyName(far.metric), value: far.me.part != null ? `${far.me.part}/${far.me.samples}` : far.me.value };
+  const peeks = myAim && PEEK_TYPES.reduce(
+    (sum, type) => ({ won: sum.won + (myAim.peekTypes[type]?.won ?? 0), n: sum.n + (myAim.peekTypes[type]?.won ?? 0) + (myAim.peekTypes[type]?.lost ?? 0) }),
+    { won: 0, n: 0 }
+  );
 
   return (
-    <div className="min-w-0 space-y-6">
-      <Link
-        href={`/matches/${matchId}`}
-        className="inline-flex items-center gap-1.5 text-sm text-[var(--text-tertiary)] transition-colors hover:text-[var(--text-secondary)]"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        Wróć do meczu
-      </Link>
-
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
-          Mechanika
-        </h1>
-        <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          {mapDisplayName(match.map)} <span className="font-mono">{match.scoreCT}:{match.scoreT}</span>
-          {" — "}ruch przy strzale, celowanie i pojedynki.{" "}
-          <Link href={`/report/${matchId}${player ? `?player=${player}` : ""}`} className="font-medium text-[var(--accent-hover)] hover:underline">
-            Raport: co poprawić
-          </Link>
+    <Studio>
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--border)] px-3 py-2.5 sm:px-5">
+        {back}
+        <MapThumb map={match.map} className="max-md:hidden" />
+        {title}
+        <p className="flex items-center gap-2 text-sm text-[var(--text-secondary)] max-md:ml-auto">
+          {mapDisplayName(match.map)}
+          <span className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">
+            <span style={{ color: resultColor(resultFor(selected.team, match.scoreCT, match.scoreT)) }}>{own}</span>:{enemy}
+          </span>
         </p>
-      </div>
+        <div className="flex min-w-0 items-center gap-2 max-md:w-full max-md:justify-between md:ml-auto">
+          <PlayerPicker
+            key={selected.steamId}
+            base={`/mechanics/${matchId}`}
+            selected={pickerOf(selected)}
+            groups={[
+              { label: t("raport.mechanika.myTeam"), players: match.players.filter((p) => p.team === home).map(pickerOf) },
+              { label: t("raport.mechanika.enemies"), players: match.players.filter((p) => p.team !== home).map(pickerOf) },
+            ]}
+          />
+          <Link href={`/report/${matchId}?player=${selected.steamId}`} className={cn(buttonVariants({ variant: "secondary" }), "h-11")}>
+            <ClipboardCheck className="h-4 w-4" aria-hidden />
+            {t("raport.mechanika.report")}
+          </Link>
+        </div>
+      </header>
 
-      {rows.length === 0 ? (
-        <Card className="p-6 text-sm text-[var(--text-secondary)]">
-          Brak danych o strzałach dla tego meczu. Pojawią się, gdy zapiszą się dane replaya
-          (wgraj demo ponownie, jeśli mecz był analizowany wcześniej).
-        </Card>
+      {!mine ? (
+        <EmptyState icon={Crosshair} title={t("raport.mechanika.noPlayer")} />
       ) : (
         <>
-          <Card className="overflow-hidden p-0">
-            <div className="px-4 py-3 sm:px-5">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">Wszyscy gracze</h2>
-              <p className="text-xs text-[var(--text-tertiary)]">Dotknij gracza, żeby zobaczyć bronie i momenty.</p>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-t border-[var(--border)] text-left text-xs font-medium uppercase text-[var(--text-tertiary)]">
-                    <th className="px-4 py-2.5 sm:px-5">Gracz</th>
-                    <th className="px-3 py-2.5 text-center" title="Pierwsze strzały pojedynków oddane w ruchu">1. w ruchu</th>
-                    <th className="px-3 py-2.5 text-center" title="Strzały w serii oddane w ruchu">Seria w ruchu</th>
-                    <th className="px-3 py-2.5 text-center" title="Średni czas counter-strafe">Strafe</th>
-                    <th className="px-3 py-2.5 text-center" title="Celność pierwszej kuli w pojedynkach">1. kula</th>
-                    <th className="px-3 py-2.5 text-center" title="Odsetek trafień w głowę">HS</th>
-                    <th className="px-3 py-2.5 text-center" title="Mediana kąta celownika do głowy wroga w chwili, gdy stał się widoczny">Crosshair</th>
-                    <th className="px-3 py-2.5 text-center" title="Mediana czasu reakcji">Reakcja</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r) => (
-                    <tr
-                      key={r.steamId}
-                      className={cn(
-                        "border-t border-[var(--border)] transition-colors hover:bg-[rgba(255,255,255,0.02)]",
-                        r.steamId === selected?.steamId && "bg-[rgba(255,255,255,0.03)]"
-                      )}
-                    >
-                      <td className="px-4 py-2.5 sm:px-5">
-                        <Link
-                          href={`/mechanics/${matchId}?player=${r.steamId}`}
-                          scroll={false}
-                          className="flex items-center gap-2 font-medium text-[var(--text-primary)] hover:underline"
-                        >
-                          <span
-                            className="h-2 w-2 flex-shrink-0 rounded-full"
-                            style={{ backgroundColor: r.team === "CT" ? "var(--ct-blue)" : "var(--t-gold)" }}
-                          />
-                          <span className="max-w-[120px] truncate sm:max-w-none">{r.name}</span>
-                        </Link>
-                      </td>
-                      <td className={cn("px-3 py-2.5 text-center font-mono font-semibold", movingTone(r.movingFirstPct))}>
-                        {fmtPct(r.movingFirstPct)}
-                      </td>
-                      <td className="px-3 py-2.5 text-center font-mono text-[var(--text-secondary)]">
-                        {fmtPct(r.movingSprayPct)}
-                      </td>
-                      <td className="px-3 py-2.5 text-center font-mono text-[var(--text-secondary)]">
-                        {r.counterStrafeAvgMs == null ? "–" : `${Math.round(r.counterStrafeAvgMs)} ms`}
-                      </td>
-                      <td className="px-3 py-2.5 text-center font-mono text-[var(--text-secondary)]">
-                        {fmtPct(r.firstAccPct)}
-                      </td>
-                      <td className="px-3 py-2.5 text-center font-mono text-[var(--text-secondary)]">
-                        {fmtPct(r.hsPct)}
-                      </td>
-                      <td className="px-3 py-2.5 text-center font-mono text-[var(--text-secondary)]">
-                        {r.aim?.crosshairMedianDeg == null ? "–" : `${r.aim.crosshairMedianDeg}°`}
-                      </td>
-                      <td className="px-3 py-2.5 text-center font-mono text-[var(--text-secondary)]">
-                        {r.aim?.reactionMedianMs == null ? "–" : `${r.aim.reactionMedianMs} ms`}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-
-          {selected && <PlayerDetail matchId={matchId} p={selected} />}
-
-          {selected?.aim && (
-            <AimSection
-              matchId={matchId}
-              steamId={selected.steamId}
-              aim={selected.aim}
-              filter={AIM_FILTERS.has(aimFilter as AimMomentType) ? (aimFilter as AimMomentType) : null}
-            />
+          <Panel
+            id="mechanika.miary"
+            title={t("raport.mechanika.metrics")}
+            summary={worst && `${worst.name} ${worst.value}`}
+            actions={note && <p className="min-w-0 truncate text-[13px] text-[var(--text-secondary)]">{note}</p>}
+          >
+            <MetricTable rows={view.main} farthest={view.farthest} {...table} />
+          </Panel>
+          {moments.length > 0 && <MomentsPanel moments={moments} allCostly={situations.costly.length} matchId={matchId} steamId={selected.steamId} t={t} />}
+          <WeaponsPanel weapons={mine.weapons as unknown as WeaponMechanics[]} t={t} />
+          {view.other.length > 0 && (
+            <Fold label={t("raport.mechanika.other")} count={view.other.length} className="border-b border-[var(--border)]">
+              <div className="border-t border-[var(--border)]">
+                <MetricTable rows={view.other} {...table} />
+              </div>
+            </Fold>
           )}
-
-          <p className="text-xs text-[var(--text-tertiary)]">
-            Strzał jest „w ruchu”, gdy prędkość przekracza 34% maksymalnej prędkości broni (od tego
-            progu CS2 dodaje rozrzut za ruch) albo gracz jest w powietrzu. Pojedynek to seria, w której
-            trafiłeś wroga albo wróg trafił ciebie do 2 s wcześniej; strzały w próżnię są pomijane.
-            Counter-strafe to czas od prędkości biegu (60% maks.) do prędkości celnej, liczony z próbek
-            co 4 ticki, więc dokładność to ok. ±20 ms. AWP i SSG ze scope&apos;em mają próg jak bez scope&apos;a.
-          </p>
-          <p className="text-xs text-[var(--text-tertiary)]">
-            Celowanie: moment pojawienia się wroga bierzemy z widoczności zapisanej w grze (kto kogo widzi), a w
-            starszych meczach przybliżamy go polem widzenia. Czas reakcji to start ruchu celownika w stronę wroga albo
-            pierwszy strzał, z dokładnością ok. ±30 ms. Bieg i skoki liczymy tylko przy wrogu, o którym twój team
-            wiedział, albo gdy skończyły się trafieniem. Progi są wstępne, zastąpią je normy z meczów pro.
-          </p>
+          <Fold label={t("raport.mechanika.peeks")} summary={peeks && t("raport.mechanika.peeksWon", peeks)}>
+            <PeeksDetails aim={myAim} mech={mine} t={t} />
+          </Fold>
         </>
       )}
-    </div>
-  );
-}
-
-function PlayerDetail({
-  matchId,
-  p,
-}: {
-  matchId: string;
-  p: {
-    steamId: string;
-    name: string;
-    team: "CT" | "T";
-    shots: number;
-    movingShots: number;
-    firstShots: number;
-    firstShotsMoving: number;
-    counterStrafes: number;
-    counterStrafeAvgMs: number | null;
-    counterStrafeMedianMs: number | null;
-    shotBeforeStop: number;
-    movingFirstPct: number | null;
-    firstAccPct: number | null;
-    hsPct: number | null;
-    weaponRows: WeaponMechanics[];
-    momentRows: MovementMoment[];
-  };
-}) {
-  const tiles = [
-    {
-      label: "Pierwsze strzały w ruchu",
-      value: fmtPct(p.movingFirstPct),
-      sub: `${p.firstShotsMoving} z ${p.firstShots} pojedynków`,
-      tone: movingTone(p.movingFirstPct),
-    },
-    {
-      label: "Counter-strafe",
-      value: p.counterStrafeAvgMs == null ? "–" : `${Math.round(p.counterStrafeAvgMs)} ms`,
-      sub:
-        p.counterStrafeMedianMs == null
-          ? "brak zmierzonych zatrzymań"
-          : `mediana ${Math.round(p.counterStrafeMedianMs)} ms · ${p.counterStrafes} zatrzymań`,
-      tone: "text-[var(--text-primary)]",
-    },
-    {
-      label: "Strzał przed zatrzymaniem",
-      value: String(p.shotBeforeStop),
-      sub: "strzał w trakcie hamowania",
-      tone: p.shotBeforeStop > 0 ? "text-[var(--warning)]" : "text-[var(--text-primary)]",
-    },
-    {
-      label: "Celność 1. kuli",
-      value: fmtPct(p.firstAccPct),
-      sub: `HS z trafień ${fmtPct(p.hsPct)}`,
-      tone: "text-[var(--text-primary)]",
-    },
-  ];
-
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-lg font-semibold text-[var(--text-primary)]">{p.name}</h2>
-        <Badge variant={p.team === "CT" ? "ct" : "t"}>{p.team}</Badge>
-        <span className="font-mono text-xs text-[var(--text-tertiary)]">
-          {p.shots} strzałów · {fmtPct(pct(p.movingShots, p.shots))} w ruchu łącznie
-        </span>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {tiles.map((t) => (
-          <Card key={t.label} className="p-4">
-            <p className="text-xs text-[var(--text-tertiary)]">{t.label}</p>
-            <p className={cn("mt-1 font-mono text-2xl font-semibold", t.tone)}>{t.value}</p>
-            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{t.sub}</p>
-          </Card>
-        ))}
-      </div>
-
-      <Card className="overflow-hidden p-0">
-        <div className="px-4 py-3 sm:px-5">
-          <h3 className="text-sm font-semibold text-[var(--text-primary)]">Według broni</h3>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-t border-[var(--border)] text-left text-xs font-medium uppercase text-[var(--text-tertiary)]">
-                <th className="px-4 py-2.5 sm:px-5">Broń</th>
-                <th className="px-3 py-2.5 text-center">Strzały</th>
-                <th className="px-3 py-2.5 text-center">W ruchu</th>
-                <th className="px-3 py-2.5 text-center">1. w ruchu</th>
-                <th className="px-3 py-2.5 text-center">1. kula</th>
-                <th className="px-3 py-2.5 text-center">Celność</th>
-                <th className="px-3 py-2.5 text-center">HS</th>
-              </tr>
-            </thead>
-            <tbody>
-              {p.weaponRows.map((w) => {
-                const movingFirst = pct(w.firstShotsMoving, w.firstShots);
-                return (
-                  <tr key={w.weapon} className="border-t border-[var(--border)]">
-                    <td className="whitespace-nowrap px-4 py-2.5 font-medium text-[var(--text-primary)] sm:px-5">
-                      {weaponLabel(w.weapon)}
-                    </td>
-                    <td className="px-3 py-2.5 text-center font-mono text-[var(--text-secondary)]">{w.shots}</td>
-                    <td className="px-3 py-2.5 text-center font-mono text-[var(--text-secondary)]">
-                      {fmtPct(pct(w.movingShots, w.shots))}
-                    </td>
-                    <td className={cn("px-3 py-2.5 text-center font-mono font-semibold", movingTone(movingFirst))}>
-                      {fmtPct(movingFirst)}
-                    </td>
-                    <td className="px-3 py-2.5 text-center font-mono text-[var(--text-secondary)]">
-                      {fmtPct(pct(w.firstShotHits, w.firstShots))}
-                    </td>
-                    <td className="px-3 py-2.5 text-center font-mono text-[var(--text-secondary)]">
-                      {fmtPct(pct(w.hits, w.shots))}
-                    </td>
-                    <td className="px-3 py-2.5 text-center font-mono text-[var(--text-secondary)]">
-                      {fmtPct(pct(w.headHits, w.hits))}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-
-      <div>
-        <h3 className="mb-2 text-sm font-semibold text-[var(--text-primary)]">
-          Pudła przez ruch <span className="font-mono text-[var(--text-tertiary)]">({p.momentRows.length})</span>
-        </h3>
-        {p.momentRows.length === 0 ? (
-          <Card className="p-4 text-sm text-[var(--text-secondary)]">
-            Brak pudeł przez ruch.
-          </Card>
-        ) : (
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {p.momentRows.map((m) => (
-              <Link
-                key={`${m.roundNumber}-${m.tick}`}
-                href={`/replay/${matchId}?round=${m.roundNumber}&tick=${m.tick}&player=${p.steamId}`}
-                className="group flex items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-3 transition-colors hover:border-[var(--border-hover)]"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm text-[var(--text-primary)]">
-                    <span className="font-mono">R{m.roundNumber}</span>
-                    <span className="mx-1.5 text-[var(--text-disabled)]">·</span>
-                    <span className="font-mono">{fmtRoundTime(m.roundTime)}</span>
-                    <span className="mx-1.5 text-[var(--text-disabled)]">·</span>
-                    {weaponLabel(m.weapon)}
-                  </p>
-                  <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                    <span className="font-mono text-[var(--mistake)]">{m.speed}</span>
-                    <span className="font-mono"> / {m.threshold} u/s</span>
-                    {m.airborne && " · w powietrzu"}
-                    {m.strafeMs != null && m.strafeMs > 0 && (
-                      <span className="font-mono"> · {m.strafeMs} ms hamowania</span>
-                    )}
-                  </p>
-                </div>
-                <Play className="h-4 w-4 flex-shrink-0 text-[var(--text-tertiary)] group-hover:text-[var(--text-primary)]" />
-              </Link>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
+    </Studio>
   );
 }

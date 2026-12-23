@@ -26,18 +26,27 @@ test("tablica taktyczna zapisuje kroki", async ({ page, seed }, testInfo) => {
 });
 
 test("scouting rywala z meczu drużyny", async ({ page, seed }) => {
+  // The seeded free team already has its one rival: no way to add another, the list opens the one it has.
   await page.goto(`/team/${seed.teamId}/rivals`);
+  await expect(page.getByRole("link", { name: /Rywale E2E/ }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Bez pliku" })).toBeHidden();
+  const refused = await page.request.post(`/api/teams/${seed.teamId}/rivals`, {
+    data: { name: "Drugi rywal", steamIds: ["76561198000000099"] },
+  });
+  expect(refused.status()).toBe(409);
+  expect(await refused.json()).toMatchObject({ max: 1, upgrade: true });
+
+  // A new team with the same players still has room for one.
+  const created = await page.request.post("/api/teams", { data: { name: "Scouting E2E" } });
+  expect(created.ok()).toBe(true);
+  const { id } = (await created.json()) as { id: string };
+  expect((await page.request.patch(`/api/teams/${id}`, { data: { extraSteamIds: seed.rosterSteamIds } })).ok()).toBe(true);
+  await page.goto(`/team/${id}/rivals`);
   await page.getByRole("button", { name: "Bez pliku" }).click();
   await page.getByRole("button", { name: "Scoutuj tę drużynę" }).first().click();
   await page.waitForURL(/\/rivals\/[\w-]+$/);
   await expectScreen(page);
   await expect(page.getByRole("region", { name: "Pistolety" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Plan meczu" })).toBeVisible();
-
-  // The team has no paid plan: its one rival can be opened again, a second one is refused.
-  const refused = await page.request.post(`/api/teams/${seed.teamId}/rivals`, {
-    data: { name: "Drugi rywal", steamIds: ["76561198000000099"] },
-  });
-  expect(refused.status()).toBe(409);
-  expect(await refused.json()).toMatchObject({ max: 1, upgrade: true });
+  expect((await page.request.delete(`/api/teams/${id}`)).ok()).toBe(true);
 });

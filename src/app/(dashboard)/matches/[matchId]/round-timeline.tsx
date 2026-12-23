@@ -1,457 +1,262 @@
 "use client";
 
-import { useState } from "react";
-import { Crosshair, Shield, Flame, Target, Timer, Zap } from "lucide-react";
-import type { MultiKill } from "@/lib/utils/multiKills";
-import { BUY_TYPE_COLORS, type BuyTypeKey } from "@/lib/utils/buyType";
-import { weaponDisplayName } from "@/lib/utils/formatters";
+import { useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { Bomb, Minus, Scissors, Skull, Timer, type LucideIcon } from "lucide-react";
+import { Panel } from "@/components/studio";
+import { InfoPopover } from "@/components/ui";
+import { useT } from "@/lib/i18n/client";
+import { axisMark, type RoundEnd, type RoundView, type Segment } from "@/lib/match/overview";
 import { cn } from "@/lib/utils/cn";
+import { otherSide, type Side } from "@/lib/utils/sideSplit";
+import { RoundPanel, buyLabel, type RoundExtras } from "./round-panel";
+import { SideTag } from "./side-tag";
 
-interface KillData {
-  attackerSteamId: string;
-  attackerName: string;
-  victimName: string;
-  victimSteamId: string;
-  weapon: string;
-  headshot: boolean;
-  wallbang: boolean;
-  throughSmoke: boolean;
-  noScope: boolean;
-  isFirstKill: boolean;
-  traded: boolean;
-  tradeKill: boolean;
-  attackerTeam: "CT" | "T" | null;
+const END_ICON: Record<NonNullable<RoundEnd>, LucideIcon> = { elimination: Skull, bomb: Bomb, defuse: Scissors, time: Timer };
+const PANEL_ID = "round-panel";
+
+const sideFill = (side: Side) => (side === "CT" ? "bg-[var(--ct-blue)]" : "bg-[var(--t-gold)]");
+
+interface Props {
+  matchId: string;
+  segments: Segment[];
+  /** Left and right team of the score. */
+  names: [string, string];
+  /** Null when the viewer didn't play: no wins or losses, only sides. */
+  viewerId: string | null;
+  tickRate: number;
+  /** Rounds the 2D replay can show. */
+  replayRounds: number[];
+  initialRound: number;
+  extras: Promise<RoundExtras>;
 }
 
-interface RoundData {
-  number: number;
-  winner: "CT" | "T";
-  winReason: string;
-  buyTypeCT: string;
-  buyTypeT: string;
-  kills: KillData[];
-}
+/** The match round by round: who won and how, what both teams bought, 3K+ and won 1vX. A round opens below. */
+export function RoundTimeline({ segments, names, viewerId, initialRound, ...rest }: Props) {
+  const t = useT();
+  const rounds = segments.flatMap((s) => s.rounds);
+  const [selected, setSelected] = useState<number | null>(initialRound);
+  // The round that takes Tab; stays put while the panel is collapsed.
+  const [current, setCurrent] = useState(initialRound);
+  const root = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const maxEquip = Math.max(1, ...rounds.flatMap((r) => [r.own.equip, r.opp.equip]));
 
-interface ClutchInfo {
-  steamId: string;
-  playerName: string;
-  team: "CT" | "T";
-  size: 1 | 2 | 3 | 4 | 5;
-  won: boolean;
-}
+  const open = (n: number | null) => {
+    setSelected(n);
+    if (n != null) setCurrent(n);
+    const url = new URL(window.location.href);
+    if (n == null) url.searchParams.delete("r");
+    else url.searchParams.set("r", String(n));
+    window.history.replaceState(null, "", url);
+  };
+  const focusRound = (n: number) => root.current?.querySelector<HTMLElement>(`[data-round="${n}"]`)?.focus({ preventScroll: true });
 
-interface RoundTimelineProps {
-  rounds: RoundData[];
-  multiKillMap: Record<number, MultiKill[]>;
-  clutchMap: Record<number, ClutchInfo>;
-}
+  const click = (n: number) => {
+    // On a phone the panel sits below 20+ rounds: bring it into view, and leave folding to its own button.
+    const phone = window.matchMedia("(max-width: 767px)").matches;
+    open(selected === n && !phone ? null : n);
+    if (phone) requestAnimationFrame(() => panel.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+  };
 
-const WIN_REASON_LABELS: Record<string, { label: string; icon: typeof Crosshair }> = {
-  ELIMINATION: { label: "Eliminacja", icon: Crosshair },
-  BOMB_EXPLODED: { label: "Wybuch bomby", icon: Flame },
-  BOMB_DEFUSED: { label: "Bomba rozbrojona", icon: Shield },
-  TIME_RAN_OUT: { label: "Koniec czasu", icon: Timer },
-  TARGET_SAVED: { label: "Cel obroniony", icon: Shield },
-};
+  const step = (from: number, by: number) => rounds[rounds.findIndex((r) => r.number === from) + by]?.number ?? null;
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const target =
+      e.key === "ArrowLeft"
+        ? step(current, -1)
+        : e.key === "ArrowRight"
+          ? step(current, 1)
+          : e.key === "Home"
+            ? rounds[0].number
+            : e.key === "End"
+              ? rounds[rounds.length - 1].number
+              : null;
+    if (target == null) return;
+    e.preventDefault();
+    open(target);
+    focusRound(target);
+  };
 
-/** Polish display labels for buy types (colors stay in `BUY_TYPE_COLORS`). */
-const BUY_TYPE_DISPLAY: Record<BuyTypeKey, string> = {
-  FULL_BUY: "Full buy",
-  FORCE_BUY: "Force buy",
-  HALF_BUY: "Półzakup",
-  ECO: "Eco",
-  PISTOL: "Pistolówka",
-  UNKNOWN: "Nieznany",
-};
-
-const LEGEND_BUY_TYPES: BuyTypeKey[] = ["PISTOL", "FULL_BUY", "FORCE_BUY", "HALF_BUY", "ECO"];
-
-const buyKey = (buyType: string): BuyTypeKey =>
-  buyType in BUY_TYPE_DISPLAY ? (buyType as BuyTypeKey) : "UNKNOWN";
-
-const winReasonLabel = (winReason: string) => WIN_REASON_LABELS[winReason]?.label ?? winReason;
-
-const sideColor = (side: "CT" | "T" | null) =>
-  side === "CT" ? "var(--ct-blue)" : side === "T" ? "var(--t-gold)" : "var(--text-primary)";
-
-export function RoundTimeline({ rounds, multiKillMap, clutchMap }: RoundTimelineProps) {
-  const [selectedRound, setSelectedRound] = useState<number | null>(null);
-
-  const selected = selectedRound !== null
-    ? rounds.find((r) => r.number === selectedRound)
-    : null;
-
-  const selectedMultiKills = selectedRound !== null
-    ? multiKillMap[selectedRound] ?? []
-    : [];
-
-  const selectedClutch = selectedRound !== null
-    ? clutchMap[selectedRound] ?? null
-    : null;
-
-  const selectedFirstKill = selected
-    ? selected.kills.find((k) => k.isFirstKill) ?? null
-    : null;
+  const selectedRound = rounds.find((r) => r.number === selected) ?? null;
+  // Regulation on one line, overtimes below it at the same scale.
+  const lines = [segments.filter((s) => s.kind === "half"), segments.filter((s) => s.kind === "overtime")].filter((l) => l.length > 0);
 
   return (
-    <div className="mt-6">
-      <div className="mb-2 flex min-h-8 items-center gap-2">
-        <p className="label-overline text-[var(--text-tertiary)]">Oś rund</p>
-        {selectedRound !== null && (
-          <button
-            type="button"
-            onClick={() => setSelectedRound(null)}
-            className="rounded-md px-2 py-1 text-xs text-[var(--accent)] hover:underline max-md:min-h-11"
-          >
-            wyczyść
-          </button>
-        )}
-      </div>
-
-      {/* One column per round: chip on top, CT and T buy strips below.
-          Scrolls sideways inside the card on phones, wraps on wider screens. */}
-      <div
-        className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-2 md:mx-0 md:flex-wrap md:overflow-visible md:px-0"
-        role="group"
-        aria-label="Rundy"
-      >
-        {rounds.map((r) => {
-          const isSelected = selectedRound === r.number;
-          const roundMk = multiKillMap[r.number];
-          const hasAce = roundMk?.some((mk) => mk.type === "ace");
-          const bestMk = roundMk?.reduce<MultiKill | null>(
-            (best, mk) => (!best || mk.count > best.count ? mk : best),
-            null
-          );
-          const clutch = clutchMap[r.number];
-          const showClutch = clutch && !hasAce && !bestMk;
-
-          const titleParts: string[] = [
-            `Runda ${r.number}: ${r.winner} (${winReasonLabel(r.winReason)})`,
-          ];
-          if (bestMk) titleParts.push(`${bestMk.playerName} ${bestMk.type.toUpperCase()}`);
-          if (clutch) {
-            titleParts.push(
-              `${clutch.playerName} 1v${clutch.size} ${clutch.won ? "wygrany" : "przegrany"}`
-            );
-          }
-          titleParts.push(
-            `zakup CT: ${BUY_TYPE_DISPLAY[buyKey(r.buyTypeCT)]}, T: ${BUY_TYPE_DISPLAY[buyKey(r.buyTypeT)]}`
-          );
-
-          return (
-            <div key={r.number} className="flex shrink-0 flex-col gap-0.5">
-              <button
-                type="button"
-                onClick={() => setSelectedRound(isSelected ? null : r.number)}
-                aria-pressed={isSelected}
-                aria-label={titleParts.join(" — ")}
-                title={titleParts.join(" — ")}
-                className={cn(
-                  "relative flex h-8 min-w-8 items-center justify-center gap-0.5 rounded-md px-1 font-mono text-xs font-bold tabular-nums transition-all",
-                  r.winner === "CT"
-                    ? isSelected
-                      ? "bg-[var(--ct-blue)] text-[var(--on-accent)] ring-2 ring-[var(--ct-blue)] ring-offset-1 ring-offset-[var(--surface-1)]"
-                      : "bg-[var(--ct-blue-muted)] text-[var(--ct-blue)] hover:bg-[var(--ct-blue)] hover:text-[var(--on-accent)]"
-                    : isSelected
-                      ? "bg-[var(--t-gold)] text-[var(--on-accent)] ring-2 ring-[var(--t-gold)] ring-offset-1 ring-offset-[var(--surface-1)]"
-                      : "bg-[var(--t-gold-muted)] text-[var(--t-gold)] hover:bg-[var(--t-gold)] hover:text-[var(--on-accent)]",
-                  hasAce && !isSelected && "shadow-[0_0_0_1.5px_var(--accent)_inset]"
-                )}
-              >
-                {r.number}
-                {bestMk && (
-                  <span
-                    className={cn(
-                      "text-[9px] font-black uppercase",
-                      hasAce && !isSelected ? "text-[var(--accent)]" : "opacity-80"
-                    )}
-                  >
-                    {bestMk.type === "ace" ? "A" : bestMk.type}
-                  </span>
-                )}
-                {showClutch && (
-                  <span
-                    className={cn(
-                      "text-[9px] font-black uppercase",
-                      clutch.won && !isSelected ? "text-[var(--good)]" : "opacity-60"
-                    )}
-                  >
-                    1v{clutch.size}
-                  </span>
-                )}
-              </button>
-              <BuyTypeCell buyType={r.buyTypeCT} round={r.number} side="CT" />
-              <BuyTypeCell buyType={r.buyTypeT} round={r.number} side="T" />
+    <Panel
+      id="mecz.rundy"
+      title={t("raport.mecz.rounds")}
+      summary={segments.map((s) => s.score.join(":")).join(" · ")}
+      bodyClassName="px-3 pb-3 sm:px-5"
+      actions={
+        <>
+          <InfoPopover label={t("raport.wspolne.info")}>{t("raport.mecz.axisInfo")}</InfoPopover>
+          <ul className="ml-auto flex flex-wrap gap-x-3 text-xs text-[var(--text-secondary)] max-md:ml-0 max-md:w-full max-md:pb-2">
+          {(Object.keys(END_ICON) as NonNullable<RoundEnd>[])
+            .filter((end) => rounds.some((r) => r.end === end))
+            .map((end) => {
+              const Icon = END_ICON[end];
+              return (
+                <li key={end} className="flex items-center gap-1.5">
+                  <Icon className="h-3.5 w-3.5" aria-hidden />
+                  {t(`raport.mecz.end.${end}`)}
+                </li>
+              );
+            })}
+          {rounds.some((r) => r.end == null) && (
+            <li className="flex items-center gap-1.5">
+              <Minus className="h-3.5 w-3.5" aria-hidden />
+              {t("raport.mecz.noRound")}
+            </li>
+          )}
+          </ul>
+        </>
+      }
+    >
+      <div ref={root} role="group" aria-label={t("raport.mecz.rounds")} onKeyDown={onKeyDown} className="mt-2 space-y-3">
+        {lines.map((line, i) => (
+          <div key={i} className="flex gap-4 max-lg:flex-col max-lg:gap-3">
+            <div aria-hidden className="w-24 shrink-0 pt-6 text-[13px] max-lg:hidden">
+              <p className="truncate leading-7 font-medium">{names[0]}</p>
+              <p className="mt-[18px] truncate leading-7 text-[var(--text-secondary)]">{names[1]}</p>
+              <p className="mt-1 leading-7 text-xs text-[var(--text-tertiary)]">{t("raport.mecz.equipment")}</p>
+              <p className="text-xs leading-4 text-[var(--text-tertiary)]">{t("raport.mecz.marks")}</p>
             </div>
-          );
-        })}
-      </div>
-
-      {/* Legend: buy strips (CT row, then T row) and chip markers */}
-      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--text-tertiary)]">
-        <span>Paski: zakup CT (góra) i T (dół)</span>
-        {LEGEND_BUY_TYPES.map((key) => (
-          <span key={key} className="inline-flex items-center gap-1">
-            <span
-              aria-hidden
-              className="h-1.5 w-3 rounded-sm"
-              style={{ backgroundColor: BUY_TYPE_COLORS[key], opacity: 0.65 }}
-            />
-            {BUY_TYPE_DISPLAY[key]}
-          </span>
+            {line.map((s) => (
+              <div
+                key={s.index}
+                // An overtime is six rounds wide even when it ended sooner, so its columns match regulation.
+                className={cn("min-w-0", s.kind === "half" ? "[flex:var(--n)_1_0%]" : "lg:w-[calc((100%-128px)/4)]")}
+                style={{ "--n": s.kind === "half" ? s.rounds.length : 6 } as CSSProperties}
+              >
+                <div className="flex h-6 items-center gap-2 text-[13px] text-[var(--text-secondary)]">
+                  {s.kind === "half"
+                    ? t("raport.mecz.half", { n: s.index })
+                    : t("raport.mecz.overtimeN", { n: s.index })}
+                  {s.side && <SideTag side={s.side} />}
+                  {i === 0 && s.index === 1 && (
+                    <span aria-hidden className="ml-auto truncate text-xs text-[var(--text-tertiary)] lg:hidden">
+                      ↑ {names[0]} · ↓ {names[1]}
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-6 gap-x-1 gap-y-2 md:grid-cols-12 lg:grid-cols-[repeat(var(--n),minmax(0,1fr))]">
+                  {s.rounds.map((r) => (
+                    <RoundColumn
+                      key={r.number}
+                      round={r}
+                      names={names}
+                      neutral={viewerId == null}
+                      maxEquip={maxEquip}
+                      selected={selected === r.number}
+                      tabbable={current === r.number}
+                      onClick={() => click(r.number)}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
         ))}
-        <span>
-          <span className="font-mono font-bold text-[var(--text-secondary)]">3k/4k/A</span> — multi-kill/ace
-        </span>
-        <span>
-          <span className="font-mono font-bold text-[var(--text-secondary)]">1vX</span> — clutch
-        </span>
       </div>
 
-      {/* Kill feed for selected round */}
-      {selected && (
-        <div className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-3 sm:p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className="font-display text-sm font-bold"
-                style={{ color: sideColor(selected.winner) }}
-              >
-                Runda <span className="font-mono tabular-nums">{selected.number}</span>
-              </span>
-              <RoundReasonBadge winReason={selected.winReason} winner={selected.winner} />
-            </div>
-            <span className="text-xs text-[var(--text-tertiary)]">
-              <span className="font-mono tabular-nums">{selected.kills.length}</span>{" "}
-              {killsLabel(selected.kills.length)}
-            </span>
-          </div>
-
-          {/* Buy types of the selected round */}
-          <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--text-tertiary)]">
-            <BuyTypeLabel side="CT" buyType={selected.buyTypeCT} />
-            <BuyTypeLabel side="T" buyType={selected.buyTypeT} />
-          </div>
-
-          {/* Clutch banner */}
-          {selectedClutch && <ClutchBanner clutch={selectedClutch} />}
-
-          {/* Multi-kill highlight banners */}
-          {selectedMultiKills.map((mk) => (
-            <MultiKillBanner key={mk.steamId} multiKill={mk} />
-          ))}
-
-          {/* Opening duel summary */}
-          {selectedFirstKill && (
-            <OpeningDuelRow kill={selectedFirstKill} />
-          )}
-
-          {selected.kills.length === 0 ? (
-            <p className="text-xs text-[var(--text-tertiary)]">Brak zabójstw w tej rundzie</p>
-          ) : (
-            <ol className="divide-y divide-[var(--divider)]">
-              {selected.kills.map((k, i) => (
-                <KillFeedEntry key={i} kill={k} />
-              ))}
-            </ol>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** "1 zabójstwo", "3 zabójstwa", "5 zabójstw". */
-function killsLabel(n: number): string {
-  if (n === 1) return "zabójstwo";
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "zabójstwa";
-  return "zabójstw";
-}
-
-function BuyTypeCell({
-  buyType,
-  round,
-  side,
-}: {
-  buyType: string;
-  round: number;
-  side: "CT" | "T";
-}) {
-  const key = buyKey(buyType);
-  const color = BUY_TYPE_COLORS[key] ?? BUY_TYPE_COLORS.UNKNOWN;
-  return (
-    <div
-      className="h-1.5 w-full rounded-sm transition-all duration-150"
-      style={{ backgroundColor: color, opacity: 0.65 }}
-      title={`R${round} ${side}: ${BUY_TYPE_DISPLAY[key]}`}
-    />
-  );
-}
-
-function BuyTypeLabel({ side, buyType }: { side: "CT" | "T"; buyType: string }) {
-  const key = buyKey(buyType);
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <span className="font-semibold" style={{ color: sideColor(side) }}>
-        {side}
-      </span>
-      <span
-        aria-hidden
-        className="h-1.5 w-3 rounded-sm"
-        style={{ backgroundColor: BUY_TYPE_COLORS[key], opacity: 0.65 }}
-      />
-      <span className="text-[var(--text-secondary)]">{BUY_TYPE_DISPLAY[key]}</span>
-    </span>
-  );
-}
-
-function ClutchBanner({ clutch }: { clutch: ClutchInfo }) {
-  return (
-    <div
-      className={cn(
-        "mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-3 py-2 text-xs font-medium",
-        clutch.won
-          ? "bg-[var(--good-muted)] text-[var(--good)]"
-          : "bg-[rgba(190,160,255,0.04)] text-[var(--text-secondary)]"
-      )}
-    >
-      <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden />
-      <span className="min-w-0 truncate font-semibold" style={{ color: sideColor(clutch.team) }}>
-        {clutch.playerName}
-      </span>
-      <span aria-hidden>&mdash;</span>
-      <span className="font-bold">
-        CLUTCH <span className="font-mono tabular-nums">1v{clutch.size}</span>
-      </span>
-      <span className="font-bold uppercase">
-        {clutch.won ? "wygrany" : "przegrany"}
-      </span>
-    </div>
-  );
-}
-
-function OpeningDuelRow({ kill }: { kill: KillData }) {
-  return (
-    <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-[var(--accent-muted)] px-3 py-2 text-xs">
-      <span className="rounded bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-black uppercase text-[var(--on-accent)]">
-        Otwarcie
-      </span>
-      <span className="min-w-0 truncate font-semibold" style={{ color: sideColor(kill.attackerTeam) }}>
-        {kill.attackerName}
-      </span>
-      <span className="text-[var(--text-tertiary)]">wygrał pojedynek otwierający z</span>
-      <span className="min-w-0 truncate font-medium text-[var(--text-secondary)]">
-        {kill.victimName}
-      </span>
-    </div>
-  );
-}
-
-function MultiKillBanner({ multiKill }: { multiKill: MultiKill }) {
-  const isAce = multiKill.type === "ace";
-  const uniqueWeapons = [...new Set(multiKill.weapons.map(weaponDisplayName))].join(", ");
-  const label = isAce ? "ACE" : multiKill.type.toUpperCase();
-  const Icon = isAce ? Flame : Target;
-
-  return (
-    <div
-      className={cn(
-        "mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-3 py-2 text-xs font-medium text-[var(--accent)]",
-        isAce ? "bg-[var(--accent-muted)]" : "bg-[rgba(155,107,255,0.08)]"
-      )}
-    >
-      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
-      <span className="min-w-0 truncate font-semibold text-[var(--text-primary)]">{multiKill.playerName}</span>
-      <span aria-hidden>&mdash;</span>
-      <span className="font-bold">{label}</span>
-      <span className="text-[var(--text-tertiary)]">
-        ({uniqueWeapons}, <span className="font-mono tabular-nums">{multiKill.headshots}</span> HS)
-      </span>
-    </div>
-  );
-}
-
-function RoundReasonBadge({ winReason, winner }: { winReason: string; winner: "CT" | "T" }) {
-  const info = WIN_REASON_LABELS[winReason];
-  const Icon = info?.icon;
-
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium",
-        winner === "CT"
-          ? "bg-[var(--ct-blue-muted)] text-[var(--ct-blue)]"
-          : "bg-[var(--t-gold-muted)] text-[var(--t-gold)]"
-      )}
-    >
-      {Icon && <Icon className="h-3 w-3" aria-hidden />}
-      {winner} · {info?.label ?? winReason}
-    </span>
-  );
-}
-
-function KillFeedEntry({ kill }: { kill: KillData }) {
-  const modifiers: string[] = [];
-  if (kill.headshot) modifiers.push("HS");
-  if (kill.wallbang) modifiers.push("przez ścianę");
-  if (kill.throughSmoke) modifiers.push("przez smoke");
-  if (kill.noScope) modifiers.push("no-scope");
-
-  const victimTeam = kill.attackerTeam === "CT" ? "T" : kill.attackerTeam === "T" ? "CT" : null;
-
-  return (
-    <li className="flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5 text-xs">
-      {kill.isFirstKill && (
-        <span
-          className="rounded bg-[var(--accent-muted)] px-1 py-0.5 text-[10px] font-bold text-[var(--accent)]"
-          title="Pierwsze zabójstwo rundy"
-        >
-          FK
-        </span>
-      )}
-      {kill.tradeKill && (
-        <span
-          className="rounded bg-[var(--info-muted)] px-1 py-0.5 text-[10px] font-bold text-[var(--info)]"
-          title="Trade — pomścił kolegę w ciągu 5 s"
-        >
-          TRADE
-        </span>
-      )}
-      <span className="min-w-0 max-w-[40%] truncate font-medium" style={{ color: sideColor(kill.attackerTeam) }}>
-        {kill.attackerName}
-      </span>
-      <span className="flex items-center gap-1">
-        <span className="font-mono text-[11px] text-[var(--text-tertiary)]">
-          {weaponDisplayName(kill.weapon)}
-        </span>
-        {kill.headshot && (
-          <span className="text-[var(--accent)]" title="Headshot" aria-hidden>
-            ●
-          </span>
+      <div ref={panel} id={PANEL_ID} className="scroll-mb-24">
+        {selectedRound && (
+          <RoundPanel
+            {...rest}
+            round={selectedRound}
+            names={names}
+            viewerId={viewerId}
+            prev={step(selectedRound.number, -1)}
+            next={step(selectedRound.number, 1)}
+            onOpen={open}
+          />
         )}
-      </span>
+      </div>
+    </Panel>
+  );
+}
+
+function RoundColumn({
+  round: r,
+  names,
+  neutral,
+  maxEquip,
+  selected,
+  tabbable,
+  onClick,
+}: {
+  round: RoundView;
+  names: [string, string];
+  neutral: boolean;
+  maxEquip: number;
+  selected: boolean;
+  tabbable: boolean;
+  onClick: () => void;
+}) {
+  const t = useT();
+  const mark = axisMark(r);
+  const Icon = r.end ? END_ICON[r.end] : Minus;
+  const winnerSide = r.won ? r.side : otherSide(r.side);
+  const label = [
+    t("raport.mecz.round", { n: r.number }),
+    neutral ? t("raport.mecz.wonBy", { team: names[r.won ? 0 : 1] }) : t(`raport.mecz.result.${r.won ? "W" : "L"}`),
+    t(`raport.mecz.end.${r.end ?? "none"}`),
+    ...([r.own, r.opp] as const).map((x, i) => t("raport.mecz.buyLine", { team: names[i], buy: buyLabel(x.buy) })),
+    ...r.marks.filter((m) => m.won !== false).map((m) => `${m.label} ${m.name}`),
+  ].join(", ");
+
+  return (
+    <button
+      type="button"
+      data-round={r.number}
+      aria-pressed={selected}
+      aria-controls={PANEL_ID}
+      aria-label={label}
+      title={label}
+      tabIndex={tabbable ? 0 : -1}
+      onClick={onClick}
+      className="group grid min-w-0 grid-rows-[28px_18px_28px_4px_28px_16px] rounded-lg text-center focus-visible:outline-none"
+    >
       <span
-        className="min-w-0 max-w-[40%] truncate font-medium opacity-80"
-        style={{ color: sideColor(victimTeam) }}
+        className={cn(
+          "grid place-items-center rounded-md border border-transparent transition-shadow group-hover:shadow-[0_0_0_1px_var(--accent)] group-focus-visible:shadow-[0_0_0_2px_var(--accent)] group-aria-pressed:shadow-[0_0_0_2px_var(--text-primary)]",
+          r.won ? "row-start-1" : "row-start-3",
+          r.end == null
+            ? "border-[var(--border-hover)] bg-[var(--surface-2)] text-[var(--text-tertiary)]"
+            : neutral
+              ? cn("text-[var(--on-accent)]", sideFill(winnerSide))
+              : r.won
+                ? "bg-[var(--accent-2)] text-[var(--on-accent)]"
+                : "border-[var(--border-hover)] bg-[var(--surface-4)] text-[var(--text-secondary)]"
+        )}
       >
-        {kill.victimName}
+        <Icon className="h-4 w-4" aria-hidden />
       </span>
-      {kill.traded && (
+      <span className="row-start-2 font-mono text-xs leading-[18px] tabular-nums text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] group-aria-pressed:font-bold group-aria-pressed:text-[var(--text-primary)]">
+        {r.number}
+      </span>
+      <span className="row-start-5 flex items-end justify-center gap-0.5 border-b border-[var(--border-hover)]">
+        {[
+          { side: r.side, equip: r.own.equip },
+          { side: otherSide(r.side), equip: r.opp.equip },
+        ].map(({ side, equip }) => (
+          <span
+            key={side}
+            className={cn("w-2 rounded-t-sm lg:w-[34%] lg:max-w-3", sideFill(side))}
+            style={{ height: `${(equip / maxEquip) * 100}%` }}
+          />
+        ))}
+      </span>
+      {mark && (
         <span
-          className="rounded bg-[var(--info-muted)] px-1 py-0.5 text-[10px] font-bold text-[var(--info)]"
-          title="Śmierć pomszczona — kolega oddał trade w ciągu 5 s"
+          className={cn(
+            "row-start-6 whitespace-nowrap font-mono text-xs font-semibold leading-4",
+            mark.me ? "text-[var(--accent-hover)]" : mark.own || neutral ? "text-[var(--text-primary)]" : "text-[var(--text-tertiary)]"
+          )}
         >
-          POMSZCZONY
+          {mark.label}
         </span>
       )}
-      {modifiers.length > 0 && (
-        <span className="text-[11px] text-[var(--text-tertiary)]">
-          ({modifiers.join(", ")})
-        </span>
-      )}
-    </li>
+    </button>
   );
 }
