@@ -96,6 +96,7 @@ export interface FaceitMatchRoom {
   competition_name?: string;
   faceit_url?: string;
   started_at?: number;
+  finished_at?: number;
   configured_at?: number;
   teams?: Partial<
     Record<

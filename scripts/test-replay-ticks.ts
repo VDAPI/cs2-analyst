@@ -94,10 +94,25 @@ let angleOk = true;
 for (let f = 0; f < frames.length; f++) {
   const src = row(START + f * IV, "a");
   const s = a(f);
-  if (!near(s.x, src.X, 0.5) || !near(s.y, src.Y, 0.5) || !near(s.velX, src.velocity_X, 0.5)) posOk = false;
+  if (!near(s.x, src.X, 0.5) || !near(s.y, src.Y, 0.5) || !near(s.velX, src.velocity_X / IV, 0.5)) posOk = false;
   if (!near(s.yaw, src.yaw, 0.005) || !near(s.pitch, src.pitch, 0.005)) angleOk = false;
 }
 check("positions/velocity within 0.5 unit on every frame", posOk);
+{
+  // demoparser2 gives (move since the previous requested tick) × 64, so a
+  // 250 u/s run sampled every 4 ticks arrives as 1000. Decoded speed must be
+  // the real one, in both formats, including blobs stored long ago.
+  const RUN = 250;
+  const runRows = sampleTickList(START, START + 40, IV).map((t, f) =>
+    row(t, "a", { X: (f * IV * RUN) / 64, Y: 0, velocity_X: f === 0 ? null : ((IV * RUN) / 64) * 64, velocity_Y: 0 })
+  );
+  for (const extras of [false, true]) {
+    const fr = decodeRoundTicks(encodeRoundTicks(runRows, START, START + 40, IV, extras));
+    const v = (f: number) => fr[f].players[0].velX;
+    const moved = (f: number) => ((fr[f].players[0].x - fr[f - 1].players[0].x) * 64) / IV;
+    check(`speed = distance / time (${extras ? "v2" : "v1"})`, [2, 5, 9].every((f) => near(v(f), RUN, 0.5) && near(moved(f), v(f), 20)));
+  }
+}
 check("pitch/yaw within 0.005° on every frame (incl. ±180° seam)", angleOk);
 check("off-grid tick ignored (frame 0 x not overwritten by 0)", near(a(0).x, -1500.4, 0.5));
 check("per-tick side follows team_num", a(59).team === "CT" && a(60).team === "T");
@@ -174,6 +189,16 @@ const shots = shotsFromEvents(
   rounds
 );
 check("shots: warmup and anonymous dropped, sorted by tick", shots.length === 2 && shots[0].tick === 1200);
+{
+  const fire = (tick: number, weapon: string) => ({ tick, user_steamid: "76561198000000001", weapon, user_is_airborne: tick === 130 });
+  const win = [{ number: 1, startTick: 100, endTick: 200 }];
+  const [gun, nade] = shotsFromEvents([fire(120, "weapon_ak47"), fire(130, "weapon_flashbang")], win, 200, [
+    { tick: 120, user_steamid: "76561198000000002", inaccuracy: 0.5, spread: 0.5 },
+    { tick: 120, user_steamid: "76561198000000001", inaccuracy: 0.0134, spread: 0.002 },
+  ]);
+  check("shots: the game's inaccuracy and spread, own shot only", gun.inaccuracy === 0.0134 && gun.spread === 0.002 && gun.airborne === false);
+  check("shots: none for a grenade, airborne kept", nade.inaccuracy === null && nade.spread === null && nade.airborne === true);
+}
 check("shots: shooter velocity kept", shots[1].roundNumber === 2 && shots[1].velX === 130 && shots[1].yaw === 5);
 
 const damages = damagesFromEvents(

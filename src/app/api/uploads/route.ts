@@ -11,6 +11,7 @@ import {
 } from "@/lib/limits";
 import { LOCAL_DEMO_DIR, storeDemoFile } from "@/lib/storage/demo-store";
 import { classifyDemoHeader, DEMO_HEADER_BYTES, demoHeaderError } from "@/lib/security/demo-file";
+import { faceitIdFromFileName, playedAtHint } from "@/lib/parsers/match-date";
 import { rateLimit } from "@/lib/security/rate-limit-http";
 import { activeUploadId, FACEIT_UPLOAD_INCLUDE, releaseFaceitMatch } from "@/lib/faceit/analyze";
 import { getQueueItems } from "@/lib/library";
@@ -25,8 +26,6 @@ import { join } from "path";
 const MAX_FILE_SIZE = 700 * 1024 * 1024; // 700MB
 /** The file plus multipart headers and the small form fields. */
 const MAX_BODY_SIZE = MAX_FILE_SIZE + 1024 * 1024;
-/** FACEIT names its demos after the match: "1-<uuid>.dem", often "1-<uuid>-1-1.dem". */
-const FACEIT_FILE_ID = /^(1-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;
 /** 409 body for a demo the player already analyzed; the upload page maps `code` to its message. */
 const DUPLICATE = { error: "This demo has already been analyzed", code: "duplicate" } as const;
 
@@ -41,7 +40,8 @@ function sanitizeFileName(name: string): string {
  * POST /api/uploads — multipart: file (.dem), optional keepDemo ("true"),
  * optional faceitMatch (FaceitMatch.id) to attach the demo to a match from
  * the player's FACEIT history, optional steamMatch (SteamMatch.id) to attach
- * it to a Premier match the player added.
+ * it to a Premier match the player added, optional fileDate (the file's
+ * modification time in ms, a hint for the match date).
  */
 export async function POST(req: Request) {
   const session = await getServerSession(authOptions);
@@ -108,7 +108,7 @@ export async function POST(req: Request) {
   // The same demo uploaded again (or a FACEIT demo downloaded by hand after
   // "Analyze selected" already fetched it) would be a second analysis of one
   // match: refuse it while the first one is in flight or kept.
-  const fileFaceitId = file.name.match(FACEIT_FILE_ID)?.[1].toLowerCase() ?? null;
+  const fileFaceitId = faceitIdFromFileName(file.name);
   const duplicate = await prisma.demoUpload.findFirst({
     where: {
       userId,
@@ -215,6 +215,7 @@ export async function POST(req: Request) {
         keepDemo,
         kind,
         folderId,
+        playedAt: playedAtHint(formData.get("fileDate")),
         ...(faceitMatchId ? { source: "FACEIT" as const, faceitMatchId } : {}),
         ...(steamMatchId ? { source: "STEAM" as const } : {}),
       },
