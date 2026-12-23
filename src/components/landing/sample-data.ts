@@ -5,11 +5,11 @@
  */
 import type { MomentCallout, MomentMark, MomentPlayer } from "@/components/studio";
 import { radarCrop, type RadarCrop } from "@/lib/studio/radar-crop";
+import { getMapConfig } from "@/lib/utils/maps";
 import type { MessageKey } from "@/lib/i18n/translate";
 import type { AxisRound, BuyType, InsightTone, Side } from "@/lib/studio/rounds";
 
 export const SAMPLE_MAP = "de_mirage";
-export const SAMPLE_DATE = "18.12.2026";
 export const SAMPLE_SCORE = { us: 13, them: 11 };
 /** Round the example opens on: the one that explains itself fastest. */
 export const SAMPLE_START_ROUND = 17;
@@ -79,20 +79,22 @@ export interface SampleMoment {
   label: { key: MessageKey; params?: Record<string, string | number> };
   players: MomentPlayer[];
   marks: MomentMark[];
-  /** Shown close up instead of on the whole map. */
-  closeUp?: boolean;
+  /** The part of the map to show; the whole map when left out. */
+  crop?: RadarCrop;
 }
 
 export const SAMPLE_CALLOUTS: MomentCallout[] = [
   { text: "A", x: 548, y: 822 },
   { text: "B", x: 177, y: 250 },
-  { text: "Palace", x: 800, y: 790 },
+  { text: "Palace", x: 812, y: 838 },
   { text: "Ramp", x: 672, y: 690 },
   { text: "Mid", x: 620, y: 465 },
 ];
 
-/** Close-up of bombsite A with Palace and the ramp; same proportions as the whole map, so the frame doesn't jump. */
-export const A_CROP: RadarCrop = closeUp(SAMPLE_MAP, 415, 556, 540);
+/** Close-ups have the proportions of the whole map, so the frame doesn't jump between rounds. */
+const A_CROP = closeUp(SAMPLE_MAP, 415, 556, 540);
+/** Lower, so the death in Palace is visible on the first screen without scrolling. */
+const PALACE_CROP = closeUp(SAMPLE_MAP, 415, 600, 540);
 
 function closeUp(map: string, x: number, y: number, w: number): RadarCrop {
   const whole = radarCrop(map);
@@ -101,8 +103,8 @@ function closeUp(map: string, x: number, y: number, w: number): RadarCrop {
 
 type Point = [number, number];
 
-/** Mirage's radar is 5 units per pixel, a unit is 1.905 cm. */
-const METRES_PER_PX = (5 * 1.905) / 100;
+/** The map config knows units per pixel; a unit is 1.905 cm. */
+const METRES_PER_PX = ((getMapConfig(SAMPLE_MAP)?.scale ?? 5) * 1.905) / 100;
 const metres = (a: Point, b: Point) => Math.round(Math.hypot(a[0] - b[0], a[1] - b[1]) * METRES_PER_PX);
 /** "Close enough to trade" on the palace moments. */
 const TRADE_METRES = 13;
@@ -116,12 +118,13 @@ function untraded(
   victim: { name: string; at: Point },
   mate: { name: string; at: Point },
   killer: { name: string; at: Point },
-  others: MomentPlayer[]
+  others: MomentPlayer[],
+  crop = PALACE_CROP
 ): SampleMoment {
   const m = metres(mate.at, victim.at);
   return {
     time,
-    closeUp: true,
+    crop,
     label: { key: "landing.sample.palaceMoment", params: { name: victim.name, mate: mate.name, m } },
     players: [
       ...others,
@@ -165,7 +168,7 @@ export const SAMPLE_MOMENTS: Record<number, SampleMoment> = {
     ct(440, 862),
     ct(285, 740, undefined, { state: "unseen" }),
     ct(250, 320, undefined, { state: "unseen" }),
-  ]),
+  ], A_CROP),
   4: {
     time: "1:02",
     label: { key: "landing.sample.rotationMoment", params: { name: "olo", n: 3 } },
@@ -174,7 +177,7 @@ export const SAMPLE_MOMENTS: Record<number, SampleMoment> = {
       ct(330, 265, "miki"),
       ct(500, 630, "zed"),
       ct(440, 862, "vex"),
-      ct(650, 690, "kuba"),
+      ct(738, 680, "kuba"),
       t(812, 600),
       t(720, 420),
       t(580, 130, undefined, { state: "unseen" }),
@@ -191,7 +194,7 @@ export const SAMPLE_MOMENTS: Record<number, SampleMoment> = {
       ct(110, 320, "olo"),
       ct(495, 720, "zed"),
       ct(440, 862, "vex"),
-      ct(690, 670, "kuba"),
+      ct(738, 680, "kuba"),
       t(812, 600),
       t(600, 130, undefined, { state: "unseen" }),
       t(540, 180, undefined, { state: "unseen" }),
@@ -203,7 +206,7 @@ export const SAMPLE_MOMENTS: Record<number, SampleMoment> = {
   3: {
     time: "0:24",
     label: { key: "landing.sample.retakeMoment", params: { us: 4, them: 2 } },
-    closeUp: true,
+    crop: A_CROP,
     players: [
       ct(485, 720, "vex"),
       ct(440, 862, "olo"),
@@ -234,7 +237,7 @@ export const SAMPLE_MOMENTS: Record<number, SampleMoment> = {
   9: {
     time: "0:21",
     label: { key: "landing.sample.retakeMoment", params: { us: 5, them: 2 } },
-    closeUp: true,
+    crop: A_CROP,
     players: [
       ct(440, 862, "vex"),
       ct(485, 720, "olo"),

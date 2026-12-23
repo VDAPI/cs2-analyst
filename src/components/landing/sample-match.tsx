@@ -20,11 +20,9 @@ import { useT } from "@/lib/i18n/client";
 import { radarCrop } from "@/lib/studio/radar-crop";
 import type { Insight, Side } from "@/lib/studio/rounds";
 import {
-  A_CROP,
   aliveOn,
   BOMB_ON_A,
   SAMPLE_CALLOUTS,
-  SAMPLE_DATE,
   SAMPLE_INSIGHTS,
   SAMPLE_MAP,
   SAMPLE_MOMENTS,
@@ -70,12 +68,7 @@ export function SampleMatch() {
         as="h2"
         title="Mirage"
         center={<MatchScore us={us} them={them} usScore={SAMPLE_SCORE.us} themScore={SAMPLE_SCORE.them} />}
-        meta={
-          <>
-            <span>{t("landing.sample.badge")}</span>
-            <span className="font-mono max-sm:hidden">{SAMPLE_DATE}</span>
-          </>
-        }
+        meta={<span>{t("landing.sample.badge")}</span>}
       />
       <StudioColumns
         // Stacked, the picture goes first: on a phone it is what explains the product.
@@ -129,7 +122,7 @@ export function SampleMatch() {
               <div className="relative flex min-w-0 grow flex-col">
                 <MomentMap
                   radarImage={`/maps/${SAMPLE_MAP}_radar.webp`}
-                  crop={moment?.closeUp ? A_CROP : CROP}
+                  crop={moment?.crop ?? CROP}
                   callouts={moment?.marks.includes(BOMB_ON_A) ? SAMPLE_CALLOUTS.filter((c) => c.text !== "A") : SAMPLE_CALLOUTS}
                   players={moment?.players ?? []}
                   marks={moment?.marks}

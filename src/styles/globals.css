@@ -262,7 +262,12 @@ body {
   cursor: pointer;
 }
 
+/* Two rules: a browser drops a whole selector list when it doesn't know one of the thumbs. */
 .replay-scrubber:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 2px var(--canvas), 0 0 0 4px var(--accent);
+}
+
+.replay-scrubber:focus-visible::-moz-range-thumb {
   box-shadow: 0 0 0 2px var(--canvas), 0 0 0 4px var(--accent);
 }
 

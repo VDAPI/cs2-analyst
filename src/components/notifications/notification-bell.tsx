@@ -34,7 +34,7 @@ function timeAgo(t: TFunction, iso: string): string {
 }
 
 /** Top bar bell: "analysis ready / failed" list (S18). Polls, and refreshes on push. */
-export function NotificationBell() {
+export function NotificationBell({ listClassName }: { listClassName?: string }) {
   const t = useT();
   const { status } = useSession();
   const [open, setOpen] = useState(false);
@@ -137,7 +137,10 @@ export function NotificationBell() {
         <div
           role="dialog"
           aria-label={t("notifications.title")}
-          className="fixed inset-x-2 top-[calc(var(--topbar-height)+4px)] z-50 rounded-lg border border-[var(--border-hover)] bg-[var(--surface-1)] animate-scale-in sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96"
+          className={cn(
+            "fixed inset-x-2 top-[calc(var(--topbar-height)+4px)] z-50 rounded-lg border border-[var(--border-hover)] bg-[var(--surface-1)] animate-scale-in sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96",
+            listClassName
+          )}
         >
           <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3">
             <p className="font-display text-sm font-semibold text-[var(--text-primary)]">
@@ -193,7 +196,7 @@ export function NotificationBell() {
                           <span className="truncate text-sm font-medium text-[var(--text-primary)]">
                             {view.title}
                           </span>
-                          <span className="shrink-0 text-[11px] text-[var(--text-tertiary)]">
+                          <span className="shrink-0 text-xs text-[var(--text-tertiary)]">
                             {timeAgo(t, n.createdAt)}
                           </span>
                         </span>
@@ -214,7 +217,7 @@ export function NotificationBell() {
             <Link
               href="/queue"
               onClick={() => setOpen(false)}
-              className="inline-flex min-h-11 items-center text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] md:min-h-0"
+              className="inline-flex min-h-11 items-center text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] md:min-h-0 pointer-coarse:min-h-11"
             >
               {t("notifications.seeQueue")}
             </Link>

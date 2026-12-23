@@ -13,11 +13,6 @@ import { NavRail, RailTip } from "./nav-rail";
 import { navRow } from "./nav-link";
 import { useDesktop } from "./use-desktop";
 
-/** The bell hangs its list below itself; at the bottom of the window it opens up or to the side. */
-const bellList = "[&_[role=dialog]]:right-auto [&_[role=dialog]]:top-auto";
-const bellListOpen = "[&_[role=dialog]]:bottom-full [&_[role=dialog]]:left-0 [&_[role=dialog]]:mb-3";
-const bellListCollapsed = "[&_[role=dialog]]:bottom-0 [&_[role=dialog]]:left-full [&_[role=dialog]]:ml-[22px]";
-
 /** Desktop frame (≥1024px): menu, notifications and account in one column, so the screen gets the full height. */
 export function Sidebar({ isAdmin }: { isAdmin: boolean }) {
   const t = useT();
@@ -49,7 +44,14 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }) {
             withName={!collapsed}
             listClassName={collapsed ? "bottom-2 left-[calc(var(--sidebar-collapsed)+8px)]" : "bottom-16 left-2"}
           />
-          <div className={cn(bellList, collapsed ? bellListCollapsed : bellListOpen)}>{desktop && <NotificationBell />}</div>
+          {desktop && (
+            <NotificationBell
+              listClassName={cn(
+                "sm:right-auto sm:top-auto sm:mt-0",
+                collapsed ? "sm:bottom-0 sm:left-full sm:ml-[22px]" : "sm:bottom-full sm:left-0 sm:mb-3"
+              )}
+            />
+          )}
           <RailTip label={toggleLabel}>
             <button
               type="button"

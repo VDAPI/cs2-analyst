@@ -16,7 +16,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
         htmlFor={id}
         className={cn(
           "inline-flex cursor-pointer select-none items-center gap-2.5 text-sm text-[var(--text-secondary)] max-md:min-h-11 pointer-coarse:min-h-11",
-          disabled && "cursor-not-allowed opacity-40",
+          disabled && "cursor-not-allowed text-[var(--text-tertiary)]",
           className
         )}
       >
@@ -26,7 +26,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
             id={id}
             type="checkbox"
             disabled={disabled}
-            className="peer h-5 w-5 cursor-pointer appearance-none rounded-sm border border-[var(--text-tertiary)] bg-[var(--surface-2)] transition-colors duration-150 checked:border-[var(--accent-2)] checked:bg-[var(--accent-2)] hover:border-[var(--accent)] disabled:cursor-not-allowed"
+            className="peer h-5 w-5 cursor-pointer appearance-none rounded-sm border border-[var(--text-tertiary)] bg-[var(--surface-2)] transition-colors duration-150 checked:border-[var(--accent-2)] checked:bg-[var(--accent-2)] hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:border-[var(--border-hover)] disabled:bg-[var(--surface-3)] disabled:checked:border-[var(--text-tertiary)] disabled:checked:bg-[var(--text-tertiary)]"
             {...props}
           />
           <Check

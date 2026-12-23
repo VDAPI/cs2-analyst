@@ -1,26 +1,13 @@
 "use client";
 
-import { useLayoutEffect, useState } from "react";
+import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { NavLink, navRow } from "./nav-link";
 import { activeGroupId, dailyItems, isActivePath, menuGroups, type NavGroup } from "./nav-items";
+import { usePanelState } from "@/components/studio/panel-state";
 import { useT } from "@/lib/i18n/client";
-
-const STORAGE_KEY = "cs2a:nav-open-groups";
-
-type OpenState = Record<string, boolean>;
-
-function readStored(): OpenState {
-  try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
-    if (!parsed || typeof parsed !== "object") return {};
-    return Object.fromEntries(Object.entries(parsed).filter((e): e is [string, boolean] => typeof e[1] === "boolean"));
-  } catch {
-    return {};
-  }
-}
 
 /**
  * Menu of the sidebar and the drawer: everyday screens on top, then categories.
@@ -31,20 +18,26 @@ export function NavGroups({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const t = useT();
   const currentGroup = activeGroupId(pathname);
-  const [open, setOpen] = useState<OpenState>(() => (currentGroup ? { [currentGroup]: true } : {}));
+  // Kept with the panels in the cookie, so the server renders the same menu. There
+  // "shut" means "not in its usual state", and a category is usually shut.
+  const { shut: opened, toggle } = usePanelState();
+  const [shutHere, setShutHere] = useState<string | null>(null);
 
-  useLayoutEffect(() => {
-    setOpen({ ...readStored(), ...(currentGroup && { [currentGroup]: true }) });
-  }, [currentGroup]);
+  // Leaving a category forgets that it was shut while the player was in it.
+  const [lastGroup, setLastGroup] = useState(currentGroup);
+  if (lastGroup !== currentGroup) {
+    setLastGroup(currentGroup);
+    setShutHere(null);
+  }
 
-  function toggle(id: string) {
-    const next = !open[id];
-    setOpen({ ...open, [id]: next });
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...readStored(), [id]: next }));
-    } catch {
-      // storage unavailable: the state just isn't remembered
-    }
+  const stateId = (id: string) => `nav.${id}`;
+  const isOpen = (id: string) => (id === currentGroup ? shutHere !== id : opened.includes(stateId(id)));
+
+  function toggleGroup(id: string) {
+    if (id !== currentGroup) return toggle(stateId(id));
+    const shutting = isOpen(id);
+    setShutHere(shutting ? id : null);
+    if (shutting && opened.includes(stateId(id))) toggle(stateId(id));
   }
 
   return (
@@ -60,9 +53,9 @@ export function NavGroups({ onNavigate }: { onNavigate?: () => void }) {
         <NavCategory
           key={group.id}
           group={group}
-          open={!!open[group.id]}
+          open={isOpen(group.id)}
           current={group.id === currentGroup}
-          onToggle={() => toggle(group.id)}
+          onToggle={() => toggleGroup(group.id)}
           onNavigate={onNavigate}
         />
       ))}
