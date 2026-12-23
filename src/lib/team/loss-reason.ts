@@ -7,7 +7,7 @@
  *
  * Pure module, covered by `npm run test:team`.
  */
-import type { RoundBreakdown } from "./antistrat";
+import { TRADE_S, type RoundBreakdown, type RoundDuel } from "./antistrat";
 
 export type LossReason = "pistol" | "afterPistol" | "eco" | "advantage" | "postPlant" | "retake" | "opening" | "time" | "force" | "other";
 
@@ -22,23 +22,36 @@ export function aliveTimeline(r: RoundBreakdown): Array<{ s: number; us: number;
   });
 }
 
-/** The biggest lead in players the team had while still able to use it, e.g. { us: 5, them: 3 }. */
+/** Alive on both sides `s` seconds into the round. */
+export function aliveAt(r: RoundBreakdown, s: number): { us: number; them: number } {
+  const { us, them } = aliveTimeline(r).filter((a) => a.s <= s).at(-1) ?? { us: 5, them: 5 };
+  return { us, them };
+}
+
+/** The biggest lead in players the team held for at least TRADE_S, e.g. { us: 5, them: 3 }: one gone sooner was traded back in the same fight. */
 export function bestLead(r: RoundBreakdown): { us: number; them: number; s: number } | null {
   let best: { us: number; them: number; s: number } | null = null;
   const line = aliveTimeline(r);
   line.forEach((a, i) => {
-    // A lead traded back within the same fight (next kill under 3 s later) was never held.
-    const next = line[i + 1];
-    if (a.us <= a.them || (next && next.us - next.them < a.us - a.them && next.s - a.s < 3)) return;
-    if (!best || a.us - a.them > best.us - best.them) best = { us: a.us, them: a.them, s: a.s };
+    const lead = a.us - a.them;
+    if (lead <= 0 || (best && lead <= best.us - best.them)) return;
+    const lostAt = line.slice(i + 1).find((b) => b.us - b.them < lead)?.s ?? r.endS;
+    if (lostAt - a.s >= TRADE_S) best = { us: a.us, them: a.them, s: a.s };
   });
   return best;
 }
 
-/** The team's first death when it was the round's opening duel and nobody traded it. */
+/**
+ * The team's first death when it was the round's opening duel, nobody traded
+ * it and the team never got back to even numbers before the plant: a 4v5 that
+ * was levelled later is not what lost the round.
+ */
 export function untradedOpening(r: RoundBreakdown) {
   const first = r.duels.find((d) => d.killer != null);
-  return first && first.ours && !first.traded ? first : null;
+  if (!first?.ours || first.traded) return null;
+  const until = r.plantS ?? Infinity;
+  const levelled = aliveTimeline(r).some((a) => a.s > first.s && a.s <= until && a.us >= a.them);
+  return levelled ? null : first;
 }
 
 /** `prev` = the same match's previous rounds by number (for the pistol's aftermath). */
@@ -54,13 +67,42 @@ export function lossReason(r: RoundBreakdown, roundOf: (n: number) => RoundBreak
   const planted = r.plantS != null;
   const lead = bestLead(r);
   if (lead && lead.us - lead.them >= 2) return "advantage";
-  if (r.side === "T" && planted) return "postPlant";
-  if (r.side === "CT" && r.retake?.result === "lost" && r.retake.alive >= 2) return "retake";
+  // Behind by two or more when the bomb went down: the round was lost before the plant.
+  const atPlant = planted ? aliveAt(r, r.plantS!) : null;
+  const inIt = atPlant != null && atPlant.us >= atPlant.them - 1;
+  if (r.side === "T" && inIt) return "postPlant";
+  if (r.side === "CT" && inIt && r.retake?.result === "lost" && r.retake.alive >= 2) return "retake";
   if (untradedOpening(r)) return "opening";
   if (lead) return "advantage";
   if (r.side === "T" && !planted && /time|saved/i.test(r.endReason)) return "time";
   if (r.buy === "force") return "force";
   return "other";
+}
+
+/** Before the clock ran out: long enough to see that nobody went in. */
+const TIME_LEAD_S = 15;
+
+/**
+ * The moment to look at in a round: where a lost one slipped (the death that
+ * cost the lead, the plant that wasn't held or retaken, the death after which
+ * the team was never even again), and in a won one the kill that put the team
+ * ahead for good. `reason` = `lossReason` of the round, null when won.
+ */
+export function keyMoment(r: RoundBreakdown, reason: LossReason | null): { s: number; duel: RoundDuel | null } {
+  const ownDeath = (from: number) => r.duels.find((d) => d.ours && d.s >= from) ?? null;
+  if (reason === "time") return { s: Math.max(0, r.endS - TIME_LEAD_S), duel: null };
+  if ((reason === "postPlant" || reason === "retake") && r.plantS != null) return { s: r.plantS, duel: ownDeath(r.plantS) };
+  if (reason === "advantage") {
+    const lead = bestLead(r);
+    const d = lead && r.duels.find((x) => x.ours && x.s > lead.s);
+    if (d) return { s: d.s, duel: d };
+  }
+  // The last time the count of players tipped to the side that won the round.
+  const ahead = aliveTimeline(r).map((a) => (r.won ? a.us > a.them : a.us < a.them));
+  let i = ahead.length - 1;
+  while (i > 0 && ahead[i] && ahead[i - 1]) i--;
+  if (ahead[i]) return { s: r.duels[i].s, duel: r.duels[i] };
+  return { s: r.plantS ?? r.hitS ?? 0, duel: null };
 }
 
 export interface LossGroup {
