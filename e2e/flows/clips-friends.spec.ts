@@ -3,14 +3,15 @@ import type { Browser } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { registerPlayer, visitor } from "../register";
 
-test("akcje: odtwarzacz, pobranie GIF i publiczny link do klipu", async ({ page, browser, isMobile }) => {
+test("akcje: odtwarzacz, pobranie GIF i publiczny link do klipu", async ({ page, browser, isMobile, seed }) => {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   // The old mistakes tab leads to the screen, without an error.
-  await page.goto("/clips?tab=mistakes");
-  await expect(page).toHaveURL(/\/clips$/);
+  // One seeded match: the upload flows run in parallel and delete the latest one.
+  await page.goto(`/clips?tab=mistakes&match=${seed.matchIds[0]}`);
+  await expect(page).toHaveURL(new RegExp(`/clips\\?match=${seed.matchIds[0]}$`));
   await expect(page.getByRole("heading", { name: "Akcje", level: 1 })).toBeVisible();
 
-  // The best play of the latest match is loaded and plays by itself (or waits, with reduced motion).
+  // The best play of the match is loaded and plays by itself (or waits, with reduced motion).
   await expect(page.getByRole("button", { name: /^(Pauza|Odtwórz)$/ })).toBeEnabled({ timeout: 30_000 });
   // Another play from the list takes the player over.
   const rows = page.locator("ul button[aria-pressed]");

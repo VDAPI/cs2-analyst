@@ -5,13 +5,13 @@
  * target), and the day's not-yet-mastered lineups. Pure, covered by
  * `npm run test:training`.
  */
-import { matchLineup, suggestLineup, type Lineup } from "@/lib/analysis/lineups";
+import { canTrain, matchLineup, suggestLineup, type Lineup } from "@/lib/analysis/lineups";
 import type { GrenadeKind, UtilityThrow } from "@/lib/analysis/utility";
 
 /** Finding types whose moment is one grenade landing; their cards link to the trainer. */
 export const LINEUP_FINDING_TYPES = ["smoke_early", "smoke_void", "lineup_miss", "molotov_no_effect"] as const;
 
-/** Shape of Lineup.key ("SMOKE:jump:-12:40:3:-18"), checked before a mastery mark is stored. */
+/** Shape of a lineup key from before groups had ids ("SMOKE:jump:-12:40:3:-18"); old "mastered" marks still carry it. */
 export const LINEUP_KEY_RE = /^(SMOKE|FLASH|MOLOTOV|HE|DECOY):(stand|walk|run|jump)(:-?\d+){4}$/;
 
 export function hasLineupPractice(type: string): boolean {
@@ -66,7 +66,8 @@ const d2 = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hy
 
 /**
  * Lineups to practise instead of the flagged throw, best first. The player's
- * side must be able to throw them; a void smoke or a molotov without effect
+ * side must be able to throw them and one spot must be enough to repeat them
+ * (no run-ups); a void smoke or a molotov without effect
  * doesn't get the very same throw suggested back.
  */
 export function practiceLineups(t: UtilityThrow, findingType: string, lineups: Lineup[], max = MAX_PRACTICE): LineupPick[] {
@@ -85,7 +86,7 @@ export function practiceLineups(t: UtilityThrow, findingType: string, lineups: L
   }
   const repeatOk = findingType === "smoke_early" || findingType === "lineup_miss";
   const near = lineups
-    .filter((l) => l.type === t.type && (l.side === "both" || l.side === t.side) && Math.abs(l.land.z - t.land.z) <= 200)
+    .filter((l) => l.type === t.type && canTrain(l) && (l.side === "both" || l.side === t.side) && Math.abs(l.land.z - t.land.z) <= 200)
     .map((l) => ({ l, off: Math.round(d2(l.land, t.land)) }))
     .filter(({ l, off }) => off <= PRACTICE_RANGE && (repeatOk || (l.key !== own?.key && off > SAME_SPOT)))
     .sort((a, b) => a.off - b.off || b.l.samples - a.l.samples);
@@ -107,7 +108,7 @@ export function routineLineups(
   if (o.types.length === 0) return [];
   const rank = (ty: GrenadeKind) => o.types.indexOf(ty);
   return lineups
-    .filter((l) => o.types.includes(l.type) && !mastered.has(l.key) && (!o.side || l.side === "both" || l.side === o.side))
+    .filter((l) => o.types.includes(l.type) && canTrain(l) && !mastered.has(l.key) && (!o.side || l.side === "both" || l.side === o.side))
     .sort((a, b) => rank(a.type) - rank(b.type) || b.samples - a.samples || a.key.localeCompare(b.key))
     .slice(0, o.max ?? MAX_PRACTICE);
 }

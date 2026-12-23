@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { getMatchAccess, roundAllowed } from "@/lib/sharing/access";
 import { GrenadeType } from "@prisma/client";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
+import { loadUtilityTargets } from "./targets";
 
 interface Props {
   params: Promise<{ matchId: string }>;
@@ -9,6 +12,8 @@ interface Props {
 
 /**
  * GET /api/matches/[matchId]/grenades?round=N&type=SMOKE&player=steamId
+ * GET /api/matches/[matchId]/grenades?view=targets: every grenade with its
+ * verdict, callouts and price (`loadUtilityTargets`), for /grenades.
  */
 export async function GET(req: Request, { params }: Props) {
   const { matchId } = await params;
@@ -31,6 +36,11 @@ export async function GET(req: Request, { params }: Props) {
   // A moment link reads only its own round.
   if (access.round != null && (roundNum == null || !roundAllowed(access, roundNum))) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+  if (url.searchParams.get("view") === "targets") {
+    const session = await getServerSession(authOptions);
+    const data = await loadUtilityTargets(prisma, matchId, { viewerId: session?.user?.id, round: roundNum });
+    return data ? NextResponse.json(data) : NextResponse.json({ error: "Not found" }, { status: 404 });
   }
   const types = Object.values(GrenadeType) as string[];
   if (typeFilter && !types.includes(typeFilter)) {
