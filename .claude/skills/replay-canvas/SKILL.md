@@ -5,8 +5,6 @@ description: Canvas rendering patterns for the 2D replay viewer and heatmap visu
 
 # Canvas Rendering — Replay, Heatmaps, Grenades
 
-> **Roadmap (`docs/SESSIONS.md`):** S5 moved all tool canvases to Violet Lime, shared helpers and touch controls (360 px). Since S6 tick data comes from the DB (`RoundTicks`, every 4 ticks); the store's fetch contract (`/api/matches/[matchId]/ticks`) stayed the same. S10 adds FOV cones, utility timers, mistake markers on the timeline and jump-to-moment; S16 adds map notes and shareable moment links.
-
 ## Shared building blocks (S5) — reuse, don't copy
 
 | What | Where |
@@ -14,8 +12,9 @@ description: Canvas rendering patterns for the 2D replay viewer and heatmap visu
 | Canvas colors mirroring the tokens (`CANVAS_COLORS`, `GRENADE_STYLE`, `healthColor`) | `src/lib/canvas/palette.ts` |
 | `makeWorldToCanvas`, `drawRadarBackground`, `drawEmptyHint`, `TOOL_CANVAS_SIZE`, `RadarConfig` | `src/lib/canvas/radar.ts` |
 | Heatmap KDE layer + legend gradient | `src/lib/canvas/heatmap-layer.ts` |
-| Replay drawing (players, kills, smokes, fires, HE, flash, trajectories, bomb + `activeBomb`; S10: view cone, utility timers, loadout, sight line, mistake marker) | `src/lib/canvas/replay-draw.ts` |
-| `MapViewport`: square canvas with pinch / Ctrl+wheel zoom, drag pan, double-tap reset, +/− buttons, `onTap` in canvas coords, overlays as children | `src/components/maps/map-viewport.tsx` |
+| 2D replay scene: tokens, view cones, smokes, grenade paths, bomb, deaths, mistake marker, labels that avoid each other. One drawing for the replay, the finding clips and the exported files | `createScene()` in `src/lib/canvas/scene.ts` (parts in `scene-*.ts`, `labels.ts`, `spread.ts`, `floor-mask.ts`) |
+| Clip cameras and the export overlay | `src/lib/canvas/clip-render.ts` |
+| `MapViewport` (heatmaps, grenades; **not** the replay): square canvas with pinch / Ctrl+wheel zoom, drag pan, double-tap reset, +/− buttons, `onTap` in canvas coords, overlays as children | `src/components/maps/map-viewport.tsx` |
 | `useRadarImage(src)`, `useCanvasUiScale(canvasRef, zoom)` | `src/components/maps/use-canvas.ts` |
 | `FindingClip`: a few seconds of 2D replay around one finding (zoomed camera, view cones, marker), loaded on demand via `fetchRoundData` (`src/lib/replay/fetch-round.ts`) | `src/components/replay/finding-clip.tsx` |
 | One heatmap screen for a match or a whole map (`source.kind`) | `src/components/maps/heatmap-explorer.tsx` |
@@ -29,21 +28,41 @@ Rules:
 - No full-map flash under `prefers-reduced-motion`; heatmaps are never animated.
 
 ## Replay viewer (`/replay/[matchId]`)
-- **State**: Zustand store `src/stores/replay-store.ts` — `loadRound`, `nextFrame`, `seekSeconds(±s)`, `selectPlayer(id)` (toggle), `togglePlay` (restarts at round end), `TICK_RATE`.
-- **Data**: per round from the DB; the viewer requests `interval=32` (~2 frames/s of game time).
-- **Loop**: `requestAnimationFrame`, ms per frame from the frame tick spacing and speed (0.5×–4×); pauses when the tab is hidden.
-- **Controls** (`playback-controls.tsx`): scrubber with kill (mistake) and bomb (T gold) marks you can tap, ±5 s, prev/next round, 56px play, speed `Segmented`, layer toggles, scrollable round strip (bottom border = round winner, half-time divider).
-- **Keys**: Space play/pause, ←/→ 5 s, Shift+←/→ round, Esc clears selection.
-- **Deep link**: `?round=N&tick=T` starts 2 s before T (used by mechanics, grenades, economy).
 
-### Layer order (back to front)
-1. `--canvas` fill + radar (grayscale, 30%) or grid fallback
-2. Smokes, fires, grenade trajectories
-3. Kill × markers (mistake; glow for 2 s after the kill)
-4. Planted bomb (pulsing T gold, site letter) + timer bar on the bottom edge
-5. HE blasts
-6. Players: view line, team-color body with light outline, health bar, name; selected player last with a pulsing violet ring
-7. Flash pop (full-map white only without reduced motion)
+One full-window screen: `AppShell` renders `/replay/<id>` without its menus. The files sit next to `page.tsx` (`replay-viewer.tsx` = providers and grid, `top-bar`, `round-strip`, `roster`, `kill-list`, `mistake-list`, `bottom-bar`, `transport`…). `StageProvider` (`StageContext`) wraps `LiveProvider` and `NotesProvider`, and those wrap the whole screen.
+
+### Three clocks, never mixed
+- `playhead()` from `src/stores/replay-player.ts`: the exact position in ticks. Only canvas code reads it.
+- `useReplayPlayer((s) => s.tick)`: the same position for React, at most 10 times a second. Subscribe to a derived value (`aliveAt`, an index), not to the raw tick, wherever possible.
+- `clockAt(round, tick)` (`src/lib/replay/clock.ts`): the only way to print round time (1:55 down, 0:40 after the plant). Never compute it from ticks by hand; the tick rate is `TICK_RATE`.
+
+A round starts at the end of freeze time (`round.freezeEnd`) and stops on its last tick; play then starts it again.
+
+### Stage (`src/components/replay/stage/`)
+- `StageController` (no React) owns the canvas, the camera and the only `requestAnimationFrame` loop: `advance(ms)` → `scene.draw` → layers. Paused, it draws only after a change; a hidden tab pauses playback.
+- The canvas has the size of its box in **device pixels** and is never scaled with CSS. Everything is drawn in stage units (`STAGE_SIZE` = 1024 across the radar); multiply sizes meant in screen pixels by `ui`.
+- `camera.ts` is pure (zoom at the cursor, pan limits, bounds of the visible part of the radar); test: `npx tsx scripts/test-replay-stage.ts`.
+- Drawing something of your own: register a layer, never touch the canvas.
+
+```tsx
+const layer = useMemo<StageLayer>(() => ({
+  draw: ({ ctx, tick, project, ui }) => { const p = project(x, y, z); ctx.arc(p.x, p.y, 6 * ui, 0, Math.PI * 2); ctx.stroke(); },
+  pointer: active ? { down, move, up, cancel } : null, // takes one-finger drags while set
+}), [active]);
+useStageLayer("my-tool", layer); // state changed outside React: useStage().invalidate()
+```
+
+### Data
+- `fetchRoundData` → `/api/matches/[matchId]/ticks`, every 8th tick (`REPLAY_INTERVAL`); positions between frames are interpolated (`src/lib/replay/frames.ts`). Types: `src/lib/replay/types.ts`.
+- What happened in the round (kills with times, alive counts, mistakes grouped into moments, how it ended): `src/lib/replay/round-state.ts`. The list and the timeline both read it.
+- Who is "us": `getReplayViewer()` (`src/lib/replay/viewer-context.ts`) → `useReplayScreen()`. Sides are per round; the match score is never colored CT/T.
+
+### Screen rules
+- Keys (`use-replay-keys.ts`): Space, ←/→ 5 s, Shift+←/→ round, F full screen, Esc. They are ignored in form fields, and playback keys while following a live session (`locked`).
+- Deep link: `?round=&tick=&player=&finding=` starts 2 s before the tick (`LEAD_S`); `pl` / `pi` = round playlist; `view` is ignored.
+- Side panels and phone lists fold; the state is in localStorage `cs2a:replay-folded` (`use-panels.ts`). Below 1024 px: map, tabs, and the bottom bar that is always visible.
+- The bottom bar sets `--toast-bottom` and `--bottom-nav-height`, so toasts stand above the controls.
+- Copy lives in `src/lib/i18n/messages/replay/*.{pl,en}.ts` (`replay2d.<area>.…`).
 
 ## Coordinate transform
 
