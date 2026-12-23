@@ -2,6 +2,7 @@ import { ChevronRight } from "lucide-react";
 import { LazyDetails } from "@/components/ui";
 import { DailyAnalysesChart } from "@/components/charts/lazy-charts";
 import { METRIC_DAYS, type AdminOverview } from "@/lib/admin/data";
+import { MonoDigits } from "@/components/admin/mono-digits";
 import { formatDuration } from "@/lib/admin/metrics";
 import type { QueueStats } from "@/lib/admin/queue-stats";
 import { getT } from "@/lib/i18n/server";
@@ -34,7 +35,7 @@ export async function AnalysesStats({ overview, queue }: { overview: AdminOvervi
           </span>
           <span className="text-[var(--text-tertiary)] max-md:pl-6">
             <span className={NUM}>{total}</span> {t("admin.stats.count")} · {t("admin.stats.median")}{" "}
-            <span className={NUM}>{formatDuration(parse30d.p50Ms)}</span>
+            <MonoDigits>{formatDuration(parse30d.p50Ms)}</MonoDigits>
           </span>
         </summary>
       }
