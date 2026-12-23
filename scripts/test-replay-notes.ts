@@ -61,9 +61,8 @@ check("only the author shares an old note", canShareNote(oldNote, owner) && !can
 check("nothing to share twice or without a team", !canShareNote({ userId: "pov", teamId: "T1" }, owner) && !canShareNote(oldNote, alone));
 check("who hasn't watched: coach and owner only", seesUnseenBy(coach) && seesUnseenBy(owner) && !seesUnseenBy(player) && !seesUnseenBy(alone));
 
-const link = { demo: false, shareKind: "moment", sharedBy: "pov", uploaderId: "pov" };
-check("moment and clip links show the uploader's notes", publicNotesAllowed(link) && publicNotesAllowed({ ...link, shareKind: "clip" }));
-check("a teammate's link doesn't open the uploader's notes", !publicNotesAllowed({ ...link, sharedBy: "ann" }));
+const link = { demo: false, shareKind: "moment" };
+check("moment and clip links show their author's notes", publicNotesAllowed(link) && publicNotesAllowed({ ...link, shareKind: "clip" }));
 check("report links and /demo show none", !publicNotesAllowed({ ...link, shareKind: "report" }) && !publicNotesAllowed({ ...link, demo: true }));
 
 // ─── Schema ────────────────────────────────────────────────

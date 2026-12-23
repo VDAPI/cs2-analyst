@@ -171,7 +171,7 @@ export default async function MatchDetailPage({ params }: Props) {
     { href: `/replay/${matchId}`, label: "Replay 2D", icon: Play },
     { href: `/grenades/${matchId}`, label: "Granaty", icon: Crosshair },
     { href: `/mechanics/${matchId}`, label: "Mechanika", icon: Footprints },
-    { href: `/clips?match=${matchId}`, label: "Klipy", icon: Clapperboard },
+    { href: `/clips?match=${matchId}`, label: "Akcje", icon: Clapperboard },
   ];
 
   const meta = [

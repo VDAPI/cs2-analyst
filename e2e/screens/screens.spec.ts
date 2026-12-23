@@ -18,6 +18,8 @@ interface Screen {
 }
 
 const monthlyLimit = (page: Page) => [page.getByText(/W tym miesiącu/i).locator("..")];
+// The clip plays by itself.
+const clipTrack = (page: Page) => [page.getByRole("slider")];
 const lastRefresh = (page: Page) => [page.getByText(/Ostatnie przeliczenie/)];
 
 const SCREENS: Screen[] = [
@@ -55,9 +57,8 @@ const SCREENS: Screen[] = [
   { name: "ustawienia", path: () => "/settings" },
   { name: "faceit-pokoj", path: () => "/faceit/room/1-00000000-0000-4000-8000-000000000000" },
   // Clips and friends (S25). The weekly challenges change every Monday: masked.
-  { name: "klipy", path: () => "/clips" },
-  { name: "klipy-bledy", path: () => "/clips?tab=mistakes" },
-  { name: "klipy-meczu", path: (s) => `/clips?match=${s.matchIds[0]}` },
+  { name: "klipy", path: () => "/clips", volatile: clipTrack },
+  { name: "klipy-meczu", path: (s) => `/clips?match=${s.matchIds[0]}`, volatile: clipTrack },
   { name: "znajomi", path: () => "/friends", volatile: (page) => [page.locator('section[aria-labelledby="challenges"]')] },
   { name: "platnosci", path: () => "/billing", volatile: monthlyLimit },
   // Team (S17). /team opens the only team's dashboard.

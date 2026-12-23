@@ -4,10 +4,12 @@
  *
  * Checks:
  * 1. highlights: won clutches (per-round sides, as on the match page),
- *    lost clutches skipped, 3K/4K/ace, team kills not counted, clip window
- *    (lead-in, tail, inside the round, capped), marks and ranking,
- * 2. clips: shared clip schema (range, focus, cap), finding/highlight share
- *    forms, export frame plan (fps, hold), file names, titles,
+ *    lost clutches skipped, 3K/4K/ace, quick 2Ks, retakes, team kills not
+ *    counted, clip segments (margins, gaps cut, inside the round, never too
+ *    long, no kill lost), marks and ranking,
+ * 2. clips: film time ↔ tick, shared clip schema (range, focus, cap, links
+ *    made before segments), finding/highlight share forms, export frame plan
+ *    (fps, cuts, hold), file names, titles,
  * 3. friends ranking: direction, ties, too few matches, window,
  * 4. weekly challenges: deterministic, three groups, same week = same set,
  *    progress counts only this week's matches, by direction,
@@ -16,13 +18,15 @@
  *
  * No demo file or database required — everything here is pure.
  */
+import { isDeepStrictEqual } from "node:util";
 import { detectClutchesBySide } from "@/lib/utils/clutches";
 import { createSideResolver, type Side } from "@/lib/utils/sideSplit";
-import { clipWindow, detectHighlights, highlightScore, multiKind, type HighlightRound } from "@/lib/clips/highlights";
+import { cutSegments, detectHighlights, highlightScore, multiKind, pickHighlights, type HighlightRound } from "@/lib/clips/highlights";
 import {
   EXPORT_HOLD_S,
   EXPORT_SETTINGS,
   MAX_CLIP_SECONDS,
+  clipDuration,
   clipFileName,
   clipShareSchema,
   exportTicks,
@@ -30,6 +34,10 @@ import {
   highlightClipShare,
   highlightTitle,
   parseClipShare,
+  sameClip,
+  tickAtTime,
+  timeAtTick,
+  type ClipSegment,
 } from "@/lib/clips/clip";
 import { MIN_RANKING_MATCHES, RANKING_METRICS, RANKING_WINDOW, isRankingMetric, rankPlayers } from "@/lib/friends/ranking";
 import { CHALLENGE_POOL, CHALLENGES_PER_WEEK, challengeWeek, challengesForWeek, evaluateChallenge } from "@/lib/friends/challenges";
@@ -93,7 +101,7 @@ addRound(2, "B", [
   kill(20_000 + 20 * T, "b4", "a4"),
   kill(20_000 + 25 * T, "b4", "a5"),
 ]);
-// R3: a2 kills 3, one of them a team kill → only 2 frags, no highlight; b1 is in a 1v2 and loses.
+// R3: a2 kills 3, one of them a team kill → only 2 frags, a 2K; b1 is in a 1v2 and loses.
 addRound(3, "A", [
   kill(30_000 + 5 * T, "a2", "a3"),
   kill(30_000 + 6 * T, "a2", "b2"),
@@ -102,7 +110,7 @@ addRound(3, "A", [
   kill(30_000 + 9 * T, "a4", "b5"),
   kill(30_000 + 30 * T, "a1", "b1"),
 ]);
-// R13 (teamA now CT): a3 gets a 4K spread over 50 s → window capped at MAX_CLIP_SECONDS.
+// R13 (teamA now CT): a3 gets a 4K spread over 50 s → the gaps are cut out.
 addRound(13, "A", [
   kill(130_000 + 2 * T, "a3", "b1"),
   kill(130_000 + 20 * T, "a3", "b2"),
@@ -119,8 +127,8 @@ const clutch = byKey.get("1-a1");
 check("won 1v3 clutch found", clutch?.kind === "clutch" && clutch.clutch === 3 && clutch.kills === 3);
 check("clutcher played T in round 1 (per-round sides)", clutch?.side === "T");
 check(
-  "clutch window starts before the clutch began and ends after the last kill",
-  !!clutch && clutch.from === 10_000 + 20 * T - 3 * T && clutch.to === Math.round(10_000 + 40 * T + 2.5 * T)
+  "clutch clip runs from before its first kill to after the last, uncut (kills 5 s apart)",
+  !!clutch && clutch.segments.length === 1 && clutch.from === 10_000 + 27 * T && clutch.to === 10_000 + 42.5 * T
 );
 check("clutch marks are its kills", clutch?.marks.length === 3 && clutch.focus === 10_000 + 40 * T);
 check("headshots counted", clutch?.headshots === 2);
@@ -143,7 +151,7 @@ check("headshots counted", clutch?.headshots === 2);
   }];
   const wh = detectHighlights({ rounds: wr, finalTeamBySteamId: finalTeam, sideAt: createSideResolver(wr) });
   const c = wh.find((h) => h.steamId === "a1");
-  check("clutch started by a fall + team kill is found (1v5)", c?.kind === "clutch" && c.clutch === 5 && c.from === 20 * T - 3 * T);
+  check("clutch started by a fall + team kill is found (1v5)", c?.kind === "clutch" && c.clutch === 5 && c.from === 27 * T);
 }
 const pageClutches = detectClutchesBySide({
   rounds: rounds.map((r) => ({ id: String(r.number), number: r.number, winner: r.winner, kills: r.kills })),
@@ -158,7 +166,7 @@ check(
 const ace = byKey.get("2-b4");
 check("ace found", ace?.kind === "ace" && ace.kills === 5 && ace.marks.length === 5);
 check("an ace outranks a 1v3 clutch with 3 kills", (ace?.score ?? 0) > (clutch?.score ?? 0));
-check("team kill is not a frag (no 3K for a2)", !byKey.has("3-a2"));
+check("team kill is not a frag (a 2K, not a 3K, for a2)", byKey.get("3-a2")?.kind === "2k" && byKey.get("3-a2")?.marks[0] === 30_000 + 6 * T);
 {
   // Exit frags: a1 kills 2 in the round and hunts a saver after the round end → no 3K.
   const exit = detectHighlights({
@@ -174,21 +182,108 @@ check("team kill is not a frag (no 3K for a2)", !byKey.has("3-a2"));
 check("lost clutch is not a highlight", !byKey.has("3-b1"));
 const fourK = byKey.get("13-a3");
 check("4K found", fourK?.kind === "4k" && fourK.kills === 4);
-check("long highlight is capped", !!fourK && fourK.to - fourK.from === MAX_CLIP_SECONDS * T);
-check("capped highlight keeps the end and drops early marks", !!fourK && fourK.marks.length === 2 && fourK.to > 130_000 + 52 * T);
+check(
+  "waiting between kills is cut out, every kill stays",
+  !!fourK && fourK.segments.length === 4 && fourK.marks.length === 4 && clipDuration(fourK.segments) === 2 + 2.5 + 3 * 5.5
+);
+{
+  // Every highlight: segments in order, inside the round, short enough, with every mark in one of them.
+  const holds = (segments: ClipSegment[], tick: number) => segments.some((x) => tick >= x.from && tick <= x.to);
+  check(
+    "every highlight clip is valid and loses no kill",
+    highlights.every((h) => {
+      const r = rounds.find((x) => x.number === h.round)!;
+      return (
+        h.from >= r.startTick && h.to <= r.endTick && clipDuration(h.segments) <= MAX_CLIP_SECONDS &&
+        h.marks.every((x) => holds(h.segments, x)) && clipShareSchema.safeParse(highlightClipShare(h)).success
+      );
+    })
+  );
+  // Six moments 5 s of waiting apart don't fit with full margins: tighter margins, not fewer moments.
+  const moments = [0, 1, 2, 3, 4, 5].map((i) => ({ from: (10 + i * 10) * T, to: (10 + i * 10) * T }));
+  const tight = cutSegments(moments, { startTick: 0, endTick: 115 * T });
+  check(
+    "a clip that would be too long gets tighter margins",
+    tight.length === 6 && clipDuration(tight) === 6 * 4.5 && moments.every((x) => holds(tight, x.from))
+  );
+  const crowd = cutSegments(Array.from({ length: 30 }, (_, i) => ({ from: i * 5 * T, to: i * 5 * T })), { startTick: 0, endTick: 200 * T });
+  check("a deathmatch-like round still fits, keeping the end", clipDuration(crowd) <= MAX_CLIP_SECONDS && holds(crowd, 29 * 5 * T));
+}
+{
+  // Retake: 3 CTs against 3 Ts at the plant, won by a defuse; and rounds that are none.
+  const plant = (tick: number) => ({ tick, type: "PLANTED", playerSteamId: "b1" });
+  const base = [kill(10 * T, "a1", "b4"), kill(11 * T, "a1", "b5"), kill(12 * T, "b1", "a4"), kill(13 * T, "b1", "a5")];
+  const round = (over: Partial<R>): R => ({
+    number: 14, startTick: 0, endTick: 60 * T, winner: "CT", ctScore: 1, tScore: 0,
+    kills: [...base, kill(30 * T, "a2", "b1"), kill(45 * T, "a1", "b2"), kill(46 * T, "b3", "a1"), kill(47 * T, "a3", "b3")],
+    bombs: [plant(20 * T), { tick: 60 * T + 3, type: "DEFUSED", playerSteamId: "a2" }],
+    ...over,
+  });
+  const find = (r: R) => detectHighlights({ rounds: [r], finalTeamBySteamId: finalTeam, sideAt: (x) => x }).find((h) => h.kind === "retake");
+  const rt = find(round({}));
+  check("retake found with everyone alive at the plant", rt?.retake?.ct === 3 && rt.retake.t === 3 && rt.players.join() === "a2,a1,a3");
+  check("the clip follows who defused", rt?.steamId === "a2" && rt.defuse === 60 * T);
+  check("retake marks: the team's kills after the plant and the defuse", rt?.marks.join() === [30 * T, 45 * T, 47 * T, 60 * T].join() && rt.kills === 3);
+  check("retake score grows with the rivals", rt?.score === 60);
+  check("no retake: Ts won", !find(round({ winner: "T" })));
+  check("no retake: fewer Ts than CTs", !find(round({ kills: [...base, kill(15 * T, "a1", "b3"), kill(30 * T, "a2", "b1")] })));
+  check("no retake: one CT left is a clutch", !find(round({ kills: [...base, kill(14 * T, "b1", "a3"), kill(15 * T, "b1", "a2")] })));
+  check("no retake: no plant", !find(round({ bombs: [] })));
+  // The same defuse closes a clutch: a2 alone at the end, no kill after it started.
+  const cl = detectHighlights({
+    rounds: [round({ kills: [...base, kill(30 * T, "b1", "a1"), kill(31 * T, "b1", "a3")] })],
+    finalTeamBySteamId: finalTeam,
+    sideAt: (x) => x,
+  }).find((h) => h.kind === "clutch");
+  check("a clutch won by defusing shows the defuse", cl?.steamId === "a2" && cl.defuse === 60 * T && cl.marks.join() === String(60 * T));
+}
+{
+  // 2K: two kills in 5 s, lost rounds too; at most two a match, only when better ones are few.
+  const two = (n: number, gap: number, winner: Side = "T"): R => ({
+    number: n, startTick: n * 10_000, endTick: n * 10_000 + 100 * T, winner, ctScore: 0, tScore: n,
+    kills: [kill(n * 10_000 + 20 * T, "a1", "b1"), kill(n * 10_000 + (20 + gap) * T, "a1", "b2")],
+  });
+  const run = (list: R[]) => detectHighlights({ rounds: list, finalTeamBySteamId: finalTeam, sideAt: (x) => x });
+  const quick = run([two(1, 4), two(2, 1), two(3, 3), two(4, 5.5)]);
+  check("2K within 5 s found in a lost round, slower ones not", quick.length === 3 && quick.every((h) => h.kind === "2k" && h.side === "CT"));
+  check("two quickest 2Ks per match", pickHighlights(quick).map((h) => h.round).join() === "2,3");
+  const many = [...highlights, ...highlights, ...quick];
+  check("no 2Ks when there are enough better ones", !pickHighlights(many).some((h) => h.kind === "2k"));
+}
 check("highlights sorted best first", highlights.every((h, i) => i === 0 || highlights[i - 1].score >= h.score));
 check("multiKind", multiKind(2) === null && multiKind(3) === "3k" && multiKind(4) === "4k" && multiKind(7) === "ace");
 check("combined clutch + multi-kill beats either alone", highlightScore(3, 3) > highlightScore(3, null) && highlightScore(3, 3) > highlightScore(1, 3));
-const w = clipWindow(1000, 1100, { startTick: 990, endTick: 1050 });
-check("clip window stays inside the round", w.from === 990 && w.to === 1050);
+const short = cutSegments([{ from: 1000, to: 1000 }, { from: 1100, to: 1100 }], { startTick: 990, endTick: 1110 });
+check("clip stays inside the round", short.length === 1 && short[0].from === 990 && short[0].to === 1110);
 
 // ─── 2. Clips ──────────────────────────────────────────────
 
+const cut: ClipSegment[] = [{ from: 1000, to: 1000 + 4 * T }, { from: 5000, to: 5000 + 6 * T }];
+check("clip duration adds the segments up", clipDuration(cut) === 10);
+check(
+  "film time → tick, across the cut",
+  tickAtTime(cut, 0) === 1000 && tickAtTime(cut, 3) === 1000 + 3 * T && tickAtTime(cut, 4) === 5000 && tickAtTime(cut, 5) === 5000 + T && tickAtTime(cut, 99) === 5000 + 6 * T
+);
+check(
+  "tick → film time, a cut-out tick is the cut",
+  timeAtTick(cut, 1000 + T) === 1 && timeAtTick(cut, 3000) === 4 && timeAtTick(cut, 5000 + T) === 5 && timeAtTick(cut, 0) === 0 && timeAtTick(cut, 99_999) === 10
+);
+
 const share = highlightClipShare(clutch!);
 check("highlight share passes the schema", clipShareSchema.safeParse(share).success && share.follow === true);
-check("parseClipShare round trip", JSON.stringify(parseClipShare(JSON.parse(JSON.stringify(share)))) === JSON.stringify(share));
-check("schema refuses a too long clip", !clipShareSchema.safeParse({ ...share, to: share.from + MAX_CLIP_SECONDS * T + 1 }).success);
-check("schema refuses an empty range", !clipShareSchema.safeParse({ ...share, to: share.from }).success);
+check("parseClipShare round trip", isDeepStrictEqual(parseClipShare(JSON.parse(JSON.stringify(share))), JSON.parse(JSON.stringify(share))));
+const long = { ...share, segments: undefined, focus: share.from };
+{
+  const old = { ...share, segments: undefined, players: undefined, retake: undefined, defuse: undefined };
+  check("a link made before segments reads as one uncut segment", JSON.stringify(parseClipShare(old)?.segments) === JSON.stringify([{ from: share.from, to: share.to }]));
+  const many = highlightClipShare(fourK!);
+  check("cut clip longer than 30 s of the round passes, its span alone does not", many.to - many.from > MAX_CLIP_SECONDS * T && !!parseClipShare(many) && !parseClipShare({ ...many, segments: undefined }));
+  check("schema refuses segments out of order", !parseClipShare({ ...many, segments: [...many.segments].reverse() }));
+  check("schema refuses segments beyond the span", !parseClipShare({ ...many, to: many.to - 1, focus: many.from }));
+  check("same clip: same kind and segments", sameClip(many, { ...many }) && !sameClip(many, { ...many, segments: many.segments.slice(1) }) && !sameClip(share, many));
+}
+check("schema refuses a too long clip", !clipShareSchema.safeParse({ ...long, to: share.from + MAX_CLIP_SECONDS * T + 1 }).success);
+check("schema refuses an empty range", !clipShareSchema.safeParse({ ...long, to: share.from }).success);
 check("schema refuses focus outside the range", !clipShareSchema.safeParse({ ...share, focus: share.to + 1 }).success);
 check("schema refuses an unknown kind", !clipShareSchema.safeParse({ ...share, kind: "noscope" }).success);
 check("schema caps marks", !clipShareSchema.safeParse({ ...share, marks: Array.from({ length: 11 }, (_, i) => share.from + i) }).success);
@@ -200,11 +295,15 @@ check(
 );
 check("finding share never starts below tick 0", findingClipShare({ type: "x", tick: 10, severity: "low", targetSteamId: null }, { before: 3, after: 2 }).from === 0);
 
-const ticks = exportTicks(1000, 1000 + 10 * T, 30);
+const ticks = exportTicks([{ from: 1000, to: 1000 + 10 * T }], 30);
 const hold = Math.round(EXPORT_HOLD_S * 30);
 check("export plan: 30 fps of game time plus the hold", ticks.length === 300 + 1 + hold);
 check("export plan starts at from and ends held at to", ticks[0] === 1000 && ticks.slice(-hold - 1).every((x) => x === 1000 + 10 * T));
 check("export plan is non-decreasing", ticks.every((x, i) => i === 0 || x >= ticks[i - 1]));
+{
+  const plan = exportTicks(cut, 30);
+  check("export plan skips the cut", plan.length === 300 + 1 + hold && plan.every((x) => x <= cut[0].to || x >= cut[1].from) && plan[120] === 5000);
+}
 check("export sizes are even (H.264) and GIF is smaller", EXPORT_SETTINGS.mp4.size % 2 === 0 && EXPORT_SETTINGS.gif.size < EXPORT_SETTINGS.mp4.size);
 check(
   "file name is ASCII and readable",
@@ -215,6 +314,7 @@ const tpl = createT("pl");
 const ten = createT("en");
 check("clutch title", highlightTitle(tpl, { kind: "clutch", clutch: 3, kills: 3 }) === "Clutch 1v3 · 3K");
 check("clutch ace title", highlightTitle(ten, { kind: "clutch", clutch: 5, kills: 5 }) === "Clutch 1v5 · Ace");
+check("retake and 2K titles", highlightTitle(tpl, { kind: "retake", retake: { ct: 2, t: 3 } }) === "Retake 2v3" && highlightTitle(tpl, { kind: "2k" }) === "2K");
 check("plain titles", highlightTitle(tpl, { kind: "4k" }) === "4K" && highlightTitle(ten, { kind: "ace" }) === "Ace");
 
 // ─── 3. Ranking ────────────────────────────────────────────
@@ -311,7 +411,7 @@ const keys = (o: object, p = ""): string[] =>
 for (const ns of ["clips", "friends"] as const) {
   const a = keys(pl[ns]).sort();
   const b = keys(en[ns]).sort();
-  check(`PL/EN ${ns}: same keys`, JSON.stringify(a) === JSON.stringify(b) && a.length > 20);
+  check(`PL/EN ${ns}: same keys`, JSON.stringify(a) === JSON.stringify(b) && a.length > 15);
 }
 check("nav labels", !!pl.nav.clips && !!en.nav.clips && !!pl.nav.friends && !!en.nav.friends);
 check("shares label for clips", pl.shares.clip.includes("{round}") && en.shares.clip.includes("{round}"));

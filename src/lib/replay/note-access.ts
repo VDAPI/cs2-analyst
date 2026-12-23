@@ -55,20 +55,11 @@ export function canShareNote(note: NoteOwner, a: NotesAudience): boolean {
 /** The coach sees who hasn't watched a moment yet. */
 export const seesUnseenBy = (a: NotesAudience): boolean => a.kind === "team" && canManageContent(a.role);
 
-export interface PublicNotesRequest {
-  demo: boolean;
-  /** Kind of the share link used. */
-  shareKind: string | null;
-  /** Who made the link, and whose demo it is. */
-  sharedBy: string | null;
-  uploaderId: string;
-}
-
 /**
  * Reading without a seat at the match: a moment or clip link shows the notes
- * of the person who uploaded the demo, when they made the link themselves.
- * The report link and /demo show none.
+ * its author wrote on that round, never a teammate's. The report link and
+ * /demo show none.
  */
-export function publicNotesAllowed(r: PublicNotesRequest): boolean {
-  return !r.demo && (r.shareKind === "moment" || r.shareKind === "clip") && r.sharedBy === r.uploaderId;
+export function publicNotesAllowed(r: { demo: boolean; shareKind: string | null }): boolean {
+  return !r.demo && (r.shareKind === "moment" || r.shareKind === "clip");
 }

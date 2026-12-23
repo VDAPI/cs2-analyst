@@ -27,7 +27,11 @@ export function visibleNotesWhere(a: Exclude<NotesAudience, { kind: "none" }>): 
 const freezeEnds = new Map<string, number>();
 const FREEZE_CACHE = 2000;
 
-async function clockByNote(prisma: PrismaClient, matchId: string, notes: MapNote[]): Promise<Map<string, number>> {
+export async function clockByNote(
+  prisma: PrismaClient,
+  matchId: string,
+  notes: Pick<MapNote, "id" | "roundNumber" | "tick">[]
+): Promise<Map<string, number>> {
   const numbers = [...new Set(notes.map((n) => n.roundNumber))];
   if (numbers.length === 0) return new Map();
   const rounds = await prisma.round.findMany({
@@ -133,8 +137,8 @@ export async function loadNotes(
 }
 
 /** Notes a moment or clip link shows: the uploader's own, of its round, without who wrote what in the team. */
-export async function loadPublicNotes(prisma: PrismaClient, matchId: string, uploaderId: string, round: number): Promise<ReplayNote[]> {
-  const rows = await prisma.mapNote.findMany({ where: { matchId, userId: uploaderId, roundNumber: round }, orderBy: ORDER });
+export async function loadPublicNotes(prisma: PrismaClient, matchId: string, authorId: string, round: number): Promise<ReplayNote[]> {
+  const rows = await prisma.mapNote.findMany({ where: { matchId, userId: authorId, roundNumber: round }, orderBy: ORDER });
   const clocks = await clockByNote(prisma, matchId, rows);
   return rows.map((n) => ({
     id: n.id,

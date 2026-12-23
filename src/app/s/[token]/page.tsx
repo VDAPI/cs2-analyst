@@ -5,13 +5,15 @@ import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import { EmptyState, PageHeader } from "@/components/ui";
 import { PublicShell } from "@/components/share/public-shell";
+import { ClipPlayer } from "@/components/clips/clip-player";
 import { LazyFindingClip } from "@/components/replay/finding-clip-lazy";
 import { getFindings } from "@/lib/findings/persist";
 import { loadPlayerReport, reportClipContext } from "@/lib/findings/player-report";
-import { fmtRoundTime, toFindingView } from "@/lib/findings/view";
+import { toFindingView } from "@/lib/findings/view";
 import { noteShapes } from "@/lib/replay/notes";
-import { publicNotesAllowed } from "@/lib/replay/note-access";
-import { loadPublicNotes } from "@/lib/replay/notes-load";
+import { fmtClock } from "@/lib/replay/clock";
+import { clockByNote, loadPublicNotes } from "@/lib/replay/notes-load";
+import { shareStands } from "@/lib/sharing/access";
 import { MOMENT_CLIP, isShareToken } from "@/lib/sharing/share";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { formatDate } from "@/lib/utils/formatters";
@@ -59,6 +61,7 @@ async function loadShare(token: string) {
     },
   });
   if (!share || share.revokedAt || !share.match.upload || share.match.upload.deletedAt) return null;
+  if (!(await shareStands(share, share.match.upload.userId))) return null;
   return share;
 }
 
@@ -104,6 +107,8 @@ export default async function SharedPage({ params }: Props) {
     const startTick = match.rounds.find((r) => r.number === round)?.startTick ?? 0;
     const at = Math.max(0, (clip.focus - startTick) / TICK_RATE);
     const where = t("shared.momentTitle", { map: ctx.mapName, round });
+    // A team play names everyone in it.
+    const names = clip.players?.map((id) => nameOf.get(id) ?? id).join(", ") || player;
     return (
       <PublicShell>
         <PageHeader
@@ -112,36 +117,51 @@ export default async function SharedPage({ params }: Props) {
           description={
             <>
               {where} · {scoreline} · <span className="font-mono">{formatDate(match.date)}</span>
-              {player && <> · {t("shared.player", { name: player })}</>} · {sharedBy}
+              {names && <> · {t("shared.player", { name: names })}</>} · {sharedBy}
             </>
           }
         />
         <div className="mx-auto w-full max-w-[640px] space-y-2">
-          <LazyFindingClip
-            matchId={match.id}
-            mapName={ctx.mapName}
-            mapConfig={ctx.mapConfig}
-            roundNumber={round}
-            tick={clip.focus}
-            steamId={share.steamId ?? ""}
-            targetSteamId={clip.target ?? null}
-            severity={clip.severity ?? "low"}
-            clip={{ before: 0, after: 0 }}
-            range={{ from: clip.from, to: clip.to }}
-            follow={clip.follow}
-            marks={clip.marks}
-            marker={clip.kind === "finding"}
-            share={share.token}
-            autoLoad
-            label={`${title}, ${where}, ${fmtRoundTime(at)}`}
-            exportInfo={{
-              title,
-              subtitle: [player, `${ctx.mapName} · R${round}`].filter(Boolean).join(" · "),
-              map: ctx.mapName,
-              round,
-            }}
-          />
-          <p className="text-xs text-[var(--text-tertiary)]">{t("clips.sharedHint")}</p>
+          {clip.kind === "finding" ? (
+            <>
+              <LazyFindingClip
+                matchId={match.id}
+                mapName={ctx.mapName}
+                mapConfig={ctx.mapConfig}
+                roundNumber={round}
+                tick={clip.focus}
+                steamId={share.steamId ?? ""}
+                targetSteamId={clip.target ?? null}
+                severity={clip.severity ?? "low"}
+                clip={{ before: 0, after: 0 }}
+                range={{ from: clip.from, to: clip.to }}
+                share={share.token}
+                autoLoad
+                label={`${title}, ${where}, ${at}`}
+                exportInfo={{
+                  title,
+                  subtitle: [player, `${ctx.mapName} · R${round}`].filter(Boolean).join(" · "),
+                  map: ctx.mapName,
+                  round,
+                }}
+              />
+              <p className="text-xs text-[var(--text-tertiary)]">{t("clips.sharedHint")}</p>
+            </>
+          ) : (
+            <ClipPlayer
+              clip={{
+                matchId: match.id,
+                mapName: ctx.mapName,
+                mapConfig: ctx.mapConfig,
+                round,
+                title,
+                subtitle: [names, ctx.mapName, `R${round}`].filter(Boolean).join(" · "),
+                steamId: share.steamId ?? "",
+                clip,
+                share: share.token,
+              }}
+            />
+          )}
         </div>
       </PublicShell>
     );
@@ -149,13 +169,13 @@ export default async function SharedPage({ params }: Props) {
 
   if (share.kind === "moment" && share.roundNumber != null && share.tick != null) {
     const round = share.roundNumber;
-    // Same rule as GET /notes with this token: the uploader's notes, never
-    // teammates'. A drawing without a sentence has nothing to say in this list.
-    const uploaderId = match.upload?.userId ?? "";
-    const allowed = publicNotesAllowed({ demo: false, shareKind: share.kind, sharedBy: share.userId, uploaderId });
-    const notes = (allowed ? await loadPublicNotes(prisma, match.id, uploaderId, round) : []).filter((n) => n.text !== "");
-    const startTick = match.rounds.find((r) => r.number === round)?.startTick ?? 0;
-    const at = Math.max(0, (share.tick - startTick) / TICK_RATE);
+    // The link author's notes, never teammates'. A drawing without a sentence
+    // has nothing to say in this list.
+    const [notes, clocks] = await Promise.all([
+      loadPublicNotes(prisma, match.id, share.userId, round).then((all) => all.filter((n) => n.text !== "")),
+      clockByNote(prisma, match.id, [{ id: "moment", roundNumber: round, tick: share.tick }]),
+    ]);
+    const at = fmtClock(clocks.get("moment") ?? 0);
     return (
       <PublicShell>
         <PageHeader
@@ -183,7 +203,7 @@ export default async function SharedPage({ params }: Props) {
             marker={false}
             notes={notes.flatMap((n, i) => (noteShapes(n).length ? [{ x: n.x, y: n.y, tick: n.tick, label: String(i + 1) }] : []))}
             autoLoad
-            label={`${t("shared.momentTitle", { map: ctx.mapName, round })}, ${fmtRoundTime(at)}`}
+            label={`${t("shared.momentTitle", { map: ctx.mapName, round })}, ${at}`}
           />
           <section aria-labelledby="notatki" className="rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-3">
             <h2 id="notatki" className="label-overline mb-2 text-[var(--text-tertiary)]">
@@ -200,7 +220,7 @@ export default async function SharedPage({ params }: Props) {
                     </span>
                     <span className="min-w-0 flex-1 break-words text-[var(--text-secondary)]">{n.text}</span>
                     <span className="shrink-0 font-mono text-xs text-[var(--text-tertiary)]">
-                      {fmtRoundTime(Math.max(0, (n.tick - startTick) / TICK_RATE))}
+                      {fmtClock(n.clock)}
                     </span>
                   </li>
                 ))}
@@ -208,7 +228,7 @@ export default async function SharedPage({ params }: Props) {
             )}
             <p className="mt-3 flex items-center gap-1.5 text-xs text-[var(--text-tertiary)]">
               <MapPin className="h-3.5 w-3.5" aria-hidden />
-              <span className="font-mono">R{round} · {fmtRoundTime(at)}</span>
+              <span className="font-mono">R{round} · {at}</span>
             </p>
           </section>
         </div>
