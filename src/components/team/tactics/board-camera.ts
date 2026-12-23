@@ -1,7 +1,8 @@
 /** Which part of the map the tactic stage shows. Pure, covered by scripts/team-tests/tactics.ts. */
-import { actionPoints, nadeLeft } from "@/lib/canvas/board-draw";
+import { actionPoints } from "@/lib/canvas/board-draw";
 import type { RadarConfig } from "@/lib/canvas/radar";
 import type { BoardSide, BoardStep, XY } from "@/lib/team/board";
+import { nadeLeft } from "@/lib/team/board-time";
 
 const FULL = { x: 0, y: 0, w: 1024, h: 1024 };
 const MARGIN = 0.02;

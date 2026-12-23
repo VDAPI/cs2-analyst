@@ -69,7 +69,7 @@ import {
   simplifyStroke,
   worldToBoard,
 } from "@/lib/team/board";
-import { interpolateItems, moveBoardItem, hitBoardItem } from "@/lib/canvas/board-draw";
+import { playFrame, moveBoardItem, hitBoardItem } from "@/lib/canvas/board-draw";
 import { makeWorldToCanvas } from "@/lib/canvas/radar";
 import { ACTIVE_DUTY_MAPS, getMapConfig, radarConfigFor } from "@/lib/utils/maps";
 import { lanesKey } from "@/lib/team/map-lanes";
@@ -493,7 +493,7 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
 
   const moved = moveBoardItem({ id: "p", kind: "player", side: "CT", label: "1", x: 0.95, y: 0.5 }, 0.2, 0);
   check("moving clamps to the map", moved.kind === "player" && moved.x === 1);
-  const mid = interpolateItems([{ id: "p", kind: "player", side: "CT", label: "1", x: 0, y: 0 }], [{ id: "p", kind: "player", side: "CT", label: "1", x: 1, y: 1 }], 0.5);
+  const mid = playFrame([0, 1].map((at) => ({ name: "", items: [{ id: "p", kind: "player" as const, side: "CT" as const, label: "1", x: at, y: at }] })), 0, 0.5, new Map()).items;
   check("step playback moves tokens between steps", mid[0].kind === "player" && near(mid[0].x, 0.5));
   const hit = hitBoardItem(
     [{ id: "l", kind: "arrow", color: "lime", points: [[0.1, 0.1], [0.5, 0.1]] }, { id: "p", kind: "player", side: "T", label: "1", x: 0.3, y: 0.1 }],

@@ -10,8 +10,9 @@ import { useToast } from "@/components/ui";
 import { ReplayLink, replayHref, Studio, usePanel } from "@/components/studio";
 import { SIDE_VAR } from "@/components/studio/tones";
 import type { RadarConfig } from "@/lib/canvas/radar";
-import { deleteStep, insertStep, movePlayer, renamePlayer, setThrower, type BoardSide, type BoardStep, type BoardUtility } from "@/lib/team/board";
-import { hasAction, moveBoardItem, thrownIn, tokenNumbers } from "@/lib/canvas/board-draw";
+import { ROUND_CLOCK_S, deleteStep, insertStep, movePlayer, renamePlayer, setNadeClock, setStepClock, setThrower, clockText, type BoardSide, type BoardStep, type BoardUtility } from "@/lib/team/board";
+import { hasAction, moveBoardItem, tokenNumbers } from "@/lib/canvas/board-draw";
+import { thrownIn } from "@/lib/team/board-time";
 import type { BoardPlace } from "@/lib/team/board-place-name";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { useT } from "@/lib/i18n/client";
@@ -21,10 +22,12 @@ import { SaveStatus, ConflictBar } from "./save-status";
 import { SelectionBar } from "./selection-bar";
 import { StepAxis } from "./step-axis";
 import { STEP_PANEL, StepPanel } from "./step-panel";
+import { TaskStrip } from "./step-tasks";
 import { DeleteTactic, MENU_CONTENT, MENU_ITEM } from "./tactic-menu";
 import { NADE_KEY, TOOLS, ToolOptions, ToolRail } from "./tool-rail";
 import { useBoardDoc, type BoardDoc } from "./use-board-doc";
 import { useCreateBoard } from "./use-create-board";
+import { numbered, usePlayback, useWide } from "./use-playback";
 import { useTools } from "./use-tools";
 
 const Present = dynamic(() => import("./present").then((m) => m.Present), { ssr: false });
@@ -42,6 +45,16 @@ interface BoardEditorProps {
   /** Callouts of the map the page was opened with. */
   places: BoardPlace[];
   rivals: Array<{ id: string; name: string }>;
+  /** Nicks of our five, to put into a rival's round. */
+  nicks: string[];
+  /** The viewer's own nick on the board, when he is one of the five. */
+  me: string | null;
+  /** The step the tactic opens on. */
+  opensAt: number;
+  /** Tick at 1:55 of the round it comes from. */
+  roundStart: { tick: number; rate: number } | null;
+  /** The link asks for the show ("?present=1"). */
+  presenting: boolean;
 }
 
 const iconButton =
@@ -49,7 +62,7 @@ const iconButton =
 const NO_PLACES: BoardPlace[] = [];
 
 /** A tactic: the map with its tools, the steps under it, the open step in words. Saves itself. */
-export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEdit, radars, places: loadedPlaces, rivals }: BoardEditorProps) {
+export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEdit, radars, places: loadedPlaces, rivals, nicks, me, opensAt, roundStart, presenting }: BoardEditorProps) {
   const t = useT();
   const toast = useToast();
   const router = useRouter();
@@ -58,12 +71,15 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
   const board = useBoardDoc({ url: `/api/teams/${teamId}/boards/${boardId}`, initial, updatedAt, canEdit, onTooBig });
   const { doc, change, current, undo, redo } = board;
   const { steps } = doc.data;
-  const [picked, setStep] = useState(0);
+  const [picked, setStep] = useState(opensAt);
   // Undoing "new step" can take the open one away.
   const step = Math.min(picked, steps.length - 1);
   const [run, setRun] = useState<StageRun | null>(null);
-  const [open, setOpen] = useState<"present" | "settings" | "delete" | null>(null);
+  const [open, setOpen] = useState<"present" | "settings" | "delete" | null>(presenting ? "present" : null);
   const { open: panelOpen } = usePanel(STEP_PANEL);
+  const wide = useWide();
+  const { head, flying, onFrame } = usePlayback(steps.length);
+  const mine = me ? (steps.flatMap((s) => s.items).find((i) => i.kind === "player" && i.label === me)?.id ?? null) : null;
 
   const config = radars[doc.map] ?? null;
   // The callouts come from the server for the stored map: ask again once another one is saved.
@@ -78,17 +94,25 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
   const setSteps = useCallback((next: BoardStep[], key?: string) => change({ data: { ...current().data, steps: next } }, { key }), [change, current]);
   const tools = useTools({ step, current, change, preview: board.preview, unitNorm: config ? 1 / (config.scale * config.width) : 1 / 5120, newText: t("teamTactics.newText"), onFull });
   const { select } = tools;
+  // Somebody who only came to look sees his own job first.
+  const [watched, setWatched] = useState(canEdit ? null : mine);
   const selected = steps[step].items.find((i) => i.id === tools.selectedId) ?? null;
 
   const shownItems = steps[step].items;
   const numbers = tokenNumbers(steps);
+  // A picked player stays picked over the steps, also the ones he is not in.
+  const focus = canEdit ? (tools.selectedId && numbers.has(tools.selectedId) ? tools.selectedId : null) : watched;
+  const setFocus = canEdit ? select : setWatched;
   const mapBox = useRef<HTMLDivElement>(null);
 
+  /** A chosen player goes along to the next step, anything else is only in this one. */
+  const keep = useRef(false);
+  keep.current = focus != null;
   const goTo = useCallback(
     (next: number) => {
       setRun(null);
       setStep(Math.min(current().data.steps.length - 1, Math.max(0, next)));
-      select(null);
+      if (!keep.current) select(null);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- select only wraps setters
     [current]
@@ -102,6 +126,12 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
     if (setSteps(insertStep(current().data.steps, step))) goTo(step + 1);
   };
 
+  /** The show has its own address, to send to the five. */
+  const show = (on: boolean) => {
+    setOpen(on ? "present" : null);
+    window.history.replaceState(null, "", on ? "?present=1" : window.location.pathname);
+  };
+
   // ─── Keyboard ───
   const onKey = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement | null;
@@ -112,6 +142,7 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
       e.preventDefault();
       fn?.();
     };
+    if (!mod && /^[0-9]$/.test(key)) return act(() => setFocus(numbered(steps, doc.side, key, focus)));
     if (key === " ") return target?.closest("button, a") ? undefined : act(play);
     if (canEdit && selected && !mod && key.startsWith("arrow")) {
       const d = e.shiftKey ? 0.02 : 0.004;
@@ -156,6 +187,9 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
 
   const rival = rivals.find((r) => r.id === doc.rivalId);
   const source = doc.data.source;
+  const clock = steps[step].clock;
+  // The replay opens at the step on the screen, not always at the same moment.
+  const replayAt = source && { ...source, tick: roundStart && clock != null ? Math.round(roundStart.tick + (ROUND_CLOCK_S - clock) * roundStart.rate) : source.tick };
   const stage = useMemo(() => ({ config, mapName, steps, ours: doc.side as BoardSide | null, places }), [config, doc.side, mapName, places, steps]);
 
   return (
@@ -189,7 +223,7 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
           </div>
           <span className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1.5">
             {canEdit && <SaveStatus state={board.save} onRetry={board.flush} />}
-            {source && <ReplayLink target={source} className="max-sm:hidden" />}
+            {replayAt && <ReplayLink target={replayAt} time={clock != null ? clockText(clock) : undefined} className="max-sm:hidden" />}
             {canEdit && (
               <>
                 <button type="button" onClick={undo ?? undefined} disabled={!undo} aria-label={t("teamTactics.undo")} title={`${t("teamTactics.undo")} (Ctrl+Z)`} className={iconButton}>
@@ -204,7 +238,7 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
               type="button"
               onClick={() => {
                 setRun(null);
-                setOpen("present");
+                show(true);
               }}
               className="flex h-9 shrink-0 items-center gap-2 rounded-md border border-[var(--border-hover)] px-2.5 text-sm font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center"
             >
@@ -229,11 +263,11 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
                       </Menu.Item>
                     </>
                   )}
-                  {source && (
+                  {replayAt && (
                     <Menu.Item className={cn(MENU_ITEM, "sm:hidden")} asChild>
-                      <Link href={replayHref(source)}>
+                      <Link href={replayHref(replayAt)}>
                         <Play aria-hidden />
-                        {t("studio.replay")} <span className="font-mono text-[var(--text-secondary)]">R{source.round}</span>
+                        {t("studio.replay")} <span className="font-mono text-[var(--text-secondary)]">R{replayAt.round}{clock != null && ` ${clockText(clock)}`}</span>
                       </Link>
                     </Menu.Item>
                   )}
@@ -275,6 +309,10 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
             run={run}
             onStep={setStep}
             onEnd={() => setRun(null)}
+            onFrame={onFrame}
+            focus={focus}
+            names={!(wide && panelOpen)}
+            onPlayer={canEdit ? undefined : setFocus}
             input={canEdit ? tools.input : undefined}
             precise={canEdit && tools.tool !== "select"}
             overlay={(view) =>
@@ -283,7 +321,9 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
                 <SelectionBar
                   item={selected}
                   view={view}
-                  raised={tools.tool !== "select"}
+                  raised={tools.tool !== "select" ? 60 : focus ? 44 : 0}
+                  nicks={nicks}
+                  onClock={selected.kind === "util" && thrownIn(steps, step, selected.id) ? (at) => setSteps(steps.map((s, i) => (i === step ? setNadeClock(s, selected.id, at) : s))) : null}
                   throwers={
                     selected.kind === "util" && thrownIn(steps, step, selected.id)
                       ? shownItems.flatMap((i) => (i.kind === "player" && (!doc.side || i.side === doc.side) ? [{ id: i.id, side: i.side, number: numbers.get(i.id) ?? "", name: i.label }] : []))
@@ -308,6 +348,7 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
           >
             {canEdit && !run && <ToolOptions tools={tools} className="absolute left-2 max-lg:bottom-2 lg:top-2" />}
           </BoardStage>
+          {!wide && <TaskStrip steps={steps} step={step} ours={doc.side} places={places} focus={tools.tool === "select" ? focus : null} onFocus={setFocus} />}
         </div>
 
         <StepAxis
@@ -317,6 +358,7 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
           onPick={goTo}
           onPlay={steps.length > 1 || hasAction(steps, 0) ? play : null}
           onAdd={canEdit ? addStep : null}
+          head={head}
           className="h-[72px] border-t border-[var(--border)] lg:col-start-2 lg:row-start-3 lg:h-20"
         />
         {canEdit && <ToolRail tools={tools} className="border-t border-[var(--border)] lg:col-start-1 lg:row-span-2 lg:row-start-2 lg:border-r lg:border-t-0" />}
@@ -327,10 +369,14 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
             step={step}
             ours={doc.side}
             places={places}
+            focus={focus}
             selectedId={tools.selectedId}
+            flying={flying}
+            onClock={(clock) => setSteps(steps.map((s, i) => (i === step ? setStepClock(s, clock) : s)))}
             onSelect={(id) => {
-              setRun(null);
-              select(tools.selectedId === id ? null : id);
+              const nade = shownItems.find((i) => i.id === id && i.kind === "util");
+              if (canEdit) select(tools.selectedId === id ? null : id);
+              else setWatched((had) => ((who) => (who === had ? null : who))(nade?.kind === "util" ? (nade.by ?? null) : id));
               // On a phone the list is under the map, and what can be done with it is on the map.
               mapBox.current?.scrollIntoView({ block: "nearest" });
             }}
@@ -345,8 +391,9 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
           {...stage}
           name={doc.name}
           start={step}
+          me={canEdit ? focus : mine}
           onClose={(at) => {
-            setOpen(null);
+            show(false);
             setStep(at);
           }}
         />

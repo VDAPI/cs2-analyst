@@ -3,18 +3,21 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { getTeamContext } from "@/lib/team/load";
-import { emptyBoard, parseBoardData } from "@/lib/team/board";
+import { emptyBoard, parseBoardData, tellingStep } from "@/lib/team/board";
 import { loadBoardPlaces } from "@/lib/team/board-places";
+import { lineup } from "@/lib/team/board-sources";
+import { loadRoundStart } from "@/lib/team/board-tracks";
 import { boardMaps } from "@/lib/team/maps";
 import { canEditItem } from "@/lib/team/roster";
 import { BoardEditor } from "@/components/team/tactics/board-editor";
 
 interface Props {
   params: Promise<{ teamId: string; boardId: string }>;
+  searchParams: Promise<{ present?: string }>;
 }
 
-/** /team/[teamId]/boards/[boardId] — one tactic on the board (read-only for members who can't edit it). */
-export default async function BoardPage({ params }: Props) {
+/** /team/[teamId]/boards/[boardId] — one tactic on the board (read-only for members who can't edit it); `?present=1` opens the show. */
+export default async function BoardPage({ params, searchParams }: Props) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) redirect("/login");
   const { teamId, boardId } = await params;
@@ -25,10 +28,17 @@ export default async function BoardPage({ params }: Props) {
     select: { id: true, name: true, map: true, side: true, data: true, updatedAt: true, rivalId: true, createdById: true, createdBy: { select: { name: true } } },
   });
   if (!board) notFound();
-  const [places, rivals] = await Promise.all([
+  const data = parseBoardData(board.data, board.map) ?? emptyBoard("", { map: board.map });
+  const { source } = data;
+  const [places, rivals, five, roundStart, { present }] = await Promise.all([
     loadBoardPlaces(prisma, board.map, teamId),
     prisma.teamRival.findMany({ where: { teamId }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    lineup(prisma, ctx),
+    source ? loadRoundStart(prisma, source.matchId, source.round) : null,
+    searchParams,
   ]);
+  const member = ctx.members.find((m) => m.id === ctx.memberId);
+  const mine = member?.steamId ?? member?.user.steamId;
 
   return (
     <BoardEditor
@@ -40,7 +50,7 @@ export default async function BoardPage({ params }: Props) {
         map: board.map,
         side: board.side === "CT" || board.side === "T" ? board.side : null,
         rivalId: board.rivalId,
-        data: parseBoardData(board.data, board.map) ?? emptyBoard("", { map: board.map }),
+        data,
       }}
       updatedAt={board.updatedAt.toISOString()}
       author={board.createdBy?.name ?? null}
@@ -48,6 +58,11 @@ export default async function BoardPage({ params }: Props) {
       radars={Object.fromEntries(boardMaps().map((m) => [m.name, m.radar]))}
       places={places}
       rivals={rivals}
+      nicks={five.map((p) => p.name.slice(0, 16))}
+      me={five.find((p) => p.steamId === mine)?.name.slice(0, 16) ?? null}
+      opensAt={source ? tellingStep(data.steps) : 0}
+      roundStart={roundStart}
+      presenting={present === "1"}
     />
   );
 }

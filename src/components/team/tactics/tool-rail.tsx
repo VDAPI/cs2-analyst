@@ -35,6 +35,7 @@ const COLOR_LABEL: Record<BoardColor, MessageKey> = {
 const SHORTCUTS: Array<[string, MessageKey]> = [
   ["← →", "teamTactics.keySteps"],
   ["Space", "teamTactics.play"],
+  ["1–5", "teamTactics.toolPlayer"],
   ["N", "teamTactics.newStep"],
   ["S F M H", "teamTactics.toolNade"],
   ["Del", "teamTactics.remove"],
