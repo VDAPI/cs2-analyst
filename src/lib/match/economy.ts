@@ -5,7 +5,8 @@
  * Everything is in dollars of gear as the game reports it
  * (`current_equip_value`): the free starting pistol counts as $200.
  */
-import { lossBonus, isLastOfHalf } from "@/lib/analysis/tactics";
+import { FULL_BUY_GEAR, lossBonusAfter, RIFLE_PRICE } from "@/lib/analysis/money";
+import { isLastOfHalf } from "@/lib/analysis/tactics";
 import { teamBuySyncScore } from "@/lib/utils/buySync";
 import type { BuyTypeKey } from "@/lib/utils/buyType";
 import { createSideResolver, halfIndex, otherSide, type ScoredRound, type Side } from "@/lib/utils/sideSplit";
@@ -18,16 +19,12 @@ import { createSideResolver, halfIndex, otherSide, type ScoredRound, type Side }
  *   https://www.switchbladegaming.com/cs2/economy-guide/
  * - vest alone $650 (helmet $350): a "M4 + vest" buyer in our real demo went from $200 to $3,750 of gear.
  */
-const RIFLE: Record<Side, number> = { CT: 2900, T: 2700 };
-const VEST = 650;
 const STARTING_PISTOL = 200;
 
 /** Cash for a full buy: rifle and vest. The helmet ($350) is extra on both sides. */
-export const FULL_BUY_CASH: Record<Side, number> = { CT: RIFLE.CT + VEST, T: RIFLE.T + VEST };
-/** The same as gear value: CT $3,750, T $3,550. The only full-buy limit on this screen. */
-const FULL_BUY_GEAR: Record<Side, number> = {
-  CT: FULL_BUY_CASH.CT + STARTING_PISTOL,
-  T: FULL_BUY_CASH.T + STARTING_PISTOL,
+export const FULL_BUY_CASH: Record<Side, number> = {
+  CT: FULL_BUY_GEAR.CT - STARTING_PISTOL,
+  T: FULL_BUY_GEAR.T - STARTING_PISTOL,
 };
 /** Below: eco. */
 const ECO_GEAR = 1000;
@@ -144,20 +141,11 @@ const median = (values: number[]): number => {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 };
 
-/**
- * What the team gets for losing round `n`. A lost pistol already pays the
- * second step ($1,900) and a win resets the count: checked on the cash in a
- * real Valve match (R1 lost 1900, R2 won, R3 1400, R4 1900, R5 won, R6–R8 1400–2400).
- */
+/** What the team gets for losing round `n`: the rule is `lossBonusAfter`, fed with the half so far. */
 export function lossBonusAt(rounds: Array<{ number: number; half: number; won: boolean }>, n: number): number {
   const half = rounds.find((r) => r.number === n)?.half;
-  let streak = 1;
-  for (let i = n - 1; ; i--) {
-    const r = rounds.find((x) => x.number === i);
-    if (!r || r.half !== half) return lossBonus(streak + 1);
-    if (r.won) return lossBonus(streak);
-    streak++;
-  }
+  const before = rounds.filter((r) => r.half === half && r.number < n).sort((a, b) => a.number - b.number);
+  return lossBonusAfter(before.map((r) => r.won));
 }
 
 /** The other team wins the match with this round, so nobody saves for the next one. */
@@ -214,8 +202,8 @@ function buildAdvice(
   // Cheap gear in an early record may only mean "not bought yet": no advice from it.
   if (input.early) return null;
   const poor = us.players.filter((p) => mid - p.gear >= OUTLIER_GEAR).sort((a, b) => a.left - b.left);
-  const broke = poor.find((p) => p.left < RIFLE[side]);
-  const rich = us.players.filter((p) => p.left >= RIFLE[side] && !poor.includes(p)).sort((a, b) => b.left - a.left)[0];
+  const broke = poor.find((p) => p.left < RIFLE_PRICE[side]);
+  const rich = us.players.filter((p) => p.left >= RIFLE_PRICE[side] && !poor.includes(p)).sort((a, b) => b.left - a.left)[0];
   if (broke && rich) return { kind: "drop", steamId: broke.steamId, mate: rich.steamId, amount: rich.left, left: broke.left };
   const passive = poor.filter((p) => p.left >= FULL_BUY_CASH[side]).at(-1);
   return passive ? { kind: "buy", steamId: passive.steamId, amount: passive.left, left: passive.left } : null;

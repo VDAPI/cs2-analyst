@@ -474,9 +474,12 @@ check("playerSideAtRound defaults to a 24-round match", playerSideAtRound("CT", 
   );
   check("verdict: 4 of 6 lost rounds on cheaper gear is partly", econ.verdict === "partly");
   check(
-    "loss bonus: lost pistol pays 1900, a win resets, then 1400 / 1900 / 2400",
+    "loss bonus: lost pistol pays 1900, after a win 1400 / 1900 / 2400",
     [1, 3, 4, 6, 7, 8].map((n) => lossBonusAt(econ.rounds, n)).join(",") === "1900,1400,1900,1400,1900,2400"
   );
+  // Lost three (2900 for the last), won one: the next loss pays 2400. A new half starts over.
+  const streak = [..."LLLWLL"].map((c, i) => ({ number: i + 9, half: i < 5 ? 0 : 1, won: c === "W" }));
+  check("loss bonus: a win takes one step off, a new half starts over", lossBonusAt(streak, 13) === 2400 && lossBonusAt(streak, 14) === 1900);
   const save = adviceAt(econ, 8);
   check(
     "eco advice: the one who spent keeps price - bonus ($3,550 - $2,400)",
