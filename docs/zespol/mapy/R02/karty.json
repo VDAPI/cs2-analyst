@@ -3,7 +3,7 @@
  "tytul": "Mapy: gotowe w aplikacji",
  "obszar": "mapy",
  "data": "2026-12-23",
- "opis": "Wszystkie polecane warianty działają w aplikacji. Zrzuty są z prawdziwego meczu Mirage.",
+ "opis": "Każdy ekran ocenił niezależny krytyk: radar 4,4, pozostałe po 4,0. Zrzuty są z prawdziwych meczów na Nuke i Mirage.",
  "karty": [
   {
    "id": "mapy.radary",
@@ -11,26 +11,28 @@
    "tytul": "Jeden radar na wszystkich mapach",
    "autor": "Specjalista: radary",
    "etap": "W aplikacji",
-   "wersja": "v3",
+   "wersja": "v5",
    "opis": "Wszystkie ekrany map mają ten sam spokojny radar. Nuke i Vertigo pokazują górę i dół obok siebie.",
    "gdzie": "Replay, Granaty, Heatmapy, Lineupy, Pozycje na mapach, Tablica",
    "sekcje": [
     {
      "tytul": "Co się zmieniło",
      "punkty": [
-      "Mapa jest przycięta, więc zajmuje więcej ekranu",
+      "Krytyk: 4,4 na 5",
+      "Oba poziomy Nuke sprawdzone na prawdziwym demie",
       "Dawne tablice taktyczne same przechodzą na nowy radar"
      ]
     },
     {
      "tytul": "Do sprawdzenia",
      "punkty": [
-      "Nuke i Vertigo na prawdziwym demie, do tej pory testowałem na Mirage"
+      "Vertigo i Train na prawdziwym demie, bo jeszcze takiego nie mam"
      ]
     }
    ],
    "obrazy": [
-    "karty/radary-1.jpg"
+    "karty/radary-1.jpg",
+    "karty/radary-2.jpg"
    ]
   },
   {
@@ -39,16 +41,17 @@
    "tytul": "Malowanie pozycji pędzelkiem",
    "autor": "Specjalista: callouty",
    "etap": "W aplikacji",
-   "wersja": "v3",
-   "opis": "Malujesz strefę pędzelkiem i wpisujesz nazwę. Na 7 mapach czeka 296 gotowych propozycji do przyjęcia lub poprawienia.",
+   "wersja": "v8",
+   "opis": "Malujesz strefę pędzelkiem i wpisujesz nazwę. Na 7 mapach czekają 273 gotowe strefy do przyjęcia lub poprawienia.",
    "gdzie": "/callouts",
    "sekcje": [
     {
      "tytul": "Co się zmieniło",
      "punkty": [
+      "Krytyk: 4,0 na 5",
+      "Propozycje przyjmujesz wszystkie albo pojedynczo i możesz to cofnąć",
       "Twoje narysowane strefy mają pierwszeństwo i nie są zmieniane",
-      "Propozycja nic nie robi, dopóki jej nie przyjmiesz",
-      "Działa też palcem na telefonie"
+      "Nuke: ta sama nazwa na górze i na dole to dwie osobne strefy"
      ]
     },
     {
@@ -56,7 +59,7 @@
      "punkty": [
       "Ancient: Ninja, Nest (Red), Lamp Room",
       "Cache: Tree, Boost, T Yard",
-      "Mirage: E-Box, Firebox (Ninja), Vent oraz dwa miejsca o nazwie Alley"
+      "Mirage: E-Box, Firebox (Ninja), Vent, Side Alley, Back Alley"
      ]
     }
    ],
@@ -72,16 +75,17 @@
    "tytul": "Granaty: co coś dało",
    "autor": "Specjalista: granaty",
    "etap": "W aplikacji",
-   "wersja": "v3",
+   "wersja": "v7",
    "opis": "Widzisz, które granaty zadziałały, które poszły na marne i gdzie lądują. Liczby dotyczą Waszej drużyny.",
    "gdzie": "/grenades/<mecz>",
    "sekcje": [
     {
      "tytul": "Co się zmieniło",
      "punkty": [
+      "Krytyk: 4,0 na 5",
+      "Powtarzane rzuty bez efektu są na górze, z przyciskiem do lepszego rzutu",
       "Zielony tylko przy prawdziwym efekcie: obrażenia, zabójstwo lub oślepienie od 1 s",
-      "Smoke nie dostaje oceny, bo demo nie pokazuje, co zasłonił",
-      "Powtarzane rzuty bez efektu są na górze"
+      "Granaty bez oceny są policzone osobno"
      ]
     },
     {
@@ -102,13 +106,14 @@
    "tytul": "Heatmapy: gdzie wygrywacie pojedynki",
    "autor": "Specjalista: heatmapy",
    "etap": "W aplikacji",
-   "wersja": "v3",
-   "opis": "Zamiast plamek jest bilans pojedynków w rejonach A, B i Mid oraz w każdej strefie.",
+   "wersja": "v7",
+   "opis": "Bilans pojedynków w rejonach i w każdej strefie. Po kliknięciu strefy widzisz, skąd Was trafiają.",
    "gdzie": "/heatmaps/<mecz>",
    "sekcje": [
     {
      "tytul": "Co się zmieniło",
      "punkty": [
+      "Krytyk: 4,0 na 5",
       "Procent pojawia się od 10 pojedynków, a wcześniej sam bilans",
       "Kolor tylko wtedy, gdy różnica raczej nie jest przypadkiem",
       "Przełącznik: ten mecz albo ostatnie mecze"
@@ -132,15 +137,16 @@
    "tytul": "Lineupy z Waszych meczów",
    "autor": "Specjalista: lineupy",
    "etap": "W aplikacji",
-   "wersja": "v3",
-   "opis": "Powtarzalne rzuty aplikacja znajduje sama. Pokazuje, gdzie stanąć, jak celować i kiedy rzucić.",
+   "wersja": "v7",
+   "opis": "Powtarzalne rzuty aplikacja znajduje sama. Pokazuje, gdzie stanąć, dokąd leci, jak celować i kiedy rzucić.",
    "gdzie": "/lineups",
    "sekcje": [
     {
      "tytul": "Co się zmieniło",
      "punkty": [
+      "Krytyk: 4,0 na 5",
+      "Numer na liście i na mapie to ten sam rzut",
       "Rzut dodajesz do zestawu drużyny jednym przyciskiem",
-      "Każdy rzut otwiera się w Replay 2D",
       "Rzuty Waszej drużyny nigdy nie trafiają do rywali"
      ]
     },

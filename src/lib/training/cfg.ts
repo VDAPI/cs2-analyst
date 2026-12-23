@@ -10,7 +10,7 @@
  * - echo/comment text is plain ASCII without quotes or semicolons (the console
  *   would split the line there).
  */
-import { lineupName, setposCommand, type Lineup } from "@/lib/analysis/lineups";
+import { flightMeters, lineupName, setposCommand, type Lineup } from "@/lib/analysis/lineups";
 import type { ThrowTechnique } from "@/lib/analysis/utility";
 import type { Locale } from "@/lib/i18n/config";
 import type { Routine } from "./routine";
@@ -37,7 +37,7 @@ export const PRACTICE_SETTINGS = [
   "mp_restartgame 1",
 ] as const;
 
-/** At most this many lineups get an alias (cs2a_1 … cs2a_12). */
+/** At most this many lineups get an alias. */
 export const MAX_CFG_LINEUPS = 12;
 
 const FOLD: Record<string, string> = {
@@ -81,6 +81,7 @@ const COPY = {
     aliasPractice: "cs2a_practice = ustawienia serwera do granatow (sv_cheats 1, nieskonczona amunicja, podglad trajektorii)",
     aliasShowpos: "cs2a_speed = predkosc na ekranie (cl_showpos) do counter-strafe",
     lineups: "Lineupy",
+    flight: "lot {n} m",
     technique: { stand: "z miejsca", walk: "w chodzie", run: "w biegu", jump: "z wyskoku (jumpthrow)" } as Record<ThrowTechnique, string>,
     routine: "Plan na dzis",
     total: "Razem",
@@ -103,6 +104,7 @@ const COPY = {
     aliasPractice: "cs2a_practice = grenade practice server settings (sv_cheats 1, infinite ammo, trajectory preview)",
     aliasShowpos: "cs2a_speed = velocity on screen (cl_showpos) for counter-strafing",
     lineups: "Lineups",
+    flight: "{n} m flight",
     technique: { stand: "standing", walk: "walking", run: "running", jump: "jump throw" } as Record<ThrowTechnique, string>,
     routine: "Today's plan",
     total: "Total",
@@ -115,19 +117,24 @@ const COPY = {
 
 const fill = (s: string, vars: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ""));
 
-type CfgLineup = Pick<Lineup, "type" | "technique" | "landPlace" | "throwPlace" | "x" | "y" | "z" | "pitch" | "yaw">;
+type CfgLineup = Pick<Lineup, "type" | "technique" | "landPlace" | "throwPlace" | "land" | "x" | "y" | "z" | "pitch" | "yaw"> & {
+  /** Its number on /lineups, so cs2a_16 is circle 16; without it the place in the file. */
+  no?: number;
+};
 
-function lineupBlock(lineups: CfgLineup[], c: (typeof COPY)[Locale]): { aliases: string[]; help: string[] } {
-  const list = lineups.slice(0, MAX_CFG_LINEUPS);
-  const aliases = list.map((l, i) => `alias cs2a_${i + 1} "${setposCommand(l)}"`);
-  const help = list.map(
-    (l, i) => `${fill(c.aliasLineup, { n: i + 1 })}: ${cfgText(lineupName(l, i))}, ${c.technique[l.technique]}`
-  );
-  return { aliases, help };
+function lineupBlock(lineups: CfgLineup[], c: (typeof COPY)[Locale]): { aliases: string[]; help: string[]; names: string } {
+  const list = lineups.slice(0, MAX_CFG_LINEUPS).map((l, i) => ({ ...l, no: l.no ?? i + 1 }));
+  const aliases = list.map((l) => `alias cs2a_${l.no} "${setposCommand(l)}"`);
+  // Thrown and landed in one place: the distance, as in its row, tells it from the others there.
+  const flight = (l: CfgLineup) => (l.throwPlace && l.throwPlace !== l.landPlace ? "" : ` - ${fill(c.flight, { n: flightMeters(l) })}`);
+  const help = list.map((l) => `${fill(c.aliasLineup, { n: l.no })}: ${cfgText(lineupName(l, l.no - 1) + flight(l))}, ${c.technique[l.technique]}`);
+  const inRow = list.every((l, i) => l.no === i + 1);
+  const names = inRow && list.length > 1 ? `cs2a_1 - cs2a_${list.length}` : list.map((l) => `cs2a_${l.no}`).join(", ");
+  return { aliases, help, names };
 }
 
 /** "Lineupy: cs2a_1 - cs2a_3"; nothing when the file holds no lineup. */
-const lineupRange = (n: number, c: (typeof COPY)[Locale]) => (n > 0 ? [`${c.lineups}: cs2a_1${n > 1 ? ` - cs2a_${n}` : ""}`] : []);
+const lineupRange = (names: string, c: (typeof COPY)[Locale]) => (names ? [`${c.lineups}: ${names}`] : []);
 
 const hasSpeed = (routine: Pick<Routine, "items">) => routine.items.some((i) => i.drill === "aim_botz_strafe");
 
@@ -158,7 +165,7 @@ const header = (title: string, lines: string[]) => [`// ${cfgText(title)}`, ...l
 export function lineupPracticeCfg(o: { map: string; mapName: string; lineups: CfgLineup[]; locale: Locale; date: string }): string {
   const c = COPY[o.locale] ?? COPY.pl;
   const file = cfgFileName("lineups", o.map);
-  const { aliases, help } = lineupBlock(o.lineups, c);
+  const { aliases, help, names } = lineupBlock(o.lineups, c);
   const shortcuts = [c.aliasRethrow, c.aliasNoclip, c.aliasHelp];
   const printed = [`${c.lineups} ${o.mapName}:`, ...(help.length > 0 ? help : [c.none]), ...shortcuts];
   return [
@@ -168,7 +175,7 @@ export function lineupPracticeCfg(o: { map: string; mapName: string; lineups: Cf
     ...aliases,
     `alias cs2a_rethrow "sv_rethrow_last_grenade"`,
     `alias cs2a_fly "noclip"`,
-    helpAlias([...lineupRange(aliases.length, c), ...shortcuts]),
+    helpAlias([...lineupRange(names, c), ...shortcuts]),
     "",
     ...echoLines(printed),
     "",
@@ -186,7 +193,7 @@ export function routineCfg(o: {
 }): string {
   const c = COPY[o.locale] ?? COPY.pl;
   const file = cfgFileName("routine");
-  const { aliases, help } = lineupBlock(o.lineups, c);
+  const { aliases, help, names } = lineupBlock(o.lineups, c);
   const plan = o.routine.items.map((item, i) => {
     const where = item.workshop ? ` (${c.workshop}: ${item.workshop})` : "";
     return `${i + 1}. ${item.name}${where} - ${item.minutes} ${c.min} - ${c.target}: ${item.target}`;
@@ -195,7 +202,7 @@ export function routineCfg(o: {
   const shortcuts = [
     c.aliasPractice,
     ...(shooting ? [c.aliasShowpos] : []),
-    ...lineupRange(aliases.length, c),
+    ...lineupRange(names, c),
     c.aliasRethrow,
     c.aliasNoclip,
     c.aliasHelp,
@@ -218,4 +225,19 @@ export function routineCfg(o: {
     ...echoLines(printed),
     "",
   ].join("\n");
+}
+
+/** `?keys=<id>&no=<number>`: the lineups of the /lineups list with the numbers of its rows, as `cfgKeys` reads them back. */
+export function cfgHref(map: string, rows: ReadonlyArray<{ key: string; no: number }>): string {
+  const list = rows.slice(0, MAX_CFG_LINEUPS);
+  return `/api/training/cfg?${new URLSearchParams({ kind: "lineups", map, keys: list.map((r) => r.key).join(","), no: list.map((r) => r.no).join(",") })}`;
+}
+
+/** Null without `keys`. Numbers that are missing, wrong or repeated are left out, all of them: the file counts for itself. */
+export function cfgKeys(params: URLSearchParams): Array<{ key: string; no?: number }> | null {
+  const keys = params.get("keys")?.split(",").filter(Boolean).slice(0, MAX_CFG_LINEUPS);
+  if (!keys) return null;
+  const nos = (params.get("no") ?? "").split(",").map(Number);
+  const good = nos.length === keys.length && new Set(nos).size === nos.length && nos.every((n) => Number.isInteger(n) && n > 0 && n < 1000);
+  return keys.map((key, i) => (good ? { key, no: nos[i] } : { key }));
 }

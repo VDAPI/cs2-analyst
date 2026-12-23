@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ChevronDown, Download, Target } from "lucide-react";
 import { GrenadeIcon } from "@/components/maps/utility-icons";
 import { Panel, Studio, StudioColumns, StudioHeader } from "@/components/studio";
@@ -11,13 +11,17 @@ import type { RadarConfig } from "@/lib/canvas/radar";
 import type { GrenadeKind } from "@/lib/analysis/utility";
 import { grenadeStyle } from "@/lib/canvas/palette";
 import { useT } from "@/lib/i18n/client";
+import { cfgHref, MAX_CFG_LINEUPS } from "@/lib/training/cfg";
 import { cn } from "@/lib/utils/cn";
 import type { DetailContext } from "./lineup-detail";
 import { LineupMap } from "./lineup-map";
 import { LineupRow } from "./lineup-row";
+import { rowFacts, tellApart } from "./row-text";
 import type { LineupItem, Px } from "./types";
 
 const TYPES: GrenadeKind[] = ["SMOKE", "FLASH", "HE", "MOLOTOV"];
+/** A list this short opens its first row; a longer one starts as an overview. */
+const SHORT_LIST = 8;
 
 export interface Picker {
   label: string;
@@ -29,8 +33,8 @@ export interface ListSection {
   id: string;
   title: string;
   items: LineupItem[];
-  /** Result next to the title ("1/5"). */
-  summary?: string;
+  /** Next to the title, unless the header already says it ("22", "60 z 72"). */
+  count?: string;
   info?: string;
 }
 
@@ -47,8 +51,6 @@ export interface Hero {
 interface Props {
   title: string;
   hero: Hero | null;
-  /** The one match on screen, ours (else the winners') first. */
-  result?: { score: [number, number]; won: boolean };
   /** Matches whose throws are not counted yet. */
   pending?: number;
   /** Lineups of the set nobody here may see: thrown only in other people's matches. */
@@ -70,7 +72,10 @@ interface Props {
   ctx: DetailContext;
   back: { href: string; label: string } | null;
   empty: { title: string; text: string; href?: string; cta?: string };
-  cfg: { href: string; file: string; exec: string; shown: number; total: number } | null;
+  /** The download, made of the rows one can see. */
+  cfg: { file: string; exec: string } | null;
+  /** Key of the row to open and scroll to (a link from /grenades). */
+  open?: string;
 }
 
 const field =
@@ -81,8 +86,18 @@ export function LineupsView(p: Props) {
   const t = useT();
   const [hidden, setHidden] = useState<readonly GrenadeKind[]>([]);
   const [showPairs, setShowPairs] = useState(false);
-  const first = p.sections.flatMap((s) => s.items)[0]?.key ?? null;
-  const [picked, setPicked] = useState<string | null>(first);
+  const listed = p.sections.flatMap((s) => s.items);
+  // A phone has no room for an opened row before the list is seen: it starts shut there.
+  const [auto, setAuto] = useState(!p.open && listed.length > 0 && listed.length <= SHORT_LIST && !listed[0].note);
+  const [picked, setPicked] = useState<string | null>(p.open ?? (auto || listed[0]?.note ? listed[0].key : null));
+  useEffect(() => {
+    setAuto(false);
+    if (auto && matchMedia("(max-width: 639px)").matches) setPicked(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, after the first paint
+  }, []);
+  useEffect(() => {
+    if (p.open) document.getElementById(`lineup-${p.open}`)?.scrollIntoView({ block: "start" });
+  }, [p.open]);
 
   const every = useMemo(() => [...p.sections.flatMap((s) => s.items), ...p.pairs], [p.sections, p.pairs]);
   const fits = (i: LineupItem) => !hidden.includes(i.type);
@@ -91,28 +106,41 @@ export function LineupsView(p: Props) {
   const items = sections.flatMap((s) => s.items);
   const selected = every.some((i) => i.key === picked && fits(i)) ? picked : null;
   const pairOpen = showPairs || pairs.some((i) => i.key === selected);
-  const counts = useMemo(() => throwCounts(every), [every]);
+  // The rows one can see now, so the numbers match the list and the map.
+  const onList = pairOpen ? every : p.sections.flatMap((s) => s.items);
 
-  const select = (key: string) => {
+  /** From the list and from the map alike; shutting a row leaves the page where it is. */
+  const select = (key: string | null) => {
     setPicked(key);
-    requestAnimationFrame(() => document.getElementById(`lineup-${key}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+    if (key) requestAnimationFrame(() => document.getElementById(`lineup-${key}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   };
+  // The map's circles carry the numbers of the rows, and a filter doesn't change them.
+  const no = useMemo(() => new Map(every.map((i, n) => [i.key, n + 1])), [every]);
+  // The list needs no word because of a pair folded under it; the pairs are told apart from both.
+  const tags = useMemo(() => {
+    const rows = every.map((i) => rowFacts(i, t, !!p.roster));
+    const list = rows.slice(0, rows.length - p.pairs.length);
+    const all = tellApart(rows);
+    for (const { key } of list) all.delete(key);
+    return new Map([...all, ...tellApart(list)]);
+  }, [every, t, p.roster, p.pairs]);
   const row = (i: LineupItem) => (
-    <LineupRow key={i.key} id={`lineup-${i.key}`} item={i} open={i.key === selected} onToggle={() => setPicked(i.key === selected ? null : i.key)} ctx={p.ctx} roster={p.roster} />
+    <LineupRow key={i.key} id={`lineup-${i.key}`} no={no.get(i.key)!} tag={tags.get(i.key)} item={i} open={i.key === selected} shutOnPhone={auto} onToggle={() => select(i.key === selected ? null : i.key)} ctx={p.ctx} roster={p.roster} />
   );
 
   const typeFilter = (
     <div role="group" aria-label={t("lineups.type")} className="ml-auto flex gap-1 py-1 sm:gap-1.5">
       {TYPES.map((ty) => {
-        const n = counts.get(ty) ?? 0;
+        const n = onList.filter((i) => i.type === ty).length;
         const off = hidden.includes(ty);
+        const label = `${grenadeStyle(ty).label}: ${t("lineups.rowCount", { n })}`;
         return (
           <button
             key={ty}
             type="button"
-            aria-pressed={!off}
-            aria-label={`${grenadeStyle(ty).label}: ${t("lineups.throwCount", { n })}`}
-            title={`${grenadeStyle(ty).label}: ${t("lineups.throwCount", { n })}`}
+            aria-pressed={!off && n > 0}
+            aria-label={label}
+            title={label}
             disabled={n === 0}
             onClick={() => setHidden(off ? hidden.filter((x) => x !== ty) : [...hidden, ty])}
             className={cn(
@@ -144,15 +172,17 @@ export function LineupsView(p: Props) {
       {pairOpen && <ol className="border-t border-[var(--border)]">{pairs.map(row)}</ol>}
     </div>
   );
-  const cfg = p.cfg && (
+  // Out of the config: what one spot can't repeat (a run-up), and what is to be changed.
+  const inCfg = [...items, ...(pairOpen ? pairs : [])].filter((i) => i.setpos && i.change === 0).map((i) => ({ key: i.key, no: no.get(i.key)! }));
+  const cfg = p.cfg && inCfg.length > 0 && (
     <details className="group border-t border-[var(--border)] px-3 text-sm sm:px-5">
       <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] [&::-webkit-details-marker]:hidden">
         {t("lineups.cfg")}
-        <span className="font-mono text-[var(--text-tertiary)]">{p.cfg.shown < p.cfg.total ? t("lineups.cfgCut", { n: p.cfg.shown, total: p.cfg.total }) : p.cfg.total}</span>
+        <span className="font-mono text-[var(--text-tertiary)]">{inCfg.length > MAX_CFG_LINEUPS ? t("lineups.cfgCut", { n: MAX_CFG_LINEUPS, total: inCfg.length }) : inCfg.length}</span>
         <ChevronDown aria-hidden className="ml-auto h-4 w-4 transition-transform group-open:rotate-180" />
       </summary>
       <div className="flex items-center gap-2 pb-3">
-        <a href={p.cfg.href} download={p.cfg.file} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+        <a href={cfgHref(p.ctx.map, inCfg)} download={p.cfg.file} className={buttonVariants({ variant: "secondary", size: "sm" })}>
           <Download className="h-3.5 w-3.5" aria-hidden />
           {t("lineups.downloadCfg")}
         </a>
@@ -165,16 +195,13 @@ export function LineupsView(p: Props) {
     <Studio>
       <StudioHeader
         title={
-          <span className="flex items-baseline gap-3">
-            <span className="truncate">{p.title}</span>
-            {p.result && (
-              <span className="hidden shrink-0 font-mono text-lg tracking-normal tabular-nums text-[var(--text-secondary)] sm:inline">
-                <span className={cn(p.result.won && "text-[var(--accent-2)]")}>{p.result.score[0]}</span>:{p.result.score[1]}
-              </span>
-            )}
+          <span className="flex items-center gap-2">
+            {p.title}
+            {/* A phone has one line for the title and the number. */}
+            {p.hero && <HeroNumber hero={p.hero} className="normal-case tracking-normal @[45rem]/studio:hidden" />}
           </span>
         }
-        center={p.hero ? <HeroNumber hero={p.hero} /> : undefined}
+        center={p.hero ? <HeroNumber hero={p.hero} className="hidden @[45rem]/studio:flex" /> : undefined}
         meta={<PickerSelect picker={p.map} />}
       />
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--border)] px-3 sm:px-5">
@@ -243,10 +270,10 @@ export function LineupsView(p: Props) {
                       id={s.id}
                       title={s.title}
                       className="grow-0"
-                      summary={s.summary ?? s.items.length}
+                      summary={(hidden.length === 0 && s.count) || s.items.length}
                       actions={
                         <>
-                          <span className="font-mono text-sm font-semibold tabular-nums">{s.summary ?? s.items.length}</span>
+                          {s.count && <span className="font-mono text-sm font-semibold tabular-nums">{hidden.length > 0 ? s.items.length : s.count}</span>}
                           {s.info && <InfoPopover label={s.title} className="ml-auto">{s.info}</InfoPopover>}
                         </>
                       }
@@ -269,7 +296,10 @@ export function LineupsView(p: Props) {
             content: (
               <Panel id="lineups.map" title={t("lineups.map")} summary={items.length} actions={typeFilter}>
                 {p.config ? (
-                  <LineupMap config={p.config} mapName={p.mapName} items={items} minor={pairs} selected={selected} onSelect={select} mark={p.mark} label={p.mapLabel} />
+                  // Every type switched off: a phone keeps the switches, not an empty map.
+                  <div className={cn("flex grow flex-col", items.length === 0 && !p.mark && "max-sm:hidden")}>
+                    <LineupMap config={p.config} mapName={p.mapName} items={items} minor={pairOpen ? pairs : undefined} area={onList} no={no} selected={selected} onSelect={select} mark={p.mark} label={p.mapLabel} />
+                  </div>
                 ) : (
                   <p className="px-5 py-4 text-sm text-[var(--text-secondary)]">{t("lineups.noRadar")}</p>
                 )}
@@ -282,34 +312,18 @@ export function LineupsView(p: Props) {
   );
 }
 
-/** Throws behind the rows, each once: one can be both in a pair and in a mix. The base only knows how many. */
-function throwCounts(items: readonly LineupItem[]): Map<GrenadeKind, number> {
-  const seen = new Set<string>();
-  const out = new Map<GrenadeKind, number>();
-  const add = (type: GrenadeKind, n: number) => out.set(type, (out.get(type) ?? 0) + n);
-  for (const i of items) {
-    if (i.throws.length === 0) add(i.type, i.total.throws);
-    for (const x of i.throws) {
-      const id = `${x.matchId}|${x.steamId}|${x.tick}`;
-      if (!seen.has(id)) add(i.type, 1);
-      seen.add(id);
-    }
-  }
-  return out;
-}
-
-function HeroNumber({ hero }: { hero: Hero }) {
+function HeroNumber({ hero, className }: { hero: Hero; className: string }) {
   return (
-    <p className="flex min-w-0 items-center gap-2.5 whitespace-nowrap">
-      <span className="font-mono text-[34px] font-semibold leading-none tracking-[-0.04em] tabular-nums sm:text-[44px]">
+    <span className={cn("flex min-w-0 items-center gap-1 whitespace-nowrap font-sans sm:gap-2.5", className)}>
+      <span className={cn(hero.of === undefined ? "text-[26px]" : "text-[20px]", "font-mono font-semibold tracking-[-0.04em] tabular-nums sm:text-[44px] leading-none sm:leading-none")}>
         {hero.value}
         {hero.of !== undefined && <span className="text-[var(--text-tertiary)]">/{hero.of}</span>}
       </span>
-      <span className="min-w-0 text-sm leading-tight text-[var(--text-secondary)]">
-        <span className="block">{hero.unit}</span>
-        {hero.who && <span className="block max-w-36 truncate text-[var(--text-primary)] sm:max-w-56">{hero.who}</span>}
+      <span className="min-w-0 text-xs font-normal leading-tight text-[var(--text-secondary)] sm:text-sm">
+        <span className="block truncate @max-[45rem]/studio:whitespace-normal">{hero.unit}</span>
+        {hero.who && <span className="block max-w-56 truncate text-[var(--text-primary)] @max-[45rem]/studio:hidden">{hero.who}</span>}
       </span>
-    </p>
+    </span>
   );
 }
 

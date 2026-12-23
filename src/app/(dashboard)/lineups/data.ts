@@ -1,6 +1,7 @@
-import { canTrain, setposCommand, type Lineup } from "@/lib/analysis/lineups";
+import { canTrain, flightMeters, setposCommand, type Lineup } from "@/lib/analysis/lineups";
 import type { Point3 } from "@/lib/analysis/utility";
 import { makeWorldToCanvas, type RadarConfig } from "@/lib/canvas/radar";
+import type { Better } from "@/lib/lineups/better";
 import type { SeenMatch } from "@/lib/lineups/load";
 import { clockRange, effectOf, knowsIt, worthKeeping, type MixedThrows, type SeenThrow, type WayInMatches } from "@/lib/lineups/view";
 import type { FinalSide } from "@/lib/team/roster";
@@ -12,6 +13,8 @@ export interface ItemContext {
   names: ReadonlyMap<string, string>;
   mastered: ReadonlySet<string>;
   inSet: ReadonlySet<string>;
+  /** For the ways to be changed, by key: from `loadBetter`. */
+  better?: ReadonlyMap<string, Better | null>;
   /** The rivals' throws: facts only, no advice on what they should change. */
   rivals?: boolean;
 }
@@ -28,6 +31,12 @@ const itemThrows = (throws: SeenThrow[], ctx: ItemContext): ItemThrow[] =>
 
 const sideOfThrows = (throws: SeenThrow[]): LineupItem["side"] => (throws.every((t) => t.side === throws[0]?.side) ? (throws[0]?.side ?? "both") : "both");
 
+const changeOf = ({ key, change }: { key: string; change: number }, ctx: ItemContext): Pick<LineupItem, "change" | "better"> => {
+  if (ctx.rivals || change === 0) return { change: 0 };
+  const b = ctx.better?.get(key);
+  return { change, better: b && { key: b.way.key, matchId: b.matchId, type: b.way.type, to: b.way.landPlace, from: b.way.throwPlace, effect: b.effect } };
+};
+
 export function wayItem(w: WayInMatches, ctx: ItemContext): LineupItem {
   return {
     key: w.key,
@@ -37,6 +46,7 @@ export function wayItem(w: WayInMatches, ctx: ItemContext): LineupItem {
     from: w.throwPlace,
     start: toPx(ctx.config, w),
     land: toPx(ctx.config, w.land),
+    meters: flightMeters(w),
     way: { technique: w.technique, pitch: w.pitch, yaw: w.yaw },
     techniques: [{ technique: w.technique, n: w.throws.length }],
     setpos: canTrain(w) ? setposCommand(w) : null,
@@ -44,9 +54,9 @@ export function wayItem(w: WayInMatches, ctx: ItemContext): LineupItem {
     effect: effectOf(w.throws),
     clock: clockRange(w.throws),
     total: w.total,
-    players: w.players.map((p) => ({ steamId: p.steamId, name: nameIn(ctx, p.steamId), n: p.n, knows: knowsIt(p), effect: p.judged > 0 ? { worked: p.worked, judged: p.judged } : null })),
+    players: w.players.map((p) => ({ steamId: p.steamId, name: nameIn(ctx, p.steamId), n: p.n, knows: knowsIt(p, w), effect: p.judged > 0 ? { worked: p.worked, judged: p.judged } : null })),
     keep: worthKeeping(w),
-    change: ctx.rivals ? 0 : w.change,
+    ...changeOf(w, ctx),
     inSet: ctx.inSet.has(w.key),
     mastered: ctx.mastered.has(w.key),
   };
@@ -61,6 +71,7 @@ export function mixedItem(m: MixedThrows, ctx: ItemContext): LineupItem {
     from: m.throwPlace,
     start: toPx(ctx.config, m.start),
     land: toPx(ctx.config, m.land),
+    meters: null,
     way: null,
     techniques: m.techniques,
     setpos: null,
@@ -70,10 +81,22 @@ export function mixedItem(m: MixedThrows, ctx: ItemContext): LineupItem {
     total: { throws: m.throws.length, matches: new Set(m.throws.map((t) => t.matchId)).size },
     players: [{ steamId: m.steamId, name: nameIn(ctx, m.steamId), n: m.throws.length, knows: false, effect: null }],
     keep: false,
-    change: ctx.rivals ? 0 : m.change,
+    ...changeOf(m, ctx),
     inSet: false,
     mastered: false,
   };
+}
+
+/** What to look at first: what works, what to change, what nobody can judge, the rest. */
+const tier = (i: LineupItem) => (i.change > 0 ? 1 : !i.effect ? 2 : i.effect.worked * 2 >= i.effect.judged ? 0 : 3);
+const share = (i: LineupItem) => (i.effect ? i.effect.worked / i.effect.judged : 0);
+
+/** The best result first, "to change" next, then smokes and what doesn't work yet. */
+export function byResult(items: readonly LineupItem[]): LineupItem[] {
+  return [...items].sort(
+    (a, b) =>
+      tier(a) - tier(b) || share(b) - share(a) || (b.effect?.judged ?? 0) - (a.effect?.judged ?? 0) || Number(b.keep) - Number(a.keep) || b.throws.length - a.throws.length || b.total.throws - a.total.throws
+  );
 }
 
 /** A lineup of the base: the throw itself, nobody's name. */
@@ -86,6 +109,7 @@ export function baseItem(l: Lineup, ctx: ItemContext, note?: string): LineupItem
     from: l.throwPlace,
     start: toPx(ctx.config, l),
     land: toPx(ctx.config, l.land),
+    meters: flightMeters(l),
     way: { technique: l.technique, pitch: l.pitch, yaw: l.yaw },
     techniques: [{ technique: l.technique, n: l.samples }],
     setpos: canTrain(l) ? setposCommand(l) : null,
@@ -113,8 +137,6 @@ export interface SideChoice {
 export interface ChosenSide {
   keep: (t: SeenThrow) => boolean;
   choices: SideChoice[];
-  /** Whose throws these are: "Nasi", "Rywale" or "nick +4". */
-  name: string;
   rivals: boolean;
 }
 
@@ -135,7 +157,6 @@ export function chooseSide(chosen: SeenMatch[], who: string | undefined, label: 
     return {
       keep: (t) => ids.has(t.steamId),
       choices: [first, other(first)].map((s) => ({ value: s, active: s === pick, label: only.lineupNames[s] })),
-      name: only.lineupNames[pick],
       rivals: false,
     };
   }
@@ -155,14 +176,20 @@ export function chooseSide(chosen: SeenMatch[], who: string | undefined, label: 
       { value: "us", label: label.us, active: !rivals },
       { value: "them", label: label.them, active: rivals },
     ],
-    name: rivals ? label.them : label.us,
     rivals,
   };
 }
 
-/** The match's result as the screen tells it: ours first, else the winners'; lime only for our win. */
-export function matchResult(m: SeenMatch): { score: [number, number]; won: boolean } {
-  const first = m.ourSide ?? defaultLineup(m);
-  const score: [number, number] = first === "CT" ? [m.scoreCT, m.scoreT] : [m.scoreT, m.scoreCT];
-  return { score, won: m.ourSide !== null && score[0] > score[1] };
+/** `who` for the list a lineup of a match is in, from who threw it there; ours (or the winners') when both sides did. */
+export function whoThrew(match: SeenMatch, steamIds: readonly string[]): string | undefined {
+  const first = match.ourSide ?? defaultLineup(match);
+  const sides = steamIds.map((id) => match.sideOf.get(id));
+  if (!sides.includes(other(first))) return undefined;
+  return sides.includes(first) ? undefined : match.ourSide ? "them" : other(first);
+}
+
+/** The match's result as the screen tells it: ours first, else the winners'. */
+export function matchScore(m: SeenMatch): string {
+  const score = [m.scoreCT, m.scoreT];
+  return ((m.ourSide ?? defaultLineup(m)) === "CT" ? score : score.reverse()).join(":");
 }

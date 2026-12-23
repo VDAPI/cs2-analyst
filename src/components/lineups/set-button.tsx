@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 import { Button, useToast } from "@/components/ui";
@@ -12,6 +12,7 @@ export function SetButton({ teamId, groupId, inSet, primary }: { teamId: string;
   const toast = useToast();
   const router = useRouter();
   const [saving, setSaving] = useState(false);
+  const [refreshing, startRefresh] = useTransition();
 
   async function change() {
     setSaving(true);
@@ -26,12 +27,12 @@ export function SetButton({ teamId, groupId, inSet, primary }: { teamId: string;
       return;
     }
     toast({ title: t(inSet ? "lineups.setRemoved" : "lineups.setAdded"), variant: "success" });
-    router.refresh();
+    startRefresh(() => router.refresh());
   }
 
   const Icon = inSet ? Trash2 : Plus;
   return (
-    <Button type="button" variant={inSet ? "ghost" : primary ? "cta" : "secondary"} onClick={change} disabled={saving} className={inSet ? "" : "grow"}>
+    <Button type="button" variant={inSet ? "ghost" : primary ? "cta" : "secondary"} onClick={change} disabled={saving || refreshing} className={inSet ? "" : "grow"}>
       <Icon className="h-4 w-4" aria-hidden />
       {t(inSet ? "lineups.setRemove" : "lineups.setAdd")}
     </Button>

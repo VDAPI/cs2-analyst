@@ -8,7 +8,7 @@ import type { FindingSeverity } from "@/lib/findings/catalog";
 import { TICK_RATE, type PlayerSnapshot, type RoundData } from "@/lib/replay/types";
 import { playersAt } from "@/lib/replay/frames";
 import { roundPlayers } from "@/lib/replay/round-state";
-import { makeWorldToCanvas, type RadarConfig } from "./radar";
+import { drawFloorLabel, makeWorldToCanvas, type RadarConfig } from "./radar";
 import { CANVAS_COLORS as C, alpha, sideColor } from "./palette";
 import { LabelLayout, type LabelItem } from "./labels";
 import { prepareRadar, type PreparedRadar } from "./radar-image";
@@ -151,15 +151,7 @@ export function createScene(options: SceneOptions): Scene {
     const byId = new Map(alive.map((p) => [p.steamId, p]));
     const clouds = cloudsAt(paint, frame.data.grenadeEvents);
 
-    const below = options.map?.lower?.box;
-    if (options.map && below) {
-      const k = STAGE_SIZE / options.map.width / ui;
-      ctx.font = `600 ${small ? 10 : 12}px ${kit.fonts.sans}`;
-      ctx.textAlign = "left";
-      ctx.textBaseline = "top";
-      ctx.fillStyle = C.textSecondary;
-      ctx.fillText(`▼ ${lower}`, (below.x + below.w * 0.62) * k, (below.y + 4) * k);
-    }
+    const sign = drawFloorLabel(ctx, options.map, lower, 1, { k: STAGE_SIZE / (options.map?.width ?? STAGE_SIZE) / ui, px: 12 });
 
     for (const [letter, c] of Object.entries(frame.data.sites ?? {})) {
       const p = at(c.x, c.y, c.z);
@@ -177,6 +169,8 @@ export function createScene(options: SceneOptions): Scene {
     const bodies = drawDeaths(paint, round, r, selected);
     const blocks: Circle[] = bodies.map(({ x, y, r }) => ({ x, y, r }));
     for (const { from } of bodies) if (from) blocks.push({ x: from.x, y: from.y, r: 5 });
+    // Nicks keep off the lower floor's name.
+    if (sign) for (let x = sign.x + 6; x < sign.x + sign.w; x += 8) blocks.push({ x, y: sign.y + sign.h / 2, r: 8 });
     const bomb = drawBomb(paint, frame.data.bombEvents, alive.map((p) => at(p.x, p.y, p.z)));
     if (bomb) blocks.push(bomb);
     if (layers.grenades) {

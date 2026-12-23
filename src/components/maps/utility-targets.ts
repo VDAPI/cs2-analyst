@@ -49,6 +49,10 @@ export const MIN_JUDGED = 5;
 /** Landings without a callout this close together are one target (world units). */
 const UNNAMED_RANGE = 350;
 
+/** The order they were thrown in: a flash thrown after a smoke often goes off before it. */
+export const byThrow = (a: Pick<UtilityEvent, "round" | "tick" | "throwTick">, b: Pick<UtilityEvent, "round" | "tick" | "throwTick">) =>
+  a.round - b.round || (a.throwTick ?? a.tick) - (b.throwTick ?? b.tick);
+
 export interface Tally {
   worked: number;
   wasted: number;
@@ -82,6 +86,9 @@ export function tally(events: readonly UtilityEvent[]): Tally {
 /** Grenades that gave nothing. */
 export const wasteOf = (t: Tally) => t.wasted + t.team;
 
+/** The grenades a list shows: all of them, or in "no effect" only what gave nothing. */
+export const listed = (events: readonly UtilityEvent[], waste: boolean) => (waste ? events.filter((e) => isWaste(e.verdict)) : [...events]);
+
 export interface UtilityTarget extends Tally {
   key: string;
   /** Callout; null for a spot the map has no name for. */
@@ -89,6 +96,8 @@ export interface UtilityTarget extends Tally {
   /** Middle landing: a real one, so the marker never sits in a wall. */
   at: Point3;
   events: UtilityEvent[];
+  /** Key of the target this is only a part of (`splitTarget`). */
+  parent?: string;
 }
 
 const d2 = (a: Point3, b: Point3) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -108,7 +117,7 @@ export function middlePoint(points: readonly Point3[]): Point3 {
 export function groupTargets(events: readonly UtilityEvent[], byWaste = false): UtilityTarget[] {
   const groups = new Map<string, { name: string | null; events: UtilityEvent[] }>();
   const unnamed: Array<{ key: string; lead: Point3 }> = [];
-  for (const e of [...events].sort((a, b) => a.round - b.round || a.tick - b.tick)) {
+  for (const e of [...events].sort(byThrow)) {
     let key: string;
     if (e.place) key = `place:${e.place}`;
     else {
@@ -133,6 +142,51 @@ export function groupTargets(events: readonly UtilityEvent[], byWaste = false): 
     );
 }
 
+/** Above this many grenades one ring would hide where in the place they really land. */
+export const SPLIT_FROM = 30;
+/** Parts of one target at most… */
+const PARTS_MAX = 4;
+/** …this far from each other (world units)… */
+const PARTS_APART = 350;
+/** …each with at least so many grenades. */
+const PART_MIN = 3;
+
+/**
+ * A big target as 2–4 clusters of its real landings, or just itself when it is
+ * small or everything lands in one spot. Every grenade is in exactly one part,
+ * so the parts always add up to the target.
+ */
+export function splitTarget(target: UtilityTarget): UtilityTarget[] {
+  if (target.events.length <= SPLIT_FROM) return [target];
+  for (let n = PARTS_MAX; n > 1; n--) {
+    const parts = clusters(target.events, n);
+    const apart = parts.every((a, i) => parts.every((b, j) => i >= j || d2(a.at, b.at) >= PARTS_APART));
+    if (parts.length < n || !apart || parts.some((p) => p.events.length < PART_MIN)) continue;
+    return parts
+      .map((p) => ({ ...p, ...tally(p.events), name: target.name, parent: target.key }))
+      .sort((a, b) => b.judged - a.judged || b.neutral - a.neutral)
+      .map((p, i) => ({ ...p, key: `${target.key}#${i}` }));
+  }
+  return [target];
+}
+
+/** k-means over the landings, started from points far from each other, so the result is always the same. */
+function clusters(events: readonly UtilityEvent[], n: number): Array<{ at: Point3; events: UtilityEvent[] }> {
+  const lands = events.map((e) => e.land);
+  const middles = [middlePoint(lands)];
+  const gap = (p: Point3) => Math.min(...middles.map((m) => d2(p, m)));
+  while (middles.length < n) middles.push(lands.reduce((far, p) => (gap(p) > gap(far) ? p : far)));
+  let groups: UtilityEvent[][] = [];
+  for (let pass = 0; pass < 30; pass++) {
+    groups = middles.map(() => []);
+    for (const e of events) groups[middles.reduce((best, m, i) => (d2(e.land, m) < d2(e.land, middles[best]) ? i : best), 0)].push(e);
+    groups.forEach((g, i) => {
+      if (g.length > 0) middles[i] = { x: g.reduce((s, e) => s + e.land.x, 0) / g.length, y: g.reduce((s, e) => s + e.land.y, 0) / g.length, z: 0 };
+    });
+  }
+  return groups.filter((g) => g.length > 0).map((g) => ({ at: middlePoint(g.map((e) => e.land)), events: g }));
+}
+
 export interface UtilityRoute {
   key: string;
   steamId: string;
@@ -141,7 +195,7 @@ export interface UtilityRoute {
   events: UtilityEvent[];
 }
 
-/** Who threw at a target and from where, most grenades first. */
+/** Who threw at a target and from where, most grenades first; of each, those that worked first, so a shortened list never hides them. */
 export function throwerRoutes(events: readonly UtilityEvent[]): UtilityRoute[] {
   const out = new Map<string, UtilityRoute>();
   for (const e of events) {
@@ -150,7 +204,10 @@ export function throwerRoutes(events: readonly UtilityEvent[]): UtilityRoute[] {
     if (r) r.events.push(e);
     else out.set(key, { key, steamId: e.steamId, player: e.player, fromPlace: e.fromPlace, events: [e] });
   }
-  return [...out.values()].sort((a, b) => b.events.length - a.events.length || a.events[0].round - b.events[0].round);
+  const empty = (e: UtilityEvent) => Number(e.verdict !== "worked");
+  return [...out.values()]
+    .sort((a, b) => b.events.length - a.events.length || a.events[0].round - b.events[0].round)
+    .map((r) => ({ ...r, events: [...r.events].sort((a, b) => empty(a) - empty(b)) }));
 }
 
 export interface SourceBeam {
@@ -185,6 +242,8 @@ export interface Repeat {
   type: GrenadeKind;
   fromPlace: string | null;
   place: string | null;
+  /** The stored lineup group most of them belong to. */
+  wayId: string | null;
   /** The judged throws in this match. */
   events: UtilityEvent[];
   worked: number;
@@ -227,6 +286,7 @@ export function repeatedThrows(events: readonly UtilityEvent[], elsewhere: reado
           type: judged[0].type,
           fromPlace: byCount(judged.map((e) => e.fromPlace))[0],
           place: byCount(judged.map((e) => e.place))[0],
+          wayId: byCount(judged.flatMap((e) => e.way?.id ?? []))[0] ?? null,
           events: judged,
           worked: worked(judged),
           total: others.length > 0 ? { worked: worked(all), judged: all.length, matches: new Set(all.map((t) => t.matchId)).size } : null,
@@ -235,6 +295,12 @@ export function repeatedThrows(events: readonly UtilityEvent[], elsewhere: reado
       ];
     })
     .sort((a, b) => Number(b.change) - Number(a.change) || b.events.length - a.events.length || a.events[0].round - b.events[0].round);
+}
+
+/** Repeats that gave nothing at least once, those with the most empty throws first; "to change" stays on top. */
+export function wastedRepeats(repeats: readonly Repeat[]): Repeat[] {
+  const empty = (r: Repeat) => r.events.length - r.worked;
+  return repeats.filter((r) => empty(r) > 0).sort((a, b) => Number(b.change) - Number(a.change) || empty(b) - empty(a) || a.events.length - b.events.length);
 }
 
 /** Different values, the most frequent first. */
@@ -278,9 +344,22 @@ export interface Circle {
   r: number;
 }
 
-/** Pushes circles apart until they are `gap` from each other and inside the picture. */
-export function spreadCircles<T extends Circle>(circles: readonly T[], gap: number, size: number): T[] {
-  const out = circles.map((c) => ({ ...c }));
+/** A marker is never drawn further than this many of its radii from where the grenade landed. */
+const MAX_SHIFT = 2;
+
+/** A circle after spreading: `home` is the true point it was moved away from. */
+export type Spread<T extends Circle> = T & { home: { x: number; y: number } };
+
+/** Pushed further than its own radius: the drawing ties it to `home` with a line. */
+export const needsLeader = (c: Spread<Circle>) => Math.hypot(c.x - c.home.x, c.y - c.home.y) > c.r;
+
+/**
+ * Pushes circles apart until they are `gap` from each other and inside the
+ * picture, but never further than `MAX_SHIFT` radii from their true point:
+ * past that they overlap instead of showing a wrong place.
+ */
+export function spreadCircles<T extends Circle>(circles: readonly T[], gap: number, size: number): Spread<T>[] {
+  const out = circles.map((c): Spread<T> => ({ ...c, home: { x: c.x, y: c.y } }));
   for (let pass = 0; pass < 80; pass++) {
     let moved = false;
     for (let i = 0; i < out.length; i++) {
@@ -299,6 +378,14 @@ export function spreadCircles<T extends Circle>(circles: readonly T[], gap: numb
         b.y += dy * k;
         moved = true;
       }
+    }
+    for (const c of out) {
+      const dx = c.x - c.home.x;
+      const dy = c.y - c.home.y;
+      const over = Math.hypot(dx, dy) / (c.r * MAX_SHIFT);
+      if (over <= 1) continue;
+      c.x = c.home.x + dx / over;
+      c.y = c.home.y + dy / over;
     }
     if (!moved) break;
   }

@@ -1,15 +1,6 @@
-/**
- * The radar as /callouts needs it, in one place. The radar module is moving to
- * one picture per map with both floors side by side (`radarConfigFor`,
- * `makeWorldToCanvas(config)(x, y, z)`, `makeCanvasToWorld(config)(cx, cy).level`,
- * `drawRadarBackground(ctx, radar, map)`); these wrappers work with the module
- * before and after that change, and the floor layout is read from what the
- * transform does with a height, not from a flag. Once it has landed they can
- * be replaced by direct calls.
- */
-import * as radarModule from "./radar";
-import type { RadarConfig } from "./radar";
-import * as mapsModule from "@/lib/utils/maps";
+/** The radar as /callouts needs it: which floor a zone, a click and a brush stroke are on. */
+import { drawRadarBackground, makeCanvasToWorld, makeWorldToCanvas, type RadarConfig, type WorldToCanvas } from "./radar";
+import { MAP_CONFIGS } from "@/lib/utils/maps";
 import type { Pt } from "./zone-mask";
 
 /**
@@ -18,23 +9,17 @@ import type { Pt } from "./zone-mask";
  */
 export type FloorMode = "one" | "side" | "switch";
 
-interface NextApi {
-  radarConfigFor?: (map: string) => RadarConfig | null | undefined;
-}
-const maps: typeof mapsModule & NextApi = mapsModule;
+type ToWorld = (cx: number, cy: number) => { x: number; y: number; level: string };
 
-type ToCanvas = (x: number, y: number, z?: number) => { x: number; y: number };
-type ToWorld = (cx: number, cy: number) => { x: number; y: number; level?: string };
-
-export const drawZoneRadar = radarModule.drawRadarBackground as unknown as (ctx: CanvasRenderingContext2D, radar: HTMLImageElement, map: string) => void;
-export const worldToZoneCanvas = (config: RadarConfig): ToCanvas => radarModule.makeWorldToCanvas(config);
-export const zoneCanvasToWorld = (config: RadarConfig): ToWorld => radarModule.makeCanvasToWorld(config);
+export const drawZoneRadar = drawRadarBackground;
+export const worldToZoneCanvas = (config: RadarConfig): WorldToCanvas => makeWorldToCanvas(config);
+export const zoneCanvasToWorld = (config: RadarConfig): ToWorld => makeCanvasToWorld(config);
 
 /** A height on the given floor; undefined on a map with one. */
 export const floorHeight = (level: string, lowerBelow: number | undefined) =>
   lowerBelow == null ? undefined : level === "lower" ? lowerBelow - 1 : lowerBelow + 1;
 
-export function floorModeOf(to: ToCanvas, lowerBelow: number | undefined): FloorMode {
+export function floorModeOf(to: WorldToCanvas, lowerBelow: number | undefined): FloorMode {
   if (lowerBelow == null) return "one";
   const [up, down] = ["upper", "lower"].map((l) => to(0, 0, floorHeight(l, lowerBelow)));
   return Math.hypot(up.x - down.x, up.y - down.y) > 1 ? "side" : "switch";
@@ -42,9 +27,9 @@ export function floorModeOf(to: ToCanvas, lowerBelow: number | undefined): Floor
 
 /** Radar config and floor layout of a map; `level` = the floor asked for on a map with a switch. */
 export function zoneRadar(map: string, level: string): { config: RadarConfig; mode: FloorMode; lowerBelow: number | undefined } {
-  const base = maps.MAP_CONFIGS[map];
+  const base = MAP_CONFIGS[map];
   const lowerBelow = base.lower?.below;
-  const config = { ...(maps.radarConfigFor?.(map) ?? base) };
+  const config: RadarConfig = { ...base };
   const mode = floorModeOf(worldToZoneCanvas(config), lowerBelow);
   if (mode === "switch" && level === "lower" && base.lower?.radarImage) config.radarImage = base.lower.radarImage;
   return { config, mode, lowerBelow };
@@ -60,7 +45,7 @@ export interface Plane {
 }
 
 /** `shown` = the floor on screen when the map switches between two, else "". */
-export function makePlane(to: ToCanvas, from: ToWorld, mode: FloorMode, shown: string, lowerBelow: number | undefined): Plane {
+export function makePlane(to: WorldToCanvas, from: ToWorld, mode: FloorMode, shown: string, lowerBelow: number | undefined): Plane {
   return {
     mode,
     toCanvas: ([x, y], level) => {
@@ -69,7 +54,7 @@ export function makePlane(to: ToCanvas, from: ToWorld, mode: FloorMode, shown: s
     },
     toWorld: ([cx, cy]) => {
       const w = from(cx, cy);
-      return { point: [w.x, w.y], level: mode === "side" ? w.level || "upper" : shown };
+      return { point: [w.x, w.y], level: mode === "side" ? w.level : shown };
     },
     floorsOf: (level) => (mode === "side" ? (level ? [level] : ["upper", "lower"]) : [shown]),
   };

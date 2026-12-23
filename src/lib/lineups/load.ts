@@ -33,10 +33,10 @@ export interface SeenMatch {
 export async function loadSeenMatches(prisma: PrismaClient, userId: string, map: string, team: TeamContext | null): Promise<{ matches: SeenMatch[]; names: Map<string, string> }> {
   const [own, teamMatches, sideOfUs] = await Promise.all([
     prisma.match.findMany({ where: { map, upload: { userId, deletedAt: null, pro: false, status: "COMPLETED" } }, orderBy: { date: "desc" }, take: MATCH_LIMIT, select: { id: true } }),
-    team ? findTeamMatches(prisma, team, 400) : Promise.resolve([]),
+    team ? findTeamMatches(prisma, team, Infinity) : Promise.resolve([]),
     loadViewerSide(prisma, userId),
   ]);
-  const teamIds = new Set(teamMatches.filter((m) => m.map === map).map((m) => m.id));
+  const teamIds = new Set(teamMatches.filter((m) => m.map === map).slice(0, MATCH_LIMIT).map((m) => m.id));
   const rows = await prisma.match.findMany({
     where: { id: { in: [...new Set([...own.map((m) => m.id), ...teamIds])] } },
     orderBy: { date: "desc" },

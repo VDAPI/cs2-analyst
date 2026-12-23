@@ -104,8 +104,12 @@ export function countPlayers(throws: readonly SeenThrow[]): PlayerCount[] {
 /** At least half of the judged throws worked; nothing judged is not a yes. */
 const worksWell = (e: Effect | null) => e !== null && e.judged > 0 && e.worked * 2 >= e.judged;
 
-/** "Can throw it": the same throw often enough, of any grenade (a group lands on one spot). Whether it works is another number. */
-export const knowsIt = (p: Pick<PlayerCount, "n">) => p.n >= KNOWS_FROM;
+/**
+ * "Can throw it", the one rule for the tick, the team's set and its number: the
+ * same throw often enough, of any grenade, unless it is to be changed. A low
+ * result alone ("0/3") is another number.
+ */
+export const knowsIt = (p: Pick<PlayerCount, "n">, way: Pick<WayInMatches, "change">) => p.n >= KNOWS_FROM && way.change === 0;
 
 /** How many judged throws say the way needs a change (none of them worked); 0 = nothing to say. */
 function changeOf(throws: readonly SeenThrow[]): number {
@@ -130,6 +134,23 @@ const middle = (ps: readonly Point3[]): Point3 => ({
   z: ps.reduce((s, p) => s + p.z, 0) / ps.length,
 });
 
+/** @param list every throw of the way the viewer may see, the chosen side's players only */
+export function wayInMatches(way: Way, list: readonly SeenThrow[], chosen: ReadonlySet<string>): WayInMatches {
+  return {
+    ...way,
+    throws: list.filter((t) => chosen.has(t.matchId)).sort(inOrder),
+    total: { throws: list.length, matches: new Set(list.map((t) => t.matchId)).size },
+    players: countPlayers(list),
+    change: changeOf(list),
+  };
+}
+
+/** The row a lineup is in: its own, or the player's mix one of its throws is a part of; null = in none, thrown once. */
+export function rowOfLineup(found: MatchLineups, id: string): string | null {
+  const row = [...found.repeated, ...found.pairs].find((w) => w.key === id) ?? found.mixed.find((m) => m.throws.some((t) => t.groupId === id));
+  return row?.key ?? null;
+}
+
 /**
  * @param throws the chosen side's throws in the chosen matches, and the same players' throws of those ways elsewhere
  * @param chosen the matches on screen
@@ -146,16 +167,8 @@ export function matchLineups(
   for (const t of throws) if (isLineup(t)) (all.get(t.groupId) ?? all.set(t.groupId, []).get(t.groupId)!).push(t);
   const inMatches: WayInMatches[] = [];
   for (const [id, list] of all) {
-    const here = list.filter((t) => chosen.has(t.matchId)).sort(inOrder);
-    if (here.length < 2) continue;
-    const players = countPlayers(list);
-    inMatches.push({
-      ...ways.get(id)!,
-      throws: here,
-      total: { throws: list.length, matches: new Set(list.map((t) => t.matchId)).size },
-      players,
-      change: changeOf(list),
-    });
+    const way = wayInMatches(ways.get(id)!, list, chosen);
+    if (way.throws.length > 1) inMatches.push(way);
   }
   const order = (a: WayInMatches, b: WayInMatches) =>
     Number(worthKeeping(b)) - Number(worthKeeping(a)) || b.throws.length - a.throws.length || b.total.throws - a.total.throws || a.key.localeCompare(b.key);
@@ -206,8 +219,29 @@ export function matchLineups(
   return { repeated, mixed, pairs };
 }
 
+/** A better way lands this close to the spot of the bad one (units)… */
+const SAME_TARGET = 350;
+/** …on the same level. */
+const SAME_LEVEL = 150;
+
+export const nearTarget = (a: Point3, b: Point3) => Math.hypot(a.x - b.x, a.y - b.y) <= SAME_TARGET && Math.abs(a.z - b.z) <= SAME_LEVEL;
+
+/**
+ * What to throw instead of a way that never works: the same grenade at the same
+ * target, thrown as often as a lineup is and working at least half the time;
+ * the best one, or null. Throws nobody rated are no proof.
+ */
+export function betterWay<T extends Pick<WayInMatches, "key" | "type" | "land" | "throws">>(bad: Pick<WayInMatches, "key" | "type" | "land">, others: readonly T[]): T | null {
+  const share = (w: T) => effectOf(w.throws)!.worked / effectOf(w.throws)!.judged;
+  return (
+    others
+      .filter((w) => w.key !== bad.key && w.type === bad.type && w.throws.length >= KNOWS_FROM && worksWell(effectOf(w.throws)) && nearTarget(bad.land, w.land))
+      .sort((a, b) => share(b) - share(a) || b.throws.length - a.throws.length || a.key.localeCompare(b.key))[0] ?? null
+  );
+}
+
 export interface SetEntry extends WayInMatches {
-  /** Roster players who can throw it (`knowsIt`). */
+  /** Roster players who can throw it (`knowsIt`); 0 = not ready. */
   known: number;
 }
 
@@ -215,15 +249,8 @@ export interface SetEntry extends WayInMatches {
 export function teamSet(ways: readonly Way[], throws: readonly SeenThrow[], roster: readonly string[]): SetEntry[] {
   const ours = new Set(roster);
   return ways.map((w) => {
-    const list = throws.filter((t) => t.groupId === w.key && ours.has(t.steamId)).sort(inOrder);
-    const players = countPlayers(list);
-    return {
-      ...w,
-      throws: list,
-      total: { throws: list.length, matches: new Set(list.map((t) => t.matchId)).size },
-      players,
-      change: changeOf(list),
-      known: players.filter(knowsIt).length,
-    };
+    const list = throws.filter((t) => t.groupId === w.key && ours.has(t.steamId));
+    const entry = wayInMatches(w, list, new Set(list.map((t) => t.matchId)));
+    return { ...entry, known: entry.players.filter((p) => knowsIt(p, entry)).length };
   });
 }

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Minus, Plus, Maximize2 } from "lucide-react";
+import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 
 const MIN_SCALE = 1;
@@ -35,6 +36,7 @@ interface MapViewportProps {
  * everyone. At 1× vertical swipes still scroll the page (`touch-action: pan-y`).
  */
 export function MapViewport({ canvasRef, size, onTap, children, label, className, onZoomChange }: MapViewportProps) {
+  const t = useT();
   const containerRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>({ scale: 1, tx: 0, ty: 0 });
   const viewRef = useRef(view);
@@ -212,14 +214,14 @@ export function MapViewport({ canvasRef, size, onTap, children, label, className
       {children}
 
       <div className="absolute right-2 top-2 flex flex-col gap-1">
-        <ZoomButton label="Przybliż" onClick={() => zoomCenter(1.5)} disabled={view.scale >= MAX_SCALE}>
+        <ZoomButton label={t("calloutMap.zoomIn")} onClick={() => zoomCenter(1.5)} disabled={view.scale >= MAX_SCALE}>
           <Plus className="h-4 w-4" />
         </ZoomButton>
-        <ZoomButton label="Oddal" onClick={() => zoomCenter(1 / 1.5)} disabled={!zoomed}>
+        <ZoomButton label={t("calloutMap.zoomOut")} onClick={() => zoomCenter(1 / 1.5)} disabled={!zoomed}>
           <Minus className="h-4 w-4" />
         </ZoomButton>
         {zoomed && (
-          <ZoomButton label="Pokaż całą mapę" onClick={reset}>
+          <ZoomButton label={t("calloutMap.wholeMap")} onClick={reset}>
             <Maximize2 className="h-4 w-4" />
           </ZoomButton>
         )}

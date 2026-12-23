@@ -11,7 +11,9 @@
  * 6. whose duels: our team, two unknown lineups, the most frequent lineup,
  * 7. parts of the map: every position in exactly one, sums, colour only from
  *    MIN_REGION_DUELS duels,
- * 8. names on a small map: the busiest ones, only where they fit.
+ * 8. labels when the map is full: which stay (always with a name) and which go,
+ * 9. Nuke's own parts of the map, the region's tag and its place,
+ * 10. the camera on an opened position, regions kept open or shut.
  *
  * No demo file or database required — everything here is pure.
  */
@@ -22,7 +24,9 @@ import {
   MIN_REGION_DUELS,
   outcomeOf,
   rankZones,
+  regionAdds,
   regionBalance,
+  onlyZone,
   regionVerdict,
   zoneBalance,
   zoneDetail,
@@ -34,8 +38,12 @@ import {
 } from "../src/lib/analysis/duel-zones";
 import { lastMatches, resolveFocus, type LineupMatch } from "../src/lib/analysis/duel-zones-focus";
 import { placeRegions, type RegionPlace } from "../src/lib/analysis/duel-zones-regions";
+import { regionOpen, regionToggleId, startsOpen } from "../src/components/maps/zone-open";
+import { layZone } from "../src/components/maps/zone-layout";
+import type { ZoneScene } from "../src/components/maps/zone-scene";
 import { density } from "../src/lib/canvas/heatmap-layer";
-import { balanceText, nameSome, SMALL_MAP_NAMES } from "../src/lib/canvas/zone-balance";
+import { balanceText, cameraOn, clearSpots, labelRank, layLabels, layZoneLabels, tagBox, WHOLE_MAP, type LabelRank, type TextStyle, type ZoneLabel } from "../src/lib/canvas/zone-balance";
+import { overlaps } from "../src/lib/canvas/zone-regions";
 import { spotVerdict } from "../src/lib/team/spot-stats";
 import { zoneProposals } from "../src/lib/team/zone-proposals";
 import { createSideResolver } from "../src/lib/utils/sideSplit";
@@ -154,6 +162,20 @@ checks.push(
   ["deaths in round order", same(detail.deaths.map((d) => d.round), [1, 2, 14])],
   ["a position nobody died on is empty, not broken", same(zoneDetail(events, ours, "Mid"), { wins: 0, losses: 0, deaths: [], traded: 0, players: [], from: [] })]
 );
+checks.push([
+  "trades: the positions add up to the lineup's total, counted straight from the kills",
+  [ours, theirs].every((f) => {
+    const team = f.focus.get("m1")!;
+    const byHand = kills.filter(
+      (k) =>
+        teamOf.get(k.victimSteamId) === team && teamOf.has(k.attackerSteamId) && teamOf.get(k.attackerSteamId) !== team && k.weapon === "ak47" &&
+        kills.some((o) => o.round === k.round && o.victimSteamId === k.attackerSteamId && teamOf.get(o.attackerSteamId) === team && o.tick >= k.tick && o.tick <= k.tick + TRADE)
+    ).length;
+    const b = zoneBalance(events, f);
+    const named = b.zones.flatMap((x) => (x.place === null ? [] : [zoneDetail(events, f, x.place).traded]));
+    return byHand === (team === "CT" ? 1 : 0) && b.traded === byHand && named.reduce((a, n) => a + n, 0) === byHand;
+  }),
+]);
 const second = events.map((e) => ({ ...e, match: "m2" }));
 const both = zoneDetail([...events, ...second], { ...ours, focus: new Map([["m2", "CT"], ["m1", "CT"]]) }, "A");
 checks.push(["several matches: in the order of the match list", same(both.deaths.map((d) => d.match), ["m2", "m2", "m2", "m1", "m1", "m1"])]);
@@ -237,7 +259,7 @@ if (process.argv.includes("--regions"))
     console.log(map, ["A", "B", "mid", "rest"].map((r) => `\n  ${r}: ${Object.keys(of ?? {}).filter((n) => of?.[n] === r).join(", ")}`).join(""));
 checks.push(["ready-made zones: A and B are told on every map", readyMade.every((m) => m.parts?.A === "A" && m.parts?.B === "B")]);
 
-const wide: Balance = { zones: [z("Site", 6, 4), z("Con", 0, 2), z("Kitchen", 2, 9), z("Street", 1, 1), z("Nowa", 1, 0), z(null, 0, 4)], wins: 10, losses: 20, mean: 1 / 3 };
+const wide: Pick<Balance, "zones" | "mean"> = { zones: [z("Site", 6, 4), z("Con", 0, 2), z("Kitchen", 2, 9), z("Street", 1, 1), z("Nowa", 1, 0), z(null, 0, 4)], mean: 1 / 3 };
 const summed = regionBalance(wide, parts);
 checks.push(
   ["regions add up to the total, duels off every position included", summed.reduce((n, r) => n + r.wins, 0) === 10 && summed.reduce((n, r) => n + r.losses, 0) === 20],
@@ -246,24 +268,153 @@ checks.push(
   ["a region has no colour under 20 duels, whatever the result", MIN_REGION_DUELS === 20 && regionVerdict(19, 0, 0.5) === null && regionVerdict(0, 19, 0.5) === null && regionVerdict(12, 3, 0.5) === null],
   ["from 20 it is judged like a position", regionVerdict(17, 3, 0.5) === "good" && regionVerdict(3, 17, 0.5) === "bad" && regionVerdict(11, 9, 0.5) === null],
   ["the sums use the region's rule, a position keeps its colour from 10", (() => {
-    const mirror: Balance = { zones: [z("Site", 15, 0), z("Kitchen", 12, 0), z("Window", 0, 25)], wins: 27, losses: 25, mean: 27 / 52 };
-    return zoneVerdict(15, 0, mirror.mean) === "good" && same(regionBalance(mirror, parts).map((r) => [r.region, r.verdict]), [["A", null], ["B", null], ["mid", "bad"]]);
+    const mirror = { zones: [z("Site", 14, 0), z("Con", 1, 0), z("Window", 0, 20), z("Top Mid", 0, 5)], mean: 15 / 40 };
+    return zoneVerdict(14, 0, mirror.mean) === "good" && same(regionBalance(mirror, parts).map((r) => [r.region, r.verdict]), [["mid", "bad"], ["A", null]]);
   })()],
-  ["a region's share still shows from 10 duels", balanceText(12, 3) === "80%"]
+  ["a region of one position is that position: one row, one verdict", (() => {
+    const site = { ...z("Kitchen", 12, 1), verdict: "good" as const };
+    const all = regionBalance({ zones: [z("Site", 5, 6), z("Con", 0, 1), site, z(null, 1, 2)], mean: 18 / 28 }, parts);
+    const [a, b, rest] = ["A", "B", "rest"].map((r) => all.find((x) => x.region === r)!);
+    return b.verdict === "good" && onlyZone(b)?.place === "Kitchen" && onlyZone(a) === null && onlyZone(rest) === null;
+  })()],
+  ["regions: the worst first, the small ones after them in a fixed order, the rest last", same(
+    regionBalance({ zones: [z("Site", 15, 10), z("Window", 5, 20), z("Kitchen", 1, 9), z("Nowa", 0, 40)], mean: 0.21 }, parts).map((r) => r.region),
+    ["mid", "A", "B", "rest"]
+  )],
+  ["a region's share still shows from 10 duels", balanceText(12, 3) === "80%"],
+  ["a region is outlined only when its busiest position hasn't got that colour yet", (() => {
+    const of = (region: "outside" | "A" | "rest", verdict: "good" | "bad" | null, ...zones: Balance["zones"]) => regionAdds({ region, verdict, zones, wins: 0, losses: 0 });
+    const red = { ...z("Outside", 8, 18), verdict: "bad" as const };
+    return !of("outside", "bad", z("Roof", 0, 1), red) && of("A", "bad", z("A", 4, 5), z("Palace", 5, 3)) && of("A", "good", red) && !of("A", null, red) && !of("rest", "bad", z("Street", 0, 20));
+  })()]
 );
 
-// ─── 8. Names on a small map ─────────────────────────────
-const label = (name: string, x: number, y: number) => ({ name, x, y });
-const named = (items: Array<ReturnType<typeof label> & { must?: boolean; may?: boolean }>) =>
-  nameSome(items.map((i) => ({ item: i, must: i.must ?? false, may: i.may ?? true })), (item, big) => ({ item, x: item.x, y: item.y, w: big ? 120 : 40, h: big ? 32 : 18 }), 1024, 1024);
-const apart = Array.from({ length: 8 }, (_, i) => label(`p${i}`, 100 + (i % 4) * 250, 200 + Math.floor(i / 4) * 300));
-const crowd = Array.from({ length: 30 }, (_, i) => label(`c${i}`, 400 + (i % 6) * 45, 400 + Math.floor(i / 6) * 22));
-const crowded = named(crowd);
+// ─── 8. Labels on a full map ─────────────────────────────
+const label = (name: string, x: number, y: number, rank: LabelRank) => ({ name, x, y, rank });
+const lay = (items: Array<ReturnType<typeof label>>) => layLabels(items, ({ x, y }) => [{ x, y, w: 120, h: 32 }], { width: 1024, height: 1024 });
+const crowd = (rank: LabelRank, n = 30) => Array.from({ length: n }, (_, i) => label(`${rank}${i}`, 400 + (i % 6) * 45, 400 + Math.floor(i / 6) * 22, rank));
+const text: TextStyle = { px: 2, names: "n", numbers: "m", measure: (s) => s.length * 14 };
+const zoneLabel = (key: string, rank: LabelRank, value = "4–1"): ZoneLabel => ({ key, value, strong: false, rank });
+// Nuke on a phone: Rafters is a sliver on the edge of A, narrower than its name.
+const inA = (x: number, y: number) => (y > 395 && y < 412 && x > 480 && x < 520 ? "Rafters" : x > 300 && x < 700 && y > 300 && y < 700 ? "A" : null);
+const phone = layZoneLabels(new Map([["A", { x: 500, y: 440 }], ["Rafters", { x: 500, y: 405 }]]), [zoneLabel("Rafters", "may"), zoneLabel("A", "must", "39%")], 1024, text, inA, 1);
+// Rafters inside a red A, narrower than its label or about as wide as it.
+const strip = (wide: number) => (x: number, y: number) => (y < 300 || y > 500 ? null : x >= 500 && x < 500 + wide ? "Rafters" : "A");
+const beside = (wide: number, coloured: string[]) =>
+  layZoneLabels(new Map([["Rafters", { x: 500 + wide / 2, y: 400 }]]), [zoneLabel("Rafters", "may")], 1024, text, strip(wide), 1, { coloured: (k) => coloured.includes(k) });
+// Kills into A: 11 from A, 3 + 2 from Hut Roof and Crane right over it, 2 from Mini; `busy` = shot ends all over A.
+const overA = {
+  areas: ["A", "Mini"].map((key) => ({ key, path: null as unknown as Path2D, anchors: [] })),
+  spots: new Map([["A", { x: 400, y: 400 }], ["Hut Roof", { x: 420, y: 420 }], ["Crane", { x: 440, y: 380 }], ["Mini", { x: 800, y: 800 }]]),
+  placeAt: (x: number, y: number) => (x > 300 && x < 500 && y > 300 && y < 500 ? "A" : x > 700 && y > 700 ? "Mini" : null),
+} as unknown as ZoneScene;
+const opened = (busy: boolean, from: Array<[string, number]>) => {
+  const shotEnds = busy ? Array.from({ length: 256 }, (_, i) => ({ x: 270 + (i % 16) * 17, y: 270 + Math.floor(i / 16) * 17 })) : [];
+  const { labels, over } = layZone({ scene: overA, camera: WHOLE_MAP, size: 1024, text: { ...text, px: 1.6 }, covered: [] }, { place: "A", from: from.map(([place, here]) => ({ place, here, everywhere: here })), shotEnds, reach: 8 });
+  return { said: labels.map((l) => `${l.item.key} ${l.item.value}`).sort(), over };
+};
+const INTO_A: Array<[string, number]> = [["A", 11], ["Hut Roof", 3], ["Crane", 2], ["Mini", 2]];
 checks.push(
-  ["with room for all, the five busiest get a name", SMALL_MAP_NAMES === 5 && same(named(apart).filter((l) => l.named).map((l) => l.item.name), ["p0", "p1", "p2", "p3", "p4"])],
-  ["a name never pushes a number off the map", crowded.length === nameSome(crowd.map((item) => ({ item, must: false, may: false })), (item) => ({ item, x: item.x, y: item.y, w: 40, h: 18 }), 1024, 1024).length],
-  ["labels never cover each other", crowded.every((a, i) => crowded.every((b, j) => i >= j || Math.abs(a.x - b.x) >= (a.named ? 60 : 20) + (b.named ? 60 : 20) || Math.abs(a.y - b.y) >= (a.named ? 16 : 9) + (b.named ? 16 : 9)))],
-  ["a coloured one keeps its name, one with hardly any duels goes without", same(named([{ ...apart[0], may: false }, apart[1], { ...apart[7], must: true, may: false }]).filter((l) => l.named).map((l) => l.item.name), ["p1", "p7"])]
+  ["a label mostly on a neighbour's colour is left out, on a quiet neighbour it stays", beside(20, ["A"]).length === 0 && beside(20, []).length === 1],
+  ["with an area of its own wide enough it moves there", (() => {
+    const [l] = beside(70, ["A"]);
+    return l !== undefined && (l.box[0] + l.box[2]) / 2 > 500;
+  })()],
+  ["no room for Hut Roof and Crane: A says the five kills from over it, none is lost", same(opened(true, INTO_A), { said: ["A 11+5", "Mini 2"], over: true })],
+  ["also when A itself has none", same(opened(true, INTO_A.slice(1)).said, ["A +5", "Mini 2"])],
+  ["with room they have their own", same(opened(false, INTO_A), { said: ["A 11", "Crane 2", "Hut Roof 3", "Mini 2"], over: false })]
+);
+checks.push(
+  ["from 10 duels: first; 4–9: then; 1–3: last", same([10, 35, 9, 4, 3, 1].map(labelRank), ["must", "must", "may", "may", "last", "last"])],
+  ["with room for all, everybody has a label", lay([label("a", 100, 100, "must"), label("b", 400, 100, "may"), label("c", 700, 100, "last")]).length === 3],
+  ["a label has its name or isn't there: every one is as wide as the name and two lines high", phone.length > 0 && phone.every((l) => l.box[2] - l.box[0] >= l.item.key.length * 14 && l.box[3] - l.box[1] > (12 + 13) * 2)],
+  ["a full map: the judged position stays, its small neighbour goes whole", same(phone.map((l) => l.item.key), ["A"])],
+  ["the rank decides, not the order of the list", (() => {
+    const [first] = lay([...crowd("last", 6), ...crowd("may", 6), label("Outside", 470, 420, "must")]);
+    return first.item.name === "Outside" && first.x === 470;
+  })()],
+  ["positions with 1–3 duels never push the others off", (() => {
+    const rest = [...crowd("must", 12), ...crowd("may")];
+    const names = (list: ReturnType<typeof lay>) => list.map((l) => l.item.name);
+    const full = lay([...crowd("last"), ...rest]);
+    return same(names(full.filter((l) => l.item.rank !== "last")), names(lay(rest))) && full.length < rest.length + 30;
+  })()],
+  ["labels never cover each other", (() => {
+    const crowded = lay([label("Outside", 500, 440, "must"), ...crowd("may", 12), ...crowd("last", 12)]);
+    return crowded.every((a, i) => crowded.every((b, j) => i >= j || !overlaps(a.box, b.box)));
+  })()]
+);
+
+// ─── 9. Nuke ─────────────────────────────────────────────
+// The names on the screen may change; the split asks the game's own ones.
+const nuke = placeRegions(
+  [
+    ...["Bombsite A", "Hut", "Hut Roof", "Squeaky", "Mini", "Rafters", "Heaven", "Hell", "Crane"].map((c) => place(`${c}!`, { callout: c })),
+    ...["Bombsite B", "Tunnels", "Decon", "Vents", "Observation"].map((c) => place(`${c}!`, { callout: c })),
+    ...["Ramp", "Control", "Admin", "Outside", "Garage", "Silo", "Secret", "Catwalk", "Locker Room", "Roof", "Lobby", "Trophy", "Vending", "CT Spawn", "T Spawn"].map((c) => place(c, { callout: c })),
+    place("Moja", { over: "Garage", laneA: "Con" }),
+    place("Lobby", { over: "Squeaky" }),
+    place("Nad niczym", { ctSpot: "B" }),
+  ],
+  { A: { x: 0, y: 0, z: 0 }, B: { x: 0, y: 100, z: -400 } },
+  "de_nuke"
+)!;
+const inRegion = (region: string) => Object.keys(nuke).filter((n) => nuke[n] === region).length;
+checks.push(
+  ["Nuke: every callout has its part, only the spawns are the rest", same(["A", "B", "ramp", "outside", "lobby", "mid", "rest"].map(inRegion), [9, 6, 3, 8, 3, 0, 2])],
+  ["a drawn zone goes with the callout under it, without one by the old rule", nuke.Moja === "outside" && nuke["Nad niczym"] === "B"],
+  ["a zone under a callout's name doesn't take the callout away", nuke.Lobby === "lobby"],
+  ["other maps have no table", placeRegions([place("A", { callout: "Bombsite A" }), place("B", { callout: "Bombsite B" }), place("Silo", { callout: "Silo" })], {}, "de_mirage")?.Silo === "rest"]
+);
+const big = [{ key: "Outside", path: null as unknown as Path2D, anchors: [{ x: 500, y: 500, area: 9000 }] }, { key: "Mini", path: null as unknown as Path2D, anchors: [{ x: 480, y: 520, area: 200 }] }];
+const spotsNow = new Map([["Outside", { x: 500, y: 500 }], ["Mini", { x: 480, y: 520 }]]);
+const moved = clearSpots(big, spotsNow, new Map([["Outside", 26], ["Mini", 7]]), (x, y) => (Math.abs(x - 480) < 25 && Math.abs(y - 520) < 25 ? "Mini" : x > 100 && x < 900 && y > 100 && y < 900 ? "Outside" : null));
+checks.push([
+  "a big position's label makes room for its neighbour's number, the small one stays",
+  Math.max(Math.abs(moved.get("Outside")!.x - 480) / 120, Math.abs(moved.get("Outside")!.y - 520) / 80) >= 1 && same(moved.get("Mini"), { x: 480, y: 520 }),
+]);
+const ends = [{ x: 500, y: 200 }, { x: 500, y: 800 }, { x: 200, y: 500 }, { x: 800, y: 500 }];
+checks.push(
+  ["a region's tag stands above it, below it when numbers are in the way", tagBox(ends, 100, 20, 1024, [], [])[3] < 200 && tagBox(ends, 100, 20, 1024, [], [{ x: 520, y: 185 }])[1] > 800],
+  ["it keeps off a position of another region: Rejon A over Market is Market's", tagBox(ends, 100, 20, 1024, [], [], (_, y) => y < 200)[1] > 800],
+  ["and never leaves the picture or covers another tag", (() => {
+    const edge = tagBox([{ x: 5, y: 3 }, { x: 5, y: 1020 }, { x: 0, y: 500 }, { x: 10, y: 500 }], 100, 20, 1024, [[0, 0, 200, 40]], []);
+    return edge[0] >= 0 && edge[3] <= 1024 && edge[1] > 40;
+  })()]
+);
+
+// ─── 10. Camera, open regions ────────────────────────────
+const inView = (c: typeof WHOLE_MAP, p: { x: number; y: number }) => p.x >= c.x && p.y >= c.y && p.x <= c.x + 1024 / c.k && p.y <= c.y + 1024 / c.k;
+const hut = [{ x: 520, y: 260 }, { x: 540, y: 300 }];
+const far = [{ x: 20, y: 40 }, { x: 1000, y: 900 }];
+const corner = [{ x: 5, y: 1020 }];
+checks.push(
+  ["an opened position comes about twice as close, with its shots in view", cameraOn(hut, 1024).k === 2.2 && hut.every((p) => inView(cameraOn(hut, 1024), p))],
+  ["shots across the whole map: the whole map", same(cameraOn(far, 1024), WHOLE_MAP) && same(cameraOn([], 1024), WHOLE_MAP)],
+  ["never past the edge of the map", (() => {
+    const c = cameraOn(corner, 1024);
+    return c.x === 0 && Math.abs(c.y + 1024 / c.k - 1024) < 0.01 && inView(c, corner[0]);
+  })()]
+);
+/** Clicks through the starts the region has at that moment; answers what is open after each click. */
+const clicks = (starts: boolean[]) => {
+  let kept: string[] = [];
+  return starts.map((start) => {
+    const id = regionToggleId(kept, "A", start);
+    kept = kept.includes(id) ? kept.filter((x) => x !== id) : [...kept, id];
+    return regionOpen(kept, "A", start);
+  });
+};
+const plain = { ...z("Site", 5, 5) };
+checks.push(
+  ["a region starts open only with a colour in it", startsOpen({ verdict: "bad", zones: [plain] }) && startsOpen({ verdict: null, zones: [plain, { ...plain, verdict: "good" }] }) && !startsOpen({ verdict: null, zones: [plain] })],
+  ["without a choice the start decides", regionOpen([], "A", true) && !regionOpen([], "A", false)],
+  ["every click opens or shuts, whatever the region started with", same(clicks([true, true, true]), [false, true, false]) && same(clicks([false, false, false]), [true, false, true]) && same(clicks([true, false, true, true]), [false, true, false, true])],
+  ["a choice holds when the start changes", (() => {
+    const shutNow = [regionToggleId([], "A", true)];
+    const openNow = [regionToggleId([], "A", false)];
+    return !regionOpen(shutNow, "A", true) && !regionOpen(shutNow, "A", false) && regionOpen(openNow, "A", true) && regionOpen(openNow, "A", false) && regionOpen(shutNow, "B", true);
+  })()]
 );
 
 let failed = 0;

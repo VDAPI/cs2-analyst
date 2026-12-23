@@ -25,6 +25,8 @@ export interface LineupItem {
   from: string | null;
   start: Px;
   land: Px;
+  /** From the start to the landing over the ground; null for throws made in several ways. */
+  meters: number | null;
   /** Null for throws made in several different ways. */
   way: { technique: ThrowTechnique; pitch: number; yaw: number } | null;
   techniques: Array<{ technique: ThrowTechnique; n: number }>;
@@ -39,17 +41,21 @@ export interface LineupItem {
   pros?: number;
   /** Base only: counted on the viewer's and their team's matches, nobody else sees it. */
   own?: boolean;
-  /** `knows`: threw it the same way often enough; whether it works is `effect`. */
+  /** `knows`: from `knowsIt`; how well it works is `effect`. */
   players: Array<{ steamId: string; name: string; n: number; knows: boolean; effect: { worked: number; judged: number } | null }>;
   /** Worth adding to the set. */
   keep: boolean;
   /** So many judged throws and none worked; 0 = no advice. */
   change: number;
+  /** To be changed: what to throw there instead; null = nothing better is known. `matchId` null = from the base. */
+  better?: { key: string; matchId: string | null; type: GrenadeKind; to: string | null; from: string | null; effect: { worked: number; judged: number } | null } | null;
   /** Why it is suggested (practice after a mistake). */
   note?: string;
   inSet: boolean;
   mastered: boolean;
 }
+
+export const TYPE_NAME: Record<GrenadeKind, string> = { SMOKE: "Smoke", FLASH: "Flash", HE: "HE", MOLOTOV: "Molotov", DECOY: "Decoy" };
 
 export const VERDICT_KEY: Record<ThrowVerdict, MessageKey> = {
   worked: "lineups.worked",

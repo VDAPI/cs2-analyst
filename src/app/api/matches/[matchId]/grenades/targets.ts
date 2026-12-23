@@ -4,14 +4,15 @@
  * (`throwEffects`), names from the zones drawn on /callouts first (the
  * viewer's team before the shared ones), then from the demo's callouts.
  */
+import { createHash } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
-import type { ThrowElsewhere, UtilityEvent } from "@/components/maps/utility-targets";
+import { byThrow, type ThrowElsewhere, type UtilityEvent } from "@/components/maps/utility-targets";
 import { readableOnMap } from "@/lib/analysis/duel-zones-load";
 import { getPlaceLookup, getUtilityStats } from "@/lib/analysis/persist-utility";
 import { freezeEndTick, ROUND_CLOCK_S, type Point3, type ThrowTechnique, type UtilityFrame, type UtilityMoment, type UtilityThrow } from "@/lib/analysis/utility";
-import { asKind, effectKey, isJudged, throwEffects, throwPrice, throwVerdict, type ThrowVerdict } from "@/lib/analysis/utility-verdict";
+import { asKind, effectKey, isJudged, throwEffects, throwPrice, throwVerdict, type ThrowEffect, type ThrowVerdict } from "@/lib/analysis/utility-verdict";
 import { placeUnder } from "@/lib/analysis/utility-place";
-import { decodeRoundTicksCached } from "@/lib/replay/decode-cache";
+import { decodeRoundTicks } from "@/lib/replay/round-ticks";
 import { lanesKey, shortPlace } from "@/lib/team/map-lanes";
 import { loadMapLanes, positionsTeamId } from "@/lib/team/map-lanes-load";
 import { withZones } from "@/lib/team/zones";
@@ -45,7 +46,7 @@ export async function loadUtilityTargets(
           tScore: true,
           startTick: true,
           endTick: true,
-          ticks: true,
+          ticks: { select: { id: true } },
           grenades: {
             orderBy: { tick: "asc" },
             select: {
@@ -99,15 +100,9 @@ export async function loadUtilityTargets(
       )
     )
   );
-  const rounds = match.rounds.map((r) => ({
-    number: r.number,
-    endTick: r.endTick,
-    frames: r.ticks && r.grenades.length > 0 ? (decodeRoundTicksCached(r.ticks) as UtilityFrame[]) : [],
-  }));
-  const framesOf = new Map(rounds.map((r) => [r.number, r.frames]));
-  const effects = throwEffects({
+  const { effects, liveFrom } = await matchEffects(prisma, matchId, {
     tickRate: match.tickRate,
-    rounds,
+    rounds: match.rounds.map((r) => ({ number: r.number, endTick: r.endTick, ticksId: r.grenades.length > 0 ? r.ticks?.id : undefined })),
     grenades: match.rounds.flatMap((r) => r.grenades.map((g) => ({ ...g, roundNumber: r.number }))),
     utility: stats.map((s) => ({ steamId: s.steamId, moments: Array.isArray(s.moments) ? (s.moments as unknown as UtilityMoment[]) : [] })),
     kills: match.rounds.flatMap((r) =>
@@ -120,7 +115,7 @@ export async function loadUtilityTargets(
   const events = match.rounds
     .filter((r) => opts.round == null || r.number === opts.round)
     .flatMap((r): UtilityEvent[] => {
-      const live = freezeEndTick(framesOf.get(r.number) ?? [], NaN);
+      const live = liveFrom.get(r.number) ?? NaN;
       const plant = Math.min(Infinity, ...r.bombs.map((b) => b.tick));
       return r.grenades.map((g) => {
         const type = asKind(g.grenadeType);
@@ -159,13 +154,56 @@ export async function loadUtilityTargets(
           teamBlindSec: effect?.teamBlindSec ?? 0,
         };
       });
-    });
+    })
+    .sort(byThrow);
 
   return {
     events,
     elsewhere: opts.viewerId && opts.round == null ? await loadElsewhere(prisma, opts.viewerId, match.map, matchId, events) : [],
     // A link to one moment must not tell about the rest of the match.
     pocket: opts.round != null ? {} : Object.fromEntries(stats.map((s) => [s.steamId, s.inventoryData ? s.unusedUtilityValue : null])),
+  };
+}
+
+interface MatchEffects {
+  /** By `effectKey`. */
+  effects: Map<string, ThrowEffect>;
+  /** Tick each round went live; rounds without replay frames are left out. */
+  liveFrom: Map<number, number>;
+}
+
+interface EffectsInput extends Omit<Parameters<typeof throwEffects>[0], "rounds"> {
+  rounds: Array<{ number: number; endTick: number; ticksId?: string }>;
+}
+
+/** Matches whose effects stay in memory. */
+const EFFECTS_KEPT = 30;
+const effectsCache = new Map<string, MatchEffects>();
+
+/**
+ * What every grenade did. Reading the replay frames is most of this screen's
+ * time and their answer never changes, so it is kept under a hash of everything
+ * it was worked out from.
+ */
+async function matchEffects(prisma: PrismaClient, matchId: string, input: EffectsInput): Promise<MatchEffects> {
+  const key = createHash("sha1").update(JSON.stringify(input)).digest("hex");
+  const kept = effectsCache.get(key);
+  effectsCache.delete(key);
+  const found = kept ?? (await readEffects(prisma, matchId, input));
+  effectsCache.set(key, found);
+  if (effectsCache.size > EFFECTS_KEPT) effectsCache.delete(effectsCache.keys().next().value!);
+  return found;
+}
+
+async function readEffects(prisma: PrismaClient, matchId: string, input: EffectsInput): Promise<MatchEffects> {
+  const ticks = new Map((await prisma.roundTicks.findMany({ where: { round: { matchId } } })).map((t) => [t.id, t]));
+  const rounds = input.rounds.map(({ ticksId, ...r }) => {
+    const rec = ticksId && ticks.get(ticksId);
+    return { ...r, frames: rec ? (decodeRoundTicks(rec) as UtilityFrame[]) : [] };
+  });
+  return {
+    effects: throwEffects({ ...input, rounds }),
+    liveFrom: new Map(rounds.flatMap((r) => (r.frames.length > 0 ? [[r.number, freezeEndTick(r.frames, NaN)] as const] : []))),
   };
 }
 

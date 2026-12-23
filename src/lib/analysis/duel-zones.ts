@@ -172,6 +172,8 @@ export interface Balance {
   losses: number;
   /** Share of duels won under the same filter: what a position is compared with. */
   mean: number;
+  /** Lost duels a teammate traded. */
+  traded: number;
 }
 
 /** Duels won and lost per position of the lineup's player. */
@@ -179,6 +181,7 @@ export function zoneBalance(events: readonly HeatEvent[], filter: HeatFilter): B
   const acc = new Map<string | null, { wins: number; losses: number }>();
   let wins = 0;
   let losses = 0;
+  let traded = 0;
   for (const e of events) {
     if (e.kind !== "duel") continue;
     const outcome = outcomeOf(e, filter);
@@ -192,16 +195,17 @@ export function zoneBalance(events: readonly HeatEvent[], filter: HeatFilter): B
     } else {
       z.losses++;
       losses++;
+      if (e.traded) traded++;
     }
   }
   const mean = winShare(wins, losses);
   const zones = [...acc].map(([place, z]) => ({ place, ...z, verdict: place === null ? null : zoneVerdict(z.wins, z.losses, mean) }));
-  return { zones, wins, losses, mean };
+  return { zones, wins, losses, mean, traded };
 }
 
-/** A part of the map (`placeRegions`): a bombsite's side, mid, or none of them. */
-export type Region = "A" | "B" | "mid" | "rest";
-const REGIONS: readonly Region[] = ["A", "B", "mid", "rest"];
+/** A part of the map (`placeRegions`): a bombsite's side, mid, Nuke's own ones, or none of them. */
+export type Region = "A" | "B" | "mid" | "ramp" | "outside" | "lobby" | "rest";
+const REGIONS: readonly Region[] = ["A", "B", "mid", "ramp", "outside", "lobby", "rest"];
 
 export interface RegionBalance extends Omit<ZoneBalance, "place"> {
   region: Region;
@@ -213,14 +217,36 @@ export interface RegionBalance extends Omit<ZoneBalance, "place"> {
 export const regionVerdict = (wins: number, losses: number, mean: number): ZoneVerdict =>
   wins + losses < MIN_REGION_DUELS ? null : zoneVerdict(wins, losses, mean);
 
-/** The same duels summed per part of the map; every position is in exactly one. */
-export function regionBalance({ zones, mean }: Balance, regions: Readonly<Record<string, Region>>): RegionBalance[] {
-  return REGIONS.flatMap((region) => {
+/**
+ * The same duels summed per part of the map; every position is in exactly one.
+ * Worst first, like the positions; the ones too small to judge keep a fixed
+ * order after them, and the rest is always last.
+ */
+export function regionBalance({ zones, mean }: Pick<Balance, "zones" | "mean">, regions: Readonly<Record<string, Region>>): RegionBalance[] {
+  const rank = (r: RegionBalance) => (r.region === "rest" ? 2 : r.wins + r.losses < MIN_REGION_DUELS ? 1 : 0);
+  return REGIONS.flatMap((region): RegionBalance[] => {
     const own = zones.filter((z) => ((z.place !== null && regions[z.place]) || "rest") === region);
     const wins = own.reduce((n, z) => n + z.wins, 0);
     const losses = own.reduce((n, z) => n + z.losses, 0);
-    return own.length > 0 ? [{ region, zones: own, wins, losses, verdict: regionVerdict(wins, losses, mean) }] : [];
-  });
+    // One position is the region: the same duels can't have two verdicts.
+    return own.length > 0 ? [{ region, zones: own, wins, losses, verdict: own.length === 1 ? own[0].verdict : regionVerdict(wins, losses, mean) }] : [];
+  }).sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? winShare(a.wins, a.losses) - winShare(b.wins, b.losses) : 0));
+}
+
+/** The only position of a region that is no more than that position; null when there are more, or none with a name. */
+export const onlyZone = (r: RegionBalance): (ZoneBalance & { place: string }) | null => {
+  const [z] = r.zones;
+  return r.zones.length === 1 && z.place !== null ? { ...z, place: z.place } : null;
+};
+
+/**
+ * Does a region's colour say something its positions don't? When its busiest
+ * position has the same one, an outline around both only repeats it, and next
+ * to a third red position it can't be told whose it is.
+ */
+export function regionAdds({ region, verdict, zones }: RegionBalance): boolean {
+  const busiest = zones.reduce((a, b) => (b.wins + b.losses > a.wins + a.losses ? b : a));
+  return region !== "rest" && verdict !== null && busiest.verdict !== verdict;
 }
 
 /** Enough duels to read a share: worst first. Too few: the biggest net loss first, numbers only. */

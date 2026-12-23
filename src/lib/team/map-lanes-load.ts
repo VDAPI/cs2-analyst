@@ -48,14 +48,7 @@ export async function loadMapLanes(
     loadZones(prisma, map, teamId),
   ]);
   // A zone is one more callout: its name, CT position and lanes.
-  const fromZones: CalloutOverride[] = zones.map((z) => ({
-    place: z.name,
-    name: z.name,
-    ctSpot: z.ctSpot,
-    laneA: z.laneA,
-    laneB: z.laneB,
-  }));
-  const lanes = applyOverrides(map, [...overrides, ...fromZones]);
+  const lanes = applyOverrides(map, overrides, zones);
   registerMapLanes(lanesKey(map, teamId), lanes);
   return { lanes, overrides, zones };
 }

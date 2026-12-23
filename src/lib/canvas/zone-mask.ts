@@ -173,6 +173,31 @@ export function fillSlits(m: Mask, reach: Mask, width = 8) {
     }
 }
 
+/**
+ * Without whiskers: strips up to 2r cells wide go (a sliver along a wall gives
+ * a dozen corners on top of each other). The mask itself when little would be left.
+ */
+export function withoutWhiskers(m: Mask, r: number): Mask {
+  const { n } = m;
+  const w = 2 * r + 1;
+  /** Along rows, then columns: 1 where the window holds at least `need` cells. */
+  const pass = (src: Uint8Array, need: number, step: number, line: number) => {
+    const out = new Uint8Array(n * n);
+    for (let l = 0; l < n; l++) {
+      let sum = 0;
+      for (let i = -r; i < n; i++) {
+        if (i + r < n) sum += src[l * line + (i + r) * step];
+        if (i - r - 1 >= 0) sum -= src[l * line + (i - r - 1) * step];
+        if (i >= 0 && sum >= need) out[l * line + i * step] = 1;
+      }
+    }
+    return out;
+  };
+  const both = (src: Uint8Array, need: number) => pass(pass(src, need, 1, n), need, n, 1);
+  const out = { n, data: both(both(m.data, w), 1) };
+  return maskArea(out) > maskArea(m) * 0.7 ? out : m;
+}
+
 /** The biggest connected piece (4 neighbours), and how many cells of other pieces were left out. */
 export function largestPiece(m: Mask): { mask: Mask; area: number; dropped: number } {
   const { n, data } = m;
@@ -245,7 +270,7 @@ export function traceOutline(m: Mask): Pt[] {
 const cross = (a: Pt, b: Pt, c: Pt) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 
 /** Do segments ab and cd cross at an inner point of both? */
-function crosses(a: Pt, b: Pt, c: Pt, d: Pt): boolean {
+export function crosses(a: Pt, b: Pt, c: Pt, d: Pt): boolean {
   const d1 = cross(c, d, a);
   const d2 = cross(c, d, b);
   const d3 = cross(a, b, c);
@@ -270,7 +295,7 @@ export interface Corner {
   prior: number;
 }
 
-const segmentDistance = (p: Pt, a: Pt, b: Pt) => {
+export const segmentDistance = (p: Pt, a: Pt, b: Pt) => {
   const len = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
   if (len === 0) return Math.hypot(p[0] - a[0], p[1] - a[1]);
   const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / len));

@@ -42,6 +42,7 @@ export default async function GrenadeAnalysisPage({ params }: Props) {
   return (
     <GrenadeViewer
       matchId={matchId}
+      map={match.map}
       mapName={mapDisplayName(match.map)}
       mapConfig={radarConfigFor(match.map)}
       players={players}

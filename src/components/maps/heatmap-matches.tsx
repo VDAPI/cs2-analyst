@@ -51,15 +51,33 @@ export function HeatmapMatches({ matches, selected, onSelect, ours }: HeatmapMat
           const on = selected.has(m.id);
           const last = on && selected.size === 1;
           const [own, enemy] = m.score;
+          const row = "flex min-h-10 w-full items-center gap-3 px-3 text-left text-sm sm:px-5 pointer-coarse:min-h-11";
+          const facts = (
+            <>
+              <span className={cn("w-12 shrink-0 font-mono font-semibold tabular-nums", on ? "text-[var(--text-primary)]" : "text-[var(--text-tertiary)]")}>
+                <span className={cn(on && ours && own > enemy && "text-[var(--accent-2)]")}>{own}</span>:{enemy}
+              </span>
+              <span className={cn("min-w-0 flex-1 truncate", on ? "text-[var(--text-primary)]" : "text-[var(--text-tertiary)]")}>{m.rival}</span>
+              {m.side === null && ours && <span className="shrink-0 text-xs text-[var(--text-tertiary)]">{t("heatmaps.notOurs")}</span>}
+              <span className="shrink-0 font-mono text-[13px] tabular-nums text-[var(--text-tertiary)]">{formatShortDate(m.date)}</span>
+            </>
+          );
+          // Not ours: nothing to tick, so no box; the columns stay in line.
+          if (m.side === null)
+            return (
+              <li key={m.id} className={cn(row, "pl-[42px] sm:pl-[50px]")}>
+                {facts}
+              </li>
+            );
           return (
             <li key={m.id}>
               <button
                 type="button"
                 role="checkbox"
                 aria-checked={on}
-                disabled={m.side === null || last}
+                disabled={last}
                 onClick={() => onSelect(usable.filter((u) => (u.id === m.id ? !on : selected.has(u.id))).map((u) => u.id))}
-                className="flex min-h-10 w-full items-center gap-3 px-3 text-left text-sm hover:bg-[var(--surface-2)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none disabled:pointer-events-none sm:px-5 pointer-coarse:min-h-11"
+                className={cn(row, "hover:bg-[var(--surface-2)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none disabled:pointer-events-none")}
               >
                 <span
                   aria-hidden
@@ -70,12 +88,7 @@ export function HeatmapMatches({ matches, selected, onSelect, ours }: HeatmapMat
                 >
                   {on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
                 </span>
-                <span className={cn("w-12 shrink-0 font-mono font-semibold tabular-nums", on ? "text-[var(--text-primary)]" : "text-[var(--text-tertiary)]")}>
-                  <span className={cn(on && ours && own > enemy && "text-[var(--accent-2)]")}>{own}</span>:{enemy}
-                </span>
-                <span className={cn("min-w-0 flex-1 truncate", on ? "text-[var(--text-primary)]" : "text-[var(--text-tertiary)]")}>{m.rival}</span>
-                {m.side === null && ours && <span className="shrink-0 text-xs text-[var(--text-tertiary)]">{t("heatmaps.notOurs")}</span>}
-                <span className="shrink-0 font-mono text-[13px] tabular-nums text-[var(--text-tertiary)]">{formatShortDate(m.date)}</span>
+                {facts}
               </button>
             </li>
           );

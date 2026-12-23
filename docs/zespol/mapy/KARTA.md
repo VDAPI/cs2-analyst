@@ -21,15 +21,28 @@ w minutę odczyta: gdzie stoimy, gdzie giniemy, jakie granaty działają. Mało 
 | Rzecz | Gdzie | Zostało |
 |---|---|---|
 | Jeden radar, poziomy Nuke i Vertigo obok siebie | wszystkie mapy | Train: wspólny obrys pięter |
-| Pędzel, gumka, rogi, 296 propozycji stref | /callouts | liczby ustawień CT i „Do poprawy” z makiety C |
-| Granaty: cele, „Bez efektu”, powtórki | /grenades/[mecz] | link „Ćwicz lineup” |
-| Heatmapy: rejony A/B/mid i strefy, skąd giniemy | /heatmaps/[mecz], /heatmaps/map/[mapa] | sprawdzić podział rejonów na Nuke |
+| Pędzel, gumka, rogi, 273 propozycje stref (267 nazw), „Cofnij” po przyjęciu | /callouts | liczby ustawień CT i „Do poprawy” z makiety C |
+| Granaty: cele, „Bez efektu”, powtórki, „Zobacz” do lineupu | /grenades/[mecz] | |
+| Heatmapy: rejony i strefy, skąd giniemy | /heatmaps/[mecz], /heatmaps/map/[mapa] | |
 | Lineupy: z meczu do zestawu drużyny | /lineups | widok „Cel na mapie”, zestaw w planie treningu |
 
 Nazwy stref do sprawdzenia przez właściciela w pierwszej kolejności: Ancient (Ninja, Nest/Red, Lamp Room), Cache (Tree, Boost, T Yard),
-Mirage (E-Box, Firebox/Ninja, Vent), Inferno (Moto, Graveyard), Nuke (CT Red, Heaven/Hell), Dust 2 (Ninja, Elevator, Close), Anubis (Ninja, Ivy).
+Mirage (E-Box, Firebox/Ninja, Vent, Side Alley, Back Alley), Inferno (Moto, Graveyard), Nuke (CT Red, Heaven/Hell), Dust 2 (Ninja, Elevator, Close), Anubis (Ninja, Ivy).
 Jego strefy są tylko na głównym komputerze: przed zmianami w bazie stref `npm run zones:export` tam i commit.
-Nie sprawdzone na prawdziwych danych: Nuke i Vertigo w granatach i lineupach, drużyna z prawdziwą historią meczów.
+Nuke sprawdzone na prawdziwym demie na każdym ekranie, oba poziomy (2026-12-23). Znany brak: Vertigo i Train na prawdziwym demie
+(nie ma takiego dema), plik `.cfg` w grze, drużyna z prawdziwą historią meczów, płynność podpisów na prawdziwym telefonie.
+
+### Oceny krytyka (za każdym razem nowy, niezależny; próg 4,0)
+| Ekran | Kolejne oceny | Wynik |
+|---|---|---|
+| Radar | 3,6 · 4,4 | 4,4 (v5) |
+| Granaty | 3,4 · 3,8 · 4,0 | 4,0 (v6; drobne poprawki v7 bez oceny) |
+| Heatmapy | 3,4 · 3,6 · 3,8 · 4,0 | 4,0 (v6; drobne poprawki v7 bez oceny) |
+| Lineupy | 3,4 · 3,8 · 3,6 · 4,0 | 4,0 (v6; drobne poprawki v7 bez oceny) |
+| Pozycje na mapach | 3,4 · 3,2 · 3,4 · 3,8 · 3,8 · 4,0 | 4,0 (v8; dwie poprawki po ocenie bez oceny) |
+
+Naprawione przy okazji: strefy o tej samej nazwie na dwóch poziomach Nuke nadpisywały sobie wejścia T i pozycję CT
+(`map-lanes.ts`, klucz = nazwa + poziom; raporty rywali przeliczą się same, `ANTISTRAT_VERSION` 13). Nuke ma domyślną tabelę wejść.
 
 ## Historia: R01 (makiety)
 | Id | Co proponujemy | Krytyk | Koszt | Stan |

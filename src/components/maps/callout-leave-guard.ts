@@ -3,39 +3,44 @@
 import { useCallback, useEffect, useRef } from "react";
 
 /**
- * Asks before unsaved work is lost: closing or reloading the tab, a link
- * anywhere on the page, and the browser's back button. Returns the same
- * question for the caller's own controls.
+ * Asks before unsaved work is lost: closing or reloading the tab (the
+ * browser's own question), a link anywhere on the page, and the back button.
+ * `ask` shows the question and calls back on "yes". Returns the same guard for
+ * the caller's own controls.
  */
-export function useLeaveGuard(dirty: boolean, message: string): () => boolean {
+export function useLeaveGuard(dirty: boolean, ask: (leave: () => void) => void): (action: () => void) => void {
   const allowed = useRef(false);
-  const ask = useCallback(() => window.confirm(message), [message]);
+  const question = useRef(ask);
+  useEffect(() => {
+    question.current = ask;
+  });
 
   useEffect(() => {
     if (!dirty) return;
     allowed.current = false;
+    const leave = (how: () => void) =>
+      question.current(() => {
+        allowed.current = true;
+        how();
+      });
     const onUnload = (e: BeforeUnloadEvent) => {
       if (!allowed.current) e.preventDefault();
     };
     const onClick = (e: MouseEvent) => {
-      const link = (e.target as Element | null)?.closest?.("a[href]");
-      if (!link || link.getAttribute("target") === "_blank" || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
-      if (ask()) {
-        allowed.current = true;
-        return;
-      }
+      const link = (e.target as Element | null)?.closest?.<HTMLAnchorElement>("a[href]");
+      if (allowed.current || !link || link.getAttribute("target") === "_blank" || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
+      leave(() => link.click());
     };
     // Back: a copy of this entry on top of the history catches the first step.
     const url = window.location.href;
-    window.history.pushState(window.history.state, "", url);
+    const stay = () => window.history.pushState(window.history.state, "", url);
+    stay();
     const onBack = () => {
       if (allowed.current) return;
-      if (ask()) {
-        allowed.current = true;
-        window.history.back();
-      } else window.history.pushState(window.history.state, "", url);
+      stay();
+      leave(() => window.history.go(-2));
     };
     window.addEventListener("beforeunload", onUnload);
     document.addEventListener("click", onClick, true);
@@ -45,7 +50,7 @@ export function useLeaveGuard(dirty: boolean, message: string): () => boolean {
       document.removeEventListener("click", onClick, true);
       window.removeEventListener("popstate", onBack);
     };
-  }, [dirty, ask]);
+  }, [dirty]);
 
-  return ask;
+  return useCallback((action) => (dirty ? question.current(action) : action()), [dirty]);
 }
