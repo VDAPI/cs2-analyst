@@ -1,7 +1,12 @@
 # Dział Integracje: stan (2026-12-23)
 
 **Decyzje właściciela (2026-12-23, głosowo): naprawy = tak, Discord = B, dodawanie meczów = B, scouting = B.**
-Kolejność budowy, każde osobnym PR: 1. sześć napraw, 2. Discord B, 3. scouting B, 4. dodawanie meczów B.
+Budowa: 1. sześć napraw (PR 74) i 2. Discord B (PR 79) są na main; 3. scouting B i 4. „Dodaj mecze” B idą jednym PR.
+Krytyk: Discord v3 4,4; scouting v3 3,8, trzy ostatnie uwagi poprawione po ocenie; „Dodaj mecze” v2 4,0, uwagi poprawione po ocenie.
+
+Zostaje po scaleniu: dział Konto usuwa historię FACEIT z `/matches` (`faceit-history-picker`, `faceit-download-button`,
+`faceit-sync-trigger`) i przebudowuje zakładkę Plik; dział UI zmienia menu („Dodaj mecze”, bez „Premier”).
+Nie sprawdzone na żywym API FACEIT: pola `Match Id` i `Sniper Kill Rate` (bez nich wiersz się nie pokazuje).
 
 Runda R01 (audyt, faza 0) gotowa i na stronie ocen (`docs/zespol/STRONA.md`). 
 

@@ -15,6 +15,7 @@
  *
  * No database, demo file or network needed.
  */
+import { importState, importTab, isOpen, lineupCount } from "../src/lib/import/status";
 import {
   decodeShareCode,
   encodeShareCode,
@@ -188,6 +189,26 @@ async function main() {
   check("lookalike host rejected", !isAllowedPushEndpoint("https://fcm.googleapis.com.evil.example/x"));
   check("suffix without dot rejected", !isAllowedPushEndpoint("https://evilpush.apple.com/x"));
   check("garbage rejected", !isAllowedPushEndpoint("not a url"));
+  // ─── Add matches ───────────────────────────────────────
+  {
+    const up = (status: string, matchId: string | null = null, deletedAt: Date | null = null) => ({ status, matchId, deletedAt });
+    const mate = { matchId: "m2", by: "Ola" };
+    check("no upload → can be sent", importState(null).kind === "new");
+    check("finished → own report", JSON.stringify(importState(up("COMPLETED", "m1"), mate)) === '{"kind":"done","href":"/report/m1"}');
+    check("in flight → running, also when a teammate has it", importState(up("PARSING"), mate).kind === "running");
+    check("failed → can be sent again", isOpen(importState(up("FAILED"))) && importState(up("FAILED")).kind === "failed");
+    check("deleted analysis → new", importState(up("COMPLETED", "m1", new Date())).kind === "new");
+    const shared = importState(null, mate);
+    check("teammate's analysis → team breakdown", shared.kind === "teammate" && shared.href === "/matches/m2/team");
+    check("lineup counts the best represented team", lineupCount(["a", "b", "c", "d", "x"], [["a", "b", "c"], ["a", "b", "c", "d", "e"]]) === 4);
+    check("two teammates are not a lineup", lineupCount(["a", "b", "x"], [["a", "b", "c"]]) === null && lineupCount([], [["a"]]) === null);
+    check(
+      "tabs: links with matches or a folder open the file tab",
+      importTab({ faceit: "1" }, true) === "file" && importTab({ kind: "team" }, true) === "file" && importTab({ select: "1" }, false) === "faceit"
+    );
+    check("tabs: FACEIT first when linked", importTab({}, true) === "faceit" && importTab({}, false) === "file" && importTab({ tab: "premier" }, true) === "premier");
+  }
+
   // ─── 7. Navigation categories ──────────────────────────
   {
     const hrefs = navGroups.flatMap((g) => g.items.map((i) => i.href));
