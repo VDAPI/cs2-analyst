@@ -82,6 +82,7 @@ export const en: Messages = {
     buyEco: "eco",
     buyForce: "force",
     buyFull: "full",
+    aboutScreen: "About this screen",
   },
   topbar: {
     accountMenu: "Account menu",
