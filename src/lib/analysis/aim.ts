@@ -25,7 +25,7 @@
 import { normalizeWeapon, WEAPON_MAX_SPEED } from "./movement";
 
 /** Bump when the analysis changes, so stored stats are recomputed. */
-export const AIM_VERSION = 4;
+export const AIM_VERSION = 5;
 
 // ─── Tunables ────────────────────────────────────────────
 
@@ -89,8 +89,14 @@ const IN_FIGHT_S = 2;
 export const COSTLY_AFTER_S = 4;
 /** The team saw the enemy this recently → the player knew someone was near. */
 const KNEW_S = 5;
-/** Vertical speed of a jump take-off (CS2 jump impulse is ~300 u/s). */
-const JUMP_VZ = 200;
+/**
+ * Vertical speed of a jump take-off, averaged over one 4-tick sample (the
+ * impulse is ~300 u/s, but the jump rarely starts right after a sample).
+ * With JUMP_PREV_VZ: 89% precision, 69% recall against every tick of a demo.
+ */
+const JUMP_VZ = 150;
+/** Vertical speed one sample earlier: still on the ground, or just leaving it. */
+const JUMP_PREV_VZ = 80;
 /** Vertical speed above which the player is airborne (as in movement.ts). */
 const AIRBORNE_SPEED = 30;
 /** Reloading is risky this long after it starts (rifle reloads are ~2.5 s). */
@@ -898,7 +904,7 @@ export function analyzeAim(input: AimInput): PlayerAim[] {
 
         // Jump take-off.
         const prev = k > 0 ? r.index[k - 1].get(id) : undefined;
-        if (me?.isAlive && prev?.isAlive && me.velZ >= JUMP_VZ && Math.abs(prev.velZ) <= AIRBORNE_SPEED) {
+        if (me?.isAlive && prev?.isAlive && me.velZ >= JUMP_VZ && Math.abs(prev.velZ) <= JUMP_PREV_VZ) {
           const p = out(id);
           p.jumps++;
           if (near) {

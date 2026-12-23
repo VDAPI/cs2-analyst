@@ -76,7 +76,27 @@ export const fixtureParser = {
       if (!TICK_PROPS.has(p)) throw new Error(`fixture demo: unknown prop ${p}`);
     }
     const out: Row[] = [];
-    for (const tick of ticks ?? []) out.push(...sim.rowsAt(tick, props));
+    // Like demoparser2: velocity is the move since the previous requested
+    // tick over ONE tick, whatever the gap (round-ticks.ts divides it out).
+    const wantsVelocity = props.some((p) => p.startsWith("velocity_"));
+    const last = new Map<string, Pt>();
+    for (const tick of ticks ?? []) {
+      const rows = sim.rowsAt(tick, props);
+      if (wantsVelocity) {
+        const at = sim.positionsAt(tick);
+        for (const row of rows) {
+          const id = String(row.steamid);
+          const now = at.get(id);
+          const prev = last.get(id);
+          const speed = (axis: "x" | "y") => (now && prev ? (now[axis] - prev[axis]) * TICK_RATE : null);
+          if (props.includes("velocity_X")) row.velocity_X = speed("x");
+          if (props.includes("velocity_Y")) row.velocity_Y = speed("y");
+          if (props.includes("velocity_Z")) row.velocity_Z = now && prev ? 0 : null;
+          if (now) last.set(id, now);
+        }
+      }
+      out.push(...rows);
+    }
     return out;
   },
 };
@@ -120,7 +140,9 @@ const SITE_ENTITY = { A: 412, B: 413 } as const;
 const FREEZE_TICKS = 10 * TICK_RATE;
 const ROUND_GAP_TICKS = 5 * TICK_RATE;
 const HALFTIME_GAP_TICKS = 12 * TICK_RATE;
-const RUN_SPEED = 230 / TICK_RATE; // units per tick
+/** Units per second. */
+export const FIXTURE_RUN_SPEED = 230;
+const RUN_SPEED = FIXTURE_RUN_SPEED / TICK_RATE; // units per tick
 const BOMB_TIMER_TICKS = 40 * TICK_RATE;
 const SPOT_RANGE = 1500;
 
@@ -228,6 +250,7 @@ interface Sim {
   players: SimPlayer[];
   events: Map<string, Row[]>;
   rowsAt(tick: number, props: string[]): Row[];
+  positionsAt(tick: number): Map<string, Pt>;
 }
 
 function mulberry32(seed: number): () => number {
@@ -711,9 +734,7 @@ function simulate(spec: FixtureSpec): Sim {
           case "X": row.X = s.p.x; break;
           case "Y": row.Y = s.p.y; break;
           case "Z": row.Z = 0; break;
-          case "velocity_X": row.velocity_X = alive ? s.vel.x : 0; break;
-          case "velocity_Y": row.velocity_Y = alive ? s.vel.y : 0; break;
-          case "velocity_Z": row.velocity_Z = 0; break;
+          // velocity_* depend on the tick requested before: filled in parseTicks.
           case "pitch": row.pitch = 1.5; break;
           case "yaw": row.yaw = yawAt(r, p.steamId, t, s); break;
           case "health": row.health = alive ? healthAt(r, p.steamId, t) : 0; break;
@@ -748,7 +769,12 @@ function simulate(spec: FixtureSpec): Sim {
     return out;
   }
 
-  return { header, players, events, rowsAt };
+  function positionsAt(t: number): Map<string, Pt> {
+    const r = roundAt(t);
+    return new Map(r ? players.map((p) => [p.steamId, position(r, p.steamId, t).p]) : []);
+  }
+
+  return { header, players, events, rowsAt, positionsAt };
 }
 
 function position(r: SimRound, id: string, t: number): { p: Pt; vel: Pt; dir: Pt } {
