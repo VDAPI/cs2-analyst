@@ -22,6 +22,7 @@ import { computeAndPersistNormSamples, refreshNorms, refreshNormsIfStale } from 
 import { backfillWinProb, computeAndPersistWinProb } from "../winprob/persist";
 import { requestTraining } from "../winprob/train-trigger";
 import { withDemoFile } from "./load-parser";
+import { resolveMatchDate } from "./resolve-match-date";
 import { withDecodeCache } from "../replay/decode-cache";
 
 /** Milliseconds per pipeline step, in the order they ran. */
@@ -100,7 +101,7 @@ async function persistDemo(
     const match = await prisma.match.create({
       data: {
         map: parsed.header.map,
-        date: parsed.header.date,
+        date: await resolveMatchDate(prisma, uploadId),
         duration: parsed.header.duration,
         server: parsed.header.server || null,
         scoreCT: parsed.header.scoreCT,
@@ -231,6 +232,7 @@ async function persistDemo(
             throwerSteamId: g.throwerSteamId,
             throwerName: g.throwerName,
             grenadeType: g.type,
+            throwTick: g.throwTick,
             throwPosX: g.throwPos.x,
             throwPosY: g.throwPos.y,
             throwPosZ: g.throwPos.z,
