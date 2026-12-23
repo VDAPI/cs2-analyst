@@ -10,12 +10,12 @@
  *
  * The encoders are imported on demand, so they never weigh on page loads.
  */
-import { EXPORT_SETTINGS, exportTicks, type ClipFormat } from "./clip";
+import { EXPORT_SETTINGS, exportTicks, type ClipFormat, type ClipSegment } from "./clip";
 
 export interface ExportJob {
   format: ClipFormat;
-  from: number;
-  to: number;
+  /** What to record, in order; the gaps between segments are cut out. */
+  segments: ClipSegment[];
   /** Draws the clip at game tick `tick` on a `size`×`size` canvas. */
   render: (ctx: CanvasRenderingContext2D, size: number, tick: number) => void;
   /** 0–1. */
@@ -48,7 +48,7 @@ async function exportGif(job: ExportJob): Promise<ExportResult> {
   const { size, fps } = EXPORT_SETTINGS.gif;
   const { GIFEncoder, quantize, applyPalette } = await import("gifenc");
   const { ctx } = makeCanvas(size);
-  const ticks = exportTicks(job.from, job.to, fps);
+  const ticks = exportTicks(job.segments, fps);
   const gif = GIFEncoder();
   const delay = Math.round(1000 / fps);
   for (let i = 0; i < ticks.length; i++) {
@@ -79,7 +79,7 @@ async function exportWebCodecs(job: ExportJob): Promise<ExportResult | null> {
   const source = new CanvasSource(canvas, { codec, quality: QUALITY_HIGH, keyFrameInterval: 1 });
   output.addVideoTrack(source, { frameRate: fps });
   await output.start();
-  const ticks = exportTicks(job.from, job.to, fps);
+  const ticks = exportTicks(job.segments, fps);
   try {
     for (let i = 0; i < ticks.length; i++) {
       if (job.signal?.aborted) throw abortError();
@@ -105,7 +105,7 @@ async function exportRecorder(job: ExportJob): Promise<ExportResult> {
   const mimeType = types.find((t) => MediaRecorder.isTypeSupported(t));
   if (!mimeType) throw new Error("Video export unsupported");
   const { canvas, ctx } = makeCanvas(size);
-  const ticks = exportTicks(job.from, job.to, fps);
+  const ticks = exportTicks(job.segments, fps);
   job.render(ctx, size, ticks[0]);
   const stream = canvas.captureStream(fps);
   const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 6_000_000 });
@@ -138,6 +138,15 @@ async function exportRecorder(job: ExportJob): Promise<ExportResult> {
   return { blob: new Blob(chunks, { type: mp4 ? "video/mp4" : "video/webm" }), ext: mp4 ? "mp4" : "webm" };
 }
 
+/**
+ * Records the clip and returns the file. `render` is called once per frame
+ * with the game tick to draw, so anything the page can draw can be recorded:
+ *
+ *   const { blob, ext } = await exportClip({ format: "mp4", segments: [{ from, to }], render });
+ *   downloadBlob(blob, clipFileName({ map, round, label }, ext));
+ *
+ * Rejects with an `AbortError` when `signal` aborts.
+ */
 export async function exportClip(job: ExportJob): Promise<ExportResult> {
   if (job.format === "gif") return exportGif(job);
   return (await exportWebCodecs(job)) ?? exportRecorder(job);

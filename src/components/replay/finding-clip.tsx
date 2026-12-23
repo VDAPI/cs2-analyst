@@ -253,8 +253,7 @@ export function FindingClip({
       let lastPct = -1;
       const result = await exportClip({
         format,
-        from: startTick,
-        to: endTick,
+        segments: [{ from: startTick, to: endTick }],
         signal: ctrl.signal,
         onProgress: (p) => {
           const pct = Math.floor(p * 100);
