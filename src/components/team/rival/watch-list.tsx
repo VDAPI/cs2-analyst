@@ -15,7 +15,8 @@ export interface WatchView {
   unit: string;
   title: string;
   effect: string | null;
-  answer: string;
+  /** Only when their own rounds confirm it. */
+  answer: string | null;
 }
 
 const UNIT: Record<Watch["kind"], MessageKey> = {
@@ -31,8 +32,9 @@ export function watchView(t: TFunction, lanes: string, names: AntiStratReport["n
   const site = w.params.site ?? "";
   const place = w.params.place ?? "";
   const a = watchAnswer(lanes, w);
-  const answer =
-    a.key === "smoke" || a.key === "pair"
+  const answer = !a
+    ? null
+    : a.key === "smoke" || a.key === "pair"
       ? t(`teamRival.answer.${a.key}`, { place: a.place })
       : a.key === "fastSite"
         ? a.via
@@ -45,7 +47,7 @@ export function watchView(t: TFunction, lanes: string, names: AntiStratReport["n
     value: `${w.n}/${w.of}`,
     unit: t(UNIT[w.kind]),
     title: t(`teamRival.watch.${w.kind}`, { name: names[w.params.steamId ?? ""] ?? "", place, site }),
-    effect: w.effect && (w.kind === "awp" || w.kind === "alone" || w.kind === "push") ? t(`teamRival.effect.${w.kind}`, { ...w.effect, site }) : null,
+    effect: w.effect && t(`teamRival.effect.${w.effect.kind}`, { n: w.effect.n, of: w.effect.of, site: w.effect.site ?? "" }),
     answer,
   };
 }
@@ -102,7 +104,7 @@ function watchPicture({ lanes, names }: SheetContext, w: Watch): Picture {
   };
 }
 
-/** At most three things a captain says out loud before the match, each with an answer. */
+/** At most three things a captain says out loud before the match, with an answer where their rounds back it. */
 export function WatchList({ ctx, watch }: { ctx: SheetContext; watch: Watch[] }) {
   return (
     <ol className="flex min-w-0 grow flex-col divide-y divide-[var(--border)]">
@@ -112,6 +114,8 @@ export function WatchList({ ctx, watch }: { ctx: SheetContext; watch: Watch[] })
     </ol>
   );
 }
+
+const EFFECT = "mt-0.5 text-sm leading-snug text-[var(--text-secondary)]";
 
 function WatchItem({ ctx, w }: { ctx: SheetContext; w: Watch }) {
   const { t } = ctx;
@@ -130,23 +134,28 @@ function WatchItem({ ctx, w }: { ctx: SheetContext; w: Watch }) {
             </div>
             <div className="min-w-0">
               <h3 className="pr-5 font-display text-[17px] font-semibold leading-tight @[40rem]/studio:pr-0">{view.title}</h3>
-              {view.effect && (
-                <FoldBody wide className="mt-0.5 text-sm leading-snug text-[var(--text-secondary)]">
-                  {view.effect}
-                </FoldBody>
+              {view.effect &&
+                (view.answer ? (
+                  <FoldBody wide className={EFFECT}>
+                    {view.effect}
+                  </FoldBody>
+                ) : (
+                  <p className={EFFECT}>{view.effect}</p>
+                ))}
+              {view.answer && (
+                <b className="mt-1 flex items-start gap-1.5 text-[15px] font-semibold leading-tight">
+                  <ArrowRight aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
+                  {view.answer}
+                </b>
               )}
-              <b className="mt-1 flex items-start gap-1.5 text-[15px] font-semibold leading-tight">
-                <ArrowRight aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
-                {view.answer}
-              </b>
             </div>
-            <FoldCover title={`${view.title}: ${view.answer}`} />
+            <FoldCover title={view.answer ? `${view.title}: ${view.answer}` : view.title} />
           </div>
           <FoldBody wide className="relative max-[40rem]:mt-2.5">
             <div className="flex items-center justify-end gap-2">
               {players.length > 0 && <MapToggle title={view.title} />}
               <ReplayLink target={{ matchId: round.matchId, round: round.round, tick: round.tick }} />
-              <AddToPlan map={ctx.map} side={w.side === "CT" ? "T" : "CT"} text={view.answer} />
+              <AddToPlan map={ctx.map} side={w.side === "CT" ? "T" : "CT"} text={view.answer ?? view.title} />
             </div>
           </FoldBody>
         </div>

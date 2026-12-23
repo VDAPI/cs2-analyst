@@ -1,4 +1,5 @@
-import type { TFunction } from "@/lib/i18n/translate";
+import type { Locale } from "@/lib/i18n/config";
+import { pluralForm, type TFunction } from "@/lib/i18n/translate";
 import { roundClock, utilName } from "@/lib/team/breakdown-text";
 import { playLanes, playName, playOf, type Play } from "@/lib/team/plays";
 import { PERCENT_FROM, cellHead, type CellHead, type PrepCell } from "@/lib/team/prep";
@@ -18,7 +19,10 @@ export interface CellView {
 
 const fullName = (t: TFunction, p: Play) => (p.lanes.length > 0 ? `${playName(t, p)}: ${playLanes(p)}` : playName(t, p));
 
-export function cellView(t: TFunction, map: string, c: PrepCell): CellView {
+export const momentName = (t: TFunction, moment: PrepCell["moment"]) => t(`teamRival.moment.${moment}`);
+export const sideName = (t: TFunction, side: PrepCell["side"]) => t(side === "T" ? "teamRival.attack" : "teamRival.defend");
+
+export function cellView(t: TFunction, locale: Locale, map: string, c: PrepCell): CellView {
   const head = cellHead(c);
   const sample = c.sample && c.side === "T" ? playOf(map, c.sample) : null;
   const setup = c.setup ?? c.sample?.setup;
@@ -40,6 +44,7 @@ export function cellView(t: TFunction, map: string, c: PrepCell): CellView {
   // Right under the statement, so it counts the rounds the statement is about.
   if (c.of === 1) facts.push(head.won ? t("teamRival.wonOne") : t("teamRival.lostOne"));
   else if (c.of > 1) facts.push(t("teamRival.won", { n: head.won, of: head.kind === "mixed" ? head.of : head.n }));
+  for (const s of c.lone) facts.push(t("teamRival.lone", { ...s }));
   if (head.kind === "mixed" && example) facts.push(t("teamRival.forExample", { name: example }));
   if (head.kind === "site" && c.play) facts.push(t("teamRival.often", { name: fullName(t, c.play.play), n: c.play.n, of: c.hits }));
   if (head.kind === "site" && !c.play && example) facts.push(t("teamRival.forExample", { name: example }));
@@ -55,13 +60,19 @@ export function cellView(t: TFunction, map: string, c: PrepCell): CellView {
 
   const percent = head.of >= PERCENT_FROM;
   const share = `${head.n}/${head.of}`;
-  const units = head.kind === "site" ? t("teamRival.unitHits") : t("teamRival.unitRounds");
+  // Under a bare "3/3" the unit says what was counted: next to "won 0/3" it would read as a score.
+  const unit =
+    head.kind === "mixed" || head.kind === "example"
+      ? t(`teamRival.unitRound.${pluralForm(locale, head.of)}`)
+      : percent
+        ? `${share} ${head.kind === "site" ? t("teamRival.unitHits") : t("teamRival.unitRound.many")}`
+        : t(head.kind === "site" ? "teamRival.unitHits" : "teamRival.unitDid");
   return {
-    moment: t(`teamRival.moment.${c.moment}`),
-    side: c.side === "T" ? t("teamRival.attack") : t("teamRival.defend"),
+    moment: momentName(t, c.moment),
+    side: sideName(t, c.side),
     kind: head.kind,
     value: head.kind === "empty" ? null : head.kind === "example" ? "1" : head.kind === "mixed" ? String(head.of) : percent ? `${Math.round((head.n / head.of) * 100)}%` : share,
-    unit: head.kind === "example" ? t("teamRival.unitRound") : percent && head.kind !== "mixed" ? `${share} ${units}` : units,
+    unit,
     title,
     facts,
     nades: nadeTexts(t, c),

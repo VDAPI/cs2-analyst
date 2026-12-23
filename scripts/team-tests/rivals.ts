@@ -79,6 +79,7 @@ export function run(check: (label: string, ok: boolean) => void) {
   const row = rows.find((r) => r.id === "orka")!;
   check("list: demos per map, most first", row.demos === 3 && row.maps.map((m) => `${m.map}${m.demos}`).join() === "de_mirage2,de_nuke1");
   check("list: newest demo and our last match, our score first", row.lastDemo!.startsWith("2026-12-09") && row.lastMeeting?.us === 13 && row.lastMeeting.them === 5);
+  check("list: our record against them", JSON.stringify(row.record) === '{"won":2,"lost":0,"drawn":0}' && JSON.stringify(rows.find((r) => r.id === "x")!.record) === '{"won":0,"lost":0,"drawn":0}');
   check("list: one demo counts for both rivals in it; analysis on its way comes first, no demos last", rows.map((r) => r.id).join() === "x,orka,none" && rows[0].demos === 1);
 
   // ─── Old private folders ───

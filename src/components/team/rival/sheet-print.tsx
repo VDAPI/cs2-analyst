@@ -9,7 +9,7 @@ import { mapDisplayName } from "@/lib/utils/mapNames";
 /** The match card on one A4: both pistols with maps, every other moment in a line, the plan with room to write. */
 export function SheetPrint({ ctx, cells, watch, sample }: { ctx: SheetContext; cells: PrepCell[]; watch: Watch[]; sample: string }) {
   const { t } = ctx;
-  const column = (side: PrepCell["side"]) => cells.filter((c) => c.side === side && c.of > 0).map((cell) => ({ cell, view: cellView(t, ctx.lanes, cell) }));
+  const column = (side: PrepCell["side"]) => cells.filter((c) => c.side === side && c.of > 0).map((cell) => ({ cell, view: cellView(t, ctx.locale, ctx.lanes, cell) }));
   return (
     <PrintSheet>
       <header className="mb-3 flex items-baseline justify-between border-b-2 border-current pb-1">
@@ -27,7 +27,7 @@ export function SheetPrint({ ctx, cells, watch, sample }: { ctx: SheetContext; c
                   {view.moment}, {view.side}
                 </p>
                 <h2 className="text-sm font-bold">
-                  {view.title} <span className="font-mono">{view.value}</span>
+                  {view.title} <span className="font-mono">{view.value} {view.unit}</span>
                 </h2>
                 <p>{view.facts.join(" · ")}</p>
                 {view.nades.length > 0 && <p>{view.nades.map((n) => n.text).join(" · ")}</p>}
@@ -49,7 +49,7 @@ export function SheetPrint({ ctx, cells, watch, sample }: { ctx: SheetContext; c
                     {v.value} {v.unit}
                   </span>
                   <span className="flex-1">{v.title}</span>
-                  <b>{v.answer}</b>
+                  {v.answer ? <b>{v.answer}</b> : <span>{v.effect}</span>}
                 </li>
               );
             })}

@@ -4,9 +4,9 @@
  * one match query for every rival (`rivalRows` is pure and tested).
  */
 import type { PrismaClient } from "@prisma/client";
-import { uniqueDemos, type TeamContext } from "./load";
+import { findTeamMatches, uniqueDemos, type TeamContext } from "./load";
 import { rivalSideInMatch, teamSideInMatch, type FinalSide } from "./roster";
-import type { DemoHead } from "./rival-demos";
+import { findSameRival, type DemoHead } from "./rival-demos";
 
 /** Matches scanned for all rivals together, newest first. */
 const SCAN_LIMIT = 2000;
@@ -33,14 +33,20 @@ export interface RivalRow {
   busy: number;
 }
 
+export interface RivalListRow extends RivalRow {
+  /** All our matches against them, as many as the library has. */
+  record: { won: number; lost: number; drawn: number };
+}
+
 /** `matches` newest first and one per demo. Rivals with something new come first. */
-export function rivalRows(rivals: RivalSource[], matches: DemoHead[], ourRoster: string[]): RivalRow[] {
-  const rows = rivals.map(({ steamIds, ...r }): RivalRow => {
+export function rivalRows(rivals: RivalSource[], matches: DemoHead[], ourRoster: string[]): RivalListRow[] {
+  const rows = rivals.map(({ steamIds, ...r }): RivalListRow => {
     const ids = new Set(steamIds);
     const names = new Map<string, string>();
     const maps = new Map<string, number>();
     let lastDemo: string | null = null;
     let lastMeeting: RivalRow["lastMeeting"] = null;
+    const record = { won: 0, lost: 0, drawn: 0 };
     for (const m of matches) {
       if (ids.size === 0) break;
       const side = rivalSideInMatch(m.players, steamIds);
@@ -48,10 +54,11 @@ export function rivalRows(rivals: RivalSource[], matches: DemoHead[], ourRoster:
       lastDemo ??= m.date.toISOString();
       maps.set(m.map, (maps.get(m.map) ?? 0) + 1);
       for (const p of m.players) if (ids.has(p.steamId) && !names.has(p.steamId)) names.set(p.steamId, p.name);
-      const ours: FinalSide | null = lastMeeting ? null : teamSideInMatch(m.players, ourRoster);
+      const ours: FinalSide | null = teamSideInMatch(m.players, ourRoster);
       if (ours && ours !== side) {
         const [us, them]: number[] = ours === "CT" ? [m.scoreCT, m.scoreT] : [m.scoreT, m.scoreCT];
-        lastMeeting = { date: m.date.toISOString(), us, them };
+        record[us > them ? "won" : us < them ? "lost" : "drawn"]++;
+        lastMeeting ??= { date: m.date.toISOString(), us, them };
       }
     }
     return {
@@ -61,6 +68,7 @@ export function rivalRows(rivals: RivalSource[], matches: DemoHead[], ourRoster:
       demos: [...maps.values()].reduce((a, b) => a + b, 0),
       lastDemo,
       lastMeeting,
+      record,
     };
   });
   return rows.sort(
@@ -68,8 +76,53 @@ export function rivalRows(rivals: RivalSource[], matches: DemoHead[], ourRoster:
   );
 }
 
+/** One side of a demo a rival can be made of without uploading. */
+export interface RivalCandidate {
+  matchId: string;
+  side: FinalSide;
+  map: string;
+  date: string;
+  players: Array<{ steamId: string; name: string }>;
+}
+
+export interface RivalCandidates {
+  /** Whoever played us. */
+  fromTeam: RivalCandidate[];
+  /** Both sides of the user's other demos. */
+  fromLibrary: RivalCandidate[];
+}
+
+/** Lineups that are not a rival yet, each once. */
+export async function rivalCandidates(prisma: PrismaClient, ctx: TeamContext, userId: string): Promise<RivalCandidates> {
+  const ours = await findTeamMatches(prisma, ctx, 15);
+  const sideOf = new Map(ours.map((m) => [m.id, m.teamSide]));
+  const select = { id: true, map: true, date: true, players: { select: { steamId: true, name: true, team: true } } } as const;
+  const [team, library, rivals] = await Promise.all([
+    prisma.match.findMany({ where: { id: { in: [...sideOf.keys()] } }, orderBy: { date: "desc" }, select }),
+    prisma.match.findMany({
+      where: { id: { notIn: [...sideOf.keys()] }, upload: { userId, deletedAt: null, pro: false, status: "COMPLETED" } },
+      orderBy: { date: "desc" },
+      take: 20,
+      select,
+    }),
+    prisma.teamRival.findMany({ where: { teamId: ctx.team.id }, select: { steamIds: true } }),
+  ]);
+  const seen = [...rivals];
+  const candidate = (m: (typeof team)[number], side: FinalSide): RivalCandidate[] => {
+    const players = m.players.filter((p) => p.team === side).map(({ steamId, name }) => ({ steamId, name }));
+    const steamIds = players.map((p) => p.steamId);
+    if (findSameRival(steamIds, seen)) return [];
+    seen.push({ steamIds });
+    return [{ matchId: m.id, side, map: m.map, date: m.date.toISOString(), players }];
+  };
+  return {
+    fromTeam: team.flatMap((m) => candidate(m, sideOf.get(m.id) === "CT" ? "T" : "CT")),
+    fromLibrary: library.flatMap((m) => [...candidate(m, "CT"), ...candidate(m, "T")]),
+  };
+}
+
 export interface RivalList {
-  rows: RivalRow[];
+  rows: RivalListRow[];
   groups: Array<{ id: string; name: string }>;
   /** Rivals whose demos still need watching (in flight, failed, lineup unknown). */
   active: string[];
