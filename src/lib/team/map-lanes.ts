@@ -5,8 +5,10 @@
  * each bombsite. The team breakdown uses them to say "Split A: 3 Con,
  * 2 Ramp" and "B: x · Short: y · Window: z · Con: v · A: w".
  *
- * Maps without a table (all but Mirage and Nuke) keep the raw callouts (still readable, just longer),
- * except the bombsites: "A" and "B" everywhere (`SITES`).
+ * Mirage, Nuke and Inferno have a table here; other maps get theirs from the
+ * zone proposals once a demo has taught us the game's names there
+ * (map-lanes-derive.ts), and keep the raw callouts until then. Bombsites are
+ * "A" and "B" everywhere (`SITES`).
  */
 
 export type CtSpot = string;
@@ -98,6 +100,43 @@ const MIRAGE: MapLanes = {
   },
 };
 
+/**
+ * What zone-proposals/de_inferno.json says about its ground, told by the
+ * game's own names (map-lanes-derive.ts compares the two in the tests).
+ */
+const INFERNO: MapLanes = {
+  names: {
+    middle: "Mid",
+    topofmid: "Top Mid",
+    secondmid: "Alt mid",
+    apartments: "Apps",
+    // The street in front of B: Construction, Garden and CT.
+    ruins: "CT",
+  },
+  ctSpots: [
+    { name: "A", places: ["bombsitea"] },
+    { name: "Pit", places: ["pit"] },
+    { name: "Apps", places: ["apartments", "balcony"] },
+    { name: "Short", places: ["topofmid", "quad"] },
+    { name: "Arch", places: ["arch", "library"] },
+    { name: "Banana", places: ["banana"] },
+    { name: "B", places: ["bombsiteb", "ruins"] },
+  ],
+  lanes: {
+    A: [
+      { name: "Apps", places: ["apartments", "balcony"] },
+      { name: "Mid", places: ["middle", "topofmid"] },
+      { name: "Short", places: ["quad"] },
+      { name: "Arch", places: ["arch", "library"] },
+    ],
+    B: [
+      { name: "Banana", places: ["banana"] },
+      { name: "CT", places: ["ruins"] },
+    ],
+  },
+  lastLane: true,
+};
+
 /** The game's own names stay; zone-proposals/de_nuke.json says the same about them. */
 const NUKE: MapLanes = {
   names: {},
@@ -118,7 +157,7 @@ const NUKE: MapLanes = {
       { name: "Outside", places: ["outside", "silo", "garage", "lockerroom"] },
     ],
     B: [
-      { name: "Ramp", places: ["ramp", "control"] },
+      { name: "Ramp", places: ["ramp", "control", "trophy"] },
       { name: "Secret", places: ["secret", "tunnels", "observation", "decon"] },
       { name: "Vents", places: ["vents"] },
       { name: "Outside", places: ["outside", "silo", "garage"] },
@@ -127,9 +166,92 @@ const NUKE: MapLanes = {
   // Tunnels and the rooms along it lie behind Secret and behind Vents alike.
   pass: ["lobby", "outside", "tunnels", "observation", "decon", "window", "doubledoors", "backvents"],
   lastLane: true,
+  // One shaft: the hole on A at the top, the room behind B at the bottom.
+  floors: {
+    "vents/upper": { ctSpot: "A", laneA: "Vents", laneB: "Vents" },
+    "vents/lower": { ctSpot: "B", laneA: "Vents", laneB: "Vents" },
+  },
 };
 
-const BUILT_IN: Record<string, MapLanes> = { de_mirage: MIRAGE, de_nuke: NUKE };
+const BUILT_IN: Record<string, MapLanes> = { de_mirage: MIRAGE, de_nuke: NUKE, de_inferno: INFERNO };
+/** A map without a table of its own gets one worked out from the zone proposals (map-lanes-load.ts). */
+export const hasTable = (map: string) => map in BUILT_IN;
+
+/** How a team talks about a map: "2 A, 2 Outside, 1 Ramp", "z Lobby". */
+interface MapTalk {
+  /**
+   * The parts a CT setup is told in, in order, each with the CT positions in
+   * it and the callouts off every position that still belong there. `side` is
+   * the bombsite it guards, "mid" for what lies between.
+   */
+  zones: Array<{ name: string; side: Site | "mid"; spots: string[]; places?: string[] }>;
+  /** Lanes that are two doors of one room, or two ways out of one: going through both is not a split. */
+  rooms?: Record<string, string>;
+  /** Ts take mid all the way to the site, so it is a way in like any other. */
+  midLane?: boolean;
+}
+
+const TALK: Record<string, MapTalk> = {
+  de_mirage: {
+    zones: [
+      { name: "A", side: "A", spots: ["A"], places: ["tramp", "palace", "palaceinterior", "palacealley"] },
+      { name: "Mid", side: "mid", spots: ["Con", "Window", "Short"], places: ["topofmid"] },
+      { name: "B", side: "B", spots: ["B"], places: ["house", "backalley", "sidealley"] },
+    ],
+    // Underpass comes out at the bottom of Short.
+    rooms: { Underpass: "Short" },
+  },
+  // Outside is no mid, and B is held from Ramp.
+  de_nuke: {
+    zones: [
+      { name: "A", side: "A", spots: ["A"], places: ["lobby", "squeaky", "vending"] },
+      { name: "Outside", side: "mid", spots: ["Outside"], places: ["silo", "roof", "ctspawn", "tspawn"] },
+      { name: "Ramp", side: "B", spots: ["Ramp"], places: ["trophy"] },
+      { name: "B", side: "B", spots: ["B"] },
+    ],
+    rooms: { Hut: "Lobby", Squeaky: "Lobby" },
+  },
+  // Nobody stays between the sites: whoever isn't on Banana or B plays A.
+  de_inferno: {
+    zones: [
+      { name: "A", side: "A", spots: ["A", "Pit", "Apps", "Short", "Arch"], places: ["ctspawn", "middle", "secondmid", "underpass", "backalley", "lowermid", "tspawn"] },
+      { name: "B", side: "B", spots: ["Banana", "B"], places: ["tramp"] },
+    ],
+    rooms: { Short: "Mid", Long: "Mid", Arch: "Mid" },
+    midLane: true,
+  },
+  de_dust2: {
+    zones: [
+      { name: "A", side: "A", spots: ["A", "Short", "Long"] },
+      { name: "Mid", side: "mid", spots: ["Mid"] },
+      { name: "B", side: "B", spots: ["B"] },
+    ],
+    rooms: { Doors: "Mid", Window: "Mid" },
+  },
+  de_ancient: {
+    zones: [
+      { name: "A", side: "A", spots: ["A", "Donut"] },
+      { name: "Mid", side: "mid", spots: ["Mid"] },
+      { name: "B", side: "B", spots: ["B", "Cave"] },
+    ],
+  },
+  de_anubis: {
+    zones: [
+      { name: "A", side: "A", spots: ["A", "A Main"] },
+      { name: "Mid", side: "mid", spots: ["Mid", "B Con"] },
+      { name: "B", side: "B", spots: ["B"] },
+    ],
+  },
+  de_cache: {
+    zones: [
+      { name: "A", side: "A", spots: ["A", "Highway"] },
+      { name: "Mid", side: "mid", spots: ["Mid"] },
+      { name: "B", side: "B", spots: ["B", "Checkers"] },
+    ],
+  },
+};
+
+const talk = (map: string): MapTalk | undefined => TALK[map.split("@")[0]];
 /** Built-in tables with the admin's corrections applied (loadMapLanes). */
 const MAPS: Record<string, MapLanes> = { ...BUILT_IN };
 
@@ -194,28 +316,33 @@ function withRole(lanes: MapLanes, key: string, role: { [F in keyof PlaceRole]: 
   return out;
 }
 
-/** A map's table with the admin's corrections on top of the built-in one, and the drawn zones on top of both. */
-export function applyOverrides(map: string, overrides: CalloutOverride[], zones: ZoneOverride[] = []): MapLanes | null {
-  const base = BUILT_IN[map];
+/** A map's table with the admin's corrections on top of the built-in one (or `derived`), and the drawn zones on top of both. */
+export function applyOverrides(map: string, overrides: CalloutOverride[], zones: ZoneOverride[] = [], derived?: MapLanes | null): MapLanes | null {
+  const base = BUILT_IN[map] ?? derived;
   if (!base && overrides.length + zones.length === 0) return null;
   let lanes: MapLanes = base ? { ...base, names: { ...base.names } } : { names: {}, ctSpots: [], lanes: { A: [], B: [] } };
+  const floors: Record<string, PlaceRole> = { ...base?.floors };
+  /** A correction for the whole name counts on both floors. */
+  const forget = (key: string) => FLOORS.forEach((level) => delete floors[`${key}/${level}`]);
   for (const o of overrides) {
     const key = placeKey(o.place);
+    if (o.ctSpot != null || o.laneA != null || o.laneB != null) forget(key);
     if (o.name) lanes.names[key] = o.name;
     else if (o.name === "") delete lanes.names[key];
     lanes = withRole(lanes, key, o);
   }
   const pieces = new Map<string, ZoneOverride[]>();
   for (const z of zones) pieces.set(placeKey(z.name), [...(pieces.get(placeKey(z.name)) ?? []), z]);
-  const floors: Record<string, PlaceRole> = {};
   for (const [key, same] of [...pieces].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const table = roleIn(lanes, key);
+    const below = { ...floors };
+    forget(key);
     lanes.names[key] = same.map((z) => z.name).sort()[0];
     if (same.some((z) => z.level))
       for (const level of FLOORS) {
         const here = same.filter((z) => !z.level || z.level === level);
         // A floor nobody drew on keeps the meaning of the game's callout.
-        floors[`${key}/${level}`] = here.length > 0 ? mergeRoles(here, table) : table;
+        floors[`${key}/${level}`] = here.length > 0 ? mergeRoles(here, table) : (below[`${key}/${level}`] ?? table);
       }
     lanes = withRole(lanes, key, mergeRoles(same, table));
   }
@@ -234,48 +361,65 @@ export function registerMapLanes(map: string, lanes: MapLanes | null) {
 /** The bombsites have the same short name on every map, with or without a table. */
 const SITES: Record<string, string> = { bombsitea: "A", bombsiteb: "B" };
 
+/** Game names every player shortens the same way, whatever the map. */
+const COMMON: Record<string, string> = { topofmid: "Top Mid", middle: "Mid", secondmid: "Alt mid", apartments: "Apps" };
+
 /** The players' name for a callout on this map (the callout itself when unknown). Only for showing: compare the callouts. */
 export function shortPlace(map: string, place: string): string {
   const key = placeKey(place);
   // "A site" is the report's own name for a spot without a callout: the same place as the callout "A".
-  return mapLanes(map)?.names[key] ?? SITES[key] ?? place.replace(/^([AB]) site$/, "$1");
+  return mapLanes(map)?.names[key] ?? SITES[key] ?? COMMON[key] ?? place.replace(/^([AB]) site$/, "$1");
 }
 
 /**
- * The bombsite a T standing at a callout has gone for: past the point where
- * the way still leads to both. Names off these lists follow their CT position
- * ("Big Box" is part of Ramp), then the only site they are a lane to.
+ * Callouts past the point where the way still leads to both bombsites, where
+ * the rest of the table doesn't say it: a CT position between the sites, a
+ * name without a role.
  */
 const SIDES: Record<string, Record<Site, string[]>> = {
   de_mirage: {
     A: ["tramp", "palacealley", "palace", "palaceinterior", "scaffolding", "connector", "con", "jungle", "stairs"],
-    B: ["apartments", "bapartments", "bapps", "catwalk", "short", "underpass", "shop", "market", "truck"],
+    B: ["catwalk", "short", "underpass"],
   },
   de_nuke: {
-    A: ["squeaky", "hut", "hutroof", "mini", "rafters", "heaven", "hell", "crane"],
-    B: ["trophy", "ramp", "control", "secret", "tunnels", "observation", "decon", "backvents"],
+    A: ["squeaky", "hut", "hutroof", "mini"],
+    B: ["trophy", "secret", "tunnels", "observation", "decon", "backvents"],
   },
-  de_inferno: {
-    A: ["topofmid", "topmid", "apartments", "apps", "balcony", "pit", "quad", "arch", "library", "short", "long"],
-    B: ["banana", "ruins", "ct"],
-  },
+  de_dust2: { A: [], B: ["uppertunnel", "uppertunnels"] },
 };
 
 /** Which bombsite a T at this callout is going for; null where both are still open. */
 export function sideOfPlace(map: string, place: string, level?: string): Site | null {
   const key = placeKey(place);
   if (SITES[key]) return SITES[key] as Site;
-  const sides = SIDES[map.split("@")[0]];
-  const listed = (k: string) => (["A", "B"] as const).find((site) => sides?.[site].includes(k)) ?? null;
-  if (listed(key)) return listed(key);
+  const listed = (["A", "B"] as const).find((site) => SIDES[map.split("@")[0]]?.[site].includes(key));
+  if (listed) return listed;
   // Rooms everybody walks through say nothing yet (Lobby on Nuke).
-  if (mapLanes(map)?.pass?.includes(key)) return null;
+  const lanes = mapLanes(map);
+  if (lanes?.pass?.includes(key)) return null;
+  // A shaft between the floors leads to whichever bombsite he is climbing to.
+  if (!level && lanes?.floors?.[`${key}/upper`]?.ctSpot !== lanes?.floors?.[`${key}/lower`]?.ctSpot) return null;
   const { ctSpot, laneA, laneB } = placeRole(map, place, level);
-  const spot = ctSpot === "A" || ctSpot === "B" ? ctSpot : listed(placeKey(ctSpot));
+  const held = ctSpot === "A" || ctSpot === "B" ? ctSpot : talk(map)?.zones.find((z) => z.spots.includes(ctSpot))?.side;
+  if (held === "A" || held === "B") return held;
   const toA = laneA !== "" && laneA !== "Mid";
   const toB = laneB !== "" && laneB !== "Mid";
-  return spot ?? (toA !== toB ? (toA ? "A" : "B") : null);
+  return toA !== toB ? (toA ? "A" : "B") : null;
 }
+
+/** The part of a CT setup a callout belongs to ("A", "Outside", "Ramp"); null = none we know. */
+export function ctZoneOf(map: string, place: string, level?: string): { name: string; side: Site | "mid" } | null {
+  const zones = talk(map)?.zones;
+  const spot = ctSpotOf(map, place, level);
+  const key = placeKey(place);
+  const zone = spot ? zones?.find((z) => z.spots.includes(spot)) : zones?.find((z) => z.places?.includes(key));
+  if (zone) return { name: zone.name, side: zone.side };
+  // A position the team named itself, or a map nobody described.
+  return spot ? { name: spot, side: spot === "A" || spot === "B" ? spot : "mid" } : null;
+}
+
+/** The names of a setup's parts in the order a team says them. */
+export const ctZoneOrder = (map: string): string[] => talk(map)?.zones.map((z) => z.name) ?? ["A", "B"];
 
 /** What a callout means on this map; `level` ("upper" / "lower") when the floor is known. */
 export function placeRole(map: string, place: string, level?: string): PlaceRole {
@@ -297,6 +441,20 @@ export const ctSpotOf = (map: string, place: string, level?: string): CtSpot | n
  * on the site. Null when none of the route belongs to that site's lanes.
  */
 export function laneOf(map: string, site: Site, path: string[]): string | null {
+  return entryOf(map, site, path)?.lane ?? null;
+}
+
+/**
+ * `laneOf` as part of a play: `room` is what the team calls the way in (Hut
+ * and Squeaky are both "Lobby"), `open` = he got no further than mid, which
+ * says nothing about where he was going.
+ */
+export function entryOf(map: string, site: Site, path: string[]): { lane: string; room: string; open: boolean } | null {
+  const lane = findLane(map, site, path);
+  return lane ? { lane, room: talk(map)?.rooms?.[lane] ?? lane, open: lane === "Mid" && !talk(map)?.midLane } : null;
+}
+
+function findLane(map: string, site: Site, path: string[]): string | null {
   const table = mapLanes(map);
   const lanes = table?.lanes[site];
   if (!lanes?.length) {
@@ -311,7 +469,7 @@ export function laneOf(map: string, site: Site, path: string[]): string | null {
     const key = placeKey(place);
     const lane = nameIn(lanes, key);
     if (!lane) continue;
-    if (lane === "Mid") weak ??= lane;
+    if (lane === "Mid" && !talk(map)?.midLane) weak ??= lane;
     else if (table?.pass?.some((p) => p === key || p === placeKey(lane))) weak = lane;
     else if (table?.lastLane) taken = lane;
     else return lane;
