@@ -35,7 +35,26 @@ export function formatStepTimings(timings: StepTimings): string {
 interface PersistArgs {
   uploadId: string;
   filePath: string;
+  /** Called with the new Match's id as soon as its row exists. */
+  onMatch?: (matchId: string) => void;
+  /** false: the caller runs followUpAnalysis() itself, after this process may be gone. */
+  followUp?: boolean;
 }
+
+/**
+ * Work that an analysis starts but does not wait for: ask for a retrain, then
+ * check the model on CS2 and refresh a few older matches. One at a time.
+ */
+export function followUpAnalysis(prisma: PrismaClient): Promise<void> {
+  followUpRunning ??= requestTraining()
+    .then(() => backfillWinProb(prisma, { limit: 5 }))
+    .then(() => {}, () => {})
+    .finally(() => {
+      followUpRunning = null;
+    });
+  return followUpRunning;
+}
+let followUpRunning: Promise<void> | null = null;
 
 /**
  * @param reportProgress optional 0-100 progress reporter (e.g. job.updateProgress)
@@ -58,7 +77,7 @@ export async function parseAndPersistDemo(
 
 async function persistDemo(
   prisma: PrismaClient,
-  { uploadId, filePath }: PersistArgs,
+  { uploadId, filePath, onMatch, followUp = true }: PersistArgs,
   reportProgress?: (pct: number) => void | Promise<void>
 ): Promise<{ matchId: string; replayStored: boolean; timings: StepTimings }> {
   // Progress also goes on the upload row, for the analysis queue screen.
@@ -147,6 +166,7 @@ async function persistDemo(
       },
     });
     createdMatchId = match.id;
+    onMatch?.(match.id);
     await onProgress?.(70);
 
     const roundRecords = await prisma.round.findMany({
@@ -333,15 +353,11 @@ async function persistDemo(
         console.error(`[persist-demo] norms FAILED match=${match.id}:`, error);
       }
       mark("norms");
-      // Win-probability training data (and pro situations) (S14); then ask for a
-      // retrain in the background. Neither may fail the analysis.
+      // Win-probability training data (and pro situations) (S14). May not fail the analysis.
       try {
         const snapshots = await computeAndPersistWinProb(prisma, match.id, { fromDemo: true });
         console.log(`[persist-demo] win-prob snapshots match=${match.id}: ${snapshots}`);
-        // Then check the model on CS2 and refresh a few older matches.
-        void requestTraining()
-          .then(() => backfillWinProb(prisma, { limit: 5 }))
-          .catch(() => {});
+        if (followUp) void followUpAnalysis(prisma);
       } catch (error) {
         console.error(`[persist-demo] win-prob FAILED match=${match.id}:`, error);
       }
