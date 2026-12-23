@@ -150,7 +150,7 @@ const libraryWhere = (userIds: string[]): Prisma.MatchWhereInput => ({
 });
 
 /** The same demo uploaded by two members is one match. */
-export const demoKey = (m: MatchHead) =>
+export const demoKey = (m: Omit<MatchHead, "id" | "date">) =>
   `${m.map}|${m.totalTicks}|${m.scoreCT}-${m.scoreT}|${m.players.map((p) => p.steamId).sort().join(",")}`;
 
 /** One row per demo, the first (newest) kept. */

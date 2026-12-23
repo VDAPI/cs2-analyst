@@ -1067,6 +1067,12 @@ model Team {
   inviteCode    String?  @unique
   /// In-game players of the team without an app account (SteamID64).
   extraSteamIds String[] @default([])
+  /// The team's Discord channel (webhook, carries a token): one message per
+  /// team match. Set by the owner or coach, never exported.
+  discordWebhookUrl String?
+  /// Hashes of the demos already announced there, newest last (several
+  /// members can upload the same demo).
+  discordDemoKeys   String[] @default([])
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
