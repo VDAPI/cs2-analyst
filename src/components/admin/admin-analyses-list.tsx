@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CheckCircle, FileText, Hourglass } from "lucide-react";
+import { AlertCircle, CheckCircle, FileText, Hourglass } from "lucide-react";
 import { Badge, EmptyState, InfoPopover, type BadgeProps } from "@/components/ui";
 import { RetryButton } from "@/components/admin/retry-button";
 import { MapThumb, SourceBadge } from "@/components/match";
@@ -9,6 +9,7 @@ import { MonoDigits } from "./mono-digits";
 import { failureLine } from "./failure-line";
 import type { RetryBlock } from "@/lib/admin/queue-stats";
 import { ageLabel, formatDuration } from "@/lib/admin/metrics";
+import { cn } from "@/lib/utils/cn";
 import { getT } from "@/lib/i18n/server";
 import { failureReason, needsNewFile } from "@/lib/uploads/failure";
 import type { AdminUploadRow } from "@/lib/admin/data";
@@ -19,6 +20,13 @@ const STATUS_BADGE: Record<Exclude<ParseStatus, "FAILED">, NonNullable<BadgeProp
   DOWNLOADING: "default",
   PARSING: "default",
   COMPLETED: "success",
+};
+
+/** The same tiles as on the overview. */
+const LOOK = {
+  failed: { icon: AlertCircle, tone: "bg-[var(--mistake-muted)] text-[var(--mistake)]" },
+  stuck: { icon: Hourglass, tone: "bg-[var(--warning-muted)] text-[var(--warning)]" },
+  other: { icon: FileText, tone: "bg-[var(--surface-3)] text-[var(--text-tertiary)]" },
 };
 
 const NUM = "font-mono tabular-nums";
@@ -45,6 +53,7 @@ export async function AdminAnalysesList({
     <ul className="divide-y divide-[var(--divider)]">
       {rows.map((r) => {
         const failure = r.status === "FAILED" ? failureReason(r.error) : null;
+        const look = r.status === "FAILED" ? LOOK.failed : r.stuck ? LOOK.stuck : LOOK.other;
         const added = formatDateTime(r.createdAt);
         const changed = formatDateTime(r.updatedAt);
         return (
@@ -58,9 +67,9 @@ export async function AdminAnalysesList({
             ) : (
               <span
                 aria-hidden
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-[var(--border)] bg-[var(--surface-3)] text-[var(--text-tertiary)]"
+                className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-lg", look.tone)}
               >
-                <FileText className="h-4 w-4" />
+                <look.icon className="h-[18px] w-[18px]" />
               </span>
             )}
 
@@ -106,7 +115,7 @@ export async function AdminAnalysesList({
                 )}
                 <Link
                   href={`/admin/users?q=${encodeURIComponent(r.user.label)}`}
-                  className="min-w-0 truncate text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline"
+                  className="inline-flex min-w-0 items-center truncate text-[var(--text-secondary)] max-md:min-h-11 pointer-coarse:min-h-11 hover:text-[var(--text-primary)] hover:underline"
                 >
                   {r.user.label}
                 </Link>

@@ -23,7 +23,7 @@ export default async function AdminUsersPage({
     <Studio>
       <StudioHeader
         title={t("admin.tabs.users")}
-        center={<HeaderCount n={total} label={t(`admin.users.count.${pluralForm(locale, total)}`)} hint={<MonoDigits>{t("admin.traffic.in7d", { n: `+${new7d}` })}</MonoDigits>} />}
+        center={<HeaderCount n={total} label={t(`admin.users.count.${pluralForm(locale, total)}`)} hint={q.trim() ? t("admin.users.found") : <MonoDigits>{t("admin.traffic.in7d", { n: `+${new7d}` })}</MonoDigits>} />}
       />
       <AdminNav failed={counts.failed} />
 

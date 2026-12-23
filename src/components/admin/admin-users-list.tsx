@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loader2, Pencil, ShieldCheck, Users } from "lucide-react";
-import { Badge, Button, Checkbox, EmptyState, Input, useToast } from "@/components/ui";
+import { Badge, Button, buttonVariants, Checkbox, EmptyState, Input, useToast } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/format";
 import { MonoDigits } from "./mono-digits";
@@ -135,7 +135,11 @@ export function AdminUsersList({
       <EmptyState
         icon={Users}
         title={t("admin.users.empty")}
-        description={t("admin.users.emptyHint")}
+        action={
+          <Link href="/admin/users" className={buttonVariants({ variant: "secondary" })}>
+            {t("admin.users.showAll")}
+          </Link>
+        }
         className="rounded-none border-0 bg-transparent shadow-none"
       />
     );
@@ -191,7 +195,7 @@ export function AdminUsersList({
                         {", "}
                         <Link
                           href={`/admin/analyses?filter=failed&user=${u.id}`}
-                          className="text-[var(--mistake)] hover:underline"
+                          className="inline-flex items-center gap-1 text-[var(--mistake)] hover:underline max-md:min-h-11 pointer-coarse:min-h-11"
                         >
                           {t("admin.users.failed")} <span className="font-mono tabular-nums">{u.failedAnalyses}</span>
                         </Link>

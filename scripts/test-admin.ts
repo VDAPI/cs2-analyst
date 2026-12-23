@@ -148,7 +148,13 @@ check(
   busy.issues.map((i) => i.kind).join() === "worker,queue,failed,stuck,overdue"
 );
 check("total counts rows that are not listed", busy.total === 12);
-check("since = the oldest of all groups", busy.since?.getTime() === monthAgo.getTime());
+const dated = buildIssues({
+  ...quiet,
+  failed: { rows: [analysis("f1", fresh)], total: 1, oldest: fresh },
+  overdue: { rows: [], total: 1, oldest: monthAgo },
+});
+check("since = the oldest of all groups", dated.since?.getTime() === monthAgo.getTime());
+check("since is unknown while a dead worker is listed", busy.since === null);
 const redisDown = buildIssues({ ...quiet, redisOk: false });
 check("Redis down is one undated issue", redisDown.issues[0].kind === "redis" && redisDown.total === 1 && redisDown.since === null);
 const unset = buildIssues({ ...quiet, redisOk: false, required: serverConfig({ NEXTAUTH_URL: "https://x" }, false).required });

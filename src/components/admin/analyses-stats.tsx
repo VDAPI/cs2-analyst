@@ -5,6 +5,7 @@ import { METRIC_DAYS, type AdminOverview } from "@/lib/admin/data";
 import { MonoDigits } from "@/components/admin/mono-digits";
 import { formatDuration } from "@/lib/admin/metrics";
 import type { QueueStats } from "@/lib/admin/queue-stats";
+import { pluralForm } from "@/lib/i18n/translate";
 import { getT } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/translate";
 
@@ -19,7 +20,7 @@ const H2 = "mb-2 font-display text-base font-semibold text-[var(--text-primary)]
 
 /** Thirty days in numbers: the daily chart, how long analyses take, and every queue. Folded above the list. */
 export async function AnalysesStats({ overview, queue }: { overview: AdminOverview; queue: QueueStats }) {
-  const { t } = await getT();
+  const { t, locale } = await getT();
   const { analyses, parse7d, parse30d } = overview;
   const total = analyses.daily.reduce((s, d) => s + d.completed + d.failed + d.pending, 0);
 
@@ -34,7 +35,7 @@ export async function AnalysesStats({ overview, queue }: { overview: AdminOvervi
             {t("admin.stats.title", { n: METRIC_DAYS })}
           </span>
           <span className="text-[var(--text-tertiary)] max-md:pl-6">
-            <span className={NUM}>{total}</span> {t("admin.stats.count")} · {t("admin.stats.median")}{" "}
+            <span className={NUM}>{total}</span> {t(`admin.stats.count.${pluralForm(locale, total)}`)} · {t("admin.stats.median")}{" "}
             <MonoDigits>{formatDuration(parse30d.p50Ms)}</MonoDigits>
           </span>
         </summary>

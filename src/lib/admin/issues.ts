@@ -74,7 +74,7 @@ export interface IssueGroup<T> {
 export interface IssueList {
   issues: AdminIssue[];
   total: number;
-  /** When the oldest dated one appeared; null when nothing is dated. */
+  /** When the oldest one appeared; null with a dead worker or the like, since nobody knows when that began. */
   since: Date | null;
 }
 
@@ -98,7 +98,7 @@ export function buildIssues(input: IssueInput): IssueList {
       ...input.overdue.rows.map((r) => ({ kind: "overdue" as const, ...r })),
     ],
     total: system.length + groups.reduce((sum, g) => sum + g.total, 0),
-    since: dates.length ? new Date(Math.min(...dates)) : null,
+    since: dates.length && system.length === 0 ? new Date(Math.min(...dates)) : null,
   };
 }
 
