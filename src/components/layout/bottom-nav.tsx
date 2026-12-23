@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
-import { navGroups, mobilePrimaryHrefs, isActivePath } from "./nav-items";
+import { accountItems, navGroups, mobilePrimaryHrefs, isActivePath } from "./nav-items";
 import { useT } from "@/lib/i18n/client";
 
 const primaryItems = navGroups
@@ -22,7 +22,8 @@ const cell = (active: boolean) =>
 export function BottomNav({ onMore }: { onMore: () => void }) {
   const pathname = usePathname();
   const t = useT();
-  const moreActive = !primaryItems.some((i) => isActivePath(pathname, i.href));
+  // Account screens are marked on the avatar in the top bar.
+  const moreActive = ![...primaryItems, ...accountItems(true)].some((i) => isActivePath(pathname, i.href));
 
   return (
     <nav

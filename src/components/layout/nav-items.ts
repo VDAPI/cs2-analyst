@@ -135,7 +135,7 @@ export const dailyItems = itemsAt("daily");
 export const menuGroups = navGroups.filter((g) => !g.place);
 export const accountItems = (isAdmin: boolean) => [...itemsAt("account"), ...(isAdmin ? [adminItem] : [])];
 
-/** The four destinations pinned to the mobile bottom bar; the rest live under "Więcej". */
+/** The four destinations pinned to the mobile bottom bar; the other screens live under "Więcej", account ones under the avatar. */
 export const mobilePrimaryHrefs = ["/matches", "/team", "/replay", "/report"];
 
 /** Screens opened from another one: which menu item stays marked. */

@@ -35,6 +35,8 @@ export function AccountMenu({ isAdmin, withName, listClassName }: AccountMenuPro
     );
   }
   const name = session.user.name ?? "?";
+  const items = accountItems(isAdmin);
+  const current = items.some((i) => isActivePath(pathname, i.href));
 
   return (
     <>
@@ -42,7 +44,12 @@ export function AccountMenu({ isAdmin, withName, listClassName }: AccountMenuPro
         type="button"
         popoverTarget={id}
         aria-label={`${t("topbar.accountMenu")}: ${name}`}
-        className={cn(navRow, "min-h-11 min-w-11 justify-center gap-2.5 px-1.5", withName && "flex-1 justify-start")}
+        className={cn(
+          navRow,
+          "min-h-11 min-w-11 justify-center gap-2.5 px-1.5",
+          withName && "flex-1 justify-start",
+          current && "bg-[var(--accent-muted)] text-[var(--text-primary)]"
+        )}
       >
         <UserAvatar name={name} image={session.user.image} size="sm" />
         {withName && <span className="truncate">{name}</span>}
@@ -56,7 +63,7 @@ export function AccountMenu({ isAdmin, withName, listClassName }: AccountMenuPro
           listClassName
         )}
       >
-        {accountItems(isAdmin).map((item) => (
+        {items.map((item) => (
           <NavLink
             key={item.href}
             item={item}
