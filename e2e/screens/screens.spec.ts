@@ -65,6 +65,7 @@ const SCREENS: Screen[] = [
   { name: "druzyna", path: () => "/team", heading: /E2E Drużyna/ },
   { name: "druzyna-mecze", path: (s) => `/team/${s.teamId}/matches` },
   { name: "druzyna-mapa", path: (s) => `/team/${s.teamId}/map` },
+  { name: "druzyna-mecz", path: (s) => `/matches/${s.matchIds[0]}/team` },
   { name: "druzyny-lista", path: () => "/team?all=1" },
   { name: "druzyna-rywale", path: (s) => `/team/${s.teamId}/rivals` },
   { name: "druzyna-rywal", path: (s) => `/team/${s.teamId}/rivals/${s.rivalId}` },
