@@ -74,7 +74,7 @@ export default async function ClipsPage({ searchParams }: Props) {
         meta={
           <>
             {one?.uploaded && (
-              <Link href={`/matches/${one.id}`} className="flex min-h-10 items-center hover:text-[var(--text-primary)]">
+              <Link href={`/matches/${one.id}`} className="hidden min-h-10 items-center sm:flex hover:text-[var(--text-primary)]">
                 {mapDisplayName(one.map)} <span className="ml-1.5 font-mono">{one.score.join(":")}</span>
                 <ChevronRight className="h-4 w-4" aria-hidden />
               </Link>

@@ -5,7 +5,7 @@
  */
 import type { Locator, Page } from "@playwright/test";
 import type { SeedState } from "../env";
-import { expect, expectNoHorizontalScroll, expectScreen, settle, test } from "../fixtures";
+import { expect, expectCanvasPainted, expectNoHorizontalScroll, expectScreen, settle, test } from "../fixtures";
 
 interface Screen {
   name: string;
@@ -13,6 +13,8 @@ interface Screen {
   heading?: RegExp;
   /** Parts that depend on today's date (monthly limits, last refresh), masked in the screenshot. */
   volatile?: (page: Page) => Locator[];
+  /** Keeps a live connection open, so the network is never quiet: ready once the map is drawn. */
+  live?: boolean;
   /** No screenshot: the screen is mostly "today" numbers (still checked for errors and layout). */
   noScreenshot?: boolean;
 }
@@ -41,7 +43,7 @@ const SCREENS: Screen[] = [
   { name: "porownanie", path: () => "/compare" },
   { name: "porownanie-graczy", path: (s) => `/compare/${s.playerSteamId}/vs/${s.opponentSteamId}` },
   { name: "replay-lista", path: () => "/replay" },
-  { name: "replay", path: (s) => `/replay/${s.matchIds[0]}` },
+  { name: "replay", path: (s) => `/replay/${s.matchIds[0]}`, live: true },
   { name: "heatmapy", path: () => "/heatmaps" },
   { name: "heatmapa-meczu", path: (s) => `/heatmaps/${s.matchIds[0]}` },
   { name: "heatmapa-mapy", path: () => "/heatmaps/map/de_mirage" },
@@ -80,7 +82,10 @@ for (const screen of SCREENS) {
   test(`ekran: ${screen.name}`, async ({ page, seed }) => {
     await page.goto(screen.path(seed));
     await expectScreen(page, screen.heading);
-    await settle(page);
+    if (screen.live) {
+      await expectCanvasPainted(page);
+      await page.evaluate(() => document.fonts.ready);
+    } else await settle(page);
     await expectNoHorizontalScroll(page);
     if (screen.noScreenshot) return;
     await expect(page).toHaveScreenshot(`${screen.name}.png`, {
