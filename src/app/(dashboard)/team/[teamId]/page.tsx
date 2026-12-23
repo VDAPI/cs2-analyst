@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
@@ -14,6 +15,7 @@ import { mapDisplayName } from "@/lib/utils/mapNames";
 import { cn } from "@/lib/utils/cn";
 import { Card, EmptyState, SectionTitle, buttonVariants } from "@/components/ui";
 import { MapThumb, ResultBadge } from "@/components/match";
+import { TeamLiveStrip } from "@/components/replay/live/live-strip";
 import { TeamHeader } from "@/components/team/team-header";
 import { pctText } from "@/components/team/labels";
 
@@ -33,7 +35,14 @@ export default async function TeamDashboardPage({ params }: Props) {
   const heads = await findTeamMatches(prisma, ctx);
   const inputs = await loadTeamMatchInputs(prisma, heads);
   const d = buildTeamDashboard(inputs, ctx.roster);
-  const header = <TeamHeader team={ctx.team} active="overview" title={t("team.overviewTitle")} description={t("team.overviewDescription")} />;
+  const header = (
+    <>
+      <TeamHeader team={ctx.team} active="overview" title={t("team.overviewTitle")} description={t("team.overviewDescription")} />
+      <Suspense>
+        <TeamLiveStrip prisma={prisma} teamId={teamId} />
+      </Suspense>
+    </>
+  );
 
   if (ctx.roster.length < 2) {
     return (

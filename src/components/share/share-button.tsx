@@ -9,7 +9,7 @@ import type { ClipShare } from "@/lib/clips/clip";
 export type ShareRequest =
   | { kind: "report"; matchId: string; steamId: string }
   | { kind: "moment"; matchId: string; steamId?: string | null; round: number; tick: number }
-  | { kind: "clip"; matchId: string; steamId: string; round: number; clip: ClipShare };
+  | { kind: "clip"; matchId: string; steamId: string | null; round: number; clip: ClipShare };
 
 /** Creates (or reuses) a public link and returns its full URL. */
 export async function createShareLink(body: ShareRequest): Promise<string> {

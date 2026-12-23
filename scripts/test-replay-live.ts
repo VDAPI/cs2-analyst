@@ -1,0 +1,141 @@
+/**
+ * Regression test for live replay sessions: the server clock seen from the
+ * viewer, catching up with the leader, message order, who may lead, expiry.
+ * No database, Redis or network needed.
+ */
+import {
+  bestOffset,
+  clockSample,
+  correction,
+  isNewer,
+  leaderTick,
+  nextSeq,
+  SOFT_LIMIT_S,
+} from "../src/lib/replay/live-sync";
+import {
+  LEADER_GONE_MS,
+  PING_MS,
+  PRESENCE_MS,
+  SESSION_MAX_MS,
+  STREAM_TICK_MS,
+  canLead,
+  liveKeys,
+  mergeMembers,
+  sessionTtl,
+  trustedAt,
+} from "../src/lib/live/rules";
+import { LEADER_BEAT_MS, type LiveState } from "../src/lib/replay/live";
+import { livePresencePostSchema, liveStatePostSchema } from "../src/lib/replay/live-schema";
+import { TICK_RATE } from "../src/lib/replay/types";
+import { RATE_RULES } from "../src/lib/security/rate-limit";
+
+const checks: [string, boolean][] = [];
+const check = (label: string, ok: boolean) => checks.push([label, ok]);
+const near = (a: number, b: number, eps = 1e-6) => Math.abs(a - b) <= eps;
+
+// ─── Server clock ────────────────────────────────────────
+{
+  // Server 5 s ahead, 40 ms each way, 30 ms of work on the server.
+  const s = clockSample(1_000, { received: 6_040, sent: 6_070 }, 1_110);
+  check("offset without network and server time", near(s.offset, 5_000) && near(s.rtt, 80));
+  // 10 ms there, 190 ms back: wrong by half the difference, no more than rtt / 2.
+  const skewed = clockSample(1_000, { received: 6_010, sent: 6_010 }, 1_200);
+  check("an uneven network is off by at most half the round trip", Math.abs(skewed.offset - 5_000) <= skewed.rtt / 2);
+  check("the quickest sample wins", bestOffset([skewed, s]) === s.offset);
+  check("no samples → no offset", bestOffset([]) === null);
+}
+
+// ─── Order ───────────────────────────────────────────────
+check("an older or repeated message is dropped", !isNewer(5, 5) && !isNewer(4, 5) && isNewer(6, 5));
+check("numbers grow within one millisecond", nextSeq(1_000, 900) === 1_001);
+check("numbers grow across a reload of the leader", nextSeq(0, 1_798_000_000_123.7) === 1_798_000_000_123);
+
+// ─── Position ────────────────────────────────────────────
+{
+  const round = { startTick: 1_000, endTick: 9_000 };
+  const at = 50_000;
+  check("paused: exactly the leader's tick", leaderTick({ tick: 2_000, playing: false, speed: 4 }, at, at + 9_999, round) === 2_000);
+  check("playing 1×: 64 ticks a second", leaderTick({ tick: 2_000, playing: true, speed: 1 }, at, at + 1_500, round) === 2_096);
+  check("playing 4×", leaderTick({ tick: 2_000, playing: true, speed: 4 }, at, at + 1_500, round) === 2_384);
+  check("never past the end of the round", leaderTick({ tick: 8_990, playing: true, speed: 4 }, at, at + 60_000, round) === 9_000);
+  check("a state from the future doesn't go back", leaderTick({ tick: 2_000, playing: true, speed: 1 }, at, at - 300, round) === 2_000);
+}
+
+/** Plays `seconds` at 60 fps against a leader who started `gapS` ahead. */
+function simulate(gapS: number, speed: number, seconds: number) {
+  const dt = 1 / 60;
+  const perSecond = TICK_RATE * speed;
+  let me = 0;
+  let leader = gapS * perSecond;
+  let jumps = 0;
+  let backwards = false;
+  for (let t = 0; t < seconds; t += dt) {
+    const before = me;
+    me += dt * perSecond;
+    leader += dt * perSecond;
+    const c = correction(leader - me, speed, dt);
+    if (c.type === "jump") {
+      jumps++;
+      me = leader;
+    } else if (c.type === "nudge") me += c.ticks;
+    if (me < before) backwards = true;
+  }
+  return { gap: Math.abs(leader - me) / perSecond, jumps, backwards };
+}
+for (const speed of [0.5, 1, 4]) {
+  const behind = simulate(0.3, speed, 2);
+  check(`${speed}×: 0.3 s behind closes within 2 s without a jump`, behind.gap < 0.02 && behind.jumps === 0);
+  const ahead = simulate(-0.3, speed, 2);
+  check(`${speed}×: 0.3 s ahead closes and the picture never runs back`, ahead.gap < 0.02 && !ahead.backwards);
+  const far = simulate(3, speed, 0.1);
+  check(`${speed}×: 3 s apart is one jump`, far.jumps === 1 && far.gap < 0.02);
+}
+check("a few milliseconds are left alone", correction(0.3, 1, 1 / 60).type === "none");
+check("the limit is in seconds of watching, not ticks", correction(SOFT_LIMIT_S * TICK_RATE * 4 - 1, 4, 1 / 60).type === "nudge");
+
+// ─── Who, how long ───────────────────────────────────────
+check("owner and coach lead, a player doesn't", canLead("OWNER") && canLead("COACH") && !canLead("PLAYER") && !canLead(undefined));
+{
+  const t0 = 1_798_000_000_000;
+  check("fresh session waits for the leader", sessionTtl(t0, t0) === LEADER_GONE_MS);
+  check("near the end only what is left", sessionTtl(t0, t0 + SESSION_MAX_MS - 5_000) === 5_000);
+  check("after the maximum it is over", sessionTtl(t0, t0 + SESSION_MAX_MS + 1) === 0);
+  check("a tab woken once a minute keeps the session", LEADER_GONE_MS > 60_000 + STREAM_TICK_MS);
+  check("presence outlives two missed checks", PRESENCE_MS > 3 * STREAM_TICK_MS && PING_MS <= 30_000);
+  check("the leader's clock can't move the state far", trustedAt(t0 + 60_000, t0) === t0 && trustedAt(0, t0) === t0 - 5_000);
+  check("a normal delay is kept", trustedAt(t0 - 80, t0) === t0 - 80);
+}
+{
+  const people = mergeMembers([
+    { userId: "b", name: "trax", following: false },
+    { userId: "a", name: "dogi", following: false },
+    { userId: "a", name: "dogi", following: true },
+  ]);
+  check("two tabs are one person, watching along wins", people.length === 2 && people[0].name === "dogi" && people[0].following);
+  check("still alone when every tab is", people[1].following === false);
+}
+{
+  const a = liveKeys("m1", "t1");
+  check("one session per match and team", a.session !== liveKeys("m1", "t2").session && a.session !== liveKeys("m2", "t1").session);
+  check("keys of a session differ", new Set(Object.values(a)).size === 4);
+}
+
+// ─── Messages ────────────────────────────────────────────
+{
+  const state: LiveState = { round: 3, tick: 5_000.25, playing: true, speed: 1, selected: null, view: { cx: 512, cy: 512, zoom: 1 } };
+  const post = (s: unknown) => liveStatePostSchema.safeParse({ key: "0123456789", at: 1, seq: 1, state: s }).success;
+  check("a state without a drawing is fine", post(state));
+  check("round 0, infinite tick, 100× are refused", !post({ ...state, round: 0 }) && !post({ ...state, tick: Infinity }) && !post({ ...state, speed: 100 }));
+  check("41 shapes are refused", !post({ ...state, shapes: Array.from({ length: 41 }, () => ({ type: "pin", color: "lime", at: [0, 0] })) }));
+  check("clock check needs nothing else", livePresencePostSchema.safeParse({}).success && !livePresencePostSchema.safeParse({ mode: "kick" }).success);
+  const perMinute = (60_000 / 1_000) * 10 + 60_000 / LEADER_BEAT_MS;
+  check("the rate limit fits ten states a second", RATE_RULES.replayLive.max * (60_000 / RATE_RULES.replayLive.windowMs) > perMinute * 1.2);
+}
+
+let failed = 0;
+for (const [label, ok] of checks) {
+  console.log(`${ok ? "PASS" : "FAIL"}  ${label}`);
+  if (!ok) failed++;
+}
+console.log(`\n${checks.length - failed}/${checks.length} passed`);
+process.exit(failed > 0 ? 1 : 0);
