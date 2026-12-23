@@ -30,10 +30,10 @@ const SCREENS: Screen[] = [
   { name: "trener", path: () => "/coach", noScreenshot: true },
   // Today's day of that plan: same reason.
   { name: "trening", path: () => "/training", noScreenshot: true },
-  { name: "upload", path: () => "/upload", volatile: (page) => [page.getByText(/Zostało \d+/)] },
+  { name: "upload", path: () => "/upload?tab=file", volatile: (page) => [page.getByText(/Zostało \d+/)] },
   { name: "kolejka", path: () => "/queue" },
   { name: "biblioteka", path: () => "/library", volatile: monthlyLimit },
-  { name: "premier", path: () => "/premier" },
+  { name: "premier", path: () => "/upload?tab=premier", volatile: (page) => [page.getByText(/zostało \d+/)] },
   { name: "gracze", path: () => "/players" },
   { name: "gracz", path: (s) => `/players/${s.playerSteamId}` },
   { name: "porownanie", path: () => "/compare" },

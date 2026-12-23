@@ -14,14 +14,13 @@ import { computeAndPersistAim } from "../analysis/persist-aim";
 import { computeAndPersistFindings } from "../findings/persist";
 import { computeAndPersistUtility, persistPlaceCells } from "../analysis/persist-utility";
 import { aggregatePlaces } from "../analysis/places";
-import { parsePlaceSamples } from "./replay-data";
 import { computeAndPersistTactics } from "../analysis/persist-tactics";
-import { parsePlayerRanks } from "./ranks";
 import { persistMatchRanks } from "../norms/ranks";
 import { computeAndPersistNormSamples, refreshNorms, refreshNormsIfStale } from "../norms/persist";
 import { backfillWinProb, computeAndPersistWinProb } from "../winprob/persist";
 import { requestTraining } from "../winprob/train-trigger";
 import { withDemoFile } from "./load-parser";
+import { resolveMatchDate } from "./resolve-match-date";
 import { withDecodeCache } from "../replay/decode-cache";
 
 /** Milliseconds per pipeline step, in the order they ran. */
@@ -100,7 +99,7 @@ async function persistDemo(
     const match = await prisma.match.create({
       data: {
         map: parsed.header.map,
-        date: parsed.header.date,
+        date: await resolveMatchDate(prisma, uploadId),
         duration: parsed.header.duration,
         server: parsed.header.server || null,
         scoreCT: parsed.header.scoreCT,
@@ -133,6 +132,7 @@ async function persistDemo(
             deaths: p.deaths,
             assists: p.assists,
             adr: p.adr,
+            kast: p.kast,
             hltvRating: p.hltvRating,
             hsPercent: p.hsPercent,
             utilityDamage: p.utilityDamage,
@@ -231,6 +231,7 @@ async function persistDemo(
             throwerSteamId: g.throwerSteamId,
             throwerName: g.throwerName,
             grenadeType: g.type,
+            throwTick: g.throwTick,
             throwPosX: g.throwPos.x,
             throwPosY: g.throwPos.y,
             throwPosZ: g.throwPos.z,
@@ -275,8 +276,7 @@ async function persistDemo(
       }
       mark("aim");
       try {
-        const roundWindows = parsed.rounds.map((r) => ({ number: r.number, startTick: r.startTick, endTick: r.endTick }));
-        const samples = await parsePlaceSamples(filePath, roundWindows, match.tickRate);
+        const samples = parsed.placeSamples;
         await persistPlaceCells(prisma, match.map, aggregatePlaces(samples));
         console.log(`[persist-demo] callouts match=${match.id}: ${samples.length} samples`);
       } catch (error) {
@@ -312,12 +312,9 @@ async function persistDemo(
     });
     if (!upload?.pro) {
       try {
-        const ticks = [parsed.rounds[0]?.startTick, parsed.rounds[parsed.rounds.length - 1]?.startTick].filter(
-          (t): t is number => typeof t === "number" && t > 0
-        );
         const ranked = await persistMatchRanks(prisma, match.id, {
           faceitMatchId: upload?.faceitMatchId ?? null,
-          demoRanks: await parsePlayerRanks(filePath, ticks),
+          demoRanks: parsed.demoRanks,
         });
         console.log(`[persist-demo] ranks match=${match.id}: ${ranked} players`);
       } catch (error) {
@@ -339,9 +336,9 @@ async function persistDemo(
       // Win-probability training data (and pro situations) (S14); then ask for a
       // retrain in the background. Neither may fail the analysis.
       try {
-        const snapshots = await computeAndPersistWinProb(prisma, match.id);
+        const snapshots = await computeAndPersistWinProb(prisma, match.id, { fromDemo: true });
         console.log(`[persist-demo] win-prob snapshots match=${match.id}: ${snapshots}`);
-        // After a retrain, pro situations scored by the old model are rescored a few at a time.
+        // Then check the model on CS2 and refresh a few older matches.
         void requestTraining()
           .then(() => backfillWinProb(prisma, { limit: 5 }))
           .catch(() => {});

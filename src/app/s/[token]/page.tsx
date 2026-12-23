@@ -14,7 +14,6 @@ import { mapDisplayName } from "@/lib/utils/mapNames";
 import { formatDate } from "@/lib/utils/formatters";
 import { loadReportNorms } from "@/lib/norms/report-norms";
 import { ReportBody } from "@/app/(dashboard)/report/[matchId]/report-body";
-import { loadReportWinProb } from "@/lib/winprob/report";
 import { highlightTitle, parseClipShare, type ClipShare } from "@/lib/clips/clip";
 import { findingDef, isFindingType } from "@/lib/findings/catalog";
 import { FINDING_TYPES_EN } from "@/lib/coach/catalog-en";
@@ -220,7 +219,6 @@ export default async function SharedPage({ params }: Props) {
     steamId && loaded?.hasData
       ? await loadReportNorms(prisma, { matchId: match.id, steamId, map: match.map, metrics: loaded.metrics, rounds: loaded.rounds, t })
       : null;
-  const winprob = steamId && loaded?.hasData ? await loadReportWinProb(prisma, match.id, steamId, t, locale) : null;
 
   return (
     <PublicShell>
@@ -236,7 +234,7 @@ export default async function SharedPage({ params }: Props) {
       />
       {loaded?.hasData ? (
         <div className="min-w-0 space-y-8">
-          <ReportBody report={loaded.report} ctx={ctx} nameOf={nameOf} norms={norms} winprob={winprob} />
+          <ReportBody report={loaded.report} ctx={ctx} nameOf={nameOf} norms={norms} />
         </div>
       ) : (
         <EmptyState title={t("shared.noData")} />

@@ -271,7 +271,7 @@ export default async function ComparisonPage({ params }: Props) {
       raw2: s2.avgAdr.toFixed(1),
     },
     {
-      stat: "HLTV",
+      stat: "Rating",
       player1: normalizeStat("hltv", s1.avgHltv),
       player2: normalizeStat("hltv", s2.avgHltv),
       raw1: s1.avgHltv.toFixed(2),
@@ -317,7 +317,7 @@ export default async function ComparisonPage({ params }: Props) {
       higherIsBetter: true,
     },
     {
-      label: "HLTV",
+      label: "Rating",
       p1Value: s1.avgHltv,
       p2Value: s2.avgHltv,
       format: (v: number) => v.toFixed(2),

@@ -23,7 +23,7 @@ type Metric = "kd" | "avgAdr" | "avgHltv";
 const METRICS: Array<{ key: Metric; label: string; format: (v: number) => string }> = [
   { key: "kd", label: "K/D", format: (v) => v.toFixed(2) },
   { key: "avgAdr", label: "ADR", format: (v) => v.toFixed(1) },
-  { key: "avgHltv", label: "HLTV", format: (v) => v.toFixed(2) },
+  { key: "avgHltv", label: "Rating", format: (v) => v.toFixed(2) },
 ];
 
 /** Value cell: highlighted in the player's color when it beats the other player on this map. */

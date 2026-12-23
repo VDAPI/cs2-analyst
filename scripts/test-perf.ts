@@ -50,10 +50,11 @@ const base: DemoParser = {
     singles++;
     return fakeRows(name, extra ?? []);
   },
-  parseEvents(_p, names, extra) {
+  parseEvents(_p, names, extra, other) {
     passes++;
     if (failEvents) throw new Error("unknown prop");
-    return names.flatMap((n) => fakeRows(n, extra ?? []));
+    const matchWide = Object.fromEntries((other ?? []).map((o) => [o, 7]));
+    return names.flatMap((n) => fakeRows(n, extra ?? []).map((r) => ({ ...r, ...matchWide })));
   },
 };
 
@@ -62,7 +63,6 @@ const pre = prefetchingParser(base, FILE);
 const asks: [string, string[] | undefined][] = [
   ["round_end", undefined],
   ["player_death", ["X", "Y", "Z", "last_place_name"]],
-  ["player_death", ["inventory"]],
   ["weapon_fire", ["X", "Y", "Z", "pitch", "yaw", "velocity_X", "velocity_Y", "velocity_Z", "active_weapon_ammo"]],
   ["player_hurt", []],
   ["smokegrenade_detonate", ["X", "Y"]],
@@ -77,13 +77,19 @@ for (const [name, extra] of asks) {
   }
 }
 check("prefetched parseEvent equals a separate call for every ask", allSame);
-check("two passes for the whole pipeline, no single calls", passes === PREFETCH_PASSES.length && singles === 0);
+check("one pass for the whole pipeline, no single calls", passes === PREFETCH_PASSES.length && singles === 0);
 
 singles = 0;
 pre.parseEvent("/demos/other.dem", "round_end");
 pre.parseEvent(FILE, "item_pickup");
 pre.parseEvent(FILE, "player_death", ["health"]);
-check("another file, an unlisted event or an unlisted extra go straight to the parser", singles === 3);
+pre.parseEvent(FILE, "round_end", [], ["game_time"]);
+check("another file, an unlisted event or an unlisted extra go straight to the parser", singles === 4);
+check(
+  "match-wide props only for the caller that asks",
+  (pre.parseEvent(FILE, "round_end", [], ["total_rounds_played"]) as Row[]).every((r) => r.total_rounds_played === 7) &&
+    (pre.parseEvent(FILE, "round_end") as Row[]).every((r) => !("total_rounds_played" in r))
+);
 
 passes = 0;
 singles = 0;
@@ -99,7 +105,7 @@ check("a failed pass falls back to separate calls, tried once", same(r1, fakeRow
 
 check(
   "stripExtras keeps non-player keys that share an extra's name",
-  same(stripExtras({ X: 1, user_X: 2, user_Y: 3, tick: 4 }, ["X", "Y"], new Set(["Y"])), { X: 1, user_Y: 3, tick: 4 })
+  same(stripExtras({ X: 1, user_X: 2, user_Y: 3, tick: 4 }, { extras: ["X", "Y"], otherExtras: [] }, new Set(["Y"]), new Set()), { X: 1, user_Y: 3, tick: 4 })
 );
 
 // ── 2. struct-of-arrays rows ───────────────────────────────────────────────

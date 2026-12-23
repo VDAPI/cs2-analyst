@@ -23,7 +23,7 @@ const COLUMNS: { key: string; label: string; title: string }[] = [
   { key: "a", label: "A", title: "Asysty" },
   { key: "diff", label: "+/-", title: "Różnica zabójstw i śmierci" },
   { key: "adr", label: "ADR", title: "Średnie obrażenia na rundę" },
-  { key: "hltv", label: "HLTV", title: "Rating HLTV" },
+  { key: "hltv", label: "Rating", title: "Rating z zabójstw, śmierci, asyst, obrażeń i KAST; 1.00 to przeciętna gra" },
   { key: "hs", label: "HS%", title: "Procent zabójstw w głowę" },
   { key: "wb", label: "WB", title: "Zabójstwa przez ścianę (wallbang)" },
   { key: "sk", label: "SK", title: "Zabójstwa przez smoke" },
@@ -144,7 +144,7 @@ export function ScoreboardLegend() {
       <span className="font-mono text-[var(--text-secondary)]">WB</span> — zabójstwa przez ścianę ·{" "}
       <span className="font-mono text-[var(--text-secondary)]">SK</span> — zabójstwa przez smoke ·{" "}
       <span className="font-mono text-[var(--text-secondary)]">FK / FD</span> — pierwsze zabójstwa / pierwsze
-      śmierci w rundzie · <span className="font-mono text-[var(--text-secondary)]">HLTV</span> — rating;{" "}
+      śmierci w rundzie;{" "}
       <span className="text-[var(--accent-2)]">limonkowy</span> = najlepszy w meczu
     </p>
   );

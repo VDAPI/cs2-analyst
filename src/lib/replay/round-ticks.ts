@@ -13,6 +13,12 @@
  * value that fits Int16. Quantisation is per column (see COLUMNS): positions
  * are whole units, angles are 1/100 degree.
  *
+ * Velocity is stored exactly as demoparser2 returns it and corrected on decode:
+ * the parser divides the move since the previous *requested* tick by one tick,
+ * whatever the gap, so rows sampled every `interval` ticks read `interval`
+ * times too fast. Dividing on read (not on write) also repairs every blob
+ * stored before this was known, without its .dem.
+ *
  * A player with no row on a frame (not connected, spectating) is stored with
  * team 0 and is left out of that frame on decode.
  *
@@ -124,6 +130,7 @@ export interface ReplaySample {
   x: number;
   y: number;
   z: number;
+  /** Units per second, averaged over the last `interval` ticks. */
   velX: number;
   velY: number;
   velZ: number;
@@ -308,9 +315,9 @@ export function decodeRoundTicks(rec: {
         x: at(p, "x", f),
         y: at(p, "y", f),
         z: at(p, "z", f),
-        velX: at(p, "velX", f),
-        velY: at(p, "velY", f),
-        velZ: at(p, "velZ", f),
+        velX: at(p, "velX", f) / rec.interval,
+        velY: at(p, "velY", f) / rec.interval,
+        velZ: at(p, "velZ", f) / rec.interval,
         pitch: at(p, "pitch", f),
         yaw: at(p, "yaw", f),
         health: at(p, "health", f),

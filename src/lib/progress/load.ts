@@ -7,7 +7,7 @@
  */
 import type { AimStats, MechanicsStats, PrismaClient, TacticsStats, UtilityStats } from "@prisma/client";
 import type { AimSummary, MechanicsSummary, TacticsSummary, UtilitySummary } from "@/lib/findings/report";
-import { resolvePlayer, type Candidate, type ResolvedHow } from "./identity";
+import { isOwnPlayer, resolvePlayer, type Candidate, type ResolvedHow } from "./identity";
 import type { MatchInput } from "./metrics";
 
 /** Matches scanned to work out who the user is. */
@@ -17,6 +17,8 @@ export const MAX_PROGRESS_MATCHES = 200;
 export interface ProgressData {
   steamId: string | null;
   how: ResolvedHow;
+  /** The player is the account's own, not a teammate picked with ?player=. */
+  own: boolean;
   candidates: Candidate[];
   /** Analysed matches of the user in total (any player). */
   totalMatches: number;
@@ -81,6 +83,8 @@ export async function loadProgress(
     requested?: string | null;
     sessionSteamId?: string | null;
     faceitNickname?: string | null;
+    /** For screens other people see: never guess who the user is (see identity.ts). */
+    confirmedOnly?: boolean;
     limit: number;
   }
 ): Promise<ProgressData> {
@@ -95,14 +99,16 @@ export async function loadProgress(
     }),
   ]);
   const appearances = scan.flatMap((m) => m.players.map((p) => ({ steamId: p.steamId, name: p.name, date: m.date.toISOString() })));
-  const resolved = resolvePlayer({
+  const identity = {
     requested: opts.requested,
     sessionSteamId: opts.sessionSteamId,
     faceitNickname: opts.faceitNickname,
     appearances,
     totalMatches: scan.length,
-  });
-  const empty: ProgressData = { ...resolved, totalMatches, playerMatches: 0, matches: [] };
+    confirmedOnly: opts.confirmedOnly,
+  };
+  const resolved = resolvePlayer(identity);
+  const empty: ProgressData = { ...resolved, own: isOwnPlayer(identity), totalMatches, playerMatches: 0, matches: [] };
   if (!resolved.steamId) return empty;
   const steamId = resolved.steamId;
 

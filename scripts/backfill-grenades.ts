@@ -68,6 +68,7 @@ async function main() {
         throwerSteamId: g.throwerSteamId,
         throwerName: g.throwerName,
         grenadeType: g.type as "SMOKE" | "FLASH" | "HE" | "MOLOTOV" | "INCENDIARY" | "DECOY",
+        throwTick: g.throwTick,
         throwPosX: g.throwPos.x,
         throwPosY: g.throwPos.y,
         throwPosZ: g.throwPos.z,

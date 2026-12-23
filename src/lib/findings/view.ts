@@ -24,8 +24,10 @@ export interface FindingView {
   values: FindingValue[];
   detail: string;
   advice: string;
-  /** What it cost the team (S14): round win probability before / after, 0–1. */
+  /** What it cost the team (S14): round win probability before / after, 0–1; only where the model passed its CS2 check. */
   wp?: { before: number; after: number; kind: string } | null;
+  /** "Co zrobiłby pro" has an answer for this moment. */
+  proReady: boolean;
   /** Role the severity / advice were adjusted for (S31). */
   role?: string | null;
 }
@@ -50,6 +52,7 @@ export function toFindingView(f: Finding): FindingView {
       f.wpBefore != null && f.wpAfter != null
         ? { before: f.wpBefore, after: f.wpAfter, kind: f.wpKind ?? "death" }
         : null,
+    proReady: f.proReady,
     role: f.role,
   };
 }

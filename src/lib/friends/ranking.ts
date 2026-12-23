@@ -24,7 +24,6 @@ export const RANKING_METRICS: ProgressMetricKey[] = [
   "moving_first",
   "first_bullet",
   "crosshair",
-  "reaction",
   "flash_blind",
   "traded_deaths",
   "opening",
