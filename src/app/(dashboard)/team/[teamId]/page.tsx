@@ -24,6 +24,7 @@ import { MapPool, OnlyMap } from "@/components/team/overview/map-pool";
 import { MatchList } from "@/components/team/overview/match-list";
 import { Mistakes, TopMistake, loadMistakes } from "@/components/team/overview/mistakes";
 import { NextRival } from "@/components/team/overview/next-rival";
+import { RivalInsight } from "@/components/team/overview/rival-insight";
 import { MarkLegend, shareText } from "@/components/team/overview/share";
 import { TeamSwitch } from "@/components/team/overview/team-switch";
 import { UpgradeHint } from "@/components/billing/upgrade-hint";
@@ -61,7 +62,7 @@ export default async function TeamOverviewPage({ params }: Props) {
   const [all, rivalList, rivals, teams, access] = await Promise.all([
     findTeamMatches(prisma, ctx, Infinity),
     loadRivalList(prisma, ctx),
-    prisma.teamRival.findMany({ where: { teamId }, select: { name: true, steamIds: true } }),
+    prisma.teamRival.findMany({ where: { teamId }, select: { id: true, name: true, steamIds: true } }),
     listUserTeams(prisma, session.user.id),
     loadTeamAccess(prisma, teamId),
   ]);
@@ -122,11 +123,15 @@ export default async function TeamOverviewPage({ params }: Props) {
   const opponents = new Map(matches.map((m) => [m.input.matchId, opponentOf(m.others, rivals)]));
   // Not awaited here: outdated matches are analysed again first, the rest of the screen doesn't wait.
   const mistakes = loadMistakes(inputs, ctx.roster);
+  const rival = rivalToPrepare(rivalList.rows);
+  const insight = rival && rival.rival.demos > 0 && (
+    <RivalInsight t={t} ctx={ctx} rivalId={rival.rival.id} steamIds={rivals.find((r) => r.id === rival.rival.id)?.steamIds ?? []} maps={rival.rival.maps.map((m) => m.map)} />
+  );
   const bars = d.recent.length > RECENT_ROWS;
 
   return frame(
     <>
-      <NextRival t={t} teamId={teamId} found={rivalToPrepare(rivalList.rows)} canManage={canManageRivals(ctx.role)} insight={null} />
+      <NextRival t={t} teamId={teamId} found={rival} canManage={canManageRivals(ctx.role)} insight={insight} />
       <StudioColumns
         left={{
           panels: ["druzyna.trening"],

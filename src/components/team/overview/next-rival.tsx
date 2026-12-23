@@ -11,7 +11,7 @@ const LINE = "flex min-h-14 flex-wrap items-center gap-x-6 gap-y-3 border-b bord
 const CTA = cn(buttonVariants({ variant: "cta" }), "h-10 whitespace-nowrap px-4 max-sm:w-full sm:ml-auto pointer-coarse:h-11");
 
 /** The week's first job: the rival to get ready for, the one thing to know about them, their prep sheet. `insight` loads on its own: it may have to read their demos first. */
-export function NextRival({ t, teamId, found, canManage, insight }: { t: TFunction; teamId: string; found: { rival: RivalListRow; next: boolean } | null; canManage: boolean; insight: React.ReactNode }) {
+export function NextRival({ t, teamId, found, canManage, insight }: { t: TFunction; teamId: string; found: { rival: RivalListRow; next: boolean } | null; canManage: boolean; insight: React.ReactNode | null }) {
   if (!found) {
     if (!canManage) return null;
     return (
@@ -54,7 +54,7 @@ export function NextRival({ t, teamId, found, canManage, insight }: { t: TFuncti
           )}
         </ul>
       </div>
-      <Suspense fallback={<span aria-hidden className="h-12 w-64 max-w-full rounded-md bg-[var(--surface-2)] max-sm:w-full" />}>{insight}</Suspense>
+      {insight && <Suspense fallback={<span aria-hidden className="h-[58px] w-80 max-w-full rounded-md bg-[var(--surface-2)] max-sm:w-full" />}>{insight}</Suspense>}
       {met && (
         <p className="text-[13px] text-[var(--text-secondary)]">
           {t("teamOverview.met")}
