@@ -1,11 +1,13 @@
+import type { Metadata } from "next";
 import { CredentialsForm } from "@/components/auth/credentials-form";
 import { SteamLoginButton } from "@/components/auth/steam-login";
 import { DevLoginButton } from "@/components/auth/dev-login";
-import { AuthShell, AuthDivider } from "@/components/auth/auth-shell";
+import { AuthDivider, AuthLink, AuthShell, AuthTitle } from "@/components/auth/auth-shell";
+import { FormError } from "@/components/auth/auth-fields";
 import { getT } from "@/lib/i18n/server";
 import { isSteamLoginEnabled } from "@/lib/auth";
-import type { Metadata } from "next";
-import Link from "next/link";
+import { callbackParam } from "@/lib/callback-param";
+import { withCallback } from "@/lib/safe-callback";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
@@ -14,43 +16,30 @@ export async function generateMetadata(): Promise<Metadata> {
 
 interface Props {
   // NextAuth sends failed Steam sign-ins back here with ?error=<code>.
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; callbackUrl?: string }>;
 }
 
 export default async function LoginPage({ searchParams }: Props) {
   const { error } = await searchParams;
+  const callback = await callbackParam(searchParams);
   const { t } = await getT();
   return (
-    <AuthShell
-      title={t("auth.loginTitle")}
-      subtitle={t("auth.loginSubtitle")}
-      footer={
-        <>
-          {t("auth.noAccount")}{" "}
-          <Link href="/register" className="font-semibold text-[var(--accent)] hover:text-[var(--accent-hover)]">
-            {t("auth.createAccount")}
-          </Link>
-        </>
-      }
-    >
-      {error && (
-        <p role="alert" className="mb-4 rounded-lg border-l-[3px] border-[var(--mistake)] bg-[var(--mistake-muted)] px-3 py-2 text-sm text-[var(--mistake)]">
-          {t("auth.steamLoginFailed")}
-        </p>
-      )}
-      <CredentialsForm mode="login" />
-
-      {isSteamLoginEnabled() && (
-        <>
-          <AuthDivider label={t("auth.or")} />
-          <div className="flex justify-center">
-            <SteamLoginButton />
-          </div>
-        </>
-      )}
-
-      <div className="mt-4">
-        <DevLoginButton />
+    <AuthShell>
+      <div className="space-y-3">
+        <AuthTitle>{t("auth.loginTitle")}</AuthTitle>
+        {error && <FormError>{t("auth.steamLoginFailed")}</FormError>}
+        <CredentialsForm mode="login" callback={callback} />
+        {isSteamLoginEnabled() && (
+          <>
+            <AuthDivider label={t("auth.or")} />
+            <SteamLoginButton callback={callback} />
+          </>
+        )}
+        <DevLoginButton callback={callback} />
+        <div className="-mb-2 flex flex-wrap justify-between gap-x-4 text-[13px]">
+          <AuthLink href={withCallback("/recover", callback)}>{t("auth.forgot")}</AuthLink>
+          <AuthLink href={withCallback("/register", callback)}>{t("auth.createAccount")}</AuthLink>
+        </div>
       </div>
     </AuthShell>
   );
