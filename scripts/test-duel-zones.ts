@@ -1,0 +1,192 @@
+/**
+ * Regression test for the heatmaps' position balance. Run: npm run test:heatmaps
+ *
+ * Checks:
+ * 1. when a position may be coloured (MIN_DUELS, 90% range against the average),
+ *    and that the team's position tables use the same rule,
+ * 2. kills as events: duel / grenade / other, the trade window, sides per round,
+ * 3. the filters: lineup, rivals, side in the round, player, matches without us,
+ * 4. balance, order of the list, one opened position,
+ * 5. points view and the scale of its legend,
+ * 6. whose duels: our team, two unknown lineups, the most frequent lineup.
+ *
+ * No demo file or database required — everything here is pure.
+ */
+import {
+  heatEvents,
+  heatPoints,
+  lineupName,
+  MIN_DUELS,
+  outcomeOf,
+  rankZones,
+  resolveFocus,
+  zoneBalance,
+  zoneDetail,
+  zoneVerdict,
+  type HeatFilter,
+  type KillRow,
+  type LineupMatch,
+  type Side,
+} from "../src/lib/analysis/duel-zones";
+import { density } from "../src/lib/canvas/heatmap-layer";
+import { balanceText } from "../src/lib/canvas/zone-balance";
+import { spotVerdict } from "../src/lib/team/spot-stats";
+import { createSideResolver } from "../src/lib/utils/sideSplit";
+
+const checks: Array<[string, boolean]> = [];
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+// ─── 1. When a position gets a colour ────────────────────
+checks.push(
+  ["under 10 duels never a verdict, even 9–0 and 0–9", MIN_DUELS === 10 && zoneVerdict(9, 0, 0.5) === null && zoneVerdict(0, 9, 0.5) === null],
+  ["10–0 against 50% is better, 0–10 is worse", zoneVerdict(10, 0, 0.5) === "good" && zoneVerdict(0, 10, 0.5) === "bad"],
+  ["the average decides, not 50%: 5–22 is worse than 50%, not than 25%", zoneVerdict(5, 22, 0.5) === "bad" && zoneVerdict(5, 22, 0.25) === null],
+  ["a small gap on few duels has no colour (6–7 at 50%, 5–10 at 37%)", zoneVerdict(6, 7, 0.5) === null && zoneVerdict(5, 10, 0.37) === null],
+  ["the same share gets a colour once the sample is big", zoneVerdict(12, 8, 0.5) === null && zoneVerdict(120, 80, 0.5) === "good"],
+  ["equal to the average is never coloured", zoneVerdict(500, 500, 0.5) === null],
+  ["better for us = worse for the rival", zoneVerdict(30, 8, 0.55) === "good" && zoneVerdict(8, 30, 0.45) === "bad"],
+  [
+    "team position tables follow the same rule",
+    [[9, 0], [10, 0], [5, 22], [6, 7]].every(([kills, deaths]) => {
+      const row = { kills, deaths } as Parameters<typeof spotVerdict>[0];
+      return spotVerdict(row, 0.5) === zoneVerdict(kills, deaths, 0.5);
+    }),
+  ],
+  ["a share only from 10 duels, before that the count", balanceText(3, 6) === "3–6" && balanceText(5, 5) === "50%"]
+);
+
+// ─── A made-up match ─────────────────────────────────────
+// Team A finished on CT: T in rounds 1–12, CT from 13. x < 0 = "A", 0..100 = "Mid", else unnamed.
+const teamOf = new Map<string, Side>([["a1", "CT"], ["a2", "CT"], ["a3", "CT"], ["b1", "T"], ["b2", "T"]]);
+// Team A wins every round: as T until half-time, then as CT. ctScore = team A's score.
+const rounds = Array.from({ length: 14 }, (_, i) => ({ number: i + 1, winner: i < 12 ? "T" : "CT", ctScore: i + 1, tScore: 0 }));
+const TRADE = 3 * 64;
+const kill = (round: number, tick: number, by: string, victim: string, byX: number, victimX: number, more: Partial<KillRow> = {}): KillRow => ({
+  round,
+  tick,
+  attackerSteamId: by,
+  victimSteamId: victim,
+  weapon: "ak47",
+  headshot: false,
+  attackerPosX: byX,
+  attackerPosY: 0,
+  attackerPosZ: 10.4,
+  victimPosX: victimX,
+  victimPosY: 0,
+  victimPosZ: -20.6,
+  ...more,
+});
+const kills = [
+  kill(1, 1000, "b1", "a1", 50, -50), // a1 (T) dies on A, hit from Mid…
+  kill(1, 1000 + TRADE, "a2", "b1", -60, 50), // …traded at the very end of the window
+  kill(2, 2000, "b1", "a1", 50, -50), // not traded: a tick too late
+  kill(2, 2001 + TRADE, "a2", "b1", -60, 50),
+  kill(3, 3000, "b2", "a1", 500, -50, { weapon: "hegrenade" }), // a grenade, no duel
+  kill(3, 3100, "a2", "a3", -50, -40), // team kill
+  kill(3, 3200, "a1", "a1", -50, -50, { weapon: "world" }), // suicide
+  kill(13, 9000, "a3", "b2", -70, 50, { headshot: true }), // team A is CT now
+  kill(13, 9050, "b1", "ghost", 0, 0), // not on the scoreboard
+  kill(14, 9500, "b2", "a3", 500, -70), // from off every named position
+];
+const events = heatEvents({
+  match: "m1",
+  kills,
+  teamOf,
+  sideAt: createSideResolver(rounds),
+  placeOf: ({ x }) => (x < 0 ? "A" : x <= 100 ? "Mid" : null),
+  tradeTicks: TRADE,
+});
+const at = (round: number, victim: string) => events.find((e) => e.round === round && e.victim.id === victim)!;
+
+checks.push(
+  ["somebody missing from the scoreboard is left out", events.length === kills.length - 1],
+  ["a gun kill is a duel, a grenade is not", at(1, "a1").kind === "duel" && events.some((e) => e.kind === "utility" && e.weapon === "hegrenade")],
+  ["team kills and suicides are neither", events.filter((e) => e.kind === "other").length === 2],
+  ["traded exactly at the end of the window, not a tick later", at(1, "a1").traded && !at(2, "a1").traded],
+  ["a team kill never counts as traded", events.filter((e) => e.kind === "other").every((e) => !e.traded)],
+  ["sides swap at half-time", at(1, "a1").side === "T" && at(1, "b1").side === "CT" && at(13, "b2").side === "T" && at(14, "a3").side === "CT"],
+  ["both ends keep their height and position", at(1, "a1").by.z === 10 && at(1, "a1").victim.z === -21 && at(1, "a1").by.place === "Mid" && at(1, "a1").victim.place === "A"]
+);
+
+// ─── 3. Filters ──────────────────────────────────────────
+const ours: HeatFilter = { focus: new Map([["m1", "CT"]]), side: null, player: null };
+const theirs: HeatFilter = { ...ours, focus: new Map([["m1", "T"]]) };
+const total = (f: HeatFilter) => {
+  const b = zoneBalance(events, f);
+  return [b.wins, b.losses];
+};
+checks.push(
+  ["our duels 3–3, grenades and team kills left out", same(total(ours), [3, 3])],
+  ["the rivals see the mirror", same(total(theirs), [3, 3]) && outcomeOf(at(1, "a1"), ours) === "loss" && outcomeOf(at(1, "a1"), theirs) === "win"],
+  ["our T half: rounds 1–2, our CT half: 13–14", same(total({ ...ours, side: "T" }), [2, 2]) && same(total({ ...ours, side: "CT" }), [1, 1])],
+  ["halves add up to both sides", total({ ...ours, side: "T" })[0] + total({ ...ours, side: "CT" })[0] === total(ours)[0]],
+  ["one player: his wins and his deaths only", same(total({ ...ours, player: "a1" }), [0, 2]) && same(total({ ...ours, player: "a2" }), [2, 0])],
+  ["a match we did not play in is skipped", same(total({ ...ours, focus: new Map() }), [0, 0])]
+);
+
+// ─── 4. Balance and one position ─────────────────────────
+const balance = zoneBalance(events, ours);
+const zoneA = balance.zones.find((z) => z.place === "A")!;
+checks.push(
+  ["a win counts where our player stood, a loss where he died", zoneA.wins === 3 && zoneA.losses === 3 && balance.zones.length === 1],
+  ["the rival's balance stands elsewhere: Mid and unnamed", same(zoneBalance(events, theirs).zones.map((z) => [z.place, z.wins, z.losses]), [["Mid", 2, 3], [null, 1, 0]])],
+  ["positions add up to the total", zoneBalance(events, theirs).zones.reduce((n, z) => n + z.wins + z.losses, 0) === 6]
+);
+const z = (place: string | null, wins: number, losses: number) => ({ place, wins, losses, verdict: null });
+const ranked = rankZones([z("Dobra", 12, 3), z(null, 50, 50), z("Mała", 1, 2), z("Zła", 3, 12), z("Większa", 4, 5)]);
+checks.push(
+  ["the list starts with the worst position", same(ranked.enough.map((r) => r.place), ["Zła", "Dobra"])],
+  ["positions with few duels go apart, busiest first; unnamed is not a position", same(ranked.few.map((r) => r.place), ["Większa", "Mała"])]
+);
+const detail = zoneDetail(events, ours, "A");
+checks.push(
+  ["three deaths on A, one traded", detail.losses === 3 && detail.traded === 1 && detail.wins === 3],
+  ["where they hit from: Mid twice, unnamed once", same(detail.from, [{ place: "Mid", here: 2, everywhere: 2 }, { place: null, here: 1, everywhere: 1 }])],
+  ["who dies there most comes first", detail.players[0].id === "a1" && same(detail.players[0], { id: "a1", wins: 0, losses: 2, traded: 1 })],
+  ["players add up to the position", detail.players.reduce((n, p) => n + p.losses, 0) === 3 && detail.players.reduce((n, p) => n + p.wins, 0) === 3],
+  ["deaths in round order", same(detail.deaths.map((d) => d.round), [1, 2, 14])],
+  ["a position nobody died on is empty, not broken", same(zoneDetail(events, ours, "Mid"), { wins: 0, losses: 0, deaths: [], traded: 0, players: [], from: [] })]
+);
+const second = events.map((e) => ({ ...e, match: "m2" }));
+const both = zoneDetail([...events, ...second], { ...ours, focus: new Map([["m2", "CT"], ["m1", "CT"]]) }, "A");
+checks.push(["several matches: in the order of the match list", same(both.deaths.map((d) => d.match), ["m2", "m2", "m2", "m1", "m1", "m1"])]);
+
+// ─── 5. Points ───────────────────────────────────────────
+const everyone = { focus: null, side: null, player: null };
+checks.push(
+  ["deaths: every one, team kill and suicide too", heatPoints(events, "deaths", everyone).length === events.length],
+  ["kills: grenades yes, team kills and suicides no", heatPoints(events, "kills", everyone).length === events.length - 2],
+  ["a kill stands at the killer with his side", heatPoints(events, "kills", { ...ours, side: "CT" }).every((p) => p.at.id === "a3" && p.side === "CT" && p.at.x === -70)],
+  ["our deaths and theirs add up to everyone's", heatPoints(events, "deaths", ours).length + heatPoints(events, "deaths", theirs).length === events.length],
+  ["two kills don't reach the top of the scale", density([{ x: 100, y: 100 }, { x: 100, y: 100 }], 1024).top === 4],
+  ["the top of the scale is the busiest spot", density(Array.from({ length: 30 }, () => ({ x: 500, y: 500 })), 1024).top === 30],
+  ["events far apart don't add up", density(Array.from({ length: 9 }, (_, i) => ({ x: 60 + i * 110, y: 500 })), 1024).top === 4]
+);
+
+// ─── 6. Whose duels ──────────────────────────────────────
+const line = (id: string, ct: string[], t: string[]): LineupMatch => ({
+  id,
+  players: [...ct.map((s, i) => ({ steamId: s, name: s.toUpperCase(), team: "CT" as const, kills: i })), ...t.map((s, i) => ({ steamId: s, name: s.toUpperCase(), team: "T" as const, kills: i }))],
+});
+const m1 = line("m1", ["a", "b"], ["x", "y"]);
+const m2 = line("m2", ["p", "q"], ["r", "s"]);
+const mine = resolveFocus([m1, m2], (m) => m.players.find((p) => p.steamId === "y")?.team ?? null, () => {
+  throw new Error("not asked when we played");
+});
+const stranger = resolveFocus([m1], () => null, () => null);
+const strangers = resolveFocus([m1, m2], () => null, () => ({ side: (m) => (m.id === "m2" ? "T" : null), name: "S +1" }));
+checks.push(
+  ["ours where we played, nothing where we did not", mine.mode === "ours" && mine.names === null && same(mine.side, { m1: "T", m2: null })],
+  ["a match without us: two lineups under their names, never \"ours\"", stranger.mode === "lineups" && same(stranger.names, ["B +1", "Y +1"])],
+  ["several matches without us: the most frequent lineup", strangers.mode === "lineups" && same(strangers.names, ["S +1", null]) && same(strangers.side, { m1: null, m2: "T" })],
+  ["no common lineup: nobody is followed", same(resolveFocus([m1, m2], () => null, () => null).side, { m1: null, m2: null })],
+  ["the name is the best fragger and the rest", lineupName(m1.players.slice(0, 1)) === "A" && lineupName([]) === "?"]
+);
+
+let failed = 0;
+for (const [label, ok] of checks) {
+  if (!ok) failed++;
+  console.log(`${ok ? "✓" : "✗"} ${label}`);
+}
+console.log(`\n${checks.length - failed}/${checks.length} checks passed`);
+if (failed) process.exit(1);

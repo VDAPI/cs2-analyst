@@ -1,10 +1,11 @@
-import { prisma } from "@/lib/db/prisma";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { notFound } from "next/navigation";
+import { authOptions } from "@/lib/auth";
+import { prisma } from "@/lib/db/prisma";
+import { ownMatchWhere } from "@/lib/sharing/access";
+import { guessMemberSteamId } from "@/lib/team/load";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { radarConfigFor } from "@/lib/utils/maps";
-import { teamASidesFromScores } from "@/lib/utils/sideSplit";
 import { GrenadeViewer } from "./grenade-viewer";
 
 interface Props {
@@ -14,44 +15,42 @@ interface Props {
 export default async function GrenadeAnalysisPage({ params }: Props) {
   const { matchId } = await params;
   const session = await getServerSession(authOptions);
-  if (!session?.user?.id) notFound();
+  // Teammates read a team match too, like the 2D replay.
+  const where = await ownMatchWhere(matchId, { allowTeam: true });
+  if (!where || !session?.user?.id) notFound();
 
-  const match = await prisma.match.findFirst({
-    where: { id: matchId, upload: { userId: session.user.id } },
-    select: {
-      id: true,
-      map: true,
-      scoreCT: true,
-      scoreT: true,
-      players: {
-        select: { steamId: true, name: true, team: true },
+  const [match, me] = await Promise.all([
+    prisma.match.findFirst({
+      where,
+      select: {
+        map: true,
+        scoreCT: true,
+        scoreT: true,
+        players: { select: { steamId: true, name: true, team: true }, orderBy: { name: "asc" } },
+        _count: { select: { rounds: true } },
       },
-      rounds: {
-        select: { number: true, winner: true, ctScore: true, tScore: true },
-        orderBy: { number: "asc" },
-      },
-    },
-  });
-
+    }),
+    viewerSteamId(session.user.id),
+  ]);
   if (!match) notFound();
 
-  const mapConfig = radarConfigFor(match.map);
-
+  const players = match.players.map((p) => ({ steamId: p.steamId, name: p.name, team: p.team === "T" ? ("T" as const) : ("CT" as const) }));
   return (
     <GrenadeViewer
       matchId={matchId}
       mapName={mapDisplayName(match.map)}
-      mapRaw={match.map}
-      mapConfig={mapConfig}
-      players={match.players.map((p) => ({
-        steamId: p.steamId,
-        name: p.name,
-        team: p.team as "CT" | "T",
-      }))}
-      totalRounds={match.rounds.length}
+      mapConfig={radarConfigFor(match.map)}
+      players={players}
+      rounds={match._count.rounds}
       scoreCT={match.scoreCT}
       scoreT={match.scoreT}
-      teamASideByRound={Object.fromEntries(teamASidesFromScores(match.rounds))}
+      myTeam={players.find((p) => p.steamId === me)?.team ?? null}
     />
   );
+}
+
+/** The linked Steam account, else the player this account's demos have in common. */
+async function viewerSteamId(userId: string): Promise<string | null> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { steamId: true } });
+  return user?.steamId ?? guessMemberSteamId(prisma, userId);
 }

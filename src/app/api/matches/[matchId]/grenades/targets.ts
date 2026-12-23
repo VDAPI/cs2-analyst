@@ -1,0 +1,152 @@
+/**
+ * Every grenade of a match with its verdict, callouts and price, for the
+ * target map (/grenades). Verdicts come from the stored utility analysis
+ * (`throwEffects`), names from the zones drawn on /callouts first (the
+ * viewer's team before the shared ones), then from the demo's callouts.
+ */
+import type { PrismaClient } from "@prisma/client";
+import type { UtilityEvent } from "@/components/maps/utility-targets";
+import { getPlaceLookup, getUtilityStats } from "@/lib/analysis/persist-utility";
+import { freezeEndTick, ROUND_CLOCK_S, type Point3, type UtilityFrame, type UtilityMoment, type UtilityThrow } from "@/lib/analysis/utility";
+import { asKind, effectKey, throwEffects, throwPrice, throwVerdict } from "@/lib/analysis/utility-verdict";
+import { floorOf } from "@/lib/canvas/radar";
+import { decodeRoundTicksCached } from "@/lib/replay/decode-cache";
+import { lanesKey, shortPlace } from "@/lib/team/map-lanes";
+import { loadMapLanes, positionsTeamId } from "@/lib/team/map-lanes-load";
+import { withZones } from "@/lib/team/zones";
+import { radarConfigFor } from "@/lib/utils/maps";
+import { createSideResolver } from "@/lib/utils/sideSplit";
+
+export interface UtilityTargetsData {
+  events: UtilityEvent[];
+  /** $ of grenades left at death over the whole match, per player; null when the demo has no inventories. */
+  pocket: Record<string, number | null>;
+}
+
+/** A flash or HE goes off in the air: look for the name of the ground below it. */
+const DROPS = [0, 160, 320, 480, 640, 800];
+
+export async function loadUtilityTargets(
+  prisma: PrismaClient,
+  matchId: string,
+  opts: { viewerId?: string; round?: number | null }
+): Promise<UtilityTargetsData | null> {
+  const match = await prisma.match.findUnique({
+    where: { id: matchId },
+    select: {
+      map: true,
+      tickRate: true,
+      players: { select: { steamId: true, name: true, team: true } },
+      rounds: {
+        orderBy: { number: "asc" },
+        select: {
+          number: true,
+          winner: true,
+          ctScore: true,
+          tScore: true,
+          startTick: true,
+          ticks: true,
+          grenades: {
+            orderBy: { tick: "asc" },
+            select: {
+              id: true, tick: true, throwerSteamId: true, throwerName: true, grenadeType: true, throwTick: true,
+              throwPosX: true, throwPosY: true, throwPosZ: true, landPosX: true, landPosY: true, landPosZ: true,
+              damageDealt: true, playersFlashed: true, duration: true,
+            },
+          },
+          kills: {
+            where: { weapon: { in: ["hegrenade", "inferno", "molotov", "incgrenade"] } },
+            select: { attackerSteamId: true, victimSteamId: true, tick: true, weapon: true },
+          },
+          bombs: { where: { type: "PLANTED" }, select: { tick: true } },
+        },
+      },
+    },
+  });
+  if (!match) return null;
+
+  // Only a signed-in viewer may start a recomputation; others read what is stored.
+  const [stats, teamId] = await Promise.all([
+    opts.viewerId ? getUtilityStats(prisma, matchId) : prisma.utilityStats.findMany({ where: { matchId } }),
+    opts.viewerId ? positionsTeamId(prisma, opts.viewerId) : undefined,
+  ]);
+  const [{ zones }, base] = await Promise.all([loadMapLanes(prisma, match.map, teamId), getPlaceLookup(prisma, match.map)]);
+  const config = radarConfigFor(match.map);
+  const zoned = withZones(zones, base, match.map);
+  const placeOf = (p: Point3): string | null => {
+    for (const drop of DROPS) {
+      const at = { ...p, z: p.z - drop };
+      const name = floorOf(config, at.z) === floorOf(config, p.z) ? zoned(at) : null;
+      if (name) return shortPlace(lanesKey(match.map, teamId), name);
+    }
+    return null;
+  };
+
+  const teamOf = new Map(match.players.map((p) => [p.steamId, p]));
+  const sideOf = createSideResolver(match.rounds);
+  const throwOf = new Map(
+    stats.flatMap((s) =>
+      (Array.isArray(s.throws) ? (s.throws as unknown as UtilityThrow[]) : []).map(
+        (t) => [effectKey(s.steamId, { roundNumber: t.roundNumber, tick: t.detTick, type: t.type }), t] as const
+      )
+    )
+  );
+  const effects = throwEffects({
+    tickRate: match.tickRate,
+    grenades: match.rounds.flatMap((r) => r.grenades.map((g) => ({ ...g, roundNumber: r.number }))),
+    utility: stats.map((s) => ({ steamId: s.steamId, moments: Array.isArray(s.moments) ? (s.moments as unknown as UtilityMoment[]) : [] })),
+    kills: match.rounds.flatMap((r) =>
+      r.kills
+        .filter((k) => teamOf.get(k.attackerSteamId)?.team !== teamOf.get(k.victimSteamId)?.team)
+        .map((k) => ({ ...k, weapon: k.weapon ?? "", roundNumber: r.number }))
+    ),
+  });
+
+  const events = match.rounds
+    .filter((r) => opts.round == null || r.number === opts.round)
+    .flatMap((r): UtilityEvent[] => {
+      const live = r.ticks && r.grenades.length > 0 ? freezeEndTick(decodeRoundTicksCached(r.ticks) as UtilityFrame[], NaN) : NaN;
+      const plant = Math.min(Infinity, ...r.bombs.map((b) => b.tick));
+      return r.grenades.map((g) => {
+        const type = asKind(g.grenadeType);
+        const key = effectKey(g.throwerSteamId, { roundNumber: r.number, tick: g.tick, type });
+        const effect = effects.get(key);
+        const thrown = throwOf.get(key);
+        const player = teamOf.get(g.throwerSteamId);
+        const side = thrown?.side ?? sideOf(player?.team === "T" ? "T" : "CT", r.number);
+        const land = { x: g.landPosX, y: g.landPosY, z: g.landPosZ };
+        const from = g.throwTick != null ? { x: g.throwPosX, y: g.throwPosY, z: g.throwPosZ } : thrown ? { x: thrown.x, y: thrown.y, z: thrown.z } : null;
+        const left = Math.round(ROUND_CLOCK_S - (g.tick - live) / match.tickRate);
+        return {
+          id: g.id,
+          matchId,
+          type,
+          round: r.number,
+          side,
+          steamId: g.throwerSteamId,
+          player: player?.name ?? g.throwerName,
+          tick: g.tick,
+          throwTick: g.throwTick ?? thrown?.throwTick ?? null,
+          clock: g.tick < plant && left >= 0 && left <= ROUND_CLOCK_S ? left : null,
+          land,
+          place: placeOf(land),
+          from,
+          fromPlace: from ? placeOf(from) : null,
+          verdict: throwVerdict(effect),
+          cost: throwPrice(type, side),
+          damage: effect?.damage ?? 0,
+          kills: effect?.kills ?? 0,
+          flashed: effect?.flashed ?? 0,
+          blindSec: effect?.blindSec ?? 0,
+          teamHp: effect?.teamHp ?? 0,
+          teamBlindSec: effect?.teamBlindSec ?? 0,
+        };
+      });
+    });
+
+  return {
+    events,
+    // A link to one moment must not tell about the rest of the match.
+    pocket: opts.round != null ? {} : Object.fromEntries(stats.map((s) => [s.steamId, s.inventoryData ? s.unusedUtilityValue : null])),
+  };
+}

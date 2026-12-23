@@ -3,13 +3,13 @@ import { getServerSession } from "next-auth";
 import { z } from "zod";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
-import { LINEUP_KEY_RE } from "@/lib/training/lineup-trainer";
 import { MAP_CONFIGS } from "@/lib/utils/maps";
 import { rateLimit } from "@/lib/security/rate-limit-http";
 
 const schema = z.object({
   map: z.string().refine((m) => m in MAP_CONFIGS),
-  key: z.string().max(80).regex(LINEUP_KEY_RE),
+  /** Lineup.key = LineupGroup.id. */
+  key: z.string().uuid(),
   mastered: z.boolean(),
 });
 
@@ -24,13 +24,16 @@ export async function POST(req: Request) {
   if (!body.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   const { map, key, mastered } = body.data;
   if (mastered) {
+    const group = await prisma.lineupGroup.findFirst({ where: { id: key, map }, select: { id: true } });
+    if (!group) return NextResponse.json({ error: "Not found" }, { status: 404 });
     await prisma.lineupMastery.upsert({
       where: { userId_map_key: { userId, map, key } },
-      create: { userId, map, key },
-      update: {},
+      create: { userId, map, key, groupId: key },
+      update: { groupId: key },
     });
   } else {
-    await prisma.lineupMastery.deleteMany({ where: { userId, map, key } });
+    // Also a mark from before lineups had ids, now tied to this group.
+    await prisma.lineupMastery.deleteMany({ where: { userId, map, OR: [{ key }, { groupId: key }] } });
   }
   return NextResponse.json({ map, key, mastered });
 }

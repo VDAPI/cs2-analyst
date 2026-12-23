@@ -1,515 +1,328 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Play, X } from "lucide-react";
-import { Card, buttonVariants } from "@/components/ui";
-import { MapViewport } from "@/components/maps/map-viewport";
-import { useCanvasUiScale, useRadarImage } from "@/components/maps/use-canvas";
-import { ToolHeader } from "@/components/tools/tool-header";
-import { ControlGroup, Segmented, ToolSelect } from "@/components/tools/segmented";
-import { CANVAS_COLORS, GRENADE_STYLE, grenadeStyle } from "@/lib/canvas/palette";
-import { drawEmptyHint, drawRadarBackground, makeWorldToCanvas, TOOL_CANVAS_SIZE, type RadarConfig } from "@/lib/canvas/radar";
-import { sideInRound, type Side } from "@/lib/utils/sideSplit";
-import { cn } from "@/lib/utils/cn";
+import { ChevronDown, ChevronLeft, X } from "lucide-react";
+import { UtilityTargetsMap } from "@/components/maps/utility-targets-map";
+import { groupTargets, MIN_JUDGED, playerRows, repeatedWaste, tally, throwerRoutes, wasteOf, type Repeat, type UtilityEvent } from "@/components/maps/utility-targets";
+import { Panel, ReplayLink, Studio, StudioColumns, StudioHeader } from "@/components/studio";
+import { Button, InfoPopover, LazyDetails } from "@/components/ui";
+import { HE_MIN_HP, isWaste } from "@/lib/analysis/utility-verdict";
+import type { RadarConfig } from "@/lib/canvas/radar";
+import { useT } from "@/lib/i18n/client";
+import type { UtilityTargetsData } from "@/app/api/matches/[matchId]/grenades/targets";
+import { RepeatList, TargetList, VerdictLegend } from "./target-list";
+import { clockText, money, replayTick } from "./throw-text";
+import { FILTER_TYPES, NO_FILTER, passes, UtilityFilters, type FilterType, type PlayerInfo, type UtilityFilter } from "./utility-filters";
+import { PlayerTable, ThrowTable } from "./utility-tables";
 
-interface PlayerInfo {
-  steamId: string;
-  name: string;
-  team: "CT" | "T";
-}
+const PANEL = { repeats: "grenades.repeats", targets: "grenades.targets", players: "grenades.players", map: "grenades.map" };
 
-interface GrenadeEvent {
-  id: string;
-  tick: number;
-  round: number;
-  throwerSteamId: string;
-  throwerName: string;
-  type: string;
-  throwPos: { x: number; y: number; z: number };
-  landPos: { x: number; y: number; z: number };
-  damageDealt: number;
-  playersFlashed: number;
-  duration: number | null;
-}
-
-interface PlayerStats {
-  steamId: string;
-  name: string;
-  team: string;
-  smokes: number;
-  flashes: number;
-  hes: number;
-  molotovs: number;
-  flashEnemies: number;
-  utilDamage: number;
-}
-
-interface GrenadeViewerProps {
+interface Props {
   matchId: string;
   mapName: string;
-  mapRaw: string;
   mapConfig: RadarConfig | null;
   players: PlayerInfo[];
-  totalRounds: number;
+  rounds: number;
   scoreCT: number;
   scoreT: number;
-  /** Side of the team that finished on CT, per round (teamASidesFromScores). */
-  teamASideByRound: Record<number, Side>;
+  /** Side the viewer's team finished on; null when the viewer didn't play. */
+  myTeam: "CT" | "T" | null;
 }
 
-type SideFilter = "all" | "CT" | "T";
+type Load = { state: "loading" } | { state: "error" } | { state: "ready"; data: UtilityTargetsData };
 
-const TYPE_FILTERS = ["SMOKE", "FLASH", "HE", "MOLOTOV"] as const;
-type TypeFilter = (typeof TYPE_FILTERS)[number];
-
-const GRENADE_RADIUS: Record<string, number> = {
-  SMOKE: 20,
-  FLASH: 15,
-  HE: 15,
-  MOLOTOV: 18,
-  INCENDIARY: 18,
-  DECOY: 8,
-};
-
-const TAP_RADIUS = 30;
-
-function filterKey(type: string): TypeFilter | null {
-  if (type === "INCENDIARY") return "MOLOTOV";
-  return (TYPE_FILTERS as readonly string[]).includes(type) ? (type as TypeFilter) : null;
-}
-
-export function GrenadeViewer({
-  matchId,
-  mapName,
-  mapRaw,
-  mapConfig,
-  players,
-  totalRounds,
-  scoreCT,
-  scoreT,
-  teamASideByRound,
-}: GrenadeViewerProps) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const radar = useRadarImage(mapConfig?.radarImage ?? `/maps/${mapRaw}_radar.png`);
-  const worldToCanvas = useMemo(() => makeWorldToCanvas(mapConfig), [mapConfig]);
-  const [zoom, setZoom] = useState(1);
-  const ui = useCanvasUiScale(canvasRef, zoom);
-
-  const [grenades, setGrenades] = useState<GrenadeEvent[]>([]);
-  const [stats, setStats] = useState<PlayerStats[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-
-  const [showTypes, setShowTypes] = useState<Set<TypeFilter>>(() => new Set(TYPE_FILTERS));
-  const [roundFilter, setRoundFilter] = useState("all");
-  const [playerFilter, setPlayerFilter] = useState("all");
-  const [sideFilter, setSideFilter] = useState<SideFilter>("all");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+/** Where grenades land, how many did something, from where and by whom; "no effect" adds what it cost. */
+export function GrenadeViewer({ matchId, mapName, mapConfig, players, rounds, scoreCT, scoreT, myTeam }: Props) {
+  const t = useT();
+  const [load, setLoad] = useState<Load>({ state: "loading" });
+  const [attempt, setAttempt] = useState(0);
+  const [filter, setFilter] = useState<UtilityFilter>(() => ({ ...NO_FILTER, who: myTeam ? `team:${myTeam}` : "all" }));
+  const [waste, setWaste] = useState(false);
+  const [selected, setSelected] = useState<{ key: string; pinned: boolean } | null>(null);
+  const [focused, setFocused] = useState<readonly UtilityEvent[]>([]);
 
   useEffect(() => {
-    let cancelled = false;
-    setIsLoading(true);
-    const params = new URLSearchParams();
-    if (roundFilter !== "all") params.set("round", roundFilter);
-
-    fetch(`/api/matches/${matchId}/grenades?${params}`)
-      .then((r) => r.json())
-      .then((data) => {
-        if (cancelled) return;
-        setGrenades(data.grenades ?? []);
-        setStats(data.stats ?? []);
+    const abort = new AbortController();
+    setLoad({ state: "loading" });
+    fetch(`/api/matches/${matchId}/grenades?view=targets`, { signal: abort.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(String(res.status));
+        setLoad({ state: "ready", data: (await res.json()) as UtilityTargetsData });
       })
       .catch(() => {
-        if (!cancelled) setGrenades([]);
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
+        if (!abort.signal.aborted) setLoad({ state: "error" });
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [matchId, roundFilter]);
+    return () => abort.abort();
+  }, [matchId, attempt]);
 
-  const teamById = useMemo(() => new Map(players.map((p) => [p.steamId, p.team])), [players]);
+  const teamOf = useMemo(() => new Map(players.map((p) => [p.steamId, p.team])), [players]);
+  const data = load.state === "ready" ? load.data : null;
+  const events = useMemo(() => (data?.events ?? []).filter((e) => passes(e, filter, teamOf)), [data, filter, teamOf]);
+  // A name in the table picks a player: the others stay to pick from and compare with.
+  const compared = useMemo(() => (data?.events ?? []).filter((e) => passes(e, filter, teamOf, true)), [data, filter, teamOf]);
+  const onMap = useMemo(() => events.filter((e) => e.type !== "DECOY"), [events]);
+  const total = useMemo(() => tally(onMap), [onMap]);
+  const targets = useMemo(() => groupTargets(onMap, waste), [onMap, waste]);
+  const repeats = useMemo(() => repeatedWaste(onMap).slice(0, 3), [onMap]);
+  const rows = useMemo(() => playerRows(compared.filter((e) => e.type !== "DECOY"), waste), [compared, waste]);
+  const counts = useMemo(() => typeCounts(data?.events ?? [], filter, teamOf, waste), [data, filter, teamOf, waste]);
 
-  // Sides swap at half time: compare against the side the thrower played in that round.
-  const filtered = useMemo(
-    () =>
-      grenades.filter((g) => {
-        const key = filterKey(g.type);
-        if (!key || !showTypes.has(key)) return false;
-        if (playerFilter !== "all" && g.throwerSteamId !== playerFilter) return false;
-        if (sideFilter !== "all") {
-          const team = teamById.get(g.throwerSteamId);
-          if (team && sideInRound(team, g.round, teamASideByRound, totalRounds) !== sideFilter) return false;
+  const target = targets.find((x) => x.key === selected?.key && (!waste || wasteOf(x) > 0)) ?? null;
+  const inTarget = target ? (waste ? target.events.filter((e) => isWaste(e.verdict)) : target.events) : [];
+  const focus = useMemo(() => {
+    const shown = new Set(events.map((e) => e.id));
+    return focused.filter((e) => shown.has(e.id));
+  }, [events, focused]);
+  // The replay button opens the grenade under the pointer, else the first one listed.
+  const moment = target ? (focus[0] ?? throwerRoutes(inTarget)[0]?.events[0] ?? null) : null;
+
+  const select = useCallback((key: string | null, pinned: boolean) => {
+    setSelected(key ? { key, pinned } : null);
+    setFocused([]);
+  }, []);
+
+  const repeat = repeats.find((r) => focus.length > 1 && r.events[0].id === focus[0].id)?.key ?? null;
+  const pickRepeat = (r: Repeat) => {
+    setSelected({ key: `place:${r.place}`, pinned: true });
+    setFocused(r.events);
+  };
+
+  const wholeMatch = filter.round == null && filter.side === "all" && filter.hidden.length === 0;
+  const empty = data && data.events.length === 0;
+  // Stands in for the map and the lists: on a phone a message under an empty map would go unseen.
+  const status =
+    load.state === "loading" ? null : load.state === "error" ? (
+      <div role="alert" className="flex flex-wrap items-center gap-3 px-3 py-6 text-sm sm:px-5">
+        {t("grenadesView.error")}
+        <Button variant="secondary" size="sm" onClick={() => setAttempt((n) => n + 1)}>{t("grenadesView.retry")}</Button>
+      </div>
+    ) : empty ? (
+      <p className="px-3 py-6 text-sm text-[var(--text-secondary)] sm:px-5">{t("grenadesView.none")}</p>
+    ) : onMap.length === 0 || (waste && wasteOf(total) === 0) ? (
+      <div className="flex flex-wrap items-center gap-3 px-3 py-6 text-sm text-[var(--text-secondary)] sm:px-5">
+        {t("grenadesView.noneFiltered")}
+        <Button variant="secondary" size="sm" onClick={() => { setFilter(NO_FILTER); setWaste(false); }}>{t("grenadesView.clear")}</Button>
+      </div>
+    ) : null;
+
+  const share = (
+    <>
+      <span className="text-[var(--text-primary)]">{waste ? wasteOf(total) : total.worked}</span>
+      <span className="text-[var(--text-tertiary)]">/{total.judged}</span>
+    </>
+  );
+
+  return (
+    <Studio>
+      <StudioHeader
+        title={
+          <span className="flex min-w-0 items-center gap-1">
+            <Link
+              href="/grenades"
+              aria-label={t("grenadesView.back")}
+              className="-ml-2 grid h-11 w-9 shrink-0 place-items-center rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none"
+            >
+              <ChevronLeft aria-hidden className="h-5 w-5" />
+            </Link>
+            <span className="truncate">{mapName}</span>
+          </span>
         }
-        return true;
-      }),
-    [grenades, showTypes, playerFilter, sideFilter, teamById, teamASideByRound, totalRounds]
-  );
-
-  const selected = filtered.find((g) => g.id === selectedId) ?? null;
-
-  useEffect(() => {
-    const ctx = canvasRef.current?.getContext("2d");
-    if (!ctx) return;
-
-    drawRadarBackground(ctx, radar, mapName);
-    if (filtered.length === 0) {
-      drawEmptyHint(ctx, isLoading ? "Ładowanie…" : "Brak granatów dla tych filtrów");
-      return;
-    }
-
-    // Selected last so it sits on top
-    const ordered = selected ? [...filtered.filter((g) => g.id !== selected.id), selected] : filtered;
-    for (const g of ordered) {
-      const isSel = g.id === selected?.id;
-      const dim = selected && !isSel;
-      const style = grenadeStyle(g.type);
-      const radius = GRENADE_RADIUS[g.type] ?? 10;
-      const from = worldToCanvas(g.throwPos.x, g.throwPos.y);
-      const to = worldToCanvas(g.landPos.x, g.landPos.y);
-
-      ctx.save();
-      ctx.globalAlpha = isSel ? 1 : dim ? 0.2 : 0.6;
-      ctx.setLineDash([6, 4]);
-      ctx.strokeStyle = style.line;
-      ctx.lineWidth = (isSel ? 3 : 2) * ui;
-      ctx.beginPath();
-      ctx.moveTo(from.x, from.y);
-      ctx.lineTo(to.x, to.y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      ctx.globalAlpha = isSel ? 0.9 : dim ? 0.15 : 0.45;
-      ctx.beginPath();
-      ctx.arc(to.x, to.y, isSel ? radius * 1.4 : radius, 0, Math.PI * 2);
-      ctx.fillStyle = style.fill;
-      ctx.fill();
-      ctx.strokeStyle = style.line;
-      ctx.lineWidth = isSel ? 2 : 1;
-      ctx.stroke();
-
-      ctx.globalAlpha = isSel ? 1 : dim ? 0.2 : 0.5;
-      ctx.beginPath();
-      ctx.arc(from.x, from.y, (isSel ? 5 : 3) * ui, 0, Math.PI * 2);
-      ctx.fillStyle = style.line;
-      ctx.fill();
-
-      if (isSel) {
-        ctx.globalAlpha = 1;
-        ctx.beginPath();
-        ctx.arc(to.x, to.y, radius * 1.4 + 6 * ui, 0, Math.PI * 2);
-        ctx.strokeStyle = CANVAS_COLORS.accent;
-        ctx.lineWidth = 2;
-        ctx.shadowColor = CANVAS_COLORS.accent;
-        ctx.shadowBlur = 12;
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-  }, [filtered, selected, radar, worldToCanvas, mapName, isLoading, ui]);
-
-  const onTap = ({ x, y }: { x: number; y: number }) => {
-    let best: GrenadeEvent | null = null;
-    let bestDist = TAP_RADIUS * ui;
-    for (const g of filtered) {
-      const to = worldToCanvas(g.landPos.x, g.landPos.y);
-      const d = Math.hypot(to.x - x, to.y - y);
-      if (d < bestDist) {
-        bestDist = d;
-        best = g;
-      }
-    }
-    setSelectedId(best?.id ?? null);
-  };
-
-  const toggleType = (type: TypeFilter) => {
-    setShowTypes((prev) => {
-      const next = new Set(prev);
-      if (next.has(type)) next.delete(type);
-      else next.add(type);
-      return next;
-    });
-  };
-
-  const countByType = (type: TypeFilter) => filtered.filter((g) => filterKey(g.type) === type).length;
-  const totalFlashed = filtered.filter((g) => g.type === "FLASH").reduce((s, g) => s + g.playersFlashed, 0);
-  const totalDamage = filtered.reduce((s, g) => s + g.damageDealt, 0);
-
-  const ctPlayers = players.filter((p) => p.team === "CT");
-  const tPlayers = players.filter((p) => p.team === "T");
-  const sortedStats = [...stats].sort(
-    (a, b) => b.utilDamage + b.flashEnemies * 10 - (a.utilDamage + a.flashEnemies * 10)
-  );
-
-  return (
-    <div className="flex flex-col gap-4">
-      <ToolHeader
-        backHref="/grenades"
-        backLabel="Granaty"
-        overline="Granaty i utility"
-        title={mapName}
-        scoreCT={scoreCT}
-        scoreT={scoreT}
-        loading={isLoading}
-      />
-
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,720px)_minmax(260px,1fr)] lg:items-start">
-        <div className="min-w-0 space-y-2">
-          <MapViewport onZoomChange={setZoom} canvasRef={canvasRef} size={TOOL_CANVAS_SIZE} onTap={onTap} label={`Granaty na mapie ${mapName}`} />
-
-          {selected ? (
-            <SelectedGrenade grenade={selected} matchId={matchId} onClose={() => setSelectedId(null)} />
-          ) : (
-            <p className="text-[13px] text-[var(--text-tertiary)]">
-              Dotknij miejsca lądowania granatu albo wybierz go z listy niżej.
+        center={
+          total.judged > 0 ? (
+            <p className="flex items-baseline gap-2.5 whitespace-nowrap font-mono text-[34px] font-semibold leading-none tracking-[-0.04em] tabular-nums sm:text-[44px]">
+              {waste ? (
+                <>
+                  <span className="[word-spacing:-0.35em]">{money(total.wasteCost)}</span>
+                  <span className="text-base font-normal tracking-normal text-[var(--text-secondary)]">{t("grenadesView.ofCost", { cost: money(total.cost) })}</span>
+                </>
+              ) : (
+                <>
+                  <span>{share}</span>
+                  <span className="font-sans text-base font-normal tracking-normal text-[var(--text-secondary)]">{t("grenadesView.worked")}</span>
+                </>
+              )}
             </p>
-          )}
+          ) : undefined
+        }
+        meta={
+          <span className="font-mono text-base font-semibold tabular-nums">
+            <span className="text-[var(--ct-blue)]">{scoreCT}</span>
+            <span className="text-[var(--text-tertiary)]">:</span>
+            <span className="text-[var(--t-gold)]">{scoreT}</span>
+          </span>
+        }
+      />
+      {load.state !== "error" && !empty && (
+        <div className={load.state === "loading" ? "invisible" : undefined}>
+          <UtilityFilters
+            filter={filter}
+            onChange={setFilter}
+            waste={waste}
+            onWaste={setWaste}
+            totals={{ judged: total.judged, waste: wasteOf(total) }}
+            counts={counts}
+            players={players}
+            rounds={rounds}
+            myTeam={myTeam}
+          />
         </div>
-
-        <Card className="space-y-5">
-          <ControlGroup label="Typy granatów">
-            <div className="grid grid-cols-2 gap-1.5">
-              {TYPE_FILTERS.map((type) => {
-                const style = GRENADE_STYLE[type];
-                const active = showTypes.has(type);
-                return (
-                  <button
-                    key={type}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => toggleType(type)}
-                    className={cn(
-                      "flex min-h-10 items-center gap-2 rounded-lg border px-2.5 text-[13px] font-semibold transition-colors duration-150",
-                      active
-                        ? "border-[var(--border-hover)] bg-[var(--surface-2)] text-[var(--text-primary)]"
-                        : "border-transparent text-[var(--text-disabled)] line-through"
-                    )}
+      )}
+      {status ?? (
+        <StudioColumns
+          // On a phone the map comes first: the list under it explains the ring just tapped.
+          className="border-b border-[var(--border)] [&>*:last-child]:order-first [&>*:last-child]:border-b [&>*:last-child]:border-[var(--border)] [&>*:first-child]:border-b-0 @[60rem]/studio:[&>*:last-child]:order-none @[60rem]/studio:[&>*:last-child]:border-b-0"
+          left={{
+            panels: [...(repeats.length > 0 ? [PANEL.repeats] : []), PANEL.targets, PANEL.players],
+            content: (
+              <>
+                {repeats.length > 0 && (
+                  <Panel
+                    id={PANEL.repeats}
+                    title={t("grenadesView.repeats")}
+                    summary={<span className="text-[var(--warning)]">{repeats.map((r) => `${r.events.length}×`).join(" ")}</span>}
+                    className="!grow-0"
                   >
-                    <span
-                      className="h-3 w-3 shrink-0 rounded-full"
-                      style={{ backgroundColor: active ? style.token : "var(--surface-4)" }}
-                    />
-                    {style.label}
-                    <span className="ml-auto font-mono text-xs tabular-nums text-[var(--text-tertiary)]">
-                      {countByType(type)}
+                    <RepeatList repeats={repeats} selected={repeat} onSelect={pickRepeat} />
+                  </Panel>
+                )}
+                <Panel
+                  id={PANEL.targets}
+                  title={t("grenadesView.targets")}
+                  summary={share}
+                  actions={
+                    <span className="ml-auto flex items-center gap-3 py-1.5">
+                      {data && !empty && <VerdictLegend {...total} waste={waste} />}
+                      <Rules />
                     </span>
-                  </button>
-                );
-              })}
-            </div>
-          </ControlGroup>
-
-          <ControlGroup label="Runda">
-            <ToolSelect value={roundFilter} onChange={(e) => setRoundFilter(e.target.value)} aria-label="Runda">
-              <option value="all">Wszystkie rundy</option>
-              {Array.from({ length: totalRounds }, (_, i) => i + 1).map((r) => (
-                <option key={r} value={r}>
-                  Runda {r}
-                </option>
-              ))}
-            </ToolSelect>
-          </ControlGroup>
-
-          <ControlGroup label="Strona w rundzie">
-            <Segmented<SideFilter>
-              label="Strona"
-              value={sideFilter}
-              onChange={setSideFilter}
-              options={[
-                { value: "all", label: "Obie" },
-                { value: "CT", label: "CT", tone: "ct" },
-                { value: "T", label: "T", tone: "t" },
-              ]}
-            />
-          </ControlGroup>
-
-          <ControlGroup label="Gracz">
-            <ToolSelect value={playerFilter} onChange={(e) => setPlayerFilter(e.target.value)} aria-label="Gracz">
-              <option value="all">Wszyscy gracze</option>
-              {ctPlayers.length > 0 && (
-                <optgroup label="Drużyna kończąca jako CT">
-                  {ctPlayers.map((p) => (
-                    <option key={p.steamId} value={p.steamId}>{p.name}</option>
-                  ))}
-                </optgroup>
-              )}
-              {tPlayers.length > 0 && (
-                <optgroup label="Drużyna kończąca jako T">
-                  {tPlayers.map((p) => (
-                    <option key={p.steamId} value={p.steamId}>{p.name}</option>
-                  ))}
-                </optgroup>
-              )}
-            </ToolSelect>
-          </ControlGroup>
-
-          <div className="grid grid-cols-3 gap-2 border-t border-[var(--divider)] pt-4">
-            <SummaryStat label="Granaty" value={filtered.length} />
-            <SummaryStat label="Oślepieni" value={totalFlashed} color="var(--flash)" />
-            <SummaryStat label="Obrażenia" value={totalDamage} color="var(--he)" />
-          </div>
-        </Card>
-      </div>
-
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Card className="p-0 md:p-0">
-          <div className="px-4 pt-4 md:px-5 md:pt-5">
-            <h2 className="label-overline text-[var(--text-tertiary)]">Utility graczy (cały mecz)</h2>
-          </div>
-          <div className="mt-3 overflow-x-auto pb-2">
-            <table className="w-full min-w-[440px] text-sm">
-              <thead>
-                <tr className="bg-[rgba(190,160,255,0.03)] text-left text-[var(--text-tertiary)]">
-                  <th className="sticky left-0 z-10 bg-[var(--surface-1)] px-4 py-2 font-semibold">Gracz</th>
-                  <th className="px-2 py-2 text-right font-semibold" style={{ color: "var(--smoke)" }} title="Smoke">S</th>
-                  <th className="px-2 py-2 text-right font-semibold" style={{ color: "var(--flash)" }} title="Flash">F</th>
-                  <th className="px-2 py-2 text-right font-semibold" style={{ color: "var(--he)" }} title="HE">HE</th>
-                  <th className="px-2 py-2 text-right font-semibold" style={{ color: "var(--molotov)" }} title="Molotov">M</th>
-                  <th className="px-2 py-2 text-right font-semibold" title="Oślepieni wrogowie">Oślep.</th>
-                  <th className="px-4 py-2 text-right font-semibold" title="Obrażenia z utility">Obr.</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sortedStats.map((s) => {
-                  const active = playerFilter === s.steamId;
-                  return (
-                    <tr
-                      key={s.steamId}
-                      className={cn(
-                        "border-t border-[var(--divider)] transition-colors",
-                        active ? "bg-[var(--accent-muted)]" : "hover:bg-[var(--surface-2)]"
-                      )}
-                    >
-                      <td
-                        className={cn(
-                          "sticky left-0 z-10 max-w-[150px] border-l-2 px-4 py-1",
-                          active ? "bg-[var(--surface-3)]" : "bg-[var(--surface-1)]",
-                          s.team === "CT" ? "border-l-[rgba(90,169,255,0.6)]" : "border-l-[rgba(255,194,61,0.6)]"
-                        )}
+                  }
+                  className="!grow-0"
+                  bodyClassName="@container/targets"
+                >
+                  {load.state === "loading" ? (
+                    <p role="status" className="px-3 py-6 text-sm text-[var(--text-secondary)] sm:px-5">{t("grenadesView.loading")}</p>
+                  ) : (
+                    <TargetList
+                      targets={targets}
+                      waste={waste}
+                      selected={target?.key ?? null}
+                      pinned={selected?.pinned ?? false}
+                      onSelect={(key) => select(key, false)}
+                      focus={focus}
+                      onFocus={(e) => setFocused([e])}
+                    />
+                  )}
+                </Panel>
+                <Panel
+                  id={PANEL.players}
+                  title={t("grenadesView.players")}
+                  summary={rows[0] && <span className="truncate">{rows[0].player} {waste ? money(rows[0].wasteCost) : `${rows[0].worked}/${rows[0].judged}`}</span>}
+                  bodyClassName="@container/targets"
+                >
+                  {load.state === "ready" && (
+                    <PlayerTable
+                      rows={rows}
+                      waste={waste}
+                      pocket={wholeMatch ? (data?.pocket ?? null) : null}
+                      teamOf={teamOf}
+                      picked={teamOf.has(filter.who) ? filter.who : null}
+                      onPick={(who) => setFilter({ ...filter, who: who ?? "all" })}
+                    />
+                  )}
+                </Panel>
+              </>
+            ),
+          }}
+          right={{
+            panels: [PANEL.map],
+            content: (
+              <Panel
+                id={PANEL.map}
+                title={t("grenadesView.map")}
+                actions={
+                  target && (
+                    <span className="ml-auto flex min-w-0 items-center gap-2 py-1.5">
+                      <button
+                        type="button"
+                        onClick={() => select(null, false)}
+                        aria-label={t("grenadesView.unselect")}
+                        className="flex h-8 min-w-0 items-center gap-2 rounded-md border border-[var(--border)] px-2 text-sm hover:border-[var(--border-hover)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11"
                       >
-                        <button
-                          type="button"
-                          onClick={() => setPlayerFilter(active ? "all" : s.steamId)}
-                          className={cn(
-                            "min-h-9 w-full truncate text-left font-mono transition-colors",
-                            active ? "font-semibold text-[var(--text-primary)]" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                          )}
-                        >
-                          {s.name}
-                        </button>
-                      </td>
-                      <td className="px-2 py-1 text-right font-mono tabular-nums">{s.smokes}</td>
-                      <td className="px-2 py-1 text-right font-mono tabular-nums">{s.flashes}</td>
-                      <td className="px-2 py-1 text-right font-mono tabular-nums">{s.hes}</td>
-                      <td className="px-2 py-1 text-right font-mono tabular-nums">{s.molotovs}</td>
-                      <td className="px-2 py-1 text-right font-mono tabular-nums text-[var(--flash)]">{s.flashEnemies}</td>
-                      <td className="px-4 py-1 text-right font-mono tabular-nums text-[var(--he)]">{s.utilDamage}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-
-        <Card className="p-0 md:p-0">
-          <div className="px-4 pt-4 md:px-5 md:pt-5">
-            <h2 className="label-overline text-[var(--text-tertiary)]">
-              Rzuty <span className="font-mono tabular-nums">({filtered.length})</span>
-            </h2>
-          </div>
-          <ul className="mt-2 max-h-[420px] space-y-0.5 overflow-y-auto px-2 pb-3 md:px-3">
-            {filtered.map((g) => {
-              const style = grenadeStyle(g.type);
-              const isSel = g.id === selectedId;
-              return (
-                <li key={g.id}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedId(isSel ? null : g.id)}
-                    aria-pressed={isSel}
-                    className={cn(
-                      "flex min-h-10 w-full items-center gap-2 rounded-md px-2.5 text-left text-[13px] transition-colors duration-150",
-                      isSel ? "bg-[var(--surface-3)] ring-1 ring-[var(--accent)]" : "hover:bg-[var(--surface-2)]"
-                    )}
-                  >
-                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: style.token }} />
-                    <span className="w-8 shrink-0 font-mono tabular-nums text-[var(--text-tertiary)]">R{g.round}</span>
-                    <span className="min-w-0 flex-1 truncate font-mono text-[var(--text-secondary)]">{g.throwerName}</span>
-                    <span className="shrink-0 text-[var(--text-tertiary)]">{style.label}</span>
-                    {g.damageDealt > 0 && (
-                      <span className="w-9 shrink-0 text-right font-mono tabular-nums text-[var(--he)]">{g.damageDealt}</span>
-                    )}
-                    {g.playersFlashed > 0 && (
-                      <span className="w-9 shrink-0 text-right font-mono tabular-nums text-[var(--flash)]">×{g.playersFlashed}</span>
-                    )}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </Card>
-      </div>
-    </div>
+                        <b className="truncate font-display font-semibold">{target.name ?? t("grenadesView.unnamed")}</b>
+                        <X aria-hidden className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" />
+                      </button>
+                      {moment && (
+                        <>
+                          <span className="hidden shrink-0 font-mono text-sm tabular-nums text-[var(--text-secondary)] sm:inline">
+                            R{moment.round} {moment.clock != null && clockText(moment.clock)}
+                          </span>
+                          <ReplayLink
+                            target={{ matchId, round: moment.round, tick: replayTick(moment), player: moment.steamId }}
+                            time={moment.clock != null ? clockText(moment.clock) : undefined}
+                          />
+                        </>
+                      )}
+                    </span>
+                  )
+                }
+              >
+                {/* A long list beside it scrolls; the map stays in view. */}
+                <div className="@[60rem]/studio:sticky @[60rem]/studio:top-0">
+                  <UtilityTargetsMap
+                  targets={targets}
+                  mapName={mapName}
+                  mapConfig={mapConfig}
+                  waste={waste}
+                  selected={target?.key ?? null}
+                  onSelect={(key) => select(key, true)}
+                  focus={focus}
+                  label={t("grenadesView.mapLabel", { map: mapName })}
+                  className="rounded-none border-0 shadow-none"
+                />
+                </div>
+              </Panel>
+            ),
+          }}
+        />
+      )}
+      {events.length > 0 && (
+        <LazyDetails
+          className="group/throws"
+          summary={
+            <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-3 font-display text-sm font-semibold uppercase tracking-[0.08em] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none sm:px-5 [&::-webkit-details-marker]:hidden">
+              <ChevronDown aria-hidden className="h-4 w-4 -rotate-90 text-[var(--text-secondary)] transition-transform group-open/throws:rotate-0" />
+              {t("grenadesView.throws")}
+              <span className="font-mono tabular-nums text-[var(--text-secondary)]">{events.length}</span>
+            </summary>
+          }
+        >
+          <ThrowTable events={events} />
+        </LazyDetails>
+      )}
+    </Studio>
   );
 }
 
-function SummaryStat({ label, value, color }: { label: string; value: number; color?: string }) {
-  return (
-    <div className="min-w-0">
-      <p className="label-overline truncate text-[var(--text-tertiary)]">{label}</p>
-      <p className="font-mono text-xl font-bold tabular-nums" style={{ color: color ?? "var(--text-primary)" }}>
-        {value}
-      </p>
-    </div>
-  );
+/** What each type switch would leave: every filter but the types themselves. */
+function typeCounts(events: UtilityEvent[], filter: UtilityFilter, teamOf: Map<string, "CT" | "T">, waste: boolean): Record<FilterType, number> {
+  const open = events.filter((e) => passes(e, { ...filter, hidden: [] }, teamOf) && (!waste || isWaste(e.verdict)));
+  const count = (type: FilterType) => open.filter((e) => e.type === type).length;
+  return Object.fromEntries(FILTER_TYPES.map((type) => [type, count(type)])) as Record<FilterType, number>;
 }
 
-function SelectedGrenade({
-  grenade,
-  matchId,
-  onClose,
-}: {
-  grenade: GrenadeEvent;
-  matchId: string;
-  onClose: () => void;
-}) {
-  const style = grenadeStyle(grenade.type);
-  const effect =
-    grenade.damageDealt > 0
-      ? `${grenade.damageDealt} obrażeń`
-      : grenade.playersFlashed > 0
-        ? `oślepił ${grenade.playersFlashed}`
-        : grenade.type === "SMOKE"
-          ? "zasłona"
-          : "bez efektu";
-
+function Rules() {
+  const t = useT();
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-[var(--border-active)] bg-[var(--surface-2)] px-3 py-2 text-sm">
-      <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: style.token }} />
-      <span className="font-semibold text-[var(--text-primary)]">{style.label}</span>
-      <span className="truncate font-mono text-[var(--text-secondary)]">{grenade.throwerName}</span>
-      <span className="font-mono tabular-nums text-[var(--text-tertiary)]">R{grenade.round}</span>
-      <span className="text-[var(--text-tertiary)]">{effect}</span>
-      <div className="ml-auto flex items-center gap-1">
-        <Link
-          href={`/replay/${matchId}?round=${grenade.round}&tick=${grenade.tick}`}
-          className={cn(buttonVariants({ variant: "secondary", size: "sm" }))}
-        >
-          <Play className="h-3.5 w-3.5" />
-          W replayu
-        </Link>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Zamknij"
-          className="flex h-9 w-9 items-center justify-center rounded-md text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-    </div>
+    <InfoPopover label={t("grenadesView.infoLabel")}>
+      <ul className="space-y-1.5">
+        <li>{t("grenadesView.infoHe", { hp: HE_MIN_HP })}</li>
+        <li>{t("grenadesView.infoFlash")}</li>
+        <li>{t("grenadesView.infoMolotov")}</li>
+        <li>{t("grenadesView.infoTeam")}</li>
+        <li>{t("grenadesView.infoSmoke")}</li>
+        <li>{t("grenadesView.infoSample", { n: MIN_JUDGED })}</li>
+        <li>{t("grenadesView.infoPocket")}</li>
+      </ul>
+    </InfoPopover>
   );
 }

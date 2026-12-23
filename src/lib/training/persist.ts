@@ -1,19 +1,15 @@
 /**
- * DB side of the lineup trainer and the daily routine (S22): mastered
- * lineups, the lineups behind a finding, the day's lineups.
+ * DB side of the lineup trainer and the daily routine (S22): the lineups
+ * behind a finding, the day's lineups.
  */
 import type { PrismaClient } from "@prisma/client";
-import { getMapLineups } from "@/lib/analysis/persist-utility";
 import type { Lineup } from "@/lib/analysis/lineups";
 import { UTILITY_VERSION, type UtilityThrow } from "@/lib/analysis/utility";
+import { lineupPlaces } from "@/lib/lineups/names";
+import { loadLineupBase, loadMastered } from "@/lib/lineups/persist";
 import { MAP_CONFIGS } from "@/lib/utils/maps";
 import { hasLineupPractice, practiceLineups, routineLineups, throwForFinding, type LineupPick } from "./lineup-trainer";
 import type { Routine } from "./routine";
-
-export async function loadMastered(prisma: PrismaClient, userId: string, map: string): Promise<Set<string>> {
-  const rows = await prisma.lineupMastery.findMany({ where: { userId, map }, select: { key: true } });
-  return new Set(rows.map((r) => r.key));
-}
 
 export interface FindingPractice {
   findingId: string;
@@ -37,8 +33,7 @@ export interface FindingPractice {
 export async function findingPractice(
   prisma: PrismaClient,
   userId: string,
-  findingId: string,
-  lineups?: Lineup[]
+  findingId: string
 ): Promise<FindingPractice | null> {
   const f = await prisma.finding.findUnique({
     where: { id: findingId },
@@ -59,7 +54,7 @@ export async function findingPractice(
   });
   const throws = Array.isArray(stats?.throws) ? (stats.throws as unknown as UtilityThrow[]) : [];
   const thrown = throwForFinding(throws, f);
-  const base = lineups ?? (await getMapLineups(prisma, f.match.map));
+  const base = thrown ? await loadLineupBase(prisma, f.match.map, await lineupPlaces(prisma, userId, f.match.map)) : [];
   return {
     findingId: f.id,
     type: f.type,
@@ -82,6 +77,7 @@ export async function loadRoutineLineups(
   routine: Pick<Routine, "lineupTypes">
 ): Promise<Lineup[]> {
   if (!map || !MAP_CONFIGS[map] || routine.lineupTypes.length === 0) return [];
-  const [lineups, mastered] = await Promise.all([getMapLineups(prisma, map), loadMastered(prisma, userId, map)]);
+  const lineups = await loadLineupBase(prisma, map, await lineupPlaces(prisma, userId, map));
+  const mastered = await loadMastered(prisma, userId, map);
   return routineLineups(lineups, mastered, { types: routine.lineupTypes });
 }

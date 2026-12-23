@@ -1,51 +1,25 @@
+import { getServerSession } from "next-auth";
+import { notFound } from "next/navigation";
+import { HeatmapExplorer } from "@/components/maps/heatmap-explorer";
+import { heatScope, loadZoneShapes } from "@/lib/analysis/duel-zones-load";
+import { TRADE_WINDOW_S } from "@/lib/analysis/tactics";
+import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { ownMatchWhere } from "@/lib/sharing/access";
-import { notFound } from "next/navigation";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import { radarConfigFor } from "@/lib/utils/maps";
-import { HeatmapViewer } from "./heatmap-viewer";
 
 interface Props {
   params: Promise<{ matchId: string }>;
 }
 
+/** Duels of one match, for its uploader and, in a team or rival match, their teammates. */
 export default async function HeatmapPage({ params }: Props) {
   const { matchId } = await params;
+  const [session, where] = await Promise.all([getServerSession(authOptions), ownMatchWhere(matchId, { allowTeam: true })]);
+  const userId = session?.user?.id;
+  const match = userId && where ? await prisma.match.findFirst({ where, select: { id: true, map: true } }) : null;
+  if (!userId || !match) notFound();
+  const [scope, shapes] = await Promise.all([heatScope(prisma, userId, [match.id]), loadZoneShapes(prisma, userId, match.map)]);
 
-  // The uploader's own match only (the heatmap API is owner-only too).
-  const where = await ownMatchWhere(matchId);
-  if (!where) notFound();
-
-  const match = await prisma.match.findFirst({
-    where,
-    select: {
-      id: true,
-      map: true,
-      scoreCT: true,
-      scoreT: true,
-      players: {
-        select: { steamId: true, name: true, team: true },
-      },
-    },
-  });
-
-  if (!match) notFound();
-
-  const mapConfig = radarConfigFor(match.map);
-
-  return (
-    <HeatmapViewer
-      matchId={matchId}
-      mapName={mapDisplayName(match.map)}
-      mapRaw={match.map}
-      mapConfig={mapConfig}
-      players={match.players.map((p) => ({
-        steamId: p.steamId,
-        name: p.name,
-        team: p.team as "CT" | "T",
-      }))}
-      scoreCT={match.scoreCT}
-      scoreT={match.scoreT}
-    />
-  );
+  return <HeatmapExplorer matchId={match.id} map={match.map} mapName={mapDisplayName(match.map)} scope={scope} shapes={shapes} tradeSeconds={TRADE_WINDOW_S} />;
 }

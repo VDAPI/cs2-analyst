@@ -93,6 +93,15 @@ jobs:
       - name: Callout zones, brush and radar floors regression tests
         if: ${{ !cancelled() }}
         run: npm run test:callouts
+      - name: Zone balance regression tests
+        if: ${{ !cancelled() }}
+        run: npm run test:heatmaps
+      - name: Grenade verdict regression tests
+        if: ${{ !cancelled() }}
+        run: npm run test:utility-verdict
+      - name: Lineup regression tests
+        if: ${{ !cancelled() }}
+        run: npm run test:lineups
 
       - name: Tactics (trades, economy, positions) regression tests
         if: ${{ !cancelled() }}

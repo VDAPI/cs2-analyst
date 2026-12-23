@@ -1,361 +1,430 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Crosshair, Skull, X } from "lucide-react";
-import { Card } from "@/components/ui";
-import { MapViewport } from "./map-viewport";
-import { useCanvasUiScale, useRadarImage } from "./use-canvas";
-import { ToolHeader } from "@/components/tools/tool-header";
-import { ControlGroup, Segmented, ToggleRow, ToolSelect } from "@/components/tools/segmented";
-import { CANVAS_COLORS } from "@/lib/canvas/palette";
-import { drawEmptyHint, drawRadarBackground, makeWorldToCanvas, TOOL_CANVAS_SIZE, type RadarConfig } from "@/lib/canvas/radar";
-import { drawHeatmapLayer, HEATMAP_LEGEND_GRADIENT } from "@/lib/canvas/heatmap-layer";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { ChevronLeft } from "lucide-react";
+import { Panel, Studio, StudioColumns, StudioHeader } from "@/components/studio";
+import { Button, InfoPopover } from "@/components/ui";
+import { Segmented, ToolSelect } from "@/components/tools/segmented";
+import {
+  DEFAULT_MATCHES,
+  heatPoints,
+  MIN_DUELS,
+  winShare,
+  zoneBalance,
+  zoneDetail,
+  type HeatEvent,
+  type HeatFilter,
+  type Side,
+} from "@/lib/analysis/duel-zones";
+import type { HeatScope, ZoneShapes } from "@/lib/analysis/duel-zones-load";
+import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
-import { formatDate } from "@/lib/utils/formatters";
+import { formatShortDate } from "@/lib/utils/formatters";
+import { HeatmapMatches, MATCHES_PANEL } from "./heatmap-matches";
+import { HeatmapPoints, POINTS_PANEL, type PointType } from "./heatmap-points";
+import { DETAIL_PANELS, ZoneDetail } from "./zone-detail";
+import { ZoneList } from "./zone-list";
+import { ZoneMap, type ZoneMapLayer } from "./zone-map";
+import { useMapRadar, useZoneScene } from "./zone-scene";
 
-interface PlayerInfo {
-  steamId: string;
-  name: string;
-  team: "CT" | "T";
-}
+const ZONES_PANEL = "heatmapy.strefy";
+const MAP_PANEL = "heatmapy.mapa";
 
-interface MatchInfo {
-  id: string;
-  date: string;
-  scoreCT: number;
-  scoreT: number;
-}
-
-interface HeatmapPoint {
-  x: number;
-  y: number;
-  name: string;
-  weapon: string;
-  headshot: boolean;
-}
-
-type HeatmapType = "kills" | "deaths";
-type SideFilter = "all" | "CT" | "T";
-
-export type HeatmapSource =
-  | { kind: "match"; matchId: string; scoreCT: number; scoreT: number }
-  | { kind: "map"; matches: MatchInfo[] };
+type Who = "ours" | "rivals" | "all";
 
 interface HeatmapExplorerProps {
-  source: HeatmapSource;
+  /** One match, or every match on a map with the latest ones picked. */
+  matchId?: string;
+  map: string;
   mapName: string;
-  mapRaw: string;
-  mapConfig: RadarConfig | null;
-  players: PlayerInfo[];
+  scope: HeatScope;
+  shapes: ZoneShapes;
+  tradeSeconds: number;
 }
 
-const TAP_RADIUS = 28;
+/**
+ * /heatmaps: where a lineup wins its duels and where it dies. The filters and
+ * the opened position live in the address, so coming back from the replay
+ * shows the same thing; they only recount what is already loaded.
+ */
+export function HeatmapExplorer({ matchId, map, mapName, scope, shapes, tradeSeconds }: HeatmapExplorerProps) {
+  const t = useT();
+  const { matches, players, focus } = scope;
+  const named = shapes.cells.length + shapes.zones.length > 0;
 
-/** Kill/death heatmap for one match or for all of the user's matches on a map. */
-export function HeatmapExplorer({ source, mapName, mapRaw, mapConfig, players }: HeatmapExplorerProps) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const radar = useRadarImage(mapConfig?.radarImage ?? `/maps/${mapRaw}_radar.png`);
-  const worldToCanvas = useMemo(() => makeWorldToCanvas(mapConfig), [mapConfig]);
-  const [zoom, setZoom] = useState(1);
-  const ui = useCanvasUiScale(canvasRef, zoom);
-
-  const [points, setPoints] = useState<HeatmapPoint[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [heatmapType, setHeatmapType] = useState<HeatmapType>("kills");
-  const [sideFilter, setSideFilter] = useState<SideFilter>("all");
-  const [playerFilter, setPlayerFilter] = useState("all");
-  const [showDots, setShowDots] = useState(true);
-  const [picked, setPicked] = useState<HeatmapPoint | null>(null);
-
-  const allMatches = source.kind === "map" ? source.matches : [];
-  const [selectedMatches, setSelectedMatches] = useState<Set<string>>(() => new Set(allMatches.map((m) => m.id)));
-
-  const matchKey = source.kind === "match" ? source.matchId : [...selectedMatches].sort().join(",");
-
-  useEffect(() => {
-    let cancelled = false;
-    setIsLoading(true);
-    setPicked(null);
-    const params = new URLSearchParams({ type: heatmapType });
-    if (sideFilter !== "all") params.set("side", sideFilter);
-    if (playerFilter !== "all") params.set("player", playerFilter);
-
-    let url: string;
-    if (source.kind === "match") {
-      url = `/api/matches/${source.matchId}/heatmap?${params}`;
-    } else {
-      params.set("map", mapRaw);
-      if (selectedMatches.size > 0 && selectedMatches.size < allMatches.length) {
-        params.set("matches", [...selectedMatches].join(","));
-      }
-      url = `/api/heatmap?${params}`;
+  // ─── The address is the state ───────────────────────────
+  const query = useSearchParams();
+  const change = useCallback((patch: Record<string, string | null>, step: "push" | "replace" = "replace") => {
+    const next = new URLSearchParams(window.location.search);
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === null) next.delete(k);
+      else next.set(k, v);
     }
+    const search = next.toString();
+    const url = window.location.pathname + (search && `?${search}`);
+    if (step === "push") window.history.pushState(null, "", url);
+    else window.history.replaceState(null, "", url);
+  }, []);
+  const view = query.get("view") === "points" || (!named && query.get("view") !== "zones") ? "points" : "zones";
+  const whoParam = query.get("who");
+  const who: Who = whoParam === "rivals" ? "rivals" : whoParam === "all" && view === "points" ? "all" : "ours";
+  const sideParam = query.get("side");
+  const side: Side | null = sideParam === "CT" || sideParam === "T" ? sideParam : null;
+  const player = query.get("player");
+  const zone = view === "zones" ? query.get("zone") : null;
+  const type: PointType = query.get("type") === "deaths" ? "deaths" : "kills";
+  const level = query.get("floor") === "lower" ? "lower" : "upper";
+  const picked = query.get("matches");
+  const selected = useMemo(() => {
+    const usable = matches.filter((m) => matchId !== undefined || m.side !== null).map((m) => m.id);
+    const asked = new Set(picked?.split(","));
+    const chosen = usable.filter((id) => asked.has(id));
+    return new Set(chosen.length > 0 ? chosen : usable.slice(0, DEFAULT_MATCHES));
+  }, [matches, matchId, picked]);
+  const from = query.get("from");
+  const cameFrom = matchId ?? (matches.some((m) => m.id === from) ? from : null);
 
-    fetch(url)
-      .then((r) => r.json())
-      .then((data) => {
-        if (!cancelled) setPoints(data.points ?? []);
+  // ─── The kills ──────────────────────────────────────────
+  const url = matchId ? `/api/matches/${matchId}/heatmap` : `/api/heatmap?${new URLSearchParams({ map, matches: [...selected].join(",") })}`;
+  const [events, setEvents] = useState<HeatEvent[] | null>(null);
+  const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const abort = new AbortController();
+    setStatus("loading");
+    fetch(url, { signal: abort.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(String(res.status));
+        const data = (await res.json()) as { events: HeatEvent[] };
+        setEvents(data.events);
+        setStatus("ready");
       })
       .catch(() => {
-        if (!cancelled) setPoints([]);
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
+        if (!abort.signal.aborted) setStatus("failed");
       });
-    return () => {
-      cancelled = true;
-    };
-    // matchKey stands in for the source / selected matches.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [matchKey, mapRaw, heatmapType, sideFilter, playerFilter]);
+    return () => abort.abort();
+  }, [url, attempt]);
 
-  const canvasPoints = useMemo(() => points.map((p) => worldToCanvas(p.x, p.y)), [points, worldToCanvas]);
-
-  useEffect(() => {
-    const ctx = canvasRef.current?.getContext("2d");
-    if (!ctx) return;
-
-    drawRadarBackground(ctx, radar, mapName);
-    if (points.length === 0) {
-      drawEmptyHint(ctx, isLoading ? "Ładowanie…" : "Brak danych dla tych filtrów");
-      return;
-    }
-
-    drawHeatmapLayer(ctx, canvasPoints);
-
-    if (showDots) {
-      const dot = heatmapType === "kills" ? CANVAS_COLORS.mistake : CANVAS_COLORS.deathGray;
-      for (let i = 0; i < canvasPoints.length; i++) {
-        const cp = canvasPoints[i];
-        const p = points[i];
-        ctx.beginPath();
-        ctx.arc(cp.x, cp.y, (p.headshot ? 5 : 3.5) * ui, 0, Math.PI * 2);
-        ctx.globalAlpha = 0.8;
-        ctx.fillStyle = dot;
-        ctx.fill();
-        ctx.globalAlpha = 1;
-        if (p.headshot) {
-          ctx.strokeStyle = CANVAS_COLORS.accent2;
-          ctx.lineWidth = 1.5 * ui;
-          ctx.stroke();
-        }
-      }
-    }
-
-    if (picked) {
-      const i = points.indexOf(picked);
-      const cp = canvasPoints[i];
-      if (cp) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(cp.x, cp.y, 14 * ui, 0, Math.PI * 2);
-        ctx.strokeStyle = CANVAS_COLORS.accent;
-        ctx.lineWidth = 3 * ui;
-        ctx.shadowColor = CANVAS_COLORS.accent;
-        ctx.shadowBlur = 12;
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
-  }, [points, canvasPoints, radar, showDots, heatmapType, picked, mapName, isLoading, ui]);
-
-  const onTap = ({ x, y }: { x: number; y: number }) => {
-    let best = -1;
-    let bestDist = TAP_RADIUS * ui;
-    canvasPoints.forEach((cp, i) => {
-      const d = Math.hypot(cp.x - x, cp.y - y);
-      if (d < bestDist) {
-        bestDist = d;
-        best = i;
-      }
-    });
-    setPicked(best >= 0 ? points[best] : null);
-  };
-
-  const toggleMatch = (id: string) => {
-    setSelectedMatches((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        if (next.size > 1) next.delete(id);
-      } else next.add(id);
-      return next;
-    });
-  };
-
-  const toggleAllMatches = () => {
-    setSelectedMatches(
-      selectedMatches.size === allMatches.length
-        ? new Set(allMatches.slice(0, 1).map((m) => m.id))
-        : new Set(allMatches.map((m) => m.id))
+  // ─── What the filters leave ─────────────────────────────
+  const teamOf = useMemo(() => {
+    const flip = who === "rivals";
+    return new Map(
+      matches.flatMap((m): Array<[string, Side]> => (selected.has(m.id) && m.side ? [[m.id, flip === (m.side === "CT") ? "T" : "CT"]] : []))
     );
-  };
+  }, [matches, selected, who]);
+  const lineup = useMemo(
+    () =>
+      players
+        .map((p) => ({ ...p, games: [...selected].filter((id) => (who === "all" ? p.team[id] : p.team[id] && p.team[id] === teamOf.get(id))).length }))
+        .filter((p) => p.games > 0)
+        .sort((a, b) => b.games - a.games || a.name.localeCompare(b.name)),
+    [players, selected, teamOf, who]
+  );
+  const nameOf = useMemo(() => {
+    const names = new Map(players.map((p) => [p.id, p.name]));
+    return (id: string) => names.get(id) ?? "?";
+  }, [players]);
+  const activePlayer = lineup.some((p) => p.id === player) ? player : null;
+  const filter = useMemo<HeatFilter>(() => ({ focus: teamOf, side, player: activePlayer }), [teamOf, side, activePlayer]);
+  const balance = useMemo(() => zoneBalance(events ?? [], filter), [events, filter]);
+  const detail = useMemo(() => (zone ? zoneDetail(events ?? [], filter, zone) : null), [events, filter, zone]);
+  const points = useMemo(
+    () => (view === "points" ? heatPoints(events ?? [], type, { ...filter, focus: who === "all" ? null : filter.focus }) : []),
+    [events, filter, type, view, who]
+  );
 
-  const ctPlayers = players.filter((p) => p.team === "CT");
-  const tPlayers = players.filter((p) => p.team === "T");
-  const headshots = points.filter((p) => p.headshot).length;
-  const typeLabel = heatmapType === "kills" ? "Zabójstwa" : "Śmierci";
+  // ─── What is pointed at ─────────────────────────────────
+  const [hover, setHover] = useState<string | null>(null);
+  const [shot, setShot] = useState<HeatEvent | null>(null);
+  const [point, setPoint] = useState<HeatEvent | null>(null);
+  const [single, setSingle] = useState(true);
+  useEffect(() => {
+    setShot(null);
+    setPoint(null);
+  }, [filter, zone, type, view]);
+
+  const radar = useMapRadar(map, level);
+  const scene = useZoneScene(map, level, radar, shapes);
+  const layer = useMemo<ZoneMapLayer>(
+    () =>
+      view === "points"
+        ? { kind: "points", points, type, single, picked: point }
+        : detail && zone
+          ? { kind: "zone", place: zone, detail, active: shot }
+          : { kind: "balance", balance },
+    [view, points, type, single, point, detail, zone, shot, balance]
+  );
+  const total = view === "points" ? points.length : balance.wins + balance.losses;
+  const filtered = side !== null || activePlayer !== null;
+  const hint = events === null ? (status === "failed" ? null : t("heatmaps.loading")) : null;
+
+  const open = (place: string) => {
+    setHover(null);
+    // Back in the browser closes the position; another one opened from it replaces it.
+    change({ zone: place }, zone ? "replace" : "push");
+  };
+  const close = () => change({ zone: null });
+  const clear = () => change({ side: null, player: null });
+
+  // ─── Pieces ─────────────────────────────────────────────
+  const only = matchId ? matches[0] : null;
+  const [lineupA, lineupB] = focus.names ?? [t("heatmaps.ours"), t("heatmaps.rivals")];
+  const whoOptions = [
+    { value: "ours" as Who, label: <span className="max-w-40 truncate">{lineupA}</span> },
+    { value: "rivals" as Who, label: <span className="max-w-40 truncate">{lineupB ?? t("heatmaps.rivals")}</span> },
+    ...(view === "points" ? [{ value: "all" as Who, label: t("heatmaps.everyone") }] : []),
+  ];
+  const touch = "[&>button]:min-w-0 [&>button]:flex-auto [&>button]:pointer-coarse:min-h-11";
+
+  const failed = status === "failed" && (
+    <div role="alert" className="flex flex-wrap items-center gap-3 px-3 py-4 text-sm sm:px-5">
+      <span className="text-[var(--mistake)]">{t("heatmaps.failed")}</span>
+      <Button variant="secondary" size="sm" onClick={() => setAttempt((n) => n + 1)}>
+        {t("heatmaps.retry")}
+      </Button>
+    </div>
+  );
+  const nothing = status !== "failed" && events !== null && total === 0 && (
+    <div className="flex flex-wrap items-center gap-3 px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">
+      {t("heatmaps.noDuels")}
+      {filtered && (
+        <Button variant="secondary" size="sm" onClick={clear}>
+          {t("heatmaps.clear")}
+        </Button>
+      )}
+    </div>
+  );
+  const busy = cn("transition-opacity", status === "loading" && events !== null && "opacity-60");
+  const matchesPanel = !matchId && matches.length > 1 && (
+    <HeatmapMatches matches={matches} selected={selected} ours={focus.mode === "ours"} onSelect={(ids) => change({ matches: ids && ids.join(",") })} />
+  );
+
+  const left =
+    view === "points" ? (
+      <div className={busy}>
+        {failed || nothing}
+        <HeatmapPoints type={type} onType={(v) => change({ type: v === "deaths" ? v : null })} points={points} single={single} onSingle={setSingle} picked={point} onPick={setPoint} nameOf={nameOf} />
+        {matchesPanel}
+      </div>
+    ) : zone && detail && events ? (
+      <div className={busy}>
+        {failed}
+        <ZoneDetail
+          key={zone}
+          place={zone}
+          detail={detail}
+          nameOf={nameOf}
+          matchLabel={
+            matchId
+              ? null
+              : (id) => {
+                  const m = matches.find((x) => x.id === id);
+                  return m ? `${m.rival}, ${formatShortDate(m.date)}` : "";
+                }
+          }
+          tradeSeconds={tradeSeconds}
+          active={shot}
+          onActive={setShot}
+          onShowMap={() => document.querySelector(`#panel-${MAP_PANEL.replace(".", "-")} canvas`)?.scrollIntoView({ block: "nearest", behavior: "smooth" })}
+          onBack={close}
+        />
+      </div>
+    ) : (
+      <div className={busy}>
+        <Panel
+          id={ZONES_PANEL}
+          title={t("heatmaps.balance")}
+          className="grow-0"
+          summary={total > 0 && `${balance.wins}–${balance.losses}`}
+          actions={
+            <>
+              <InfoPopover label={t("heatmaps.info")}>{t("heatmaps.balanceInfo", { n: MIN_DUELS })}</InfoPopover>
+              {total > 0 && (
+                <span className="ml-auto text-[13px] text-[var(--text-secondary)]">
+                  {t("heatmaps.average")} <span className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">{Math.round(balance.mean * 100)}%</span>
+                </span>
+              )}
+            </>
+          }
+        >
+          {failed ||
+            nothing ||
+            (!named ? (
+              <p className="flex flex-wrap items-center gap-3 px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">
+                {t("heatmaps.noNames")}
+                <Link href={`/callouts?map=${map}`} className="font-semibold text-[var(--accent-hover)] hover:underline">
+                  {t("heatmaps.drawZones")}
+                </Link>
+              </p>
+            ) : events ? (
+              <ZoneList balance={balance} hover={hover} onHover={setHover} onPlace={open} />
+            ) : (
+              <p role="status" className="px-3 py-4 text-sm text-[var(--text-tertiary)] sm:px-5">{t("heatmaps.loading")}</p>
+            ))}
+        </Panel>
+        {matchesPanel}
+      </div>
+    );
+  const leftPanels = [...(view === "points" ? [POINTS_PANEL] : zone ? DETAIL_PANELS : [ZONES_PANEL]), ...(matchesPanel && !zone ? [MATCHES_PANEL] : [])];
 
   return (
-    <div className="flex flex-col gap-4">
-      <ToolHeader
-        backHref="/heatmaps"
-        backLabel="Heatmapy"
-        overline={source.kind === "map" ? "Heatmapa zbiorcza" : "Heatmapa meczu"}
-        title={mapName}
-        scoreCT={source.kind === "match" ? source.scoreCT : undefined}
-        scoreT={source.kind === "match" ? source.scoreT : undefined}
-        loading={isLoading}
-        meta={
-          source.kind === "map" ? (
-            <span className="rounded-md bg-[var(--surface-2)] px-2 py-0.5 font-mono text-[13px] tabular-nums text-[var(--text-tertiary)]">
-              {selectedMatches.size}/{allMatches.length} meczów
-            </span>
+    <Studio>
+      <StudioHeader
+        title={
+          <span className="flex items-center gap-2">
+            <Link
+              href="/heatmaps"
+              aria-label={t("heatmaps.back")}
+              className="-ml-2 grid h-9 w-9 shrink-0 place-items-center rounded-md text-[var(--text-tertiary)] hover:text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none pointer-coarse:h-11 pointer-coarse:w-9"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </Link>
+            <span className="truncate">{mapName}</span>
+            {only && (
+              <span className="hidden shrink-0 font-mono text-lg tabular-nums text-[var(--text-secondary)] sm:inline">
+                {only.score[0]}:{only.score[1]}
+              </span>
+            )}
+          </span>
+        }
+        center={
+          view === "zones" ? (
+            <div className="flex items-baseline gap-2.5">
+              <b className="font-mono text-[34px] font-semibold leading-none tracking-[-0.04em] tabular-nums sm:text-[40px]">{total > 0 ? `${Math.round(winShare(balance.wins, balance.losses) * 100)}%` : "–"}</b>
+              <span className="text-sm text-[var(--text-secondary)]">
+                {t("heatmaps.wonDuels")}{" "}
+                {events && (
+                  <span className="font-mono tabular-nums text-[var(--text-primary)]">
+                    {balance.wins}–{balance.losses}
+                  </span>
+                )}
+              </span>
+            </div>
           ) : undefined
+        }
+        meta={
+          cameFrom && (
+            <ScopeLinks
+              label={t("heatmaps.scope")}
+              items={[
+                { href: `/heatmaps/${cameFrom}`, label: t("heatmaps.thisMatch"), active: matchId !== undefined },
+                { href: `/heatmaps/map/${map}?from=${cameFrom}`, label: t("heatmaps.lastMatches", { n: DEFAULT_MATCHES }), active: matchId === undefined },
+              ]}
+            />
+          )
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,720px)_minmax(260px,1fr)] lg:items-start">
-        <div className="min-w-0 space-y-2">
-          <MapViewport
-            onZoomChange={setZoom}
-            canvasRef={canvasRef}
-            size={TOOL_CANVAS_SIZE}
-            onTap={onTap}
-            label={`Heatmapa: ${typeLabel.toLowerCase()} na mapie ${mapName}`}
-          >
-            <div className="pointer-events-none absolute bottom-2 left-2 rounded-lg border border-[var(--border)] bg-[var(--glass-bg)] px-3 py-2 backdrop-blur-md">
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] text-[var(--text-tertiary)]">mało</span>
-                <span className="h-2 w-20 rounded-full sm:w-24" style={{ background: HEATMAP_LEGEND_GRADIENT }} />
-                <span className="text-[11px] text-[var(--text-tertiary)]">dużo</span>
-              </div>
-            </div>
-          </MapViewport>
-
-          {picked ? (
-            <div className="flex items-center gap-3 rounded-lg border border-[var(--border-active)] bg-[var(--surface-2)] px-3 py-2 text-sm">
-              <span className="truncate font-mono text-[var(--text-primary)]">{picked.name}</span>
-              <span className="text-[var(--text-tertiary)]">{picked.weapon}</span>
-              {picked.headshot && (
-                <span className="rounded-full bg-[var(--accent-2-muted)] px-2 py-0.5 text-xs font-semibold text-[var(--accent-2)]">HS</span>
-              )}
-              <button
-                type="button"
-                onClick={() => setPicked(null)}
-                aria-label="Zamknij"
-                className="ml-auto flex h-8 w-8 items-center justify-center rounded-md text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-          ) : (
-            <p className="text-[13px] text-[var(--text-tertiary)]">
-              Dotknij punktu, aby zobaczyć gracza i broń. Przybliżaj dwoma palcami lub przyciskami.
-            </p>
-          )}
+      <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] px-3 py-2 sm:px-5">
+        <Segmented<Who>
+          label={t("heatmaps.who")}
+          value={who}
+          onChange={(v) => change({ who: v === "ours" ? null : v, player: null })}
+          options={whoOptions}
+          className={cn("min-w-0 max-sm:w-full", touch)}
+        />
+        <Segmented<Side | "all">
+          label={t("heatmaps.side")}
+          value={side ?? "all"}
+          onChange={(v) => change({ side: v === "all" ? null : v })}
+          className={touch}
+          options={[
+            { value: "all", label: t("heatmaps.bothSides") },
+            { value: "CT", label: "CT", tone: "ct" },
+            { value: "T", label: "T", tone: "t" },
+          ]}
+        />
+        <div className="min-w-0 flex-1 sm:max-w-56">
+          <ToolSelect value={activePlayer ?? ""} onChange={(e) => change({ player: e.target.value || null })} aria-label={t("heatmaps.player")}>
+            <option value="">{t("heatmaps.allPlayers")}</option>
+            {lineup.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </ToolSelect>
         </div>
-
-        <Card className="space-y-5">
-          <ControlGroup label="Rodzaj">
-            <Segmented<HeatmapType>
-              label="Rodzaj heatmapy"
-              value={heatmapType}
-              onChange={setHeatmapType}
-              options={[
-                { value: "kills", label: <><Crosshair className="h-3.5 w-3.5" />Zabójstwa</>, tone: "mistake" },
-                { value: "deaths", label: <><Skull className="h-3.5 w-3.5" />Śmierci</>, tone: "neutral" },
-              ]}
-            />
-          </ControlGroup>
-
-          <ControlGroup label="Strona">
-            <Segmented<SideFilter>
-              label="Strona"
-              value={sideFilter}
-              onChange={setSideFilter}
-              options={[
-                { value: "all", label: "Obie" },
-                { value: "CT", label: "CT", tone: "ct" },
-                { value: "T", label: "T", tone: "t" },
-              ]}
-            />
-          </ControlGroup>
-
-          <ControlGroup label="Gracz">
-            <ToolSelect value={playerFilter} onChange={(e) => setPlayerFilter(e.target.value)} aria-label="Gracz">
-              <option value="all">Wszyscy gracze</option>
-              {ctPlayers.length > 0 && (
-                <optgroup label="CT">
-                  {ctPlayers.map((p) => (
-                    <option key={p.steamId} value={p.steamId}>{p.name}</option>
-                  ))}
-                </optgroup>
-              )}
-              {tPlayers.length > 0 && (
-                <optgroup label="T">
-                  {tPlayers.map((p) => (
-                    <option key={p.steamId} value={p.steamId}>{p.name}</option>
-                  ))}
-                </optgroup>
-              )}
-            </ToolSelect>
-          </ControlGroup>
-
-          {source.kind === "map" && (
-            <ControlGroup label="Mecze">
-              <button
-                type="button"
-                onClick={toggleAllMatches}
-                className="mb-2 min-h-9 w-full rounded-md bg-[var(--surface-2)] px-2 text-[13px] font-semibold text-[var(--text-tertiary)] transition-colors hover:text-[var(--text-secondary)]"
-              >
-                {selectedMatches.size === allMatches.length ? "Odznacz wszystkie" : "Zaznacz wszystkie"}
-              </button>
-              <div className="max-h-[200px] space-y-1 overflow-y-auto">
-                {allMatches.map((m) => {
-                  const on = selectedMatches.has(m.id);
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => toggleMatch(m.id)}
-                      className={cn(
-                        "flex min-h-9 w-full items-center justify-between rounded-md px-2 text-left text-[13px] transition-colors duration-150",
-                        on
-                          ? "bg-[var(--accent-muted)] text-[var(--text-primary)]"
-                          : "text-[var(--text-disabled)] hover:bg-[var(--surface-2)] hover:text-[var(--text-tertiary)]"
-                      )}
-                    >
-                      <span>{formatDate(m.date)}</span>
-                      <span className="font-mono tabular-nums">{m.scoreCT}:{m.scoreT}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </ControlGroup>
-          )}
-
-          <ToggleRow label="Pokaż pojedyncze zdarzenia" checked={showDots} onChange={setShowDots} />
-
-          <div className="grid grid-cols-2 gap-2 border-t border-[var(--divider)] pt-4">
-            <div>
-              <p className="label-overline text-[var(--text-tertiary)]">{typeLabel}</p>
-              <p className="font-mono text-xl font-bold tabular-nums text-[var(--text-primary)]">{points.length}</p>
-            </div>
-            <div>
-              <p className="label-overline text-[var(--text-tertiary)]">Headshoty</p>
-              <p className="font-mono text-xl font-bold tabular-nums text-[var(--accent-2)]">
-                {headshots}
-                {points.length > 0 && (
-                  <span className="ml-1 text-sm text-[var(--text-tertiary)]">
-                    {Math.round((headshots / points.length) * 100)}%
-                  </span>
-                )}
-              </p>
-            </div>
-          </div>
-        </Card>
       </div>
-    </div>
+
+      <StudioColumns
+        // On a phone the map comes first, the numbers under it.
+        className="[&>*:last-child]:order-first @[60rem]/studio:[&>*:last-child]:order-none"
+        left={{ panels: leftPanels, content: left }}
+        right={{
+          panels: [MAP_PANEL],
+          content: (
+            <Panel
+              id={MAP_PANEL}
+              title={t("heatmaps.map")}
+              actions={
+                <div className="ml-auto flex items-center gap-2 py-1">
+                  {radar.mode === "switch" && (
+                    <Segmented
+                      size="sm"
+                      label={t("heatmaps.floor")}
+                      value={level}
+                      onChange={(v) => change({ floor: v === "lower" ? v : null })}
+                      className={touch}
+                      options={[
+                        { value: "upper", label: t("calloutMap.upper") },
+                        { value: "lower", label: t("calloutMap.lower") },
+                      ]}
+                    />
+                  )}
+                  <Segmented<"zones" | "points">
+                    size="sm"
+                    label={t("heatmaps.view")}
+                    value={view}
+                    onChange={(v) => change({ view: v === "points" ? v : named ? null : "zones", zone: null, ...(v === "zones" && who === "all" && { who: null }) })}
+                    className={touch}
+                    options={[
+                      { value: "zones", label: t("heatmaps.zones") },
+                      { value: "points", label: t("heatmaps.points") },
+                    ]}
+                  />
+                </div>
+              }
+            >
+              <ZoneMap
+                mapName={mapName}
+                radar={radar}
+                level={level}
+                scene={scene}
+                layer={layer}
+                hover={hover}
+                onHover={setHover}
+                onPlace={open}
+                onPoint={setPoint}
+                hint={hint}
+                label={t("heatmaps.mapLabel", { map: mapName, view: zone ?? t(view === "points" ? (type === "kills" ? "heatmaps.kills" : "heatmaps.deaths") : "heatmaps.balance") })}
+              />
+            </Panel>
+          ),
+        }}
+      />
+    </Studio>
+  );
+}
+
+/** "This match" and "Last 10": two addresses of one screen. */
+function ScopeLinks({ items, label }: { label: string; items: Array<{ href: string; label: string; active: boolean }> }) {
+  return (
+    <nav aria-label={label} className="flex gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-1">
+      {items.map((i) => (
+        <Link
+          key={i.href}
+          href={i.href}
+          aria-current={i.active ? "page" : undefined}
+          className={cn(
+            "flex h-8 items-center whitespace-nowrap rounded-md px-2 text-[13px] font-semibold transition-colors focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11",
+            i.active ? "bg-[var(--accent-muted)] text-[var(--accent-hover)]" : "text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]"
+          )}
+        >
+          {i.label}
+        </Link>
+      ))}
+    </nav>
   );
 }
