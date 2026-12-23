@@ -29,7 +29,6 @@ import {
   MAX_CLIP_SECONDS,
   clipDuration,
   clipFileName,
-  clipShareSchema,
   exportTicks,
   drawingsFit,
   findingClipShare,
@@ -38,7 +37,6 @@ import {
   highlightTitle,
   MAX_CLIP_DRAWINGS,
   MAX_CLIP_SHAPES,
-  parseClipShare,
   replayClipText,
   sameClip,
   tickAtTime,
@@ -46,6 +44,7 @@ import {
   type ClipDrawing,
   type ClipSegment,
 } from "@/lib/clips/clip";
+import { clipShareSchema, parseClipShare } from "@/lib/clips/clip-schema";
 import { CLIP_SECONDS, drawingsIn, edgeLimits, killsIn, lastSeconds, moveEdge, replayClipShare, topFragger } from "@/lib/clips/range";
 import { NOTE_WINDOW_S } from "@/lib/replay/notes";
 import type { RoundData } from "@/lib/replay/types";

@@ -6,7 +6,8 @@ import { cachedLiveAccess } from "@/lib/live/access";
 import { liveAnswer, liveNotFound } from "@/lib/live/http";
 import { canLead, liveKeys } from "@/lib/live/rules";
 import { putState } from "@/lib/live/session";
-import { liveStatePostSchema, type LiveTiming } from "@/lib/replay/live";
+import type { LiveTiming } from "@/lib/replay/live";
+import { liveStatePostSchema } from "@/lib/replay/live-schema";
 
 interface Props {
   params: Promise<{ matchId: string }>;

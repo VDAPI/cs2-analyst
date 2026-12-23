@@ -11,10 +11,12 @@
  * A plain cut is a list of one: `[{ from, to }]`. Pure and browser-safe,
  * covered by `npm run test:social`.
  */
-import { z } from "zod";
 import type { TFunction } from "@/lib/i18n/translate";
-import { MAX_SHAPES, countPoints, noteShapeSchema, type NoteShape } from "@/lib/replay/notes";
+import { countPoints, type NoteShape } from "@/lib/replay/notes";
+import type { ClipShare } from "./clip-schema";
 import type { Highlight } from "./highlights";
+
+export type { ClipShare };
 
 /** Longest clip, seconds of film (export and shared links). */
 export const MAX_CLIP_SECONDS = 30;
@@ -98,9 +100,6 @@ export function exportTicks(segments: ClipSegment[], fps: number, tickRate = CLI
 export const CLIP_KINDS = ["clutch", "retake", "ace", "4k", "3k", "2k", "finding", "replay"] as const;
 export type ClipKind = (typeof CLIP_KINDS)[number];
 
-const tick = z.number().int().min(0).max(10_000_000);
-const side5 = z.number().int().min(1).max(5);
-
 /** A drawing on the film: a note's or the unsaved sketch. */
 export interface ClipDrawing {
   /** The moment it was drawn at; on the film for NOTE_WINDOW_S around it. */
@@ -118,53 +117,6 @@ export function drawingsFit(all: readonly ClipDrawing[]): boolean {
     all.reduce((n, d) => n + d.shapes.length, 0) <= MAX_CLIP_SHAPES &&
     all.reduce((n, d) => n + countPoints(d.shapes), 0) <= MAX_CLIP_POINTS
   );
-}
-
-/**
- * `Share.clip` of a clip link: what to draw, validated on write and read.
- * `from`/`to` span the whole clip; links made before segments existed carry
- * only those, and read as one uncut segment.
- */
-export const clipShareSchema = z
-  .object({
-    from: tick,
-    to: tick,
-    segments: z.array(z.object({ from: tick, to: tick })).min(1).max(12).optional(),
-    focus: tick,
-    kind: z.enum(CLIP_KINDS),
-    clutch: side5.nullable().optional(),
-    /** Alive at the plant, a retake. */
-    retake: z.object({ ct: side5, t: side5 }).nullable().optional(),
-    kills: z.number().int().min(0).max(10).optional(),
-    findingType: z.string().max(64).optional(),
-    severity: z.enum(["high", "medium", "low"]).optional(),
-    target: z.string().max(32).nullable().optional(),
-    /** Everyone the clip is about (a team play); the link's `steamId` leads. */
-    players: z.array(z.string().max(32)).max(5).optional(),
-    marks: z.array(tick).max(10).default([]),
-    /** The mark that is a defuse, not a kill. */
-    defuse: tick.nullable().optional(),
-    /** false: the whole map ("replay" without a player). */
-    follow: z.boolean().default(false),
-    drawings: z
-      .array(z.object({ tick, shapes: z.array(noteShapeSchema).min(1).max(MAX_SHAPES) }))
-      .refine(drawingsFit, "Drawings too large")
-      .optional(),
-  })
-  .transform((c) => ({ ...c, segments: c.segments ?? [{ from: c.from, to: c.to }] }))
-  .refine(
-    ({ segments: s, from, to }) =>
-      s[0].from === from && s[s.length - 1].to === to && s.every((x, i) => x.to > x.from && (i === 0 || x.from >= s[i - 1].to)),
-    "bad range"
-  )
-  .refine((c) => clipDuration(c.segments) <= MAX_CLIP_SECONDS, "too long")
-  .refine((c) => c.focus >= c.from && c.focus <= c.to, "focus outside range");
-
-export type ClipShare = z.output<typeof clipShareSchema>;
-
-export function parseClipShare(json: unknown): ClipShare | null {
-  const r = clipShareSchema.safeParse(json);
-  return r.success ? r.data : null;
 }
 
 /** The same film: two links to it can be one link. */

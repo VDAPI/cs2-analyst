@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
-import { seenNotesSchema } from "@/lib/replay/notes";
+import { seenNotesSchema } from "@/lib/replay/note-schema";
 import { loadAudience } from "@/lib/replay/notes-load";
 import { rateLimit } from "@/lib/security/rate-limit-http";
 

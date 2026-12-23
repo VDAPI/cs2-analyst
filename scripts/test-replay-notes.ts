@@ -18,11 +18,10 @@ import {
   MAX_DRAWING_POINTS,
   MAX_NOTE_TEXT,
   MAX_POINTS,
-  newNoteSchema,
   noteShapes,
-  parseDrawing,
   type NoteShape,
 } from "@/lib/replay/notes";
+import { newNoteSchema, parseDrawing } from "@/lib/replay/note-schema";
 import { curveThrough, finishArrow, finishShape, finishStroke, noteAlpha, simplify, type Pt } from "@/lib/replay/sketch";
 import { bodyLimitFor } from "@/lib/security/body-limit";
 import { nextStep, orderNotes } from "@/components/replay/notes/order";

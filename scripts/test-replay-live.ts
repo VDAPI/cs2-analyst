@@ -24,7 +24,8 @@ import {
   sessionTtl,
   trustedAt,
 } from "../src/lib/live/rules";
-import { liveStatePostSchema, livePresencePostSchema, LEADER_BEAT_MS, type LiveState } from "../src/lib/replay/live";
+import { LEADER_BEAT_MS, type LiveState } from "../src/lib/replay/live";
+import { livePresencePostSchema, liveStatePostSchema } from "../src/lib/replay/live-schema";
 import { TICK_RATE } from "../src/lib/replay/types";
 import { RATE_RULES } from "../src/lib/security/rate-limit";
 

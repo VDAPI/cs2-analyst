@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { ChevronDown, Check, Download, Link2, Loader2, Map as MapIcon, X } from "lucide-react";
 import { DownloadButton, FormatMenu, SendButton, TOOL, useClipLink } from "@/components/clips/clip-actions";
 import { clipSeconds } from "@/components/clips/clip-track";
@@ -179,16 +179,5 @@ function CameraChoice({ hero, follows, disabled }: { hero: ClipHero; follows: bo
         <span className="truncate">{t("replay2d.clips.map")}</span>
       </button>
     </div>
-  );
-}
-
-/** Tapping a player while the clip shows the whole map means "follow this one". */
-export function useFollowPicked() {
-  useEffect(
-    () =>
-      useReplayPlayer.subscribe((s, prev) => {
-        if (s.selected && s.selected !== prev.selected) useClipStore.getState().setWholeMap(false);
-      }),
-    []
   );
 }

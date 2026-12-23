@@ -1,14 +1,18 @@
 "use client";
 
+import { useEffect } from "react";
+import dynamic from "next/dynamic";
 import type { RadarConfig } from "@/lib/canvas/radar";
 import { useReplayPlayer } from "@/stores/replay-player";
-import { ClipPanel, useFollowPicked } from "./clip-panel";
 import { useClipStore } from "./clip-store";
 import { useClipLoop } from "./use-clip-loop";
 
 export { ClipButton } from "./clip-button";
 export { ClipRange } from "./clip-range";
 export { useClipOpen } from "./clip-store";
+
+/** With the export code: loaded when somebody opens it. */
+const ClipPanel = dynamic(() => import("./clip-panel").then((m) => m.ClipPanel), { ssr: false });
 
 export interface ClipEditorProps {
   matchId: string;
@@ -27,4 +31,15 @@ export function ClipEditor({ canShare, ...match }: ClipEditorProps) {
   useFollowPicked();
   if (!range || !round || round.number !== number) return null;
   return <ClipPanel match={match} round={round} range={range} canShare={canShare} />;
+}
+
+/** Tapping a player while the clip shows the whole map means "follow this one". */
+function useFollowPicked() {
+  useEffect(
+    () =>
+      useReplayPlayer.subscribe((s, prev) => {
+        if (s.selected && s.selected !== prev.selected) useClipStore.getState().setWholeMap(false);
+      }),
+    []
+  );
 }

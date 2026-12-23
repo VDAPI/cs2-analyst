@@ -7,7 +7,8 @@ import { canShareMatch } from "@/lib/sharing/access";
 import { sharePath } from "@/lib/sharing/share";
 import { newShareToken } from "@/lib/sharing/token";
 import { rateLimit } from "@/lib/security/rate-limit-http";
-import { clipShareSchema, parseClipShare, sameClip } from "@/lib/clips/clip";
+import { sameClip } from "@/lib/clips/clip";
+import { clipShareSchema, parseClipShare } from "@/lib/clips/clip-schema";
 import { isFindingType } from "@/lib/findings/catalog";
 
 const schema = z.discriminatedUnion("kind", [

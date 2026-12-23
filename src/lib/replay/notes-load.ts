@@ -2,7 +2,8 @@
 import type { MapNote, Prisma, PrismaClient } from "@prisma/client";
 import { clockSeconds, freezeEndTick } from "./clock";
 import { canDeleteNote, notesAudience, seesUnseenBy, type NotesAudience } from "./note-access";
-import { parseDrawing, type ReplayNote } from "./notes";
+import { parseDrawing } from "./note-schema";
+import type { ReplayNote } from "./notes";
 import { decodeRoundTicks, subsampleFrames } from "./round-ticks";
 import { getReplayViewer } from "./viewer-context";
 import type { ReplayBombEvent } from "./types";
