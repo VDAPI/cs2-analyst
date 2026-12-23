@@ -10,7 +10,7 @@ import { makeWorldToCanvas, type RadarConfig } from "./radar";
 import { CANVAS_COLORS as C, sideColor } from "./palette";
 import { LabelLayout, type LabelItem } from "./labels";
 import { prepareRadar, type PreparedRadar } from "./radar-image";
-import { drawBomb, drawDeaths, drawMistakeLine, drawMistakeRing, drawShotOrigins, type Body } from "./scene-events";
+import { drawBomb, drawDeaths, drawMistakeLine, drawMistakeRing, drawShotOrigins, mistakeStrength, type Body } from "./scene-events";
 import { LabelType, drawLabel, drawToken, tokenRadius, type LabelText, type Token } from "./scene-players";
 import { blindLeft, roundFacts, shortWeapon, type RoundFacts } from "./scene-round";
 import type { Paint } from "./scene-shapes";
@@ -58,6 +58,8 @@ const JUMP_TICKS = TICK_RATE;
 const LOOK_AHEAD_S = [0.25, 0.5, 0.75, 1, 1.5, 2];
 /** Finger-sized reach around a token, in CSS pixels. */
 const HIT_PX = 22;
+/** While more of a flash than this is left, the player sees nothing worth drawing. */
+const BLIND_CONE = 0.4;
 /** Tokens this far outside the view still count (their edge shows). */
 const VIEW_MARGIN_PX = 9;
 
@@ -143,7 +145,7 @@ export function createScene(options: SceneOptions): Scene {
 
     // Under the players.
     const watched = selected ? byId.get(selected) : undefined;
-    if (watched && layers.sight) drawCone(paint, watched, clouds, radar?.mask ?? null, ui);
+    if (watched && layers.sight && blindLeft(round, watched.steamId, tick) < BLIND_CONE) drawCone(paint, watched, clouds, radar?.mask ?? null, ui);
     if (layers.grenades) drawClouds(paint, clouds, round);
     const bodies = drawDeaths(paint, round, r, selected);
     const blocks: Circle[] = bodies.map(({ x, y, r }) => ({ x, y, r }));
@@ -157,6 +159,13 @@ export function createScene(options: SceneOptions): Scene {
     const culprit = mistake ? byId.get(mistake.steamId) : undefined;
     const target = mistake?.targetSteamId ? byId.get(mistake.targetSteamId) : undefined;
     if (mistake && culprit && target) drawMistakeLine(paint, mistake, culprit, target, r);
+
+    /** Room the rings around a token take, for its label. */
+    const ringWidth = (id: string): number => {
+      if (mistake && mistakeStrength(mistake, tick) > 0 && (id === mistake.steamId || (culprit && id === target?.steamId))) return 12;
+      if (blindLeft(round, id, tick) > 0) return 6;
+      return id === selected ? 4 : 0;
+    };
 
     // Players, the selected one on top.
     const tokens = placeTokens(alive, at, inView, r, bodies, dt);
@@ -193,8 +202,7 @@ export function createScene(options: SceneOptions): Scene {
       for (const t of tokens) {
         // The selected player always shows the weapon and HP, on phones too.
         const mode = small && t.p.steamId !== selected ? "small" : "full";
-        const marked = t.p.steamId === selected ? 4 : 0;
-        add(t.p.steamId, { x: t.x, y: t.y, r: r + marked }, kit.text.layout(ctx, t.p.name, t.p.health, shortWeapon(t.p.weapon, knife), mode, small));
+        add(t.p.steamId, { x: t.x, y: t.y, r: r + ringWidth(t.p.steamId) }, kit.text.layout(ctx, t.p.name, t.p.health, shortWeapon(t.p.weapon, knife), mode, small));
       }
       const spots = labels.place(
         {
@@ -213,7 +221,7 @@ export function createScene(options: SceneOptions): Scene {
         if (!box || !t) continue;
         const p = byId.get(i.id);
         const color = sideColor(round.sideOf.get(i.id));
-        drawLabel(paint, kit.text, t, box, { color, anchor: { x: i.x, y: i.y, r }, health: p?.health ?? 0, selected: i.id === selected });
+        drawLabel(paint, kit.text, t, box, { color, anchor: { x: i.x, y: i.y, r: i.r }, health: p?.health ?? 0, selected: i.id === selected });
         if (p) shown.labels.push({ id: i.id, ...box });
       }
     }
@@ -277,10 +285,10 @@ function createBackground({ radar, mapName }: SceneOptions): (ctx: CanvasRenderi
   let copyKey = "";
   let lastKey = "";
 
-  const paintMap = (ctx: CanvasRenderingContext2D, quality: ImageSmoothingQuality) => {
+  const paintMap = (ctx: CanvasRenderingContext2D) => {
     if (prepared) {
-      ctx.imageSmoothingQuality = quality;
-      ctx.drawImage(prepared.image, 0, 0, STAGE_SIZE, STAGE_SIZE);
+      ctx.imageSmoothingQuality = "low";
+      ctx.drawImage(ctx.getTransform().a > 1.2 ? prepared.image : prepared.half, 0, 0, STAGE_SIZE, STAGE_SIZE);
     } else drawGrid(ctx, mapName);
   };
   const clear = (ctx: CanvasRenderingContext2D) => {
@@ -302,7 +310,7 @@ function createBackground({ radar, mapName }: SceneOptions): (ctx: CanvasRenderi
         copy.canvas.height = height;
         clear(copy);
         copy.setTransform(m);
-        paintMap(copy, "high");
+        paintMap(copy);
         copyKey = key;
       }
     }
@@ -314,7 +322,7 @@ function createBackground({ radar, mapName }: SceneOptions): (ctx: CanvasRenderi
       ctx.restore();
     } else {
       clear(ctx);
-      paintMap(ctx, "medium");
+      paintMap(ctx);
     }
     return prepared;
   };

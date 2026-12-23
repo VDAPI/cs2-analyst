@@ -32,6 +32,17 @@ export function drawToken(paint: Paint, t: Token, selected: boolean, blind: numb
     ctx.fillStyle = color;
     ctx.fill();
   }
+  if (blind > 0) {
+    // Runs down as sight comes back; under the token, so the tip stays visible.
+    circle(ctx, x, y, r + 4);
+    ctx.lineWidth = 5.5;
+    ctx.strokeStyle = alpha(C.canvas, 0.75);
+    ctx.stroke();
+    dial(ctx, x, y, r + 4, blind);
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = grenadeStyle("FLASH").line;
+    ctx.stroke();
+  }
   if (selected) {
     dropPath(ctx, x, y, r + 4.5, angle, NOSE * 0.92);
     ctx.fillStyle = C.accent;
@@ -46,19 +57,10 @@ export function drawToken(paint: Paint, t: Token, selected: boolean, blind: numb
   ctx.fill();
   if (p.weapon === "C4 Explosive") c4Icon(ctx, x - Math.cos(angle) * r * 1.1, y - Math.sin(angle) * r * 1.1, 6, C.textPrimary);
   if (blind > 0) {
-    // Blinded: the token whites out, the ring runs down as sight comes back.
-    circle(ctx, x, y, r - 1);
+    circle(ctx, x, y, r * 0.78);
     ctx.fillStyle = C.textPrimary;
     ctx.fill();
-    grenadeIcon(ctx, "FLASH", x, y, r * 0.72, C.canvas);
-    dial(ctx, x, y, r + 4, 1);
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = alpha(C.canvas, 0.7);
-    ctx.stroke();
-    dial(ctx, x, y, r + 4, blind);
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = grenadeStyle("FLASH").line;
-    ctx.stroke();
+    grenadeIcon(ctx, "FLASH", x, y, r * 0.66, C.canvas);
   }
 }
 

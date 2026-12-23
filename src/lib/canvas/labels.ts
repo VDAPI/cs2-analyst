@@ -70,12 +70,18 @@ const CHECK_S = 0.25;
 const BETTER_FOR_S = 1;
 /** A better spot must be this much cheaper to be worth a move. */
 const BETTER_BY = 25;
+/** A label nearer to somebody else reads as theirs. */
+const WRONG_OWNER = 30;
 
 export function overlaps(a: Rect, b: Rect, slack = 0): boolean {
   return a.x < b.x + b.w - slack && a.x + a.w > b.x + slack && a.y < b.y + b.h - slack && a.y + a.h > b.y + slack;
 }
 
 const boxOf = (p: Point, r: number): Rect => ({ x: p.x - r, y: p.y - r, w: 2 * r, h: 2 * r });
+
+/** From a point to the nearest edge of a box. */
+const distance = (p: Point, b: Rect) =>
+  Math.hypot(p.x - Math.max(b.x, Math.min(p.x, b.x + b.w)), p.y - Math.max(b.y, Math.min(p.y, b.y + b.h)));
 
 function rectAt(i: LabelItem, dir: number, ring: number): Rect {
   const { dx, dy } = DIRS[dir];
@@ -128,6 +134,8 @@ export class LabelLayout {
     const costOf = (q: Rect, dir: number, ring: number, i: LabelItem): number => {
       let cost = ring * RING_PX + DIR_COST[dir];
       if (fog.some((f) => overlaps(q, f))) cost += 10;
+      const own = distance(i, q) - i.r;
+      if (items.some((o) => o !== i && distance(o, q) - o.r < own - 1)) cost += WRONG_OWNER;
       ahead().forEach((f, n) => {
         const p = f.at.get(i.id);
         if (!p) return;
