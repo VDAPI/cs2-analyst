@@ -354,7 +354,7 @@ export function MapTable({
               <th scope="col" title="Procent wygranych meczów">W%</th>
               <th scope="col">K/D</th>
               <th scope="col">ADR</th>
-              <th scope="col" title="Średni rating HLTV">Rating</th>
+              <th scope="col" title="Średni rating">Rating</th>
               <th scope="col">
                 <span className="sr-only">Ocena mapy</span>
               </th>
@@ -414,7 +414,7 @@ export function MatchHistoryTable({ rows }: { rows: HistoryRow[] }) {
               <th scope="col">D</th>
               <th scope="col">A</th>
               <th scope="col">ADR</th>
-              <th scope="col" title="Rating HLTV">Rating</th>
+              <th scope="col" title="Rating">Rating</th>
             </tr>
           </thead>
           <tbody>

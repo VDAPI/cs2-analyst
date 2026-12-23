@@ -375,6 +375,8 @@ model MatchPlayer {
   deaths         Int   @default(0)
   assists        Int   @default(0)
   adr            Float @default(0)
+  /// % of rounds with a kill, an assist, survived or traded.
+  kast           Float?
   hltvRating     Float @default(0)
   hsPercent      Float @default(0)
   utilityDamage  Int   @default(0)
@@ -960,6 +962,7 @@ model FaceitMatch {
   faceitUrl       String
   competition     String?
   result          MatchResult? // the user's result; null for matches synced before it was stored
+  teamSteamIds    String[]        @default([]) // SteamIDs of the user's side; empty until the next sync for older rows
   demoResourceUrl String? // demo_url[0] from Data API — exchanged for a signed URL at download time
   demoStatus      DemoFetchStatus @default(UNKNOWN)
   uploadId        String?         @unique // linked when user uploads/downloads demo
@@ -1077,6 +1080,12 @@ model Team {
   inviteCode    String?  @unique
   /// In-game players of the team without an app account (SteamID64).
   extraSteamIds String[] @default([])
+  /// The team's Discord channel (webhook, carries a token): one message per
+  /// team match. Set by the owner or coach, never exported.
+  discordWebhookUrl String?
+  /// Hashes of the demos already announced there, newest last (several
+  /// members can upload the same demo).
+  discordDemoKeys   String[] @default([])
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 

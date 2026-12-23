@@ -15,6 +15,7 @@ import { notificationView, type NotificationKind, type NotificationData } from "
 export const EMBED_COLOR = {
   accent: 0x9b6bff,
   lime: 0xc6ff3d,
+  good: 0x3df5a0,
   mistake: 0xff4d6a,
 } as const;
 
@@ -136,6 +137,16 @@ export function issueTitle(type: string, locale: Locale): string {
   return type in FINDING_TYPES ? FINDING_TYPES[type as FindingType].title : type;
 }
 
+/** The short name of a mistake; titles speak to one player ("you"). */
+function issueLabel(type: string, locale: Locale): string {
+  if (!(type in FINDING_TYPES)) return type;
+  return (locale === "en" ? FINDING_TYPES_EN : FINDING_TYPES)[type as FindingType].label;
+}
+
+const dateIn = (locale: Locale, iso: string) =>
+  locale === "pl"
+    ? formatDate(iso)
+    : new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Warsaw" });
 const fixed = (v: number, d: number) => (Number.isFinite(v) ? v.toFixed(d) : "–");
 const absolute = (appUrl: string, path: string) => `${appUrl.replace(/\/+$/, "")}${path}`;
 const resultKey = { W: "discord.resultW", L: "discord.resultL", D: "discord.resultD" } as const;
@@ -163,7 +174,7 @@ export function statsMessage(locale: Locale, s: StatsSummary, appUrl: string): D
       {
         title: t("discord.statsTitle", { name: s.name }),
         url: absolute(appUrl, "/progress"),
-        description: t("discord.statsDescription", { count: s.count, from: formatDate(s.from), to: formatDate(s.to) }),
+        description: t("discord.statsDescription", { count: s.count, from: dateIn(locale, s.from), to: dateIn(locale, s.to) }),
         color: EMBED_COLOR.accent,
         fields,
         footer: { text: "CS2 Analyst" },
@@ -188,7 +199,7 @@ export function lastMatchMessage(locale: Locale, m: LastMatchSummary, appUrl: st
           result: t(resultKey[m.result]),
         }),
         url: reportUrl,
-        description: `${m.name} · ${formatDate(m.date)}`,
+        description: `${m.name} · ${dateIn(locale, m.date)}`,
         color: resultColor[m.result],
         fields: [
           { name: "K-D-A", value: `${m.kills}-${m.deaths}-${m.assists}`, inline: true },
@@ -224,6 +235,59 @@ export function notificationMessage(
         description: `${view.body}\n[${done ? t("discord.openReport") : t("discord.openQueue")}](${url})`,
         color: done ? EMBED_COLOR.lime : EMBED_COLOR.mistake,
         footer: { text: "CS2 Analyst" },
+      },
+    ],
+  };
+}
+
+/** One team match, as the team's channel shows it. */
+export interface TeamMatchSummary {
+  matchId: string;
+  /** The side the team finished on: the analysis opens on it, not on the opponents. */
+  side: "CT" | "T";
+  /** ISO date of the match: old demos are uploaded in bulk too. */
+  date: string;
+  map: string;
+  own: number;
+  opp: number;
+  result: MatchResultCode;
+  pistols: { won: number; played: number };
+  retakes: { won: number; played: number };
+  /** Team deaths that were traded, in percent; `usual` = the team's earlier matches. */
+  trade: number | null;
+  usualTrade: number | null;
+  /** The team's most common mistakes, most first. */
+  mistakes: Array<{ type: string; count: number }>;
+}
+
+/** The message for the team's channel: score, three numbers, up to three mistakes, two links. */
+export function teamMatchMessage(locale: Locale, m: TeamMatchSummary, appUrl: string, opts: { test?: boolean } = {}): DiscordMessage {
+  const t = createT(locale);
+  const teamUrl = absolute(appUrl, `/matches/${m.matchId}/team?side=${m.side}`);
+  const replayUrl = absolute(appUrl, `/replay/${m.matchId}`);
+  const share = (r: { won: number; played: number }) => (r.played > 0 ? `${r.won}/${r.played}` : "–");
+  const usual = m.usualTrade === null ? "" : ` (${t("discord.usual", { n: m.usualTrade })})`;
+  const mistakes = m.mistakes.map((x) => `${x.count}× ${issueLabel(x.type, locale)}`);
+  return {
+    allowed_mentions: { parse: [] },
+    embeds: [
+      {
+        title: (opts.test ? "Test · " : "") + t("discord.lastTitle", {
+          map: mapDisplayName(m.map),
+          score: `${m.own}:${m.opp}`,
+          result: t(resultKey[m.result]),
+        }),
+        url: teamUrl,
+        color: { W: EMBED_COLOR.good, L: EMBED_COLOR.mistake, D: EMBED_COLOR.accent }[m.result],
+        fields: [
+          { name: t("discord.pistols"), value: share(m.pistols), inline: true },
+          { name: t("discord.trade"), value: m.trade === null ? "–" : `${m.trade}%${usual}`, inline: true },
+          { name: "Retake", value: share(m.retakes), inline: true },
+          ...(mistakes.length ? [{ name: t("discord.mistakes"), value: mistakes.join("\n") }] : []),
+          // Plain links: Discord may drop buttons from a channel webhook.
+          { name: "\u200b", value: `[${t("discord.teamAnalysis")}](${teamUrl}) · [Replay 2D](${replayUrl})` },
+        ],
+        footer: { text: dateIn(locale, m.date) },
       },
     ],
   };

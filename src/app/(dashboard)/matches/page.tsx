@@ -148,7 +148,7 @@ export default async function MatchesPage({
             value={playerMatches > 0 ? `${winRate}%` : "--%"}
             accentColor="var(--good)"
           />
-          <StatCard label="Śr. rating HLTV" value={avgHltv} />
+          <StatCard label="Śr. rating" value={avgHltv} />
           <StatCard label="Śr. ADR" value={avgAdr} />
         </div>
       )}
