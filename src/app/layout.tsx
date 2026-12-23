@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { cookies } from "next/headers";
 import { Chakra_Petch } from "next/font/google";
 import { SessionProvider } from "@/components/providers/session-provider";
 import { ToastProvider } from "@/components/ui/toast";
@@ -8,6 +9,8 @@ import { I18nProvider } from "@/lib/i18n/client";
 import { getLocale } from "@/lib/i18n/server";
 import { MESSAGES } from "@/lib/i18n/translate";
 import { DEFAULT_LOCALE } from "@/lib/i18n/config";
+import { PanelStateProvider } from "@/components/studio/panel-state";
+import { PANELS_COOKIE, parsePanels } from "@/lib/studio/panels";
 import "@/styles/globals.css";
 
 // Preloads are what a phone downloads before the first paint (S28): only the
@@ -79,7 +82,7 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const locale = await getLocale();
+  const [locale, cookieStore] = await Promise.all([getLocale(), cookies()]);
   return (
     <html
       lang={locale}
@@ -90,7 +93,9 @@ export default async function RootLayout({
         <I18nProvider locale={locale} messages={locale === DEFAULT_LOCALE ? undefined : MESSAGES[locale]}>
           <SessionProvider>
             <PwaProvider>
-              <ToastProvider>{children}</ToastProvider>
+              <PanelStateProvider initialShut={parsePanels(cookieStore.get(PANELS_COOKIE)?.value)}>
+                <ToastProvider>{children}</ToastProvider>
+              </PanelStateProvider>
             </PwaProvider>
           </SessionProvider>
         </I18nProvider>
