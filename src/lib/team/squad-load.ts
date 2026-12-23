@@ -2,7 +2,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { anchorSite, isRole, type SideProfile } from "@/lib/roles/roles";
 import { memberCandidates, uniqueDemos, type TeamContext } from "./load";
-import { loadOverviewMatches } from "./overview";
+import { loadOverviewMatches, openingsBySide } from "./overview";
 import { minTogether, teamSideInMatch, type FinalSide } from "./roster";
 import { countRoles, identityChoices, squadPeers, type Squad, type SquadPlayer, type Suggestion } from "./squad";
 import { buildTeamDashboard } from "./stats";
@@ -68,6 +68,7 @@ export async function loadSquad(prisma: PrismaClient, ctx: TeamContext, viewerId
     memberCandidates(prisma, viewerId),
   ]);
   const inputs = matches.map((m) => m.input);
+  const rounds = matches.flatMap((m) => m.played.rounds);
   const summary = new Map(buildTeamDashboard(inputs, roster).players.map((p) => [p.steamId, p]));
   const linesOf = new Map(inputs.map((m) => [m.matchId, m.players.filter((p) => p.team === m.teamSide)]));
 
@@ -91,8 +92,7 @@ export async function loadSquad(prisma: PrismaClient, ctx: TeamContext, viewerId
             adr: s.adr,
             kills: s.kills,
             deaths: s.deaths,
-            firstKills: s.firstKills,
-            firstDeaths: s.firstDeaths,
+            openings: openingsBySide(rounds, s.steamId),
             clutchWins: s.clutchWins,
             clutchAttempts: s.clutchAttempts,
             tradedDeaths: s.deathsTraded.won,

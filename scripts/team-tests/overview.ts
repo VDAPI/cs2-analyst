@@ -2,7 +2,6 @@
 import { analyzeTactics, type TacticsInput } from "@/lib/analysis/tactics";
 import {
   MIN_TRIES,
-  bestPlayer,
   bigLeadTick,
   buildTopics,
   clearlyBelow,
@@ -11,6 +10,7 @@ import {
   flip,
   isStrength,
   newestMissed,
+  openingsBySide,
   oldScreenTarget,
   opponentOf,
   rankMistakes,
@@ -105,6 +105,9 @@ export function run(check: (label: string, ok: boolean) => void) {
   ]);
   check("team kills and falls are neither a first kill nor a death to trade", tryOf(accidents, "firstKill")[0].tick === at(20) && deathsOf(accidents).length === 0);
 
+  const opened = openingsBySide([accidents, traded, round({ side: "T" }, [[10, "u4", "t1"]])], "u4");
+  check("a player's first duels, per side", opened.CT.won === 1 && opened.CT.played === 1 && opened.T.won === 1 && openingsBySide([traded], "u1").CT.played === 1);
+
   const lead = round({}, [
     [10, "u1", "t1"],
     [20, "u1", "t2"],
@@ -153,7 +156,18 @@ export function run(check: (label: string, ok: boolean) => void) {
     topic("pistol", [0, 0], [0, 0]),
   ]);
   check("three biggest gaps, a retake and a post-plant never both", split.train.map((x) => x.key).join() === "lead,force,retake");
-  check("the rest keep their numbers, without what never happened", split.rest.map((x) => x.key).join() === "postPlant,trade");
+  check("the rest keep their numbers, without what never happened", split.rest.map((x) => x.key).join() === "postPlant,trade" && split.check === null);
+  const unsure = splitTopics([
+    topic("retake", [9, 12], [6, 12]),
+    topic("firstKill", [44, 90], [46, 90]),
+    topic("lead", [27, 27], [22, 24]),
+    topic("pistol", [3, 8], [5, 8]),
+    topic("force", [9, 21], [10, 15]),
+    topic("postPlant", [0, 3], [3, 3]),
+  ]);
+  check("nothing certain: the biggest gap over too few tries is worth a look", unsure.train.length === 0 && unsure.check?.key === "force");
+  check("then what can be compared, the furthest behind first", unsure.rest.map((x) => x.key).join() === "firstKill,lead,postPlant,pistol,retake");
+  check("a gap over a few tries or in a compared topic is not", splitTopics([topic("postPlant", [0, 3], [3, 3]), topic("retake", [10, 25], [15, 27]), topic("pistol", [3, 8], [5, 8])]).check === null);
   check("a map's side is red only when it is clearly below our average", clearlyBelow({ won: 3, played: 24 }, { won: 60, played: 120 }) && !clearlyBelow({ won: 2, played: 5 }, { won: 60, played: 120 }) && !clearlyBelow({ won: 5, played: 20 }, { won: 5, played: 20 }));
 
   // ─── Matches, players ───
@@ -166,6 +180,7 @@ export function run(check: (label: string, ok: boolean) => void) {
   const own = sideScores({ teamSide: "CT", scoreCT: 2, scoreT: 1, rounds: half });
   const theirs = sideScores({ teamSide: "T", scoreCT: 2, scoreT: 1, rounds: half });
   check("rounds per side, from both teams", own?.T.join(":") === "1:1" && own.CT.join(":") === "1:0" && theirs?.CT.join(":") === "1:1" && theirs.T.join(":") === "0:1");
+  check("pistols of the match", own?.pistols.join(":") === "1:0" && theirs?.pistols.join(":") === "0:1");
   check("rounds that don't add up to the score say nothing", sideScores({ teamSide: "CT", scoreCT: 13, scoreT: 1, rounds: half }) === null);
 
   // ─── Rival ───
@@ -209,12 +224,6 @@ export function run(check: (label: string, ok: boolean) => void) {
       ...[1, 2, 3, 4].map((roundNumber) => ({ steamId: "u1", type: "noise", category: "sound", severity: "low", roundNumber })),
     ],
   };
-  const summary = buildTeamDashboard([input], US).players[0];
-  const line = (steamId: string, matches: number, rating: number) => ({ ...summary, steamId, matches, rating });
-  check(
-    "the best player is a regular, not a stand-in with one good match",
-    bestPlayer([line("guest", 1, 2.4), ...US.map((id, i) => line(id, 10, 1 + i / 10))])?.steamId === "u5" && bestPlayer([]) === null
-  );
   const mistakes = buildTeamDashboard([input], US).findings;
   const force = mistakes.find((f) => f.type === "bad_force")!;
   check("one bad force of the team is one mistake, not five", force.count === 1 && force.high === 1 && force.players.length === 5);

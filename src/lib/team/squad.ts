@@ -5,6 +5,7 @@
  */
 import type { Role } from "@/lib/roles/roles";
 import type { FinalSide, TeamRoleName } from "./roster";
+import type { Record2 } from "./stats";
 
 /** The regular lineup; everybody else is the bench. */
 export const LINEUP_SIZE = 5;
@@ -25,8 +26,8 @@ export interface SquadStats {
   adr: number;
   kills: number;
   deaths: number;
-  firstKills: number;
-  firstDeaths: number;
+  /** First duels of the round the player took. */
+  openings: Record<FinalSide, Record2>;
   clutchWins: number;
   clutchAttempts: number;
   tradedDeaths: number;

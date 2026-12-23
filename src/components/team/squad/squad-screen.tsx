@@ -23,6 +23,7 @@ export function SquadScreen({
   inviteCode,
   isOwner,
   canManageRoster,
+  short,
   together,
   tradeSeconds,
 }: {
@@ -35,6 +36,8 @@ export function SquadScreen({
   inviteCode: string | null;
   isOwner: boolean;
   canManageRoster: boolean;
+  /** Fewer than five players: adding somebody is open. */
+  short: boolean;
   /** Roster players that make a match the team's. */
   together: number;
   /** How fast a teammate has to kill the killer for a death to count as traded. */
@@ -92,10 +95,11 @@ export function SquadScreen({
   const n = squad.matches.length;
 
   return (
-    <PanelGroup panels={["sklad.gracze", "sklad.dodaj"]}>
+    <PanelGroup panels={short ? ["sklad.gracze", "sklad.dodaj"] : ["sklad.gracze"]}>
       <div>
         <Panel
           id="sklad.gracze"
+          className={short ? undefined : "border-b-0"}
           title={t("teamSquad.players")}
           summary={squad.players.length}
           actions={
@@ -120,7 +124,7 @@ export function SquadScreen({
             <div
               aria-hidden
               className={cn(
-                "hidden border-b border-[var(--border)] px-5 py-2 text-xs text-[var(--text-tertiary)]",
+                "hidden items-end border-b border-[var(--border)] px-5 py-2 text-xs text-[var(--text-tertiary)]",
                 unknown.length > 0 && "border-t",
                 SQUAD_COLUMNS,
               )}
@@ -151,7 +155,7 @@ export function SquadScreen({
           )}
         </Panel>
         {canManageRoster && (
-          <AddPlayer peers={squad.peers} extras={extras} roster={squad.players.flatMap((p) => p.steamId ?? [])} busy={busy} onSave={saveExtras} />
+          <AddPlayer peers={squad.peers} extras={extras} roster={squad.players.flatMap((p) => p.steamId ?? [])} busy={busy} open={short} onSave={saveExtras} />
         )}
       </div>
       {removing && (

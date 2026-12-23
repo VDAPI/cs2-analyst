@@ -21,12 +21,14 @@ export async function loadMistakes(inputs: TeamMatchInput[], roster: string[]): 
 }
 
 /** The first line of the list, for the shut section. */
-export async function TopMistake({ locale, mistakes }: { locale: Locale; mistakes: Promise<TeamDashboard> }) {
-  const top = (await mistakes).findings[0];
+export async function TopMistake({ t, locale, mistakes, of }: { t: TFunction; locale: Locale; mistakes: Promise<TeamDashboard>; of: number }) {
+  const d = await mistakes;
+  const top = d.findings[0];
   if (!top) return <>0</>;
   return (
     <>
       <span className="font-sans">{findingCopy(top.type, locale).label}</span> {top.count}
+      {d.matches < of && <span className="font-sans font-normal text-[var(--text-tertiary)]"> · {t("teamOverview.mistakesOf", { n: d.matches, of })}</span>}
     </>
   );
 }

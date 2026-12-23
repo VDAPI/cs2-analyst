@@ -1,6 +1,7 @@
 import Link from "next/link";
-import type { TFunction } from "@/lib/i18n/translate";
-import type { TeamDashboard, TeamRecentMatch } from "@/lib/team/stats";
+import type { Locale } from "@/lib/i18n/config";
+import { pluralForm, type TFunction } from "@/lib/i18n/translate";
+import type { Record2, TeamDashboard, TeamRecentMatch } from "@/lib/team/stats";
 import { cn } from "@/lib/utils/cn";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { shareText } from "./share";
@@ -15,12 +16,15 @@ const record = (rows: TeamRecentMatch[]) => {
   return `${n("W")}–${n("L")}${n("D") ? `–${n("D")}` : ""}`;
 };
 
-/** Who we are lately: the record, one bar per match (up = won, height = rounds of difference, no empty half), rounds won per side. */
-export function FormBand({ t, d, opponents }: { t: TFunction; d: TeamDashboard; opponents: Map<string, string> }) {
+/** What our opponents won on a side is what we lost on the other one. */
+const lost = (r: Record2): Record2 => ({ played: r.played, won: r.played - r.won });
+
+/** Who we are lately: the record, one bar per match (up = won, height = rounds of difference, no empty half), rounds won per side next to our opponents' on it. */
+export function FormBand({ t, locale, d, opponents }: { t: TFunction; locale: Locale; d: TeamDashboard; opponents: Map<string, string> }) {
   const sides = [
-    { label: t("teamOverview.rounds"), r: d.rounds, color: undefined },
-    { label: "CT", r: d.ct, color: "var(--ct-blue)" },
-    { label: "T", r: d.t, color: "var(--t-gold)" },
+    { label: t("teamOverview.rounds"), r: d.rounds, them: null, color: undefined },
+    { label: "CT", r: d.ct, them: lost(d.t), color: "var(--ct-blue)" },
+    { label: "T", r: d.t, them: lost(d.ct), color: "var(--t-gold)" },
   ];
   const above = d.recent.some((m) => m.own >= m.opp);
   const below = d.recent.some((m) => m.own < m.opp);
@@ -32,23 +36,30 @@ export function FormBand({ t, d, opponents }: { t: TFunction; d: TeamDashboard; 
     >
       <div>
         <p className="whitespace-nowrap font-mono text-[40px] font-semibold leading-none tracking-[-0.05em] tabular-nums sm:text-[46px]">{record(d.recent)}</p>
+        <p className="mt-1.5 text-[13px] text-[var(--text-secondary)]">{t(`teamOverview.lastMatches.${pluralForm(locale, d.matches)}`, { n: d.matches })}</p>
         {d.recent.length > 5 && (
-          <p className="mt-2 text-[13px] text-[var(--text-secondary)]">
+          <p className="text-[13px] text-[var(--text-secondary)]">
             {t("teamOverview.lastFive")} <span className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">{record(d.recent.slice(0, 5))}</span>
           </p>
         )}
       </div>
       <dl className="flex justify-end gap-4 sm:gap-7 @[52rem]/studio:order-last">
         {sides.map((s) => (
-          <div key={s.label}>
+          <div key={s.label} className={cn(!s.them && "max-sm:hidden")}>
             <dt className="text-xs text-[var(--text-secondary)]" style={s.color ? { color: s.color } : undefined}>
               {s.label}
             </dt>
             <dd className="font-mono tabular-nums">
               <span className="block text-xl font-semibold leading-tight sm:text-2xl">{shareText(s.r)}</span>
-              <span className="text-xs text-[var(--text-tertiary)]">
-                {s.r.won}/{s.r.played}
-              </span>
+              {s.them ? (
+                <span className="font-sans text-xs text-[var(--text-secondary)]">
+                  {t("teamOverview.rivals")} <span className="font-mono">{shareText(s.them)}</span>
+                </span>
+              ) : (
+                <span className="text-xs text-[var(--text-tertiary)]">
+                  {s.r.won}/{s.r.played}
+                </span>
+              )}
             </dd>
           </div>
         ))}

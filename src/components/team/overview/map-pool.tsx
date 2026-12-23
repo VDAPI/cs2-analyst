@@ -33,7 +33,7 @@ export function MapPool({ t, teamId, d }: { t: TFunction; teamId: string; d: Tea
             className="grid min-h-[68px] grid-cols-[40px_84px_minmax(0,1fr)_16px] items-center gap-x-3 px-3 py-2 transition-colors hover:bg-[var(--surface-2)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none sm:grid-cols-[40px_96px_minmax(0,1fr)_72px_16px] sm:px-5"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={mapThumbUrl(m.map)} alt="" className="h-10 w-10 object-contain" />
+            <img src={mapThumbUrl(m.map)} alt="" className="h-10 w-10 object-contain brightness-200" />
             <span className="min-w-0">
               <span className="block truncate font-display text-base font-semibold leading-tight">{mapDisplayName(m.map)}</span>
               <span className="font-mono text-sm font-semibold tabular-nums text-[var(--text-secondary)]">

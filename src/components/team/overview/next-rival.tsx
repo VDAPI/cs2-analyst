@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { ArrowRight, Loader2, Upload } from "lucide-react";
-import type { TFunction } from "@/lib/i18n/translate";
+import type { Locale } from "@/lib/i18n/config";
+import { pluralForm, type TFunction } from "@/lib/i18n/translate";
 import type { RivalRow } from "@/lib/team/rival-list";
 import { cn } from "@/lib/utils/cn";
 import { formatShortDate } from "@/lib/utils/formatters";
-import { mapThumbUrl } from "@/lib/utils/maps";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { buttonVariants } from "@/components/ui";
 
@@ -12,7 +12,7 @@ const LINE = "flex min-h-14 flex-wrap items-center gap-x-5 gap-y-2 border-b bord
 const CTA = cn(buttonVariants({ variant: "cta" }), "h-9 whitespace-nowrap px-4 max-sm:w-full sm:ml-auto pointer-coarse:h-11");
 
 /** The week's first job: the rival to get ready for, one click from their prep sheet. */
-export function NextRival({ t, teamId, found, canManage }: { t: TFunction; teamId: string; found: { rival: RivalRow; next: boolean } | null; canManage: boolean }) {
+export function NextRival({ t, locale, teamId, found, canManage }: { t: TFunction; locale: Locale; teamId: string; found: { rival: RivalRow; next: boolean } | null; canManage: boolean }) {
   if (!found) {
     if (!canManage) return null;
     return (
@@ -36,10 +36,8 @@ export function NextRival({ t, teamId, found, canManage }: { t: TFunction; teamI
       <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
         {rival.maps.map((m) => (
           <li key={m.map} className="inline-flex items-center gap-1.5 text-sm text-[var(--text-secondary)]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={mapThumbUrl(m.map)} alt="" className="h-7 w-7 object-contain" />
-            {mapDisplayName(m.map)}
-            <span className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">{m.demos}</span>
+            <span className="font-semibold text-[var(--text-primary)]">{mapDisplayName(m.map)}</span>
+            <span className="tabular-nums">{t(`teamOverview.count.demos.${pluralForm(locale, m.demos)}`, { n: m.demos })}</span>
           </li>
         ))}
         {rival.busy > 0 && (

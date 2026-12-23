@@ -13,30 +13,43 @@ interface Props {
   t: TFunction;
   locale: Locale;
   train: Topic[];
+  /** Behind the opponents, but over too few tries to be sure. */
+  check: Topic | null;
   rest: Topic[];
 }
 
-/** The biggest gaps to the teams we played, each with rounds to watch, then every other number. */
-export function Training({ t, locale, train, rest }: Props) {
+const COLUMNS = "grid grid-cols-[minmax(0,1fr)_48px_56px_52px] items-center gap-x-2 px-3 sm:grid-cols-[minmax(0,1fr)_56px_60px_64px] sm:px-5";
+
+/** The biggest gaps to the teams we played (or the one worth a look), with rounds to watch, then every other number next to theirs. */
+export function Training({ t, locale, train, check, rest }: Props) {
   return (
     <>
-      {train.length > 0 ? (
+      {train.length > 0 || check ? (
         <ol className="divide-y divide-[var(--border)] border-b border-[var(--border)]">
-          {train.map((topic) => (
-            <TrainingRow key={topic.key} t={t} locale={locale} topic={topic} />
+          {(check ? [check] : train).map((topic) => (
+            <TrainingRow key={topic.key} t={t} locale={locale} topic={topic} unsure={topic === check} />
           ))}
         </ol>
       ) : (
-        enoughRounds(rest) && <p className="border-b border-[var(--border)] px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{t("teamOverview.nothing")}</p>
+        <p className="border-b border-[var(--border)] px-3 py-3 text-sm text-[var(--text-secondary)] sm:px-5">{t(enoughRounds(rest) ? "teamOverview.nothing" : "teamOverview.tooFew")}</p>
       )}
+      <div aria-hidden className={cn(COLUMNS, "border-b border-[var(--border)] py-2 text-right text-xs text-[var(--text-tertiary)]")}>
+        <span />
+        <span>{t("teamOverview.us")}</span>
+        <span className="col-start-4">{t("teamOverview.rivals")}</span>
+      </div>
       <ul className="divide-y divide-[var(--border)]">
         {rest.map((topic) => (
-          <li key={topic.key} className="grid min-h-10 grid-cols-[minmax(0,1fr)_48px_54px_70px] sm:grid-cols-[minmax(0,1fr)_56px_60px_104px] items-center gap-x-2 px-3 text-sm sm:px-5">
-            <span className={cn("truncate", testable(topic) ? "text-[var(--text-primary)]" : "text-[var(--text-secondary)]")}>{t(`teamOverview.topic.${topic.key}`)}</span>
+          <li key={topic.key} className={cn(COLUMNS, "min-h-10 text-sm")}>
+            <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+              <span className={testable(topic) ? undefined : "text-[var(--text-secondary)]"}>{t(`teamOverview.topic.${topic.key}`)}</span>
+              {!testable(topic) && <span className="whitespace-nowrap text-xs text-[var(--text-tertiary)]">{t("teamOverview.small")}</span>}
+            </span>
             <span className={cn("text-right font-mono text-base tabular-nums", testable(topic) ? "font-semibold" : "text-[var(--text-tertiary)]", isStrength(topic) && "text-[var(--good)]")}>{shareText(topic.us)}</span>
             <span className="font-mono text-xs tabular-nums text-[var(--text-tertiary)]">{topic.us.played >= PERCENT_FROM && `${topic.us.won}/${topic.us.played}`}</span>
-            <span className="whitespace-nowrap text-right text-xs text-[var(--text-secondary)]">
-              {t("teamOverview.rivals")} <span className="font-mono tabular-nums">{shareText(topic.them)}</span>
+            <span className={cn("text-right font-mono text-base tabular-nums", testable(topic) ? "text-[var(--text-secondary)]" : "text-[var(--text-tertiary)]")}>
+              <span className="sr-only">{t("teamOverview.rivals")} </span>
+              {shareText(topic.them)}
             </span>
           </li>
         ))}
@@ -45,7 +58,9 @@ export function Training({ t, locale, train, rest }: Props) {
   );
 }
 
-function TrainingRow({ t, locale, topic }: { t: TFunction; locale: Locale; topic: Topic }) {
+/** `unsure`: too few tries, so it says where to look, not what is wrong. */
+function TrainingRow({ t, locale, topic, unsure }: { t: TFunction; locale: Locale; topic: Topic; unsure: boolean }) {
+  const color = unsure ? "var(--warning)" : "var(--mistake)";
   const title = t(`teamOverview.topic.${topic.key}`);
   const watch = newestMissed(topic);
   const rounds = t(`teamOverview.watch.${pluralForm(locale, watch.length)}`, { n: watch.length });
@@ -53,12 +68,15 @@ function TrainingRow({ t, locale, topic }: { t: TFunction; locale: Locale; topic
   return (
     <li className="grid min-h-[96px] grid-cols-[84px_minmax(0,1fr)_auto] content-center items-center gap-x-2.5 gap-y-1.5 px-3 py-3 sm:px-5 @[72rem]/studio:grid-cols-[100px_minmax(0,1fr)_auto]">
       <div className="row-span-2 self-center whitespace-nowrap">
-        <b className="block font-mono text-[34px] font-semibold leading-none tracking-[-0.05em] tabular-nums text-[var(--mistake)]">{shareText(topic.us)}</b>
+        <b className="block font-mono text-[34px] font-semibold leading-none tracking-[-0.05em] tabular-nums" style={{ color }}>{shareText(topic.us)}</b>
         <span className="mt-1.5 block text-[13px] leading-none text-[var(--text-secondary)]">
           {t("teamOverview.rivals")} <span className="font-mono">{shareText(topic.them)}</span>
         </span>
       </div>
-      <h3 className="min-w-0 font-display text-[17px] font-semibold leading-tight">{title}</h3>
+      <h3 className="min-w-0 font-display text-[17px] font-semibold leading-tight">
+        {unsure && <span className="block font-sans text-xs font-normal text-[var(--text-secondary)]">{t("teamOverview.check")}</span>}
+        {title}
+      </h3>
       <Link
         href={playlistHref(watch, 0, true)}
         aria-label={t("teamOverview.watchLabel", { title, rounds })}
@@ -68,11 +86,11 @@ function TrainingRow({ t, locale, topic }: { t: TFunction; locale: Locale; topic
         {rounds}
       </Link>
       <div className="col-span-2 min-w-0 space-y-2">
-        <ShareBar value={topic.us} mark={topic.them} color="var(--mistake)" />
+        <ShareBar value={topic.us} mark={topic.them} color={color} />
         <p className="flex flex-wrap gap-x-4 gap-y-0.5 text-[13px] text-[var(--text-secondary)]">
           <Fact value={topic.us} />
-          <Fact label={t("teamOverview.recent")} value={topic.recent} />
-          {worst && <Fact label={`${t("teamOverview.weakest")} ${mapDisplayName(worst.map)}`} value={worst} />}
+          {unsure ? <span className="text-[var(--warning)]">{t("teamOverview.small")}</span> : <Fact label={t("teamOverview.recent")} value={topic.recent} />}
+          {worst && !unsure && <Fact label={`${t("teamOverview.weakest")} ${mapDisplayName(worst.map)}`} value={worst} />}
         </p>
       </div>
     </li>

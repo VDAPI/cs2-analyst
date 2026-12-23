@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { ArrowRightLeft, LogOut, MoreHorizontal, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowRightLeft, Link2, LogOut, MoreHorizontal, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { Input, useToast } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { TEAM_NAME_MAX, TEAM_TAG_MAX } from "@/lib/team/roster";
@@ -21,6 +21,8 @@ interface SquadMenuProps {
   pays: boolean;
   /** Everyone else, the likeliest next owner first. */
   others: Array<{ id: string; name: string }>;
+  /** Copies the team's invite link; null when it has its own button or the viewer may not invite. */
+  invite: (() => Promise<void>) | null;
 }
 
 const item =
@@ -28,7 +30,7 @@ const item =
 
 /** "⋯" of the roster: what a team does once in a while, each with its own dialog. */
 export function SquadMenu(props: SquadMenuProps) {
-  const { isOwner, others } = props;
+  const { isOwner, others, invite } = props;
   const t = useT();
   const [open, setOpen] = useState<DialogName | null>(null);
   const icon = "h-4 w-4 text-[var(--text-secondary)]";
@@ -53,6 +55,12 @@ export function SquadMenu(props: SquadMenuProps) {
             sideOffset={6}
             className="z-50 min-w-52 rounded-lg border border-[var(--border-hover)] bg-[var(--surface-2)] p-1 text-[var(--text-primary)] shadow-[var(--shadow-md)]"
           >
+            {invite && (
+              <Menu.Item className={item} onSelect={() => void invite()}>
+                <Link2 className={icon} aria-hidden />
+                {t("teamSquad.inviteLink")}
+              </Menu.Item>
+            )}
             {isOwner && entry("rename", Pencil, t("teamSquad.rename"))}
             {isOwner && entry("link", RefreshCw, t("teamSquad.newLink"))}
             {isOwner && others.length > 0 && entry("transfer", ArrowRightLeft, t("teamSquad.transfer"))}

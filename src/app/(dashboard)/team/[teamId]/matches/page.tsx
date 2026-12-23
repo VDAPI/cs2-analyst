@@ -10,6 +10,7 @@ import { findTeamMatches, getTeamContext } from "@/lib/team/load";
 import { mapCounts } from "@/lib/team/map-report";
 import { opponentOf, sideScores } from "@/lib/team/overview";
 import { cn } from "@/lib/utils/cn";
+import { mapDisplayName } from "@/lib/utils/mapNames";
 import { Pager, buttonVariants, pageSlice } from "@/components/ui";
 import { MapPicker } from "@/components/team/map-picker";
 import { MatchList } from "@/components/team/overview/match-list";
@@ -35,6 +36,8 @@ export default async function TeamMatchesPage({ params, searchParams }: Props) {
   const heads = access.paid ? all : all.slice(0, access.limits.matches);
   const maps = mapCounts(heads);
   const map = maps.find((m) => m.map === query.map)?.map;
+  /** The map the analysis button opens on; with several and none picked it is the most played one, so the button names none. */
+  const analysed = map ?? (maps.length === 1 ? maps[0].map : undefined);
   const { items, page, pages } = pageSlice(map ? heads.filter((h) => h.map === map) : heads, Number(query.page), PER_PAGE);
   const [details, rivals] = await Promise.all([
     prisma.match.findMany({
@@ -59,7 +62,7 @@ export default async function TeamMatchesPage({ params, searchParams }: Props) {
         <>
           {heads.length > 0 && (
             <Link href={`/team/${teamId}/map${map ? `?map=${map}` : ""}`} className={cn(buttonVariants({ variant: "secondary" }), "h-9 px-3 pointer-coarse:h-11")}>
-              {t("teamOverview.mapAnalysis")}
+              {analysed ? t("teamOverview.analysisOf", { map: mapDisplayName(analysed) }) : t("teamOverview.mapAnalysis")}
             </Link>
           )}
           <Link href="/upload" aria-label={t("teamOverview.upload")} className={cn(buttonVariants({ variant: heads.length > 0 ? "secondary" : "cta" }), "h-9 px-3 pointer-coarse:h-11")}>
@@ -88,6 +91,7 @@ export default async function TeamMatchesPage({ params, searchParams }: Props) {
                 <span className="font-mono tabular-nums text-[var(--text-tertiary)]">{heads.length}</span>
               </Link>
               <MapPicker
+                unit="matches"
                 className="max-w-none overflow-visible"
                 label={t("teamOverview.mapFilter")}
                 items={maps.map((m) => ({ ...m, href: href({ map: m.map }), active: m.map === map }))}
@@ -107,7 +111,7 @@ export default async function TeamMatchesPage({ params, searchParams }: Props) {
                 own,
                 opp,
                 opponent: opponentOf((m?.players ?? []).filter((p) => p.team !== h.teamSide), rivals),
-                sides: sideScores({ ...h, rounds: m?.rounds ?? [] }),
+                scores: sideScores({ ...h, rounds: m?.rounds ?? [] }),
                 uploader: ctx.members.length > 1 ? (m?.upload?.user.name ?? undefined) : undefined,
               };
             })}

@@ -2,14 +2,14 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
-import { ChevronRight, Upload } from "lucide-react";
+import { Upload } from "lucide-react";
 import { authOptions } from "@/lib/auth";
 import { TRADE_WINDOW_S } from "@/lib/analysis/tactics";
 import { loadTeamAccess } from "@/lib/billing/team-access";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import { findTeamMatches, getTeamContext, listUserTeams, type TeamContext } from "@/lib/team/load";
-import { MIN_TRIES, OVERVIEW_MATCHES, bestPlayer, buildTopics, loadOverviewMatches, opponentOf, rivalToPrepare, splitTopics } from "@/lib/team/overview";
+import { MIN_TRIES, OVERVIEW_MATCHES, buildTopics, loadOverviewMatches, opponentOf, rivalToPrepare, splitTopics } from "@/lib/team/overview";
 import { loadRivalList } from "@/lib/team/rival-list";
 import { canManageRivals, minTogether } from "@/lib/team/roster";
 import { buildTeamDashboard } from "@/lib/team/stats";
@@ -109,13 +109,12 @@ export default async function TeamOverviewPage({ params }: Props) {
   const matches = await loadOverviewMatches(prisma, heads.slice(0, OVERVIEW_MATCHES));
   const inputs = matches.map((m) => m.input);
   const d = buildTeamDashboard(inputs, ctx.roster);
-  const { train, rest } = splitTopics(buildTopics(matches.map((m) => m.played)));
+  const { train, check, rest } = splitTopics(buildTopics(matches.map((m) => m.played)));
   const opponents = new Map(matches.map((m) => [m.input.matchId, opponentOf(m.others, rivals)]));
-  const best = bestPlayer(d.players);
   // Not awaited here: outdated matches are analysed again first, the rest of the screen doesn't wait.
   const mistakes = loadMistakes(inputs, ctx.roster);
-  // Under the shorter column, or across both when they end together. In rows of 40 px: a training is three, a map just under two.
-  const gap = train.length * 3 + rest.length - d.maps.length * 1.75;
+  // Under the shorter column, or across both when they end together. In rows of 40 px: a training is 2.4, a map just under two.
+  const gap = Math.max(train.length, 1) * 2.4 + rest.length + 0.8 - d.maps.length * 1.75;
   const recentAt = gap < -2 ? "left" : gap > 2 ? "right" : "below";
   const recent = (
     <Panel
@@ -138,8 +137,8 @@ export default async function TeamOverviewPage({ params }: Props) {
 
   return frame(
     <>
-      <NextRival t={t} teamId={teamId} found={rivalToPrepare(rivalList.rows)} canManage={canManageRivals(ctx.role)} />
-      <FormBand t={t} d={d} opponents={new Map([...opponents].map(([id, o]) => [id, o.name]))} />
+      <NextRival t={t} locale={locale} teamId={teamId} found={rivalToPrepare(rivalList.rows)} canManage={canManageRivals(ctx.role)} />
+      <FormBand t={t} locale={locale} d={d} opponents={new Map([...opponents].map(([id, o]) => [id, o.name]))} />
       <StudioColumns
         left={{
           panels: ["druzyna.trening", ...(recentAt === "left" ? ["druzyna.mecze"] : [])],
@@ -148,19 +147,25 @@ export default async function TeamOverviewPage({ params }: Props) {
               <Panel
                 id="druzyna.trening"
                 className="grow-0"
-                title={t("teamOverview.training")}
-                summary={train.map((x) => (
-                  <span key={x.key} className="text-[var(--mistake)]">
+                // Not a training until something is certain.
+                title={t(train.length > 0 ? "teamOverview.training" : "teamOverview.versus")}
+                summary={(check ? [check] : train).map((x) => (
+                  <span key={x.key} className="truncate" style={{ color: check ? "var(--warning)" : "var(--mistake)" }}>
+                    <span className="font-sans">{t(`teamOverview.topic.${x.key}`)}</span> {shareText(x.us)}
+                  </span>
+                ))}
+                stripSummary={(check ? [check] : train).map((x) => (
+                  <span key={x.key} style={{ color: check ? "var(--warning)" : "var(--mistake)" }}>
                     {shareText(x.us)}
                   </span>
                 ))}
                 actions={
                   <span className="ml-auto flex items-center gap-3">
-                    {train.length > 0 && <MarkLegend>{t("teamOverview.rivals")}</MarkLegend>}
+                    {(train.length > 0 || check) && <MarkLegend>{t("teamOverview.rivals")}</MarkLegend>}
                     <InfoPopover label={t("teamOverview.howLabel")}>
                       <p>{t("teamOverview.how", { n: MIN_TRIES })}</p>
                       <dl className="mt-2 space-y-1">
-                        {[...train, ...rest].map((x) => (
+                        {[...train, ...(check ? [check] : []), ...rest].map((x) => (
                           <div key={x.key}>
                             <dt className="inline font-semibold">{t(`teamOverview.topic.${x.key}`)}: </dt>
                             <dd className="inline text-[var(--text-secondary)]">{t(`teamOverview.rule.${x.key}`, { s: TRADE_WINDOW_S })}</dd>
@@ -171,7 +176,7 @@ export default async function TeamOverviewPage({ params }: Props) {
                   </span>
                 }
               >
-                <Training t={t} locale={locale} train={train} rest={rest} />
+                <Training t={t} locale={locale} train={train} check={check} rest={rest} />
               </Panel>
               {recentAt === "left" && recent}
             </>
@@ -207,26 +212,11 @@ export default async function TeamOverviewPage({ params }: Props) {
           <UpgradeHint text={t("teamOverview.freeMatches", { n: heads.length, all: all.length })} action={t("teamOverview.plan")} />
         </div>
       )}
-      {best && (
-        <Link
-          href={`/team/${teamId}/settings`}
-          className="flex min-h-12 items-center gap-3 border-t border-[var(--border)] px-3 transition-colors hover:bg-[var(--surface-2)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none sm:px-5 lg:min-h-11"
-        >
-          <h2 className="shrink-0 font-display text-sm font-semibold uppercase tracking-[0.08em]">{t("teamOverview.bestPlayer")}</h2>
-          <span className="ml-auto min-w-0 truncate text-sm">
-            {best.name} <span className="font-mono font-semibold tabular-nums text-[var(--accent-2)]">{best.rating.toFixed(2)}</span>
-          </span>
-          <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-[var(--accent-hover)]">
-            {t("teamSquad.title")}
-            <ChevronRight className="h-4 w-4" aria-hidden />
-          </span>
-        </Link>
-      )}
       <RareSection
         title={t("teamOverview.mistakes")}
         summary={
           <Suspense fallback={t("teamOverview.loading")}>
-            <TopMistake locale={locale} mistakes={mistakes} />
+            <TopMistake t={t} locale={locale} mistakes={mistakes} of={inputs.length} />
           </Suspense>
         }
       >
