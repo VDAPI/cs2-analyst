@@ -19,7 +19,7 @@ export function NotificationsPanel({ discord }: { discord: DiscordSettings }) {
   const { isIos, installed } = usePwa();
   const [push, setPush] = useState<PushState | "loading">("loading");
   const [busy, setBusy] = useState(false);
-  const discordOn = discord.username !== null || discord.webhook !== null;
+  const discordOn = (discord.username !== null && discord.notify) || discord.webhook !== null;
 
   useEffect(() => {
     getPushState()

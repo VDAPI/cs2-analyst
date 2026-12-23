@@ -29,5 +29,5 @@ export function SettingsPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return <Panel id={id} bodyClassName="divide-y divide-[var(--border)]" {...panel} />;
+  return <Panel id={id} className="grow-0!" bodyClassName="divide-y divide-[var(--border)]" {...panel} />;
 }

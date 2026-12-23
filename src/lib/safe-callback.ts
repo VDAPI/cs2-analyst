@@ -32,3 +32,10 @@ export function withCallback(path: string, callback: string | null): string {
 export function inviteCodeIn(callback: string | null): string | null {
   return callback?.match(/^\/team\/join\/([A-Za-z0-9_-]{12})$/)?.[1] ?? null;
 }
+
+/** Pulls the code out of a pasted invite link, or takes the code itself. */
+export function inviteCodeFrom(text: string): string {
+  const v = text.trim();
+  const m = v.match(/\/team\/join\/([A-Za-z0-9_-]{12})/);
+  return m ? m[1] : v;
+}

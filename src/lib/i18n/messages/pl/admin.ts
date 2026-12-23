@@ -37,6 +37,7 @@ export const admin = {
     redisHint: "Redis nie odpowiada",
     halted: "analizy stoją",
     check: "Sprawdź",
+    stillDown: "Nadal nie działa",
     workerParse: "Worker nie działa",
     workerFaceit: "Worker FACEIT nie działa",
     workerHint: "Brak sygnału",
@@ -115,6 +116,9 @@ export const admin = {
     coach: "Trener AI",
   },
   analyses: {
+    onlyUser: "Tylko {name}",
+    everyone: "Pokaż wszystkich",
+    failedCount: { one: "nieudana", few: "nieudane", many: "nieudanych" },
     filter: "Filtr analiz",
     failed: "Nieudane",
     stuck: "Zawieszone",
@@ -147,6 +151,10 @@ export const admin = {
     },
   },
   users: {
+    planStripe: "Plan ze Stripe",
+    monthShort: "w miesiącu",
+    shown: "Pokazano 200 najnowszych. Reszta przez wyszukiwanie.",
+    count: { one: "konto", few: "konta", many: "kont" },
     search: "Szukaj",
     searchLabel: "Szukaj konta",
     placeholder: "E-mail, nick FACEIT, Steam ID",

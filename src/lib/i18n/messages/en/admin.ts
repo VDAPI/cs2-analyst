@@ -38,6 +38,7 @@ export const admin: Messages["admin"] = {
     redisHint: "Redis is not responding",
     halted: "analyses are halted",
     check: "Check",
+    stillDown: "Still not working",
     workerParse: "The worker is down",
     workerFaceit: "The FACEIT worker is down",
     workerHint: "No sign of life",
@@ -116,6 +117,9 @@ export const admin: Messages["admin"] = {
     coach: "AI coach",
   },
   analyses: {
+    onlyUser: "Only {name}",
+    everyone: "Show everyone",
+    failedCount: { one: "failed", few: "failed", many: "failed" },
     filter: "Filter analyses",
     failed: "Failed",
     stuck: "Stuck",
@@ -148,6 +152,10 @@ export const admin: Messages["admin"] = {
     },
   },
   users: {
+    planStripe: "Plan from Stripe",
+    monthShort: "this month",
+    shown: "Showing the 200 newest. Search for the rest.",
+    count: { one: "account", few: "accounts", many: "accounts" },
     search: "Search",
     searchLabel: "Search accounts",
     placeholder: "Email, FACEIT nickname, Steam ID",

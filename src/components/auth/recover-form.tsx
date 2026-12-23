@@ -74,6 +74,7 @@ export function RecoverForm({ callback, children }: { callback: string | null; c
         <Field
           label={t("auth.codeLabel")}
           className="font-mono uppercase"
+          placeholder="XXXXX-XXXXX-XXXXX-XXXXX"
           autoComplete="off"
           autoCapitalize="characters"
           spellCheck={false}

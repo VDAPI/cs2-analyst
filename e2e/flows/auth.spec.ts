@@ -138,3 +138,33 @@ test("eksport danych i usunięcie konta", async ({ page }, testInfo) => {
   await page.getByRole("button", { name: "Zaloguj się" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Zły e-mail lub hasło" })).toBeVisible();
 });
+
+test("nowy gracz bez linku dołącza kodem zaproszenia w pierwszych krokach", async ({ page, browser }, testInfo) => {
+  const id = `${testInfo.project.name}-${Date.now()}`;
+  await page.goto("/register");
+  await registerAccount(page, `kapitan-kod-${id}@example.com`, "bardzo-tajne-1");
+  await page.getByLabel("Nick").fill("Kapitan");
+  await page.getByRole("button", { name: "Dalej" }).click();
+  await page.getByLabel("Nazwa drużyny").fill("Dzienna Zmiana");
+  await page.getByRole("button", { name: "Dalej" }).click();
+  await saveCode(page, "Dalej");
+  const invite = (await page.getByTestId("squad-link").textContent()) ?? "";
+
+  const ctx = await browser.newContext(visitor());
+  const guest = await ctx.newPage();
+  await guest.goto("/register");
+  await registerAccount(guest, `piaty-${id}@example.com`, "bardzo-tajne-1");
+  await guest.getByLabel("Nick").fill("Piąty");
+  await guest.getByRole("button", { name: "Dalej" }).click();
+  await guest.getByRole("button", { name: "Mam zaproszenie" }).click();
+  const field = guest.getByLabel("Link albo kod zaproszenia");
+  await field.fill("AAAAAAAAAAAA");
+  await guest.getByRole("button", { name: "Dołącz" }).click();
+  await expect(guest.getByText("Ten link nie działa albo drużyna jest pełna")).toBeVisible();
+  await field.fill(invite);
+  await guest.getByRole("button", { name: "Dołącz" }).click();
+  await saveCode(guest, "Gotowe");
+  await expect(guest).toHaveURL(/\/team\/[^/]+$/);
+  await expect(guest.getByText("Dzienna Zmiana").first()).toBeVisible();
+  await ctx.close();
+});

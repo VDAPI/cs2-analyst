@@ -2,7 +2,7 @@ import type { Locale } from "@/lib/i18n/config";
 import { pluralForm, type TFunction } from "@/lib/i18n/translate";
 import type { PlanOffer } from "@/lib/billing/plans";
 
-type Counted = "seats" | "analyses" | "matches" | "panel" | "rivals" | "boards";
+type Counted = "seats" | "analyses" | "kept" | "matches" | "panel" | "rivals" | "boards";
 
 /** "3 mecze drużyny", "30 rywali": a limit with its noun in the right form. */
 export function countText(t: TFunction, locale: Locale, what: Counted, n: number): string {

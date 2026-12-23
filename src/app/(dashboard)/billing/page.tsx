@@ -118,8 +118,9 @@ export default async function BillingPage({ searchParams }: Props) {
     summary: (
       <Numbers>
         {[
-          ...(o.seats > 1 ? [countText(t, locale, "seats", o.seats)] : [countText(t, locale, "analyses", o.monthlyDemos ?? 0)]),
-          teamToolsText(t, locale, o),
+          ...(o.seats > 1 ? [countText(t, locale, "seats", o.seats)] : [countText(t, locale, "analyses", o.monthlyDemos ?? 0), countText(t, locale, "kept", o.keptDemos)]),
+          // Free and Pro have the same team tools: the full table has them, the row says what differs.
+          ...(o.seats > 1 ? [teamToolsText(t, locale, o)] : []),
         ].join(", ")}
       </Numbers>
     ),
@@ -144,7 +145,7 @@ export default async function BillingPage({ searchParams }: Props) {
       {(notice || !cfg?.live) && (
         <div className="space-y-2 border-b border-[var(--border)] px-3 py-3 sm:px-5">
           {notice && <BillingNotice tone={notice.tone}>{notice.text}</BillingNotice>}
-          {!cfg?.live && <BillingNotice tone={cfg ? "test" : "info"}>{t(cfg ? "billing.testMode" : "billing.notConfigured")}</BillingNotice>}
+          {!cfg?.live && <BillingNotice tone={cfg ? "test" : "info"}>{t(cfg ? "billing.testMode" : granting ? "billing.paymentsOff" : "billing.notConfigured")}</BillingNotice>}
         </div>
       )}
 

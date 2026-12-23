@@ -2,6 +2,7 @@
  * DB reads for the admin panel (server only).
  */
 import type { ParseStatus, Plan, Prisma, UploadSource, UserRole } from "@prisma/client";
+import { cache } from "react";
 import { prisma } from "@/lib/db/prisma";
 import { countedThisMonth, effectiveMonthlyLimit, formatLimit, PLAN_LIMITS } from "@/lib/limits";
 import { stripeConfig } from "@/lib/billing/stripe";
@@ -31,7 +32,7 @@ function stuckWhere(now: Date): Prisma.DemoUploadWhereInput {
  * Recent failures the admin can do something about, newest first. The reason is
  * read from the error text, so the choice is made here and not in the query.
  */
-async function failuresToHandle(now: Date) {
+const failuresToHandle = cache(async (now: Date) => {
   const failed = await prisma.demoUpload.findMany({
     where: {
       deletedAt: null,
@@ -42,7 +43,7 @@ async function failuresToHandle(now: Date) {
     select: { id: true, error: true, updatedAt: true },
   });
   return failed.filter((u) => !isPlayerFileError(u.error));
-}
+});
 
 export interface AdminOverview {
   users: { total: number; new7d: number; admins: number };
@@ -123,13 +124,14 @@ export interface AdminUploadRow {
   user: { id: string; label: string };
 }
 
-export function getAdminUploads(filter: AdminUploadFilter, now: Date = new Date()): Promise<AdminUploadRow[]> {
+/** `userId` narrows the list to one account. */
+export function getAdminUploads(filter: AdminUploadFilter, userId?: string, now: Date = new Date()): Promise<AdminUploadRow[]> {
   const where: Record<AdminUploadFilter, Prisma.DemoUploadWhereInput> = {
     failed: { deletedAt: null, status: "FAILED" },
     stuck: stuckWhere(now),
     all: { deletedAt: null },
   };
-  return loadUploads(where[filter], ADMIN_UPLOAD_ROWS, now);
+  return loadUploads({ AND: [where[filter], userId ? { userId } : {}] }, ADMIN_UPLOAD_ROWS, now);
 }
 
 async function loadUploads(where: Prisma.DemoUploadWhereInput, take: number, now: Date): Promise<AdminUploadRow[]> {
@@ -302,6 +304,8 @@ export interface AdminUserRow {
   faceitNickname: string | null;
   steamLinked: boolean;
   plan: Plan;
+  /** A live subscription sets the plan; a change by hand would be undone by the next sync. */
+  planFromStripe: boolean;
   role: UserRole;
   monthlyDemoLimit: number | null;
   /** Limit in force: the override, or the plan default (null = no limit). */
@@ -325,11 +329,13 @@ export function planLimitLabels(): Record<Plan, string> {
   };
 }
 
-export async function getAdminUsers(query: string, take = 200): Promise<AdminUserRow[]> {
+/** Rows on /admin/users, newest accounts first. */
+export const ADMIN_USER_ROWS = 200;
+
+export async function getAdminUsers(query: string): Promise<{ total: number; rows: AdminUserRow[] }> {
   const q = query.trim();
-  const users = await prisma.user.findMany({
-    where: q
-      ? {
+  const where: Prisma.UserWhereInput | undefined = q
+    ? {
           OR: [
             { email: { contains: q, mode: "insensitive" } },
             { name: { contains: q, mode: "insensitive" } },
@@ -337,9 +343,13 @@ export async function getAdminUsers(query: string, take = 200): Promise<AdminUse
             { steamId: q },
           ],
         }
-      : undefined,
+    : undefined;
+  const [total, users] = await Promise.all([
+    prisma.user.count({ where }),
+    prisma.user.findMany({
+    where,
     orderBy: { createdAt: "desc" },
-    take,
+    take: ADMIN_USER_ROWS,
     select: {
       id: true,
       email: true,
@@ -350,10 +360,12 @@ export async function getAdminUsers(query: string, take = 200): Promise<AdminUse
       role: true,
       monthlyDemoLimit: true,
       createdAt: true,
+      subscriptions: { where: { status: { in: [...GRANTING_STATUSES] } }, select: { id: true }, take: 1 },
     },
-  });
+  }),
+  ]);
   const ids = users.map((u) => u.id);
-  if (ids.length === 0) return [];
+  if (ids.length === 0) return { total, rows: [] };
 
   const [month, all] = await Promise.all([
     // Same rule as checkMonthlyDemoLimit: this calendar month, failed ones excluded.
@@ -377,13 +389,14 @@ export async function getAdminUsers(query: string, take = 200): Promise<AdminUse
     totals.set(r.userId, t);
   }
 
-  return users.map((u) => ({
+  const rows = users.map((u) => ({
     id: u.id,
     label: userLabel(u),
     email: u.email,
     faceitNickname: u.faceitNickname,
     steamLinked: Boolean(u.steamId),
     plan: u.plan,
+    planFromStripe: u.subscriptions.length > 0,
     role: u.role,
     monthlyDemoLimit: u.monthlyDemoLimit,
     effectiveLimit: finiteOrNull(effectiveMonthlyLimit(u.plan, u.monthlyDemoLimit)),
@@ -392,4 +405,5 @@ export async function getAdminUsers(query: string, take = 200): Promise<AdminUse
     failedAnalyses: totals.get(u.id)?.failed ?? 0,
     createdAt: u.createdAt.toISOString(),
   }));
+  return { total, rows };
 }

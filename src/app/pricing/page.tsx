@@ -13,7 +13,7 @@ import { buttonVariants } from "@/components/ui";
 import { currentSubscription } from "@/components/billing/current-subscription";
 import { LimitsTable } from "@/components/billing/limits-table";
 import { BillingNotice } from "@/components/billing/notice";
-import { countText, Numbers, teamToolsText } from "@/components/billing/plan-copy";
+import { countText, Numbers } from "@/components/billing/plan-copy";
 import { PlanPreviews } from "@/components/billing/plan-previews";
 import { PricingFooter } from "@/components/billing/pricing-footer";
 import { PricingPlans } from "@/components/billing/pricing-plans";
@@ -38,8 +38,8 @@ export default async function PricingPage() {
   const { team, seats } = offers.TEAM;
 
   const features = {
-    FREE: [countText(t, locale, "analyses", offers.FREE.monthlyDemos ?? 0), teamToolsText(t, locale, offers.FREE)],
-    PRO: [countText(t, locale, "analyses", offers.PRO.monthlyDemos ?? 0), teamToolsText(t, locale, offers.PRO)],
+    FREE: [countText(t, locale, "analyses", offers.FREE.monthlyDemos ?? 0), countText(t, locale, "kept", offers.FREE.keptDemos)],
+    PRO: [countText(t, locale, "analyses", offers.PRO.monthlyDemos ?? 0), countText(t, locale, "kept", offers.PRO.keptDemos)],
     TEAM: [
       t("billing.teamAnalyses", { n: offers.PRO.monthlyDemos ?? 0 }),
       countText(t, locale, "panel", team.matches),
@@ -74,7 +74,7 @@ export default async function PricingPage() {
           notice={
             (!cfg || !cfg.live) && (
               <div className="mb-4 sm:mb-5">
-                <BillingNotice tone={cfg ? "test" : "info"}>{t(cfg ? "billing.testMode" : "billing.notConfigured")}</BillingNotice>
+                <BillingNotice tone={cfg ? "test" : "info"}>{t(cfg ? "billing.testMode" : "billing.notOnSale")}</BillingNotice>
               </div>
             )
           }
@@ -82,7 +82,6 @@ export default async function PricingPage() {
           features={{ FREE: rich(features.FREE), PRO: rich(features.PRO), TEAM: rich(features.TEAM) }}
           seats={{
             label: countText(t, locale, "seats", seats),
-            over: t("billing.seatsOver", { from: seats + 1, to: MAX_MEMBERS }),
           }}
           buyer={{
             signedIn: user != null,
@@ -97,7 +96,7 @@ export default async function PricingPage() {
           items={[
             { id: "cancel", label: t("billing.faqCancelQ"), body: t("billing.faqCancelA") },
             { id: "invoice", label: t("billing.faqInvoiceQ"), body: t("billing.faqInvoiceA") },
-            { id: "seats", label: t("billing.faqTeamQ"), body: t("billing.faqTeamA", { seats: countText(t, locale, "seats", seats) }) },
+            { id: "seats", label: t("billing.faqTeamQ"), body: `${t("billing.faqTeamA", { seats: countText(t, locale, "seats", seats) })} ${t("billing.seatsOver", { from: seats + 1, to: MAX_MEMBERS })}` },
             { id: "limits", label: t("billing.limitsTitle"), body: <LimitsTable current={user?.plan} /> },
           ]}
         >

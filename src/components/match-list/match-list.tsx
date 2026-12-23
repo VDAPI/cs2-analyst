@@ -153,7 +153,7 @@ async function Row({ row, keptLimit }: { row: MatchRow; keptLimit: string }) {
           prefetch={false}
           aria-label={`${t("matchList.replay")}: ${map} ${own}:${other}, ${date}`}
           title={t("matchList.replay")}
-          className={cn(buttonVariants({ variant: "secondary", size: "icon" }), "relative z-[1] shrink-0 max-md:hidden")}
+          className={cn(buttonVariants({ variant: "secondary", size: "icon" }), "relative z-[1] shrink-0 text-[var(--accent-hover)] max-md:hidden")}
         >
           <Play className="h-4 w-4" aria-hidden />
         </Link>

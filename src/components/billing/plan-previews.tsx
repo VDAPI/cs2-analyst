@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CirclePlay, LayoutDashboard, Pencil, Target, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, Map as MapIcon, Pencil, Target, type LucideIcon } from "lucide-react";
 import { getT } from "@/lib/i18n/server";
 import { FAST_HIT_S } from "@/lib/team/antistrat";
 import { getMapConfig } from "@/lib/utils/maps";
@@ -11,18 +11,18 @@ import { cn } from "@/lib/utils/cn";
  */
 
 const REPLAY_MAP = "de_mirage";
-/** Players and routes in radar pixels (1024 × 1024). */
+/** Players and routes in radar pixels (1024 × 1024), all on walkable floor: check on a screenshot after a radar change. */
 const PLAYERS: ["T" | "CT", number, number][] = [
-  ["T", 690, 655],
-  ["T", 748, 640],
-  ["T", 680, 797],
-  ["T", 765, 755],
-  ["T", 835, 565],
-  ["CT", 558, 782],
-  ["CT", 462, 622],
-  ["CT", 330, 712],
-  ["CT", 520, 715],
-  ["CT", 322, 610],
+  ["T", 690, 665],
+  ["T", 745, 672],
+  ["T", 672, 780],
+  ["T", 765, 790],
+  ["T", 850, 570],
+  ["CT", 545, 820],
+  ["CT", 455, 640],
+  ["CT", 490, 745],
+  ["CT", 565, 740],
+  ["CT", 385, 640],
 ];
 /** Percent of rounds won per map, as on the team dashboard. */
 const MAP_ROUNDS: [string, number][] = [
@@ -75,16 +75,16 @@ export async function PlanPreviews() {
   ];
   return (
     <div className="grid min-w-0 grid-cols-2 gap-px bg-[var(--border)] md:grid-cols-[2fr_1.15fr] md:grid-rows-3">
-      <Tile icon={CirclePlay} name={t("billing.previewReplay")} note={t("billing.previewSample")} className="max-md:col-span-2 md:row-span-3">
+      <Tile icon={MapIcon} name={t("billing.previewReplay")} note={t("billing.previewSample")} className="max-md:col-span-2 md:row-span-3">
         <svg viewBox="280 245 590 640" preserveAspectRatio="xMidYMax slice" className="h-[190px] w-full md:absolute md:inset-0 md:h-full">
           <image href={getMapConfig(REPLAY_MAP)?.radarImage} width="1024" height="1024" opacity="0.75" />
           <g fill="none" stroke="var(--t-gold)" strokeWidth="4" strokeDasharray="9 8">
-            <path d="M835 565C800 575 780 610 772 655L700 655" />
-            <path d="M845 780L690 795" />
+            <path d="M850 570L810 605L808 685L745 672L690 665" />
+            <path d="M765 790L735 850L668 851L672 780" />
           </g>
           <g fill="var(--smoke)" fillOpacity="0.4" stroke="var(--smoke)" strokeWidth="2">
-            <circle cx="505" cy="640" r="34" />
-            <circle cx="405" cy="800" r="34" />
+            <circle cx="510" cy="690" r="32" />
+            <circle cx="400" cy="862" r="32" />
           </g>
           {PLAYERS.map(([side, x, y], i) => (
             <Dot key={i} side={side} x={x} y={y} r={18}>

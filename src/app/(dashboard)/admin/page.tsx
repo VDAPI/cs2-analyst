@@ -1,5 +1,6 @@
 import { Panel, Studio, StudioColumns, StudioHeader } from "@/components/studio";
 import { AdminNav } from "@/components/admin/admin-nav";
+import { HeaderCount } from "@/components/admin/header-count";
 import { MonoDigits } from "@/components/admin/mono-digits";
 import { configSummary, OverviewConfig } from "@/components/admin/overview-config";
 import { OverviewIssues } from "@/components/admin/overview-issues";
@@ -32,23 +33,16 @@ function IssueCount({ issues, now, t, locale }: { issues: IssueList; now: Date; 
           ? t("admin.kpi.sinceYesterday")
           : t("admin.kpi.since", { date: formatShortDate(issues.since) });
   return (
-    <p className="flex items-center gap-3">
-      <span
-        className={`font-mono text-[40px] font-semibold leading-none tracking-[-0.04em] tabular-nums sm:text-[46px] ${calm ? "text-[var(--good)]" : "text-[var(--mistake)]"}`}
-      >
-        {issues.total}
-      </span>
-      <span className="leading-tight">
-        <b className="block font-display text-base font-semibold sm:text-lg">{t(`admin.kpi.issues${plural(locale, issues.total)}`)}</b>
-        <span className="text-[13px] text-[var(--text-secondary)]">
-          <MonoDigits>{hint}</MonoDigits>
-        </span>
-      </span>
-    </p>
+    <HeaderCount
+      n={issues.total}
+      label={t(`admin.kpi.issues${plural(locale, issues.total)}`)}
+      hint={<MonoDigits>{hint}</MonoDigits>}
+      tone={calm ? "good" : "mistake"}
+    />
   );
 }
 
-/** "Paying" is only true of live payments; otherwise it is a neutral count with the mode beside it. */
+/** "Paying" is only true of live payments; otherwise a neutral count (the mode is the badge of the panel below). */
 function SubscriptionCount({ billing, t, locale }: { billing: AdminBilling; t: TFunction; locale: Locale }) {
   const live = billing.mode === "live";
   const n = plural(locale, billing.paying);
@@ -59,10 +53,6 @@ function SubscriptionCount({ billing, t, locale }: { billing: AdminBilling; t: T
           {billing.paying}
         </b>{" "}
         {t(live ? `admin.kpi.paying${n}` : `admin.kpi.subs${n}`)}
-        {/* Narrow: the mode is the badge of the subscriptions panel, the title needs the room. */}
-        {!live && (
-          <span className="hidden @[45rem]/studio:inline">{` · ${t(billing.mode === "test" ? "admin.kpi.test" : "admin.kpi.stripeOff")}`}</span>
-        )}
       </span>
       {billing.overdue > 0 && (
         <span className="text-[var(--warning)]">

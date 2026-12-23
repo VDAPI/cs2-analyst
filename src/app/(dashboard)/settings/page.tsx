@@ -37,7 +37,7 @@ export default async function SettingsPage({
   if (!session?.user?.id) redirect("/login");
   const userId = session.user.id;
 
-  const [{ t }, { linked, error }, user, usage, shares] = await Promise.all([
+  const [{ t }, { linked, error }, user, usage, shares, shareCount] = await Promise.all([
     getT(),
     searchParams,
     prisma.user.findUnique({
@@ -67,6 +67,7 @@ export default async function SettingsPage({
       take: 100,
       select: { id: true, token: true, kind: true, roundNumber: true, views: true, createdAt: true, match: { select: { map: true } } },
     }),
+    prisma.share.count({ where: { userId, revokedAt: null } }),
   ]);
   if (!user) redirect("/login");
 
@@ -94,7 +95,13 @@ export default async function SettingsPage({
                 <SettingsPanel
                   id="settings.konta"
                   title={t("settings.accountsTitle")}
-                  summary={<span>{t("settings.countOf", { n: linkedAccounts, total: 3 })}</span>}
+                  summary={
+                    <>
+                      {/* Without a code a forgotten password can't be changed, so it shows on the shut panel too. */}
+                      {user.password && !hasCode && <StatusDot tone="warning">{t("settings.codeMissingShort")}</StatusDot>}
+                      <span>{t("settings.countOf", { n: linkedAccounts, total: 3 })}</span>
+                    </>
+                  }
                 >
                   <FaceitRow
                     account={user.faceitId && (user.faceitNickname ?? user.faceitId)}
@@ -153,6 +160,7 @@ export default async function SettingsPage({
                     enabled: user.publicProfile,
                     slug: user.publicSlug ?? suggestSlug(user.name ?? user.faceitNickname, slugSuffix()),
                   }}
+                  shareCount={shareCount}
                   shares={shares.map((s) => ({
                     id: s.id,
                     token: s.token,

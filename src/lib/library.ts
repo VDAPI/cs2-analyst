@@ -258,7 +258,9 @@ export interface MatchRow {
 }
 
 export interface MatchList {
-  /** Over every match, whatever the map filter. `played` = the player was found in it. */
+  /** Matches on every map. */
+  all: number;
+  /** Over the matches the map filter leaves. `played` = the player was found in it. */
   summary: { total: number; played: number; wins: number; rating: number; adr: number };
   /** Maps to filter by, most played first. */
   maps: { map: string; matches: number }[];
@@ -299,14 +301,15 @@ export async function getMatchList(
     GROUP BY m."map"
     ORDER BY matches DESC, m."map"`;
 
-  const sum = (key: "matches" | "played" | "wins" | "rating" | "adr") => perMap.reduce((n, r) => n + r[key], 0);
+  const shown = opts.map ? perMap.filter((r) => r.map === opts.map) : perMap;
+  const sum = (key: "matches" | "played" | "wins" | "rating" | "adr") => shown.reduce((n, r) => n + r[key], 0);
   const played = sum("played");
   const total = sum("matches");
-  const filtered = opts.map ? (perMap.find((r) => r.map === opts.map)?.matches ?? 0) : total;
-  const pages = Math.max(1, Math.ceil(filtered / MATCHES_PER_PAGE));
+  const pages = Math.max(1, Math.ceil(total / MATCHES_PER_PAGE));
   const page = Math.min(Math.max(1, Math.floor(opts.page ?? 1) || 1), pages);
 
   return {
+    all: perMap.reduce((n, r) => n + r.matches, 0),
     summary: {
       total,
       played,
@@ -317,7 +320,7 @@ export async function getMatchList(
     maps: perMap.map(({ map, matches }) => ({ map, matches })),
     page,
     pages,
-    rows: filtered > 0 ? await matchRows(prisma, { userId, steamId, map: opts.map, page }) : [],
+    rows: total > 0 ? await matchRows(prisma, { userId, steamId, map: opts.map, page }) : [],
   };
 }
 

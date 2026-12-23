@@ -2,9 +2,9 @@ import Link from "next/link";
 import { buttonVariants } from "@/components/ui";
 import { cn } from "@/lib/utils/cn";
 
-/** x, y on the 1024 px radar and where the player looks (degrees). */
-const T_SIDE = [[640, 775, 180], [700, 792, 180], [700, 652, 190], [768, 640, 190], [545, 530, 120]];
-const CT_SIDE = [[548, 782, -5], [470, 830, -20], [505, 625, 60], [322, 700, 20], [330, 560, 60]];
+/** x, y on the 1024 px radar (all on walkable floor: check on a screenshot after a radar change) and where the player looks (degrees). */
+const T_SIDE = [[745, 790, 150], [815, 845, 180], [690, 665, 140], [808, 690, 200], [880, 790, 170]];
+const CT_SIDE = [[545, 820, -45], [430, 862, -20], [495, 640, 60], [280, 725, 0], [277, 630, 80]];
 
 function Players({ at, color }: { at: number[][]; color: string }) {
   return at.map(([x, y, yaw], i) => (
@@ -24,18 +24,18 @@ export function AuthHero({ title, demoLabel, mapLabel }: { title: string; demoLa
     <>
       <div className="relative h-24 overflow-hidden bg-[var(--canvas)] md:h-56 lg:h-auto lg:min-h-[300px] lg:flex-1">
         <svg
-          viewBox="75 500 950 360"
+          viewBox="90 570 880 335"
           preserveAspectRatio="xMidYMid slice"
           role="img"
           aria-label={mapLabel}
           className="absolute inset-0 h-full w-full"
         >
           <image href="/maps/de_mirage_radar.webp" width="1024" height="1024" />
-          <circle cx="478" cy="700" r="46" fill="var(--smoke)" opacity=".6" />
-          <circle cx="592" cy="640" r="44" fill="var(--smoke)" opacity=".6" />
+          <circle cx="520" cy="705" r="42" fill="var(--smoke)" opacity=".6" />
+          <circle cx="372" cy="862" r="32" fill="var(--smoke)" opacity=".6" />
           <g fill="none" stroke="var(--t-gold)" strokeWidth="4" strokeDasharray="10 9" opacity=".8">
-            <path d="M800 760 L700 790 L640 775" />
-            <path d="M770 640 L700 655" />
+            <path d="M745 790 L728 850 L668 851 L668 805 L625 780" />
+            <path d="M690 665 L645 700 L612 740" />
           </g>
           <Players at={T_SIDE} color="var(--t-gold)" />
           <Players at={CT_SIDE} color="var(--ct-blue)" />

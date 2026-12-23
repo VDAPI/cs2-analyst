@@ -92,7 +92,8 @@ export async function AdminAnalysesList({
               <div className="flex min-w-0 flex-wrap items-center gap-x-3 text-[13px] leading-5 text-[var(--text-tertiary)]">
                 {failure && (
                   <span className="text-[var(--mistake)]">
-                    {t(`queue.failure.${failure}`)}
+                    {/* The first sentence is the reason, the second is advice for the player. */}
+                    {t(`queue.failure.${failure}`).split(". ")[0].replace(/\.$/, "")}
                     {r.error && (
                       <InfoPopover label={t("admin.analyses.rawError")} className="-my-1 ml-0.5">
                         <span className="block max-h-60 select-all overflow-y-auto break-words font-mono text-xs">{r.error}</span>

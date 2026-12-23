@@ -6,6 +6,8 @@ import { AdminUsersList } from "@/components/admin/admin-users-list";
 import { countAdminUploads, getAdminUsers, planLimitLabels } from "@/lib/admin/data";
 import { requireAdminPage } from "@/lib/admin/session";
 import { getT } from "@/lib/i18n/server";
+import { pluralForm } from "@/lib/i18n/translate";
+import { HeaderCount } from "@/components/admin/header-count";
 
 export default async function AdminUsersPage({
   searchParams,
@@ -14,11 +16,14 @@ export default async function AdminUsersPage({
 }) {
   const { q = "" } = await searchParams;
   const admin = await requireAdminPage();
-  const [{ t }, users, counts] = await Promise.all([getT(), getAdminUsers(q), countAdminUploads()]);
+  const [{ t, locale }, { total, rows }, counts] = await Promise.all([getT(), getAdminUsers(q), countAdminUploads()]);
 
   return (
     <Studio>
-      <StudioHeader title={t("admin.tabs.users")} />
+      <StudioHeader
+        title={t("admin.tabs.users")}
+        center={<HeaderCount n={total} label={t(`admin.users.count.${pluralForm(locale, total)}`)} />}
+      />
       <AdminNav failed={counts.failed} />
 
       <form
@@ -41,7 +46,10 @@ export default async function AdminUsersPage({
         </Button>
       </form>
 
-      <AdminUsersList users={users} selfId={admin.id} planLimits={planLimitLabels()} />
+      <AdminUsersList users={rows} selfId={admin.id} planLimits={planLimitLabels()} />
+      {total > rows.length && (
+        <p className="border-t border-[var(--divider)] px-3 py-3 text-xs text-[var(--text-tertiary)] sm:px-5">{t("admin.users.shown")}</p>
+      )}
     </Studio>
   );
 }

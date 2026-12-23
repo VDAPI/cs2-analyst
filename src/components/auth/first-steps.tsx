@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Copy } from "lucide-react";
 import { Button, InitialsAvatar } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
-import { AFTER_LOGIN, inviteCodeIn } from "@/lib/safe-callback";
+import { AFTER_LOGIN, inviteCodeFrom, inviteCodeIn } from "@/lib/safe-callback";
 import { TEAM_NAME_MAX } from "@/lib/team/roster";
 import { AuthTitle, StepBar } from "./auth-shell";
 import { Field, FormError } from "./auth-fields";
@@ -36,6 +36,9 @@ export function FirstSteps(props: FirstStepsProps) {
   const [step, setStep] = useState<Step>("nick");
   const [nick, setNick] = useState(start.name);
   const [team, setTeam] = useState("");
+  /** On the team step: joining somebody's team instead of making one. */
+  const [joining, setJoining] = useState(false);
+  const [teamCode, setTeamCode] = useState("");
   const [code, setCode] = useState<string | null>(null);
   // Taken over from /register once, so it is gone when this screen is.
   const [password] = useState(keptPassword);
@@ -116,6 +119,15 @@ export function FirstSteps(props: FirstStepsProps) {
       await advance("team");
     });
 
+  const joinByCode = () =>
+    run(async () => {
+      const target = await joinTeam(inviteCodeFrom(teamCode));
+      if (!target) return fail(t("auth.inviteCodeBad"));
+      setNext(target);
+      setSolo(true); // the captain has the squad's link, this player doesn't need one
+      await advance("team", true, target);
+    });
+
   const goSolo = () => {
     setSolo(true);
     void run(() => advance("team", true));
@@ -158,25 +170,53 @@ export function FirstSteps(props: FirstStepsProps) {
       )}
 
       {step === "team" && (
-        <form onSubmit={submit(saveTeam)} className="space-y-3">
+        <form key={joining ? "join" : "new"} onSubmit={submit(joining ? joinByCode : saveTeam)} className="space-y-3">
           <AuthTitle>{t("auth.teamTitle")}</AuthTitle>
-          <Field
-            label={t("auth.teamName")}
-            autoComplete="off"
-            value={team}
-            onChange={(e) => setTeam(e.target.value)}
-            minLength={2}
-            maxLength={TEAM_NAME_MAX}
-            error={error}
-            required
-            autoFocus
-          />
+          {joining ? (
+            <Field
+              label={t("auth.inviteCodeField")}
+              autoComplete="off"
+              spellCheck={false}
+              value={teamCode}
+              onChange={(e) => setTeamCode(e.target.value)}
+              maxLength={200}
+              error={error}
+              required
+              autoFocus
+            />
+          ) : (
+            <Field
+              label={t("auth.teamName")}
+              autoComplete="off"
+              value={team}
+              onChange={(e) => setTeam(e.target.value)}
+              minLength={2}
+              maxLength={TEAM_NAME_MAX}
+              error={error}
+              required
+              autoFocus
+            />
+          )}
           <Button type="submit" variant="cta" size="lg" className="w-full" disabled={busy}>
-            {t("auth.next")}
+            {t(joining ? "auth.inviteJoin" : "auth.next")}
           </Button>
-          <Button variant="secondary" className="h-11 w-full" disabled={busy} onClick={goSolo} type="button">
-            {t("auth.solo")}
-          </Button>
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              variant="secondary"
+              className="h-11 px-2"
+              disabled={busy}
+              onClick={() => {
+                setError("");
+                setJoining(!joining);
+              }}
+              type="button"
+            >
+              {t(joining ? "auth.newTeam" : "auth.haveInvite")}
+            </Button>
+            <Button variant="secondary" className="h-11 px-2" disabled={busy} onClick={goSolo} type="button">
+              {t("auth.solo")}
+            </Button>
+          </div>
         </form>
       )}
 
@@ -216,9 +256,10 @@ function Squad({ name, inviteCode, onDone }: { name: string; inviteCode: string 
         ref={ref as React.RefObject<HTMLParagraphElement>}
         aria-label={t("auth.inviteLink")}
         data-testid="squad-link"
-        className="min-h-11 break-all rounded-lg border border-[var(--border)] bg-[var(--surface-4)] px-3 py-3 font-mono text-[13px] text-[var(--text-primary)]"
+        className="min-h-11 truncate rounded-lg border border-[var(--border)] bg-[var(--surface-4)] px-3 py-3 text-right font-mono text-[13px] text-[var(--text-primary)] [direction:rtl]"
       >
-        {url}
+        {/* Cut at the start when it doesn't fit: the code at the end is what matters. */}
+        <bdi dir="ltr">{url}</bdi>
       </p>
       <Button variant="cta" size="lg" className="w-full" disabled={!url} onClick={() => copy(url)}>
         <Copy className="h-4 w-4" aria-hidden />

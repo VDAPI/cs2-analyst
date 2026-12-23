@@ -16,25 +16,18 @@ function Logo() {
   );
 }
 
-const CARD = "overflow-hidden rounded-2xl border border-[var(--border-hover)] bg-[var(--surface-1)]";
+const CARD = "overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-1)]";
 
 /** Frame of the entry screens (login, first steps, invite, password reset): logo, language, one card. */
 export function AuthShell({ children }: { children: React.ReactNode }) {
   return (
     <main className="flex min-h-dvh flex-col items-center px-4 py-6 md:justify-center md:py-10">
-      <div className="w-full max-w-sm space-y-4 animate-fade-in">
-        <div className="flex items-center justify-between">
+      <div className={cn(CARD, "w-full max-w-sm animate-fade-in")}>
+        <div className="flex h-14 items-center justify-between border-b border-[var(--border)] px-4 md:px-6">
           <Logo />
           <LanguageSwitcher />
         </div>
-        <div
-          className={cn(
-            CARD,
-            "bg-[radial-gradient(420px_200px_at_50%_-40px,var(--accent-muted),transparent_70%)] p-4 md:p-6"
-          )}
-        >
-          {children}
-        </div>
+        <div className="p-4 md:p-6">{children}</div>
       </div>
     </main>
   );

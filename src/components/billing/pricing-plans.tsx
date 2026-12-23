@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Check, User } from "lucide-react";
+import { ArrowLeftRight, ClipboardList, Check, User } from "lucide-react";
 import type { Plan } from "@prisma/client";
 import { Studio } from "@/components/studio";
 import { Badge, buttonVariants } from "@/components/ui";
@@ -21,7 +21,7 @@ interface Props {
   /** What each plan gives, one short line each (rendered on the server). */
   features: Record<Plan, ReactNode[]>;
   /** "7 miejsc", "Osoby 8–10: …". */
-  seats: { label: string; over: string };
+  seats: { label: string };
   buyer: Buyer;
   currentPlan: Plan | null;
   /** The four tool previews on the Team card. */
@@ -78,7 +78,7 @@ export function PricingPlans({ title, notice, offers, features, seats, buyer, cu
                 : t("billing.yearlyEquivalent", { amount: formatMoney(Math.round(team.price.year / 12)) })}
             </p>
 
-            <div role="img" aria-label={t("billing.seatsPlayers", { n: team.seats - 2 })} className="flex flex-wrap gap-1.5">
+            <div aria-hidden className="flex flex-wrap gap-1.5">
               {Array.from({ length: team.seats }, (_, i) => {
                 const extra = i - (team.seats - 2);
                 return (
@@ -88,15 +88,15 @@ export function PricingPlans({ title, notice, offers, features, seats, buyer, cu
                       "grid h-8 w-8 place-items-center rounded-full text-[13px] font-semibold",
                       extra < 0
                         ? "bg-[var(--accent-muted)] text-[var(--accent)]"
-                        : "bg-[var(--surface-3)] font-mono text-[var(--text-secondary)]"
+                        : "bg-[var(--surface-3)] text-[var(--text-secondary)]"
                     )}
                   >
-                    {extra < 0 ? <User className="h-4 w-4" /> : t(extra === 0 ? "billing.seatSubstitute" : "billing.seatCoach")}
+                    {extra < 0 ? <User className="h-4 w-4" /> : extra === 0 ? <ArrowLeftRight className="h-4 w-4" /> : <ClipboardList className="h-4 w-4" />}
                   </span>
                 );
               })}
             </div>
-            <p className="-mt-1 text-[13px] text-[var(--text-tertiary)]">{seats.over}</p>
+            <p className="-mt-1 text-[13px] text-[var(--text-tertiary)]">{t("billing.seatsPlayers", { n: team.seats - 2 })}</p>
 
             <ul className="grid gap-2 text-sm text-[var(--text-secondary)]">
               {features.TEAM.map((f, i) => (

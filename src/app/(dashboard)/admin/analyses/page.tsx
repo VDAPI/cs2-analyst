@@ -1,6 +1,10 @@
 import Link from "next/link";
+import { X } from "lucide-react";
 import { InfoPopover } from "@/components/ui";
 import { Studio, StudioHeader } from "@/components/studio";
+import { HeaderCount } from "@/components/admin/header-count";
+import { prisma } from "@/lib/db/prisma";
+import { pluralForm } from "@/lib/i18n/translate";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { AdminAnalysesList } from "@/components/admin/admin-analyses-list";
 import { AnalysesStats } from "@/components/admin/analyses-stats";
@@ -20,23 +24,33 @@ const FILTERS: { key: AdminUploadFilter; label: MessageKey; empty: MessageKey }[
 export default async function AdminAnalysesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ filter?: string }>;
+  searchParams: Promise<{ filter?: string; user?: string }>;
 }) {
   await requireAdminPage();
-  const { t } = await getT();
-  const { filter: raw } = await searchParams;
+  const { t, locale } = await getT();
+  const { filter: raw, user: userId } = await searchParams;
   const filter = FILTERS.find((f) => f.key === raw) ?? FILTERS[0];
-  const [rows, counts, overview, queue] = await Promise.all([
-    getAdminUploads(filter.key),
+  const [rows, counts, overview, queue, only] = await Promise.all([
+    getAdminUploads(filter.key, userId),
     countAdminUploads(),
     getAdminOverview(),
     getQueueStats(),
+    userId ? prisma.user.findUnique({ where: { id: userId }, select: { email: true, name: true } }) : null,
   ]);
   const badge: Partial<Record<AdminUploadFilter, number>> = { failed: counts.failedAll, stuck: counts.stuck };
 
   return (
     <Studio>
-      <StudioHeader title={t("admin.tabs.analyses")} />
+      <StudioHeader
+        title={t("admin.tabs.analyses")}
+        center={
+          <HeaderCount
+            n={counts.failedAll}
+            label={t(`admin.analyses.failedCount.${pluralForm(locale, counts.failedAll)}`)}
+            tone={counts.failedAll > 0 ? undefined : "good"}
+          />
+        }
+      />
       <AdminNav failed={counts.failed} />
       <AnalysesStats overview={overview} queue={queue} />
 
@@ -45,7 +59,7 @@ export default async function AdminAnalysesPage({
           {FILTERS.map((f) => (
             <Link
               key={f.key}
-              href={`/admin/analyses?filter=${f.key}`}
+              href={`/admin/analyses?filter=${f.key}${only ? `&user=${userId}` : ""}`}
               scroll={false}
               aria-current={f.key === filter.key ? "true" : undefined}
               className={cn(
@@ -56,12 +70,23 @@ export default async function AdminAnalysesPage({
               )}
             >
               {t(f.label)}
-              {badge[f.key] ? <span className="font-mono text-xs tabular-nums">{badge[f.key]}</span> : null}
+              {badge[f.key] && !only ? <span className="font-mono text-xs tabular-nums">{badge[f.key]}</span> : null}
             </Link>
           ))}
         </nav>
         {rows.some((r) => r.retryable && (r.status === "FAILED" || r.stuck)) && (
           <InfoPopover label={t("admin.analyses.limitInfo")}>{t("admin.analyses.limitNote")}</InfoPopover>
+        )}
+        {only && (
+          <Link
+            href={`/admin/analyses?filter=${filter.key}`}
+            aria-label={t("admin.analyses.everyone")}
+            title={t("admin.analyses.everyone")}
+            className="inline-flex min-h-9 min-w-0 items-center gap-1.5 rounded-lg border border-[var(--border-active)] px-2.5 text-[13px] text-[var(--accent-hover)] max-md:min-h-11"
+          >
+            <span className="truncate">{t("admin.analyses.onlyUser", { name: only.email ?? only.name ?? "" })}</span>
+            <X className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          </Link>
         )}
         {!queue.ok && <p className="ml-auto text-[13px] text-[var(--mistake)]">{t("admin.stats.queueDown")}</p>}
       </div>

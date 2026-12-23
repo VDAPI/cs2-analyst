@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, RotateCcw } from "lucide-react";
 import { Button, useToast, type ButtonProps } from "@/components/ui";
@@ -45,8 +45,28 @@ export function RetryButton({ id, icon, ...props }: { id: string; icon?: boolean
 export function CheckAgainButton(props: Omit<ButtonProps, "onClick">) {
   const t = useT();
   const router = useRouter();
+  const toast = useToast();
+  const [pending, startTransition] = useTransition();
+  const asked = useRef(false);
+  useEffect(() => {
+    if (pending || !asked.current) return;
+    // The fresh list still has this row, so nothing changed: say it.
+    asked.current = false;
+    toast({ title: t("admin.issues.stillDown"), variant: "warning" });
+  }, [pending, toast, t]);
   return (
-    <Button {...props} onClick={() => router.refresh()}>
+    <Button
+      {...props}
+      disabled={pending || props.disabled}
+      aria-busy={pending}
+      onClick={() =>
+        startTransition(() => {
+          asked.current = true;
+          router.refresh();
+        })
+      }
+    >
+      {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
       {t("admin.issues.check")}
     </Button>
   );

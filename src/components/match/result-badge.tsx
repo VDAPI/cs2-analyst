@@ -4,13 +4,13 @@ export type MatchResult = "W" | "L" | "D";
 
 const RESULT: Record<MatchResult, { short: string; label: string; className: string }> = {
   W: { short: "W", label: "Wygrana", className: "bg-[var(--good-muted)] text-[var(--good)]" },
-  L: { short: "P", label: "Przegrana", className: "bg-[var(--mistake-muted)] text-[var(--mistake)]" },
+  L: { short: "P", label: "Przegrana", className: "bg-[rgba(190,160,255,0.08)] text-[var(--text-secondary)]" },
   D: { short: "R", label: "Remis", className: "bg-[rgba(190,160,255,0.08)] text-[var(--text-tertiary)]" },
 };
 
-/** Result color for borders and score digits. */
+/** Result color for borders and score digits. A loss is neutral: red belongs to mistakes (STYL.md §5). */
 export const resultColor = (r: MatchResult | null | undefined) =>
-  r === "W" ? "var(--good)" : r === "L" ? "var(--mistake)" : "var(--text-tertiary)";
+  r === "W" ? "var(--good)" : r === "L" ? "var(--text-secondary)" : "var(--text-tertiary)";
 
 /** W / P / R pill (Wygrana, Przegrana, Remis). `full` spells the word out. */
 export function ResultBadge({
@@ -27,7 +27,7 @@ export function ResultBadge({
     <span
       title={r.label}
       className={cn(
-        "inline-flex items-center rounded-full px-1.5 py-0.5 font-mono text-[11px] font-bold leading-none",
+        "inline-flex items-center rounded-full px-1.5 py-0.5 font-mono text-xs font-bold leading-none",
         r.className,
         className
       )}

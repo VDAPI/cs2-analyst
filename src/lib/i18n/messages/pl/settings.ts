@@ -37,6 +37,8 @@ export const settings = {
   premierHint: "Import meczów Premier i matchmakingu: po kodzie udostępniania albo z historii Steam.",
   codeSet: "Jest",
   codeMissing: "Brak",
+  codeMissingShort: "brak kodu",
+  planLabel: "Plan {plan}",
   notifyTitle: "Powiadomienia",
   notifyInfo: "Przychodzą, gdy analiza jest gotowa.",
   notifyTest: "Wyślij test",

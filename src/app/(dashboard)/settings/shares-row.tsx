@@ -23,8 +23,8 @@ export interface ShareRow {
   createdAt: string;
 }
 
-/** Every live public link, with copy and turn off (S16). */
-export function SharesRow({ shares }: { shares: ShareRow[] }) {
+/** Live public links (the newest 100 of `count`), with copy and turn off (S16). */
+export function SharesRow({ shares, count }: { shares: ShareRow[]; count: number }) {
   const t = useT();
   const toast = useToast();
   const copyLink = useCopyLink();
@@ -59,7 +59,7 @@ export function SharesRow({ shares }: { shares: ShareRow[] }) {
       <SettingsRow
         icon={<Link2 className="h-[18px] w-[18px]" />}
         title={t("shares.title")}
-        action={<Badge className="pointer-events-none font-mono tabular-nums">{shares.length}</Badge>}
+        action={<Badge className="pointer-events-none font-mono tabular-nums">{count}</Badge>}
         panel={
           shares.length === 0 ? (
             <p className="text-[13px] text-[var(--text-tertiary)]">{t("shares.empty")}</p>

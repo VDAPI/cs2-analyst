@@ -36,7 +36,7 @@ export default async function MatchesPage({ searchParams }: { searchParams: Prom
   ]);
   // Later pages are for looking back: uploads in progress stay on the first one.
   const pending = list.page === 1 ? queue : [];
-  const empty = list.summary.total === 0 && queue.length === 0;
+  const empty = list.all === 0 && queue.length === 0;
 
   const averages = list.summary.total > 0 && <Averages summary={list.summary} steamLinked={Boolean(user.steamId)} t={t} />;
   return (

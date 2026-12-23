@@ -11,24 +11,24 @@ import { SharesRow, type ShareRow } from "./shares-row";
 const LINKS = { one: "settings.linksOne", few: "settings.linksFew", many: "settings.linksMany" } as const;
 
 /** What other people can open: the public profile and shared links (S16). */
-export function OthersPanel({ profile, shares }: { profile: { enabled: boolean; slug: string }; shares: ShareRow[] }) {
+export function OthersPanel({ profile, shares, shareCount }: { profile: { enabled: boolean; slug: string }; shares: ShareRow[]; shareCount: number }) {
   const t = useT();
   const locale = useLocale();
   const [profileOn] = useKeptState("profile.on", profile.enabled);
   // A suggested address has a random ending: keep the first one, not a new one after every refresh.
   const [slug] = useState(profile.slug);
-  const links = t(LINKS[pluralForm(locale, shares.length)], { n: shares.length });
+  const links = t(LINKS[pluralForm(locale, shareCount)], { n: shareCount });
 
   return (
     <SettingsPanel
       id="settings.inni"
       title={t("settings.othersTitle")}
       summary={<span>{profileOn ? `${t("settings.profileShort")} · ${links}` : links}</span>}
-      stripSummary={shares.length}
+      stripSummary={shareCount}
       anchors={["profil-publiczny"]}
     >
       <PublicProfileRow enabled={profile.enabled} slug={slug} />
-      <SharesRow shares={shares} />
+      <SharesRow shares={shares} count={shareCount} />
     </SettingsPanel>
   );
 }

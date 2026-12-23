@@ -6,6 +6,8 @@ export const billing = {
   pricingDescription: "Darmowy, Pro i Drużyna: ceny i limity analiz dem CS2.",
   testMode: "Tryb testowy: nic nie płacisz. Karta 4242\u00a04242\u00a04242\u00a04242, dowolna przyszła data i CVC.",
   notConfigured: "Płatności są wyłączone. Plan ustawia administrator.",
+  paymentsOff: "Płatności są wyłączone.",
+  notOnSale: "Zakup jeszcze niedostępny. Darmowe konto działa.",
 
   // ─── Plans and prices ─────────────────────────────
   planFree: "Darmowy",
@@ -25,10 +27,8 @@ export const billing = {
   perYear: "/ rok",
   orYearly: "albo {amount} rocznie, płaci jedna osoba",
   yearlyEquivalent: "to {amount} / mies., płaci jedna osoba",
-  seatsPlayers: "{n} graczy, rezerwowy i trener",
-  seatSubstitute: "R",
-  seatCoach: "T",
-  seatsOver: "Osoby {from}–{to}: limit własnego planu",
+  seatsPlayers: "{n} graczy, rezerwowy, trener",
+  seatsOver: "Osoby {from}–{to} zostają na limitach własnego planu.",
   teamAnalyses: "Analizy: właściciel bez\u00a0limitu, reszta po\u00a0{n}",
   proSeparately: "{n} × Pro osobno",
   unlimited: "bez limitu",
@@ -36,6 +36,7 @@ export const billing = {
   count: {
     seats: { one: "{n} miejsce", few: "{n} miejsca", many: "{n} miejsc" },
     analyses: { one: "{n} analiza / mies.", few: "{n} analizy / mies.", many: "{n} analiz / mies." },
+    kept: { one: "{n} zachowane demo", few: "{n} zachowane dema", many: "{n} zachowanych dem" },
     matches: { one: "{n} mecz drużyny", few: "{n} mecze drużyny", many: "{n} meczów drużyny" },
     panel: { one: "{n} ostatni mecz w panelu", few: "{n} ostatnie mecze w panelu", many: "{n} ostatnich meczów w panelu" },
     rivals: { one: "{n} rywal", few: "{n} rywali", many: "{n} rywali" },
@@ -43,7 +44,7 @@ export const billing = {
   },
 
   // ─── Previews on the Team card ────────────────────
-  previewReplay: "Replay 2D dla składu",
+  previewReplay: "Podgląd: replay 2D",
   previewAntistrat: "Anti-strat",
   previewPanel: "Panel drużyny",
   previewBoard: "Tablica taktyk",

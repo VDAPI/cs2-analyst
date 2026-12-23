@@ -38,6 +38,8 @@ export const settings: Messages["settings"] = {
   premierHint: "Import Premier and matchmaking matches: by share code or from your Steam history.",
   codeSet: "Set",
   codeMissing: "None",
+  codeMissingShort: "no code",
+  planLabel: "{plan} plan",
   notifyTitle: "Notifications",
   notifyInfo: "They come when an analysis is ready.",
   notifyTest: "Send a test",

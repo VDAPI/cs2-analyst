@@ -127,7 +127,7 @@ export function DiscordCard({ settings }: { settings: DiscordSettings }) {
           </>
         }
         status={
-          <StatusDot tone={linked || webhook ? "on" : "off"}>
+          <StatusDot tone={(linked && notify) || webhook ? "on" : "off"}>
             {username ?? t(webhook ? "settings.discordChannelOnly" : "common.notConnected")}
           </StatusDot>
         }

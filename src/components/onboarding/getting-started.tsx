@@ -6,8 +6,8 @@ import { buttonVariants } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 
-const STEPS: { icon: LucideIcon; title: MessageKey }[] = [
-  { icon: Upload, title: "onboarding.start.step1" },
+const STEPS: { icon: LucideIcon; title: MessageKey; href?: string }[] = [
+  { icon: Upload, title: "onboarding.start.step1", href: "/upload" },
   { icon: ListChecks, title: "onboarding.start.step2" },
   { icon: ClipboardCheck, title: "onboarding.start.step3" },
 ];
@@ -57,17 +57,23 @@ export function GettingStarted({ faceit = true }: { faceit?: boolean }) {
   return (
     <section data-testid="getting-started" aria-label={t("onboarding.start.title")}>
       <ol className="grid border-b border-[var(--border)] md:grid-cols-3">
-        {STEPS.map(({ icon: Icon, title }, i) => (
+        {STEPS.map(({ icon: Icon, title, href }, i) => (
           <li
             key={title}
-            className="flex items-center gap-3.5 border-[var(--border)] px-3 py-4 not-first:border-t sm:px-5 md:py-8 md:not-first:border-l md:not-first:border-t-0"
+            className="relative flex items-center gap-3.5 border-[var(--border)] px-3 py-4 not-first:border-t sm:px-5 md:py-8 md:not-first:border-l md:not-first:border-t-0"
           >
             <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-[var(--accent-muted)]">
               <Icon className="h-5 w-5 text-[var(--accent)]" aria-hidden />
             </span>
             <span className="font-display text-base font-semibold text-[var(--text-primary)]">
               <span className="mr-2 font-mono text-[var(--text-tertiary)]">{i + 1}</span>
-              {t(title)}
+              {href ? (
+                <Link href={href} className="outline-none after:absolute after:inset-0 hover:underline focus-visible:after:shadow-[inset_0_0_0_2px_var(--accent)]">
+                  {t(title)}
+                </Link>
+              ) : (
+                t(title)
+              )}
             </span>
           </li>
         ))}

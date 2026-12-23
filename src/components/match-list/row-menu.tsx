@@ -91,7 +91,7 @@ export function RowMenu({ row, keptLimit }: { row: MatchRow; keptLimit: string }
 
           <Menu.Item asChild className={cn(ITEM, "md:hidden")}>
             <Link href={`/replay/${row.matchId}`}>
-              <Play className={ICON} aria-hidden /> {t("matchList.replay")}
+              <Play className={cn(ICON, "text-[var(--accent-hover)]")} aria-hidden /> {t("matchList.replay")}
             </Link>
           </Menu.Item>
           <Menu.Item asChild className={ITEM}>

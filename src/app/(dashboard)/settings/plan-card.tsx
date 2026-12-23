@@ -3,7 +3,6 @@ import { ChevronRight } from "lucide-react";
 import type { Plan } from "@prisma/client";
 import { getT } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/translate";
-import { formatLimit } from "@/lib/limits";
 import { cn } from "@/lib/utils/cn";
 
 const PLAN_LABEL: Record<Plan, MessageKey> = {
@@ -18,10 +17,10 @@ export async function PlanCard({ plan, used, limit }: { plan: Plan; used: number
   return (
     <div className="flex flex-col justify-center px-3 py-4 sm:px-5" data-testid="settings-plan">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h2 className="font-display text-[15px] font-semibold text-[var(--text-primary)]">{t(PLAN_LABEL[plan])}</h2>
+        <h2 className="font-display text-[15px] font-semibold text-[var(--text-primary)]">{t("settings.planLabel", { plan: t(PLAN_LABEL[plan]) })}</h2>
         <p className="text-[13px] text-[var(--text-secondary)] max-sm:order-last max-sm:w-full">
           <span className="font-mono tabular-nums">
-            {used}/{formatLimit(limit)}
+            {Number.isFinite(limit) ? `${used}/${limit}` : used}
           </span>{" "}
           {t("settings.planMonth")}
         </p>
