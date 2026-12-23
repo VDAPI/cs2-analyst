@@ -39,6 +39,7 @@ export function useNotesLayer() {
     };
     const drop = () => {
       stroke = [];
+      store.setState({ stroke: null });
       stage.invalidate();
     };
 
@@ -74,6 +75,7 @@ export function useNotesLayer() {
               const last = stroke[stroke.length - 1];
               if (!last || stroke.length >= MAX_RAW || !farEnough(last, next, perStage * p.ui)) return;
               stroke.push(next);
+              store.setState({ stroke: shapeOf(p.ui) });
               stage.invalidate();
             },
             up: (p) => {
