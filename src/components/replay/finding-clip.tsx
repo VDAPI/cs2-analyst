@@ -5,6 +5,8 @@ import { Download, Loader2, Pause, Play, RotateCcw, X } from "lucide-react";
 import { fetchRoundData, type RoundData } from "@/lib/replay/fetch-round";
 import { makeWorldToCanvas, type RadarConfig } from "@/lib/canvas/radar";
 import {
+  EXPORT_INSET,
+  clipClock,
   drawClipFrame,
   drawExportOverlay,
   fixedCamera,
@@ -13,6 +15,7 @@ import {
   type ClipScene,
 } from "@/lib/canvas/clip-render";
 import { CANVAS_COLORS } from "@/lib/canvas/palette";
+import { createScene } from "@/lib/canvas/scene";
 import { useRadarImage } from "@/components/maps/use-canvas";
 import { TICK_RATE } from "@/lib/replay/types";
 import { clipFileName, type ClipFormat } from "@/lib/clips/clip";
@@ -26,10 +29,8 @@ const CLIP_SIZE = 640;
 const CLIP_INTERVAL = 4;
 /** Hold on the last frame before looping. */
 const LOOP_PAUSE_MS = 900;
-/** Player dot radius on screen, in CSS px. */
-const TARGET_DOT_CSS = 8;
-/** Player dot in an exported file, as a share of its width (≈ 8 px at 360 px). */
-const EXPORT_DOT_SHARE = 0.022;
+/** An exported file is laid out like a clip this wide on screen (CSS px). */
+const EXPORT_CSS_WIDTH = 360;
 
 export interface ClipExportInfo {
   /** Title burned into the file ("Clutch 1v3 · 3K"). */
@@ -177,10 +178,13 @@ export function FindingClip({
   const scene = useMemo<ClipScene | null>(
     () =>
       data
-        ? { data, worldToCanvas, radar, steamId, targetSteamId, severity, marker, focus: tick, from: startTick, notes }
+        ? { data, worldToCanvas, steamId, targetSteamId, severity, marker, focus: tick, notes }
         : null,
-    [data, worldToCanvas, radar, steamId, targetSteamId, severity, marker, tick, startTick, notes]
+    [data, worldToCanvas, steamId, targetSteamId, severity, marker, tick, notes]
   );
+  /** Only once there is something to draw: a report holds dozens of clips. */
+  const loaded = data !== null;
+  const painter = useMemo(() => (loaded ? createScene({ map: mapConfig, radar, mapName }) : null), [loaded, mapConfig, radar, mapName]);
   const fixed = useMemo<ClipCamera | null>(() => (scene && !follow ? fixedCamera(scene) : null), [scene, follow]);
   const cameraAt = useCallback(
     (at: number): ClipCamera | null => (scene ? fixed ?? followCamera(scene, at) : null),
@@ -192,15 +196,15 @@ export function FindingClip({
       const ctx = canvasRef.current?.getContext("2d");
       if (!ctx) return;
       const camera = cameraAt(at);
-      if (!scene || !camera) {
+      if (!scene || !camera || !painter) {
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.fillStyle = CANVAS_COLORS.canvas;
         ctx.fillRect(0, 0, CLIP_SIZE, CLIP_SIZE);
         return;
       }
-      drawClipFrame(ctx, CLIP_SIZE, scene, at, camera, TARGET_DOT_CSS * (CLIP_SIZE / Math.max(1, cssWidth)));
+      drawClipFrame(ctx, CLIP_SIZE, painter, scene, { at, camera, px: CLIP_SIZE / Math.max(1, cssWidth), pulse: !reducedMotion });
     },
-    [scene, cameraAt, cssWidth]
+    [scene, painter, cameraAt, cssWidth, reducedMotion]
   );
 
   // Playback: advance the playhead in game time, loop with a short hold.
@@ -250,6 +254,8 @@ export function FindingClip({
         displayFont: fontVar("--font-chakra-petch", "sans-serif"),
         monoFont: fontVar("--font-geist-mono", "monospace"),
       };
+      // A scene of its own: the preview keeps playing meanwhile.
+      const painter = createScene({ map: mapConfig, radar, mapName });
       let lastPct = -1;
       const result = await exportClip({
         format,
@@ -266,8 +272,8 @@ export function FindingClip({
         render: (ctx, size, at) => {
           const camera = cameraAt(at);
           if (!camera) return;
-          drawClipFrame(ctx, size, scene, at, camera, size * EXPORT_DOT_SHARE);
-          drawExportOverlay(ctx, size, { ...overlay, rel: (at - tick) / TICK_RATE }, scene.data, at);
+          drawClipFrame(ctx, size, painter, scene, { at, camera, px: size / EXPORT_CSS_WIDTH, inset: EXPORT_INSET });
+          drawExportOverlay(ctx, size, { ...overlay, clock: clipClock(scene.data, at, tick) }, scene.data, at);
         },
       });
       downloadBlob(result.blob, clipFileName({ map: exportInfo.map, round: exportInfo.round, label: exportInfo.title }, result.ext));
@@ -288,7 +294,6 @@ export function FindingClip({
     }
   }
 
-  const rel = (shownTick - tick) / TICK_RATE;
   const span = Math.max(1, endTick - startTick);
   const progress = (shownTick - startTick) / span;
   const markAt = (tick - startTick) / span;
@@ -326,8 +331,7 @@ export function FindingClip({
         )}
         {status === "ready" && (
           <span className="pointer-events-none absolute left-2 top-2 rounded-md border border-[var(--border)] bg-[var(--glass-bg)] px-2 py-0.5 font-mono text-xs tabular-nums text-[var(--text-secondary)] backdrop-blur-md">
-            {rel >= 0 ? "+" : "−"}
-            {Math.abs(rel).toFixed(1)} s
+            {data && clipClock(data, shownTick, tick)}
           </span>
         )}
       </div>

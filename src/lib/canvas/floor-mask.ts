@@ -24,27 +24,23 @@ const WALL_GAP_PX = 4;
 /** Someone on a ledge can stand a few pixels off the outline. */
 const OFF_FLOOR_PX = 10;
 
-/** Calls `each` with every 4-connected group of pixels where `inside` is true. */
-function regions(inside: (i: number) => boolean, n: number, each: (pixels: Int32Array) => void) {
-  const seen = new Uint8Array(n * n);
-  const queue = new Int32Array(n * n);
-  for (let start = 0; start < n * n; start++) {
-    if (seen[start] || !inside(start)) continue;
+/** Calls `each` with every 4-connected group of pixels holding `value`. A million pixels, so no callbacks inside. */
+function regions(map: Uint8Array, value: 0 | 1, n: number, each: (pixels: Int32Array) => void) {
+  const total = n * n;
+  const seen = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  for (let start = 0; start < total; start++) {
+    if (seen[start] || map[start] !== value) continue;
     let tail = 0;
     queue[tail++] = start;
     seen[start] = 1;
     for (let head = 0; head < tail; head++) {
       const i = queue[head];
       const x = i % n;
-      const visit = (j: number) => {
-        if (seen[j] || !inside(j)) return;
-        seen[j] = 1;
-        queue[tail++] = j;
-      };
-      if (x > 0) visit(i - 1);
-      if (x < n - 1) visit(i + 1);
-      if (i >= n) visit(i - n);
-      if (i < n * n - n) visit(i + n);
+      if (x > 0 && !seen[i - 1] && map[i - 1] === value) seen[(queue[tail++] = i - 1)] = 1;
+      if (x < n - 1 && !seen[i + 1] && map[i + 1] === value) seen[(queue[tail++] = i + 1)] = 1;
+      if (i >= n && !seen[i - n] && map[i - n] === value) seen[(queue[tail++] = i - n)] = 1;
+      if (i < total - n && !seen[i + n] && map[i + n] === value) seen[(queue[tail++] = i + n)] = 1;
     }
     each(queue.subarray(0, tail));
   }
@@ -55,7 +51,7 @@ export function buildFloorMask(rgba: Uint8ClampedArray, size: number): FloorMask
   const n = size;
   const floor = new Uint8Array(n * n);
   for (let i = 0; i < n * n; i++) floor[i] = rgba[i * 4 + 3] > 128 ? 1 : 0;
-  regions((i) => floor[i] === 1, n, (px) => {
+  regions(floor, 1, n, (px) => {
     if (px.length < MIN_ISLAND_PX) for (const i of px) floor[i] = 0;
   });
 
@@ -68,7 +64,7 @@ export function buildFloorMask(rgba: Uint8ClampedArray, size: number): FloorMask
     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (floor[i + dy * n + dx]) return false;
     return true;
   };
-  regions((i) => floor[i] === 0, n, (px) => {
+  regions(floor, 0, n, (px) => {
     if (px.length >= MAX_LINE_PX || px.some(thick)) return;
     for (const i of px) sight[i] = 1;
   });

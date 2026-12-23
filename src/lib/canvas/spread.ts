@@ -63,12 +63,12 @@ export class Springs {
  */
 export function spreadTokens(tokens: Point[], r: number, fixed: Circle[]) {
   const need = r * 2.15;
-  /** Moves `p` out of `q`; with `both`, each goes half the way. */
-  const push = (p: Point, q: Point, gap: number, both: boolean): boolean => {
+  /** Moves `p` out of `q`; with `both`, each goes half the way. `n` picks a direction for two on one spot. */
+  const push = (p: Point, q: Point, gap: number, both: boolean, n: number): boolean => {
     const d = Math.hypot(p.x - q.x, p.y - q.y);
     if (d >= gap) return false;
-    const ux = d < 0.01 ? 0 : (p.x - q.x) / d;
-    const uy = d < 0.01 ? -1 : (p.y - q.y) / d;
+    const ux = d < 0.01 ? Math.cos(n * 2.4) : (p.x - q.x) / d;
+    const uy = d < 0.01 ? Math.sin(n * 2.4) : (p.y - q.y) / d;
     const m = (gap - d) * (both ? 0.5 : 1);
     p.x += ux * m;
     p.y += uy * m;
@@ -81,8 +81,8 @@ export function spreadTokens(tokens: Point[], r: number, fixed: Circle[]) {
   for (let n = 0; n < 12; n++) {
     let moved = false;
     for (let a = 0; a < tokens.length; a++) {
-      for (let b = a + 1; b < tokens.length; b++) if (push(tokens[a], tokens[b], need, true)) moved = true;
-      for (const f of fixed) if (push(tokens[a], f, r + f.r + 1, false)) moved = true;
+      for (let b = a + 1; b < tokens.length; b++) if (push(tokens[a], tokens[b], need, true, a * 3 + b)) moved = true;
+      for (const f of fixed) if (push(tokens[a], f, r + f.r + 1, false, a)) moved = true;
     }
     if (!moved) return;
   }

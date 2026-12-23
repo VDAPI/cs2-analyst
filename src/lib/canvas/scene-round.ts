@@ -71,18 +71,23 @@ export function bombAt(bombs: ReplayBombEvent[], tick: number): { plant: ReplayB
   return { plant, end: bombs.find((b) => b.type !== "PLANTED" && b.tick >= plant.tick && b.tick <= tick) ?? null };
 }
 
+/** The same words as the replay's player list (`weapon-name.ts`). */
 const SHORT_NAMES: Record<string, string> = {
-  "C4 Explosive": "C4",
   "Desert Eagle": "Deagle",
+  "Dual Berettas": "Dualies",
+  "SSG 08": "Scout",
+  "Galil AR": "Galil",
+  "Glock-18": "Glock",
+  "CZ75-Auto": "CZ75",
   "R8 Revolver": "R8",
-  "Dual Berettas": "Berettas",
+  "PP-Bizon": "Bizon",
   "Zeus x27": "Zeus",
+  "Smoke Grenade": "Smoke",
+  Flashbang: "Flash",
   "High Explosive Grenade": "HE",
-  "Smoke Grenade": "smoke",
-  "Decoy Grenade": "decoy",
-  "Incendiary Grenade": "molo",
-  Molotov: "molo",
-  Flashbang: "flash",
+  "Incendiary Grenade": "Molotov",
+  "Decoy Grenade": "Decoy",
+  "C4 Explosive": "C4",
 };
 const KNIFE = /knife|bayonet|karambit|dagger/i;
 

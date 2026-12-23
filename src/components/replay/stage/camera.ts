@@ -24,7 +24,7 @@ export interface Camera {
   ty: number;
 }
 
-export const MAX_ZOOM = 8;
+export const MAX_ZOOM = 6;
 export const FULL_MAP: Box = { x: 0, y: 0, w: STAGE_SIZE, h: STAGE_SIZE };
 /** Free space around the whole map, CSS pixels. */
 const MARGIN = 14;
