@@ -27,8 +27,13 @@ Ok. 2 zgłoszenia na gracza na mecz (24 rundy) zamiast ok. 90. Pokazujemy błąd
 4. Role R02: potrzeba więcej dem pro (anchor psuje się na Nuke).
 5. Ekonomia poprawiona (`src/lib/analysis/money.ts`): ceny, próg pełnego zakupu na stronę i premia za przegraną.
    Zwycięstwo nie zeruje premii, tylko obniża następną o jeden stopień względem ostatniej (96 ze 100 wypłat w 6 demach, zerowanie 86).
-   Do zrobienia u innych: `lossBonusAt` w `src/lib/match/economy.ts` (Raport) nadal zeruje; `FULL_BUY_EQUIP` 4000 $ zostało tylko dla
+   Do zrobienia u innych: `FULL_BUY_EQUIP` 4000 $ zostało tylko dla
    `src/lib/team/antistrat.ts` (Drużyna), ekran ekonomii ma 3750 $ CT i 3550 $ T.
+6. Szacunki pro (`src/lib/norms/reference.ts`) są błędne: pomiar w `R02/normy.txt` (`narzedzia/normy.ts`). Czas do obrażeń 203 ms zamiast 550,
+   pre-aim 77% zamiast 42, obrażenia molotova 1 HP zamiast 7. Plik znika, gdy Raport przestanie na nim opierać „Liczby” i mechanikę
+   (inaczej panele byłyby puste). Gotowa zmiana: `/mnt/project-files/analiza/bez-szacunkow-pro.patch`.
+7. „Strzały w ruchu” były zawyżone dwa razy (pro 40%, teraz 20%): prędkość przy strzale to ruch z ostatniego ticku, więc zaraz po
+   zatrzymaniu jest jeszcze 70–110 u/s, a gra daje już pełną celność. Teraz rozstrzyga celność z dema (`firedMoving`).
 
 ## Jak mierzyć
 `narzedzia/README.md`: `ocena.ts` (trafność i liczba zgłoszeń), `moment.ts` (moment na mapie), `werdykty.json` (944 oceny; `slepa-R03` = najświeższe).

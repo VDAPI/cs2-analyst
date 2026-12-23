@@ -32,5 +32,8 @@ to jest uczciwa miara pierwszej wersji reguł. Wynik na zbiorze `audyt` jest zaw
 `"slepa-R03"` = wszystkie 39 dotąd nieocenionych zgłoszeń drugiej wersji, dwóch niezależnych oceniających (`verdict` = surowszy, `second` = drugi):
 obaj prawdziwe 31, obaj wątpliwe 5, rozbieżne 3. To wciąż te same 6 meczów, na których powstały reguły, więc następną próbę bierz z nowych dem.
 
+## normy.ts
+Środek każdej metryki na demach z bazy testowej, pro obok pozostałych. Zapisuje próbki norm, więc nie na bazie z danymi.
+
 ## moment.ts, predkosc.ts
 Moment z bazy na radarze (PNG) i kontrola prędkości w klatkach; użycie w nagłówku plików.

@@ -7,9 +7,13 @@
  * gone and is covered by `npm run test:mechanics`.
  *
  * Definitions:
- * - A shot is "moving" when the shooter's horizontal speed at the weapon_fire
- *   tick is above the weapon's accuracy threshold (34% of its max speed, the
- *   point where CS2 adds movement inaccuracy), or the shooter is airborne.
+ * - A shot is "moving" when the movement made it less accurate (`firedMoving`):
+ *   the shooter was airborne or faster than the weapon's accuracy threshold (34%
+ *   of its max speed) AND the game's own inaccuracy for that bullet is above
+ *   standing quality. The speed alone lies: it is the last tick's move, so a
+ *   player who has just stopped still reads 70–110 u/s while the bullet is
+ *   perfect (about half of the "moving" shots in six real demos). Demos
+ *   without the inaccuracy fall back to the speed.
  * - Shots by one player with the same weapon at most BURST_GAP_S apart form a
  *   burst. Its first shot is the "first shot", the rest are "spray".
  * - A burst is an engagement when the shooter hit an enemy during it, or an
@@ -138,7 +142,7 @@ const JUMP_ACCURATE = new Set(["ssg08"]);
 export const MAX_MOMENTS = 150;
 
 /** Bump when the analysis changes, so stored stats are recomputed. */
-export const MECHANICS_VERSION = 5;
+export const MECHANICS_VERSION = 6;
 
 /** Display names (replay frames' active_weapon_name, after stripping spaces/dashes). */
 const DISPLAY_ALIASES: Record<string, string> = {
@@ -350,7 +354,7 @@ export function analyzeMovement(input: MovementInput): PlayerMechanics[] {
       gun,
       speed,
       airborne,
-      moving: airborne || speed > accurateSpeed(gun),
+      moving: firedMoving({ gun, speed, airborne, inaccuracy: s.inaccuracy }),
       hit: false,
       head: false,
     });
@@ -484,7 +488,7 @@ export function analyzeMovement(input: MovementInput): PlayerMechanics[] {
       if (engaged) {
         const strafe = round ? measureCounterStrafe(first, round.frames, tickRate) : null;
         if (strafe?.kind === "stopped") strafeTimes.push(strafe.ms);
-        if (strafe?.kind === "late") out.shotBeforeStop++;
+        if (strafe?.kind === "late" && first.moving) out.shotBeforeStop++;
       }
 
       // Not tied to `engaged`: one bullet answered 0.2 s later is outside that
@@ -522,6 +526,12 @@ export function analyzeMovement(input: MovementInput): PlayerMechanics[] {
   }
 
   return results.sort((a, b) => b.shots - a.shots);
+}
+
+/** Did the shooter's movement cost this bullet accuracy? The game's inaccuracy decides when the demo has it. */
+export function firedMoving(shot: { gun: string; speed: number; airborne: boolean; inaccuracy?: number | null }): boolean {
+  if (!shot.airborne && shot.speed <= accurateSpeed(shot.gun)) return false;
+  return shot.inaccuracy == null || shot.inaccuracy > STANDING_INACCURACY;
 }
 
 interface EnemyHit {
