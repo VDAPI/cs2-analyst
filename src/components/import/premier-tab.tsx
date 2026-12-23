@@ -11,7 +11,7 @@ import type { PremierImportRow } from "@/lib/import/load";
 import { isOpen } from "@/lib/import/status";
 import { cn } from "@/lib/utils/cn";
 import { formatDate, formatDateTime } from "@/lib/utils/formatters";
-import { LimitLeft, MatchInfo, StateLink, useRefreshWhile } from "./import-row";
+import { FailureNote, LimitLeft, MatchInfo, StateLink, useRefreshWhile } from "./import-row";
 
 const AUTH_CODE_HELP = "https://help.steampowered.com/en/wizard/HelpWithGameIssue/?appid=730&issueid=128";
 
@@ -234,6 +234,8 @@ function PremierRow({
   const [more, setMore] = useState(false);
   const [replayUrl, setReplayUrl] = useState("");
   const open = isOpen(row.state);
+  // Valve no longer has the demo: downloading again can't work, a file can.
+  const gone = row.state.kind === "failed" && row.state.reason === "gone";
   const shortCode = row.shareCode.replace(/^CSGO-/, "").replace(/^(.{5}).*(.{5})$/, "$1…$2");
 
   return (
@@ -261,7 +263,7 @@ function PremierRow({
         )}
         <StateLink state={row.state} />
         {open &&
-          (row.hasReplayUrl ? (
+          (row.hasReplayUrl && !gone ? (
             <Button
               variant="secondary"
               size="sm"
@@ -286,6 +288,7 @@ function PremierRow({
           <MoreHorizontal className="h-4 w-4" aria-hidden />
         </Button>
       </div>
+      <FailureNote state={row.state} className="pb-1" />
       {more && (
         <div className="flex flex-wrap items-center justify-end gap-2 pb-2 pt-1">
           {open && (
