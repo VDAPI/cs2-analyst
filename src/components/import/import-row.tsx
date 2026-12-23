@@ -46,7 +46,7 @@ export function MatchInfo({
       <span className="min-w-0">
         <span className="flex items-baseline gap-2">
           <span className="truncate font-semibold text-[var(--text-primary)]">{mapDisplayName(map)}</span>
-          <span className={cn("font-mono tabular-nums", won ? "text-[var(--good)]" : "text-[var(--text-secondary)]")}>
+          <span className={cn("font-mono tabular-nums", won ? "text-[var(--accent-2)]" : "text-[var(--text-secondary)]")}>
             {score}
           </span>
           {won !== null && <span className="sr-only">{t(won ? "addMatches.won" : "addMatches.lost")}</span>}
