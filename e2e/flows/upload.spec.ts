@@ -87,10 +87,10 @@ test("uszkodzone demo kończy się błędem w kolejce", async ({ page }, testInf
   const name = `e2e-zepsute-${testInfo.project.name}.dem`;
   // CS2 magic, so it passes the upload's header check and fails in the parser.
   await uploadDemo(page, name, "PBDEMS2\0 to nie jest demo CS2");
-  await expect(page.getByText("Plik jest uszkodzony albo niepełny.")).toBeVisible({ timeout: ANALYSIS_TIMEOUT });
+  await expect(page.getByText("Plik uszkodzony albo niepełny.")).toBeVisible({ timeout: ANALYSIS_TIMEOUT });
 
   await page.goto("/queue");
-  const item = page.locator("div").filter({ hasText: name }).filter({ has: page.getByRole("link", { name: "Wgraj ponownie" }) }).last();
+  const item = page.locator("div").filter({ hasText: name }).filter({ has: page.getByRole("link", { name: "Wgraj demo" }) }).last();
   await expect(item).toBeVisible();
   await item.getByRole("button", { name: "Usuń" }).click();
   await expect(page.getByText(name)).toHaveCount(0);

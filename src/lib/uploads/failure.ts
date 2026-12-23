@@ -26,7 +26,7 @@ export function failureReason(error: string | null | undefined): FailureReason {
 
 /** The same file would fail again: the player needs another one, not a retry. */
 export function needsNewFile(reason: FailureReason): boolean {
-  return reason === "notDemo" || reason === "csgo" || reason === "damaged" || reason === "tooLarge" || reason === "missing";
+  return !["notReady", "interrupted", "server"].includes(reason);
 }
 
 /** The database, Redis or the network was briefly away: worth running again by itself. */

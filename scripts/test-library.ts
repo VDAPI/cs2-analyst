@@ -266,7 +266,7 @@ async function queueRecovery() {
       failureReason("Demo not found (404) for https://x") === "notReady" &&
       failureReason(null) === "server"
   );
-  check("a bad file needs another one, a broken analysis a retry", needsNewFile("damaged") && !needsNewFile("interrupted") && !needsNewFile("server"));
+  check("a bad file needs another one, a broken analysis a retry", needsNewFile("damaged") && needsNewFile("gone") && !needsNewFile("interrupted") && !needsNewFile("server"));
   check("only passing faults run again by themselves", isTransient("read ECONNRESET") && isTransient("Server has closed the connection.") && isTransient("Connection is closed.") && isTransient("Can't reach database server at `db:5432`") && !isTransient("The packed file is damaged"));
 }
 
