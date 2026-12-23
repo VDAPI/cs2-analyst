@@ -1,3 +1,4 @@
+import { replay2dEn } from "./replay/index.en";
 import { admin } from "./en/admin";
 import { auth } from "./en/auth";
 import { billing } from "./en/billing";
@@ -67,7 +68,7 @@ export const en: Messages = {
     progress: "Progress",
     coach: "Coach",
     training: "Training",
-    clips: "Clips",
+    clips: "Plays",
     friends: "Friends",
     more: "More",
     mainNav: "Main navigation",
@@ -1758,23 +1759,6 @@ export const en: Messages = {
     },
   },
   clips: {
-    eyebrow: "2D clips",
-    title: "Clips and highlights",
-    description: "Your clutches, aces and multi-kills plus your costliest mistakes as 2D clips. Download an MP4 or GIF, or share a link.",
-    backToMatch: "Back to the match",
-    emptyTitle: "No matches",
-    emptyBody: "Upload a demo and your best plays show up here as 2D clips.",
-    tabsLabel: "Clip type",
-    tabHighlights: "Highlights",
-    tabMistakes: "Mistakes",
-    noHighlights: "No highlights",
-    noHighlightsBody: "We look for won clutches and rounds with 3+ kills. Upload more matches.",
-    noMistakes: "No serious mistakes",
-    noMistakesBody: "Your latest matches have no high-severity mistakes. Keep it up.",
-    kills: "{n} kills · {hs} HS",
-    killsNoHs: "{n} kills",
-    mistakeBadge: "Mistake",
-    inReplay: "In replay",
     shareClip: "Share clip",
     shareHint: "Anyone with the link can watch and download this clip without signing in. Turn the link off in Settings.",
     sharedEyebrow: "Shared clip",
@@ -1949,6 +1933,7 @@ export const en: Messages = {
       open: "Open /demo",
     },
   },
+  replay2d: replay2dEn,
   calloutMap: {
     title: "Map positions",
     info: "The analysis uses these names. A drawn zone beats the name saved by the game, and a smaller zone beats a bigger one. The colour shows CT positions or T lanes.",

@@ -9,13 +9,22 @@ import { nextOwner } from "./roster";
 
 type Tx = Prisma.TransactionClient | PrismaClient;
 
+/**
+ * Deletes a team with its rivals and boards. Moments its members saved on
+ * demos stay with whoever wrote them, as private notes.
+ */
+export async function deleteTeam(tx: Tx, teamId: string): Promise<void> {
+  await tx.mapNote.updateMany({ where: { teamId }, data: { teamId: null } });
+  await tx.team.delete({ where: { id: teamId } });
+}
+
 export async function removeMember(tx: Tx, teamId: string, userId: string): Promise<"left" | "deleted"> {
   const members = await tx.teamMember.findMany({ where: { teamId }, select: { id: true, userId: true, role: true, joinedAt: true } });
   const leaving = members.find((m) => m.userId === userId);
   if (!leaving) return "left";
   const heir = leaving.role === "OWNER" ? nextOwner(members, userId) : null;
   if (members.length <= 1) {
-    await tx.team.delete({ where: { id: teamId } });
+    await deleteTeam(tx, teamId);
     return "deleted";
   }
   await tx.teamMember.delete({ where: { id: leaving.id } });

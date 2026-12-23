@@ -1,3 +1,4 @@
+import { replay2dPl } from "./replay/index.pl";
 import { admin } from "./pl/admin";
 import { auth } from "./pl/auth";
 import { billing } from "./pl/billing";
@@ -69,7 +70,7 @@ export const pl = {
     progress: "Postęp",
     coach: "Trener",
     training: "Trening",
-    clips: "Klipy",
+    clips: "Akcje",
     friends: "Znajomi",
     more: "Więcej",
     mainNav: "Główna nawigacja",
@@ -1762,23 +1763,6 @@ export const pl = {
     },
   },
   clips: {
-    eyebrow: "Klipy 2D",
-    title: "Klipy i highlighty",
-    description: "Twoje clutche, ace'y i multi-kille oraz najdroższe błędy jako klipy 2D. Pobierz MP4 albo GIF albo udostępnij link.",
-    backToMatch: "Wróć do meczu",
-    emptyTitle: "Brak meczów",
-    emptyBody: "Wgraj demo, a twoje najlepsze akcje pojawią się tu jako klipy 2D.",
-    tabsLabel: "Rodzaj klipów",
-    tabHighlights: "Highlighty",
-    tabMistakes: "Błędy",
-    noHighlights: "Brak highlightów",
-    noHighlightsBody: "Szukamy wygranych clutchy i rund z 3+ zabójstwami. Wgraj więcej meczów.",
-    noMistakes: "Brak poważnych błędów",
-    noMistakesBody: "W ostatnich meczach nie ma błędów o wysokiej wadze. Tak trzymaj.",
-    kills: "{n} kille · {hs} HS",
-    killsNoHs: "{n} kille",
-    mistakeBadge: "Błąd",
-    inReplay: "W replayu",
     shareClip: "Udostępnij klip",
     shareHint: "Każdy z linkiem obejrzy i pobierze ten klip bez logowania. Link wyłączysz w Ustawieniach.",
     sharedEyebrow: "Udostępniony klip",
@@ -1953,6 +1937,7 @@ export const pl = {
       open: "Otwórz /demo",
     },
   },
+  replay2d: replay2dPl,
   calloutMap: {
     title: "Pozycje na mapach",
     info: "Tych nazw używa analiza. Strefa, którą ktoś narysował, wygrywa z nazwą zapisaną przez grę, a mniejsza strefa z większą. Kolor pokazuje pozycje CT albo wejścia T.",

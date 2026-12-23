@@ -115,6 +115,7 @@ model User {
   goals             Goal[]
   shares            Share[]
   mapNotes          MapNote[]
+  mapNoteViews      MapNoteView[]
   trainingPlans     TrainingPlan[]
   coachTexts        CoachText[]
   coachFeedback     CoachFeedback[]
@@ -1091,6 +1092,7 @@ model Team {
   rivals  TeamRival[]
   boards  TacticBoard[]
   zones   TeamMapZone[]
+  notes   MapNote[]
 }
 
 model TeamMember {
@@ -1295,17 +1297,39 @@ model MapNote {
   id          String   @id @default(cuid())
   userId      String
   matchId     String
+  /// Team that sees the note (a "moment" of the team's list). Null = only the
+  /// author, which is what every note from before the team moments stays.
+  teamId      String?
   roundNumber Int
   tick        Int
   x           Float
   y           Float
   text        String
+  /// Arrows, pen strokes and pins in world coordinates (noteDrawingSchema).
+  drawing     Json?
   createdAt   DateTime @default(now())
 
-  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  match Match         @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  team  Team?         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  views MapNoteView[]
+
+  @@index([teamId])
 
   @@index([matchId, roundNumber])
+  @@index([userId])
+}
+
+/// A team member has seen a team moment.
+model MapNoteView {
+  noteId String
+  userId String
+  seenAt DateTime @default(now())
+
+  note MapNote @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  user User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([noteId, userId])
   @@index([userId])
 }
 
