@@ -1,6 +1,7 @@
 import type { DemoFetchStatus } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { FaceitApiError, getMatchHistory, getMatchDetails } from "./api";
+import { isSteamId64 } from "@/lib/team/roster";
 import type { FaceitMatchDetail, FaceitMatchSummary } from "./types";
 
 const SYNC_COOLDOWN_MS = 60 * 60 * 1000; // 1 hour
@@ -62,6 +63,14 @@ export function userResult(
   return null;
 }
 
+/** SteamIDs of the user's side ("lineup 4/5" on the Add matches screen). */
+export function ownSideSteamIds(details: FaceitMatchDetail, faceitPlayerId: string): string[] {
+  const side = (["faction1", "faction2"] as const)
+    .map((f) => details.teams?.[f]?.roster ?? [])
+    .find((roster) => roster.some((p) => p.player_id === faceitPlayerId));
+  return (side ?? []).map((p) => p.game_player_id).filter((id) => id && isSteamId64(id));
+}
+
 /** Rounds won as "faction1-faction2" (from the single map's result when FACEIT gives it). */
 export function factionScore(details: FaceitMatchDetail): string {
   const maps = details.detailed_results ?? [];
@@ -93,6 +102,7 @@ export function faceitMatchRow(
     faceitUrl,
     competition: summary?.competition_name ?? details.competition_name ?? null,
     result: userResult(details, faceitPlayerId),
+    teamSteamIds: ownSideSteamIds(details, faceitPlayerId),
     ...extractDemoResource(details),
   };
 }
@@ -170,14 +180,14 @@ export async function syncFaceitMatches(userId: string, force = false): Promise<
     (
       await prisma.faceitMatch.findMany({
         where: { userId, faceitMatchId: { in: finished.map((m) => m.match_id) } },
-        select: { faceitMatchId: true, result: true, score: true },
+        select: { faceitMatchId: true, result: true, score: true, teamSteamIds: true },
       })
     ).map((m) => [m.faceitMatchId, m])
   );
-  // New matches, plus stored ones without a result or with maps ("1-0") instead of rounds.
+  // New matches, plus stored ones without a result, a lineup, or with maps ("1-0") instead of rounds.
   const queue = finished.filter((m) => {
     const row = stored.get(m.match_id);
-    return !row || !row.result || /^[01]-[01]$/.test(row.score);
+    return !row || !row.result || row.teamSteamIds.length === 0 || /^[01]-[01]$/.test(row.score);
   });
 
   const worker = async () => {
@@ -189,7 +199,7 @@ export async function syncFaceitMatches(userId: string, force = false): Promise<
         await prisma.faceitMatch.upsert({
           where: { userId_faceitMatchId: { userId, faceitMatchId: match.match_id } },
           create: { userId, ...row },
-          update: { score: row.score, result: row.result },
+          update: { score: row.score, result: row.result, teamSteamIds: row.teamSteamIds },
         });
         if (!stored.has(match.match_id)) result.synced++;
       } catch (err) {

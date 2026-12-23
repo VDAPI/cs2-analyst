@@ -54,7 +54,7 @@ export async function POST(
     return NextResponse.json(
       {
         error: "Automatic FACEIT downloads are not available yet. Download the demo from the FACEIT match room and upload it.",
-        uploadUrl: `/upload?faceit=${faceitMatch.id}`,
+        uploadUrl: `/upload?tab=file&faceit=${faceitMatch.id}`,
       },
       { status: 409 }
     );

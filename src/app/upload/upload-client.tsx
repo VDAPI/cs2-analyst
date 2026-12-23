@@ -3,14 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Card, Button, Badge } from "@/components/ui";
+import { Button, Badge } from "@/components/ui";
 import {
   Upload,
   FileText,
   CheckCircle,
   AlertCircle,
   Loader2,
-  ArrowLeft,
   ExternalLink,
   X,
   ListOrdered,
@@ -276,34 +275,17 @@ export function UploadClient({
   const hasSlots = faceitSlots.length > 0 || steamSlots.length > 0;
 
   return (
-    <div className="flex min-h-[70vh] flex-col items-center justify-center">
-      <div className="mb-4 w-full max-w-xl">
-        <Link
-          href="/matches"
-          className="inline-flex items-center gap-1.5 text-sm text-[var(--text-tertiary)] transition-colors hover:text-[var(--text-secondary)]"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden />
-          {t("upload.back")}
-        </Link>
-      </div>
-      <Card className="w-full max-w-xl p-4 sm:p-5">
+    <div className="mx-auto w-full max-w-xl">
+      <div className="p-4 sm:p-5">
         <div className="flex flex-col gap-4 py-2 sm:py-4">
-          <div className="flex flex-col items-center gap-3 text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--accent-muted)]">
-              <Upload className="h-7 w-7 text-[var(--accent)]" aria-hidden />
-            </div>
-            <div>
-              <h1 className="font-display text-xl font-bold text-[var(--text-primary)] md:text-2xl">{t("upload.title")}</h1>
-              <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                {t("upload.subtitle", { n: maxFiles })}
-              </p>
-              {Number.isFinite(monthlyLimit) && (
-                <p className="mt-1 font-mono text-xs tabular-nums text-[var(--text-tertiary)]">
-                  {t("upload.remaining", { remaining, limit: monthlyLimit })}
-                </p>
-              )}
-            </div>
-          </div>
+          <p className="text-center text-sm text-[var(--text-secondary)]">
+            {t("upload.subtitle", { n: maxFiles })}
+            {Number.isFinite(monthlyLimit) && (
+              <span className="mt-1 block font-mono text-xs tabular-nums text-[var(--text-tertiary)]">
+                {t("upload.remaining", { remaining, limit: monthlyLimit })}
+              </span>
+            )}
+          </p>
 
           {/* What the demo is for: the player's own match or team analysis */}
           {!hasSlots && (
@@ -561,7 +543,7 @@ export function UploadClient({
             </div>
           )}
         </div>
-      </Card>
+      </div>
     </div>
   );
 }
