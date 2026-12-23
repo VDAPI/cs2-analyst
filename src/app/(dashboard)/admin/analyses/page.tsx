@@ -32,7 +32,7 @@ export default async function AdminAnalysesPage({
   const filter = FILTERS.find((f) => f.key === raw) ?? FILTERS[0];
   const [rows, counts, overview, queue, only] = await Promise.all([
     getAdminUploads(filter.key, userId),
-    countAdminUploads(),
+    countAdminUploads(userId),
     getAdminOverview(),
     getQueueStats(),
     userId ? prisma.user.findUnique({ where: { id: userId }, select: { email: true, name: true } }) : null,
@@ -44,11 +44,11 @@ export default async function AdminAnalysesPage({
       <StudioHeader
         title={t("admin.tabs.analyses")}
         center={
-          <HeaderCount
-            n={counts.failedAll}
-            label={t(`admin.analyses.failedCount.${pluralForm(locale, counts.failedAll)}`)}
-            tone={counts.failedAll > 0 ? undefined : "good"}
-          />
+          only ? (
+            <HeaderCount n={counts.failedAll} label={t(`admin.analyses.failedCount.${pluralForm(locale, counts.failedAll)}`)} />
+          ) : (
+            <HeaderCount n={counts.failed} label={t("admin.analyses.toHandle")} tone={counts.failed > 0 ? undefined : "good"} />
+          )
         }
       />
       <AdminNav failed={counts.failed} />

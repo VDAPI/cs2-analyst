@@ -16,12 +16,17 @@ export function MapFilter({ maps, value }: { maps: { map: string; matches: numbe
   return (
     <div
       className={cn(
-        "relative flex h-10 items-center rounded-lg border bg-[var(--surface-2)] text-sm focus-within:border-[var(--accent)] focus-within:shadow-[0_0_0_3px_var(--accent-glow)] max-md:h-11 max-md:w-11 max-md:justify-center",
-        value ? "border-[var(--border-active)] text-[var(--accent-hover)]" : "border-[var(--border)] text-[var(--text-secondary)]",
+        "relative flex h-10 items-center rounded-lg border bg-[var(--surface-2)] text-sm focus-within:border-[var(--accent)] focus-within:shadow-[0_0_0_3px_var(--accent-glow)] max-md:h-11 max-md:min-w-11 max-md:justify-center max-md:gap-2",
+        value ? "max-md:px-3 border-[var(--border-active)] text-[var(--accent-hover)]" : "border-[var(--border)] text-[var(--text-secondary)]",
         pending && "opacity-60"
       )}
     >
       <Filter className="h-4 w-4 md:hidden" aria-hidden />
+      {value && (
+        <span className="font-semibold md:hidden" aria-hidden>
+          {mapDisplayName(value)}
+        </span>
+      )}
       <select
         aria-label={t("matchList.mapFilter")}
         value={value ?? ""}

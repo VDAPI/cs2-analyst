@@ -119,23 +119,26 @@ function Averages({ summary, steamLinked, t }: { summary: MatchListData["summary
 }
 
 function Usage({ usage, t }: { usage: PlanUsage; t: TFunction }) {
+  const usedUp = usage.remaining === 0;
   return (
-    <div data-testid="plan-usage" className="flex items-center gap-x-4 text-[13px] text-[var(--text-tertiary)]">
-      <span>
-        {t("matchList.usage")}{" "}
-        <b className={cn(NUMBER, usage.remaining === 0 && "text-[var(--warning)]")}>
-          {usage.used}/{formatLimit(usage.limit)}
-        </b>
-      </span>
-      <span className="max-md:hidden">
-        {t("matchList.kept")}{" "}
-        <b className={NUMBER}>
-          {usage.keptDemos}/{formatLimit(usage.limits.keptDemos)}
-        </b>
-      </span>
-      <InfoPopover className="-ml-1" label={t("matchList.info")}>
+    <div data-testid="plan-usage" className="flex items-center gap-x-3 whitespace-nowrap text-[13px] text-[var(--text-tertiary)]">
+      {/* A limit worth watching: always on a wide screen, on a phone once it is used up. */}
+      {Number.isFinite(usage.limit) && (
+        <span className={cn(!usedUp && "max-md:hidden")}>
+          {t("matchList.usage")}{" "}
+          <b className={cn(NUMBER, usedUp && "text-[var(--warning)]")}>
+            {usage.used}/{formatLimit(usage.limit)}
+          </b>
+        </span>
+      )}
+      <InfoPopover label={t("matchList.info")}>
         <p className="mb-2">{t("matchList.usageInfo")}</p>
-        <p className="mb-2 md:hidden">
+        <p className="mb-2">
+          {t("matchList.usage")}{" "}
+          <b className={NUMBER}>
+            {usage.used}/{formatLimit(usage.limit)}
+          </b>
+          <br />
           {t("matchList.kept")}{" "}
           <b className={NUMBER}>
             {usage.keptDemos}/{formatLimit(usage.limits.keptDemos)}

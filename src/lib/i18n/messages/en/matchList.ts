@@ -60,7 +60,7 @@ export const matchList: Messages["matchList"] = {
   remove: "Remove from the list: {match}",
   showAllFailed: "Show every failed one ({n})",
   pendingTitle: "In analysis",
-  listTitle: "Matches",
+  listTitle: "Analysed",
   failedShort: "failed",
   running: "in progress",
   open: "Open",

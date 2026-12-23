@@ -26,11 +26,9 @@ export const admin: Messages["admin"] = {
     subsOne: "subscription",
     subsFew: "subscriptions",
     subsMany: "subscriptions",
-    test: "test",
     overdueOne: "overdue",
     overdueFew: "overdue",
     overdueMany: "overdue",
-    stripeOff: "Stripe is off",
   },
   issues: {
     title: "To do",
@@ -118,6 +116,7 @@ export const admin: Messages["admin"] = {
   },
   analyses: {
     onlyUser: "Only {name}",
+    toHandle: "to handle",
     everyone: "Show everyone",
     failedCount: { one: "failed", few: "failed", many: "failed" },
     filter: "Filter analyses",

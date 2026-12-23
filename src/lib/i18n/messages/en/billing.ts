@@ -17,6 +17,7 @@ export const billing: Messages["billing"] = {
   chooseTeam: "Choose Team",
   current: "Your plan",
   startFree: "Sign up",
+  startFreeAccount: "Create a free account",
   switchToYearly: "Switch to yearly",
   switchToMonthly: "Switch to monthly",
   interval: "Billing period",
@@ -42,7 +43,7 @@ export const billing: Messages["billing"] = {
     boards: { one: "{n} board", few: "{n} boards", many: "{n} boards" },
   },
 
-  previewReplay: "Preview: 2D replay",
+  previewReplay: "2D replay, in every plan",
   previewAntistrat: "Anti-strat",
   previewPanel: "Team dashboard",
   previewBoard: "Tactic board",

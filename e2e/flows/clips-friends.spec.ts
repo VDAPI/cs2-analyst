@@ -1,17 +1,29 @@
-/** S25: a 2D clip downloads as a GIF and opens through a public link; an invite link adds a friend to the ranking. */
+/** S25: a play from /clips downloads as a GIF and opens through a public link; an invite link adds a friend to the ranking. */
 import type { Browser } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { registerPlayer, visitor } from "../register";
 
-test("klip 2D: pobranie GIF i publiczny link do klipu", async ({ page, browser }) => {
+test("akcje: odtwarzacz, pobranie GIF i publiczny link do klipu", async ({ page, browser, isMobile }) => {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  // The old mistakes tab leads to the screen, without an error.
   await page.goto("/clips?tab=mistakes");
-  const card = page.locator("article").first();
-  await expect(card).toBeVisible();
-  // The first cards load their clip as they scroll in; the controls appear once the frames are there.
-  await card.getByRole("button", { name: "Pobierz klip" }).click({ timeout: 30_000 });
+  await expect(page).toHaveURL(/\/clips$/);
+  await expect(page.getByRole("heading", { name: "Akcje", level: 1 })).toBeVisible();
+
+  // The best play of the latest match is loaded and plays by itself (or waits, with reduced motion).
+  await expect(page.getByRole("button", { name: /^(Pauza|Odtwórz)$/ })).toBeEnabled({ timeout: 30_000 });
+  // Another play from the list takes the player over.
+  const rows = page.locator("ul button[aria-pressed]");
+  await expect(rows.first()).toHaveAttribute("aria-pressed", "true");
+  if ((await rows.count()) > 1) {
+    await rows.nth(1).click();
+    await expect(rows.nth(1)).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: /^(Pauza|Odtwórz)$/ })).toBeEnabled({ timeout: 30_000 });
+  }
+
+  await page.getByRole("button", { name: isMobile ? "Pobierz" : "Inny format", exact: true }).click();
   const download = page.waitForEvent("download", { timeout: 90_000 });
-  await card.getByRole("button", { name: "GIF" }).click();
+  await page.getByRole("menuitem", { name: "Pobierz GIF" }).click();
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/^cs2-analyst-[a-z0-9-]+\.gif$/);
   const stream = await file.createReadStream();
@@ -21,17 +33,24 @@ test("klip 2D: pobranie GIF i publiczny link do klipu", async ({ page, browser }
   });
   expect(head.toString("latin1")).toBe("GIF89a");
 
-  const created = page.waitForResponse((r) => r.url().endsWith("/api/shares") && r.request().method() === "POST");
-  await card.getByRole("button", { name: "Udostępnij klip" }).click();
-  const res = await created;
-  expect(res.ok()).toBe(true);
-  const { path } = (await res.json()) as { path: string };
+  const share = async () => {
+    const created = page.waitForResponse((r) => r.url().endsWith("/api/shares") && r.request().method() === "POST");
+    await page.getByRole("button", { name: "Kopiuj link do klipu" }).click();
+    const res = await created;
+    expect(res.ok()).toBe(true);
+    return ((await res.json()) as { path: string }).path;
+  };
+  const path = await share();
+  // The same clip again: the same link.
+  expect(await share()).toBe(path);
 
   const visitor = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   const guest = await visitor.newPage();
   await guest.goto(path);
   await expect(guest.getByText("Udostępniony klip")).toBeVisible();
-  await expect(guest.getByRole("button", { name: "Pobierz klip" })).toBeVisible({ timeout: 30_000 });
+  await expect(guest.getByRole("slider", { name: "Przewijanie klipu" })).toBeVisible();
+  await expect(guest.getByRole("button", { name: /^(Pauza|Odtwórz)$/ })).toBeEnabled({ timeout: 30_000 });
+  await expect(guest.getByRole("link", { name: "Replay" })).toHaveCount(0);
   await visitor.close();
 });
 

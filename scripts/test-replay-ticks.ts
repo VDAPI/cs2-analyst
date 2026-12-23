@@ -15,6 +15,9 @@
  *
  * No demo file or database required — everything here is pure.
  */
+import { clockAt, freezeEndTick } from "@/lib/replay/clock";
+import { playersAt } from "@/lib/replay/frames";
+import type { TickFrame } from "@/lib/replay/types";
 import {
   decodeRoundTicks,
   encodeRoundTicks,
@@ -274,6 +277,28 @@ console.log(
   `synthetic match: ${(rawBytes / 1024 / 1024).toFixed(1)} MiB raw → ${(matchBytes / 1024 / 1024).toFixed(2)} MiB stored`
 );
 check("synthetic full match stores under 4 MiB", matchBytes < 4 * 1024 * 1024);
+
+// ─── Game clock, frames ──────────────────────────────────
+
+{
+  const at = (tick: number, x: number): TickFrame => ({
+    tick,
+    players: [{ steamId: "1", name: "a", team: "CT", x, y: 0, z: 0, yaw: x === 0 ? 170 : -170, health: 100, isAlive: true, weapon: "" }],
+  });
+  // Teleport to spawn, stand still, then walk from tick 1280.
+  const frames = [at(0, 9000), at(8, 0), at(16, 0), at(1280, 0), at(1288, 20), at(1296, 40)];
+  const freezeEnd = freezeEndTick(frames, 0);
+  check("freeze time ends when somebody walks, not at the respawn teleport", freezeEnd === 1280);
+  check("no frames → 20 s of freeze time", freezeEndTick([], 64) === 64 + 1280);
+  const r = { bombEvents: [{ tick: 1280 + 30 * 64, type: "PLANTED" as const, x: 0, y: 0, z: 0, site: "A" }], freezeEnd };
+  check("clock: 1:55 during freeze time and at its end", clockAt(r, 0) === "1:55" && clockAt(r, 1280) === "1:55");
+  check("clock counts down", clockAt(r, 1280 + 10 * 64) === "1:45");
+  check("clock: 0:40 from the plant", clockAt(r, 1280 + 30 * 64) === "0:40" && clockAt(r, 1280 + 71 * 64) === "0:00");
+  const p = playersAt(frames, 1284)[0];
+  check("players glide between samples", p.x === 10);
+  check("turning takes the short way", Math.abs(Math.abs(p.yaw) - 180) < 1e-6);
+  check("before the first and after the last sample", playersAt(frames, -5)[0].x === 9000 && playersAt(frames, 9999)[0].x === 40);
+}
 
 // ─── Reloads from the game's own flag ────────────────────
 {

@@ -134,99 +134,112 @@ export function AdminUsersList({
   }
 
   return (
-    <ul className="divide-y divide-[var(--divider)]">
-      {users.map((u) => {
-        const limit = u.effectiveLimit;
-        const pct = limit != null && limit > 0 ? Math.min(100, (u.usedThisMonth / limit) * 100) : limit === 0 ? 100 : 0;
-        const atLimit = limit != null && u.usedThisMonth >= limit;
-        return (
-          <li key={u.id} className="px-3 py-2.5 sm:px-5">
-            <div className="flex items-center gap-3">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <p className="break-all font-semibold text-[var(--text-primary)]">{u.label}</p>
-                  <Badge variant={u.plan === "FREE" ? "neutral" : "lime"}>{t(PLAN_NAME[u.plan])}</Badge>
-                  {u.role === "ADMIN" && (
-                    <Badge variant="default">
-                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
-                      {t("admin.users.admin")}
-                    </Badge>
-                  )}
-                  {u.monthlyDemoLimit != null && <Badge variant="neutral">{t("admin.users.ownLimit")}</Badge>}
-                </div>
-                <p className="mt-0.5 text-xs text-[var(--text-tertiary)]">
-                  <span className="sm:hidden">
-                    <span className={`font-mono tabular-nums ${atLimit ? "text-[var(--warning)]" : "text-[var(--text-secondary)]"}`}>
-                      {u.usedThisMonth}/{limit ?? "∞"}
-                    </span>{" "}
-                    {t("admin.users.monthShort")} ·{" "}
-                  </span>
-                  {u.faceitNickname && u.faceitNickname !== u.label && <>FACEIT {u.faceitNickname} · </>}
-                  {u.steamLinked && <>Steam · </>}
-                  {t("admin.users.since")} <span className="font-mono tabular-nums">{formatDate(u.createdAt)}</span>
-                  <span aria-hidden> · </span>
-                  {t("admin.users.analyses")} <span className="font-mono tabular-nums">{u.totalAnalyses}</span>
-                  {u.failedAnalyses > 0 && (
-                    <>
-                      {", "}
-                      <Link
-                        href={`/admin/analyses?filter=failed&user=${u.id}`}
-                        className="text-[var(--mistake)] hover:underline"
-                      >
-                        {t("admin.users.failed")} <span className="font-mono tabular-nums">{u.failedAnalyses}</span>
-                      </Link>
-                    </>
-                  )}
-                </p>
-              </div>
-              <div className="flex shrink-0 items-center gap-3 sm:w-64">
-                <div className="min-w-0 flex-1 max-sm:hidden">
-                  <p className="flex justify-between text-xs text-[var(--text-tertiary)]">
-                    <span>{t("admin.users.month")}</span>
-                    <span
-                      className={`font-mono tabular-nums ${atLimit ? "text-[var(--warning)]" : "text-[var(--text-secondary)]"}`}
-                    >
-                      {u.usedThisMonth}/{limit ?? "∞"}
+    <>
+      <p
+        aria-hidden
+        className="flex justify-end gap-3 border-b border-[var(--divider)] px-3 py-1.5 text-xs text-[var(--text-tertiary)] max-sm:hidden sm:px-5"
+      >
+        {t("admin.users.month")}
+        <span className="w-10" />
+      </p>
+      <ul className="divide-y divide-[var(--divider)]">
+        {users.map((u) => {
+          const limit = u.effectiveLimit;
+          const pct = limit != null && limit > 0 ? Math.min(100, (u.usedThisMonth / limit) * 100) : limit === 0 ? 100 : 0;
+          const atLimit = limit != null && u.usedThisMonth >= limit;
+          return (
+            <li key={u.id} className="px-3 py-2.5 sm:px-5">
+              <div className="flex items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <p className="break-all font-semibold text-[var(--text-primary)]">{u.label}</p>
+                    <Badge variant={u.plan === "FREE" ? "neutral" : "lime"}>{t(PLAN_NAME[u.plan])}</Badge>
+                    {u.role === "ADMIN" && (
+                      <Badge variant="default">
+                        <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
+                        {t("admin.users.admin")}
+                      </Badge>
+                    )}
+                    {u.monthlyDemoLimit != null && <Badge variant="neutral">{t("admin.users.ownLimit")}</Badge>}
+                  </div>
+                  <p className="mt-0.5 text-xs text-[var(--text-tertiary)]">
+                    <span className="sm:hidden">
+                      <span className={`font-mono tabular-nums ${atLimit ? "text-[var(--warning)]" : "text-[var(--text-secondary)]"}`}>
+                        {u.usedThisMonth}/{limit ?? "∞"}
+                      </span>{" "}
+                      {t("admin.users.monthShort")} ·{" "}
                     </span>
+                    {u.faceitNickname && u.faceitNickname !== u.label && <>FACEIT {u.faceitNickname} · </>}
+                    {u.steamLinked && <>Steam · </>}
+                    {t("admin.users.since")} <span className="font-mono tabular-nums">{formatDate(u.createdAt)}</span>
+                    {u.totalAnalyses > 0 && (
+                      <>
+                        <span aria-hidden> · </span>
+                        {t("admin.users.analyses")} <span className="font-mono tabular-nums">{u.totalAnalyses}</span>
+                      </>
+                    )}
+                    {u.failedAnalyses > 0 && (
+                      <>
+                        {", "}
+                        <Link
+                          href={`/admin/analyses?filter=failed&user=${u.id}`}
+                          className="text-[var(--mistake)] hover:underline"
+                        >
+                          {t("admin.users.failed")} <span className="font-mono tabular-nums">{u.failedAnalyses}</span>
+                        </Link>
+                      </>
+                    )}
                   </p>
-                  {limit != null && u.usedThisMonth > 0 && (
-                    <div
-                      role="meter"
-                      aria-label={t("admin.users.usage")}
-                      aria-valuemin={0}
-                      aria-valuemax={limit}
-                      aria-valuenow={u.usedThisMonth}
-                      className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[var(--surface-4)]"
-                    >
-                      <div
-                        className="h-full rounded-full"
-                        style={{ width: `${pct}%`, background: atLimit ? "var(--warning)" : "var(--accent)" }}
-                      />
-                    </div>
-                  )}
                 </div>
-                <Button
-                  variant="secondary"
-                  size="icon"
-                  aria-label={t("admin.users.edit", { name: u.label })}
-                  aria-expanded={editing === u.id}
-                  onClick={() => setEditing(editing === u.id ? null : u.id)}
-                >
-                  <Pencil className="h-4 w-4" aria-hidden />
-                </Button>
+                <div className="flex shrink-0 items-center gap-3 sm:w-64">
+                  <div className="min-w-0 flex-1 max-sm:hidden">
+                    <p className="text-right text-xs">
+                      <span className="sr-only">{t("admin.users.month")} </span>
+                      <span
+                        className={`font-mono tabular-nums ${atLimit ? "text-[var(--warning)]" : "text-[var(--text-secondary)]"}`}
+                      >
+                        {u.usedThisMonth}/{limit ?? "∞"}
+                      </span>
+                    </p>
+                    {limit != null && u.usedThisMonth > 0 && (
+                      <div
+                        role="meter"
+                        aria-label={t("admin.users.usage")}
+                        aria-valuemin={0}
+                        aria-valuemax={limit}
+                        aria-valuenow={u.usedThisMonth}
+                        className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[var(--surface-4)]"
+                      >
+                        <div
+                          className="h-full rounded-full"
+                          style={{ width: `${pct}%`, background: atLimit ? "var(--warning)" : "var(--accent)" }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="icon"
+                    aria-label={t("admin.users.edit", { name: u.label })}
+                    aria-expanded={editing === u.id}
+                    onClick={() => setEditing(editing === u.id ? null : u.id)}
+                  >
+                    <Pencil className="h-4 w-4" aria-hidden />
+                  </Button>
+                </div>
               </div>
-            </div>
-            {editing === u.id && (
-              <UserEditor
-                user={u}
-                isSelf={u.id === selfId}
-                planLimits={planLimits}
-                onDone={() => setEditing(null)}
-              />
-            )}
-          </li>
-        );
-      })}
-    </ul>
+              {editing === u.id && (
+                <UserEditor
+                  user={u}
+                  isSelf={u.id === selfId}
+                  planLimits={planLimits}
+                  onDone={() => setEditing(null)}
+                />
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }

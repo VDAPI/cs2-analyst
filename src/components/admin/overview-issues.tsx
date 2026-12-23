@@ -176,6 +176,7 @@ export async function OverviewIssues({
   const listed = list.issues.filter((i) => i.kind === "failed" || i.kind === "stuck").length;
   return (
     <Panel
+      className="grow-0!"
       id="admin.issues"
       title={t("admin.issues.title")}
       summary={<span className={list.total ? "text-[var(--mistake)]" : "text-[var(--good)]"}>{list.total}</span>}

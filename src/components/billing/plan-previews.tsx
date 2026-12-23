@@ -80,11 +80,11 @@ export async function PlanPreviews() {
           <image href={getMapConfig(REPLAY_MAP)?.radarImage} width="1024" height="1024" opacity="0.75" />
           <g fill="none" stroke="var(--t-gold)" strokeWidth="4" strokeDasharray="9 8">
             <path d="M850 570L810 605L808 685L745 672L690 665" />
-            <path d="M765 790L735 850L668 851L672 780" />
+            <path d="M765 790L730 795L730 851L668 851L672 780" />
           </g>
           <g fill="var(--smoke)" fillOpacity="0.4" stroke="var(--smoke)" strokeWidth="2">
             <circle cx="510" cy="690" r="32" />
-            <circle cx="400" cy="862" r="32" />
+            <circle cx="400" cy="846" r="30" />
           </g>
           {PLAYERS.map(([side, x, y], i) => (
             <Dot key={i} side={side} x={x} y={y} r={18}>
@@ -92,13 +92,6 @@ export async function PlanPreviews() {
             </Dot>
           ))}
         </svg>
-        <div className="absolute inset-x-3 bottom-2.5 h-[5px] rounded-full bg-[var(--surface-4)]">
-          <div className="h-full w-[58%] rounded-full bg-[var(--accent)]" />
-          {["22%", "41%"].map((left) => (
-            <span key={left} style={{ left }} className="absolute -top-[3px] h-[11px] w-[3px] rounded-sm bg-[var(--mistake)]" />
-          ))}
-          <span className="absolute left-[58%] top-[-3px] h-[11px] w-[11px] rounded-full bg-[var(--text-primary)]" />
-        </div>
       </Tile>
 
       <Tile icon={Target} name={t("billing.previewAntistrat")}>

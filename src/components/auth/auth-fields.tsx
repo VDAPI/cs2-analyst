@@ -10,11 +10,13 @@ interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "id"> {
   label: string;
   /** Shown under the field, which turns red. */
   error?: React.ReactNode;
+  /** An (i) beside the label. */
+  info?: React.ReactNode;
   /** Hide the label (the card's title already says it). */
   bare?: boolean;
 }
 
-export function Field({ label, error, bare, className, type, ...props }: FieldProps) {
+export function Field({ label, info, error, bare, className, type, ...props }: FieldProps) {
   const t = useT();
   const id = useId();
   const [shown, setShown] = useState(false);
@@ -22,9 +24,12 @@ export function Field({ label, error, bare, className, type, ...props }: FieldPr
   const Icon = shown ? EyeOff : Eye;
   return (
     <div className="min-w-0">
-      <label htmlFor={id} className={bare ? "sr-only" : "mb-1 block text-[13px] font-medium text-[var(--text-secondary)]"}>
-        {label}
-      </label>
+      <div className={cn(!bare && "mb-1 flex items-center gap-1")}>
+        <label htmlFor={id} className={bare ? "sr-only" : "block text-[13px] font-medium text-[var(--text-secondary)]"}>
+          {label}
+        </label>
+        {info}
+      </div>
       <div className="relative">
         <Input
           id={id}

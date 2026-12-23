@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui";
+import { Button, InfoPopover } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { AFTER_LOGIN } from "@/lib/safe-callback";
 import { AuthTitle } from "./auth-shell";
@@ -73,6 +73,7 @@ export function RecoverForm({ callback, children }: { callback: string | null; c
         />
         <Field
           label={t("auth.codeLabel")}
+          info={<InfoPopover label={t("auth.codeInfoLabel")}>{t("auth.recoverNoCode")}</InfoPopover>}
           className="font-mono uppercase"
           placeholder="XXXXX-XXXXX-XXXXX-XXXXX"
           autoComplete="off"

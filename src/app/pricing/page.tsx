@@ -13,7 +13,7 @@ import { buttonVariants } from "@/components/ui";
 import { currentSubscription } from "@/components/billing/current-subscription";
 import { LimitsTable } from "@/components/billing/limits-table";
 import { BillingNotice } from "@/components/billing/notice";
-import { countText, Numbers } from "@/components/billing/plan-copy";
+import { countText, teamToolsText, Numbers } from "@/components/billing/plan-copy";
 import { PlanPreviews } from "@/components/billing/plan-previews";
 import { PricingFooter } from "@/components/billing/pricing-footer";
 import { PricingPlans } from "@/components/billing/pricing-plans";
@@ -38,8 +38,8 @@ export default async function PricingPage() {
   const { team, seats } = offers.TEAM;
 
   const features = {
-    FREE: [countText(t, locale, "analyses", offers.FREE.monthlyDemos ?? 0), countText(t, locale, "kept", offers.FREE.keptDemos)],
-    PRO: [countText(t, locale, "analyses", offers.PRO.monthlyDemos ?? 0), countText(t, locale, "kept", offers.PRO.keptDemos)],
+    FREE: [`${countText(t, locale, "analyses", offers.FREE.monthlyDemos ?? 0)}, ${countText(t, locale, "kept", offers.FREE.keptDemos)}`, teamToolsText(t, locale, offers.FREE)],
+    PRO: [`${countText(t, locale, "analyses", offers.PRO.monthlyDemos ?? 0)}, ${countText(t, locale, "kept", offers.PRO.keptDemos)}`, teamToolsText(t, locale, offers.PRO)],
     TEAM: [
       t("billing.teamAnalyses", { n: offers.PRO.monthlyDemos ?? 0 }),
       countText(t, locale, "panel", team.matches),

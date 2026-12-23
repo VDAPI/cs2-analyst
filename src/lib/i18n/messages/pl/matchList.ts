@@ -59,7 +59,7 @@ export const matchList = {
   remove: "Usuń z listy: {match}",
   showAllFailed: "Pokaż wszystkie nieudane ({n})",
   pendingTitle: "W analizie",
-  listTitle: "Mecze",
+  listTitle: "Przeanalizowane",
   failedShort: "nieudane",
   running: "w toku",
   open: "Otwórz",

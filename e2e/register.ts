@@ -26,7 +26,7 @@ export async function saveCode(page: Page, button: "Dalej" | "Gotowe"): Promise<
   expect(code).toMatch(/^([A-Z2-9]{5}-){3}[A-Z2-9]{5}$/);
   const next = page.getByRole("button", { name: button });
   await expect(next).toBeDisabled();
-  await page.getByLabel("Zapisałem kod").check();
+  await page.getByLabel("Mam zapisany kod zapasowy").check();
   await next.click();
   return code;
 }

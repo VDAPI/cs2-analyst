@@ -1,8 +1,12 @@
+import { Suspense } from "react";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { ownMatchWhere } from "@/lib/sharing/access";
 import { notFound } from "next/navigation";
 import { Card, PageHeader, buttonVariants } from "@/components/ui";
 import { MapThumb } from "@/components/match";
+import { MatchLiveStrip } from "@/components/replay/live/live-strip";
 import Link from "next/link";
 import { ClipboardCheck, Crosshair, DollarSign, Flame, Footprints, Play, Clapperboard, Users } from "lucide-react";
 import { RoundTimeline } from "./round-timeline";
@@ -30,6 +34,7 @@ export default async function MatchDetailPage({ params }: Props) {
   // The uploader's own match (admins may open any; share links use /s/[token]).
   const where = await ownMatchWhere(matchId, { allowAdmin: true });
   if (!where) notFound();
+  const session = await getServerSession(authOptions);
 
   const match = await prisma.match.findFirst({
     where,
@@ -166,7 +171,7 @@ export default async function MatchDetailPage({ params }: Props) {
     { href: `/replay/${matchId}`, label: "Replay 2D", icon: Play },
     { href: `/grenades/${matchId}`, label: "Granaty", icon: Crosshair },
     { href: `/mechanics/${matchId}`, label: "Mechanika", icon: Footprints },
-    { href: `/clips?match=${matchId}`, label: "Klipy", icon: Clapperboard },
+    { href: `/clips?match=${matchId}`, label: "Akcje", icon: Clapperboard },
   ];
 
   const meta = [
@@ -177,6 +182,11 @@ export default async function MatchDetailPage({ params }: Props) {
 
   return (
     <div className="space-y-6">
+      {session?.user?.id && (
+        <Suspense>
+          <MatchLiveStrip prisma={prisma} userId={session.user.id} matchId={matchId} />
+        </Suspense>
+      )}
       <PageHeader
         back={{ href: "/matches", label: "Wróć do meczów" }}
         eyebrow="Analiza meczu"

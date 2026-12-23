@@ -28,8 +28,7 @@ export default async function RecoverPage({ searchParams }: Props) {
             <AuthLink href={withCallback("/login", callback)}>{t("auth.steamLinkedOnly")}</AuthLink>
           </p>
         )}
-        <p className="text-xs text-[var(--text-tertiary)]">{t("auth.recoverNoCode")}</p>
-        <p className="-mb-2 -mt-3 text-[13px]">
+        <p className="-my-2 text-[13px]">
           <AuthLink href={withCallback("/login", callback)}>{t("auth.signIn")}</AuthLink>
         </p>
       </RecoverForm>

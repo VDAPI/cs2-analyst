@@ -17,6 +17,7 @@ export const billing = {
   chooseTeam: "Wybierz Drużynę",
   current: "Twój plan",
   startFree: "Załóż konto",
+  startFreeAccount: "Załóż darmowe konto",
   switchToYearly: "Przejdź na roczny",
   switchToMonthly: "Przejdź na miesięczny",
   interval: "Okres płatności",
@@ -44,7 +45,7 @@ export const billing = {
   },
 
   // ─── Previews on the Team card ────────────────────
-  previewReplay: "Podgląd: replay 2D",
+  previewReplay: "Replay 2D, w każdym planie",
   previewAntistrat: "Anti-strat",
   previewPanel: "Panel drużyny",
   previewBoard: "Tablica taktyk",

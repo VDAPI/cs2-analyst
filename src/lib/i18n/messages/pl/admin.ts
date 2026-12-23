@@ -25,11 +25,9 @@ export const admin = {
     subsOne: "subskrypcja",
     subsFew: "subskrypcje",
     subsMany: "subskrypcji",
-    test: "test",
     overdueOne: "zaległa",
     overdueFew: "zaległe",
     overdueMany: "zaległych",
-    stripeOff: "Stripe wyłączony",
   },
   issues: {
     title: "Do zrobienia",
@@ -117,6 +115,7 @@ export const admin = {
   },
   analyses: {
     onlyUser: "Tylko {name}",
+    toHandle: "do zrobienia",
     everyone: "Pokaż wszystkich",
     failedCount: { one: "nieudana", few: "nieudane", many: "nieudanych" },
     filter: "Filtr analiz",

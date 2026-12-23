@@ -4,7 +4,8 @@
  * of their uploads (rounds, replay data, analyses, findings, norm samples,
  * shares and notes cascade with Match), the uploads, team memberships (team
  * ownership passes to the next member, an emptied team is deleted; boards
- * and rivals they made stay with the team, unattributed), and finally the
+ * and rivals they made stay with the team, unattributed; notes they drew on
+ * replays go with the account), and finally the
  * user row, which cascades accounts, sessions, FACEIT / Steam
  * history, notifications, push subscriptions, goals, shares, notes, plans,
  * AI coach texts, feedback, lineup marks and payment records (live Stripe

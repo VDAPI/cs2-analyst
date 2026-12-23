@@ -4,6 +4,7 @@
 import type { ParseStatus, Plan, Prisma, UploadSource, UserRole } from "@prisma/client";
 import { cache } from "react";
 import { prisma } from "@/lib/db/prisma";
+import { PRO_POOL_EMAIL } from "@/lib/norms/pro-pool";
 import { countedThisMonth, effectiveMonthlyLimit, formatLimit, PLAN_LIMITS } from "@/lib/limits";
 import { stripeConfig } from "@/lib/billing/stripe";
 import { GRANTING_STATUSES } from "@/lib/billing/state";
@@ -63,8 +64,8 @@ export async function getAdminOverview(now: Date = new Date()): Promise<AdminOve
   const since7 = new Date(now.getTime() - 7 * DAY_MS);
 
   const [total, new7d, admins, recent, stuck] = await Promise.all([
-    prisma.user.count(),
-    prisma.user.count({ where: { createdAt: { gte: since7 } } }),
+    prisma.user.count({ where: REAL_USER }),
+    prisma.user.count({ where: { AND: [REAL_USER, { createdAt: { gte: since7 } }] } }),
     prisma.user.count({ where: { role: "ADMIN" } }),
     prisma.demoUpload.findMany({
       // Uploads cancelled before they finished keep their in-flight status
@@ -180,11 +181,12 @@ function userLabel(u: { id: string; email: string | null; name: string | null; f
 /**
  * `failed` is the badge in the panel's navigation: analyses waiting for the
  * admin (recent failures that are not the player's file + stuck), the same ones the overview lists.
+ * `failedAll` counts every failure, of one account with `userId`.
  */
-export async function countAdminUploads(now: Date = new Date()) {
+export async function countAdminUploads(userId?: string, now: Date = new Date()) {
   const [toHandle, failedAll, stuck] = await Promise.all([
     failuresToHandle(now),
-    prisma.demoUpload.count({ where: { deletedAt: null, status: "FAILED" } }),
+    prisma.demoUpload.count({ where: { deletedAt: null, status: "FAILED", ...(userId ? { userId } : {}) } }),
     prisma.demoUpload.count({ where: stuckWhere(now) }),
   ]);
   return { failed: toHandle.length + stuck, failedAll, stuck };
@@ -329,21 +331,29 @@ export function planLimitLabels(): Record<Plan, string> {
   };
 }
 
+/** Real accounts: the pro pool's system user is not a player. */
+const REAL_USER: Prisma.UserWhereInput = { OR: [{ email: null }, { email: { not: PRO_POOL_EMAIL } }] };
+
 /** Rows on /admin/users, newest accounts first. */
 export const ADMIN_USER_ROWS = 200;
 
 export async function getAdminUsers(query: string): Promise<{ total: number; rows: AdminUserRow[] }> {
   const q = query.trim();
-  const where: Prisma.UserWhereInput | undefined = q
+  const where: Prisma.UserWhereInput = q
     ? {
-          OR: [
-            { email: { contains: q, mode: "insensitive" } },
-            { name: { contains: q, mode: "insensitive" } },
-            { faceitNickname: { contains: q, mode: "insensitive" } },
-            { steamId: q },
-          ],
-        }
-    : undefined;
+        AND: [
+          REAL_USER,
+          {
+            OR: [
+              { email: { contains: q, mode: "insensitive" } },
+              { name: { contains: q, mode: "insensitive" } },
+              { faceitNickname: { contains: q, mode: "insensitive" } },
+              { steamId: q },
+            ],
+          },
+        ],
+      }
+    : REAL_USER;
   const [total, users] = await Promise.all([
     prisma.user.count({ where }),
     prisma.user.findMany({

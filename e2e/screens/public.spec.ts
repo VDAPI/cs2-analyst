@@ -60,7 +60,7 @@ test("cennik", async ({ page }) => {
   await expect(page.locator("[data-plan]")).toHaveCount(3);
   // Signed out with payments off (no Stripe key here): the way in is a new account, not a plan.
   const team = page.locator('[data-plan="TEAM"]');
-  await expect(team.getByRole("link", { name: "Załóż konto" })).toHaveAttribute("href", "/register");
+  await expect(team.getByRole("link", { name: "Załóż darmowe konto" })).toHaveAttribute("href", "/register");
   await expect(page.getByRole("link", { name: /^Wybierz/ })).toHaveCount(0);
   await expect(team).toContainText("$19");
   await expect(team).toContainText("7 miejsc");

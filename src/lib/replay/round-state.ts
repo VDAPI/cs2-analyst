@@ -1,0 +1,226 @@
+/**
+ * The state of a round over time: who is alive until when, what every kill did
+ * to the numbers, and which mistakes matter. Shared by the timeline, the
+ * mistakes list and the kill list so they name the same moment the same way.
+ * Players are matched by SteamID, never by nick. Pure, covered by
+ * scripts/test-round-state.ts.
+ */
+import type { FindingSeverity } from "@/lib/findings/catalog";
+import type { FindingView } from "@/lib/findings/view";
+import { WEAPON_LABEL } from "@/lib/utils/weapons";
+import { ROUND_S } from "./clock";
+import { TICK_RATE, type KillEvent, type ReplayBombEvent, type RoundData, type Side, type TickFrame } from "./types";
+
+/** A mistake this close before the player's death belongs to that death. */
+const DEATH_WINDOW = 2 * TICK_RATE;
+/** Beyond this disadvantage the round was lost anyway: no "!" on the timeline. */
+const MAX_DISADVANTAGE = 2;
+/** The bomb event can come a few ticks after the round's end. */
+const END_SLACK = TICK_RATE / 2;
+
+/** Samples are at most half a second apart, so "last seen alive" lags the event. */
+const SAMPLE_SLACK = TICK_RATE;
+
+const RANK: Record<FindingSeverity, number> = { high: 0, medium: 1, low: 2 };
+
+export type Alive = Record<Side, number>;
+
+// ─── Mistakes ────────────────────────────────────────────
+
+/** One moment of one player: everything found at the same tick, or in the 2 s before they died. */
+export interface Moment {
+  /** Names the moment: the most serious mistake, nearest to the death when several are equally serious. */
+  top: FindingView;
+  /** Every finding of the moment, oldest first (`top` included). */
+  items: FindingView[];
+  /** The death it ended with, or null. */
+  death: KillEvent | null;
+}
+
+/** Findings as moments, oldest first. Both lists may span one round or the whole match. */
+export function moments(findings: FindingView[], kills: KillEvent[]): Moment[] {
+  const deaths = new Map<string, KillEvent[]>();
+  for (const k of kills) deaths.set(k.victimSteamId, [...(deaths.get(k.victimSteamId) ?? []), k]);
+
+  const groups = new Map<string, { items: FindingView[]; death: KillEvent | null }>();
+  for (const f of [...findings].sort((a, b) => a.tick - b.tick)) {
+    const death = deaths.get(f.steamId)?.find((k) => f.tick <= k.tick && f.tick >= k.tick - DEATH_WINDOW) ?? null;
+    const key = `${f.steamId}:${death ? `d${death.tick}` : f.tick}`;
+    const group = groups.get(key);
+    if (group) group.items.push(f);
+    else groups.set(key, { items: [f], death });
+  }
+  return [...groups.values()].map(({ items, death }) => ({
+    items,
+    death,
+    top: items.reduce((a, b) => (RANK[b.severity] < RANK[a.severity] || (death && b.severity === a.severity) ? b : a)),
+  }));
+}
+
+// ─── Kills and numbers ───────────────────────────────────
+
+export interface RoundKill extends KillEvent {
+  victimSide: Side;
+  /** Null when the world killed them. */
+  attackerSide: Side | null;
+  /** Players alive on both sides just before and after. */
+  before: Alive;
+  after: Alive;
+}
+
+export interface RoundPlayer {
+  steamId: string;
+  name: string;
+  side: Side;
+  /** Number in the roster and on the map: 1… within the side, in the frames' order. */
+  slot: number;
+}
+
+/** Everyone who played the round, numbered the way the map and the rosters number them. */
+export function roundPlayers(frames: TickFrame[]): RoundPlayer[] {
+  const seen = new Map<string, RoundPlayer>();
+  const count: Alive = { CT: 0, T: 0 };
+  for (const f of frames) {
+    for (const p of f.players) {
+      if (!seen.has(p.steamId)) seen.set(p.steamId, { steamId: p.steamId, name: p.name, side: p.team, slot: ++count[p.team] });
+    }
+  }
+  return [...seen.values()];
+}
+
+/** Kills until the round's end with the numbers around them. Empty without frames (sides unknown). */
+export function roundKills(round: Pick<RoundData, "frames" | "kills" | "endTick">): RoundKill[] {
+  const players = roundPlayers(round.frames);
+  const side = new Map(players.map((p) => [p.steamId, p.side]));
+  const gone = goneAt(round.frames);
+  const dead = new Set<string>();
+  const count = (s: Side, tick: number) =>
+    players.filter((p) => p.side === s && !dead.has(p.steamId) && (gone.get(p.steamId) ?? Infinity) > tick - SAMPLE_SLACK).length;
+  const out: RoundKill[] = [];
+  for (const k of [...round.kills].sort((a, b) => a.tick - b.tick)) {
+    const victimSide = side.get(k.victimSteamId);
+    if (k.tick > round.endTick || !victimSide || dead.has(k.victimSteamId)) continue;
+    const after: Alive = { CT: count("CT", k.tick), T: count("T", k.tick) };
+    const before = { ...after };
+    // The victim counts as alive before, also when their last sample is older than the slack.
+    if ((gone.get(k.victimSteamId) ?? Infinity) > k.tick - SAMPLE_SLACK) after[victimSide]--;
+    else before[victimSide]++;
+    dead.add(k.victimSteamId);
+    out.push({ ...k, victimSide, attackerSide: side.get(k.attackerSteamId) ?? null, before, after });
+  }
+  return out;
+}
+
+/** Bullets only: not a grenade, fire, knife, fall or the bomb. */
+export function isGunKill(weapon: string): boolean {
+  return weapon.toLowerCase().replace(/^weapon_|_off$/g, "") in WEAPON_LABEL;
+}
+
+/**
+ * The few mistakes worth a "!" on the timeline, by victim (a player dies once
+ * a round): the serious mistake one of our players made in the 2 s before an
+ * enemy shot them, while the enemy had at most two players more.
+ */
+export function criticalMoments(findings: FindingView[], kills: RoundKill[], ownSteamIds: string[]): Map<string, FindingView> {
+  const own = new Set(ownSteamIds);
+  const byVictim = new Map(kills.map((k) => [k.victimSteamId, k]));
+  const out = new Map<string, FindingView>();
+  for (const m of moments(findings.filter((f) => own.has(f.steamId)), kills)) {
+    const k = m.death && byVictim.get(m.death.victimSteamId);
+    if (!k || m.top.severity !== "high" || !isGunKill(k.weapon)) continue;
+    if (!k.attackerSide || k.attackerSide === k.victimSide) continue;
+    if (k.before[k.attackerSide] - k.before[k.victimSide] <= MAX_DISADVANTAGE) out.set(k.victimSteamId, m.top);
+  }
+  return out;
+}
+
+// ─── The whole round ─────────────────────────────────────
+
+/** One player's life in the round. */
+export interface PlayerLine extends RoundPlayer {
+  /** Last tick alive: the death, or the round's end. */
+  until: number;
+  /** Null = survived, or left the server. */
+  kill: RoundKill | null;
+}
+
+export type EndReason = "elimination" | "defused" | "exploded" | "time";
+
+export interface RoundState {
+  /** Ends of the timeline: freeze time's end → round's end. */
+  start: number;
+  end: number;
+  /** Per side, first to die first; survivors last. */
+  lines: Record<Side, PlayerLine[]>;
+  kills: RoundKill[];
+  /** Mistakes marked "!", by victim's SteamID. */
+  critical: Map<string, FindingView>;
+  plant: ReplayBombEvent | null;
+  /** Null when it can't be told (surrender, missing data). */
+  result: { reason: EndReason; winner: Side } | null;
+}
+
+export function buildRoundState(
+  round: RoundData & { freezeEnd: number },
+  /** Findings of this round. */
+  findings: FindingView[],
+  ownSteamIds: string[]
+): RoundState {
+  const { frames, endTick: end } = round;
+  // A round can end inside its freeze time (surrender).
+  const start = round.freezeEnd < end ? round.freezeEnd : Math.min(round.startTick, end);
+  const kills = roundKills(round);
+  const plant = round.bombEvents.find((b) => b.type === "PLANTED" && b.tick <= end) ?? null;
+
+  const killOf = new Map(kills.map((k) => [k.victimSteamId, k]));
+  const gone = goneAt(frames);
+  const lines: Record<Side, PlayerLine[]> = { CT: [], T: [] };
+  for (const p of roundPlayers(frames)) {
+    const kill = killOf.get(p.steamId) ?? null;
+    const until = kill?.tick ?? Math.min(end, gone.get(p.steamId) ?? end);
+    if (!kill && until < start) continue; // never played the round
+    lines[p.side].push({ ...p, kill, until: Math.max(start, until) });
+  }
+  for (const s of ["CT", "T"] as const) lines[s].sort((a, b) => a.until - b.until || Number(!a.kill) - Number(!b.kill));
+
+  return { start, end, lines, kills, critical: criticalMoments(findings, kills, ownSteamIds), plant, result: roundResult(round, kills, plant) };
+}
+
+/** Last tick alive of everyone not alive in the last frame: died, left the server or never spawned (-Infinity). */
+function goneAt(frames: TickFrame[]): Map<string, number> {
+  const last = new Map<string, number>();
+  for (const f of frames) {
+    for (const p of f.players) {
+      if (p.isAlive) last.set(p.steamId, f.tick);
+      else if (!last.has(p.steamId)) last.set(p.steamId, -Infinity);
+    }
+  }
+  const final = frames.at(-1)?.tick ?? 0;
+  return new Map([...last].filter(([, tick]) => tick < final));
+}
+
+function roundResult(
+  round: RoundData & { freezeEnd: number },
+  kills: RoundKill[],
+  plant: ReplayBombEvent | null
+): RoundState["result"] {
+  const bomb = round.bombEvents.find((b) => b.type !== "PLANTED" && b.tick <= round.endTick + END_SLACK);
+  if (bomb) return bomb.type === "DEFUSED" ? { reason: "defused", winner: "CT" } : { reason: "exploded", winner: "T" };
+  const alive = kills.at(-1)?.after;
+  if (alive?.CT === 0) return { reason: "elimination", winner: "T" };
+  if (alive?.T === 0) return { reason: "elimination", winner: "CT" };
+  // One second of slack: the stored end can come just before 0:00.
+  const ranOut = round.endTick >= round.freezeEnd + (ROUND_S - 1) * TICK_RATE;
+  return !plant && ranOut ? { reason: "time", winner: "CT" } : null;
+}
+
+/** Last kill at or before `tick`, as an index into `kills` (-1 = none yet). */
+export function lastKillIndex(kills: RoundKill[], tick: number): number {
+  return kills.findLastIndex((k) => k.tick <= tick);
+}
+
+/** Players alive on both sides at `tick`. */
+export function aliveAt(state: RoundState, tick: number): Alive {
+  const count = (s: Side) => state.lines[s].filter((l) => tick < l.until || (l.until === state.end && !l.kill)).length;
+  return { CT: count("CT"), T: count("T") };
+}

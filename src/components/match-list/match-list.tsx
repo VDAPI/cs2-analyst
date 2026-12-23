@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Archive, Play } from "lucide-react";
-import { Badge, buttonVariants } from "@/components/ui";
+import { Badge, buttonVariants, Pager } from "@/components/ui";
 import { Panel, PanelGroup } from "@/components/studio";
 import { MapThumb, ResultBadge, SourceBadge, resultColor } from "@/components/match";
 import { getT } from "@/lib/i18n/server";
@@ -31,17 +31,21 @@ export async function MatchList({
       <PanelGroup panels={["mecze.wtoku", "mecze.lista"]}>
         <PendingPanel initialItems={pending} />
         {(list.rows.length > 0 || map) && (
-          <Panel id="mecze.lista" title={t("matchList.listTitle")} summary={list.summary.total}>
-            {list.rows.length > 0 && (
-              <div
-                aria-hidden
-                className={cn("hidden h-9 items-center gap-x-3.5 border-b border-[var(--divider)] pl-5 pr-3 text-right text-xs text-[var(--text-tertiary)] md:grid", MATCH_COLUMNS)}
-              >
-                <span className="col-start-3">{t("matchList.score")}</span>
-                <span className="first-letter:uppercase">{t("matchList.rating")}</span>
-                <span>{t("matchList.adr")}</span>
-              </div>
-            )}
+          <Panel
+            id="mecze.lista"
+            title={t("matchList.listTitle")}
+            summary={list.summary.total}
+            actions={
+              list.rows.length > 0 && (
+                // The same columns as MATCH_COLUMNS, over a panel header with 8 px more padding.
+                <div aria-hidden className="ml-auto hidden grid-cols-[72px_60px_60px_168px] gap-x-3.5 text-right text-xs text-[var(--text-tertiary)] md:grid">
+                  <span>{t("matchList.score")}</span>
+                  <span className="first-letter:uppercase">{t("matchList.rating")}</span>
+                  <span>{t("matchList.adr")}</span>
+                </div>
+              )
+            }
+          >
             <ul>
               {list.rows.map((row) => (
                 <Row key={row.matchId} row={row} keptLimit={keptLimit} />
@@ -58,7 +62,11 @@ export async function MatchList({
           </Panel>
         )}
       </PanelGroup>
-      {list.pages > 1 && <Pages page={list.page} pages={list.pages} map={map} />}
+      {list.pages > 1 && (
+        <div className="border-t border-[var(--border)] py-3">
+          <Pager page={list.page} pages={list.pages} href={(page) => matchesHref({ map, page })} />
+        </div>
+      )}
     </>
   );
 }
@@ -160,28 +168,5 @@ async function Row({ row, keptLimit }: { row: MatchRow; keptLimit: string }) {
         <RowMenu row={row} keptLimit={keptLimit} />
       </div>
     </li>
-  );
-}
-
-async function Pages({ page, pages, map }: { page: number; pages: number; map?: string }) {
-  const { t } = await getT();
-  const link = (to: number, label: string) =>
-    to < 1 || to > pages ? (
-      <span aria-disabled className={cn(buttonVariants({ variant: "secondary" }), "h-9 opacity-40")}>
-        {label}
-      </span>
-    ) : (
-      <Link href={matchesHref({ map, page: to })} className={cn(buttonVariants({ variant: "secondary" }), "h-9")}>
-        {label}
-      </Link>
-    );
-  return (
-    <nav aria-label={t("matchList.pages")} className="flex items-center justify-center gap-3 border-t border-[var(--border)] py-3">
-      {link(page - 1, t("matchList.prev"))}
-      <span className="font-mono text-xs tabular-nums text-[var(--text-tertiary)]">
-        {page} / {pages}
-      </span>
-      {link(page + 1, t("matchList.next"))}
-    </nav>
   );
 }

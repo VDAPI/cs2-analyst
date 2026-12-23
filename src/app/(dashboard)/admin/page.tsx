@@ -63,11 +63,13 @@ function SubscriptionCount({ billing, t, locale }: { billing: AdminBilling; t: T
   );
 }
 
-function TrafficStat({ label, value, hint }: { label: string; value: string | number; hint: string }) {
+function TrafficStat({ label, value, hint }: { label: string; value: React.ReactNode; hint: string }) {
   return (
     <div className="min-w-0 border-[var(--border)] px-3 py-3 even:border-l max-sm:nth-[n+3]:border-t sm:px-5 sm:not-first:border-l @[60rem]/studio:odd:border-l-0 @[60rem]/studio:nth-[n+3]:border-t">
       <p className="text-[13px] text-[var(--text-secondary)]">{label}</p>
-      <p className="font-mono text-2xl font-semibold leading-snug tabular-nums text-[var(--text-primary)]">{value}</p>
+      <p className="text-2xl font-semibold leading-snug text-[var(--text-primary)]">
+        {typeof value === "number" ? <span className="font-mono tabular-nums">{value}</span> : value}
+      </p>
       <p className="text-[13px] text-[var(--text-tertiary)]">
         <MonoDigits>{hint}</MonoDigits>
       </p>
@@ -84,7 +86,7 @@ export default async function AdminOverviewPage() {
   const [issues, overview, counts, billing] = await Promise.all([
     getAdminIssues(queue, config.required, now),
     getAdminOverview(now),
-    countAdminUploads(now),
+    countAdminUploads(undefined, now),
     getAdminBilling(now),
   ]);
   const { analyses, users, parse7d } = overview;
@@ -121,7 +123,7 @@ export default async function AdminOverviewPage() {
                 : t("admin.traffic.noData")
             }
           />
-          <TrafficStat label={t("admin.traffic.parseTime")} value={formatDuration(parse7d.p50Ms)} hint={t("admin.traffic.median7d")} />
+          <TrafficStat label={t("admin.traffic.parseTime")} value={<MonoDigits>{formatDuration(parse7d.p50Ms)}</MonoDigits>} hint={t("admin.traffic.median7d")} />
           <TrafficStat
             label={t("admin.traffic.accounts")}
             value={users.total}

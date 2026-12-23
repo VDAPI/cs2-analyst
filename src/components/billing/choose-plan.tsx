@@ -41,11 +41,13 @@ export function ChoosePlan({ plan, interval, buyer, className }: Props) {
     : t(plan === "TEAM" ? "billing.chooseTeam" : "billing.choosePro");
 
   if (!buyer.signedIn) {
+    // One way in is enough: with payments off every button would open the same free account.
+    if (!buyer.payments && plan === "PRO") return null;
     // With payments off there is nothing to buy after signing up, so the link doesn't promise a plan.
     const back = interval === "year" ? "/billing?interval=year" : "/billing";
     return (
       <Link href={withCallback("/register", buyer.payments ? back : null)} className={buttonVariants({ variant, className })}>
-        {buyer.payments ? label : t("billing.startFree")}
+        {buyer.payments ? label : t("billing.startFreeAccount")}
       </Link>
     );
   }
