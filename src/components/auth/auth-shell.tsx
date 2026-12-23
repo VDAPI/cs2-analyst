@@ -1,67 +1,90 @@
 import Link from "next/link";
 import { Crosshair } from "lucide-react";
 import { LanguageSwitcher } from "@/components/i18n/language-switcher";
+import { cn } from "@/lib/utils/cn";
 
-interface AuthShellProps {
-  title: string;
-  subtitle: string;
-  children: React.ReactNode;
-  footer: React.ReactNode;
+function Logo() {
+  return (
+    <Link href="/" className="flex min-h-11 w-fit items-center gap-2.5">
+      <span className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[var(--accent)]">
+        <Crosshair className="h-[18px] w-[18px] text-[var(--on-accent)]" strokeWidth={2.5} aria-hidden />
+      </span>
+      <span className="font-display text-lg font-semibold text-[var(--text-primary)]">
+        CS2 <span className="text-[var(--text-secondary)]">Analyst</span>
+      </span>
+    </Link>
+  );
 }
 
-/** Shared frame of the login and register screens (Violet Lime). */
-export function AuthShell({ title, subtitle, children, footer }: AuthShellProps) {
+const CARD = "overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-1)]";
+
+/** Frame of the entry screens (login, first steps, invite, password reset): logo, language, one card. */
+export function AuthShell({ children }: { children: React.ReactNode }) {
   return (
-    <main className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden px-4 py-10">
-      {/* Neon backdrop: violet grid + two soft glows */}
-      <div aria-hidden className="pointer-events-none absolute inset-0">
-        <div
-          className="absolute inset-0 opacity-60 [mask-image:radial-gradient(ellipse_at_50%_30%,black_20%,transparent_70%)]"
-          style={{
-            backgroundImage:
-              "linear-gradient(var(--divider) 1px, transparent 1px), linear-gradient(90deg, var(--divider) 1px, transparent 1px)",
-            backgroundSize: "40px 40px",
-          }}
-        />
-        <div className="absolute -top-40 left-1/2 h-[480px] w-[480px] -translate-x-1/2 rounded-full bg-[var(--accent-muted)] blur-[120px]" />
-        <div className="absolute -bottom-48 right-[-10%] h-[360px] w-[360px] rounded-full bg-[var(--accent-2-muted)] opacity-50 blur-[120px]" />
-      </div>
-
-      <div className="relative w-full max-w-sm animate-fade-in">
-        <Link href="/" className="mx-auto mb-8 flex w-fit items-center gap-2.5">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent)] shadow-[0_0_24px_var(--accent-glow)]">
-            <Crosshair className="h-5 w-5 text-[var(--on-accent)]" strokeWidth={2.5} />
-          </span>
-          <span className="font-display text-xl font-bold tracking-wide text-[var(--text-primary)]">
-            CS2 <span className="text-[var(--text-secondary)]">Analyst</span>
-          </span>
-        </Link>
-
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-5 shadow-[var(--shadow-lg)] sm:p-6">
-          <div className="mb-6 text-center">
-            <h1 className="font-display text-[26px] font-bold leading-tight text-[var(--text-primary)] md:text-[32px]">
-              {title}
-            </h1>
-            <p className="mt-2 text-sm text-[var(--text-secondary)]">{subtitle}</p>
-          </div>
-          {children}
+    <main className="flex min-h-dvh flex-col items-center px-4 py-6 md:justify-center md:py-10">
+      <div className={cn(CARD, "w-full max-w-sm animate-fade-in")}>
+        <div className="flex h-14 items-center justify-between border-b border-[var(--border)] px-4 md:px-6">
+          <Logo />
+          <LanguageSwitcher />
         </div>
-
-        <p className="mt-6 text-center text-sm text-[var(--text-tertiary)]">{footer}</p>
-        <div className="mt-4 flex justify-center">
-          <LanguageSwitcher size="sm" />
-        </div>
+        <div className="p-4 md:p-6">{children}</div>
       </div>
     </main>
   );
 }
 
+/** The register screen: what the app is about beside (on a phone, above) the form. */
+export function AuthSplitShell({ hero, children }: { hero: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <main className="flex min-h-dvh justify-center md:items-center md:p-6">
+      <div
+        className={cn(
+          CARD,
+          "w-full max-w-[1232px] max-md:rounded-none max-md:border-0 lg:grid lg:grid-cols-[minmax(0,1fr)_420px]"
+        )}
+      >
+        <div className="flex flex-col lg:border-r lg:border-[var(--border)]">
+          <div className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--border)] px-4 md:h-[60px] md:px-6">
+            <Logo />
+            <LanguageSwitcher />
+          </div>
+          {hero}
+        </div>
+        <div className="border-t border-[var(--border)] px-4 py-3 md:px-7 md:py-5 lg:border-t-0">{children}</div>
+      </div>
+    </main>
+  );
+}
+
+export function AuthTitle({ children }: { children: React.ReactNode }) {
+  return <h1 className="font-display text-balance text-xl font-semibold leading-tight text-[var(--text-primary)] md:text-[22px]">{children}</h1>;
+}
+
+/** The step count of a first-steps card, beside its title. */
+export function StepBar({ n, total, label }: { n: number; total: number; label: string }) {
+  if (total < 2) return null;
+  return (
+    <span className="absolute right-0 top-1 font-mono text-[13px] text-[var(--text-tertiary)]" aria-label={label}>
+      {n}/{total}
+    </span>
+  );
+}
+
 export function AuthDivider({ label }: { label: string }) {
   return (
-    <div className="my-6 flex items-center gap-3">
+    <div className="flex items-center gap-2.5 text-xs text-[var(--text-tertiary)]">
       <div className="h-px flex-1 bg-[var(--border)]" />
-      <span className="label-overline text-[var(--text-tertiary)]">{label}</span>
+      {label}
       <div className="h-px flex-1 bg-[var(--border)]" />
     </div>
+  );
+}
+
+/** Inline link of the entry screens, 44 px tall to tap. */
+export function AuthLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link href={href} className="inline-flex min-h-11 items-center font-semibold text-[var(--accent)] hover:text-[var(--accent-hover)]">
+      {children}
+    </Link>
   );
 }

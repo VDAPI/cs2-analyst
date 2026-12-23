@@ -1,0 +1,148 @@
+{
+ "id": "konto-R02",
+ "tytul": "Konto: gotowe w aplikacji",
+ "obszar": "konto",
+ "data": "2026-12-23",
+ "opis": "Plan Drużyna, mecze, wejście, ustawienia i panel admina działają w aplikacji. Zrzuty są z lokalnej kopii z przykładowymi danymi.",
+ "karty": [
+  {
+   "id": "konto.cennik",
+   "dzial": "Konto",
+   "tytul": "Plan Drużyna i cennik",
+   "autor": "Specjalista: cennik",
+   "etap": "W aplikacji",
+   "wersja": "v4",
+   "opis": "Jeden plan $19 dla 7 osób, z podglądem tego, za co się płaci. Drużyny bez planu mają 3 mecze, 1 rywala i 3 tablice.",
+   "gdzie": "/pricing i /billing",
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "Właściciel drużyny wybiera, kto ma miejsce",
+      "Nic nie znika po przekroczeniu limitu, widać tylko, gdzie kończy się lista",
+      "Zakup jest wyłączony, dopóki nie podasz klucza testowego Stripe"
+     ]
+    },
+    {
+     "tytul": "Do sprawdzenia",
+     "punkty": [
+      "Prawdziwa płatność testowa w Stripe, w chmurze nie ma klucza"
+     ]
+    }
+   ],
+   "obrazy": [
+    "img/cennik-publiczny-1280.jpg",
+    "img/cennik-publiczny-360.jpg",
+    "img/cennik-plan-1280.jpg"
+   ]
+  },
+  {
+   "id": "konto.upload",
+   "dzial": "Konto",
+   "tytul": "Jedna lista meczów",
+   "autor": "Specjalista: mecze",
+   "etap": "W aplikacji",
+   "wersja": "v4",
+   "opis": "Trzy listy tych samych meczów to teraz jedna. Na górze widać, co się analizuje i za ile będzie gotowe.",
+   "gdzie": "/matches",
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "Filtr mapy zmienia też średnie na górze",
+      "Raport i replay otwierasz prosto z wiersza",
+      "Usunięcie da się cofnąć przez 5 sekund"
+     ]
+    }
+   ],
+   "obrazy": [
+    "img/mecze-lista-1280.jpg",
+    "img/mecze-filtr-1280.jpg",
+    "img/mecze-lista-360.jpg",
+    "img/mecze-pierwszy-360.jpg"
+   ]
+  },
+  {
+   "id": "konto.rejestracja",
+   "dzial": "Konto",
+   "tytul": "Wejście do aplikacji",
+   "autor": "Specjalista: wejście",
+   "etap": "W aplikacji",
+   "wersja": "v4",
+   "opis": "Zakładasz konto, nazywasz drużynę i od razu masz link dla składu. Zapomniane hasło zmienisz kodem zapasowym.",
+   "gdzie": "/register, /login, /recover, /welcome",
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "Gracz z linku zaproszenia trafia do drużyny (wcześniej nie trafiał)",
+      "Można też wpisać kod zaproszenia w trakcie zakładania konta",
+      "Zmiana hasła wylogowuje inne urządzenia"
+     ]
+    },
+    {
+     "tytul": "Do sprawdzenia",
+     "punkty": [
+      "Logowanie przez Steam, w chmurze nie ma klucza",
+      "Gracz bez kodu zapasowego nie ma dziś drogi do nowego hasła"
+     ]
+    }
+   ],
+   "obrazy": [
+    "img/wejscie-rejestracja-1280.jpg",
+    "img/wejscie-krok2-druzyna-360.jpg",
+    "img/wejscie-krok3-kod-360.jpg",
+    "img/wejscie-krok4-link-360.jpg"
+   ]
+  },
+  {
+   "id": "konto.ustawienia",
+   "dzial": "Konto",
+   "tytul": "Ustawienia na jednym ekranie",
+   "autor": "Specjalista: ustawienia",
+   "etap": "W aplikacji",
+   "wersja": "v3",
+   "opis": "69 słów zamiast 380, bez długiego przewijania. Szczegóły są pod (i).",
+   "gdzie": "/settings",
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "Konta, powiadomienia, Discord i prywatność w zwijanych panelach",
+      "Kod zapasowy zrobisz tutaj"
+     ]
+    }
+   ],
+   "obrazy": [
+    "img/ustawienia-1280.jpg",
+    "img/ustawienia-360.jpg"
+   ]
+  },
+  {
+   "id": "konto.admin",
+   "dzial": "Konto",
+   "tytul": "Panel admina",
+   "autor": "Specjalista: admin",
+   "etap": "W aplikacji",
+   "wersja": "v9",
+   "opis": "Od razu widać, co się zepsuło i co z tym zrobić. Subskrypcje i ruch są obok.",
+   "gdzie": "/admin",
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "„Ponów” czeka, gdy worker nie działa",
+      "Limit gracza uwzględnia miejsce w drużynie",
+      "Nadanie roli admina wymaga drugiego kliknięcia"
+     ]
+    }
+   ],
+   "obrazy": [
+    "img/admin-przeglad-1280.jpg",
+    "img/admin-analizy-1280.jpg",
+    "img/admin-edycja-1280.jpg",
+    "img/admin-przeglad-360.jpg"
+   ]
+  }
+ ]
+}

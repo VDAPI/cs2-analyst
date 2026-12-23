@@ -5,8 +5,14 @@ import { PrismaAdapter } from "@next-auth/prisma-adapter";
 import { prisma } from "@/lib/db/prisma";
 import bcrypt from "bcryptjs";
 import { normalizeEmail } from "@/lib/email";
+import { findUserByEmail, sessionStillValid } from "@/lib/account/recovery";
 import { accountRow } from "@/lib/steam/account-row";
+import { followRequestAddress } from "@/lib/request-origin";
 import { clientIp, hitRateLimit } from "@/lib/security/rate-limit";
+
+// Again after instrumentation.ts: `next start` reads .env once more and puts
+// NEXTAUTH_URL back, and signing out on a phone would lead to "localhost".
+followRequestAddress();
 
 const DEV_EMAIL = "dev@cs2analyst.local";
 
@@ -31,6 +37,9 @@ export const authOptions: AuthOptions = {
         password: { label: "Password", type: "password" },
       },
       async authorize(credentials, req) {
+        // Taken before the password is read: a sign-in with the old password
+        // that races a password reset must count as older than the reset.
+        const signedInAt = Date.now();
         if (!credentials?.email || !credentials?.password) return null;
         const email = normalizeEmail(credentials.email);
 
@@ -56,17 +65,7 @@ export const authOptions: AuthOptions = {
           return { id: user.id, name: user.name, email: user.email };
         }
 
-        // Emails are stored normalized; accounts registered before that keep
-        // their original spelling (e.g. "John@X.com"), so fall back to a
-        // case-insensitive match, used only when it is unambiguous.
-        const legacyByEmail = async () => {
-          const rows = await prisma.user.findMany({
-            where: { email: { equals: email, mode: "insensitive" } },
-            take: 2,
-          });
-          return rows.length === 1 ? rows[0] : null;
-        };
-        const user = (await prisma.user.findUnique({ where: { email } })) ?? (await legacyByEmail());
+        const user = await findUserByEmail(prisma, email);
         if (!user?.password) return null;
 
         const valid = await bcrypt.compare(credentials.password, user.password);
@@ -74,7 +73,8 @@ export const authOptions: AuthOptions = {
 
         // No `image`: NextAuth copies it into the JWT as `picture`, and a
         // data-URI avatar would blow the session cookie past header limits.
-        return { id: user.id, name: user.name, email: user.email };
+        const signedIn = { id: user.id, name: user.name, email: user.email, signedInAt };
+        return signedIn;
       },
     }),
     // FACEIT is handled via manual OAuth flow in /api/auth/link-faceit
@@ -85,6 +85,8 @@ export const authOptions: AuthOptions = {
       // "signUp" is the first sign-in of a user the adapter just created (Steam login).
       if ((trigger === "signIn" || trigger === "signUp") && user) {
         token.id = user.id;
+        // Not `iat`: NextAuth renews that every time it writes the cookie.
+        token.signedInAt = (user as { signedInAt?: number }).signedInAt ?? Date.now();
         // "Sign in with Steam" creates or finds the user through the adapter,
         // which never fills User.steamId; set it from the Steam account so
         // Premier history, replay and "my player" work for Steam logins.
@@ -143,11 +145,11 @@ export const authOptions: AuthOptions = {
         // stay invisible to this session until the next sign-in.
         const dbUser = await prisma.user.findUnique({
           where: { id: token.id as string },
-          select: { image: true, steamId: true, faceitId: true, faceitNickname: true, plan: true },
+          select: { image: true, steamId: true, faceitId: true, faceitNickname: true, plan: true, sessionsValidFrom: true },
         });
-        // A JWT outlives a deleted account (S29: "delete my account"). Without
-        // the user row the session has no user, so every route answers 401.
-        if (!dbUser) return { expires: session.expires } as typeof session;
+        // A JWT outlives a deleted account (S29: "delete my account") and a
+        // password reset. The session then has no user, so every route answers 401.
+        if (!dbUser || !sessionStillValid(token.signedInAt, dbUser.sessionsValidFrom)) return { expires: session.expires } as typeof session;
         session.user.image = dbUser.image ?? null;
         session.user.steamId = dbUser.steamId;
         session.user.faceitId = dbUser.faceitId;

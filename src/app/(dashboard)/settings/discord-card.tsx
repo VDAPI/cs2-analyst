@@ -2,9 +2,13 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Copy, MessageCircle, RefreshCw, Send, Unlink } from "lucide-react";
-import { Button, Card, CardHeader, Checkbox, Input, useToast } from "@/components/ui";
+import { Copy, RefreshCw } from "lucide-react";
+import { Button, Checkbox, InfoPopover, Input, useToast } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
+import { DiscordIcon } from "./brand-icons";
+import { useKeptState } from "./kept-state";
+import { DialogActions, SettingsDialog } from "./settings-dialog";
+import { SettingsRow, StatusDot } from "./settings-row";
 
 export interface DiscordSettings {
   /** Discord display name of the linked account, null when not linked. */
@@ -16,18 +20,22 @@ export interface DiscordSettings {
   botConfigured: boolean;
 }
 
-/** Settings → Discord (S26): link the bot with a one-time code, notifications, channel webhook, test. */
+/**
+ * Settings → Discord (S26), one row: link the bot with a one-time code; inside,
+ * notifications and the channel webhook. The test button is on the section.
+ */
 export function DiscordCard({ settings }: { settings: DiscordSettings }) {
   const t = useT();
   const toast = useToast();
   const router = useRouter();
-  const [code, setCode] = useState<string | null>(null);
-  const [notify, setNotify] = useState(settings.notify);
-  const [webhook, setWebhook] = useState(settings.webhook);
-  const [webhookInput, setWebhookInput] = useState("");
-  const [webhookError, setWebhookError] = useState<string | null>(null);
+  const { username, webhook, botConfigured } = settings;
+  const [code, setCode] = useKeptState<string | null>("discord.code", null);
+  const [notify, setNotify] = useKeptState("discord.notify", settings.notify);
+  const [webhookInput, setWebhookInput] = useKeptState("discord.webhook", "");
+  const [webhookError, setWebhookError] = useKeptState<string | null>("discord.webhookError", null);
+  const [unlinking, setUnlinking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const linked = settings.username != null;
+  const linked = username !== null;
   const [checking, setChecking] = useState(false);
   const [checkPending, startCheck] = useTransition();
   // "Check the link" answers once the refreshed page is in.
@@ -36,7 +44,7 @@ export function DiscordCard({ settings }: { settings: DiscordSettings }) {
     setChecking(false);
     if (linked) setCode(null);
     else toast({ title: t("discordSettings.stillWaiting"), variant: "info" });
-  }, [checking, checkPending, linked, t, toast]);
+  }, [checking, checkPending, linked, setCode, t, toast]);
 
   async function request(url: string, init: RequestInit): Promise<Response | null> {
     setBusy(true);
@@ -77,6 +85,7 @@ export function DiscordCard({ settings }: { settings: DiscordSettings }) {
       return;
     }
     setCode(null);
+    setUnlinking(false);
     toast({ title: t("discordSettings.unlinked"), variant: "success" });
     router.refresh();
   }
@@ -96,158 +105,163 @@ export function DiscordCard({ settings }: { settings: DiscordSettings }) {
       toast({ title: t("common.error"), variant: "error" });
       return false;
     }
-    const data = (await res.json()) as { notify: boolean; webhook: string | null };
+    const data = (await res.json()) as { notify: boolean };
     setNotify(data.notify);
-    setWebhook(data.webhook);
     setWebhookError(null);
+    router.refresh();
     return true;
   }
 
-  async function sendTest() {
-    const res = await request("/api/discord/test", { method: "POST" });
-    if (!res) return;
-    const data = (await res.json().catch(() => ({}))) as { dm?: boolean; webhook?: boolean; dmError?: string | null };
-    if (data.dm || data.webhook) toast({ title: t("discordSettings.testSent"), variant: "success" });
-    else if (data.dmError === "cannot_dm") toast({ title: t("discordSettings.testCannotDm"), variant: "error", duration: 10000 });
-    else if (!linked && !webhook) toast({ title: t("discordSettings.testNothing"), variant: "info" });
-    else toast({ title: t("discordSettings.testFailed"), variant: "error" });
-  }
-
   return (
-    <Card id="discord" className="scroll-mt-20">
-      <CardHeader title={t("discordSettings.title")} />
-      <ul className="divide-y divide-[var(--divider)]">
-        <li className="space-y-3 pb-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-[var(--text-primary)]">{t("discordSettings.account")}</p>
-              <p className="flex min-w-0 items-center gap-1.5 text-sm text-[var(--text-tertiary)]">
-                <span className={`h-2 w-2 shrink-0 rounded-full ${linked ? "bg-[var(--good)]" : "bg-[var(--text-disabled)]"}`} aria-hidden />
-                <span className="truncate">{settings.username ?? t("discordSettings.notLinked")}</span>
-              </p>
-            </div>
-            {linked ? (
-              <Button variant="secondary" size="sm" onClick={unlink} disabled={busy}>
-                <Unlink className="h-3.5 w-3.5" aria-hidden /> {t("discordSettings.unlink")}
+    <>
+      <SettingsRow
+        id="discord"
+        icon={<DiscordIcon />}
+        tone="accent"
+        title="Discord"
+        info={
+          <>
+            {t("discordSettings.commands")}
+            <br />
+            {t("discordSettings.dmHint")}
+          </>
+        }
+        status={
+          <StatusDot tone={(linked && notify) || webhook ? "on" : "off"}>
+            {username ?? t(webhook ? "settings.discordChannelOnly" : "common.notConnected")}
+          </StatusDot>
+        }
+        action={
+          linked ? (
+            <Button variant="ghost" size="sm" onClick={() => setUnlinking(true)}>
+              {t("common.disconnect")}
+            </Button>
+          ) : (
+            !code &&
+            botConfigured && (
+              <Button variant="secondary" size="sm" onClick={newCode} disabled={busy}>
+                {t("common.connect")}
               </Button>
-            ) : (
-              !code && settings.botConfigured && (
-                <Button variant="secondary" size="sm" onClick={newCode} disabled={busy}>
-                  <MessageCircle className="h-3.5 w-3.5" aria-hidden /> {t("discordSettings.connect")}
-                </Button>
-              )
+            )
+          )
+        }
+        openWhen={code !== null && !linked}
+        panel={
+          <div className="space-y-4">
+            {!linked && code && (
+              <div className="space-y-2">
+                <p className="text-[13px] text-[var(--text-secondary)]">{t("discordSettings.codeHint")}</p>
+                <p className="break-all font-mono text-lg text-[var(--text-primary)]">{t("discordSettings.command", { code })}</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" onClick={copyCommand}>
+                    <Copy className="h-3.5 w-3.5" aria-hidden /> {t("discordSettings.copy")}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setChecking(true);
+                      startCheck(() => router.refresh());
+                    }}
+                    disabled={checkPending}
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden /> {t("discordSettings.refresh")}
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={newCode} disabled={busy}>
+                    {t("discordSettings.newCode")}
+                  </Button>
+                </div>
+              </div>
             )}
-          </div>
-          {!settings.botConfigured && <p className="text-sm text-[var(--warning)]">{t("discordSettings.botOff")}</p>}
-          {!linked && code && (
-            <div className="space-y-2 rounded-lg border border-[var(--border)] bg-[var(--surface-3)] p-3">
-              <p className="text-sm text-[var(--text-secondary)]">{t("discordSettings.codeHint")}</p>
-              <p className="break-all font-mono text-lg text-[var(--accent-2)]">{t("discordSettings.command", { code })}</p>
-              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-                <Button variant="primary" onClick={copyCommand}>
-                  <Copy className="h-4 w-4" aria-hidden /> {t("discordSettings.copy")}
-                </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    setChecking(true);
-                    startCheck(() => router.refresh());
+            <Checkbox
+              id="discord-notify"
+              checked={linked && notify}
+              disabled={busy || !linked}
+              onChange={(e) => void saveSettings({ notify: e.target.checked })}
+              label={
+                <span>
+                  <span className="block text-sm font-medium text-[var(--text-primary)]">{t("discordSettings.notify")}</span>
+                  <span className="block text-[13px] text-[var(--text-secondary)]">
+                    {t(botConfigured ? "discordSettings.notifyHint" : "discordSettings.botOff")}
+                  </span>
+                </span>
+              }
+            />
+            <form
+              className="space-y-2"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (await saveSettings({ webhookUrl: webhookInput })) {
+                  setWebhookInput("");
+                  toast({ title: t("discordSettings.webhookSaved"), variant: "success" });
+                }
+              }}
+            >
+              <div className="flex items-center gap-1.5 text-sm font-medium text-[var(--text-primary)]">
+                {t("discordSettings.webhookTitle")}
+                <InfoPopover label={t("discordSettings.webhookWhere")}>{t("discordSettings.webhookHint")}</InfoPopover>
+              </div>
+              {webhook && (
+                <div className="flex items-center justify-between gap-2">
+                  <p className="min-w-0 break-all font-mono text-xs text-[var(--text-secondary)]">
+                    {t("discordSettings.webhookCurrent", { url: webhook })}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="shrink-0"
+                    disabled={busy}
+                    onClick={async () => {
+                      if (await saveSettings({ webhookUrl: null })) toast({ title: t("discordSettings.webhookRemoved"), variant: "success" });
+                    }}
+                  >
+                    {t("discordSettings.webhookRemove")}
+                  </Button>
+                </div>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <Input
+                  value={webhookInput}
+                  onChange={(e) => {
+                    setWebhookInput(e.target.value);
+                    setWebhookError(null);
                   }}
-                  disabled={checkPending}
-                >
-                  <RefreshCw className="h-4 w-4" aria-hidden /> {t("discordSettings.refresh")}
-                </Button>
-                <Button variant="ghost" onClick={newCode} disabled={busy}>
-                  {t("discordSettings.newCode")}
+                  placeholder={t("discordSettings.webhookPlaceholder")}
+                  aria-label={t("discordSettings.webhookTitle")}
+                  aria-invalid={webhookError ? true : undefined}
+                  inputMode="url"
+                  autoComplete="off"
+                  className="h-11 min-w-0 grow basis-44 py-0 md:h-9 md:text-[13px]"
+                />
+                <Button type="submit" variant="secondary" size="sm" className="max-md:grow md:h-9" disabled={busy || webhookInput.trim() === ""}>
+                  {t("common.save")}
                 </Button>
               </div>
-            </div>
-          )}
-        </li>
-        <li className="py-4">
-          <Checkbox
-            id="discord-notify"
-            checked={linked && notify}
-            disabled={busy || !linked}
-            onChange={(e) => void saveSettings({ notify: e.target.checked })}
-            label={
-              <span>
-                <span className="block text-sm font-medium text-[var(--text-primary)]">{t("discordSettings.notify")}</span>
-                <span className="block text-sm text-[var(--text-tertiary)]">{t("discordSettings.notifyHint")}</span>
-              </span>
-            }
-          />
-        </li>
-      </ul>
-      <details className="group/more border-t border-[var(--divider)] pt-3">
-        <summary className="flex min-h-11 cursor-pointer items-center gap-1 text-sm font-medium text-[var(--text-secondary)]">
-          <ChevronRight className="h-3.5 w-3.5 shrink-0 transition-transform group-open/more:rotate-90" aria-hidden />
-          {t("discordSettings.more")}
-        </summary>
-        <div className="mt-2 space-y-4">
-          <p className="text-xs text-[var(--text-tertiary)]">
-            {t("discordSettings.commands")}. {t("discordSettings.dmHint")}
-          </p>
-          <form
-            className="space-y-2"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (await saveSettings({ webhookUrl: webhookInput })) {
-                setWebhookInput("");
-                toast({ title: t("discordSettings.webhookSaved"), variant: "success" });
-              }
-            }}
-          >
-            <p className="text-sm font-medium text-[var(--text-primary)]">{t("discordSettings.webhookTitle")}</p>
-            {webhook && (
-              <p className="break-all font-mono text-xs text-[var(--text-secondary)]">
-                {t("discordSettings.webhookCurrent", { url: webhook })}
-              </p>
-            )}
-            <Input
-              value={webhookInput}
-              onChange={(e) => {
-                setWebhookInput(e.target.value);
-                setWebhookError(null);
-              }}
-              placeholder={t("discordSettings.webhookPlaceholder")}
-              aria-label={t("discordSettings.webhookTitle")}
-              inputMode="url"
-              autoComplete="off"
-            />
-            {webhookError && <p role="alert" className="text-sm text-[var(--mistake)]">{webhookError}</p>}
-            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-              <Button type="submit" variant="secondary" disabled={busy || webhookInput.trim() === ""}>
-                {t("discordSettings.webhookSave")}
-              </Button>
-              {webhook && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={async () => {
-                    if (await saveSettings({ webhookUrl: null })) toast({ title: t("discordSettings.webhookRemoved"), variant: "success" });
-                  }}
-                >
-                  {t("discordSettings.webhookRemove")}
-                </Button>
+              {webhookError && (
+                <p role="alert" className="text-xs text-[var(--mistake)]">
+                  {webhookError}
+                </p>
               )}
-              {(linked || webhook) && (
-                <Button type="button" variant="ghost" onClick={sendTest} disabled={busy}>
-                  <Send className="h-4 w-4" aria-hidden /> {t("discordSettings.test")}
-                </Button>
-              )}
-            </div>
-          </form>
-          <details className="group/hint text-xs text-[var(--text-tertiary)]">
-            <summary className="flex min-h-11 cursor-pointer items-center gap-1 md:min-h-0">
-              <ChevronRight className="h-3.5 w-3.5 shrink-0 transition-transform group-open/hint:rotate-90" aria-hidden />
-              {t("discordSettings.webhookWhere")}
-            </summary>
-            <p className="mt-1">{t("discordSettings.webhookHint")}</p>
-          </details>
-        </div>
-      </details>
-    </Card>
+            </form>
+          </div>
+        }
+      />
+      <SettingsDialog
+        open={unlinking}
+        onClose={() => !busy && setUnlinking(false)}
+        title={t("settings.unlinkDiscordTitle")}
+        body={t("settings.unlinkDiscordBody")}
+      >
+        <DialogActions>
+          <Button variant="secondary" size="sm" onClick={() => setUnlinking(false)} disabled={busy}>
+            {t("common.cancel")}
+          </Button>
+          <Button variant="danger" size="sm" onClick={unlink} disabled={busy}>
+            {t(busy ? "common.disconnecting" : "common.disconnect")}
+          </Button>
+        </DialogActions>
+      </SettingsDialog>
+    </>
   );
 }

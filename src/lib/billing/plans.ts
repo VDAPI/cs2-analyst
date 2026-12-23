@@ -1,11 +1,12 @@
 /**
- * What the pricing cards show for each plan (S30), from PLAN_LIMITS and the
- * prices, so a change to either shows up on /pricing and /billing by itself.
+ * What /pricing and /billing show for each plan (S30), from PLAN_LIMITS, the
+ * team limits and the prices, so a change to any of them shows up by itself.
  * Pure and serialisable (passed to client components).
  */
 import type { Plan } from "@prisma/client";
 import { PLAN_LIMITS } from "@/lib/limits";
 import { priceAmount, TEAM_SEATS, yearlySavingPercent, type BillingInterval } from "./prices";
+import { FREE_TEAM_LIMITS, PAID_TEAM_LIMITS, type TeamLimits } from "./team-access";
 
 export interface PlanOffer {
   plan: Plan;
@@ -18,14 +19,14 @@ export interface PlanOffer {
   keptDemos: number;
   batchSize: number;
   uploadFiles: number;
-  /** Extra accounts with Pro limits (Team only). */
+  /** Accounts the plan covers, the payer included. */
   seats: number;
-  highlight: boolean;
+  /** What the buyer's team may use. */
+  team: TeamLimits;
 }
 
-export function planOffers(): PlanOffer[] {
-  const plans: Plan[] = ["FREE", "PRO", "TEAM"];
-  return plans.map((plan) => {
+export function planOffers(): Record<Plan, PlanOffer> {
+  const offer = (plan: Plan): PlanOffer => {
     const l = PLAN_LIMITS[plan];
     const paid = plan !== "FREE";
     return {
@@ -39,8 +40,15 @@ export function planOffers(): PlanOffer[] {
       keptDemos: l.keptDemos,
       batchSize: l.batchSize,
       uploadFiles: l.uploadFiles,
-      seats: plan === "TEAM" ? TEAM_SEATS - 1 : 0,
-      highlight: plan === "PRO",
+      seats: plan === "TEAM" ? TEAM_SEATS : 1,
+      team: plan === "TEAM" ? PAID_TEAM_LIMITS : FREE_TEAM_LIMITS,
     };
-  });
+  };
+  return { FREE: offer("FREE"), PRO: offer("PRO"), TEAM: offer("TEAM") };
 }
+
+export const PLAN_NAME = {
+  FREE: "billing.planFree",
+  PRO: "billing.planPro",
+  TEAM: "billing.planTeam",
+} as const satisfies Record<Plan, string>;

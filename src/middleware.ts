@@ -38,6 +38,7 @@ export default function middleware(req: NextRequestWithAuth, event: NextFetchEve
     }
     return NextResponse.next();
   }
+  if (req.nextUrl.pathname.startsWith("/team/join/")) return NextResponse.next(); // team invite: public
   if (process.env.NODE_ENV === "development") return withPlainCookie(req, event);
   // Large sessions are split into SECURE.0, SECURE.1 … chunks.
   const secure = req.cookies.getAll().some((c) => c.name === SECURE || c.name.startsWith(`${SECURE}.`));

@@ -1,7 +1,9 @@
 import { getServerSession } from "next-auth";
 import { getToken } from "next-auth/jwt";
 import type { NextRequest } from "next/server";
+import { sessionStillValid } from "@/lib/account/recovery";
 import { authOptions } from "@/lib/auth";
+import { prisma } from "@/lib/db/prisma";
 
 const SESSION_COOKIES = ["__Secure-next-auth.session-token", "next-auth.session-token"];
 
@@ -21,7 +23,10 @@ export async function sessionUserId(req: NextRequest): Promise<string | null> {
     const present = req.cookies.getAll().some((c) => c.name === name || c.name.startsWith(`${name}.`));
     if (!present) continue;
     const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET, cookieName: name }).catch(() => null);
-    if (typeof token?.id === "string") return token.id;
+    if (typeof token?.id !== "string") continue;
+    // The same rule as the session callback: not deleted, not signed in before a password reset.
+    const user = await prisma.user.findUnique({ where: { id: token.id }, select: { sessionsValidFrom: true } });
+    if (user && sessionStillValid(token.signedInAt, user.sessionsValidFrom)) return token.id;
   }
   return null;
 }

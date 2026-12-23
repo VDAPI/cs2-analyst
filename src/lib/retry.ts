@@ -83,7 +83,7 @@ export async function retryUpload(upload: DemoUpload, { enforceLimit }: RetryOpt
       return { ok: true, kind: "steam", uploadId, steamMatchId: sm.id };
     }
 
-    return { ok: false, status: 409, error: "The demo file is gone. Upload it again to retry." };
+    return { ok: false, status: 410, error: "The demo file is gone. Upload it again to retry." };
   });
 
   if (!plan.ok) return plan;

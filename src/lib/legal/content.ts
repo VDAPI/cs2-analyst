@@ -36,7 +36,7 @@ const PRIVACY_PL: LegalDoc = {
     {
       title: "2. Jakie dane przetwarzamy",
       bullets: [
-        "Konto: adres e-mail, nazwa wyświetlana, hasło (tylko jako skrót bcrypt, nigdy jawnie), awatar, język, plan.",
+        "Konto: adres e-mail, nazwa wyświetlana, hasło (tylko jako skrót bcrypt, nigdy jawnie), kod zapasowy (tylko jako skrót SHA-256), awatar, język, plan.",
         "Połączone konta (opcjonalnie): Steam ID, identyfikator i nick FACEIT, historia meczów FACEIT (mapa, wynik, data), kody udostępniania meczów Premier i, jeśli go podasz, kod uwierzytelniający historii meczów Steam.",
         "Dema i analizy: wgrane pliki .dem i wszystko, co z nich odczytujemy: nicki i Steam ID wszystkich graczy meczu, pozycje, strzały, obrażenia, granaty, ekonomia, oraz wyniki analizy (statystyki, błędy, raporty, dane do powtórki 2D).",
         "To, co tworzysz: cele, plany treningowe, notatki na mapie, oceny porad, oznaczone lineupy, publiczne linki i publiczny profil (jeśli go włączysz).",
@@ -115,7 +115,7 @@ const PRIVACY_EN: LegalDoc = {
     {
       title: "2. What data we process",
       bullets: [
-        "Account: email address, display name, password (only as a bcrypt hash, never in plain text), avatar, language, plan.",
+        "Account: email address, display name, password (only as a bcrypt hash, never in plain text), backup code (only as a SHA-256 hash), avatar, language, plan.",
         "Linked accounts (optional): Steam ID, FACEIT id and nickname, FACEIT match history (map, score, date), Premier share codes and, if you enter it, your Steam match history authentication code.",
         "Demos and analyses: uploaded .dem files and everything read from them: nicknames and Steam IDs of all players in the match, positions, shots, damage, grenades, economy, and the analysis results (stats, mistakes, reports, 2D replay data).",
         "What you create: goals, training plans, map notes, advice ratings, marked lineups, public links and a public profile (if you switch it on).",

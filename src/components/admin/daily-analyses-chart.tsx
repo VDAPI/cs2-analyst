@@ -1,6 +1,7 @@
 "use client";
 
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useT } from "@/lib/i18n/client";
 import type { DailyCount } from "@/lib/admin/metrics";
 
 const AXIS_TICK = {
@@ -10,9 +11,9 @@ const AXIS_TICK = {
 };
 
 const SERIES = [
-  { key: "completed", name: "Gotowe", color: "var(--good)" },
-  { key: "failed", name: "Nieudane", color: "var(--mistake)" },
-  { key: "pending", name: "W toku", color: "var(--accent)" },
+  { key: "completed", name: "admin.stats.done", color: "var(--good)" },
+  { key: "failed", name: "admin.analyses.failed", color: "var(--mistake)" },
+  { key: "pending", name: "admin.stats.pending", color: "var(--accent)" },
 ] as const;
 
 /** "2026-10-12" → "12.10" */
@@ -23,6 +24,7 @@ function shortDay(day: string) {
 
 /** Analyses started per day, stacked by how they ended. */
 export function DailyAnalysesChart({ data }: { data: DailyCount[] }) {
+  const t = useT();
   return (
     <ResponsiveContainer width="100%" height={240}>
       <BarChart data={data} margin={{ top: 8, right: 16, left: -20, bottom: 0 }} accessibilityLayer>
@@ -58,7 +60,7 @@ export function DailyAnalysesChart({ data }: { data: DailyCount[] }) {
           <Bar
             key={s.key}
             dataKey={s.key}
-            name={s.name}
+            name={t(s.name)}
             stackId="a"
             fill={s.color}
             radius={i === SERIES.length - 1 ? [3, 3, 0, 0] : 0}

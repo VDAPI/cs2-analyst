@@ -22,7 +22,6 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     shortcuts: [
       { name: "Wgraj demo / Upload demo", url: "/upload", icons: [{ src: "/pwa/icon-192.png", sizes: "192x192" }] },
-      { name: "Kolejka analiz / Analysis queue", url: "/queue", icons: [{ src: "/pwa/icon-192.png", sizes: "192x192" }] },
       { name: "Mecze / Matches", url: "/matches", icons: [{ src: "/pwa/icon-192.png", sizes: "192x192" }] },
     ],
   };
