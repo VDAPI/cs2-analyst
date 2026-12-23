@@ -954,6 +954,7 @@ model FaceitMatch {
   faceitUrl       String
   competition     String?
   result          MatchResult? // the user's result; null for matches synced before it was stored
+  teamSteamIds    String[]        @default([]) // SteamIDs of the user's side; empty until the next sync for older rows
   demoResourceUrl String? // demo_url[0] from Data API — exchanged for a signed URL at download time
   demoStatus      DemoFetchStatus @default(UNKNOWN)
   uploadId        String?         @unique // linked when user uploads/downloads demo

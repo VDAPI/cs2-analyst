@@ -7,8 +7,9 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 
 export const CACHE_TTL = {
-  /** The room changes during veto (map pick), so keep it short. */
   room: 60,
+  /** During the veto the picked map can show up any moment. */
+  roomInVeto: 10,
   player: 6 * 60 * 60,
   playerStats: 60 * 60,
   recentGames: 20 * 60,
@@ -23,12 +24,12 @@ const inFlight = new Map<string, Promise<unknown>>();
 /**
  * Return the cached value for `key`, or run `load`, store its result for
  * `ttlSeconds` and return it. A `null` result (e.g. a player without CS2
- * stats) is cached too. Cache failures never fail the request.
+ * stats) is cached too. The time may depend on the result. Cache failures never fail the request.
  */
 export async function cached<T>(
   prisma: PrismaClient,
   key: string,
-  ttlSeconds: number,
+  ttlSeconds: number | ((value: T) => number),
   load: () => Promise<T>
 ): Promise<T> {
   const pending = inFlight.get(key);
@@ -42,7 +43,7 @@ export async function cached<T>(
 
     const value = await load();
     const body = { v: value } as unknown as Prisma.InputJsonValue;
-    const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
+    const expiresAt = new Date(Date.now() + (typeof ttlSeconds === "function" ? ttlSeconds(value) : ttlSeconds) * 1000);
     await prisma.faceitApiCache
       .upsert({ where: { key }, create: { key, body, expiresAt }, update: { body, expiresAt } })
       .catch((err: unknown) => console.warn("[scouting] cache write failed:", key, err));

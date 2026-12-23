@@ -31,7 +31,6 @@ Właściciel 2026-12-23: budować polecane warianty bez czekania na oceny kart. 
 - Parser: poprawki są na main (PR 82). Starych meczów nie da się naprawić z bazy, więc do nauki i sprawdzianu wchodzą tylko dema wgrane po nich (`WinProbData.clean`).
 - Właściciel: ok. 50 dem pro z CS2 (nie z HLTV).
 - Replay: podepnie `WinProbStrip` pod nowy store (`useReplayAxis` to jedyne miejsce, które go czyta) i zdecyduje, czy jest domyślnie włączony (dziś widać go zawsze).
-- UI: gdy wejdzie `InfoPopover`, przenieść do niego „61% → 43%” z karty błędu (dziś pod najechaniem).
 
 ## Do zrobienia, zanim bramka się otworzy
 - Sprawdzian mierzy poziom szansy, a karta pokazuje różnicę dwóch stanów. Porównać skoki po zabójstwach z wynikami rund.
