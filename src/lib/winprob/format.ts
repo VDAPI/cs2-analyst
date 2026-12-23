@@ -8,6 +8,3 @@ export function fmtPp(pp: number, locale: Locale): string {
   }).format(Math.abs(pp));
   return `${pp > 0 ? "+" : pp < 0 ? "−" : ""}${n}`;
 }
-
-/** Magnitude only, for messages that carry their own sign ("kosztowało … {pp} pp"). */
-export const fmtPpAbs = (pp: number, locale: Locale) => fmtPp(Math.abs(pp), locale);

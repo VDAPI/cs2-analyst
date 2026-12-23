@@ -57,7 +57,7 @@ const HIT_WINDOW_TICKS = 4;
 export const MAX_MOMENTS = 150;
 
 /** Bump when the analysis changes, so stored stats are recomputed. */
-export const MECHANICS_VERSION = 2;
+export const MECHANICS_VERSION = 3;
 
 /** Display names (replay frames' active_weapon_name, after stripping spaces/dashes). */
 const DISPLAY_ALIASES: Record<string, string> = {

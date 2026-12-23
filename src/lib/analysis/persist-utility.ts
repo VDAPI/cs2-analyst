@@ -7,6 +7,7 @@
  * Also the map-wide data utility findings and the lineups screen read: callout
  * cells (MapPlaceCell) and the lineup base built from every match's throws.
  */
+import { ANALYSIS_TX } from "./tx";
 import { siteCentresFromCells, type SiteCentres } from "./sites";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { decodeRoundTicksCached } from "@/lib/replay/decode-cache";
@@ -108,7 +109,7 @@ export async function computeAndPersistUtility(prisma: PrismaClient, matchId: st
         moments: moments as unknown as Prisma.InputJsonValue,
       })),
     });
-  });
+  }, ANALYSIS_TX);
   return results.length;
 }
 
