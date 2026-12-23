@@ -16,13 +16,13 @@ export function EconomyNumbers({ rounds, names, totals }: { rounds: EconomyRound
     [t("raport.ekonomia.bothFull"), String(totals.bothFull)],
     [t("raport.ekonomia.upsets"), `${totals.upsetsUs}:${totals.upsetsThem}`, t("raport.ekonomia.upsetsInfo", { we: names[0], they: names[1] })],
   ];
-  const columns = ["type", "gear", "left", "total", "syncShort"] as const;
+  const columns = ["type", "gear", "left", "total", "syncCol"] as const;
   return (
     <div className="pb-4">
       <dl className="grid grid-cols-2 gap-x-6 gap-y-3 pb-4 lg:grid-cols-4">
         {stats.map(([label, value, info]) => (
           <div key={label}>
-            <dt className="flex items-center gap-2 text-[13px] text-[var(--text-secondary)]">
+            <dt className="flex min-h-6 items-center gap-2 text-[13px] text-[var(--text-secondary)]">
               {label}
               {info && <InfoPopover label={t("raport.wspolne.info")}>{info}</InfoPopover>}
             </dt>
