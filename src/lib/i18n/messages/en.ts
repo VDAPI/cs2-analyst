@@ -5,6 +5,7 @@ import { billing } from "./en/billing";
 import { matchList } from "./en/matchList";
 import { settings } from "./en/settings";
 import type { Messages } from "../translate";
+import { raport } from "./raport/en";
 import { teamRivalEn } from "./team/rival.en";
 import { teamRivalsEn } from "./team/rivals.en";
 import { teamMatchEn } from "./team/match.en";
@@ -16,6 +17,7 @@ import { playMapEn } from "./team/playmap.en";
 
 /** English UI copy. Must have exactly the keys of pl.ts. */
 export const en: Messages = {
+  raport,
   common: {
     save: "Save",
     saving: "Saving…",
@@ -1794,38 +1796,14 @@ export const en: Messages = {
       back: "Back",
       skip: "Skip",
       done: "Done",
-      player: {
-        title: "Pick a player",
-        body: "Each of the 10 players has their own report. The number next to the name counts mistakes worth fixing and serious ones.",
-      },
-      summary: {
-        title: "Match summary",
-        body: "How many mistakes we found, how many were serious and how many cost a fight or the round.",
-      },
-      top: {
-        title: "Three things first",
-        body: "The top 3 are the mistakes that cost you the most rounds. Start with the first one, the rest can wait.",
-      },
-      advice: {
-        title: "One piece of advice and a drill",
-        body: "Every issue has one concrete piece of advice, a drill and a comparison with how pros play.",
-      },
-      clip: {
-        title: "2D preview",
-        body: "The map clip shows the moment of the mistake: where you stood, where the enemy was and what your team could see.",
-      },
-      "vs-pro": {
-        title: "You vs pro",
-        body: "Every metric next to the median of pro players and players of your rank. Green is good, red needs work.",
-      },
-      all: {
-        title: "Every moment",
-        body: "Below, every mistake by category (mechanics, aim, utility, tactics), with its round, time and clip.",
-      },
-      actions: {
-        title: "Replay and sharing",
-        body: "The replay with mistakes shows the whole round with markers. You can share the report with a link that needs no login.",
-      },
+      player: { title: "Pick a player", body: "Each of the 10 players has their own report. The number next to the name is their costly situations." },
+      summary: { title: "Match summary", body: "How many times a mistake ended in a death or a hit. Mistakes within the same few seconds count as one situation." },
+      top: { title: "Three things first", body: "The three causes that keep coming back. Start with the first one, the rest can wait." },
+      advice: { title: "One piece of advice", body: "Every cause has one piece of advice and one number from this match." },
+      clip: { title: "2D preview", body: "Click the frame to watch the situation from the first mistake to the death. Arrow keys take you to the next one." },
+      "vs-pro": { title: "You vs pro", body: "The pro median sits next to your number. ≈ marks an estimate. The full table is in the You vs pro tab." },
+      all: { title: "The rest is in the tabs", body: "Role, AI coach, comparison with pros, strengths and every mistake with its clip." },
+      actions: { title: "Replay and sharing", body: "The replay shows the whole round with mistake markers. A link shares the report, no login needed." },
       signup: {
         title: "This report for your matches",
         body: "Create an account, link FACEIT or upload any demo, and you get the same report about your own game.",
@@ -1841,13 +1819,11 @@ export const en: Messages = {
     demo: {
       eyebrow: "Example analysis",
       title: "A match report without an account",
-      description: "{map} · {score} · this is the full report you get after analysing your own demo.",
       proMatch: "Match from the pro demo pool",
       pick: "Player report",
       readOnly: "Read-only preview. The replay, AI coach and training come with an account.",
       emptyTitle: "The example is not ready yet",
       emptyBody: "There is no analysed match to show yet. Create an account and upload your demo, and the report appears in a few minutes.",
-      noData: "This match has no replay data for the selected player.",
       metaTitle: "Example match analysis — CS2 Analyst",
       metaDescription: "See a full CS2 demo analysis report: mistakes with their moment in the round, a 2D preview, advice and a pro comparison. No login.",
     },

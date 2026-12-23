@@ -12,6 +12,9 @@
  * - Grenade damage windows, bomb-site letters.
  * - A round played again after the server restored a backup counts once.
  * - The roster: no coaches, a team for everyone who left early.
+}
+
+ * - The match economy screen (src/lib/match/economy.ts): gear groups, loss bonus, advice.
  *
  * No demo file required — everything here is pure.
  */
@@ -35,6 +38,8 @@ import {
   type Side,
 } from "@/lib/utils/sideSplit";
 import { detectClutchesBySide } from "@/lib/utils/clutches";
+import { axisMark, buildMatchOverview, liveStartsOf, type OverviewRoundInput } from "@/lib/match/overview";
+import { buildEconomy, buyTypeOf, economyTotals, lossBonusAt, recordedBeforeBuyEnd, type EconomyInput } from "@/lib/match/economy";
 
 const checks: [string, boolean][] = [];
 const check = (label: string, ok: boolean) => checks.push([label, ok]);
@@ -309,6 +314,209 @@ check("playerSideAtRound defaults to a 24-round match", playerSideAtRound("CT", 
   check("who left early keeps their teammates' team", roster.get("left")?.team === "T");
   check("final sides from the demo", roster.get("a")?.team === "CT" && roster.get("x")?.team === "T");
   check("everyone counts when the ticks can't be read", resolveRoster(info, null, live).size === 5);
+}
+
+// ─── Match screen: rounds from one team's view (R01) ─────────
+
+{
+  const players = [1, 2, 3, 4, 5].flatMap((n) => [
+    { steamId: `a${n}`, name: `A${n}`, team: "CT" },
+    { steamId: `b${n}`, name: `B${n}`, team: "T" },
+  ]);
+  const kill = (id: string, tick: number, attacker: string, victim: string) => ({
+    id,
+    tick,
+    attackerSteamId: attacker,
+    attackerName: attacker,
+    victimSteamId: victim,
+    victimName: victim,
+    weapon: "ak47",
+    headshot: false,
+    wallbang: false,
+    throughSmoke: false,
+    noScope: false,
+  });
+  /** 30 rounds, regulation 12:12 with a swap after 12, then an overtime 4:2 for team A. */
+  const sidesA = (n: number): Side => ruleSideAtRound("CT", n, 30);
+  const rounds: OverviewRoundInput[] = [];
+  let a = 0;
+  let b = 0;
+  for (let n = 1; n <= 30; n++) {
+    const aWins = n <= 24 ? n % 2 === 0 : n <= 28;
+    if (aWins) a++;
+    else b++;
+    rounds.push({
+      id: `r${n}`,
+      number: n,
+      winner: aWins ? sidesA(n) : sidesA(n) === "CT" ? "T" : "CT",
+      winReason: "ELIMINATION",
+      endTick: n * 1000 + 900,
+      ctScore: a,
+      tScore: b,
+      ctEquipVal: 1000,
+      tEquipVal: 2000,
+      buyType_CT: "ECO",
+      buyType_T: "FULL_BUY",
+      kills: [],
+      bombs: [],
+    });
+  }
+  // Round 2 (A wins): A1 alone against two after four A deaths, wins with a 3K.
+  rounds[1].kills = [
+    kill("k1", 2100, "a1", "b1"),
+    kill("k2", 2110, "b2", "a2"),
+    kill("k3", 2120, "a3", "b2"),
+    kill("k4", 2130, "b3", "a3"),
+    kill("k5", 2140, "a4", "b3"),
+    kill("k6", 2150, "b4", "a4"),
+    kill("k7", 2160, "b4", "a5"),
+    kill("k8", 2170, "a1", "b4"),
+    kill("k9", 2180, "a1", "b5"),
+    kill("k10", 2950, "b5", "b1"),
+  ];
+  rounds[1].bombs = [
+    { tick: 2145, type: "PLANTED", playerSteamId: "b4", site: "A" },
+    { tick: 2990, type: "PLANTED", playerSteamId: "b4", site: "B" },
+    { tick: 2146, type: "DROPPED", playerSteamId: "b4", site: null },
+  ];
+  const input = { tickRate: 64, players, rounds };
+  const mine = buildMatchOverview({ ...input, viewerId: "a1" });
+  const theirs = buildMatchOverview({ ...input, viewerId: "b1" });
+  const nobody = buildMatchOverview({ ...input, viewerId: "x" });
+  const shape = (o: typeof mine) => o.segments.map((s) => `${s.kind}${s.index}${s.side ?? ""} ${s.score.join(":")}`).join(", ");
+  check("overview: halves and the overtime, own team first", shape(mine) === `half1${sidesA(1)} 6:6, half2${sidesA(13)} 6:6, overtime1 4:2`);
+  check("overview: the other team sees the mirror", shape(theirs) === `half1${sidesA(13)} 6:6, half2${sidesA(1)} 6:6, overtime1 2:4`);
+  check("overview: viewer outside the match is neutral, CT finishers first", !nobody.viewer && shape(nobody) === shape(mine));
+  const r2 = mine.segments[0].rounds[1];
+  check("overview: own buy follows the side played", r2.own.buy === (sidesA(2) === "CT" ? "ECO" : "FULL_BUY") && r2.own.buy !== r2.opp.buy);
+  check("overview: events in time order, late plant dropped, late kill marked",
+    r2.events.map((e) => e.kind[0]).join("") === "kkkkkpkkkkk" && r2.events.filter((e) => e.late).length === 1 && r2.plantTick === 2145);
+  check("overview: a team kill is marked and is no frag", r2.events.some((e) => e.kind === "kill" && e.teamKill) && r2.marks.every((m) => m.name !== "B5"));
+  check("overview: axis shows the won 1vX or 3K, never a lost 1vX",
+    axisMark(r2)?.steamId === "a1" && axisMark({ marks: [{ label: "1v3", steamId: "b1", name: "B1", own: false, me: false, won: false }] }) === null);
+  check("overview: a round without events has no known ending", mine.segments[0].rounds[0].end === null && r2.end === "elimination");
+  check("overview: traded deaths are counted", mine.tradedDeaths.a2 === 1);
+  check("overview: no rounds, no segments", buildMatchOverview({ ...input, rounds: [], viewerId: null }).segments.length === 0);
+  const starts = liveStartsOf(
+    [
+      { roundNumber: 1, tick: 500, roundTime: 0 },
+      { roundNumber: 1, tick: 1640, roundTime: 10 },
+      { roundNumber: 2, tick: 9000, roundTime: 0 },
+    ],
+    64
+  );
+  check("live start: read back from a finding, a clamped 0 says nothing", starts.get(1) === 1000 && !starts.has(2));
+}
+
+// ─── Match economy screen ─────────────────────────────────────
+
+{
+  check(
+    "full buy: rifle + vest over the starting pistol (CT $3,750, T $3,550 of gear)",
+    buyTypeOf(3750, "CT") === "FULL_BUY" && buyTypeOf(3700, "CT") === "FORCE_BUY" &&
+      buyTypeOf(3550, "T") === "FULL_BUY" && buyTypeOf(3500, "T") === "FORCE_BUY" &&
+      buyTypeOf(999, "CT") === "ECO" && buyTypeOf(1000, "CT") === "HALF_BUY"
+  );
+
+  // A real match's shape: we are CT the whole match (2:8, surrendered before R10 went live).
+  const winners = "TCTTCTTTTT";
+  type Money = [gear: number, left: number];
+  const flat = (gear: number, left: number): Money[] => Array.from({ length: 5 }, () => [gear, left] as Money);
+  const make = (
+    custom: Record<number, { us?: Money[]; them?: Money[]; died?: string[] }>,
+    opts: { early?: boolean; team?: Side; seq?: string } = {}
+  ) => {
+    let a = 0;
+    let b = 0;
+    const rounds: EconomyInput["rounds"] = [...(opts.seq ?? winners)].map((w, i) => {
+      const n = i + 1;
+      if (w === "C") a++;
+      else b++;
+      const us = custom[n]?.us ?? flat(4500, 0);
+      const them = custom[n]?.them ?? flat(4500, 0);
+      const sum = (list: Money[], k: 0 | 1) => list.reduce((s, m) => s + m[k], 0);
+      return {
+        number: n, winner: w === "C" ? "CT" : "T", ctScore: a, tScore: b,
+        ctEquipVal: sum(us, 0), tEquipVal: sum(them, 0), ctMoney: sum(us, 1), tMoney: sum(them, 1),
+        buyType_CT: n === 1 ? "PISTOL" : "FULL_BUY",
+        players: [
+          ...us.map(([equipValue, money], j) => ({ steamId: `a${j}`, equipValue, money })),
+          ...them.map(([equipValue, money], j) => ({ steamId: `b${j}`, equipValue, money })),
+        ],
+        died: custom[n]?.died ?? ["a0", "a1", "a2", "a3", "a4"],
+      };
+    });
+    const roster = ["a", "b"].flatMap((k) =>
+      [0, 1, 2, 3, 4].map((j) => ({ steamId: `${k}${j}`, name: `${k}${j}`, team: k === "a" ? "CT" : "T" }))
+    );
+    return buildEconomy({ rounds, roster, team: opts.team ?? "CT", early: opts.early ?? false });
+  };
+  const adviceAt = (e: ReturnType<typeof make>, n: number) => e.rounds[n - 1].advice;
+
+  const econ = make({
+    1: { us: flat(850, 0), them: flat(300, 0) },
+    2: { us: flat(800, 0) },
+    3: { us: flat(5300, 0), them: flat(3400, 0) },
+    4: { us: flat(500, 0) },
+    5: { us: flat(2500, 0) },
+    6: { us: flat(5000, 0), them: flat(4600, 0) },
+    7: { us: flat(3000, 0) },
+    8: { us: [[200, 2200], [1000, 1200], [2200, 0], [500, 2100], [200, 1900]] },
+    9: { us: flat(3000, 0) },
+    10: { us: [], them: [] },
+  });
+  check(
+    "gear groups: pistol and empty rounds out, ±10% is similar",
+    econ.rounds[0].group === null && econ.rounds[9].group === null && econ.rounds[9].us === null &&
+      econ.rounds[5].group === "similar" && econ.rounds[2].group === "pricier" &&
+      JSON.stringify(econ.groups) ===
+        JSON.stringify({ cheaper: { won: 2, total: 6 }, similar: { won: 0, total: 1 }, pricier: { won: 0, total: 1 } })
+  );
+  check("verdict: 4 of 6 lost rounds on cheaper gear is partly", econ.verdict === "partly");
+  check(
+    "loss bonus: lost pistol pays 1900, a win resets, then 1400 / 1900 / 2400",
+    [1, 3, 4, 6, 7, 8].map((n) => lossBonusAt(econ.rounds, n)).join(",") === "1900,1400,1900,1400,1900,2400"
+  );
+  const save = adviceAt(econ, 8);
+  check(
+    "eco advice: the one who spent keeps price - bonus ($3,550 - $2,400)",
+    save?.kind === "save" && save.steamId === "a2" && save.amount === 1150 && save.left === 0
+  );
+  const eco: Money[] = [[200, 2200], [1000, 1200], [2200, 0], [500, 2100], [200, 1900]];
+  check("no eco advice for gear carried from a survived round", adviceAt(make({ 7: { died: ["a0"] }, 8: { us: eco } }), 8) === null);
+  check("no eco advice when the rivals are on match point", adviceAt(make({ 14: { us: eco } }, { seq: "CTTTTTTTTTTTTTT" }), 14) === null);
+  check("no eco advice in the last round of a half", adviceAt(make({ 12: { us: eco } }, { seq: "CTCTCTCTCTTTTC" }), 12) === null);
+
+  const drop: Money[] = [[4500, 300], [4500, 4400], [4500, 200], [4500, 0], [500, 900]];
+  check(
+    "drop advice names the broke player and the mate with a rifle's worth of cash",
+    ((a) => a?.kind === "drop" && a.steamId === "a4" && a.mate === "a1" && a.amount === 4400)(adviceAt(make({ 7: { us: drop } }), 7))
+  );
+  const lazy: Money[] = [[4500, 0], [4500, 0], [4500, 0], [4500, 0], [200, 3600]];
+  check("a player with cash who didn't buy with the team is told to", adviceAt(make({ 7: { us: lazy } }), 7)?.kind === "buy");
+  const early = make({ 7: { us: lazy }, 9: { us: drop } }, { early: true });
+  check(
+    "an early record blames nobody for cheap gear",
+    adviceAt(early, 7) === null && adviceAt(early, 9) === null && early.rounds[6].us!.players.every((p) => p.off === null)
+  );
+  check(
+    "the rivals' view mirrors the groups",
+    ((e) => e.groups.pricier.total === 1 && e.groups.pricier.won === 1)(make({ 4: { us: flat(500, 0) } }, { team: "T" }))
+  );
+  check("no rounds: unknown verdict, zero totals", make({}, { seq: "" }).verdict === "unknown" && economyTotals([]).ct === 0);
+
+  // 12:12, then overtime: sides swap after R12, R27; score and side per round stay ours.
+  const ot = make({}, { seq: "CCCCCCCCCCCC" + "CCCCCCCCCCCC" + "CCC" + "TTT" });
+  check("overtime rounds are their own halves", ot.rounds[23].half === 1 && ot.rounds[24].half === 2 && ot.rounds[27].half === 3);
+
+  const shot = { round: 8, steamId: "a4", weapon: "weapon_deagle", tick: 100 };
+  const round8 = { number: 8, firstDeathTick: 200, players: [{ steamId: "a4", equipValue: 200 }] };
+  check(
+    "early record: a Deagle fired before the first death with $200 of gear",
+    recordedBeforeBuyEnd([shot], [round8]) &&
+      !recordedBeforeBuyEnd([{ ...shot, tick: 300 }], [round8]) &&
+      !recordedBeforeBuyEnd([shot], [{ ...round8, players: [{ steamId: "a4", equipValue: 700 }] }])
+  );
 }
 
 // ─── Report ──────────────────────────────────────────────────

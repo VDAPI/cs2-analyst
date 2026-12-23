@@ -1,3 +1,4 @@
+import { pageFont } from "./page-font";
 import type { LowerFloor } from "@/types";
 import { CANVAS_COLORS } from "./palette";
 
@@ -117,7 +118,7 @@ export function drawRadarBackground(ctx: CanvasRenderingContext2D, radar: HTMLIm
       ctx.stroke();
     }
     ctx.fillStyle = "rgba(190, 160, 255, 0.08)";
-    ctx.font = `bold ${width * 0.06}px "Chakra Petch", sans-serif`;
+    ctx.font = `bold ${width * 0.06}px ${pageFont("display")}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(mapName.toUpperCase(), width / 2, height / 2);
@@ -135,7 +136,7 @@ export function drawFloorLabel(ctx: CanvasRenderingContext2D, config: RadarConfi
   const k = ctx.canvas.width / config.width;
   ctx.save();
   ctx.fillStyle = CANVAS_COLORS.textSecondary;
-  ctx.font = `600 ${14 * k * ui}px "Chakra Petch", sans-serif`;
+  ctx.font = `600 ${14 * k * ui}px ${pageFont("display")}`;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   ctx.fillText(`▼ ${text}`, (box.x + box.w * 0.62) * k, (box.y + 4) * k);
@@ -147,7 +148,7 @@ export function drawEmptyHint(ctx: CanvasRenderingContext2D, text: string) {
   const { width, height } = ctx.canvas;
   ctx.save();
   ctx.fillStyle = "rgba(243, 240, 255, 0.35)";
-  ctx.font = '28px "Geist", sans-serif';
+  ctx.font = `28px ${pageFont("sans")}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(text, width / 2, height / 2);

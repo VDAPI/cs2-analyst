@@ -2,8 +2,8 @@
 import { expect, expectCanvasPainted, expectNoHorizontalScroll, test } from "../fixtures";
 
 test("raport mówi, jaką rolę grał gracz, i prowadzi do porównania z pro", async ({ page, seed }) => {
-  await page.goto(`/report/${seed.matchIds[0]}`);
-  const card = page.getByTestId("role-card");
+  await page.goto(`/report/${seed.matchIds[0]}?tab=role`);
+  const card = page.getByTestId("role-card").filter({ visible: true });
   await expect(card).toBeVisible();
   await expect(card.getByText(/^Grałeś jako .+ na Mirage$/)).toBeVisible();
   await expect(card.getByRole("table")).toBeVisible();

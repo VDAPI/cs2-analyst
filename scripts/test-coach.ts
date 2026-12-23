@@ -424,7 +424,7 @@ const mf = matchFacts({
 });
 check("match facts: language and score", mf.language === "English" && mf.match.score === "13:9" && mf.match.result === "win");
 check("match facts: only the given issues, English copy", mf.issues.length === 2 && mf.issues[0].title === FINDING_TYPES_EN[mf.issues[0].type as "moving_shot"].title);
-check("match facts: at most 3 examples per issue with numbers", mf.issues.every((i) => i.examples.length <= 3 && i.examples.every((e) => e.numbers.length > 0 && e.time_in_round === "1:23")));
+check("match facts: at most 3 examples per issue with numbers", mf.issues.every((i) => i.examples.length <= 3 && i.examples.every((e) => e.numbers.length > 0 && e.time_in_round === "0:32")));
 const mfNums = factNumbers(mf);
 check("match facts carry the finding numbers", mfNums.has("180") && mfNums.has("73") && mfNums.has("13"));
 

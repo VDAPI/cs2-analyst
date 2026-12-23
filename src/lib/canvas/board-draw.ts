@@ -5,6 +5,7 @@
  * what a step looks like while it is played. Colors mirror the Violet Lime
  * tokens via CANVAS_COLORS / GRENADE_STYLE.
  */
+import { pageFont } from "./page-font";
 import { endOf, type BoardColor, type BoardItem, type BoardNade, type BoardPlayer, type BoardSide, type BoardStep, type XY } from "@/lib/team/board";
 import { CANVAS_COLORS, grenadeStyle } from "./palette";
 
@@ -20,17 +21,6 @@ const COLOR: Record<BoardColor, string> = {
 };
 export const boardColor = (c: BoardColor) => COLOR[c];
 
-const fonts = new Map<string, string>();
-/** A next/font family: its real name is only known through the CSS variable ("Geist" itself is not a font of the page). */
-export function pageFont(name: "sans" | "mono" | "display"): string {
-  let family = fonts.get(name);
-  if (!family) {
-    const loaded = getComputedStyle(document.documentElement).getPropertyValue({ sans: "--font-geist-sans", mono: "--font-geist-mono", display: "--font-chakra-petch" }[name]).trim();
-    family = [loaded, name === "mono" ? "monospace" : "sans-serif"].filter(Boolean).join(", ");
-    if (loaded) fonts.set(name, family);
-  }
-  return family;
-}
 const sideColor = (side: BoardSide) => (side === "CT" ? CANVAS_COLORS.ct : CANVAS_COLORS.t);
 
 /** Radius on the map of a smoke / molotov, in world units (CS2). */

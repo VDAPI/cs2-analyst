@@ -51,12 +51,15 @@ export function ShareButton({
   label,
   hint,
   variant = "secondary",
+  compact = false,
 }: {
   request: ShareRequest;
   label?: string;
   /** Toast text after the link is copied. */
   hint?: string;
   variant?: "secondary" | "ghost";
+  /** Below 640 px only the icon; the name stays for screen readers. */
+  compact?: boolean;
 }) {
   const t = useT();
   const toast = useToast();
@@ -80,9 +83,9 @@ export function ShareButton({
   }
 
   return (
-    <Button type="button" variant={variant} size="sm" onClick={onClick} disabled={busy}>
+    <Button type="button" variant={variant} size="sm" onClick={onClick} disabled={busy} className={compact ? "max-sm:w-11 max-sm:px-0" : undefined}>
       {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Share2 className="h-3.5 w-3.5" aria-hidden />}
-      {busy ? t("share.creating") : label ?? t("share.button")}
+      <span className={compact ? "max-sm:sr-only" : undefined}>{busy ? t("share.creating") : label ?? t("share.button")}</span>
     </Button>
   );
 }

@@ -1,3 +1,5 @@
+import { TRADE_WINDOW_S } from "@/lib/analysis/tactics";
+
 export interface TradeKillInputKill {
   id: string;
   roundId: string;
@@ -27,7 +29,7 @@ export interface TradeKillResult {
 }
 
 export function detectTradeKills(input: TradeKillInput): TradeKillResult {
-  const { kills, teamBySteamId, tickRate, windowSeconds = 5 } = input;
+  const { kills, teamBySteamId, tickRate, windowSeconds = TRADE_WINDOW_S } = input;
   const windowTicks = windowSeconds * tickRate;
 
   const killsByRound = new Map<string, TradeKillInputKill[]>();

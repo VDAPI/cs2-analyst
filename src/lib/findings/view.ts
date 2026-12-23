@@ -6,6 +6,8 @@ import type { Finding } from "@prisma/client";
 import { findingDef, type FindingSeverity } from "./catalog";
 import type { FindingValue } from "./detect";
 
+export { fmtRoundTime } from "./clock";
+
 export interface FindingView {
   id: string;
   type: string;
@@ -16,6 +18,7 @@ export interface FindingView {
   targetSteamId: string | null;
   roundNumber: number;
   tick: number;
+  /** Seconds since the round went live (freeze time over). */
   roundTime: number;
   costly: boolean;
   values: FindingValue[];
@@ -52,13 +55,6 @@ export function toFindingView(f: Finding): FindingView {
     proReady: f.proReady,
     role: f.role,
   };
-}
-
-/** "1:23" from seconds since round start. */
-export function fmtRoundTime(s: number): string {
-  const m = Math.floor(s / 60);
-  const sec = Math.floor(s % 60);
-  return `${m}:${sec.toString().padStart(2, "0")}`;
 }
 
 /** "180 u/s (próg 73)" */

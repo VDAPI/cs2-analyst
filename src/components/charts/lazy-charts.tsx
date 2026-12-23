@@ -25,9 +25,6 @@ export const DailyAnalysesChart = lazyChart(() =>
 export const WeaponBarChart = lazyChart(() =>
   import("@/components/charts/weapon-bar-chart").then((m) => m.WeaponBarChart)
 );
-export const EconomyChart = lazyChart(() =>
-  import("@/app/(dashboard)/economy/[matchId]/economy-chart").then((m) => m.EconomyChart)
-);
 export const RecentFormChart = lazyChart(() =>
   import("@/app/(dashboard)/compare/[steamId1]/vs/[steamId2]/recent-form-chart").then((m) => m.RecentFormChart)
 );
