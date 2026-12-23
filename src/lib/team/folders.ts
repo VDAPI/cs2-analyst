@@ -23,7 +23,8 @@ export const MAX_FOLDER_DEPTH = 6;
 
 export async function userFolders(prisma: PrismaClient, userId: string): Promise<FolderRow[]> {
   return prisma.teamFolder.findMany({
-    where: { userId },
+    // Folders of a team group its rivals (/team/[id]/rivals), not the player's own demos.
+    where: { userId, teamId: null },
     orderBy: { name: "asc" },
     select: { id: true, parentId: true, name: true, steamIds: true },
   });
@@ -50,6 +51,11 @@ export function subtreeIds(rows: FolderRow[], rootId: string): string[] {
   const out = [rootId];
   for (let i = 0; i < out.length; i++) for (const r of rows) if (r.parentId === out[i]) out.push(r.id);
   return out;
+}
+
+/** Levels a folder takes up: itself plus its deepest chain of subfolders. */
+export function folderHeight(rows: FolderRow[], id: string): number {
+  return 1 + Math.max(0, ...rows.filter((r) => r.parentId === id).map((r) => folderHeight(rows, r.id)));
 }
 
 /** Root-to-folder chain for breadcrumbs. */
