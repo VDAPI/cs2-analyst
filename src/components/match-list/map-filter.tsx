@@ -16,7 +16,7 @@ export function MapFilter({ maps, value }: { maps: { map: string; matches: numbe
   return (
     <div
       className={cn(
-        "relative ml-auto flex h-10 items-center rounded-lg border bg-[var(--surface-2)] text-sm focus-within:border-[var(--accent)] focus-within:shadow-[0_0_0_3px_var(--accent-glow)] max-md:h-11 max-md:w-11 max-md:justify-center",
+        "relative flex h-10 items-center rounded-lg border bg-[var(--surface-2)] text-sm focus-within:border-[var(--accent)] focus-within:shadow-[0_0_0_3px_var(--accent-glow)] max-md:h-11 max-md:w-11 max-md:justify-center",
         value ? "border-[var(--border-active)] text-[var(--accent-hover)]" : "border-[var(--border)] text-[var(--text-secondary)]",
         pending && "opacity-60"
       )}

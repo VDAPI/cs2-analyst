@@ -6,7 +6,8 @@ import { matchesParams } from "@/components/match-list/format";
 import { MapFilter } from "@/components/match-list/map-filter";
 import { MatchList } from "@/components/match-list/match-list";
 import { GettingStarted } from "@/components/onboarding/getting-started";
-import { InfoPopover, PageHeader, buttonVariants } from "@/components/ui";
+import { Studio, StudioHeader } from "@/components/studio";
+import { InfoPopover, LinkTabs, buttonVariants } from "@/components/ui";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
@@ -37,52 +38,53 @@ export default async function MatchesPage({ searchParams }: { searchParams: Prom
   const pending = list.page === 1 ? queue : [];
   const empty = list.summary.total === 0 && queue.length === 0;
 
+  const averages = list.summary.total > 0 && <Averages summary={list.summary} steamLinked={Boolean(user.steamId)} t={t} />;
   return (
     // `relative` keeps the absolutely placed screen-reader texts below inside the app's scroll area.
-    <div className="relative space-y-5">
-      <PageHeader
+    <Studio className="relative">
+      <StudioHeader
         title={t("matchList.title")}
-        description={list.summary.total > 0 && <Averages summary={list.summary} steamLinked={Boolean(user.steamId)} t={t} />}
-        actions={
+        meta={
           <>
-            <Usage usage={usage} t={t} />
-            <Link href="/upload" className={cn(buttonVariants({ variant: "cta" }), "max-sm:h-12 max-sm:w-full")}>
+            <span className="max-md:hidden">{averages}</span>
+            <Link href="/upload" className={cn(buttonVariants({ variant: "cta" }), "max-sm:h-11")}>
               <Plus className="h-4 w-4" aria-hidden />
               {t("matchList.add")}
             </Link>
           </>
         }
       />
-
+      {averages && <div className="border-b border-[var(--border)] px-3 py-2.5 md:hidden">{averages}</div>}
+      <div className="flex items-center gap-x-3 border-b border-[var(--border)] pr-3 sm:pr-5">
+        <LinkTabs
+          label={t("matchList.title")}
+          className="border-b-0 sm:px-2"
+          items={[
+            {
+              href: "/matches",
+              active: true,
+              label: (
+                <>
+                  {t("matchList.mine")}
+                  <span className="font-mono text-xs tabular-nums text-[var(--accent-hover)]">{list.summary.total}</span>
+                </>
+              ),
+            },
+            { href: "/team", active: false, label: t("matchList.team") },
+          ]}
+        />
+        <div className="ml-auto flex items-center gap-x-3 py-1">
+          <Usage usage={usage} t={t} />
+          {(list.maps.length > 1 || map) && <MapFilter maps={list.maps} value={map} />}
+        </div>
+      </div>
       {/* A new player starts with the three steps (S21) instead of an empty list. */}
       {empty ? (
         <GettingStarted faceit={!user.faceitId} />
       ) : (
-        <div className="space-y-3">
-          <div className="flex items-center gap-1">
-            <nav aria-label={t("matchList.title")} className="flex items-center gap-1 text-sm font-medium">
-              <Link
-                href="/matches"
-                aria-current="page"
-                className="flex h-10 items-center gap-2 rounded-lg bg-[var(--surface-3)] px-3.5 font-semibold text-[var(--text-primary)] shadow-[inset_0_-2px_var(--accent)] max-md:h-11"
-              >
-                {t("matchList.mine")}
-                <span className="font-mono text-xs tabular-nums text-[var(--accent-hover)]">{list.summary.total}</span>
-              </Link>
-              <Link
-                href="/team"
-                className="flex h-10 items-center rounded-lg px-3.5 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] max-md:h-11"
-              >
-                {t("matchList.team")}
-              </Link>
-            </nav>
-            {(list.maps.length > 1 || map) && <MapFilter maps={list.maps} value={map} />}
-          </div>
-          <MatchList list={list} pending={pending} map={map} keptLimit={formatLimit(usage.limits.keptDemos)} />
-        </div>
+        <MatchList list={list} pending={pending} map={map} keptLimit={formatLimit(usage.limits.keptDemos)} />
       )}
-
-    </div>
+    </Studio>
   );
 }
 
@@ -118,7 +120,7 @@ function Averages({ summary, steamLinked, t }: { summary: MatchListData["summary
 
 function Usage({ usage, t }: { usage: PlanUsage; t: TFunction }) {
   return (
-    <div data-testid="plan-usage" className="flex items-center gap-x-4 text-[13px] text-[var(--text-tertiary)] md:mr-2">
+    <div data-testid="plan-usage" className="flex items-center gap-x-4 text-[13px] text-[var(--text-tertiary)]">
       <span>
         {t("matchList.usage")}{" "}
         <b className={cn(NUMBER, usage.remaining === 0 && "text-[var(--warning)]")}>
