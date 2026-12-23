@@ -1,3 +1,4 @@
+import { replay2dPl } from "./replay/index.pl";
 /**
  * Polish UI copy — the source dictionary. Every key here must also exist in
  * en.ts (enforced by the `Messages` type). `{name}` is a placeholder.
@@ -1883,4 +1884,5 @@ export const pl = {
       open: "Otwórz /demo",
     },
   },
+  replay2d: replay2dPl,
 } as const;

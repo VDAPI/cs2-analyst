@@ -1,0 +1,87 @@
+"use client";
+
+/**
+ * What the map stage gives its tools (drawing, live session, clip preview):
+ * coordinates and a layer to draw on. The stage owns the canvas, the camera
+ * and the animation loop; a tool registers a `StageLayer` and never touches
+ * the canvas itself.
+ */
+import { createContext, useContext, useEffect } from "react";
+
+/** World → stage units (1024 across the radar image). `z` picks the level on two-level maps. */
+export type Project = (x: number, y: number, z?: number) => { x: number; y: number };
+
+/** Visible part of the map, in stage units. */
+export interface StageView {
+  /** Centre. */
+  cx: number;
+  cy: number;
+  /** 1 = the whole map fits. */
+  zoom: number;
+}
+
+export interface LayerFrame {
+  /** Transformed to stage units: draw at `project(x, y, z)`. */
+  ctx: CanvasRenderingContext2D;
+  tick: number;
+  project: Project;
+  /** Stage units per CSS pixel: multiply sizes given in screen pixels by it. */
+  ui: number;
+}
+
+export interface StagePoint {
+  /** World coordinates (one decimal). */
+  x: number;
+  y: number;
+  /** Stage units per CSS pixel at this moment. */
+  ui: number;
+}
+
+export interface StageLayer {
+  draw?: (frame: LayerFrame) => void;
+  /**
+   * While set, one-finger / left-button drags go to the tool instead of
+   * panning (two fingers still pan and zoom). `null` from `down` lets the
+   * stage handle the gesture.
+   */
+  pointer?: {
+    down: (p: StagePoint) => boolean;
+    move: (p: StagePoint) => void;
+    up: (p: StagePoint) => void;
+    cancel: () => void;
+  } | null;
+}
+
+export interface Stage {
+  /** Returns the unregister function. Later layers draw on top. */
+  addLayer: (id: string, layer: StageLayer) => () => void;
+  getView: () => StageView;
+  /** `follow`: ease there instead of jumping. */
+  setView: (view: StageView, opts?: { follow?: boolean }) => void;
+  /** Called when the user (not `setView`) moves the camera. */
+  onViewChange: (cb: (view: StageView) => void) => () => void;
+  /** Redraw once while paused. */
+  invalidate: () => void;
+}
+
+export const StageContext = createContext<Stage | null>(null);
+
+export function useStage(): Stage {
+  const stage = useContext(StageContext);
+  if (!stage) throw new Error("useStage outside <ReplayStage>");
+  return stage;
+}
+
+/** Registers `layer` for the component's lifetime; pass a memoised object. */
+export function useStageLayer(id: string, layer: StageLayer | null) {
+  const stage = useStage();
+  useEffect(() => {
+    if (!layer) return;
+    const remove = stage.addLayer(id, layer);
+    stage.invalidate();
+    return () => {
+      remove();
+      stage.invalidate();
+    };
+  }, [stage, id, layer]);
+}

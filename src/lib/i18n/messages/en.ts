@@ -1,3 +1,4 @@
+import { replay2dEn } from "./replay/index.en";
 import type { Messages } from "../translate";
 
 /** English UI copy. Must have exactly the keys of pl.ts. */
@@ -1880,4 +1881,5 @@ export const en: Messages = {
       open: "Open /demo",
     },
   },
+  replay2d: replay2dEn,
 };

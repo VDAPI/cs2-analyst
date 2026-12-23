@@ -2,28 +2,20 @@
  * Client loader for one round of 2D replay data (frames, kills, utility,
  * bomb), shared by the replay viewer and the 2D clips on finding cards.
  */
-import type {
-  KillEvent,
-  ReplayBombEvent,
-  ReplayGrenadeEvent,
-  TickFrame,
-} from "@/stores/replay-store";
+import type { ReplayBombEvent, ReplayGrenadeEvent, RoundData } from "./types";
 
-export interface RoundData {
-  frames: TickFrame[];
-  kills: KillEvent[];
-  grenadeEvents: ReplayGrenadeEvent[];
-  bombEvents: ReplayBombEvent[];
-  startTick: number;
-  endTick: number;
-}
+export type { RoundData };
 
 interface GrenadeJson {
+  id: string;
   tick: number;
+  /** Added with the parser's throw fix; absent in older answers. */
+  throwTick?: number | null;
   type: string;
-  landPos: { x: number; y: number };
-  throwPos: { x: number; y: number };
+  landPos: { x: number; y: number; z: number };
+  throwPos: { x: number; y: number; z: number };
   duration: number | null;
+  throwerSteamId: string;
   throwerName: string;
 }
 
@@ -32,6 +24,7 @@ interface BombJson {
   type: string;
   x: number;
   y: number;
+  z: number;
   site: string | null;
 }
 
@@ -68,13 +61,18 @@ export async function fetchRoundData(
     frames: ticksData.ticks ?? [],
     kills: killsData.kills ?? [],
     grenadeEvents: ((grenadesData.grenades ?? []) as GrenadeJson[]).map((g) => ({
+      id: g.id,
       tick: g.tick,
+      throwTick: g.throwTick ?? null,
       type: g.type as ReplayGrenadeEvent["type"],
       landX: g.landPos.x,
       landY: g.landPos.y,
+      landZ: g.landPos.z,
       throwX: g.throwPos.x,
       throwY: g.throwPos.y,
+      throwZ: g.throwPos.z,
       duration: g.duration,
+      throwerSteamId: g.throwerSteamId,
       throwerName: g.throwerName,
     })),
     bombEvents: ((bombsData.bombs ?? []) as BombJson[]).map((b) => ({
@@ -82,6 +80,7 @@ export async function fetchRoundData(
       type: b.type as ReplayBombEvent["type"],
       x: b.x,
       y: b.y,
+      z: b.z,
       site: b.site,
     })),
     startTick: ticksData.startTick,

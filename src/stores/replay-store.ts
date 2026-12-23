@@ -1,6 +1,17 @@
 import { create } from "zustand";
 import { fetchRoundData } from "@/lib/replay/fetch-round";
+import {
+  TICK_RATE,
+  type KillEvent,
+  type PlayerSnapshot,
+  type ReplayBombEvent,
+  type ReplayGrenadeEvent,
+  type TickFrame,
+} from "@/lib/replay/types";
 import type { FindingView } from "@/lib/findings/view";
+
+export { TICK_RATE };
+export type { KillEvent, PlayerSnapshot, ReplayBombEvent, ReplayGrenadeEvent, TickFrame };
 
 /**
  * In-flight loads. A newer load (or reset, when the viewer unmounts) aborts the
@@ -9,56 +20,6 @@ import type { FindingView } from "@/lib/findings/view";
  */
 let roundRequest: AbortController | null = null;
 let findingsRequest: AbortController | null = null;
-
-export interface PlayerSnapshot {
-  steamId: string;
-  name: string;
-  team: "CT" | "T";
-  x: number;
-  y: number;
-  z: number;
-  yaw: number;
-  health: number;
-  isAlive: boolean;
-  weapon: string;
-}
-
-export interface TickFrame {
-  tick: number;
-  players: PlayerSnapshot[];
-}
-
-export interface KillEvent {
-  tick: number;
-  attackerName: string;
-  victimName: string;
-  victimX: number;
-  victimY: number;
-  weapon: string;
-  headshot: boolean;
-}
-
-export interface ReplayGrenadeEvent {
-  tick: number;
-  type: "SMOKE" | "FLASH" | "HE" | "MOLOTOV" | "INCENDIARY";
-  landX: number;
-  landY: number;
-  throwX: number;
-  throwY: number;
-  duration: number | null;
-  throwerName: string;
-}
-
-export interface ReplayBombEvent {
-  tick: number;
-  type: "PLANTED" | "DEFUSED" | "EXPLODED";
-  x: number;
-  y: number;
-  site: string | null;
-}
-
-/** CS2 server tick rate. */
-export const TICK_RATE = 64;
 
 interface ReplayStore {
   // Data
