@@ -4,14 +4,19 @@
  * and the sampled replay frames (RoundTicks). No .dem needed.
  *
  * What it finds, per player:
- * - untraded_death: died where no living teammate could get to him or to the
- *   killer in time (walking distance, not a straight line),
- * - missed_trade: a teammate died close by, the killer was within reach, and
- *   the player, healthy and free to act, did nothing about it,
+ * - untraded_death: left a teammate, or used a two-man advantage, to go at an
+ *   enemy on his own and died where nobody could get to him or to the killer in
+ *   time (walking distance). Holding a spot and losing the duel, joining a
+ *   fight that is on, or an even exchange is never one,
+ * - missed_trade: a teammate died close by and the player, healthy and free to
+ *   act, had the killer in his own sight and didn't shoot. Without map
+ *   geometry "he should have gone out" can't be told from holding an angle or
+ *   a killer who backed off, so it isn't claimed. The `trades` metric counts
+ *   wider: every chance within reach, taken or not,
  * - entry_death: first death of the round as T, alone and untraded,
  * - lurk_death: died far from the team as T before the plant, without impact,
  * - early_rotation: CT left the site that then got planted, on little info,
- * - postplant_death: T left his position after the plant to look for a fight,
+ * - postplant_death: T, a man up after the plant, left his position to look for a fight,
  * - retake_solo: CT went into the retake alone,
  * - clutch_decision: last alive and chose wrong (no save, no time play),
  * - bad_force: the team forced, lost, and could not full-buy next round,
@@ -28,8 +33,7 @@
  * post-plant) > first contact (entry) > lurk > lone CT who pushed > the
  * general "nobody could trade you" > repeated CT spot, which is a habit seen
  * over a half rather than the reason for one death. A missed trade is about
- * the teammate's action, and it needs the killer within reach, so it never
- * meets an "untraded death" on the same kill.
+ * the teammate's action, not about the death.
  *
  * Sides are per round (per half, see CLAUDE.md): read from the frames' team,
  * falling back to the regulation halves when a round has no frames. Every
@@ -44,12 +48,14 @@ import { NavGrid } from "./nav";
 import { distToSite, mergeSites, siteCentresFromPlants, siteOfPlace, zoneOf, type SiteCentres } from "./sites";
 
 /** Bump when detection or summary numbers change; stored rows are recomputed. */
-export const TACTICS_VERSION = 8;
+export const TACTICS_VERSION = 9;
 
 /** A kill of the killer within this many seconds trades the death. */
 export const TRADE_WINDOW_S = 3;
 /** Walking distance a teammate covers in the trade window plus the seconds the killer stays around (≈ 4 s of running). */
 export const TRADE_REACH = 1000;
+/** On foot this close a teammate still arrives inside the trade window (3 s of running). */
+export const TRADE_RUN = 750;
 /** This close in a straight line a teammate counts as near: he may see the fight across a gap or a window, whatever the walk. */
 export const TRADE_RANGE = 700;
 /** A route learned from one match can be this much longer than the real one: up to here "too far" is not certain. */
@@ -67,8 +73,36 @@ export const NEXT_KILL_S = 8;
 /** A teammate who died this shortly before, this close: they fought together (or he was trading him). */
 export const FOUGHT_TOGETHER_S = 4;
 export const FOUGHT_TOGETHER_RANGE = 1000;
+/** Missed-trade finding: below this health one rifle hit kills, so staying back is a fair choice. */
+export const TRADE_FINDING_HP = 40;
+/** The killer in the player's own sight for this long (the game refreshes spotting twice a second), and no shot. */
+export const TRADE_SEEN_S = 0.5;
+/** Around the kill: a grenade thrown or an enemy killed then had him busy; so does another enemy this close. */
+export const TRADE_BUSY_S = 2;
+export const TRADE_BUSY_RANGE = 500;
+/** He got the killer himself, only later: he waited for his moment. */
+export const OWN_ANSWER_S = 8;
+/** With fewer players left (the victim included) nobody has a partner to stay with. */
+export const UNTRADED_MIN_ALIVE = 3;
+/** What the player did in the last seconds before the death decides whether he went there himself. */
+export const WENT_S = 5;
+export const WENT_MOVED = 300;
+/** Closing in on the killer at least this much, and twice as much as the killer on him. */
+export const WENT_CLOSER = 150;
+/** With this many players more the team only loses by dying one at a time. */
+export const CLEAR_ADVANTAGE = 2;
+/** A teammate dead this recently: the fight is on and going in is joining it. */
+export const FIGHT_ON_S = 10;
+/** A kill this shortly before the death: at worst an even exchange. */
+export const EXCHANGE_S = 5;
+/** With this much of the round gone a T has no time to wait for anybody. */
+export const OUT_OF_TIME_S = 100;
 /** Entry with a teammate this close has someone to trade it. */
 export const ENTRY_SUPPORT = 500;
+/** Two teammates within TRADE_RUN: they came as a group. */
+export const ENTRY_GROUP = 2;
+/** The team is still running out of spawn: a long shot across the map is not an entry. */
+export const ENTRY_MIN_S = 8;
 /** T this far from every teammate is lurking. */
 export const LURK_RANGE = 1800;
 /** With fewer players left (the lurker included) everyone is on his own: that is not a lurk. */
@@ -76,7 +110,7 @@ export const LURK_MIN_ALIVE = 3;
 /** Deaths this soon after the plant are still the fight for the site. */
 export const AFTER_PLANT_S = 5;
 /** Moving this far in the last seconds before the death = went looking for the fight. */
-export const POSTPLANT_MOVED = 400;
+export const POSTPLANT_MOVED = 300;
 export const POSTPLANT_MOVE_S = 4;
 /** With less time than this to the explosion a CT is running away, not retaking. */
 export const RETAKE_MIN_LEFT_S = 10;
@@ -85,6 +119,8 @@ export const SAVE_LEFT_S = 10;
 export const SAVE_MIN_SOLO_S = 3;
 /** Clutch "time": alone long enough to hide, and moved out instead. */
 export const TIME_MIN_SOLO_S = 4;
+/** In a 1v1 taking the duel is a fair choice; against more enemies the clock is worth more. */
+export const TIME_MIN_ENEMIES = 2;
 export const TIME_MOVED = 200;
 export const TIME_MOVE_S = 3;
 /** A defuse takes at least this long: a T dying later than that before it finished had to come out. */
@@ -143,6 +179,8 @@ export interface TacticsFramePlayer {
   health?: number;
   /** Full length of the last flash (s), constant until the next one. */
   flashDuration?: number;
+  /** Item in hand, when the frames have it. */
+  weapon?: string;
   /** Who can see this player; undefined when the round has no spotting data. */
   spottedBy?: string[];
 }
@@ -447,6 +485,8 @@ export function smokeBetween(smokes: TacticsSmoke[], a: Vec, b: Vec, tick: numbe
 
 const GRENADE = /grenade|molotov|inferno|flashbang|decoy/i;
 const KNIFE = /knife|bayonet/i;
+/** In hand: a grenade or the bomb, so there is no gun to answer with. */
+const NO_GUN = /grenade|molotov|flashbang|decoy|c4/i;
 
 /** Nearest frame to a tick (binary search over frames sorted by tick). */
 export { frameAt };
@@ -473,7 +513,7 @@ const VICTIM_TYPES: ReadonlySet<TacticsMomentType> = new Set([
   "clutch_decision", "retake_solo", "postplant_death", "entry_death", "lurk_death", "isolated_aggression", "untraded_death",
 ]);
 
-/** Can a player get somewhere within TRADE_REACH? "unknown" never becomes a finding. */
+/** Can a player get somewhere within a walking distance? "unknown" never becomes a finding. */
 type Reach = "yes" | "no" | "unknown";
 
 const groupByRound = <T extends { roundNumber: number }>(rows: T[] | undefined): Map<number, T[]> => {
@@ -592,13 +632,50 @@ export function analyzeTactics(input: TacticsInput, opts: TacticsOptions = {}): 
     const to = posAt(c, id, tick);
     return from && to ? Math.hypot(from.x - to.x, from.y - to.y) : 0;
   };
-  const reach = (from: Vec, to: Vec): Reach => {
+  const reach = (from: Vec, to: Vec, limit = TRADE_REACH): Reach => {
     // A walk is never shorter than the straight line, so this needs no route.
-    if (dist(from, to) > TRADE_REACH) return "no";
-    const d = nav.route(from, to, TRADE_REACH * REACH_MARGIN);
-    if (d !== null && d <= TRADE_REACH) return "yes";
+    if (dist(from, to) > limit) return "no";
+    const d = nav.route(from, to, limit * REACH_MARGIN);
+    if (d !== null && d <= limit) return "yes";
     return d === Infinity && dist(from, to) >= TRADE_RANGE ? "no" : "unknown";
   };
+  const killedWithin = (c: RoundCtx, id: string, tick: number, before: number, after = 0) =>
+    c.kills.some((q) => q.attackerSteamId === id && q.tick >= tick - before * tickRate && q.tick <= tick + after * tickRate);
+
+  /**
+   * Why the player's untraded death is his own doing: he walked at the enemy
+   * (not the enemy at him) and either left a teammate who was in reach
+   * seconds before ("left"), or his team was CLEAR_ADVANTAGE up and had no
+   * need for a duel ("up"). Null when neither: then the death is a lost duel.
+   */
+  const wentAlone = (c: RoundCtx, id: string, side: Side, k: TacticsKill, pos: Vec, mates: string[]): "left" | "up" | null => {
+    if (mates.length + 1 < UNTRADED_MIN_ALIVE) return null;
+    if (side === "T" && k.tick - c.freezeEnd >= OUT_OF_TIME_S * tickRate) return null;
+    if (killedWithin(c, id, k.tick, EXCHANGE_S)) return null;
+    if (c.kills.some((q) => q.tick < k.tick && q.tick >= k.tick - FIGHT_ON_S * tickRate && c.sideOf.get(q.victimSteamId) === side)) return null;
+    const before = k.tick - WENT_S * tickRate;
+    const from = posAt(c, id, before);
+    const enemyFrom = posAt(c, k.attackerSteamId, before);
+    if (!from || !enemyFrom || before < c.freezeEnd) return null;
+    const killerPos = { x: k.attackerPosX, y: k.attackerPosY, z: k.attackerPosZ };
+    const closer = dist(from, killerPos) - dist(pos, killerPos);
+    const came = dist(enemyFrom, pos) - dist(killerPos, pos);
+    if (movedIn(c, id, k.tick, WENT_S) < WENT_MOVED || closer < WENT_CLOSER || closer < 2 * came) return null;
+    // Everyone's way has to be known: a teammate who might have been there in time clears it.
+    const late = (m: string) => {
+      const p = posAt(c, m, k.tick);
+      return p != null && reach(p, pos, TRADE_RUN) === "no" && reach(p, killerPos, TRADE_RUN) === "no";
+    };
+    if (!mates.every(late)) return null;
+    if (mates.length + 1 - aliveOn(c, other(side), k.tick - 1).length >= CLEAR_ADVANTAGE) return "up";
+    const left = mates.some((m) => {
+      const then = posAt(c, m, before);
+      const now = posAt(c, m, k.tick);
+      return then != null && now != null && dist(then, from) <= TRADE_REACH && dist(now, pos) - dist(now, from) >= WENT_MOVED;
+    });
+    return left ? "left" : null;
+  };
+
   /** Someone of the player's side fell next to him just before he did. */
   const foughtTogether = (c: RoundCtx, id: string, side: Side, tick: number, pos: Vec) =>
     c.kills.some(
@@ -657,6 +734,43 @@ export function analyzeTactics(input: TacticsInput, opts: TacticsOptions = {}): 
     if (fought) return "tried";
     if (c.damages.some((d) => d.victimSteamId === mate && d.attackerSteamId != null && within(d.tick, -1, TRADE_WINDOW_S))) return "none";
     return "missed";
+  };
+
+  /**
+   * A missed chance (see `tradeChance`) nobody has to defend: for how many
+   * seconds of the trade window he had the killer in his own sight and didn't
+   * shoot. Null when it was a glimpse or something excuses him.
+   */
+  const sawKiller = (c: RoundCtx, mate: string, k: TacticsKill, side: Side): number | null => {
+    const at = playerAt(c, mate, k.tick);
+    if (!at || (at.health ?? 100) < TRADE_FINDING_HP) return null;
+    // The last one alive has nobody to play with: when to fight is his call.
+    if (aliveOn(c, side, k.tick).length < 2) return null;
+    // Fighting somebody else just now, or he got the killer himself a moment later.
+    if (killedWithin(c, mate, k.tick, TRADE_BUSY_S, OWN_ANSWER_S)) return null;
+    // A grenade or the bomb in his hands.
+    if (NO_GUN.test(at.weapon ?? "")) return null;
+    if (c.shots.some((s) => s.steamId === mate && GRENADE.test(s.weapon) && Math.abs(s.tick - k.tick) <= TRADE_BUSY_S * tickRate)) return null;
+    let seen = 0;
+    let prev = k.tick;
+    for (const f of c.round.frames) {
+      if (f.tick <= k.tick) continue;
+      if (f.tick > k.tick + TRADE_WINDOW_S * tickRate) break;
+      const dt = Math.min(0.25, (f.tick - prev) / tickRate);
+      prev = f.tick;
+      const me = f.players.find((p) => p.steamId === mate);
+      if (!me) continue;
+      for (const p of f.players) {
+        if (!p.isAlive || c.sideOf.get(p.steamId) === side) continue;
+        const inSight = p.spottedBy?.includes(mate) === true;
+        if (p.steamId === k.attackerSteamId) seen += inSight ? dt : 0;
+        else if (inSight || dist(p, me) <= TRADE_BUSY_RANGE) return null; // a second enemy to deal with
+      }
+    }
+    for (let s = 1; s <= TRADE_WINDOW_S; s++) {
+      if (blindLeft(c.round.frames, mate, k.tick + s * tickRate, tickRate) >= TRADE_BLIND_S) return null;
+    }
+    return seen >= TRADE_SEEN_S ? r1(seen) : null;
   };
 
   /**
@@ -743,7 +857,8 @@ export function analyzeTactics(input: TacticsInput, opts: TacticsOptions = {}): 
         } else if (!trade) {
           const chance = tradeChance(c, mate, k, side);
           if (chance !== "none") mateStats.tradeChances++;
-          if (chance === "missed") {
+          const seen = chance === "missed" ? sawKiller(c, mate, k, side) : null;
+          if (seen !== null) {
             const matePos = posAt(c, mate, k.tick)!;
             const next = c.kills.filter(
               (q) => q.attackerSteamId === killer && q.tick > k.tick && c.sideOf.get(q.victimSteamId) === side
@@ -759,10 +874,11 @@ export function analyzeTactics(input: TacticsInput, opts: TacticsOptions = {}): 
               values: [
                 { label: "Do kolegi", value: Math.round(nearest.d), unit: "u", ref: MISSED_TRADE_RANGE },
                 { label: "Droga do zabójcy", value: walk, unit: "u", ref: TRADE_REACH },
+                { label: "Zabójca na widoku", value: seen, unit: "s" },
               ],
               detail:
                 `${nameOf.get(victim) ?? "kolega"} zginął ${Math.round(nearest.d)} u od ciebie, ` +
-                `do zabójcy miałeś ${walk} u drogi i nie odpowiedziałeś w ${TRADE_WINDOW_S} s` +
+                `zabójcę miałeś na widoku przez ${seen} s i nie strzeliłeś` +
                 (nextS != null && nextS <= NEXT_KILL_S
                   ? `, a on po ${nextS} s zabił kolejnego`
                   : next.length > 0
@@ -821,8 +937,11 @@ export function analyzeTactics(input: TacticsInput, opts: TacticsOptions = {}): 
         const ctAlive = aliveOn(c, "CT", k.tick - 1).length;
         const left = BOMB_TIMER_S - (k.tick - plant.tick) / tickRate;
         const moved = movedIn(c, victim, k.tick, POSTPLANT_MOVE_S);
-        // Holding a spot and losing the duel is the job; leaving it to look for one is the mistake.
-        if (tAlive >= ctAlive && left >= 15 && BOMB_TIMER_S - left >= AFTER_PLANT_S && moved >= POSTPLANT_MOVED) {
+        // Holding a spot and losing the duel is the job; leaving it to look for one, a man up, is the mistake.
+        if (
+          tAlive > ctAlive && left >= 15 && BOMB_TIMER_S - left >= AFTER_PLANT_S && moved >= POSTPLANT_MOVED &&
+          !foughtTogether(c, victim, side, k.tick, victimPos)
+        ) {
           push(victim, {
             ...base,
             type: "postplant_death",
@@ -837,8 +956,14 @@ export function analyzeTactics(input: TacticsInput, opts: TacticsOptions = {}): 
         }
         continue;
       }
-      if (k === opening && side === "T" && (!nearest || nearest.d >= ENTRY_SUPPORT)) {
-        push(victim, {
+      if (k === opening && side === "T") {
+        const group = mates.filter((id) => {
+          const p = posAt(c, id, k.tick);
+          return p != null && reach(p, victimPos, TRADE_RUN) === "yes";
+        }).length;
+        const early = k.tick - c.freezeEnd < ENTRY_MIN_S * tickRate && round.frames.length > 0;
+        const supported = (nearest != null && nearest.d < ENTRY_SUPPORT) || group >= ENTRY_GROUP;
+        if (!early && !supported) push(victim, {
           ...base,
           type: "entry_death",
           value: nearest ? Math.round(nearest.d) : 0,
@@ -850,7 +975,8 @@ export function analyzeTactics(input: TacticsInput, opts: TacticsOptions = {}): 
         continue;
       }
       if (side === "T" && nearest && nearest.d >= LURK_RANGE && killsOf(victim, k.tick) === 0) {
-        if (mates.length + 1 >= LURK_MIN_ALIVE) push(victim, {
+        // A teammate who fell beside him just before: they were there together.
+        if (mates.length + 1 >= LURK_MIN_ALIVE && !foughtTogether(c, victim, side, k.tick, victimPos)) push(victim, {
           ...base,
           type: "lurk_death",
           value: Math.round(nearest.d),
@@ -878,13 +1004,8 @@ export function analyzeTactics(input: TacticsInput, opts: TacticsOptions = {}): 
           continue;
         }
       }
-      if (
-        nearest &&
-        alone &&
-        !tradedBy(c, killer, side, k.tick, LATE_TRADE_S) &&
-        !foughtTogether(c, victim, side, k.tick, victimPos) &&
-        !(side === "CT" && heldSite(c, victim, k.tick, victimPos))
-      ) {
+      const why = nearest && !tradedBy(c, killer, side, k.tick, LATE_TRADE_S) ? wentAlone(c, victim, side, k, victimPos, mates) : null;
+      if (nearest && why && !(side === "CT" && heldSite(c, victim, k.tick, victimPos))) {
         const walk = Math.round(
           Math.min(...mates.map((id) => nav.route(posAt(c, id, k.tick) ?? victimPos, victimPos, 6000) ?? Infinity))
         );
@@ -894,12 +1015,15 @@ export function analyzeTactics(input: TacticsInput, opts: TacticsOptions = {}): 
           type: "untraded_death",
           value: away,
           values: [
-            { label: "Droga kolegi", value: away, unit: "u", ref: TRADE_REACH },
+            { label: "Droga kolegi", value: away, unit: "u", ref: TRADE_RUN },
             { label: "Dobieg kolegi", value: r1(away / 250), unit: "s", ref: TRADE_WINDOW_S },
           ],
           detail:
             (k === opening ? "pierwsza śmierć rundy, " : "") +
-            `najbliższy kolega miał do ciebie ${away} u drogi (ok. ${r1(away / 250)} s biegu), nikt nie mógł odegrać`,
+            (why === "up"
+              ? `przy ${mates.length + 1}v${aliveOn(c, other(side), k.tick - 1).length} poszedłeś sam na wroga`
+              : "odszedłeś od kolegi i poszedłeś sam na wroga") +
+            `: najbliższy kolega miał do ciebie ${away} u drogi (ok. ${r1(away / 250)} s biegu)`,
         });
       }
     }
@@ -961,8 +1085,11 @@ export function analyzeTactics(input: TacticsInput, opts: TacticsOptions = {}): 
           soloDeath - soloStart >= TIME_MIN_SOLO_S * tickRate &&
           round.endTick - soloDeath >= DEFUSE_S * tickRate; // later the CTs were defusing: he had to come out
         // Found in his hiding place = nothing to fix; walking out of it = the mistake.
-        if (left >= 15 && killer && hadTime && movedIn(c, solo, soloDeath, TIME_MOVE_S) >= TIME_MOVED) {
-          const enemies = enemiesAt(soloDeath - 1);
+        const enemies = enemiesAt(soloDeath - 1);
+        if (
+          left >= 15 && killer && hadTime && movedIn(c, solo, soloDeath, TIME_MOVE_S) >= TIME_MOVED &&
+          enemies >= TIME_MIN_ENEMIES && !killedWithin(c, solo, soloDeath, EXCHANGE_S)
+        ) {
           push(solo, {
             type: "clutch_decision",
             variant: "time",
