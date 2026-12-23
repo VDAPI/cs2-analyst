@@ -5,6 +5,7 @@ import type { MessageKey, TFunction } from "@/lib/i18n/translate";
 import { formatMetric, type ReportMetric } from "@/lib/findings/report";
 import {
   betterThan,
+  canJudge,
   METRIC_DIRECTION,
   parseRankBucket,
   perMatchCount,
@@ -36,13 +37,10 @@ export const METRIC_UNIT: Record<string, string> = {
 /** The /pro screen's sections, in report category order. */
 export const METRIC_GROUPS: Array<{ category: string; metrics: string[] }> = [
   { category: "shooting", metrics: ["moving_first", "strafe", "first_bullet", "hs", "spray"] },
-  { category: "aim", metrics: ["crosshair", "reaction", "ttd", "preaim", "overflick"] },
+  { category: "aim", metrics: ["crosshair", "ttd", "preaim"] },
   { category: "duels", metrics: ["dry_peek", "opening", "reload"] },
-  { category: "sound", metrics: ["noise", "jump"] },
-  { category: "utility", metrics: ["flash_blind", "team_flash", "flash_follow", "smoke_wasted", "he_damage", "molotov_damage", "unused_utility"] },
+  { category: "utility", metrics: ["flash_blind", "team_flash", "flash_follow", "he_damage", "molotov_damage", "unused_utility"] },
   { category: "teamplay", metrics: ["traded_deaths", "trades"] },
-  { category: "economy", metrics: ["bad_force"] },
-  { category: "positioning", metrics: ["same_spot"] },
 ];
 
 export const SITUATION_KEY: Record<Situation, MessageKey> = {
@@ -77,7 +75,7 @@ export interface MetricComparison {
   pro: ProNorm | null;
   /** Median of the player's rank pool (or every player, when the rank is unknown). */
   rank: NormRow | null;
-  /** 0–100, only against measured pro norms. */
+  /** 0–100, only when both pools are big enough to judge (canJudge). */
   betterThanPro: number | null;
   verdict: "better" | "within" | "worse" | null;
 }
@@ -85,7 +83,8 @@ export interface MetricComparison {
 /**
  * A report metric against the pro norm and the rank pool. Counts are put on
  * the norms' per-24-rounds scale first (`rounds` = rounds the player played);
- * a rate over too few samples gets the norms but no standing or verdict.
+ * a rate over too few samples gets the norms but no standing or verdict, and
+ * nobody gets one until enough matches are in (canJudge).
  */
 export function compareMetric(
   metric: Pick<ReportMetric, "key" | "value" | "unit" | "samples">,
@@ -99,12 +98,13 @@ export function compareMetric(
   const rank = direction && table ? table.get(rankPool ?? "all", metric.key, ctx) : null;
   const value =
     metric.unit === "" ? perMatchCount(metric.value, rounds) : usable(metric.unit, metric.value, metric.samples) ? metric.value : null;
+  const judged = canJudge(table, metric.key, ctx);
   return {
     key: metric.key,
     pro,
     rank,
-    betterThanPro: pro && direction ? betterThan(value, pro, direction) : null,
-    verdict: pro && direction ? verdictVs(value, pro, direction) : null,
+    betterThanPro: judged && pro && direction ? betterThan(value, pro, direction) : null,
+    verdict: judged && pro && direction ? verdictVs(value, pro, direction) : null,
   };
 }
 

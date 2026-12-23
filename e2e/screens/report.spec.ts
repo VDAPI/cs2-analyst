@@ -12,11 +12,12 @@ test("raport pokazuje błędy z radą, ćwiczeniem i podglądem 2D", async ({ pa
 
   // The worst moment of a top issue loads its 2D clip from the DB as soon as it is on screen.
   const topClip = page.locator("canvas[aria-label^='Podgląd 2D']").first();
-  await topClip.scrollIntoViewIfNeeded();
+  // The lazy clip swaps its canvas once when it loads, so scrolling can hit a detached one.
+  await expect(async () => topClip.scrollIntoViewIfNeeded({ timeout: 2000 })).toPass({ timeout: 15000 });
   await expectCanvasPainted(page, "canvas[aria-label^='Podgląd 2D']");
 
-  // Every issue lists its moments; each one opens its own clip.
-  const issue = page.locator("details[id^='issue-']").first();
+  // Every issue lists its moments (one that rests on its metric alone says 0×); each one opens its own clip.
+  const issue = page.locator("details[id^='issue-']").filter({ hasText: /[1-9]\d*×/ }).first();
   await issue.locator("summary").click();
   const ticks = page.waitForResponse((r) => r.url().includes(`/api/matches/${matchId}/ticks`) && r.ok());
   await issue.getByRole("button", { name: "Podgląd 2D" }).first().click();

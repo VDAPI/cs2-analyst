@@ -12,6 +12,7 @@ import {
   type PeekType,
   type PlayerAim,
 } from "@/lib/analysis/aim";
+import { isHiddenMetric, isHiddenType, UNJUDGED_METRICS } from "@/lib/findings/hidden";
 import { cn } from "@/lib/utils/cn";
 
 export type AimRow = Omit<PlayerAim, "moments" | "peekTypes"> & {
@@ -90,10 +91,13 @@ export function AimSection({
   aim: AimRow;
   filter: AimMomentType | null;
 }) {
-  const metrics = aimMetrics(aim);
+  const metrics = aimMetrics(aim)
+    .filter((m) => !isHiddenMetric(m.key))
+    .map((m) => (UNJUDGED_METRICS.has(m.key) ? { ...m, status: "none" as const } : m));
+  const moments = aim.moments.filter((m) => !isHiddenType(m.type));
   const counts = new Map<AimMomentType, number>();
-  for (const m of aim.moments) counts.set(m.type, (counts.get(m.type) ?? 0) + 1);
-  const shown = filter ? aim.moments.filter((m) => m.type === filter) : aim.moments;
+  for (const m of moments) counts.set(m.type, (counts.get(m.type) ?? 0) + 1);
+  const shown = filter ? moments.filter((m) => m.type === filter) : moments;
   const filterHref = (t: AimMomentType | null) =>
     `/mechanics/${matchId}?player=${steamId}${t ? `&aim=${t}` : ""}#celowanie`;
 
@@ -188,7 +192,7 @@ export function AimSection({
           Momenty <span className="font-mono text-[var(--text-tertiary)]">({shown.length})</span>
         </h3>
         <div className="mb-3 flex flex-wrap gap-1.5">
-          <FilterChip href={filterHref(null)} active={filter === null} label="Wszystkie" count={aim.moments.length} />
+          <FilterChip href={filterHref(null)} active={filter === null} label="Wszystkie" count={moments.length} />
           {(Object.keys(MOMENT_LABEL) as AimMomentType[])
             .filter((t) => counts.has(t))
             .map((t) => (

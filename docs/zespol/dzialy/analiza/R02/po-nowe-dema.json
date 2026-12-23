@@ -1,0 +1,984 @@
+{
+ "kod": "271fc33",
+ "wersje": "f6.m4.a6.t8.u6.r3",
+ "graczoRundy": {
+  "pro": 660,
+  "pub": 639
+ },
+ "mecze": [
+  {
+   "match": "hltv-de_mirage-2394170",
+   "src": "pro",
+   "zgloszen": 58
+  },
+  {
+   "match": "valve-de_mirage-472514809",
+   "src": "valve",
+   "zgloszen": 8
+  },
+  {
+   "match": "hltv-de_nuke-221001",
+   "src": "pro",
+   "zgloszen": 125
+  },
+  {
+   "match": "esea-de_dust2-2c5bdd12",
+   "src": "esea",
+   "zgloszen": 93
+  },
+  {
+   "match": "hltv-de_inferno-2395492",
+   "src": "pro",
+   "zgloszen": 132
+  },
+  {
+   "match": "faceit-de_mirage-6de46e85",
+   "src": "faceit",
+   "zgloszen": 193
+  }
+ ],
+ "typy": [
+  {
+   "typ": "moving_shot",
+   "n": 193,
+   "pro": 3.67,
+   "pub": 3.46,
+   "prawdziwy": [
+    7,
+    7
+   ],
+   "watpliwy": [
+    3,
+    6
+   ],
+   "falszywy": [
+    2,
+    11
+   ],
+   "ukryty": false
+  },
+  {
+   "typ": "late_strafe",
+   "n": 29,
+   "pro": 0.51,
+   "pub": 0.56,
+   "prawdziwy": [
+    2,
+    2
+   ],
+   "watpliwy": [
+    4,
+    7
+   ],
+   "falszywy": [
+    0,
+    15
+   ],
+   "ukryty": false
+  },
+  {
+   "typ": "first_bullet",
+   "n": 0,
+   "pro": 0,
+   "pub": 0,
+   "prawdziwy": [
+    0,
+    0
+   ],
+   "watpliwy": [
+    0,
+    0
+   ],
+   "falszywy": [
+    0,
+    0
+   ],
+   "ukryty": false
+  },
+  {
+   "typ": "spray",
+   "n": 18,
+   "pro": 0.47,
+   "pub": 0.19,
+   "prawdziwy": [
+    6,
+    6
+   ],
+   "watpliwy": [
+    1,
+    1
+   ],
+   "falszywy": [
+    0,
+    17
+   ],
+   "ukryty": false
+  },
+  {
+   "typ": "air_shot",
+   "n": 3,
+   "pro": 0,
+   "pub": 0.11,
+   "prawdziwy": [
+    0,
+    1
+   ],
+   "watpliwy": [
+    1,
+    3
+   ],
+   "falszywy": [
+    3,
+    20
+   ],
+   "ukryty": false
+  },
+  {
+   "typ": "crosshair",
+   "n": 29,
+   "pro": 0.51,
+   "pub": 0.56,
+   "prawdziwy": [
+    3,
+    4
+   ],
+   "watpliwy": [
+    4,
+    9
+   ],
+   "falszywy": [
+    0,
+    11
+   ],
+   "ukryty": false
+  },
+  {
+   "typ": "reaction",
+   "n": 0,
+   "pro": 0,
+   "pub": 0,
+   "prawdziwy": [
+    0,
+    2
+   ],
+   "watpliwy": [
+    0,
+    1
+   ],
+   "falszywy": [
+    0,
+    4
+   ],
+   "ukryty": true
+  },
+  {
+   "typ": "ttd",
+   "n": 0,
+   "pro": 0,
+   "pub": 0,
+   "prawdziwy": [
+    0,
+    0
+   ],
+   "watpliwy": [
+    0,
+    0
+   ],
+   "falszywy": [
+    0,
+    0
+   ],
+   "ukryty": true
+  },
+  {
+   "typ": "overflick",
+   "n": 0,
+   "pro": 0,
+   "pub": 0,
+   "prawdziwy": [
+    0,
+    2
+   ],
+   "watpliwy": [
+    0,
+    2
+   ],
+   "falszywy": [
+    0,
+    14
+   ],
+   "ukryty": true
+  },
+  {
+   "typ": "headshots",
+   "n": 0,
+   "pro": 0,
+   "pub": 0,
+   "prawdziwy": [
+    0,
+    0
+   ],
+   "watpliwy": [
+    0,
+    0
+   ],
+   "falszywy": [
+    0,
+    0
+   ],
+   "ukryty": false
+  },
+  {
+   "typ": "preaim",
+   "n": 0,
+   "pro": 0,
+   "pub": 0,
+   "prawdziwy": [
+    0,
+    0
+   ],
+   "watpliwy": [
+    0,
+    0
+   ],
+   "falszywy": [
+    0,
+    0
+   ],
+   "ukryty": false
+  },
+  {
+   "typ": "dry_peek",
+   "n": 36,
+   "pro": 0.62,
+   "pub": 0.71,
+   "prawdziwy": [
+    9,
+    9
+   ],
+   "watpliwy": [
+    1,
+    13
+   ],
+   "falszywy": [
+    1,
+    22
+   ],
+   "ukryty": false
+  },
+  {
+   "typ": "reload",
+   "n": 3,
+   "pro": 0.04,
+   "pub": 0.08,
+   "prawdziwy": [
+    3,
+    3
+   ],
+   "watpliwy": [
+    0,
+    7
+   ],
+   "falszywy": [
+    0,
+    9
+   ],
+   "ukryty": false
+  },
+  {
+   "typ": "noise",
+   "n": 0,
+   "pro": 0,
+   "pub": 0,
+   "prawdziwy": [
+    0,
+    1
+   ],
+   "watpliwy": [
+    0,
+    3
+   ],
+   "falszywy": [
+    0,
+    26
+   ],
+   "ukryty": true
+  },
+  {
+   "typ": "jump",
+   "n": 0,
+   "pro": 0,
+   "pub": 0,
+   "prawdziwy": [
+    0,
+    1
+   ],
+   "watpliwy": [
+    0,
+    4
+   ],
+   "falszywy": [
+    0,
+    19
+   ],
+   "ukryty": true
+  },
+  {
+   "typ": "smoke_early",
+   "n": 0,
+   "pro": 0,
+   "pub": 0,
+   "prawdziwy": [
+    0,
+    1
+   ],
+   "watpliwy": [
+    0,
+    3
+   ],
+   "falszywy": [
+    0,
+    21
+   ],
+   "ukryty": true
+  },
+  {
+   "typ": "smoke_void",
+   "n": 0,
+   "pro": 0,
+   "pub": 0,
+   "prawdziwy": [
+    0,
+    0
+   ],
+   "watpliwy": [
+    0,
+    4
+   ],
+   "falszywy": [
+    0,
+    10
+   ],
+   "ukryty": true
+  },
+  {
+   "typ": "flash_blind",
+   "n": 0,
+   "pro": 0,
+   "pub": 0,
+   "prawdziwy": [
+    0,
+    0
+   ],
+   "watpliwy": [
+    0,
+    0
+   ],
+   "falszywy": [
+    0,
+    0
+   ],
+   "ukryty": false
+  },
+  {
+   "typ": "team_flash",
+   "n": 96,
+   "pro": 2.04,
+   "pub": 1.5,
+   "prawdziwy": [
+    10,
+    11
+   ],
+   "watpliwy": [
+    0,
+    5
+   ],
+   "falszywy": [
+    0,
+    8
+   ],
+   "ukryty": false
+  },
+  {
+   "typ": "flash_no_peek",
+   "n": 0,
+   "pro": 0,
+   "pub": 0,
+   "prawdziwy": [
+    0,
+    3
+   ],
+   "watpliwy": [
+    0,
+    6
+   ],
+   "falszywy": [
+    0,
+    15
+   ],
+   "ukryty": true
+  },
+  {
+   "typ": "he_no_effect",
+   "n": 0,
+   "pro": 0,
+   "pub": 0,
+   "prawdziwy": [
+    0,
+    3
+   ],
+   "watpliwy": [
+    0,
+    5
+   ],
+   "falszywy": [
+    0,
+    16
+   ],
+   "ukryty": true
+  },
+  {
+   "typ": "molotov_no_effect",
+   "n": 0,
+   "pro": 0,
+   "pub": 0,
+   "prawdziwy": [
+    0,
+    0
+   ],
+   "watpliwy": [
+    0,
+    4
+   ],
+   "falszywy": [
+    0,
+    20
+   ],
+   "ukryty": true
+  },
+  {
+   "typ": "nade_team_damage",
+   "n": 4,
+   "pro": 0.11,
+   "pub": 0.04,
+   "prawdziwy": [
+    4,
+    4
+   ],
+   "watpliwy": [
+    0,
+    0
+   ],
+   "falszywy": [
+    0,
+    1
+   ],
+   "ukryty": false
+  },
+  {
+   "typ": "death_with_utility",
+   "n": 79,
+   "pro": 1.38,
+   "pub": 1.54,
+   "prawdziwy": [
+    7,
+    8
+   ],
+   "watpliwy": [
+    3,
+    6
+   ],
+   "falszywy": [
+    1,
+    10
+   ],
+   "ukryty": false
+  },
+  {
+   "typ": "lineup_miss",
+   "n": 0,
+   "pro": 0,
+   "pub": 0,
+   "prawdziwy": [
+    0,
+    0
+   ],
+   "watpliwy": [
+    0,
+    4
+   ],
+   "falszywy": [
+    0,
+    5
+   ],
+   "ukryty": true
+  },
+  {
+   "typ": "untraded_death",
+   "n": 51,
+   "pro": 0.69,
+   "pub": 1.2,
+   "prawdziwy": [
+    3,
+    5
+   ],
+   "watpliwy": [
+    0,
+    5
+   ],
+   "falszywy": [
+    0,
+    14
+   ],
+   "ukryty": false
+  },
+  {
+   "typ": "missed_trade",
+   "n": 33,
+   "pro": 0.73,
+   "pub": 0.49,
+   "prawdziwy": [
+    3,
+    4
+   ],
+   "watpliwy": [
+    2,
+    4
+   ],
+   "falszywy": [
+    0,
+    20
+   ],
+   "ukryty": false
+  },
+  {
+   "typ": "entry_death",
+   "n": 22,
+   "pro": 0.4,
+   "pub": 0.41,
+   "prawdziwy": [
+    12,
+    12
+   ],
+   "watpliwy": [
+    8,
+    8
+   ],
+   "falszywy": [
+    2,
+    2
+   ],
+   "ukryty": false
+  },
+  {
+   "typ": "lurk_death",
+   "n": 6,
+   "pro": 0.11,
+   "pub": 0.11,
+   "prawdziwy": [
+    4,
+    4
+   ],
+   "watpliwy": [
+    1,
+    4
+   ],
+   "falszywy": [
+    1,
+    5
+   ],
+   "ukryty": false
+  },
+  {
+   "typ": "early_rotation",
+   "n": 0,
+   "pro": 0,
+   "pub": 0,
+   "prawdziwy": [
+    0,
+    0
+   ],
+   "watpliwy": [
+    0,
+    0
+   ],
+   "falszywy": [
+    0,
+    9
+   ],
+   "ukryty": true
+  },
+  {
+   "typ": "postplant_death",
+   "n": 2,
+   "pro": 0.04,
+   "pub": 0.04,
+   "prawdziwy": [
+    1,
+    2
+   ],
+   "watpliwy": [
+    1,
+    2
+   ],
+   "falszywy": [
+    0,
+    13
+   ],
+   "ukryty": false
+  },
+  {
+   "typ": "retake_solo",
+   "n": 0,
+   "pro": 0,
+   "pub": 0,
+   "prawdziwy": [
+    0,
+    0
+   ],
+   "watpliwy": [
+    0,
+    5
+   ],
+   "falszywy": [
+    0,
+    5
+   ],
+   "ukryty": true
+  },
+  {
+   "typ": "bad_force",
+   "n": 0,
+   "pro": 0,
+   "pub": 0,
+   "prawdziwy": [
+    0,
+    5
+   ],
+   "watpliwy": [
+    0,
+    15
+   ],
+   "falszywy": [
+    0,
+    29
+   ],
+   "ukryty": true
+  },
+  {
+   "typ": "no_drop",
+   "n": 0,
+   "pro": 0,
+   "pub": 0,
+   "prawdziwy": [
+    0,
+    0
+   ],
+   "watpliwy": [
+    0,
+    0
+   ],
+   "falszywy": [
+    0,
+    1
+   ],
+   "ukryty": false
+  },
+  {
+   "typ": "death_with_money",
+   "n": 0,
+   "pro": 0,
+   "pub": 0,
+   "prawdziwy": [
+    0,
+    19
+   ],
+   "watpliwy": [
+    0,
+    20
+   ],
+   "falszywy": [
+    0,
+    42
+   ],
+   "ukryty": true
+  },
+  {
+   "typ": "predictable_position",
+   "n": 0,
+   "pro": 0,
+   "pub": 0,
+   "prawdziwy": [
+    0,
+    0
+   ],
+   "watpliwy": [
+    0,
+    5
+   ],
+   "falszywy": [
+    0,
+    4
+   ],
+   "ukryty": true
+  },
+  {
+   "typ": "isolated_aggression",
+   "n": 1,
+   "pro": 0,
+   "pub": 0.04,
+   "prawdziwy": [
+    1,
+    1
+   ],
+   "watpliwy": [
+    0,
+    0
+   ],
+   "falszywy": [
+    0,
+    3
+   ],
+   "ukryty": false
+  },
+  {
+   "typ": "clutch_decision",
+   "n": 4,
+   "pro": 0.15,
+   "pub": 0,
+   "prawdziwy": [
+    2,
+    3
+   ],
+   "watpliwy": [
+    2,
+    5
+   ],
+   "falszywy": [
+    0,
+    14
+   ],
+   "ukryty": false
+  }
+ ],
+ "razem": {
+  "typ": "RAZEM",
+  "n": 609,
+  "pro": 11.45,
+  "pub": 11.04,
+  "prawdziwy": [
+   77,
+   123
+  ],
+  "watpliwy": [
+   31,
+   166
+  ],
+  "falszywy": [
+   10,
+   435
+  ]
+ },
+ "widoczne": {
+  "typ": "WIDOCZNE DLA GRACZA",
+  "n": 609,
+  "pro": 11.45,
+  "pub": 11.04,
+  "prawdziwy": [
+   77,
+   123
+  ],
+  "watpliwy": [
+   31,
+   166
+  ],
+  "falszywy": [
+   10,
+   435
+  ]
+ },
+ "kontrolna": {
+  "prawdziwy": [
+   34,
+   37
+  ],
+  "watpliwy": [
+   31,
+   43
+  ],
+  "falszywy": [
+   6,
+   11
+  ]
+ },
+ "slepa": {
+  "prawdziwy": [
+   16,
+   16
+  ],
+  "watpliwy": [
+   23,
+   23
+  ],
+  "falszywy": [
+   51,
+   51
+  ]
+ },
+ "slepaTypy": {
+  "air_shot": {
+   "prawdziwy": [
+    0,
+    0
+   ],
+   "watpliwy": [
+    0,
+    0
+   ],
+   "falszywy": [
+    3,
+    3
+   ]
+  },
+  "late_strafe": {
+   "prawdziwy": [
+    1,
+    1
+   ],
+   "watpliwy": [
+    4,
+    4
+   ],
+   "falszywy": [
+    5,
+    5
+   ]
+  },
+  "moving_shot": {
+   "prawdziwy": [
+    3,
+    3
+   ],
+   "watpliwy": [
+    1,
+    1
+   ],
+   "falszywy": [
+    6,
+    6
+   ]
+  },
+  "spray": {
+   "prawdziwy": [
+    2,
+    2
+   ],
+   "watpliwy": [
+    1,
+    1
+   ],
+   "falszywy": [
+    6,
+    6
+   ]
+  },
+  "crosshair": {
+   "prawdziwy": [
+    0,
+    0
+   ],
+   "watpliwy": [
+    3,
+    3
+   ],
+   "falszywy": [
+    7,
+    7
+   ]
+  },
+  "dry_peek": {
+   "prawdziwy": [
+    4,
+    4
+   ],
+   "watpliwy": [
+    2,
+    2
+   ],
+   "falszywy": [
+    4,
+    4
+   ]
+  },
+  "missed_trade": {
+   "prawdziwy": [
+    0,
+    0
+   ],
+   "watpliwy": [
+    2,
+    2
+   ],
+   "falszywy": [
+    8,
+    8
+   ]
+  },
+  "untraded_death": {
+   "prawdziwy": [
+    0,
+    0
+   ],
+   "watpliwy": [
+    4,
+    4
+   ],
+   "falszywy": [
+    5,
+    5
+   ]
+  },
+  "death_with_utility": {
+   "prawdziwy": [
+    3,
+    3
+   ],
+   "watpliwy": [
+    3,
+    3
+   ],
+   "falszywy": [
+    4,
+    4
+   ]
+  },
+  "team_flash": {
+   "prawdziwy": [
+    3,
+    3
+   ],
+   "watpliwy": [
+    3,
+    3
+   ],
+   "falszywy": [
+    3,
+    3
+   ]
+  }
+ },
+ "zgodneOceny": {
+  "prawdziwy": [
+   10,
+   13
+  ],
+  "watpliwy": [
+   1,
+   6
+  ],
+  "falszywy": [
+   1,
+   15
+  ]
+ }
+}

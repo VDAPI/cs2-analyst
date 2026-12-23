@@ -155,6 +155,37 @@ export async function getFindings(prisma: PrismaClient, matchId: string, steamId
   return steamId ? rows.filter((f) => f.steamId === steamId) : [...rows];
 }
 
+/**
+ * Rebuild findings stored by older rules, newest matches first, so lists that
+ * read the rows directly (progress, training plan, clips) don't mix two sets
+ * of rules until each match happens to be opened. Runs at worker startup.
+ */
+export async function backfillFindings(
+  prisma: PrismaClient,
+  { limit = 500, log }: { limit?: number; log?: (line: string) => void } = {}
+): Promise<number> {
+  const matches = await prisma.match.findMany({
+    where: {
+      upload: { status: "COMPLETED", deletedAt: null },
+      OR: [{ findingsVersion: null }, { findingsVersion: { not: findingsStamp() } }],
+      rounds: { some: { ticks: { isNot: null } } },
+    },
+    select: { id: true },
+    orderBy: { date: "desc" },
+    take: limit,
+  });
+  let done = 0;
+  for (const m of matches) {
+    try {
+      await computeAndPersistFindings(prisma, m.id);
+      done++;
+    } catch (err) {
+      log?.(` match=${m.id} failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  return done;
+}
+
 type FindingRow = Awaited<ReturnType<PrismaClient["finding"]["findMany"]>>[number];
 
 /** Least recently used first (Map keeps insertion order). */
