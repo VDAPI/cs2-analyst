@@ -3,6 +3,7 @@
  * (nothing language-specific is stored). Shared by the bell (client) and the
  * push sender (worker).
  */
+import { failureReason } from "@/lib/uploads/failure";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import type { TFunction } from "@/lib/i18n/translate";
 
@@ -51,7 +52,7 @@ export function notificationView(
   return {
     title: t("notifications.failedTitle"),
     body: n.data.error
-      ? t("notifications.failedBody", { match, error: n.data.error.slice(0, 140) })
+      ? t("notifications.failedBody", { match, error: t(`queue.failure.${failureReason(n.data.error)}`) })
       : t("notifications.failedBodyNoError", { match }),
     url: "/queue",
   };

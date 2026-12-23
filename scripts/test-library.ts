@@ -17,7 +17,7 @@ import { execFileSync } from "node:child_process";
 import { gzipSync, zstdCompressSync } from "node:zlib";
 import { receiveDemo, sweepPartialUploads, UploadError } from "@/lib/uploads/receive-demo";
 import { demoPacking, unpackedName } from "@/lib/uploads/packing";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { getR2Config, objectTarget, signS3Request } from "@/lib/storage/r2";
 import { deleteStoredDemo, parseDemoLocation, shouldDeleteDemo } from "@/lib/storage/demo-store";
@@ -33,7 +33,9 @@ import {
 } from "@/lib/limits";
 import { filterHistory, historyMaps } from "@/lib/faceit/filters";
 import { userResult } from "@/lib/faceit/sync";
-import { demoState, queueStage } from "@/lib/library";
+import { demoState, queueForecast, queueStage } from "@/lib/library";
+import { failureReason, isTransient, needsNewFile } from "@/lib/uploads/failure";
+import { claimAnalysis, deadJobs, type AliveStore } from "@/lib/uploads/queue-watch";
 import type { FaceitMatchDetail } from "@/lib/faceit/types";
 import { dateFromFileName, faceitIdFromFileName, pickMatchDate, playedAtHint } from "@/lib/parsers/match-date";
 
@@ -193,6 +195,59 @@ async function main() {
   check("DOWNLOADING maps to the downloading stage", queueStage("DOWNLOADING") === "downloading");
 
   await uploads();
+  await queueRecovery();
+}
+
+/** Lost analyses, waiting times and what the player is told. */
+async function queueRecovery() {
+  const data = new Map<string, string>();
+  const store: AliveStore = {
+    get: async (k) => data.get(k) ?? null,
+    set: async (k, v) => (data.has(k) ? null : (data.set(k, v), "OK")),
+    expire: async () => 1,
+    del: async (...keys) => keys.filter((k) => data.delete(k)).length,
+  };
+  const release = await claimAnalysis(store, "u1");
+  check("an analysis is claimed once", release !== null && (await claimAnalysis(store, "u1")) === null);
+  await release?.();
+  check("a finished analysis can be claimed again", data.size === 0);
+
+  const DEAD_PID = 2 ** 22 + 1; // above Linux's largest pid
+  data.set("parse:alive:crashed", `${hostname()}:${DEAD_PID}`);
+  data.set("parse:alive:elsewhere", "other-host:1");
+  data.set("parse:alive:running", `${hostname()}:${process.pid}`);
+  const now = Date.now();
+  const job = (uploadId: string, ageS: number) => ({ id: uploadId, data: { uploadId }, processedOn: now - ageS * 1000 });
+  const dead = await deadJobs([job("crashed", 5), job("elsewhere", 90), job("running", 300), job("silent", 90), job("starting", 5)], store, now);
+  check("only jobs whose worker is gone are given up", dead.map((j) => j.id).join() === "crashed,silent");
+  check("a dead worker's claim can be taken over", (await claimAnalysis(store, "crashed").then((r) => r?.().then(() => true))) === true);
+
+  const line = [
+    { id: "a", running: true, progress: 50 },
+    { id: "b", running: true, progress: 0 },
+    { id: "c", running: false, progress: 0 },
+    { id: "d", running: false, progress: 0 },
+    { id: "e", running: false, progress: 0 },
+  ];
+  const f = queueForecast(line, 20_000);
+  check("running analyses finish by their progress", f.get("a")?.readyInS === 10 && f.get("b")?.readyInS === 20 && f.get("a")?.ahead === null);
+  check("waiting ones take the first free process", f.get("c")?.readyInS === 30 && f.get("d")?.readyInS === 40 && f.get("e")?.readyInS === 50);
+  check("place in the queue", f.get("c")?.ahead === 0 && f.get("e")?.ahead === 2);
+  const unknown = queueForecast(line, null);
+  check("no recent analyses: the place, but no time", unknown.get("e")?.ahead === 2 && unknown.get("e")?.readyInS === null);
+
+  check(
+    "failure reasons",
+    failureReason("This is a CS:GO demo. Only CS2 demos can be analysed.") === "csgo" &&
+      failureReason("This file is not a CS2 demo") === "notDemo" &&
+      failureReason("Demo file is corrupt or not a CS2 demo") === "notDemo" &&
+      failureReason("The packed file is damaged") === "damaged" &&
+      failureReason("job stalled more than allowable limit") === "interrupted" &&
+      failureReason("The replay is no longer available on Valve's servers") === "gone" &&
+      failureReason(null) === "server"
+  );
+  check("a bad file needs another one, a broken analysis a retry", needsNewFile("damaged") && !needsNewFile("interrupted") && !needsNewFile("server"));
+  check("only passing faults run again by themselves", isTransient("read ECONNRESET") && isTransient("Can't reach database server at `db:5432`") && !isTransient("The packed file is damaged"));
 }
 
 /** Uses the system bzip2 (on CI images and every Linux / macOS). */

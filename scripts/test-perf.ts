@@ -125,6 +125,7 @@ const GB = 1024 ** 3;
 check("default: small machine gets 1 process", parseProcessCount(undefined, 2, 8 * GB) === 1);
 check("default: 4 cores + 16 GB gets 2", parseProcessCount(undefined, 4, 16 * GB) === 2);
 check("default: 8 cores but 8 GB gets 1", parseProcessCount(undefined, 8, 8 * GB) === 1);
+check("default: 8 cores + 16 GB gets 3, never more", parseProcessCount(undefined, 8, 16 * GB) === 3 && parseProcessCount(undefined, 32, 128 * GB) === 3);
 check("PARSE_WORKERS=3 is honoured", parseProcessCount("3", 8, 4 * GB) === 3);
 check("PARSE_WORKERS is capped at the core count", parseProcessCount("16", 4, 64 * GB) === 4);
 check("garbage PARSE_WORKERS falls back to the default", parseProcessCount("abc", 2, 4 * GB) === 1 && parseProcessCount("0", 2, 4 * GB) === 1);

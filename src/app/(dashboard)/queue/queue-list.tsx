@@ -26,6 +26,7 @@ import {
 import { MapThumb, SourceBadge } from "@/components/match";
 import { formatDateTime } from "@/lib/utils/formatters";
 import type { QueueItem, QueueStage } from "@/lib/library";
+import { useT } from "@/lib/i18n/client";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 
 const STAGE_LABEL: Record<QueueStage, string> = {
@@ -64,6 +65,7 @@ function StageIcon({ stage }: { stage: QueueStage }) {
 }
 
 export function QueueList({ initialItems }: { initialItems: QueueItem[] }) {
+  const t = useT();
   const [items, setItems] = useState(initialItems);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -80,8 +82,8 @@ export function QueueList({ initialItems }: { initialItems: QueueItem[] }) {
   const hasActive = items.some((i) => ACTIVE.includes(i.stage));
   useEffect(() => {
     if (!hasActive) return;
-    const t = setInterval(refresh, 3000);
-    return () => clearInterval(t);
+    const timer = setInterval(refresh, 3000);
+    return () => clearInterval(timer);
   }, [hasActive, refresh]);
 
   const act = async (id: string, method: "POST" | "DELETE", path: string) => {
@@ -126,6 +128,12 @@ export function QueueList({ initialItems }: { initialItems: QueueItem[] }) {
     failed: items.filter((i) => i.stage === "failed").length,
   };
 
+  // Several demos dropped at once (e.g. a rival's before a match): when can they all be read?
+  const waits = items.filter((i) => ACTIVE.includes(i.stage)).map((i) => i.readyInS);
+  const allReadyInS = waits.length > 1 && waits.every((w) => w !== null) ? Math.max(...(waits as number[])) : null;
+  const inTime = (s: number) =>
+    s < 60 ? t("queue.underMinute") : t("queue.minutes", { n: Math.ceil(s / 60) });
+
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-3 gap-2 sm:max-w-md">
@@ -148,6 +156,11 @@ export function QueueList({ initialItems }: { initialItems: QueueItem[] }) {
       {error && (
         <p role="alert" className="flex items-center gap-1.5 text-sm text-[var(--mistake)]">
           <AlertCircle className="h-4 w-4 flex-shrink-0" aria-hidden /> {error}
+        </p>
+      )}
+      {allReadyInS !== null && (
+        <p className="text-sm text-[var(--text-primary)]" role="status">
+          {t("queue.allReadyIn", { time: inTime(allReadyInS) })}
         </p>
       )}
       {items.map((it) => {
@@ -189,12 +202,17 @@ export function QueueList({ initialItems }: { initialItems: QueueItem[] }) {
                     <span aria-hidden> · </span>
                     <span className="font-mono tabular-nums">{formatDateTime(it.createdAt)}</span>
                   </p>
-                  {it.error && it.stage !== "done" && (
-                    <p
-                      className={`mt-1 break-words text-xs ${it.stage === "failed" ? "text-[var(--mistake)]" : "text-[var(--text-secondary)]"}`}
-                    >
-                      {it.error}
+                  {it.failure && (
+                    <p className="mt-1 text-xs text-[var(--mistake)]">{t(`queue.failure.${it.failure}`)}</p>
+                  )}
+                  {active && it.readyInS !== null && (
+                    <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                      {it.ahead ? `${t("queue.ahead", { n: it.ahead })} · ` : ""}
+                      {t("queue.readyIn", { time: inTime(it.readyInS) })}
                     </p>
+                  )}
+                  {active && it.readyInS === null && !!it.ahead && (
+                    <p className="mt-1 text-xs text-[var(--text-secondary)]">{t("queue.ahead", { n: it.ahead })}</p>
                   )}
                   {it.stage === "parsing" && (
                     <Progress value={it.progress} label="Postęp analizy" className="mt-2" />
@@ -213,7 +231,13 @@ export function QueueList({ initialItems }: { initialItems: QueueItem[] }) {
                     Raport
                   </Link>
                 )}
-                {it.stage === "failed" && (
+                {it.stage === "failed" && it.needsNewFile && (
+                  <Link href="/upload" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                    <Upload className="h-3.5 w-3.5" aria-hidden />
+                    {t("queue.uploadAgain")}
+                  </Link>
+                )}
+                {it.stage === "failed" && !it.needsNewFile && (
                   <Button
                     size="sm"
                     variant="secondary"
