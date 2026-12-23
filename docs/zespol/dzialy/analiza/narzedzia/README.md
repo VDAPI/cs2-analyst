@@ -23,10 +23,12 @@ npx tsx $T --sample 60 --seed 1 --out proba.json                # nowa próba do
 - Po zmianie schematu Prisma w `--src` potrzebny jest jego `prisma generate` i baza z nowymi kolumnami.
 
 ## werdykty.json
-815 ręcznie ocenionych zgłoszeń. `set: "audyt"` = 724 z audytu R01 (123 prawdziwe, 166 wątpliwych, 435 fałszywych),
+905 ręcznie ocenionych zgłoszeń. `set: "audyt"` = 724 z audytu R01 (123 prawdziwe, 166 wątpliwych, 435 fałszywych),
 `"kontrolna"` = 91 dobranych spośród zostających w wariantach, więc nie wolno liczyć z nich ogólnej trafności.
 `second` = druga, ślepa ocena (58). `match` = nazwa pliku dema bez `.dem`, `target` = wróg w zgłoszeniu.
 Progi dobierano na tych samych momentach: wynik potwierdza dopiero nowa próba z `--sample`.
+`"slepa-R02"` = 90 wylosowanych po zmianie reguł, ocenionych bez znajomości reguł (16 prawdziwych, 23 wątpliwe, 51 fałszywych):
+to jest uczciwa miara. Wynik na zbiorze `audyt` jest zawyżony, bo na nim dobierano reguły.
 
 ## moment.ts, predkosc.ts
 Moment z bazy na radarze (PNG) i kontrola prędkości w klatkach; użycie w nagłówku plików.

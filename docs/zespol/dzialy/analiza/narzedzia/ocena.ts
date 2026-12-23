@@ -156,9 +156,9 @@ async function main() {
   const pr = { pro: 0, pub: 0 };
   for (const m of matches) pr[m.src === "pro" ? "pro" : "pub"] += m.playerRounds;
   const rate = (l: any[], g: "pro" | "pub") => (pr[g] ? +((l.filter((f) => (f.src === "pro") === (g === "pro")).length / pr[g]) * ROUNDS_PER_MATCH).toFixed(2) : null);
-  const audit = verdicts.filter((v: any) => v.set === "audyt"), control = verdicts.filter((v: any) => v.set !== "audyt");
+  const audit = verdicts.filter((v: any) => v.set === "audyt"), control = verdicts.filter((v: any) => v.set === "kontrolna"), blind = verdicts.filter((v: any) => v.set?.startsWith("slepa"));
   const visible = findings.filter((f) => !hidden.has(f.type));
-  const { taken } = matchVerdicts(audit, findings), seen = matchVerdicts(audit, visible).taken, seenControl = matchVerdicts(control, visible).taken;
+  const { taken } = matchVerdicts(audit, findings), seen = matchVerdicts(audit, visible).taken, seenControl = matchVerdicts(control, visible).taken, seenBlind = matchVerdicts(blind, visible).taken;
   /** [ile zostaje, ile oceniono] na każdy werdykt. */
   const survive = (l: any[], map: Map<any, any>) => Object.fromEntries(VERDICTS.map((k) => {
     const a = l.filter((v) => v.verdict === k);
@@ -172,6 +172,8 @@ async function main() {
     razem: row("RAZEM", findings, audit),
     widoczne: hidden.size ? row("WIDOCZNE DLA GRACZA", visible, audit, seen) : null,
     kontrolna: survive(control, seenControl),
+    slepa: survive(blind, seenBlind),
+    slepaTypy: Object.fromEntries([...new Set(blind.map((v: any) => v.type))].map((t) => [t, survive(blind.filter((v: any) => v.type === t), seenBlind)])),
     zgodneOceny: survive(audit.filter((v: any) => v.second?.verdict === v.verdict), seen),
   };
   print(result, opt("--przed") ? JSON.parse(readFileSync(resolve(opt("--przed")!), "utf8")) : null);
@@ -200,6 +202,8 @@ function print(r: any, before: any) {
   out(head); bar(); body.forEach(out); bar(); sums.forEach(out);
   const tail = (n: string, x: any) => console.log(`${n}: prawdziwe ${of(x.prawdziwy)}, wątpliwe ${of(x.watpliwy)}, fałszywe ${of(x.falszywy)}`);
   tail("\nPróba kontrolna (wybrana spośród zostających w wariantach z audytu)", r.kontrolna);
+  tail("Ślepe próby (oceniający nie znali reguł)", r.slepa);
+  for (const [t, x] of Object.entries(r.slepaTypy)) tail(`  ${t}`, x);
   tail("Tylko oceny zgodne u dwóch oceniających", r.zgodneOceny);
 }
 
