@@ -138,7 +138,7 @@ export function drawFloorLabel(ctx: CanvasRenderingContext2D, config: RadarConfi
   ctx.font = `600 ${14 * k * ui}px "Chakra Petch", sans-serif`;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.fillText(`▼ ${text}`, (box.x + box.w * 0.55) * k, (box.y + 4) * k);
+  ctx.fillText(`▼ ${text}`, (box.x + box.w * 0.62) * k, (box.y + 4) * k);
   ctx.restore();
 }
 

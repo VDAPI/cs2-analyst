@@ -205,7 +205,7 @@ export function CalloutCanvas(props: Props) {
     const g = c.getContext("2d");
     if (g && radar) {
       drawZoneRadar(g, radar, map);
-      drawFloorLabel(g, radarConfigFor(map), t("calloutMap.lower"));
+      drawFloorLabel(g, radarConfigFor(map), t("calloutMap.lower"), 1.6);
     }
     return c;
   }, [radar, map, t]);
@@ -277,6 +277,17 @@ export function CalloutCanvas(props: Props) {
       }
     }
     g.globalAlpha = 1;
+    // Next to suggestions the zones already drawn stand out: they win, suggestions go around them.
+    if (quiet)
+      for (const path of zones.flatMap((z) => zonePath(z.points, z.level))) {
+        g.fillStyle = colours.accent;
+        g.globalAlpha = 0.28;
+        g.fill(path);
+        g.globalAlpha = 1;
+        g.strokeStyle = colours.accentHover;
+        g.lineWidth = 2 * px;
+        g.stroke(path);
+      }
     if (!draft)
       for (const p of proposalPaths) {
         const on = selected?.kind === "proposal" && selected.id === p.proposal.id;
@@ -342,7 +353,8 @@ export function CalloutCanvas(props: Props) {
     if (edited && draft && draft.fields.name.trim()) add(draft.fields.name.trim(), [labelPoint(edited)], big, 700, colours.textPrimary, true);
     if (edited && tool === "corners") for (const p of edited.map(at)) blocked.push([p[0] - 9, p[1] - 9, p[0] + 9, p[1] + 9]);
     if (!draft && proposalPaths.length > 0) {
-      // Suggestions replace the map's own names, so the two never mix.
+      // Suggestions replace the map's own names, so the two never mix; drawn zones keep theirs.
+      for (const z of zones) add(z.name, plane.floorsOf(z.level).map((f) => labelPoint(z.points.map((p) => plane.toCanvas(p, f)))), plain, 700, colours.accentHover, true);
       const picked = selected?.kind === "proposal" ? selected.id : -1;
       for (const { proposal, ready } of [...proposalPaths].sort((a, b) => Number(b.proposal.id === picked) - Number(a.proposal.id === picked) || zoneArea(b.proposal.points) - zoneArea(a.proposal.points)))
         add(proposal.name, [labelPoint(proposal.points.map((p) => plane.toCanvas(p, plane.floorsOf(proposal.level)[0])))], plain, 600, ready ? colours.textPrimary : colours.textTertiary, proposal.id === picked);
