@@ -8,7 +8,7 @@ import { ModeBadge, moneyLabel, OverviewSubscriptions } from "@/components/admin
 import { countAdminUploads, getAdminBilling, getAdminIssues, getAdminOverview, type AdminBilling } from "@/lib/admin/data";
 import { dayOf, type IssueList } from "@/lib/admin/issues";
 import { formatDuration } from "@/lib/admin/metrics";
-import { getQueueStats } from "@/lib/admin/queue-stats";
+import { getQueueStats, retryBlock } from "@/lib/admin/queue-stats";
 import { serverConfig } from "@/lib/admin/server-config";
 import { requireAdminPage } from "@/lib/admin/session";
 import type { Locale } from "@/lib/i18n/config";
@@ -94,7 +94,7 @@ export default async function AdminOverviewPage() {
 
   const left = (
     <>
-      <OverviewIssues list={issues} analyses={counts.failed} redisOk={queue.ok} now={now} />
+      <OverviewIssues list={issues} analyses={counts.failed} retryBlock={retryBlock(queue)} now={now} />
       <Panel
         id="admin.traffic"
         title={t("admin.traffic.title")}

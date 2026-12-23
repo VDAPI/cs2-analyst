@@ -9,7 +9,7 @@ import { AdminNav } from "@/components/admin/admin-nav";
 import { AdminAnalysesList } from "@/components/admin/admin-analyses-list";
 import { AnalysesStats } from "@/components/admin/analyses-stats";
 import { ADMIN_UPLOAD_ROWS, countAdminUploads, getAdminOverview, getAdminUploads, type AdminUploadFilter } from "@/lib/admin/data";
-import { getQueueStats } from "@/lib/admin/queue-stats";
+import { getQueueStats, retryBlock } from "@/lib/admin/queue-stats";
 import { cn } from "@/lib/utils/cn";
 import { requireAdminPage } from "@/lib/admin/session";
 import { getT } from "@/lib/i18n/server";
@@ -30,10 +30,11 @@ export default async function AdminAnalysesPage({
   const { t, locale } = await getT();
   const { filter: raw, user: userId } = await searchParams;
   const filter = FILTERS.find((f) => f.key === raw) ?? FILTERS[0];
+  const now = new Date();
   const [rows, counts, overview, queue, only] = await Promise.all([
-    getAdminUploads(filter.key, userId),
-    countAdminUploads(userId),
-    getAdminOverview(),
+    getAdminUploads(filter.key, userId, now),
+    countAdminUploads(userId, now),
+    getAdminOverview(now),
     getQueueStats(),
     userId ? prisma.user.findUnique({ where: { id: userId }, select: { email: true, name: true } }) : null,
   ]);
@@ -54,8 +55,8 @@ export default async function AdminAnalysesPage({
       <AdminNav failed={counts.failed} />
       <AnalysesStats overview={overview} queue={queue} />
 
-      <div className="flex min-h-14 flex-wrap items-center gap-x-3 border-b border-[var(--border)] px-3 py-1.5 sm:px-5">
-        <nav className="flex gap-1.5" aria-label={t("admin.analyses.filter")}>
+      <div className="flex min-h-14 flex-wrap items-center gap-x-3 max-sm:gap-x-0 border-b border-[var(--border)] px-3 py-1.5 sm:px-5">
+        <nav className="flex gap-1.5 max-sm:gap-0" aria-label={t("admin.analyses.filter")}>
           {FILTERS.map((f) => (
             <Link
               key={f.key}
@@ -91,7 +92,7 @@ export default async function AdminAnalysesPage({
         {!queue.ok && <p className="ml-auto text-[13px] text-[var(--mistake)]">{t("admin.stats.queueDown")}</p>}
       </div>
 
-      <AdminAnalysesList rows={rows} emptyTitle={t(filter.empty)} redisOk={queue.ok} />
+      <AdminAnalysesList rows={rows} emptyTitle={t(filter.empty)} retryBlock={retryBlock(queue)} />
       {rows.length >= ADMIN_UPLOAD_ROWS && (
         <p className="border-t border-[var(--divider)] px-3 py-3 text-xs text-[var(--text-tertiary)] sm:px-5">
           {t("admin.analyses.shown")}

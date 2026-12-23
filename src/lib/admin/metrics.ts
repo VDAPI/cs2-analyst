@@ -107,3 +107,10 @@ export function formatDuration(ms: number | null): string {
   if (s < 60) return `${s} s`;
   return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
 }
+
+/** "42 min", "5 h", "3 d". */
+export function ageLabel(at: Date, now: Date): string {
+  const min = Math.floor((now.getTime() - at.getTime()) / 60_000);
+  if (min < 60) return `${min} min`;
+  return min < 48 * 60 ? `${Math.floor(min / 60)} h` : `${Math.floor(min / 1440)} d`;
+}

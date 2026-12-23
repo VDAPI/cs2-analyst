@@ -6,7 +6,9 @@ import { MapThumb, SourceBadge } from "@/components/match";
 import { formatDateTime } from "@/lib/utils/formatters";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { MonoDigits } from "./mono-digits";
-import { formatDuration } from "@/lib/admin/metrics";
+import { failureLine } from "./failure-line";
+import type { RetryBlock } from "@/lib/admin/queue-stats";
+import { ageLabel, formatDuration } from "@/lib/admin/metrics";
 import { getT } from "@/lib/i18n/server";
 import { failureReason, needsNewFile } from "@/lib/uploads/failure";
 import type { AdminUploadRow } from "@/lib/admin/data";
@@ -25,14 +27,15 @@ const NUM = "font-mono tabular-nums";
 export async function AdminAnalysesList({
   rows,
   emptyTitle,
-  redisOk,
+  retryBlock,
 }: {
   rows: AdminUploadRow[];
   emptyTitle: string;
-  /** A retry only queues a job, so it has to wait while the queue is down. */
-  redisOk: boolean;
+  /** A retry only queues a job, so it has to wait for what is down. */
+  retryBlock: RetryBlock;
 }) {
   const { t } = await getT();
+  const now = new Date();
 
   if (rows.length === 0) {
     return <EmptyState icon={CheckCircle} title={emptyTitle} className="rounded-none border-0 bg-transparent shadow-none" />;
@@ -76,11 +79,11 @@ export async function AdminAnalysesList({
                   </p>
                 )}
                 <SourceBadge source={r.source} />
-                {r.status !== "FAILED" && <Badge variant={STATUS_BADGE[r.status]}>{t(`admin.analyses.status.${r.status}`)}</Badge>}
+                {r.status !== "FAILED" && !r.stuck && <Badge variant={STATUS_BADGE[r.status]}>{t(`admin.analyses.status.${r.status}`)}</Badge>}
                 {r.stuck && (
                   <Badge variant="warning">
                     <Hourglass className="h-3.5 w-3.5" aria-hidden />
-                    {t("admin.analyses.stuckBadge")}
+                    <MonoDigits>{t("admin.issues.stuck", { time: ageLabel(new Date(r.updatedAt), now) })}</MonoDigits>
                   </Badge>
                 )}
                 {r.retries > 0 && (
@@ -93,8 +96,7 @@ export async function AdminAnalysesList({
               <div className="flex min-w-0 flex-wrap items-center gap-x-3 text-[13px] leading-5 text-[var(--text-tertiary)]">
                 {failure && (
                   <span className="text-[var(--mistake)]">
-                    {/* The first sentence is the reason, the second is advice for the player. */}
-                    {t(`queue.failure.${failure}`).split(". ")[0].replace(/\.$/, "")}
+                    {failureLine(t, r.error)}
                     {r.error && (
                       <InfoPopover label={t("admin.analyses.rawError")} className="-my-1 ml-0.5">
                         <span className="block max-h-60 select-all overflow-y-auto break-words font-mono text-xs">{r.error}</span>
@@ -140,8 +142,8 @@ export async function AdminAnalysesList({
                   id={r.id}
                   icon
                   variant="secondary"
-                  disabled={!redisOk}
-                  title={redisOk ? undefined : t("admin.issues.waitsForRedis")}
+                  disabled={retryBlock != null}
+                  title={retryBlock ? t(`admin.issues.waitsFor.${retryBlock}`) : undefined}
                   className="shrink-0 text-[var(--text-primary)] max-md:px-3"
                 />
               ) : (

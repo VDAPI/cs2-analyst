@@ -66,14 +66,14 @@ function UserEditor({
   }
 
   return (
-    <div className="mt-3 grid gap-3 border-t border-[var(--divider)] pt-3 sm:grid-cols-[auto_minmax(0,12rem)_auto] sm:items-end">
+    <div className="mt-3 grid gap-3 border-t border-[var(--divider)] pt-3 sm:grid-cols-[14rem_12rem_auto] sm:items-end">
       <label className="flex flex-col gap-1 text-xs text-[var(--text-tertiary)]">
         {t(user.planFromStripe ? "admin.users.planStripe" : "admin.users.plan")}
         <select
           value={plan}
           onChange={(e) => setPlan(e.target.value as Plan)}
           disabled={user.planFromStripe}
-          className="h-11 rounded-lg border border-[var(--border)] bg-[var(--surface-4)] px-3 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-50 md:h-9"
+          className="h-11 rounded-md border border-[var(--border-hover)] bg-[var(--surface-2)] px-3 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-50 md:h-9"
         >
           {PLANS.map((p) => (
             <option key={p} value={p}>

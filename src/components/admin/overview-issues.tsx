@@ -5,10 +5,12 @@ import { buttonVariants, InfoPopover } from "@/components/ui";
 import { MonoDigits } from "@/components/admin/mono-digits";
 import { CheckAgainButton, RetryButton } from "@/components/admin/retry-button";
 import { dayOf, type AdminIssue, type IssueList } from "@/lib/admin/issues";
+import { ageLabel } from "@/lib/admin/metrics";
+import type { RetryBlock } from "@/lib/admin/queue-stats";
 import { formatMoney } from "@/lib/billing/prices";
 import { getT } from "@/lib/i18n/server";
 import type { TFunction } from "@/lib/i18n/translate";
-import { failureReason } from "@/lib/uploads/failure";
+import { failureLine } from "@/components/admin/failure-line";
 import { APP_TIME_ZONE, formatDateTime } from "@/lib/utils/formatters";
 import { cn } from "@/lib/utils/cn";
 
@@ -50,13 +52,6 @@ function Restart({ of, t }: { of: keyof typeof RESTART; t: TFunction }) {
   );
 }
 
-/** "42 min", "5 h", "3 d". */
-function ageLabel(at: Date, now: Date): string {
-  const min = Math.floor((now.getTime() - at.getTime()) / 60_000);
-  if (min < 60) return `${min} min`;
-  return min < 48 * 60 ? `${Math.floor(min / 60)} h` : `${Math.floor(min / 1440)} d`;
-}
-
 function ActionLink({ href, label }: { href: string; label: string }) {
   return (
     <Link href={href} className={cn(buttonVariants({ variant: "secondary" }), ACTION, "text-[var(--text-primary)]")}>
@@ -76,7 +71,7 @@ interface Row {
   action: React.ReactNode;
 }
 
-function rowFor(issue: AdminIssue, t: TFunction, now: Date, redisOk: boolean): Row {
+function rowFor(issue: AdminIssue, t: TFunction, now: Date, retryBlock: RetryBlock): Row {
   switch (issue.kind) {
     case "redis":
       return {
@@ -122,7 +117,7 @@ function rowFor(issue: AdminIssue, t: TFunction, now: Date, redisOk: boolean): R
           <MonoDigits>{t("admin.issues.stuck", { time: ageLabel(issue.at, now) })}</MonoDigits>
         ) : (
           <>
-            {t(`queue.failure.${failureReason(issue.error)}`)}{" "}
+            {failureLine(t, issue.error)} ·{" "}
             <span className="whitespace-nowrap">
               <MonoDigits>
                 {day === "earlier" ? formatDateTime(issue.at) : `${t(`admin.issues.${day}`)} ${timeFmt.format(issue.at)}`}
@@ -135,9 +130,9 @@ function rowFor(issue: AdminIssue, t: TFunction, now: Date, redisOk: boolean): R
           <RetryButton
             id={issue.id}
             variant="secondary"
-            disabled={!redisOk}
-            title={redisOk ? undefined : t("admin.issues.waitsForRedis")}
-            className={cn(ACTION, redisOk ? "text-[var(--text-primary)]" : "border-dashed bg-transparent")}
+            disabled={retryBlock != null}
+            title={retryBlock ? t(`admin.issues.waitsFor.${retryBlock}`) : undefined}
+            className={cn(ACTION, !retryBlock ? "text-[var(--text-primary)]" : "border-dashed bg-transparent")}
           />
         ) : (
           <ActionLink
@@ -163,13 +158,13 @@ function rowFor(issue: AdminIssue, t: TFunction, now: Date, redisOk: boolean): R
 export async function OverviewIssues({
   list,
   analyses,
-  redisOk,
+  retryBlock,
   now,
 }: {
   list: IssueList;
   /** Failed and stuck analyses in all; the list shows the newest. */
   analyses: number;
-  redisOk: boolean;
+  retryBlock: RetryBlock;
   now: Date;
 }) {
   const { t } = await getT();
@@ -200,7 +195,7 @@ export async function OverviewIssues({
       <ul className="divide-y divide-[var(--divider)]">
         {list.issues.map((issue) => {
           const { icon: Icon, tone } = LOOK[issue.kind];
-          const row = rowFor(issue, t, now, redisOk);
+          const row = rowFor(issue, t, now, retryBlock);
           return (
             <li key={issueKey(issue)} className="flex items-center gap-3 px-3 py-2 sm:px-5">
               <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-lg", tone)}>
