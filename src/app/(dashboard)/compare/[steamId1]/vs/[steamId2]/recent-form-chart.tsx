@@ -9,8 +9,8 @@ import {
   ReferenceLine,
   Tooltip,
 } from "recharts";
-import { Card, SectionTitle } from "@/components/ui";
-import { PLAYER_COLORS } from "../../../compare-ui";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { PLAYER_COLORS } from "../../../player-colors";
 
 interface RecentMatch {
   date: string;
@@ -18,6 +18,7 @@ interface RecentMatch {
   map: string;
 }
 
+/** Oldest first. */
 interface RecentFormChartProps {
   player1Name: string;
   player2Name: string;
@@ -55,7 +56,10 @@ function Sparkline({
   color: string;
   name: string;
 }) {
-  const avg = data.length > 0 ? data.reduce((sum, d) => sum + d.hltv, 0) / data.length : null;
+  const t = useT();
+  const locale = useLocale();
+  const fmt = (v: number) => v.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const avg = data.reduce((sum, d) => sum + d.hltv, 0) / data.length;
 
   return (
     <div className="min-w-0 rounded-lg bg-[var(--surface-2)] p-3">
@@ -63,34 +67,36 @@ function Sparkline({
         <p className="truncate text-xs font-semibold" style={{ color }}>
           {name}
         </p>
-        {avg !== null && (
-          <p className="shrink-0 text-xs text-[var(--text-tertiary)]">
-            śr. <span className="font-mono tabular-nums text-[var(--text-primary)]">{avg.toFixed(2)}</span>
-          </p>
-        )}
+        <p className="shrink-0 text-xs text-[var(--text-tertiary)]">
+          {t("raport.porownanie.average")}{" "}
+          <span className="font-mono tabular-nums text-[var(--text-primary)]">{fmt(avg)}</span>
+        </p>
       </div>
-      {data.length === 0 ? (
-        <div className="flex h-[120px] items-center justify-center text-xs text-[var(--text-tertiary)]">
-          Brak ostatnich meczów
-        </div>
-      ) : (
-        <ResponsiveContainer width="100%" height={120}>
-          <LineChart data={data} margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
-            <YAxis domain={[0.4, 2.0]} hide />
-            <XAxis dataKey="date" hide />
-            <ReferenceLine y={1.0} stroke="var(--border-hover)" strokeDasharray="3 3" />
-            <Line
-              type="monotone"
-              dataKey="hltv"
-              stroke={color}
-              strokeWidth={2}
-              dot={{ r: 4, fill: color, stroke: "var(--surface-2)", strokeWidth: 2 }}
-              activeDot={{ r: 6, fill: color }}
-            />
-            <Tooltip content={<FormTooltip />} />
-          </LineChart>
-        </ResponsiveContainer>
-      )}
+      <ResponsiveContainer width="100%" height={120}>
+        <LineChart data={data} margin={{ top: 20, right: 20, bottom: 8, left: 20 }}>
+          <YAxis domain={[0.4, 2.0]} hide />
+          <XAxis dataKey="date" hide />
+          <ReferenceLine y={1.0} stroke="var(--border-hover)" strokeDasharray="3 3" />
+          <Line
+            type="monotone"
+            dataKey="hltv"
+            stroke={color}
+            strokeWidth={2}
+            isAnimationActive={false}
+            dot={{ r: 4, fill: color, stroke: "var(--surface-2)", strokeWidth: 2 }}
+            activeDot={{ r: 6, fill: color }}
+            label={{
+              position: "top",
+              offset: 10,
+              fill: "var(--text-secondary)",
+              fontSize: 11,
+              fontFamily: "var(--font-mono)",
+              formatter: (v: unknown) => fmt(Number(v)),
+            }}
+          />
+          <Tooltip content={<FormTooltip />} />
+        </LineChart>
+      </ResponsiveContainer>
     </div>
   );
 }
@@ -102,15 +108,9 @@ export function RecentFormChart({
   player2Form,
 }: RecentFormChartProps) {
   return (
-    <Card>
-      <SectionTitle>Ostatnia forma</SectionTitle>
-      <p className="-mt-1 mb-4 text-xs text-[var(--text-tertiary)]">
-        Ostatnie 5 meczów — HLTV Rating (linia odniesienia 1.0)
-      </p>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Sparkline data={player1Form} color={PLAYER_COLORS.p1} name={player1Name} />
-        <Sparkline data={player2Form} color={PLAYER_COLORS.p2} name={player2Name} />
-      </div>
-    </Card>
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <Sparkline data={player1Form} color={PLAYER_COLORS.p1} name={player1Name} />
+      <Sparkline data={player2Form} color={PLAYER_COLORS.p2} name={player2Name} />
+    </div>
   );
 }
