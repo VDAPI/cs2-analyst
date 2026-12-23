@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { ownMatchWhere } from "@/lib/sharing/access";
 import { getT } from "@/lib/i18n/server";
-import { getMatchTeamReport } from "@/lib/team/load";
+import { getMatchTeamReport } from "@/lib/team/map-report";
 import { roundsCsv } from "@/lib/team/breakdown-text";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";

@@ -675,11 +675,10 @@ export const en: Messages = {
   },
   profile: {
     eyebrow: "Player profile",
-    analysed: "{n} analysed matches",
+    analysed: "Analyses: {n}",
     form: "Form over the last {n} matches",
     badges: "Badges",
     recent: "Recent matches",
-    report: "Report",
     empty: "This player has no analysed matches yet.",
     faceit: "FACEIT: {nick}",
   },
