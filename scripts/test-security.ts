@@ -198,6 +198,9 @@ async function main() {
     "api/matches/[matchId]/live/route.ts": "write",
     "api/matches/[matchId]/live/state/route.ts": "replayLive",
     "api/matches/[matchId]/live/presence/route.ts": "replayLive",
+    "api/matches/[matchId]/notes/route.ts": "write",
+    "api/matches/[matchId]/notes/seen/route.ts": "write",
+    "api/matches/[matchId]/notes/[noteId]/route.ts": "write",
   };
   const missing = Object.entries(LIMITED)
     .filter(([rel, rule]) => !readFileSync(join(root, rel), "utf8").includes(`rateLimit("${rule}"`))

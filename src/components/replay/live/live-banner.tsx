@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { Button } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
+import { drawNoteShapes } from "../notes/draw-shapes";
 import { useStageLayer, type StageLayer } from "../stage/stage-context";
 import type { LiveController, LiveView } from "./controller";
 import { LiveDot } from "./live-dot";
@@ -58,8 +59,12 @@ function Strip({ view, controller }: { view: LiveView; controller: LiveControlle
   );
 }
 
+/** What the leader draws right now, on everybody's map. */
 function LeaderDrawing({ controller }: { controller: LiveController }) {
-  const layer = useMemo<StageLayer>(() => ({ draw: () => void controller.leaderShapes() }), [controller]);
+  const layer = useMemo<StageLayer>(
+    () => ({ draw: ({ ctx, project, ui }) => drawNoteShapes(ctx, controller.leaderShapes(), project, ui) }),
+    [controller]
+  );
   useStageLayer("live", layer);
   return null;
 }
