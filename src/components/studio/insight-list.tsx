@@ -104,13 +104,13 @@ function InsightRow({
         <span className="row-span-2" />
       )}
 
-      <p className="flex min-w-0 items-baseline gap-2 truncate text-sm text-[var(--text-secondary)]">
+      <p className="flex min-w-0 items-baseline gap-2 text-sm text-[var(--text-secondary)]">
         {insight.side && (
           <b className="font-mono text-[13px] font-semibold" style={{ color: SIDE_VAR[insight.side] }}>
             {insight.side}
           </b>
         )}
-        <span className="truncate">{insight.who}</span>
+        <span className="line-clamp-2 min-w-0 sm:line-clamp-1">{insight.who}</span>
       </p>
 
       <div className="relative z-[1] col-span-2 col-start-2 mt-1 flex flex-wrap gap-1 sm:max-w-[156px] pointer-coarse:sm:max-w-[188px] sm:col-span-1 sm:col-start-3 sm:mt-0 pointer-fine:@[72rem]/studio:grid pointer-fine:@[72rem]/studio:grid-cols-[repeat(5,28px)]">
