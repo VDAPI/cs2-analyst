@@ -5,6 +5,10 @@
  * Order: an explicit pick (?player=), the linked Steam account, the linked
  * FACEIT nickname matched against in-game names, then the player who appears
  * in clearly most of the user's demos (the uploader plays in their own demos).
+ *
+ * That last step is a guess, good enough for the user's own screens. Anything
+ * other people see (public profile, friends) passes `confirmedOnly`, so it never
+ * shows a teammate's stats under the account's name.
  */
 
 export interface Appearance {
@@ -43,24 +47,45 @@ export function playerCandidates(appearances: Appearance[]): Candidate[] {
     .sort((a, b) => b.matches - a.matches || a.name.localeCompare(b.name));
 }
 
-export function resolvePlayer(opts: {
+export interface Resolved {
+  steamId: string | null;
+  how: ResolvedHow;
+  candidates: Candidate[];
+}
+
+interface ResolveOptions {
   requested?: string | null;
   sessionSteamId?: string | null;
   faceitNickname?: string | null;
   appearances: Appearance[];
   totalMatches: number;
-}): { steamId: string | null; how: ResolvedHow; candidates: Candidate[] } {
+  /** Only a linked account counts: no explicit pick, no guess by frequency. */
+  confirmedOnly?: boolean;
+}
+
+/**
+ * Is the player on screen the account's own player? False for a teammate picked
+ * with ?player=, also when we can't tell who the user is: their matches must not
+ * tick off the account's goals.
+ */
+export function isOwnPlayer(opts: ResolveOptions): boolean {
+  const own = resolvePlayer({ ...opts, requested: null }).steamId;
+  return own != null && resolvePlayer(opts).steamId === own;
+}
+
+export function resolvePlayer(opts: ResolveOptions): Resolved {
   const all = playerCandidates(opts.appearances);
   const candidates = all.slice(0, MAX_CANDIDATES);
   const has = (id: string | null | undefined) => !!id && all.some((c) => c.steamId === id);
 
-  if (has(opts.requested)) return { steamId: opts.requested!, how: "requested", candidates };
+  if (!opts.confirmedOnly && has(opts.requested)) return { steamId: opts.requested!, how: "requested", candidates };
   if (has(opts.sessionSteamId)) return { steamId: opts.sessionSteamId!, how: "steam", candidates };
   const nick = opts.faceitNickname?.trim().toLowerCase();
   if (nick) {
     const hit = all.find((c) => opts.appearances.some((a) => a.steamId === c.steamId && a.name.trim().toLowerCase() === nick));
     if (hit) return { steamId: hit.steamId, how: "faceit", candidates };
   }
+  if (opts.confirmedOnly) return { steamId: null, how: "none", candidates };
   const [top, second] = all;
   if (
     top &&

@@ -124,7 +124,8 @@ export default async function ProgressPage({ searchParams }: Props) {
   const playerQuery = data.how === "requested" ? `player=${data.steamId}&` : "";
 
   // Goals: judged on the last GOAL_WINDOW matches; a first hit is stored.
-  const goalRows = await prisma.goal.findMany({ where: { userId }, orderBy: { createdAt: "asc" } });
+  // They belong to the account, so a teammate's screen neither shows nor ticks them off.
+  const goalRows = data.own ? await prisma.goal.findMany({ where: { userId }, orderBy: { createdAt: "asc" } }) : [];
   const goals = goalRows
     .map((g) =>
       evaluateGoal(
@@ -218,12 +219,14 @@ export default async function ProgressPage({ searchParams }: Props) {
       )}
 
       {/* Goals */}
-      <section aria-labelledby="cele" className="space-y-3">
-        <SectionTitle>
-          <span id="cele">{t("progress.goalsTitle")}</span>
-        </SectionTitle>
-        <GoalsPanel goals={goals} suggestions={suggestions} options={options} window={GOAL_WINDOW} maxGoals={MAX_GOALS} />
-      </section>
+      {data.own && (
+        <section aria-labelledby="cele" className="space-y-3">
+          <SectionTitle>
+            <span id="cele">{t("progress.goalsTitle")}</span>
+          </SectionTitle>
+          <GoalsPanel goals={goals} suggestions={suggestions} options={options} window={GOAL_WINDOW} maxGoals={MAX_GOALS} />
+        </section>
+      )}
 
       {/* Trends */}
       <section aria-labelledby="trendy" className="space-y-3">
