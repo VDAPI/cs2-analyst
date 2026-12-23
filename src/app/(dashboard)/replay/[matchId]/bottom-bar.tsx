@@ -49,7 +49,7 @@ export function BottomBar({ wide }: { wide: boolean }) {
   return (
     <div className={shell}>
       {strip}
-      <div className="flex min-h-16 items-center gap-3 px-3 py-2">
+      <div className="flex min-h-16 items-center gap-3 px-3 py-[3px]">
         <div inert={locked}>
           <Transport />
         </div>
