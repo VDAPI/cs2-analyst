@@ -2,8 +2,8 @@
  * 2D replay drawing (DESIGN.md §7). Pure canvas helpers used by the replay
  * viewer; colors mirror the Violet Lime tokens via CANVAS_COLORS.
  */
-import type { PlayerSnapshot, ReplayGrenadeEvent, ReplayBombEvent } from "@/stores/replay-store";
-import { TICK_RATE } from "@/stores/replay-store";
+import type { PlayerSnapshot, ReplayGrenadeEvent, ReplayBombEvent } from "@/lib/replay/types";
+import { TICK_RATE } from "@/lib/replay/types";
 import { CANVAS_COLORS, grenadeStyle, healthColor } from "./palette";
 import type { WorldToCanvas } from "./radar";
 

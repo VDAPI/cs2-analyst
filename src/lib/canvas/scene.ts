@@ -314,7 +314,7 @@ function createBackground({ radar, mapName }: SceneOptions): (ctx: CanvasRenderi
       ctx.restore();
     } else {
       clear(ctx);
-      paintMap(ctx, "low");
+      paintMap(ctx, "medium");
     }
     return prepared;
   };
