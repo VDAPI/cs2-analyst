@@ -62,7 +62,7 @@ test("testowa płatność podnosi limit", async ({ page, seed }, testInfo) => {
   await expect(page.getByText(/^\d+\/50$/)).toBeVisible();
 
   await page.goto("/settings");
-  await expect(page.getByText(/^\d+\/50$/)).toBeVisible();
+  await expect(page.getByTestId("settings-plan").getByRole("heading", { name: "Pro" })).toBeVisible();
 
   // Cancelled: back to the free plan's limit.
   const deleted = await send(subscriptionEvent("customer.subscription.deleted", seed.userId, "canceled", runId));
