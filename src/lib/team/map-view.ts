@@ -660,13 +660,13 @@ function utilityView(ctx: ViewContext, rounds: RoundBreakdown[], side: Side, typ
     const seenAt = (r: RoundBreakdown) => hitsOf(r)[0].s;
     const twice = n.rounds.filter((r) => hitsOf(r).length > 1).length;
     const share = (x: { n: number }) => `${x.n}/${n.n}`;
-    // The landing is the entry; a throw spot joins its name only to tell two apart, and only when every one came from there.
-    const only = twins.has(titleOf(n)) && n.from?.n === n.n && n.origins.length === 1 ? n.from.place : null;
+    // Two landings under one name: numbered, so they don't read as the same grenade.
+    const twin = twins.has(titleOf(n)) ? ` ${spots.slice(0, i + 1).filter((x) => titleOf(x) === titleOf(n)).length}` : "";
     return {
       id: `${nadeType(n.type)}:${n.x}:${n.y}:${i}`,
-      title: only ? `${titleOf(n)} ${t("teamMap.from", { place: only })}` : titleOf(n),
+      title: `${titleOf(n)}${twin}`,
       sub:
-        only || n.origins.length === 0
+        n.origins.length === 0
           ? counted(n.throwers.map((x) => [b.nameOf(x.steamId), x.n]), n.n)
           : t("teamMap.from", { place: counted(n.origins.map((o) => [o.place, o.n]), n.n) }),
       side,
@@ -869,8 +869,8 @@ function roundsView(ctx: ViewContext, pool: RoundBreakdown[], q: Pick<MapQuery, 
     return {
       id: roundKey(r.matchId, r.round),
       title: roundName(t, map, r) || t("teamDemo.noPositions"),
-      sub: [buy, play && playLanes(play), !isWhy && retake].filter(Boolean).join(" · ") || undefined,
-      why: isWhy && retake ? retake[0].toUpperCase() + retake.slice(1) : v.why || undefined,
+      sub: upperFirst([buy, play && playLanes(play), !isWhy && retake].filter(Boolean).join(" · ")) || undefined,
+      why: isWhy && retake ? upperFirst(retake) : v.why || undefined,
       side: r.side,
       round: [r.round, r.won ? 1 : 0],
       cells: r.plantS != null ? [t("teamMap.plant", { site: r.plantSite ?? "", clock: roundClock(r.plantS) })] : [],
@@ -961,3 +961,5 @@ export function opponentNames(
   }
   return out;
 }
+
+const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

@@ -1371,7 +1371,7 @@ export const pl = {
     roleAwp: "AWP",
     roleEntry: "Entry",
     roleLurk: "Lurk",
-    roleAnchor: "Kotwica",
+    roleAnchor: "Anchor",
     notesTitle: "Plan na rywala",
     notesBody: "Wspólne notatki drużyny: co gramy, na co uważać, kto co blokuje.",
     notesPlaceholder: "np. Na B wchodzą szybko przez Apartamenty: molotov na wyjście w 0:15, AWP na Short…",

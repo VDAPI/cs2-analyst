@@ -112,7 +112,7 @@ export const teamMapEn: typeof teamMapPl = {
   infoPeople: "Whoever died earlier counts where they last stood.",
   infoPlays: "Rush: a hit within 20 s. Split: two lanes. Exec: 3 grenades before the hit. A hit is two players on the site, or a plant.",
   infoUtility: "The same grenade: same type, landing within 250 units, in at least 2 rounds. Throw spots can differ.",
-  infoDuels: "Average: duels won out of all on this list (the tick on the bar). Better or worse only from 10 duels, when the gap is 90% certain. No grenades.",
+  infoDuels: "Average: duels won out of all on this list (the tick on the bar). Better or worse only from 10 duels, when the gap is 90% certain. No grenades. On the map: a green line is a duel won, a red one a duel lost, × is where somebody died.",
   noDemos: "No demos of this team.",
   upload: "Add a demo",
   emptySetups: "No CT rounds with stored positions.",

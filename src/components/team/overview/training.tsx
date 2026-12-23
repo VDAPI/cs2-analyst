@@ -89,7 +89,7 @@ function TrainingRow({ t, locale, topic, unsure }: { t: TFunction; locale: Local
         <ShareBar value={topic.us} mark={topic.them} color={color} />
         <p className="flex flex-wrap gap-x-4 gap-y-0.5 text-[13px] text-[var(--text-secondary)]">
           <Fact value={topic.us} />
-          {unsure ? <span className="text-[var(--warning)]">{t("teamOverview.small")}</span> : <Fact label={t("teamOverview.recent")} value={topic.recent} />}
+          {unsure ? <><Fact label={t("teamOverview.rivals")} value={topic.them} /><span className="text-[var(--warning)]">{t("teamOverview.small")}</span></> : <Fact label={t("teamOverview.recent")} value={topic.recent} />}
           {worst && !unsure && <Fact label={`${t("teamOverview.weakest")} ${mapDisplayName(worst.map)}`} value={worst} />}
         </p>
       </div>

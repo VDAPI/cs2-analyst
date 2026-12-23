@@ -168,7 +168,9 @@ export function SquadRow({ player: p, matches, best, open, onToggle, choices, is
         )}
         {p.stats && (
           <span className="shrink-0 text-right @[56rem]/studio:hidden">
-            <Value stat={SQUAD_STATS[0]} stats={p.stats} best={best} className="block text-lg" />
+            <span className="flex items-baseline justify-end gap-1.5 font-mono text-xs text-[var(--text-secondary)]">
+              Rating <Value stat={SQUAD_STATS[0]} stats={p.stats} best={best} className="text-lg" />
+            </span>
             <span className="block font-mono text-xs tabular-nums text-[var(--text-secondary)]">ADR {SQUAD_STATS[1].text(p.stats)}</span>
           </span>
         )}

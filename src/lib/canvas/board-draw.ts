@@ -142,11 +142,15 @@ export function playClock(steps: BoardStep[], at: number, t: number): number | n
   return b == null || a <= b ? a : Math.round(a + (b - a) * t);
 }
 
-/** Number inside a token: its own short label, or its place among its side's tokens when the label is a name. */
-export function tokenNumbers(items: BoardItem[]): Map<string, string> {
+/**
+ * Number inside a token: its own short label, or its place among its side's
+ * players when the label is a name. Counted over the whole tactic, so "4"
+ * stays the same player after somebody dies.
+ */
+export function tokenNumbers(steps: Array<Pick<BoardStep, "items">>): Map<string, string> {
   const count = { CT: 0, T: 0 };
   const out = new Map<string, string>();
-  for (const i of items) if (i.kind === "player") out.set(i.id, i.label.length <= 2 ? i.label : String(++count[i.side]));
+  for (const { items } of steps) for (const i of items) if (i.kind === "player" && !out.has(i.id)) out.set(i.id, i.label.length <= 2 ? i.label : String(++count[i.side]));
   return out;
 }
 
@@ -362,6 +366,8 @@ export interface BoardDrawOpts {
   /** Our side: the other one is drawn as rings. Null = both filled. */
   ours?: BoardSide | null;
   selectedId?: string | null;
+  /** From `tokenNumbers` over every step. */
+  numbers: Map<string, string>;
   /** Who throws from where is drawn for these; the rest only stand there. */
   thrown?: Set<string>;
   flying?: Set<string>;
@@ -556,7 +562,7 @@ function playerName(ctx: CanvasRenderingContext2D, item: BoardPlayer, o: BoardDr
 const LAYER: Record<BoardItem["kind"], number> = { util: 0, line: 1, arrow: 2, player: 3, text: 4 };
 
 export function drawBoardItems(ctx: CanvasRenderingContext2D, items: BoardItem[], o: BoardDrawOpts) {
-  const numbers = tokenNumbers(items);
+  const { numbers } = o;
   const sorted = [...items].sort((a, b) => LAYER[a.kind] - LAYER[b.kind]);
   const each = (draw: (item: BoardItem, selected: boolean) => void) => {
     for (const item of sorted) {

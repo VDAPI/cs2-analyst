@@ -84,6 +84,7 @@ export function StepAxis({
                         {NADE_KEY[type]}
                       </span>
                     ))}
+                    {nades.length > 5 && <span className="font-normal text-[var(--text-tertiary)]">+{nades.length - 5}</span>}
                   </span>
                 )}
               </span>

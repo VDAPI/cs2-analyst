@@ -1,7 +1,7 @@
 /** Tactics: board edits across steps, playback, label room, autosave without races; run by `npm run test:team`. */
 import { BoardSaver, type SaveState, type SendResult } from "../../src/components/team/tactics/board-saver";
 import { WHOLE, between, closeUp, fitSize, placeMap } from "../../src/components/team/tactics/board-camera";
-import { nadeLeft, planLabels, playClock, playFrame, spreadTokens, stepMs, throwSpot, tokenGap } from "../../src/lib/canvas/board-draw";
+import { nadeLeft, planLabels, playClock, playFrame, spreadTokens, stepMs, throwSpot, tokenGap, tokenNumbers } from "../../src/lib/canvas/board-draw";
 import {
   MAX_BOARD_BYTES, MAX_ITEMS, MAX_POINTS, MAX_STEPS,
   addPlayer, boardBytes, boardFromPlay, boardFromTokens, clockText, deleteStep, emptyBoard, endOf, fitBoard, insertStep, movePlayer, nextStep, parseBoardData, parseClock,
@@ -51,6 +51,10 @@ function data(check: Check) {
   const old = { v: 2, steps: [{ name: "1", items: [player("a", 0.2, 0.3), { id: "s", kind: "util", type: "SMOKE", x: 0.5, y: 0.5 }, { id: "l", kind: "arrow", color: "lime", points: [[0.1, 0.1], [0.2, 0.2]] }] }, { name: "Wejście", items: [] }] };
   check("tactics: boards from before clocks and throwers open as they are", JSON.stringify(parseBoardData(old, "de_mirage")) === JSON.stringify(old));
   check("tactics: version 1 boards open too", parseBoardData({ ...old, v: 1 }, "de_mirage")?.v === 2);
+  const who = (id: string) => ({ id, kind: "player" as const, side: "T" as const, label: `Gracz ${id}`, x: 0.5, y: 0.5 });
+  const all = ["a", "b", "c", "d", "e"].map(who);
+  const kept = tokenNumbers([{ items: all }, { items: all.filter((p) => p.id !== "d") }]);
+  check("tactics: a player keeps his number after another one dies", kept.get("d") === "4" && kept.get("e") === "5");
   check("tactics: numbers are not step names", stepName({ name: "2", items: [] }) === "" && stepName({ name: "Split B", items: [] }) === "Split B");
 
   const vs = boardFromTokens(mirage, "CT", [{ name: "ropz", x: -500, y: -2000 }], ["Kuba"]);

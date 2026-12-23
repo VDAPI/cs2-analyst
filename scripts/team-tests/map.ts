@@ -128,9 +128,9 @@ export function run(check: (label: string, ok: boolean) => void) {
   const mixed = report([13, 14, 15].map((n) => round("a", n, "T", { thrown: [smoke("1", n === 15 ? "Side Alley" : "B Apartments", n * 10), ...(n === 13 ? [smoke("2", "B Apartments", 5)] : []), smoke("3", "Back Alley", 7, 3000)] })));
   const [market, twin] = items(mixed, { view: "utility" }).data.groups[0].items;
   check("map view: a long list of names keeps the first ones and counts the rest", counted([["a", 9], ["b", 3], ["c", 1]], 9, 2) === "a 9, b 3 +1" && counted([["a", 9]], 9) === "a" && counted([["a", 2]], 9) === "a 2");
-  check("map view: one landing from two spots says how many rounds from each", market.title === "Smoke Market" && market.sub === "z B Apps 2, Side Alley 1" && market.typical?.marks.g?.[0].from?.length === 2);
+  check("map view: one landing from two spots says how many rounds from each", market.title === "Smoke Market 1" && market.sub === "z B Apps 2, Side Alley 1" && market.typical?.marks.g?.[0].from?.length === 2);
   check("map view: from where and who, in rounds, and why they add up to more", market.facts?.map((f) => f.rows.map((x) => x.join(" ")).join(", ")).join("|") === "B Apps 2/3, Side Alley 1/3|p1 3/3, p2 1/3, dwa w rundzie 1/3");
-  check("map view: two landings of one name are told apart by the only throw spot", twin.title === "Smoke Market z Back Alley" && twin.sub === "p3");
+  check("map view: two landings of one name are numbered", twin.title === "Smoke Market 2" && twin.sub === "z Back Alley");
   check("map view: one grenade type", items(tr, { view: "utility", type: "HE" }).data.groups[0].items.every((i) => i.nade === "HE"));
 
   const twoFlashes = report([13, 14].map((n) => round("a", n, "T", { thrown: ["1", "1", "2"].map((by, i) => ({ type: "FLASH", place: "Middle", s: 10 + i, by, from: "Top of Mid", x: 0, y: 0, fx: 0, fy: 0 })) })));

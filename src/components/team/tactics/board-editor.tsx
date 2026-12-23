@@ -81,7 +81,7 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
   const selected = steps[step].items.find((i) => i.id === tools.selectedId) ?? null;
 
   const shownItems = steps[step].items;
-  const numbers = tokenNumbers(shownItems);
+  const numbers = tokenNumbers(steps);
   const mapBox = useRef<HTMLDivElement>(null);
 
   const goTo = useCallback(

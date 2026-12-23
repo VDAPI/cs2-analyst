@@ -129,7 +129,7 @@ const ROW = "col-span-2 grid min-h-11 min-w-0 grid-cols-subgrid items-center gap
 function WhoDoesWhat({ steps, step, ours, places, selectedId, onSelect }: { steps: BoardStep[]; step: number; ours: BoardSide | null; places: BoardPlace[]; selectedId: string | null; onSelect: (id: string) => void }) {
   const t = useT();
   const items = steps[step].items;
-  const numbers = tokenNumbers(items);
+  const numbers = tokenNumbers(steps);
   const nades = items.filter((i): i is BoardNade => i.kind === "util" && thrownIn(steps, step, i.id));
   const loose = nades.filter((n) => !n.by || !items.some((i) => i.id === n.by));
   const players = items.filter((i): i is BoardPlayer => i.kind === "player" && (!ours || i.side === ours));
