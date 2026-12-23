@@ -1,11 +1,13 @@
 /**
- * What the admin has to look at, in one list: dead queue or worker, failed and
- * stuck analyses, payments that did not go through. Pure, so
+ * What the admin has to look at, in one list: dead queue or worker, a missing
+ * required setting, failed and stuck analyses, payments that did not go through. Pure, so
  * `npm run test:admin` covers it without a database.
  */
 import type { PaidPlan } from "@/lib/billing/prices";
 import type { WorkerName } from "@/lib/monitoring/heartbeat";
+import { failureReason, needsNewFile } from "@/lib/uploads/failure";
 import { dayKey } from "./metrics";
+import type { RequiredSetting, Setting } from "./server-config";
 
 /** Failures older than this stay on /admin/analyses but no longer count as something to do. */
 export const FAILED_ISSUE_DAYS = 7;
@@ -46,6 +48,7 @@ export interface OverdueIssue {
 export type AdminIssue =
   | { kind: "redis" }
   | { kind: "worker"; worker: WorkerName }
+  | { kind: "setting"; setting: Setting<RequiredSetting> }
   | ({ kind: "queue" } & QueueTrend)
   | ({ kind: "failed" | "stuck" } & AnalysisIssue)
   | ({ kind: "overdue" } & OverdueIssue);
@@ -54,6 +57,7 @@ export interface IssueInput {
   redisOk: boolean;
   /** Workers that should run here and gave no sign of life. */
   deadWorkers: WorkerName[];
+  required: Setting<RequiredSetting>[];
   queue: QueueTrend | null;
   failed: IssueGroup<AnalysisIssue>;
   stuck: IssueGroup<AnalysisIssue>;
@@ -79,6 +83,10 @@ export function buildIssues(input: IssueInput): IssueList {
   const system: AdminIssue[] = [];
   if (!input.redisOk) system.push({ kind: "redis" });
   for (const worker of input.deadWorkers) system.push({ kind: "worker", worker });
+  for (const setting of input.required) {
+    // Redis has its own row, from the live check.
+    if (!setting.on && setting.key !== "redis") system.push({ kind: "setting", setting });
+  }
   if (input.queue && queueGrowing(input.queue)) system.push({ kind: "queue", ...input.queue });
   const groups = [input.failed, input.stuck, input.overdue];
   const dates = groups.flatMap((g) => (g.oldest ? [g.oldest.getTime()] : []));
@@ -100,19 +108,12 @@ export function dayOf(at: Date, now: Date): "today" | "yesterday" | "earlier" {
   return days <= 0 ? "today" : days === 1 ? "yesterday" : "earlier";
 }
 
-export type FailureReason = "damaged" | "csgo" | "fileGone" | "replayGone" | "interrupted" | "notReady" | "download";
-
-const REASONS: [FailureReason, RegExp][] = [
-  ["csgo", /CS:GO demo|Source1/i],
-  ["damaged", /corrupt|not a CS2 demo|OutOfBytes|EndsEarly|Malformed/i],
-  ["replayGone", /replay is no longer available/i],
-  ["fileGone", /file is missing|ENOENT|R2 is not configured/i],
-  ["interrupted", /stalled|terminated|SIG(KILL|TERM)/i],
-  ["notReady", /not ready|not found \(404\)|not yet available|no download_url/i],
-  ["download", /download failed/i],
-];
-
-/** A known failure behind a stored (English) error, or null: then the error itself is shown. */
-export function failureReason(error: string | null): FailureReason | null {
-  return REASONS.find(([, re]) => re.test(error ?? ""))?.[0] ?? null;
+/**
+ * The player's own file is the problem: only a different file helps, and the
+ * player has already been told so. Nothing for the admin to do. A demo missing
+ * from our storage is not one of these: that is our loss.
+ */
+export function isPlayerFileError(error: string | null): boolean {
+  const reason = failureReason(error);
+  return needsNewFile(reason) && reason !== "missing";
 }

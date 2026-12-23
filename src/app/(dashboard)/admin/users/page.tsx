@@ -1,9 +1,11 @@
 import { Search } from "lucide-react";
-import { Button, Input, PageHeader } from "@/components/ui";
+import { Button, Input } from "@/components/ui";
+import { Studio, StudioHeader } from "@/components/studio";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { AdminUsersList } from "@/components/admin/admin-users-list";
 import { countAdminUploads, getAdminUsers, planLimitLabels } from "@/lib/admin/data";
 import { requireAdminPage } from "@/lib/admin/session";
+import { getT } from "@/lib/i18n/server";
 
 export default async function AdminUsersPage({
   searchParams,
@@ -12,30 +14,34 @@ export default async function AdminUsersPage({
 }) {
   const { q = "" } = await searchParams;
   const admin = await requireAdminPage();
-  const [users, counts] = await Promise.all([getAdminUsers(q), countAdminUploads()]);
+  const [{ t }, users, counts] = await Promise.all([getT(), getAdminUsers(q), countAdminUploads()]);
 
   return (
-    <div className="space-y-6">
-      <PageHeader title="Konta" />
+    <Studio>
+      <StudioHeader title={t("admin.tabs.users")} />
       <AdminNav failed={counts.failed} />
 
-      <form action="/admin/users" className="flex gap-2 sm:max-w-md" role="search">
+      <form
+        action="/admin/users"
+        className="flex gap-2 border-b border-[var(--border)] px-3 py-2 sm:px-5 [&>input]:sm:max-w-md"
+        role="search"
+      >
         <label htmlFor="admin-user-search" className="sr-only">
-          Szukaj konta
+          {t("admin.users.searchLabel")}
         </label>
         <Input
           id="admin-user-search"
           name="q"
           defaultValue={q}
-          placeholder="E-mail, nick FACEIT, Steam ID"
+          placeholder={t("admin.users.placeholder")}
           autoComplete="off"
         />
-        <Button type="submit" variant="secondary" size="icon" aria-label="Szukaj" className="h-auto shrink-0">
+        <Button type="submit" variant="secondary" size="icon" aria-label={t("admin.users.search")} className="h-auto shrink-0">
           <Search className="h-4 w-4" aria-hidden />
         </Button>
       </form>
 
       <AdminUsersList users={users} selfId={admin.id} planLimits={planLimitLabels()} />
-    </div>
+    </Studio>
   );
 }

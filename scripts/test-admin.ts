@@ -9,7 +9,7 @@
  * 4. isStuck(): only in-flight analyses untouched for STUCK_AFTER_MS.
  * 5. effectiveMonthlyLimit(): the admin override wins over the plan default.
  * 6. sentryTracesSampleRate() clamps bad env values.
- * 7. Overview: issue list order / totals / growing queue / known failure reasons.
+ * 7. Overview: issue list order / totals / growing queue / missing settings / whose fault a failure is.
  * 8. billingSummary() / paidThisMonth(): who pays, monthly income, payments received.
  * 9. serverConfig(): what is set, and that no value ever leaks.
  * 10. workerState(): up / down / unknown from the worker's Redis key.
@@ -30,7 +30,7 @@ import {
 import { effectiveMonthlyLimit, PLAN_LIMITS } from "@/lib/limits";
 import { sentryTracesSampleRate } from "@/lib/monitoring/sentry-options";
 import { billingSummary, paidThisMonth, type SubscriptionRow } from "@/lib/admin/billing-summary";
-import { buildIssues, dayOf, failureReason, queueGrowing, type AnalysisIssue, type IssueInput } from "@/lib/admin/issues";
+import { buildIssues, dayOf, isPlayerFileError, queueGrowing, type AnalysisIssue, type IssueInput } from "@/lib/admin/issues";
 import { serverConfig } from "@/lib/admin/server-config";
 import { priceAmount } from "@/lib/billing/prices";
 import { heartbeatKey, workerState } from "@/lib/monitoring/heartbeat";
@@ -129,7 +129,7 @@ check("garbage falls back", sentryTracesSampleRate("abc") === 0.1);
 // ─── 7. Issues ───────────────────────────────────────────
 const DAY = 86_400_000;
 const none = { rows: [], total: 0, oldest: null };
-const quiet: IssueInput = { redisOk: true, deadWorkers: [], queue: null, failed: none, stuck: none, overdue: none };
+const quiet: IssueInput = { redisOk: true, deadWorkers: [], required: [], queue: null, failed: none, stuck: none, overdue: none };
 const analysis = (id: string, at: Date): AnalysisIssue => ({ id, fileName: `${id}.dem`, user: "a@b.c", at, retryable: true, error: null });
 const calm = buildIssues(quiet);
 check("nothing wrong → no issues", calm.total === 0 && calm.issues.length === 0 && calm.since === null);
@@ -137,6 +137,7 @@ const monthAgo = new Date(now.getTime() - 30 * DAY);
 const busy = buildIssues({
   redisOk: true,
   deadWorkers: ["demo-parse"],
+  required: serverConfig({ NEXTAUTH_URL: "https://x", NEXTAUTH_SECRET: "x" }, true).required,
   queue: { waiting: 9, added: 12, finished: 3 },
   failed: { rows: [analysis("f1", fresh)], total: 8, oldest: old },
   stuck: { rows: [analysis("s1", old)], total: 1, oldest: old },
@@ -150,25 +151,30 @@ check("total counts rows that are not listed", busy.total === 12);
 check("since = the oldest of all groups", busy.since?.getTime() === monthAgo.getTime());
 const redisDown = buildIssues({ ...quiet, redisOk: false });
 check("Redis down is one undated issue", redisDown.issues[0].kind === "redis" && redisDown.total === 1 && redisDown.since === null);
+const unset = buildIssues({ ...quiet, redisOk: false, required: serverConfig({ NEXTAUTH_URL: "https://x" }, false).required });
+check(
+  "a missing required setting is an issue; Redis is not listed twice",
+  unset.issues.map((i) => (i.kind === "setting" ? i.setting.key : i.kind)).join() === "redis,secret" && unset.total === 2
+);
 check("queue grows: more in than out, with a line", queueGrowing({ waiting: 5, added: 6, finished: 5 }));
 check("a short line is ordinary traffic", !queueGrowing({ waiting: 4, added: 40, finished: 0 }));
 check("a line that drains is not growing", !queueGrowing({ waiting: 30, added: 5, finished: 5 }));
 check("today", dayOf(new Date("2026-10-11T22:30:00Z"), now) === "today"); // 00:30 in Warsaw
 check("yesterday", dayOf(new Date("2026-10-11T21:30:00Z"), now) === "yesterday");
 check("earlier", dayOf(monthAgo, now) === "earlier");
-for (const [error, reason] of [
-  ["Demo file is corrupt or not a CS2 demo", "damaged"],
-  ["This file is not a CS2 demo", "damaged"],
-  ["This is a CS:GO demo. Only CS2 demos can be analysed.", "csgo"],
-  ["Demo file is missing", "fileGone"],
-  ["The replay is no longer available on Valve's servers", "replayGone"],
-  ["job stalled more than allowable limit", "interrupted"],
-  ["Demo not found (404) for https://x", "notReady"],
-  ["Demo download failed: 500 Internal", "download"],
-  ["Something new", null],
-  [null, null],
+for (const [error, playersFile] of [
+  ["Demo file is corrupt or not a CS2 demo", true],
+  ["This file is not a CS2 demo", true],
+  ["This is a CS:GO demo. Only CS2 demos can be analysed.", true],
+  ["The demo is larger than 700 MB", true],
+  ["The replay is no longer available on Valve's servers", true],
+  ["Demo file is missing", false],
+  ["job stalled more than allowable limit", false],
+  ["Demo not found (404) for https://x", false],
+  ["Demo download failed: 500 Internal", false],
+  [null, false],
 ] as const) {
-  check(`reason of "${error}" is ${reason}`, failureReason(error) === reason);
+  check(`"${error}" is ${playersFile ? "the player's file" : "for the admin"}`, isPlayerFileError(error) === playersFile);
 }
 
 // ─── 8. Subscriptions ────────────────────────────────────

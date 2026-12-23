@@ -4,13 +4,15 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loader2, Pencil, ShieldCheck, Users } from "lucide-react";
-import { Badge, Button, Card, Checkbox, EmptyState, Input, useToast } from "@/components/ui";
+import { Badge, Button, Checkbox, EmptyState, Input, useToast } from "@/components/ui";
+import { useT } from "@/lib/i18n/client";
+import type { MessageKey } from "@/lib/i18n/format";
 import { formatDate } from "@/lib/utils/formatters";
 import type { AdminUserRow } from "@/lib/admin/data";
 import type { Plan } from "@prisma/client";
 
 const PLANS: Plan[] = ["FREE", "PRO", "TEAM"];
-const PLAN_NAME: Record<Plan, string> = { FREE: "Darmowy", PRO: "Pro", TEAM: "Drużyna" };
+const PLAN_NAME: Record<Plan, MessageKey> = { FREE: "admin.users.free", PRO: "admin.subs.pro", TEAM: "admin.subs.team" };
 
 function UserEditor({
   user,
@@ -23,6 +25,7 @@ function UserEditor({
   planLimits: Record<Plan, string>;
   onDone: () => void;
 }) {
+  const t = useT();
   const router = useRouter();
   const toast = useToast();
   const [plan, setPlan] = useState<Plan>(user.plan);
@@ -34,7 +37,7 @@ function UserEditor({
     const trimmed = limit.trim();
     const parsedLimit = trimmed === "" ? null : Number(trimmed);
     if (parsedLimit !== null && (!Number.isInteger(parsedLimit) || parsedLimit < 0)) {
-      toast({ title: "Limit musi być liczbą całkowitą ≥ 0 albo pusty", variant: "warning" });
+      toast({ title: t("admin.users.badLimit"), variant: "warning" });
       return;
     }
     setSaving(true);
@@ -43,13 +46,12 @@ function UserEditor({
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ plan, monthlyDemoLimit: parsedLimit, role: admin ? "ADMIN" : "USER" }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast({ title: "Nie udało się zapisać", description: data.error, variant: "error" });
+      }).catch(() => null);
+      if (!res?.ok) {
+        toast({ title: t("admin.users.saveFailed"), variant: "error" });
         return;
       }
-      toast({ title: "Zapisano", variant: "success" });
+      toast({ title: t("admin.users.saved"), variant: "success" });
       onDone();
       router.refresh();
     } finally {
@@ -60,7 +62,7 @@ function UserEditor({
   return (
     <div className="mt-3 grid gap-3 border-t border-[var(--divider)] pt-3 sm:grid-cols-[auto_minmax(0,12rem)_auto] sm:items-end">
       <label className="flex flex-col gap-1 text-xs text-[var(--text-tertiary)]">
-        Plan
+        {t("admin.users.plan")}
         <select
           value={plan}
           onChange={(e) => setPlan(e.target.value as Plan)}
@@ -68,20 +70,20 @@ function UserEditor({
         >
           {PLANS.map((p) => (
             <option key={p} value={p}>
-              {PLAN_NAME[p]} ({planLimits[p]}/mies.)
+              {t("admin.users.planOption", { plan: t(PLAN_NAME[p]), limit: planLimits[p] })}
             </option>
           ))}
         </select>
       </label>
       <label className="flex flex-col gap-1 text-xs text-[var(--text-tertiary)]">
-        Własny limit dem / mies.
+        {t("admin.users.limit")}
         <Input
           type="number"
           inputMode="numeric"
           min={0}
           value={limit}
           onChange={(e) => setLimit(e.target.value)}
-          placeholder={`z planu: ${planLimits[plan]}`}
+          placeholder={t("admin.users.fromPlan", { limit: planLimits[plan] })}
           className="font-mono"
         />
       </label>
@@ -90,16 +92,16 @@ function UserEditor({
         checked={admin}
         disabled={isSelf}
         onChange={(e) => setAdmin(e.target.checked)}
-        label="Administrator"
+        label={t("admin.users.role")}
         className="sm:h-10"
       />
       <div className="flex gap-2 sm:col-span-3">
         <Button variant="primary" onClick={save} disabled={saving}>
           {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-          Zapisz
+          {t("admin.users.save")}
         </Button>
         <Button variant="ghost" onClick={onDone} disabled={saving}>
-          Anuluj
+          {t("admin.users.cancel")}
         </Button>
       </div>
     </div>
@@ -116,39 +118,47 @@ export function AdminUsersList({
   selfId: string;
   planLimits: Record<Plan, string>;
 }) {
+  const t = useT();
   const [editing, setEditing] = useState<string | null>(null);
 
   if (users.length === 0) {
-    return <EmptyState icon={Users} title="Brak kont" description="Zmień wyszukiwanie." />;
+    return (
+      <EmptyState
+        icon={Users}
+        title={t("admin.users.empty")}
+        description={t("admin.users.emptyHint")}
+        className="rounded-none border-0 bg-transparent shadow-none"
+      />
+    );
   }
 
   return (
-    <Card className="divide-y divide-[var(--border)] overflow-hidden p-0 md:p-0">
+    <ul className="divide-y divide-[var(--divider)]">
       {users.map((u) => {
         const limit = u.effectiveLimit;
         const pct = limit != null && limit > 0 ? Math.min(100, (u.usedThisMonth / limit) * 100) : limit === 0 ? 100 : 0;
         const atLimit = limit != null && u.usedThisMonth >= limit;
         return (
-          <div key={u.id} className="px-3 py-2.5 sm:px-4">
+          <li key={u.id} className="px-3 py-2.5 sm:px-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <p className="break-all font-semibold text-[var(--text-primary)]">{u.label}</p>
-                  <Badge variant={u.plan === "FREE" ? "neutral" : "lime"}>{PLAN_NAME[u.plan]}</Badge>
+                  <Badge variant={u.plan === "FREE" ? "neutral" : "lime"}>{t(PLAN_NAME[u.plan])}</Badge>
                   {u.role === "ADMIN" && (
                     <Badge variant="default">
                       <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
-                      Admin
+                      {t("admin.users.admin")}
                     </Badge>
                   )}
-                  {u.monthlyDemoLimit != null && <Badge variant="warning">Własny limit</Badge>}
+                  {u.monthlyDemoLimit != null && <Badge variant="neutral">{t("admin.users.ownLimit")}</Badge>}
                 </div>
                 <p className="mt-0.5 text-xs text-[var(--text-tertiary)]">
                   {u.faceitNickname && u.faceitNickname !== u.label && <>FACEIT {u.faceitNickname} · </>}
                   {u.steamLinked && <>Steam · </>}
-                  od <span className="font-mono tabular-nums">{formatDate(u.createdAt)}</span>
+                  {t("admin.users.since")} <span className="font-mono tabular-nums">{formatDate(u.createdAt)}</span>
                   <span aria-hidden> · </span>
-                  analiz <span className="font-mono tabular-nums">{u.totalAnalyses}</span>
+                  {t("admin.users.analyses")} <span className="font-mono tabular-nums">{u.totalAnalyses}</span>
                   {u.failedAnalyses > 0 && (
                     <>
                       {", "}
@@ -156,7 +166,7 @@ export function AdminUsersList({
                         href="/admin/analyses?filter=failed"
                         className="text-[var(--mistake)] hover:underline"
                       >
-                        nieudanych <span className="font-mono tabular-nums">{u.failedAnalyses}</span>
+                        {t("admin.users.failed")} <span className="font-mono tabular-nums">{u.failedAnalyses}</span>
                       </Link>
                     </>
                   )}
@@ -165,9 +175,9 @@ export function AdminUsersList({
               <div className="flex items-center gap-3 sm:w-64">
                 <div className="min-w-0 flex-1">
                   <p className="flex justify-between text-xs text-[var(--text-tertiary)]">
-                    <span>Ten miesiąc</span>
+                    <span>{t("admin.users.month")}</span>
                     <span
-                      className={`font-mono tabular-nums ${atLimit ? "text-[var(--mistake)]" : "text-[var(--text-secondary)]"}`}
+                      className={`font-mono tabular-nums ${atLimit ? "text-[var(--warning)]" : "text-[var(--text-secondary)]"}`}
                     >
                       {u.usedThisMonth}/{limit ?? "∞"}
                     </span>
@@ -175,7 +185,7 @@ export function AdminUsersList({
                   {limit != null && (
                     <div
                       role="meter"
-                      aria-label="Wykorzystanie limitu"
+                      aria-label={t("admin.users.usage")}
                       aria-valuemin={0}
                       aria-valuemax={limit}
                       aria-valuenow={u.usedThisMonth}
@@ -183,7 +193,7 @@ export function AdminUsersList({
                     >
                       <div
                         className="h-full rounded-full"
-                        style={{ width: `${pct}%`, background: atLimit ? "var(--mistake)" : "var(--accent)" }}
+                        style={{ width: `${pct}%`, background: atLimit ? "var(--warning)" : "var(--accent)" }}
                       />
                     </div>
                   )}
@@ -191,7 +201,7 @@ export function AdminUsersList({
                 <Button
                   variant="secondary"
                   size="icon"
-                  aria-label={`Edytuj ${u.label}`}
+                  aria-label={t("admin.users.edit", { name: u.label })}
                   aria-expanded={editing === u.id}
                   onClick={() => setEditing(editing === u.id ? null : u.id)}
                 >
@@ -207,9 +217,9 @@ export function AdminUsersList({
                 onDone={() => setEditing(null)}
               />
             )}
-          </div>
+          </li>
         );
       })}
-    </Card>
+    </ul>
   );
 }
