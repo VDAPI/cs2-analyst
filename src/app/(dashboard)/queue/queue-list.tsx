@@ -222,7 +222,9 @@ export function QueueList({ initialItems }: { initialItems: QueueItem[] }) {
                       {detail && (
                         <span className="text-[var(--text-tertiary)]">
                           {detail}
-                          {!it.failure && <span aria-hidden> · </span>}
+                          {!it.failure && (active ? it.readyInS !== null || !!it.ahead : !it.matchDate) && (
+                            <span aria-hidden> · </span>
+                          )}
                         </span>
                       )}
                       {active && it.readyInS !== null ? (
@@ -232,7 +234,8 @@ export function QueueList({ initialItems }: { initialItems: QueueItem[] }) {
                       ) : active && it.ahead ? (
                         t("queue.ahead", { n: it.ahead })
                       ) : (
-                        !it.failure && (
+                        !it.failure &&
+                        !it.matchDate && (
                           <span className="font-mono text-xs tabular-nums text-[var(--text-tertiary)]">
                             {formatDateTime(it.createdAt)}
                           </span>
