@@ -24,6 +24,7 @@ export const teamMatchPl = {
   once: "Zagrane raz",
   dies: "{name} ginie",
   kills: "{name} zabija {victim}",
+  deaths: "+{n} zgony",
   hit: "Wejście {site}",
   plant: "Plant {site}",
   retakeOf: "retake {n}",

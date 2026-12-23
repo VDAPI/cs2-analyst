@@ -47,7 +47,7 @@ export function MatchMenu({
     // The board schema (zod) is only worth loading when somebody makes a board.
     const { boardFromRound } = await import("@/lib/team/board");
     const name = t("teamMatch.boardName", { nr: round.round, name: round.name }).trim();
-    const data = boardFromRound(getMapConfig(map) ?? null, round.side, round.spots, round.map.nades, { setup: name, utility: "" });
+    const data = boardFromRound(getMapConfig(map) ?? null, round.side, round.spots, round.nades, { setup: name, utility: "" });
     const res = await fetch(`/api/teams/${teamId}/boards`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
