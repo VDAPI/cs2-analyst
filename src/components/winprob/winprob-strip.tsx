@@ -90,7 +90,7 @@ export function WinProbStrip({ matchId }: { matchId: string }) {
           <button
             type="button"
             onClick={() => seek(turn.tick - LEAD_IN_S * tickRate)}
-            className="ml-auto min-h-6 whitespace-nowrap rounded-md px-1.5 font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-3)]"
+            className="ml-auto min-h-6 whitespace-nowrap pointer-coarse:min-h-11 rounded-md px-1.5 font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-3)]"
           >
             {t("winprob.turningPoint", { side: turnSide ?? "" })}{" "}
             <span className="font-mono">{clock((turn.tick - series.freezeEnd) / tickRate)}</span> ▸

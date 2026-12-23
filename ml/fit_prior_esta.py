@@ -18,9 +18,10 @@ built with the app's own feature code (src/lib/winprob/features.ts):
     python ml/esta/to_wp.py <esta .json.xz dir> <WpMatch dir>
     npx tsx --tsconfig tsconfig.json scripts/esta-snapshots.ts <WpMatch dir> <snapshot dir>
 
-Both models only see terms that mean the same in both games: players alive, HP,
-average equipment, clock and bomb. Weapons and utility changed in CS2, so they are
-left out. TEST_MATCHES matches are held out; the trees ship only when they beat the
+Both models only see terms that mean the same in both games: players alive, HP, armour,
+money in equipment, clock, bomb, and how far the players are from the bomb or the sites
+(the last only in the trees). Weapon and utility counts changed in CS2, so they are
+left out; on held-out matches they add next to nothing. TEST_MATCHES matches are held out; the trees ship only when they beat the
 logistic model overall and in 1v1, and are nowhere worse calibrated by more than
 MAX_WORSE. The final fits use every match.
 """
@@ -30,7 +31,6 @@ import json
 import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -69,6 +69,7 @@ FILL = {"defuse_margin": 0}
 FEATURES = [
     "t_alive", "ct_alive", "alive_diff", "alive_log_ratio", "t_hp", "ct_hp", "equip_avg_diff",
     "time_left", "planted", "time_pressure", "defuse_margin", "defuse_short", "defusing",
+    "t_equip", "ct_equip", "t_armor", "ct_armor", "ct_bomb_dist", "t_bomb_dist", "t_site_dist", "ct_site_dist",
 ]
 
 SOURCES = [
@@ -83,13 +84,9 @@ SOURCES = [
 def load_match(path: str) -> MatchRows:
     with open(path, encoding="utf-8") as fh:
         d = json.load(fh)
-    keep = [d["features"].index(f) for f in ALL]
+    keep = [d["features"].index(f) for f in FEATURES]
     rows = np.array([[np.nan if v is None else v for v in r] for r in d["rows"]], dtype=np.float64)
-    return MatchRows(d["matchId"], ALL, np.hstack([rows[:, :3], rows[:, [3 + k for k in keep]]]).tolist(), True, int(d["version"]))
-
-
-# FEATURES plus what the situations below need.
-ALL = [*FEATURES, "t_equip", "ct_equip"]
+    return MatchRows(d["matchId"], FEATURES, np.hstack([rows[:, :3], rows[:, [3 + k for k in keep]]]).tolist(), True, int(d["version"]))
 
 
 def load(dir_: str) -> list[MatchRows]:
@@ -135,9 +132,9 @@ def fit_logistic(ds: Dataset) -> dict:
 
 
 def fit_trees(ds: Dataset) -> dict:
-    """The trainer's constrained LightGBM on FEATURES, numbers rounded to keep the file small."""
-    small = replace(ds, features=FEATURES, X=ds.X[:, [ds.features.index(f) for f in FEATURES]])
-    spec = T.fit_lgbm(True)(small, np.arange(len(ds.y)))
+    """The trainer's constrained LightGBM, numbers rounded to keep the file small."""
+    T.LGBM_PARAMS["num_threads"] = os.cpu_count() or 2
+    spec = T.fit_lgbm(True)(ds, np.arange(len(ds.y)))
     spec.pop("_booster")
     for tree in spec["trees"]:
         tree["t"] = [float(f"{v:.6g}") for v in tree["t"]]
