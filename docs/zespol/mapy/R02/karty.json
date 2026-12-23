@@ -1,0 +1,160 @@
+{
+ "id": "mapy-R02",
+ "tytul": "Mapy: gotowe w aplikacji",
+ "obszar": "mapy",
+ "data": "2026-12-23",
+ "opis": "Wszystkie polecane warianty działają w aplikacji. Zrzuty są z prawdziwego meczu Mirage.",
+ "karty": [
+  {
+   "id": "mapy.radary",
+   "dzial": "Mapy",
+   "tytul": "Jeden radar na wszystkich mapach",
+   "autor": "Specjalista: radary",
+   "etap": "W aplikacji",
+   "wersja": "v3",
+   "opis": "Wszystkie ekrany map mają ten sam spokojny radar. Nuke i Vertigo pokazują górę i dół obok siebie.",
+   "gdzie": "Replay, Granaty, Heatmapy, Lineupy, Pozycje na mapach, Tablica",
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "Mapa jest przycięta, więc zajmuje więcej ekranu",
+      "Dawne tablice taktyczne same przechodzą na nowy radar"
+     ]
+    },
+    {
+     "tytul": "Do sprawdzenia",
+     "punkty": [
+      "Nuke i Vertigo na prawdziwym demie, do tej pory testowałem na Mirage"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/radary-1.jpg"
+   ]
+  },
+  {
+   "id": "mapy.callouty-edytor",
+   "dzial": "Mapy",
+   "tytul": "Malowanie pozycji pędzelkiem",
+   "autor": "Specjalista: callouty",
+   "etap": "W aplikacji",
+   "wersja": "v3",
+   "opis": "Malujesz strefę pędzelkiem i wpisujesz nazwę. Na 7 mapach czeka 296 gotowych propozycji do przyjęcia lub poprawienia.",
+   "gdzie": "/callouts",
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "Twoje narysowane strefy mają pierwszeństwo i nie są zmieniane",
+      "Propozycja nic nie robi, dopóki jej nie przyjmiesz",
+      "Działa też palcem na telefonie"
+     ]
+    },
+    {
+     "tytul": "Do sprawdzenia",
+     "punkty": [
+      "Ancient: Ninja, Nest (Red), Lamp Room",
+      "Cache: Tree, Boost, T Yard",
+      "Mirage: E-Box, Firebox (Ninja), Vent oraz dwa miejsca o nazwie Alley"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/callouty-1.jpg",
+    "karty/callouty-2.jpg",
+    "karty/callouty-3.jpg"
+   ]
+  },
+  {
+   "id": "mapy.granaty",
+   "dzial": "Mapy",
+   "tytul": "Granaty: co coś dało",
+   "autor": "Specjalista: granaty",
+   "etap": "W aplikacji",
+   "wersja": "v3",
+   "opis": "Widzisz, które granaty zadziałały, które poszły na marne i gdzie lądują. Liczby dotyczą Waszej drużyny.",
+   "gdzie": "/grenades/<mecz>",
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "Zielony tylko przy prawdziwym efekcie: obrażenia, zabójstwo lub oślepienie od 1 s",
+      "Smoke nie dostaje oceny, bo demo nie pokazuje, co zasłonił",
+      "Powtarzane rzuty bez efektu są na górze"
+     ]
+    },
+    {
+     "tytul": "Do sprawdzenia",
+     "punkty": [
+      "Czy oceny zgadzają się z tym, co pamiętasz z meczu"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/granaty-1.jpg",
+    "karty/granaty-2.jpg"
+   ]
+  },
+  {
+   "id": "mapy.heatmapy",
+   "dzial": "Mapy",
+   "tytul": "Heatmapy: gdzie wygrywacie pojedynki",
+   "autor": "Specjalista: heatmapy",
+   "etap": "W aplikacji",
+   "wersja": "v3",
+   "opis": "Zamiast plamek jest bilans pojedynków w rejonach A, B i Mid oraz w każdej strefie.",
+   "gdzie": "/heatmaps/<mecz>",
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "Procent pojawia się od 10 pojedynków, a wcześniej sam bilans",
+      "Kolor tylko wtedy, gdy różnica raczej nie jest przypadkiem",
+      "Przełącznik: ten mecz albo ostatnie mecze"
+     ]
+    },
+    {
+     "tytul": "Do sprawdzenia",
+     "punkty": [
+      "Więcej meczów na jednej mapie, bo jeden mecz rzadko daje kolor"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/heatmapy-1.jpg",
+    "karty/heatmapy-2.jpg"
+   ]
+  },
+  {
+   "id": "mapy.lineupy",
+   "dzial": "Mapy",
+   "tytul": "Lineupy z Waszych meczów",
+   "autor": "Specjalista: lineupy",
+   "etap": "W aplikacji",
+   "wersja": "v3",
+   "opis": "Powtarzalne rzuty aplikacja znajduje sama. Pokazuje, gdzie stanąć, jak celować i kiedy rzucić.",
+   "gdzie": "/lineups",
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "Rzut dodajesz do zestawu drużyny jednym przyciskiem",
+      "Każdy rzut otwiera się w Replay 2D",
+      "Rzuty Waszej drużyny nigdy nie trafiają do rywali"
+     ]
+    },
+    {
+     "tytul": "Do sprawdzenia",
+     "punkty": [
+      "Plik treningowy .cfg w samej grze"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/lineupy-1.jpg",
+    "karty/lineupy-2.jpg"
+   ]
+  }
+ ]
+}
