@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useReplayStore } from "@/stores/replay-store";
+import { useReplayPlayer } from "@/stores/replay-player";
 import { useT } from "@/lib/i18n/client";
 import type { RoundSeries } from "@/lib/winprob/series";
 import { cn } from "@/lib/utils/cn";
@@ -21,7 +21,10 @@ const H = 48;
  */
 export function WinProbStrip({ matchId }: { matchId: string }) {
   const t = useT();
-  const { frames, currentFrameIndex, currentRound } = useReplayStore();
+  const round = useReplayPlayer((s) => s.round);
+  const currentTick = useReplayPlayer((s) => s.tick);
+  const frames = round?.frames ?? [];
+  const currentRound = round?.number ?? 1;
   const [data, setData] = useState<{ round: number; payload: Payload | null } | null>(null);
 
   useEffect(() => {
@@ -38,7 +41,6 @@ export function WinProbStrip({ matchId }: { matchId: string }) {
   const firstTick = frames[0]?.tick ?? 0;
   const lastTick = frames[frames.length - 1]?.tick ?? 0;
   const span = Math.max(1, lastTick - firstTick);
-  const currentTick = frames[currentFrameIndex]?.tick ?? firstTick;
   const series = data?.round === currentRound ? (data.payload?.series ?? null) : null;
 
   const path = useMemo(() => {

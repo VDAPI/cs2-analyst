@@ -14,7 +14,7 @@ import {
 } from "@/lib/canvas/clip-render";
 import { CANVAS_COLORS } from "@/lib/canvas/palette";
 import { useRadarImage } from "@/components/maps/use-canvas";
-import { TICK_RATE } from "@/stores/replay-store";
+import { TICK_RATE } from "@/lib/replay/types";
 import { clipFileName, type ClipFormat } from "@/lib/clips/clip";
 import { useT } from "@/lib/i18n/client";
 import { Button, useToast } from "@/components/ui";

@@ -1,14 +1,21 @@
 "use client";
 
 import { useState } from "react";
+import { usePathname } from "next/navigation";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
 import { MobileDrawer } from "./mobile-drawer";
 import { BottomNav } from "./bottom-nav";
 
+/** Screens that take the whole window and bring their own way back (the 2D replay). */
+const FULL_WINDOW = /^\/replay\/[^/]+$/;
+
 /** Signed-in app frame: sidebar ≥1024px, top bar + drawer below, bottom bar <768px. */
 export function AppShell({ children, isAdmin = false }: { children: React.ReactNode; isAdmin?: boolean }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const pathname = usePathname();
+
+  if (FULL_WINDOW.test(pathname)) return <div className="h-dvh overflow-hidden">{children}</div>;
 
   return (
     <div className="flex h-dvh overflow-hidden">
