@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { z } from "zod";
 import { authOptions } from "@/lib/auth";
+import { setTeamSeat } from "@/lib/billing/team-access";
 import { prisma } from "@/lib/db/prisma";
 import { rateLimit } from "@/lib/security/rate-limit-http";
-import { getTeamContext } from "@/lib/team/load";
-import { removeMember } from "@/lib/team/membership";
+import { getTeamContext, withTeamLock } from "@/lib/team/load";
+import { dropExtraPlayer, removeMember } from "@/lib/team/membership";
 import { canManageTeam, isSteamId64 } from "@/lib/team/roster";
 
 interface Props {
@@ -16,12 +17,15 @@ const schema = z.object({
   role: z.enum(["OWNER", "COACH", "PLAYER"]).optional(),
   /** In-game SteamID64; null = use the account's linked Steam. */
   steamId: z.string().trim().refine(isSteamId64).nullable().optional(),
+  /** A seat in the team's paid plan. */
+  seat: z.boolean().optional(),
 });
 
 /**
  * PATCH /api/teams/[teamId]/members/[memberId] — the owner changes a role
  * (making someone owner hands the team over: the old owner becomes coach);
- * a member sets their own in-game SteamID, the owner anyone's.
+ * a member sets their own in-game SteamID, the owner anyone's; the owner
+ * picks who has a seat in the team's paid plan.
  */
 export async function PATCH(req: Request, { params }: Props) {
   const session = await getServerSession(authOptions);
@@ -35,13 +39,19 @@ export async function PATCH(req: Request, { params }: Props) {
 
   const body = schema.safeParse(await req.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-  const { role, steamId } = body.data;
+  const { role, steamId, seat } = body.data;
   const self = target.id === ctx.memberId;
   if (steamId !== undefined && !self && !canManageTeam(ctx.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   if (role !== undefined) {
     if (!canManageTeam(ctx.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     // The owner stays owner until they hand the team to someone else.
     if (self && role !== "OWNER") return NextResponse.json({ error: "Transfer ownership first" }, { status: 409 });
+  }
+
+  if (seat !== undefined) {
+    if (!canManageTeam(ctx.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const change = await withTeamLock(prisma, teamId, (tx) => setTeamSeat(tx, teamId, target.userId, seat));
+    if (!change.ok) return NextResponse.json({ error: "Seat not changed", reason: change.reason }, { status: 409 });
   }
 
   await prisma.$transaction(async (tx) => {
@@ -52,6 +62,7 @@ export async function PATCH(req: Request, { params }: Props) {
       where: { id: target.id },
       data: { ...(role !== undefined ? { role } : {}), ...(steamId !== undefined ? { steamId } : {}) },
     });
+    if (steamId) await dropExtraPlayer(tx, teamId, steamId);
   });
   return NextResponse.json({ ok: true });
 }

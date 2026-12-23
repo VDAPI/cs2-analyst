@@ -7,6 +7,7 @@
 import type { Plan, Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { effectivePlan, teamSeatPlan } from "@/lib/billing/state";
+import { SEAT_MEMBER_SELECT, toSeatMember } from "@/lib/billing/team-access";
 
 /** The app client, or the transaction of withUploadSlots(). */
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -64,9 +65,21 @@ export interface PlanUsage extends DemoLimitStatus {
 }
 
 /**
- * Count a user's demos created this calendar month (excluding failed ones)
- * and compare against their plan limit. Both MANUAL and FACEIT uploads count,
- * and so do analyses the user deleted since.
+ * Uploads that use up this month's limit: everything but failed ones and ones
+ * cancelled while still waiting in the queue (nothing was analysed).
+ */
+export function countedThisMonth(now: Date = new Date()): Prisma.DemoUploadWhereInput {
+  return {
+    createdAt: { gte: startOfMonthUTC(now) },
+    status: { not: "FAILED" },
+    NOT: { status: "QUEUED", deletedAt: { not: null } },
+  };
+}
+
+/**
+ * Count a user's demos created this calendar month (countedThisMonth) and
+ * compare against their plan limit. Both MANUAL and FACEIT uploads count, and
+ * so do analyses the user deleted since.
  */
 export async function checkMonthlyDemoLimit(userId: string, db: Db = prisma): Promise<DemoLimitStatus> {
   const user = await db.user.findUnique({
@@ -76,37 +89,22 @@ export async function checkMonthlyDemoLimit(userId: string, db: Db = prisma): Pr
   const plan: Plan = effectivePlan(user?.plan ?? "FREE", await teamSeatFor(userId, db));
   const limit = effectiveMonthlyLimit(plan, user?.monthlyDemoLimit ?? null);
 
-  const used = await db.demoUpload.count({
-    where: {
-      userId,
-      createdAt: { gte: startOfMonthUTC() },
-      status: { not: "FAILED" },
-    },
-  });
+  const used = await db.demoUpload.count({ where: { userId, ...countedThisMonth() } });
 
   return { allowed: used < limit, used, limit, remaining: Math.max(0, limit - used), plan };
 }
 
-/**
- * Pro limits from a teammate's Team subscription (S30): the plan of a seat
- * in a team whose owner is on the TEAM plan, null when there is none.
- */
+/** Pro limits from a seat in a paid team (src/lib/billing/state.ts), null when there is none. */
 export async function teamSeatFor(userId: string, db: Db = prisma): Promise<Plan | null> {
   const teams = await db.team.findMany({
     where: {
       members: { some: { userId } },
-      AND: { members: { some: { role: "OWNER", user: { plan: "TEAM" } } } },
+      AND: { members: { some: { user: { plan: "TEAM" } } } },
     },
-    select: { members: { select: { userId: true, joinedAt: true, role: true, user: { select: { plan: true } } } } },
+    select: { members: { select: SEAT_MEMBER_SELECT } },
     take: 10,
   });
-  return teamSeatPlan(
-    userId,
-    teams.flatMap((t) => {
-      const owner = t.members.find((m) => m.role === "OWNER");
-      return owner ? [{ ownerId: owner.userId, ownerPlan: owner.user.plan, members: t.members }] : [];
-    })
-  );
+  return teamSeatPlan(userId, teams.map((team) => team.members.map(toSeatMember)));
 }
 
 /** Everything the UI shows about the plan: monthly usage and kept demos. */

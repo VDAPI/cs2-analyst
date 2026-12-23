@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { z } from "zod";
 import { authOptions } from "@/lib/auth";
+import { loadTeamAccess } from "@/lib/billing/team-access";
 import { prisma } from "@/lib/db/prisma";
 import { rateLimit } from "@/lib/security/rate-limit-http";
 import { getTeamContext, withTeamLock } from "@/lib/team/load";
-import { MAX_RIVALS, MAX_RIVAL_PLAYERS, TEAM_NAME_MAX, canManageRivals, isSteamId64 } from "@/lib/team/roster";
+import { MAX_RIVAL_PLAYERS, TEAM_NAME_MAX, canManageRivals, isSteamId64 } from "@/lib/team/roster";
 
 interface Props {
   params: Promise<{ teamId: string }>;
@@ -37,8 +38,11 @@ export async function POST(req: Request, { params }: Props) {
 
   const body = schema.safeParse(await req.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-  const count = await prisma.teamRival.count({ where: { teamId } });
-  if (count >= MAX_RIVALS) return NextResponse.json({ error: "Rival limit", max: MAX_RIVALS }, { status: 409 });
+  // Checked again under the team lock below; this one spares the work before it.
+  const { limits, paid } = await loadTeamAccess(prisma, teamId);
+  const limitReached = () =>
+    NextResponse.json({ error: "Rival limit", max: limits.rivals, upgrade: !paid }, { status: 409 });
+  if ((await prisma.teamRival.count({ where: { teamId } })) >= limits.rivals) return limitReached();
 
   let name: string;
   let steamIds: string[];
@@ -61,12 +65,12 @@ export async function POST(req: Request, { params }: Props) {
   // Re-count under the team lock: parallel creates could all pass the early check.
   const userId = session.user.id;
   const rival = await withTeamLock(prisma, teamId, async (tx) => {
-    if ((await tx.teamRival.count({ where: { teamId } })) >= MAX_RIVALS) return null;
+    if ((await tx.teamRival.count({ where: { teamId } })) >= limits.rivals) return null;
     return tx.teamRival.create({
       data: { teamId, name, steamIds, createdById: userId },
       select: { id: true },
     });
   });
-  if (!rival) return NextResponse.json({ error: "Rival limit", max: MAX_RIVALS }, { status: 409 });
+  if (!rival) return limitReached();
   return NextResponse.json({ id: rival.id });
 }

@@ -5,6 +5,7 @@
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Plan } from "@prisma/client";
+import type { TeamRoleName } from "@/lib/team/roster";
 import {
   isBillingInterval,
   isPaidPlan,
@@ -139,28 +140,49 @@ export function primarySubscription<T extends { status: string; plan: Plan; upda
 
 // ─── Team seats ──────────────────────────────────────────
 
-export interface SeatTeam {
-  /** Members of one team, any order. `ownerPlan` is the plan of the team's OWNER. */
-  members: { userId: string; joinedAt: Date }[];
-  ownerId: string;
-  ownerPlan: Plan;
+export interface SeatMember {
+  userId: string;
+  role: TeamRoleName;
+  joinedAt: Date;
+  /** The owner's choice (TeamMember.seat); null = automatic. */
+  seat: boolean | null;
+  /** The account's own plan. */
+  plan: Plan;
+}
+
+/** Who joined earlier first; the id breaks ties so the order never flips. */
+function byJoined(a: SeatMember, b: SeatMember): number {
+  return a.joinedAt.getTime() - b.joinedAt.getTime() || a.userId.localeCompare(b.userId);
 }
 
 /**
- * Pro limits through a Team subscription: the owner of a team on the TEAM
- * plan shares it with the earliest members of that team, up to TEAM_SEATS
- * accounts including the owner. Returns "PRO" for a seated member, else null.
+ * The member whose Team subscription covers the team: the owner, else a coach
+ * (handing the team over makes the old owner a coach, and the team must not
+ * lose its paid plan with that). Null when nobody pays.
  */
-export function teamSeatPlan(userId: string, teams: SeatTeam[], seats: number = TEAM_SEATS): Plan | null {
-  for (const team of teams) {
-    if (team.ownerPlan !== "TEAM" || team.ownerId === userId) continue;
-    const others = team.members
-      .filter((m) => m.userId !== team.ownerId)
-      .sort((a, b) => a.joinedAt.getTime() - b.joinedAt.getTime() || a.userId.localeCompare(b.userId))
-      .slice(0, Math.max(0, seats - 1));
-    if (others.some((m) => m.userId === userId)) return "PRO";
-  }
-  return null;
+export function teamPayer(members: SeatMember[]): SeatMember | null {
+  const paying = members.filter((m) => m.plan === "TEAM").sort(byJoined);
+  return paying.find((m) => m.role === "OWNER") ?? paying.find((m) => m.role === "COACH") ?? null;
+}
+
+/**
+ * Accounts with a seat in the team's plan, the payer included: first the ones
+ * the owner chose, then automatic ones by join date, up to `seats`. Empty for
+ * a team nobody pays for.
+ */
+export function seatedUserIds(members: SeatMember[], seats: number = TEAM_SEATS): Set<string> {
+  const payer = teamPayer(members);
+  if (!payer) return new Set();
+  const others = members.filter((m) => m.userId !== payer.userId && m.seat !== false).sort(byJoined);
+  const ordered = [...others.filter((m) => m.seat === true), ...others.filter((m) => m.seat == null)];
+  return new Set([payer.userId, ...ordered.slice(0, Math.max(0, seats - 1)).map((m) => m.userId)]);
+}
+
+/** "PRO" for an account seated in a paid team it does not pay for itself, else null. */
+export function teamSeatPlan(userId: string, teams: SeatMember[][], seats: number = TEAM_SEATS): Plan | null {
+  return teams.some((members) => teamPayer(members)?.userId !== userId && seatedUserIds(members, seats).has(userId))
+    ? "PRO"
+    : null;
 }
 
 /** The plan whose limits apply: the account's own, or a Team seat when that is higher. */

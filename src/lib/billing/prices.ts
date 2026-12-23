@@ -20,14 +20,14 @@ export const BILLING_CURRENCY = "usd";
 /** Monthly price in cents. */
 export const MONTHLY_PRICE: Record<PaidPlan, number> = {
   PRO: 600,
-  TEAM: 1500,
+  TEAM: 1900,
 };
 
 /** Months charged for a year (two months free). */
 export const YEAR_MONTHS = 10;
 
-/** Accounts a Team subscription covers: the owner plus the earliest members of their teams (Pro limits). */
-export const TEAM_SEATS = 5;
+/** Accounts a Team subscription covers, the payer included: five players, a substitute and a coach. */
+export const TEAM_SEATS = 7;
 
 /** Order of plans, for "highest plan wins". */
 export const PLAN_RANK: Record<Plan, number> = { FREE: 0, PRO: 1, TEAM: 2 };
