@@ -197,7 +197,7 @@ Płatności działają w **trybie testowym** Stripe: nikt nie płaci prawdziwych
 5. W aplikacji wejdź w „Plan i płatności” (menu „Pro i plan” albo Ustawienia → „Plan i płatności”) i wybierz Pro lub Drużyna. Na stronie Stripe wpisz kartę testową `4242 4242 4242 4242`, dowolną przyszłą datę (np. 12/34), dowolny CVC i dowolne dane.
 6. Po powrocie plan i limity zmieniają się od razu (aplikacja sama pyta Stripe o wynik). Faktura pojawi się na liście po kliknięciu „Odśwież status”.
 
-Ceny produktów (Pro 6 USD/mies., Drużyna 15 USD/mies., rocznie 10 miesięcy) aplikacja zakłada w Stripe sama przy pierwszej płatności. Zmienia się je w jednym miejscu: `src/lib/billing/prices.ts`.
+Ceny produktów (Pro 6 USD/mies., Drużyna 19 USD/mies., rocznie 10 miesięcy) aplikacja zakłada w Stripe sama przy pierwszej płatności. Zmienia się je w jednym miejscu: `src/lib/billing/prices.ts`.
 
 Inne karty testowe: `4000 0000 0000 9995` (odmowa, brak środków), `4000 0025 0000 3155` (wymaga potwierdzenia 3D Secure). Anulowanie: „Zarządzaj subskrypcją” → „Anuluj”; plan działa do końca opłaconego okresu.
 
