@@ -84,9 +84,7 @@ export function LineupDetail({ item, ctx, hidePlayers }: { item: LineupItem; ctx
                 </span>
               )}
               {p.effect && (
-                <span className="font-mono text-[var(--text-tertiary)]" aria-label={t("lineups.effect", p.effect)}>
-                  {p.effect.worked}/{p.effect.judged}
-                </span>
+                <span className="text-[var(--text-tertiary)]">· {t("lineups.effect", p.effect)}</span>
               )}
             </li>
           ))}
