@@ -25,10 +25,10 @@ Ok. 2 zgłoszenia na gracza na mecz (24 rundy) zamiast ok. 90. Pokazujemy błąd
 2. Dwa takie same flashe w odstępie ok. 1 s to jeden błąd, dziś są dwa zgłoszenia (Raport skleja je w sytuację).
 3. Flash, który oślepił też wroga i dał zabójstwo: oceniający byli zgodni, że to wątpliwy błąd (3 przypadki). Reguły nie dokładano pod 3 przypadki.
 4. Role R02: potrzeba więcej dem pro (anchor psuje się na Nuke).
-5. Ekonomia w `tactics.ts` (zgłosił Raport 2026-12-23), jedną zmianą po PR 94, z podbiciem `TACTICS_VERSION`:
-   - `lossBonus` liczy po przegranej pistoletówce 1400 $, a w demach wpływa 1900 $. Wpływa tylko na ukryty `bad_force`.
-   - `DROP_MONEY.CT` 3100 → 2900 $ (cena M4; przed zmianą sprawdzić w grze). Dziś `no_drop` u CT najwyżej coś pomija, nie zmyśla.
-   - `FULL_BUY_EQUIP` (4000 $) to średnia wartość sprzętu na gracza, używa jej też `src/lib/team/antistrat.ts`. Sprawdzić, czy `FULL_BUY_CASH` z `src/lib/match/economy.ts` mierzy to samo, zanim się je połączy.
+5. Ekonomia poprawiona (`src/lib/analysis/money.ts`): ceny, próg pełnego zakupu na stronę i premia za przegraną.
+   Zwycięstwo nie zeruje premii, tylko obniża następną o jeden stopień względem ostatniej (96 ze 100 wypłat w 6 demach, zerowanie 86).
+   Do zrobienia u innych: `lossBonusAt` w `src/lib/match/economy.ts` (Raport) nadal zeruje; `FULL_BUY_EQUIP` 4000 $ zostało tylko dla
+   `src/lib/team/antistrat.ts` (Drużyna), ekran ekonomii ma 3750 $ CT i 3550 $ T.
 
 ## Jak mierzyć
 `narzedzia/README.md`: `ocena.ts` (trafność i liczba zgłoszeń), `moment.ts` (moment na mapie), `werdykty.json` (944 oceny; `slepa-R03` = najświeższe).
