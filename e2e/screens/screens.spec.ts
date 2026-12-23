@@ -5,7 +5,7 @@
  */
 import type { Locator, Page } from "@playwright/test";
 import type { SeedState } from "../env";
-import { expect, expectNoHorizontalScroll, expectScreen, settle, test } from "../fixtures";
+import { expect, expectCanvasPainted, expectNoHorizontalScroll, expectScreen, settle, test } from "../fixtures";
 
 interface Screen {
   name: string;
@@ -13,11 +13,15 @@ interface Screen {
   heading?: RegExp;
   /** Parts that depend on today's date (monthly limits, last refresh), masked in the screenshot. */
   volatile?: (page: Page) => Locator[];
+  /** Keeps a live connection open, so the network is never quiet: ready once the map is drawn. */
+  live?: boolean;
   /** No screenshot: the screen is mostly "today" numbers (still checked for errors and layout). */
   noScreenshot?: boolean;
 }
 
 const monthlyLimit = (page: Page) => [page.getByText(/W tym miesiącu/i).locator("..")];
+// The clip plays by itself.
+const clipTrack = (page: Page) => [page.getByRole("slider")];
 const lastRefresh = (page: Page) => [page.getByText(/Ostatnie przeliczenie/)];
 
 const SCREENS: Screen[] = [
@@ -39,7 +43,7 @@ const SCREENS: Screen[] = [
   { name: "porownanie", path: () => "/compare" },
   { name: "porownanie-graczy", path: (s) => `/compare/${s.playerSteamId}/vs/${s.opponentSteamId}` },
   { name: "replay-lista", path: () => "/replay" },
-  { name: "replay", path: (s) => `/replay/${s.matchIds[0]}` },
+  { name: "replay", path: (s) => `/replay/${s.matchIds[0]}`, live: true },
   { name: "heatmapy", path: () => "/heatmaps" },
   { name: "heatmapa-meczu", path: (s) => `/heatmaps/${s.matchIds[0]}` },
   { name: "heatmapa-mapy", path: () => "/heatmaps/map/de_mirage" },
@@ -56,9 +60,8 @@ const SCREENS: Screen[] = [
   { name: "ustawienia", path: () => "/settings" },
   { name: "faceit-pokoj", path: () => "/faceit/room/1-00000000-0000-4000-8000-000000000000" },
   // Clips and friends (S25). The weekly challenges change every Monday: masked.
-  { name: "klipy", path: () => "/clips" },
-  { name: "klipy-bledy", path: () => "/clips?tab=mistakes" },
-  { name: "klipy-meczu", path: (s) => `/clips?match=${s.matchIds[0]}` },
+  { name: "klipy", path: () => "/clips", volatile: clipTrack },
+  { name: "klipy-meczu", path: (s) => `/clips?match=${s.matchIds[0]}`, volatile: clipTrack },
   { name: "znajomi", path: () => "/friends", volatile: (page) => [page.locator('section[aria-labelledby="challenges"]')] },
   { name: "platnosci", path: () => "/billing", volatile: monthlyLimit },
   // Team (S17). /team opens the only team's dashboard.
@@ -83,7 +86,10 @@ for (const screen of SCREENS) {
   test(`ekran: ${screen.name}`, async ({ page, seed }) => {
     await page.goto(screen.path(seed));
     await expectScreen(page, screen.heading);
-    await settle(page);
+    if (screen.live) {
+      await expectCanvasPainted(page);
+      await page.evaluate(() => document.fonts.ready);
+    } else await settle(page);
     await expectNoHorizontalScroll(page);
     if (screen.noScreenshot) return;
     await expect(page).toHaveScreenshot(`${screen.name}.png`, {

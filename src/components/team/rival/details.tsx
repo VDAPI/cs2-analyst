@@ -4,9 +4,8 @@ import { ReplayLink } from "@/components/studio";
 import { pctText } from "@/components/team/labels";
 import { Badge } from "@/components/ui";
 import type { MessageKey, TFunction } from "@/lib/i18n/translate";
-import type { AntiStratReport, PlaceShare, RivalPlayer } from "@/lib/team/antistrat";
-import { reportLanes } from "@/lib/team/breakdown-text";
-import { shortPlace } from "@/lib/team/map-lanes";
+import type { AntiStratReport, RivalPlayer } from "@/lib/team/antistrat";
+import { usualSpot } from "@/lib/team/match-view";
 import { formatDate } from "@/lib/utils/formatters";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 
@@ -19,8 +18,10 @@ const ROLE_KEY: Record<RivalPlayer["roles"][number], MessageKey> = {
 
 /** The rival's players on this map: form, usual spots, roles. */
 export function RivalPlayers({ t, report }: { t: TFunction; report: AntiStratReport }) {
-  const lanes = reportLanes(report);
-  const spot = (s: PlaceShare | null) => (s ? `${shortPlace(lanes, s.place)} ${pctText(s.rounds, s.of)}` : "—");
+  const spot = (steamId: string, side: "CT" | "T") => {
+    const s = usualSpot(report, steamId, side);
+    return s ? `${s.place} ${pctText(s.n, s.of)}` : "—";
+  };
   return (
     <div className="table-scroll">
       <table className="data-table">
@@ -51,8 +52,8 @@ export function RivalPlayers({ t, report }: { t: TFunction; report: AntiStratRep
                   ))}
                 </span>
               </td>
-              <td className="whitespace-nowrap">{spot(p.ctSpot)}</td>
-              <td className="whitespace-nowrap">{spot(p.tSpot)}</td>
+              <td className="whitespace-nowrap">{spot(p.steamId, "CT")}</td>
+              <td className="whitespace-nowrap">{spot(p.steamId, "T")}</td>
               <td className="font-mono">{p.rating.toFixed(2)}</td>
               <td className="font-mono">{p.adr.toFixed(1)}</td>
               <td className="font-mono">

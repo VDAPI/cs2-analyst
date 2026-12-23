@@ -22,6 +22,7 @@ import {
   type TacticsBomb,
   type TacticsEcon,
   type TacticsFrame,
+  TRADE_WINDOW_S,
   type TacticsKill,
   type TacticsRound,
 } from "@/lib/analysis/tactics";
@@ -315,7 +316,7 @@ export interface RoundDuel {
   v: [number, number];
   kPlace: string | null;
   vPlace: string;
-  /** The killer died within TRADE_S. */
+  /** The killer died within TRADE_WINDOW_S, as in the player's report. */
   traded: boolean;
 }
 
@@ -758,7 +759,7 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
           v: flat(vp.x, vp.y, vp.z),
           kPlace: enemy ? placeOf(kp) : null,
           vPlace: placeOf(vp),
-          traded: revenge != null && revenge >= k.tick && revenge - k.tick <= TRADE_S * m.tickRate,
+          traded: revenge != null && revenge >= k.tick && revenge - k.tick <= TRADE_WINDOW_S * m.tickRate,
         };
       });
       const plantSite = plant

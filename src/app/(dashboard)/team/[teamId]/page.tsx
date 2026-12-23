@@ -27,6 +27,7 @@ import { TeamSwitch } from "@/components/team/overview/team-switch";
 import { Training } from "@/components/team/overview/training";
 import { RareSection } from "@/components/team/rival/rare-section";
 import { UpgradeHint } from "@/components/billing/upgrade-hint";
+import { TeamLiveStrip } from "@/components/replay/live/live-strip";
 import { TeamFrame } from "@/components/team/team-frame";
 
 interface Props {
@@ -80,6 +81,11 @@ export default async function TeamOverviewPage({ params }: Props) {
         </>
       }
     >
+      <div className="border-b border-[var(--border)] p-3 empty:hidden sm:px-5">
+        <Suspense>
+          <TeamLiveStrip prisma={prisma} teamId={teamId} />
+        </Suspense>
+      </div>
       {children}
     </TeamFrame>
   );

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useReplayStore } from "@/stores/replay-store";
+import { useReplayPlayer } from "@/stores/replay-player";
+import { clockAt } from "@/lib/replay/clock";
 import { useT } from "@/lib/i18n/client";
 import { turningPoint, type RoundSeries } from "@/lib/winprob/series";
 
@@ -10,21 +11,19 @@ const H = 48;
 
 /** The replay's state this strip needs, and how it jumps: the only place that knows the store. */
 function useReplayAxis() {
-  const { frames, currentFrameIndex, currentRound, setFrameIndex } = useReplayStore();
-  const from = frames[0]?.tick ?? 0;
+  const loaded = useReplayPlayer((s) => s.round);
+  const now = useReplayPlayer((s) => s.tick);
+  const seek = useReplayPlayer((s) => s.seek);
+  const from = loaded?.freezeEnd ?? 0;
   return {
-    round: currentRound,
+    round: loaded?.number ?? null,
     from,
-    to: frames[frames.length - 1]?.tick ?? 0,
-    now: frames[currentFrameIndex]?.tick ?? from,
-    seek: (tick: number) => {
-      const i = frames.findIndex((f) => f.tick >= tick);
-      setFrameIndex(i === -1 ? frames.length - 1 : i);
-    },
+    to: loaded?.endTick ?? 0,
+    now,
+    seek,
+    clock: (tick: number) => (loaded ? clockAt(loaded, tick) : ""),
   };
 }
-
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 /** Seconds of lead-in when jumping to the turning point. */
 const LEAD_IN_S = 3;
@@ -37,10 +36,11 @@ const LEAD_IN_S = 3;
  */
 export function WinProbStrip({ matchId }: { matchId: string }) {
   const t = useT();
-  const { round, from, to, now, seek } = useReplayAxis();
+  const { round, from, to, now, seek, clock } = useReplayAxis();
   const [data, setData] = useState<{ round: number; series: RoundSeries | null } | null>(null);
 
   useEffect(() => {
+    if (round == null) return;
     let alive = true;
     fetch(`/api/matches/${matchId}/winprob?round=${round}`)
       .then((r) => (r.ok ? (r.json() as Promise<{ series: RoundSeries | null }>) : null))
@@ -93,7 +93,7 @@ export function WinProbStrip({ matchId }: { matchId: string }) {
             className="ml-auto min-h-6 whitespace-nowrap pointer-coarse:min-h-11 rounded-md px-1.5 font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-3)]"
           >
             {t("winprob.turningPoint", { side: turnSide ?? "" })}{" "}
-            <span className="font-mono">{clock((turn.tick - from) / tickRate)}</span> ▸
+            <span className="font-mono">{clock(turn.tick)}</span> ▸
           </button>
         )}
       </div>

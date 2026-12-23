@@ -88,6 +88,8 @@ export const teamRivalEn: Messages["teamRival"] = {
   more: "More options",
   edit: "Change name and players",
   print: "Print the sheet",
+  share: "Public link",
+  linkCopied: "Link copied. Anyone can open it, no account needed.",
   delete: "Delete the rival",
   deleteTitle: "Delete {name}?",
   deleteBody: "The plan and the notes go too. Demos and boards stay.",

@@ -1,5 +1,5 @@
 /** The coach report of a seeded match: top issues, a 2D clip of a mistake, the jump into the replay. */
-import { expect, expectCanvasPainted, test } from "../fixtures";
+import { expect, expectCanvasPainted, expectReplayRound, test } from "../fixtures";
 
 test("raport pokazuje błędy z radą, ćwiczeniem i podglądem 2D", async ({ page, seed }) => {
   const matchId = seed.matchIds[0];
@@ -31,7 +31,7 @@ test("z raportu do najgorszego momentu w replayu", async ({ page, seed }) => {
   await page.getByRole("link", { name: "Najgorszy moment w replayu" }).first().click();
   await expect(page).toHaveURL(new RegExp(`/replay/${matchId}\\?.*round=\\d+`));
   const round = new URL(page.url()).searchParams.get("round");
-  await expect(page.getByRole("button", { name: new RegExp(`^Runda ${round},`) })).toHaveAttribute("aria-current", "true");
+  await expectReplayRound(page, Number(round));
   await expectCanvasPainted(page);
 });
 

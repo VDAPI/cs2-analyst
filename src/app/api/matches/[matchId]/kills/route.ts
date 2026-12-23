@@ -33,10 +33,16 @@ export async function GET(req: Request, { params }: Props) {
         orderBy: { tick: "asc" },
         select: {
           tick: true,
+          attackerSteamId: true,
           attackerName: true,
+          victimSteamId: true,
           victimName: true,
+          attackerPosX: true,
+          attackerPosY: true,
+          attackerPosZ: true,
           victimPosX: true,
           victimPosY: true,
+          victimPosZ: true,
           weapon: true,
           headshot: true,
         },
@@ -50,10 +56,16 @@ export async function GET(req: Request, { params }: Props) {
 
   const kills = round.kills.map((k) => ({
     tick: k.tick,
+    attackerSteamId: k.attackerSteamId,
     attackerName: k.attackerName,
+    victimSteamId: k.victimSteamId,
     victimName: k.victimName,
+    attackerX: k.attackerPosX,
+    attackerY: k.attackerPosY,
+    attackerZ: k.attackerPosZ,
     victimX: k.victimPosX,
     victimY: k.victimPosY,
+    victimZ: k.victimPosZ,
     weapon: k.weapon,
     headshot: k.headshot,
   }));

@@ -86,6 +86,8 @@ export const teamRivalPl = {
   more: "Więcej opcji",
   edit: "Zmień nazwę i graczy",
   print: "Drukuj kartkę",
+  share: "Link dla gości",
+  linkCopied: "Link skopiowany. Otworzy go każdy, bez konta.",
   delete: "Usuń rywala",
   deleteTitle: "Usunąć {name}?",
   deleteBody: "Zniknie też plan i notatki. Dema i tablice zostaną.",

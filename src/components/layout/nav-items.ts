@@ -13,7 +13,6 @@ import {
   Shield,
   ListOrdered,
   Library,
-  Gamepad2,
   Binoculars,
   ClipboardCheck,
   Target,
@@ -25,7 +24,7 @@ import {
   Clapperboard,
   UserRound,
   CreditCard,
-  FolderOpen,
+  Film,
   Sparkles,
   Map as MapIcon,
   type LucideIcon,
@@ -36,11 +35,7 @@ export interface NavItem {
   href: string;
   /** Translation key of the label (src/lib/i18n/messages). */
   labelKey: MessageKey;
-  /** Shorter label for the mobile bottom bar. */
-  shortLabelKey?: MessageKey;
   icon: LucideIcon;
-  /** Planned screen that does not exist yet — shown, but not clickable. */
-  soon?: boolean;
 }
 
 export interface NavGroup {
@@ -48,22 +43,41 @@ export interface NavGroup {
   id: string;
   labelKey: MessageKey;
   icon: LucideIcon;
+  /**
+   * Where the group shows. `daily`: always on top, without a heading.
+   * `account`: the account menu.
+   * Left out: a category that opens and shuts.
+   */
+  place?: "daily" | "account";
   items: NavItem[];
 }
 
-/** Sidebar categories; each one expands into its screens. Every screen lives in exactly one group. */
+/** The whole menu. Every screen lives in exactly one group; the order is the order on screen. */
 export const navGroups: NavGroup[] = [
   {
-    id: "matches",
-    labelKey: "nav.groupMatches",
-    icon: FolderOpen,
+    id: "daily",
+    labelKey: "nav.groupDaily",
+    icon: BarChart3,
+    place: "daily",
     items: [
       { href: "/matches", labelKey: "nav.matches", icon: BarChart3 },
+      { href: "/team", labelKey: "nav.team", icon: Shield },
+      { href: "/replay", labelKey: "nav.replay", icon: Play },
       { href: "/report", labelKey: "nav.report", icon: ClipboardCheck },
-      { href: "/upload", labelKey: "nav.upload", shortLabelKey: "nav.uploadShort", icon: Upload },
-      { href: "/queue", labelKey: "nav.queue", icon: ListOrdered },
-      { href: "/library", labelKey: "nav.library", icon: Library },
-      { href: "/premier", labelKey: "nav.premier", icon: Gamepad2 },
+      { href: "/upload", labelKey: "nav.upload", icon: Upload },
+    ],
+  },
+  {
+    id: "map",
+    labelKey: "nav.groupMap",
+    icon: MapIcon,
+    items: [
+      { href: "/scouting", labelKey: "nav.scouting", icon: Binoculars },
+      { href: "/callouts", labelKey: "nav.callouts", icon: MapPin },
+      { href: "/lineups", labelKey: "nav.lineups", icon: Target },
+      { href: "/grenades", labelKey: "nav.grenades", icon: Crosshair },
+      { href: "/heatmaps", labelKey: "nav.heatmaps", icon: Flame },
+      { href: "/economy", labelKey: "nav.economy", icon: DollarSign },
     ],
   },
   {
@@ -75,18 +89,8 @@ export const navGroups: NavGroup[] = [
       { href: "/coach", labelKey: "nav.coach", icon: GraduationCap },
       { href: "/training", labelKey: "nav.training", icon: Dumbbell },
       { href: "/clips", labelKey: "nav.clips", icon: Clapperboard },
-    ],
-  },
-  {
-    id: "map",
-    labelKey: "nav.groupMap",
-    icon: MapIcon,
-    items: [
-      { href: "/replay", labelKey: "nav.replay", icon: Play },
-      { href: "/heatmaps", labelKey: "nav.heatmaps", icon: Flame },
-      { href: "/grenades", labelKey: "nav.grenades", icon: Crosshair },
-      { href: "/lineups", labelKey: "nav.lineups", icon: Target },
-      { href: "/economy", labelKey: "nav.economy", icon: DollarSign },
+      { href: "/play-like-pro", labelKey: "nav.playLikePro", icon: Swords },
+      { href: "/pro", labelKey: "nav.pro", icon: Trophy },
     ],
   },
   {
@@ -94,44 +98,50 @@ export const navGroups: NavGroup[] = [
     labelKey: "nav.groupPlayers",
     icon: Users,
     items: [
-      { href: "/players", labelKey: "nav.players", icon: Users },
+      { href: "/players", labelKey: "nav.players", icon: ListOrdered },
       { href: "/compare", labelKey: "nav.compare", icon: GitCompare },
       { href: "/friends", labelKey: "nav.friends", icon: UserRound },
     ],
   },
   {
-    id: "team",
-    labelKey: "nav.groupTeam",
-    icon: Shield,
+    id: "demos",
+    labelKey: "nav.groupDemos",
+    icon: Film,
     items: [
-      { href: "/team", labelKey: "nav.team", icon: Shield },
-      { href: "/team-analysis", labelKey: "nav.teamAnalysis", icon: FolderOpen },
-      { href: "/callouts", labelKey: "nav.callouts", icon: MapPin },
-      { href: "/scouting", labelKey: "nav.scouting", icon: Binoculars },
+      { href: "/library", labelKey: "nav.library", icon: Library },
+      { href: "/queue", labelKey: "nav.queue", icon: ListOrdered },
     ],
   },
   {
-    id: "pro",
-    labelKey: "nav.groupPro",
-    icon: Trophy,
+    id: "account",
+    labelKey: "nav.groupAccount",
+    icon: Settings,
+    place: "account",
     items: [
-      { href: "/pro", labelKey: "nav.pro", icon: Trophy },
-      { href: "/play-like-pro", labelKey: "nav.playLikePro", icon: Swords },
+      { href: "/settings", labelKey: "nav.settings", icon: Settings },
       { href: "/billing", labelKey: "nav.billing", icon: CreditCard },
     ],
   },
 ];
 
-export const settingsItem: NavItem = { href: "/settings", labelKey: "nav.settings", icon: Settings };
+/** Shown in the account group for admins only (S27). */
+const adminItem: NavItem = { href: "/admin", labelKey: "nav.admin", icon: ShieldCheck };
 
-/** Shown next to Settings for admins only (S27). */
-export const adminItem: NavItem = { href: "/admin", labelKey: "nav.admin", icon: ShieldCheck };
+const itemsAt = (place: NavGroup["place"]) => navGroups.filter((g) => g.place === place).flatMap((g) => g.items);
 
-/** The four destinations pinned to the mobile bottom bar; the rest live under "Więcej". */
-export const mobilePrimaryHrefs = ["/matches", "/report", "/upload", "/replay"];
+export const dailyItems = itemsAt("daily");
+export const menuGroups = navGroups.filter((g) => !g.place);
+export const accountItems = (isAdmin: boolean) => [...itemsAt("account"), ...(isAdmin ? [adminItem] : [])];
+
+/** The four destinations pinned to the mobile bottom bar; the other screens live under "Więcej", account ones under the avatar. */
+export const mobilePrimaryHrefs = ["/matches", "/team", "/replay", "/report"];
+
+/** Screens opened from another one: which menu item stays marked. */
+const PARENT: Record<string, string> = { "/mechanics": "/matches" };
 
 export function isActivePath(pathname: string, href: string) {
-  return pathname === href || pathname.startsWith(`${href}/`);
+  const parent = Object.keys(PARENT).find((p) => pathname.startsWith(`${p}/`));
+  return pathname === href || pathname.startsWith(`${href}/`) || (parent !== undefined && PARENT[parent] === href);
 }
 
 /** The group holding the current screen, if any. */

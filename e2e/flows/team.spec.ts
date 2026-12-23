@@ -30,7 +30,7 @@ test("scouting rywala z meczu drużyny", async ({ page, seed }) => {
   await page.getByRole("button", { name: "Scoutuj tę drużynę" }).first().click();
   await page.waitForURL(/\/rivals\/[\w-]+$/);
   await expectScreen(page);
-  await expect(page.getByRole("region", { name: "Przed meczem" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Pistolety" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Plan meczu" })).toBeVisible();
 
   // The team has no paid plan: its one rival can be opened again, a second one is refused.

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { MoreHorizontal, Pencil, Printer, Trash2, X } from "lucide-react";
+import { Link2, MoreHorizontal, Pencil, Printer, Trash2, X } from "lucide-react";
 import { Button, Input, useToast } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
@@ -25,7 +25,22 @@ const item =
 /** "⋯" of a rival: the things done once in a while. */
 export function RivalMenu({ teamId, rival, canManage, canPrint }: RivalMenuProps) {
   const t = useT();
+  const toast = useToast();
   const [open, setOpen] = useState<"edit" | "delete" | null>(null);
+
+  /** A public link to the map analysis, without signing in (/s/team/<token>). */
+  async function share() {
+    const res = await fetch("/api/team-analysis/share", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ steamIds: rival.players.map((p) => p.steamId).slice(0, 10), title: rival.name }),
+    }).catch(() => null);
+    if (!res?.ok) return toast({ title: t("common.error"), variant: "error" });
+    const url = `${window.location.origin}/s/team/${((await res.json()) as { token: string }).token}`;
+    const copied = await navigator.clipboard.writeText(url).then(() => true, () => false);
+    toast({ title: copied ? t("teamRival.linkCopied") : url, variant: "success" });
+  }
+
   if (!canManage && !canPrint) return null;
   return (
     <>
@@ -51,6 +66,12 @@ export function RivalMenu({ teamId, rival, canManage, canPrint }: RivalMenuProps
                   <Pencil className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden />
                   {t("teamRival.edit")}
                 </Menu.Item>
+                {canPrint && rival.players.length >= 2 && (
+                  <Menu.Item className={item} onSelect={() => void share()}>
+                    <Link2 className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden />
+                    {t("teamRival.share")}
+                  </Menu.Item>
+                )}
                 <Menu.Item className={cn(item, "text-[var(--mistake)]")} onSelect={() => setOpen("delete")}>
                   <Trash2 className="h-4 w-4" aria-hidden />
                   {t("teamRival.delete")}

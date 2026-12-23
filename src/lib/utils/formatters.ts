@@ -112,7 +112,7 @@ export function mapDisplayName(mapName: string): string {
 export function weaponDisplayName(weapon: string): string {
   const names: Record<string, string> = {
     ak47: "AK-47",
-    m4a1: "M4A1-S",
+    m4a1: "M4A4",
     m4a1_silencer: "M4A1-S",
     m4a4: "M4A4",
     awp: "AWP",

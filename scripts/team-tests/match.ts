@@ -134,10 +134,10 @@ export function run(check: (label: string, ok: boolean) => void): void {
 
   // ── Who plays where: the same names and numbers as the map analysis.
   const stood = (n: number, place: string, side: "CT" | "T") => round(n, { side, positions: [{ steamId: "u1", place, x: 0, y: 0 }] });
-  const spots = report([stood(1, "Stairs", "CT"), stood(2, "Bombsite A", "CT"), stood(3, "Connector", "CT"), stood(13, "Side Alley", "T"), stood(14, "Back Alley", "T"), stood(15, "Top of Mid", "T")]);
+  const spots = report([stood(1, "Stairs", "CT"), stood(2, "Bombsite A", "CT"), stood(3, "Connector", "CT"), stood(13, "Side Alley", "T"), stood(14, "Side Alley", "T"), stood(15, "Top of Mid", "T")]);
   const at = (side: "CT" | "T") => { const s = usualSpot(spots, "u1", side); return s && `${s.place} ${s.n}/${s.of}`; };
   const table = peopleTable(spots, spots.rounds.filter((r) => r.side === "CT"), "CT", "-");
-  check("spots: callouts of one position count together, as in the map analysis", at("CT") === "A 2/3" && at("T") === "Alley 2/3" && table.rows[0].counts[table.cols.indexOf("A")] === 2 && usualSpot(spots, "u9", "CT") === null);
+  check("spots: callouts of one position count together, as in the map analysis", at("CT") === "A 2/3" && at("T") === "Side Alley 2/3" && table.rows[0].counts[table.cols.indexOf("A")] === 2 && usualSpot(spots, "u9", "CT") === null);
 
   // ── The screen.
   const view = matchView(t, report(lost), { tickRate: TICK, whose: "ours" });

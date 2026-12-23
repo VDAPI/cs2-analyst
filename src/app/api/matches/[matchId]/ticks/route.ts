@@ -12,10 +12,15 @@ import {
   subsampleFrames,
   type ReplayFrame,
 } from "@/lib/replay/round-ticks";
+import { loadSites } from "@/lib/replay/sites";
+import { freezeEndTick } from "@/lib/replay/clock";
 import { loadDemoParser, parseTickRows } from "@/lib/parsers/load-parser";
 
 // demoparser2 (native bindings), or the E2E fixture parser.
 const getParser = loadDemoParser;
+
+/** Sampling the clock is read from: REPLAY_INTERVAL of `src/stores/replay-player.ts`. */
+const CLOCK_INTERVAL = 8;
 
 interface Props {
   params: Promise<{ matchId: string }>;
@@ -106,6 +111,10 @@ export async function GET(req: Request, { params }: Props) {
     source = "demo";
   }
 
+  // The game clock for clips, whose window rarely reaches back to freeze time.
+  // Same sampling as the replay's, so both show the same second.
+  const freezeEnd = freezeEndTick(subsampleFrames(frames, Math.max(1, Math.round(CLOCK_INTERVAL / storedInterval))), round.startTick);
+
   const step = Math.max(1, Math.round(interval / storedInterval));
   const windowed = frames.filter(
     (f) => (!Number.isFinite(fromTick) || f.tick >= fromTick) && (!Number.isFinite(toTick) || f.tick <= toTick)
@@ -123,6 +132,7 @@ export async function GET(req: Request, { params }: Props) {
       health: p.health,
       isAlive: p.isAlive,
       weapon: p.weapon,
+      ...(p.isAlive && p.flashDuration > 0 ? { blind: p.flashDuration } : {}),
     })),
   }));
 
@@ -131,6 +141,8 @@ export async function GET(req: Request, { params }: Props) {
     round: roundNum,
     startTick: round.startTick,
     endTick: round.endTick,
+    freezeEnd,
+    sites: await loadSites(prisma, matchId, match.map),
     interval: step * storedInterval,
     source,
     ticks,
