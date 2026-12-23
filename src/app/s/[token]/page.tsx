@@ -5,10 +5,12 @@ import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import { EmptyState, PageHeader } from "@/components/ui";
 import { PublicShell } from "@/components/share/public-shell";
+import { ClipPlayer } from "@/components/clips/clip-player";
 import { LazyFindingClip } from "@/components/replay/finding-clip-lazy";
 import { getFindings } from "@/lib/findings/persist";
 import { loadPlayerReport, reportClipContext } from "@/lib/findings/player-report";
 import { fmtRoundTime, toFindingView } from "@/lib/findings/view";
+import { shareStands } from "@/lib/sharing/access";
 import { MOMENT_CLIP, isShareToken } from "@/lib/sharing/share";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { formatDate } from "@/lib/utils/formatters";
@@ -50,12 +52,13 @@ async function loadShare(token: string) {
           scoreT: true,
           players: { select: { steamId: true, name: true, team: true } },
           rounds: { select: { number: true, startTick: true } },
-          upload: { select: { deletedAt: true } },
+          upload: { select: { deletedAt: true, userId: true } },
         },
       },
     },
   });
   if (!share || share.revokedAt || !share.match.upload || share.match.upload.deletedAt) return null;
+  if (!(await shareStands(share, share.match.upload.userId))) return null;
   return share;
 }
 
@@ -101,6 +104,8 @@ export default async function SharedPage({ params }: Props) {
     const startTick = match.rounds.find((r) => r.number === round)?.startTick ?? 0;
     const at = Math.max(0, (clip.focus - startTick) / TICK_RATE);
     const where = t("shared.momentTitle", { map: ctx.mapName, round });
+    // A team play names everyone in it.
+    const names = clip.players?.map((id) => nameOf.get(id) ?? id).join(", ") || player;
     return (
       <PublicShell>
         <PageHeader
@@ -109,36 +114,51 @@ export default async function SharedPage({ params }: Props) {
           description={
             <>
               {where} · {scoreline} · <span className="font-mono">{formatDate(match.date)}</span>
-              {player && <> · {t("shared.player", { name: player })}</>} · {sharedBy}
+              {names && <> · {t("shared.player", { name: names })}</>} · {sharedBy}
             </>
           }
         />
         <div className="mx-auto w-full max-w-[640px] space-y-2">
-          <LazyFindingClip
-            matchId={match.id}
-            mapName={ctx.mapName}
-            mapConfig={ctx.mapConfig}
-            roundNumber={round}
-            tick={clip.focus}
-            steamId={share.steamId ?? ""}
-            targetSteamId={clip.target ?? null}
-            severity={clip.severity ?? "low"}
-            clip={{ before: 0, after: 0 }}
-            range={{ from: clip.from, to: clip.to }}
-            follow={clip.follow}
-            marks={clip.marks}
-            marker={clip.kind === "finding"}
-            share={share.token}
-            autoLoad
-            label={`${title}, ${where}, ${fmtRoundTime(at)}`}
-            exportInfo={{
-              title,
-              subtitle: [player, `${ctx.mapName} · R${round}`].filter(Boolean).join(" · "),
-              map: ctx.mapName,
-              round,
-            }}
-          />
-          <p className="text-xs text-[var(--text-tertiary)]">{t("clips.sharedHint")}</p>
+          {clip.kind === "finding" ? (
+            <>
+              <LazyFindingClip
+                matchId={match.id}
+                mapName={ctx.mapName}
+                mapConfig={ctx.mapConfig}
+                roundNumber={round}
+                tick={clip.focus}
+                steamId={share.steamId ?? ""}
+                targetSteamId={clip.target ?? null}
+                severity={clip.severity ?? "low"}
+                clip={{ before: 0, after: 0 }}
+                range={{ from: clip.from, to: clip.to }}
+                share={share.token}
+                autoLoad
+                label={`${title}, ${where}, ${fmtRoundTime(at)}`}
+                exportInfo={{
+                  title,
+                  subtitle: [player, `${ctx.mapName} · R${round}`].filter(Boolean).join(" · "),
+                  map: ctx.mapName,
+                  round,
+                }}
+              />
+              <p className="text-xs text-[var(--text-tertiary)]">{t("clips.sharedHint")}</p>
+            </>
+          ) : (
+            <ClipPlayer
+              clip={{
+                matchId: match.id,
+                mapName: ctx.mapName,
+                mapConfig: ctx.mapConfig,
+                round,
+                title,
+                subtitle: [names, ctx.mapName, `R${round}`].filter(Boolean).join(" · "),
+                steamId: share.steamId ?? "",
+                clip,
+                share: share.token,
+              }}
+            />
+          )}
         </div>
       </PublicShell>
     );
