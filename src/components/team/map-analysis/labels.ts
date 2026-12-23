@@ -1,7 +1,13 @@
 import type { RadarCrop } from "@/lib/studio/radar-crop";
-import type { LabelBox, LabelSide, XY } from "@/lib/team/play-map";
+import type { XY } from "@/lib/team/play-map";
 
-export type { LabelSide };
+export type LabelSide = "right" | "left" | "bottom" | "top";
+interface LabelBox {
+  at: XY;
+  w: number;
+  h: number;
+  r: number;
+}
 
 type Rect = [number, number, number, number];
 const hit = (a: Rect, b: Rect) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];

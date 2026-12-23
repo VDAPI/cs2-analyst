@@ -401,6 +401,7 @@ function Preview({ mapRef, view, map, mapName, data, items, visible, item, index
           <div className={MAP_FIT} style={mapFit(map)}>
             <PlayMap
               map={map}
+              focus="map"
               label={`${mapName}: ${item.title}${moment ? `, R${nr}` : ""}`}
               callouts={named}
               under={<UnderMarks map={map} cloud={cloud} cloudColor={SIDE_VAR[item.side]} spots={spots} />}
