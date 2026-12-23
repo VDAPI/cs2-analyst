@@ -12,6 +12,9 @@ import type { RoundBreakdown, RoundDuel } from "./antistrat";
 /** A trade: the killer dies this soon after the kill. */
 export const TRADE_S = 5;
 
+/** Behind by no more than this share of players, a planted bomb still evens it out. */
+const SHORT_BUT_IN = 0.75;
+
 export type LossReason = "pistol" | "afterPistol" | "eco" | "advantage" | "postPlant" | "retake" | "opening" | "time" | "force" | "other";
 
 /** Alive on both sides after every kill of the round, from 5v5. */
@@ -29,6 +32,22 @@ export function aliveTimeline(r: RoundBreakdown): Array<{ s: number; us: number;
 export function aliveAt(r: RoundBreakdown, s: number): { us: number; them: number } {
   const { us, them } = aliveTimeline(r).filter((a) => a.s <= s).at(-1) ?? { us: 5, them: 5 };
   return { us, them };
+}
+
+/** Alive on both sides when the bomb went down; null without a plant. */
+export function plantAlive(r: RoundBreakdown): { us: number; them: number } | null {
+  if (r.plantS == null) return null;
+  return r.aliveAtPlant ? { us: r.aliveAtPlant.ours, them: r.aliveAtPlant.theirs } : aliveAt(r, r.plantS);
+}
+
+/**
+ * The bomb went down with the team not behind in players: only then does the
+ * result say anything about how it plays after a plant or retakes. 1v3 is
+ * lost whoever plays it. A lone CT has no retake to run.
+ */
+export function evenAtPlant(r: RoundBreakdown): boolean {
+  const alive = plantAlive(r);
+  return alive != null && alive.us >= alive.them && (r.side === "T" || alive.us >= 2);
 }
 
 /** The biggest lead in players the team held for at least TRADE_S, e.g. { us: 5, them: 3 }: one gone sooner was traded back in the same fight. */
@@ -70,14 +89,17 @@ export function lossReason(r: RoundBreakdown, roundOf: (n: number) => RoundBreak
   const planted = r.plantS != null;
   const lead = bestLead(r);
   if (lead && lead.us - lead.them >= 2) return "advantage";
-  // Behind by two or more when the bomb went down: the round was lost before the plant.
-  const atPlant = planted ? aliveAt(r, r.plantS!) : null;
-  const inIt = atPlant != null && atPlant.us >= atPlant.them - 1;
-  if (r.side === "T" && inIt) return "postPlant";
-  if (r.side === "CT" && inIt && r.retake?.result === "lost" && r.retake.alive >= 2) return "retake";
+  // Behind when the bomb went down: what cost those players comes first.
+  if (evenAtPlant(r)) {
+    if (r.side === "T") return "postPlant";
+    if (r.retake?.result === "lost" && r.retake.alive >= 2) return "retake";
+  }
   if (untradedOpening(r)) return "opening";
   if (lead) return "advantage";
   if (r.side === "T" && !planted && /time|saved/i.test(r.endReason)) return "time";
+  // One man short with the bomb down (3v4, 4v5) is still a round to hold; 2v3 is not.
+  const atPlant = plantAlive(r);
+  if (r.side === "T" && atPlant && atPlant.us >= atPlant.them * SHORT_BUT_IN) return "postPlant";
   if (r.buy === "force") return "force";
   return "other";
 }
