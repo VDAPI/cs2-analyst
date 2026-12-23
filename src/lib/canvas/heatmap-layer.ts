@@ -1,87 +1,74 @@
 /**
- * Kill/death density layer (DESIGN.md §7 Heatmaps):
- * transparent → violet(0.25) → lime(0.45) → warning(0.6) → mistake(0.8),
- * Gaussian blobs + blur(6px). Static, never animated.
+ * Density of kills or deaths ("Punkty" on /heatmaps). One event adds a bell of
+ * height 1, so a pixel's value reads as "events at one spot" and the legend can
+ * carry real numbers. The scale follows the sample: its top is the busiest spot
+ * on the map, never under MIN_TOP, so two kills don't look like a lot. One hue
+ * from faint to bright: density is not good or bad, so no red and no green.
  */
-interface GradientStop {
-  t: number;
-  r: number;
-  g: number;
-  b: number;
-  a: number;
-}
 
-// Single source of truth for the colorizer and the legend swatch.
-export const HEATMAP_STOPS: GradientStop[] = [
-  { t: 0, r: 155, g: 107, b: 255, a: 0 },
-  { t: 0.25, r: 155, g: 107, b: 255, a: 0.25 },
-  { t: 0.5, r: 198, g: 255, b: 61, a: 0.45 },
-  { t: 0.75, r: 255, g: 176, b: 32, a: 0.6 },
-  { t: 1, r: 255, g: 77, b: 106, a: 0.8 },
-];
+/** Cells per side; the picture is blurry anyway, and it is scaled up smoothly. */
+const GRID = 256;
+/** Bell width (standard deviation) in grid cells. */
+const SIGMA = 3.2;
+const REACH = Math.ceil(SIGMA * 3);
+/** The top of the scale is at least this many events. */
+const MIN_TOP = 4;
 
-// On the dark legend backdrop the transparent first stop reads as a gap, so
-// the legend drops it and lifts the rest a little.
-export const HEATMAP_LEGEND_GRADIENT = `linear-gradient(to right, ${HEATMAP_STOPS.slice(1)
-  .map((s) => `rgba(${s.r},${s.g},${s.b},${Math.round((s.a + 0.1) * 100) / 100})`)
+/** t, red, green, blue, alpha: `--accent` up to `--text-primary`. */
+const STOPS = [
+  [0, 155, 107, 255, 0],
+  [0.12, 155, 107, 255, 0.3],
+  [0.5, 176, 140, 255, 0.72],
+  [1, 243, 240, 255, 0.95],
+] as const;
+
+export const HEATMAP_LEGEND_GRADIENT = `linear-gradient(to right, ${STOPS.slice(1)
+  .map(([t, r, g, b, a]) => `rgba(${r},${g},${b},${a}) ${Math.round(t * 100)}%`)
   .join(", ")})`;
 
-function interpolate(t: number) {
-  let lower = HEATMAP_STOPS[0];
-  let upper = HEATMAP_STOPS[HEATMAP_STOPS.length - 1];
-  for (let i = 0; i < HEATMAP_STOPS.length - 1; i++) {
-    if (t >= HEATMAP_STOPS[i].t && t <= HEATMAP_STOPS[i + 1].t) {
-      lower = HEATMAP_STOPS[i];
-      upper = HEATMAP_STOPS[i + 1];
-      break;
-    }
-  }
-  const range = upper.t - lower.t;
-  const f = range === 0 ? 0 : (t - lower.t) / range;
-  return {
-    r: Math.round(lower.r + (upper.r - lower.r) * f),
-    g: Math.round(lower.g + (upper.g - lower.g) * f),
-    b: Math.round(lower.b + (upper.b - lower.b) * f),
-    a: lower.a + (upper.a - lower.a) * f,
-  };
+export interface Density {
+  values: Float32Array;
+  /** Events at one spot at the bright end of the scale. */
+  top: number;
 }
 
-export function drawHeatmapLayer(
-  ctx: CanvasRenderingContext2D,
-  points: Array<{ x: number; y: number }>,
-  radius = 35
-) {
-  const { width, height } = ctx.canvas;
-  const off = document.createElement("canvas");
-  off.width = width;
-  off.height = height;
-  const offCtx = off.getContext("2d", { willReadFrequently: true });
-  if (!offCtx) return;
-
+/** Bells summed over the map; points in canvas pixels of a `size` × `size` canvas. Pure. */
+export function density(points: ReadonlyArray<{ x: number; y: number }>, size: number): Density {
+  const values = new Float32Array(GRID * GRID);
+  let peak = 0;
   for (const p of points) {
-    const g = offCtx.createRadialGradient(p.x, p.y, 0, p.x, p.y, radius);
-    g.addColorStop(0, "rgba(255, 255, 255, 0.4)");
-    g.addColorStop(0.5, "rgba(255, 255, 255, 0.15)");
-    g.addColorStop(1, "rgba(255, 255, 255, 0)");
-    offCtx.fillStyle = g;
-    offCtx.fillRect(p.x - radius, p.y - radius, radius * 2, radius * 2);
+    // Centred on a cell, so n events at one spot peak at exactly n.
+    const cx = Math.floor((p.x / size) * GRID) + 0.5;
+    const cy = Math.floor((p.y / size) * GRID) + 0.5;
+    for (let y = Math.max(0, Math.floor(cy - REACH)); y <= Math.min(GRID - 1, Math.ceil(cy + REACH)); y++)
+      for (let x = Math.max(0, Math.floor(cx - REACH)); x <= Math.min(GRID - 1, Math.ceil(cx + REACH)); x++) {
+        const v = (values[y * GRID + x] += Math.exp(-((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2) / (2 * SIGMA * SIGMA)));
+        if (v > peak) peak = v;
+      }
   }
+  return { values, top: Math.max(MIN_TOP, Math.round(peak)) };
+}
 
-  const image = offCtx.getImageData(0, 0, width, height);
-  const data = image.data;
-  for (let i = 0; i < data.length; i += 4) {
-    const alpha = data[i + 3];
-    if (alpha === 0) continue;
-    const c = interpolate(Math.min(alpha / 180, 1));
-    data[i] = c.r;
-    data[i + 1] = c.g;
-    data[i + 2] = c.b;
-    data[i + 3] = Math.round(c.a * 255);
-  }
-  offCtx.putImageData(image, 0, 0);
+function colour(t: number): [number, number, number, number] {
+  const i = Math.max(1, STOPS.findIndex((s) => t <= s[0]));
+  const [from, to] = [STOPS[i - 1], STOPS[i]];
+  const f = (t - from[0]) / (to[0] - from[0]);
+  const mix = (k: 1 | 2 | 3 | 4) => from[k] + (to[k] - from[k]) * f;
+  return [mix(1), mix(2), mix(3), mix(4) * 255];
+}
 
+/** Paints a density over the whole canvas. */
+export function drawHeatmapLayer(ctx: CanvasRenderingContext2D, { values, top }: Density) {
+  const off = document.createElement("canvas");
+  off.width = off.height = GRID;
+  const g = off.getContext("2d");
+  if (!g) return;
+  const image = g.createImageData(GRID, GRID);
+  for (let i = 0; i < values.length; i++) if (values[i] > 0.02) image.data.set(colour(Math.min(1, values[i] / top)), i * 4);
+  g.putImageData(image, 0, 0);
   ctx.save();
-  ctx.filter = "blur(6px)";
-  ctx.drawImage(off, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(off, 0, 0, ctx.canvas.width, ctx.canvas.height);
   ctx.restore();
 }

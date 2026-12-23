@@ -5,10 +5,10 @@
  * names (/callouts). Answers "which angles work for me and which don't".
  */
 import type { PrismaClient } from "@prisma/client";
+import { isUtilityKill, winShare, zoneVerdict } from "@/lib/analysis/duel-zones";
 import { getPlaceLookup } from "@/lib/analysis/persist-utility";
 import { loadMapLanes, positionsTeamId } from "./map-lanes-load";
 import { lanesKey, shortPlace } from "./map-lanes";
-import { wilsonLow } from "./wilson";
 import { withZones } from "./zones";
 import { createSideResolver } from "@/lib/utils/sideSplit";
 
@@ -20,20 +20,23 @@ export interface SpotStat {
   deaths: number;
 }
 
-/** Duels a spot needs before it is called good or bad. */
-export const SPOT_MIN_EVENTS = 10;
-/** Clearly more kills than deaths from a spot, clearly fewer, or null (not enough to say). */
-export function spotVerdict(s: Pick<SpotStat, "kills" | "deaths">): "bad" | "good" | null {
-  const of = s.kills + s.deaths;
-  if (of < SPOT_MIN_EVENTS) return null;
-  if (wilsonLow(s.kills, of) > 0.5) return "good";
-  if (wilsonLow(s.deaths, of) > 0.5) return "bad";
-  return null;
-}
+/** The heatmap's rule: enough duels and surely better or worse than `mean`, the player's share of duels won on that map and side. */
+export const spotVerdict = (s: Pick<SpotStat, "kills" | "deaths">, mean: number) => zoneVerdict(s.kills, s.deaths, mean);
 
-/** Grenades and fire: no duel over a position (Kill.weapon, normalised). */
-export const isUtilityKill = (weapon: string | null | undefined) =>
-  /hegrenade|inferno|molotov|incendiary|incgrenade|flashbang|smokegrenade|decoy/i.test(weapon ?? "");
+/** Share of duels won per map and side: what one position is compared with. */
+export function spotMeans(rows: SpotStat[]): (s: Pick<SpotStat, "map" | "side">) => number {
+  const sums = new Map<string, { kills: number; deaths: number }>();
+  for (const r of rows) {
+    const sum = sums.get(`${r.map}|${r.side}`) ?? { kills: 0, deaths: 0 };
+    sums.set(`${r.map}|${r.side}`, sum);
+    sum.kills += r.kills;
+    sum.deaths += r.deaths;
+  }
+  return ({ map, side }) => {
+    const sum = sums.get(`${map}|${side}`);
+    return sum ? winShare(sum.kills, sum.deaths) : 0;
+  };
+}
 
 /** Kills and deaths of `steamId` per map, side and position over the user's own matches. */
 export async function playerSpotStats(prisma: PrismaClient, userId: string, steamId: string): Promise<SpotStat[]> {

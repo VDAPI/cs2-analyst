@@ -68,6 +68,7 @@ export const gracz = {
   best: "Best",
   worst: "Weakest",
   positions: "Positions",
+  positionsInfo: "Coloured from 10 duels up: clearly better (green) or worse (red) than the player's average on this map and side.",
   killed: "kills",
   died: "deaths",
   spots: "Kills and deaths on {map}",

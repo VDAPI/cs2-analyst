@@ -44,6 +44,7 @@ import { isTransient } from "../src/lib/uploads/failure";
 import { claimAnalysis, recoverAnalyses, redisAliveStore, type RedisCommands } from "../src/lib/uploads/queue-watch";
 import { sweepPartialUploads } from "../src/lib/uploads/receive-demo";
 import { backfillFindings } from "../src/lib/findings/persist";
+import { backfillLineups } from "../src/lib/lineups/backfill";
 import { backfillNormSamples, refreshNorms, refreshNormsIfStale } from "../src/lib/norms/persist";
 import { backfillWinProb } from "../src/lib/winprob/persist";
 import { requestTraining } from "../src/lib/winprob/train-trigger";
@@ -375,6 +376,15 @@ function startParseWorker(first: boolean) {
     .catch((err) => {
       console.error("[replay-backfill] failed:", err);
       reportWorkerError(err, "replay-backfill");
+    })
+    // Then grenade throws not in lineup groups yet; before the findings, which read the lineup base.
+    .then(() => backfillLineups(prisma, { log: (line) => console.log(`[lineups-backfill]${line}`) }))
+    .then((grouped) => {
+      if (grouped > 0) console.log(`[lineups-backfill] grouped ${grouped} matches`);
+    })
+    .catch((err) => {
+      console.error("[lineups-backfill] failed:", err);
+      reportWorkerError(err, "lineups-backfill");
     })
     // Then findings built by older detection rules.
     .then(() => backfillFindings(prisma, { log: (line) => console.log(`[findings-backfill]${line}`) }))

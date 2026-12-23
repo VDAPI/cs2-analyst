@@ -68,6 +68,7 @@ export const gracz = {
   best: "Najlepsza",
   worst: "Najsłabsza",
   positions: "Pozycje",
+  positionsInfo: "Kolor od 10 pojedynków: wyraźnie lepiej (zielony) albo gorzej (czerwony) niż średnia gracza na tej mapie i stronie.",
   killed: "zabójstwa",
   died: "śmierci",
   spots: "Zabójstwa i śmierci na mapie {map}",

@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { Play } from "lucide-react";
-import { Badge, Card } from "@/components/ui";
+import { Badge, Card, InfoPopover } from "@/components/ui";
 import { MapThumb, ResultBadge, resultColor } from "@/components/match";
 import { WeaponBarChart } from "@/components/charts/lazy-charts";
 import { positionRows, type PositionRow } from "@/lib/findings/player-history";
 import { loadPlaceNames } from "@/lib/findings/place-names";
 import type { Locale } from "@/lib/i18n/config";
 import type { TFunction } from "@/lib/i18n/translate";
-import { spotVerdict } from "@/lib/team/spot-stats";
+import { spotMeans, spotVerdict } from "@/lib/team/spot-stats";
 import { BUY_TYPE_COLORS } from "@/lib/utils/buyType";
 import { cn } from "@/lib/utils/cn";
 import { formatDate } from "@/lib/utils/formatters";
@@ -153,6 +153,7 @@ export async function MapsTab({ entries, steamId, userId, t, locale }: TabProps)
   const { best, worst } = bestAndWorstMap(rows);
   const [matches, placeOf] = await Promise.all([loadPositions(userId, steamId), loadPlaceNames(userId, rows.map((r) => r.map))]);
   const positions = positionRows(matches, steamId, placeOf);
+  const meanOf = spotMeans(positions);
   return (
     <div className="space-y-4">
       <Card className={TABLE}>
@@ -191,20 +192,23 @@ export async function MapsTab({ entries, steamId, userId, t, locale }: TabProps)
       </Card>
       <div className="grid items-start gap-4 lg:grid-cols-2">
         {rows.map((m) => (
-          <PlacesTable key={m.map} map={m.map} rows={positions.filter((p) => p.map === m.map).slice(0, PLACES)} t={t} />
+          <PlacesTable key={m.map} map={m.map} rows={positions.filter((p) => p.map === m.map).slice(0, PLACES)} meanOf={meanOf} t={t} />
         ))}
       </div>
     </div>
   );
 }
 
-/** Kills and deaths per place; the ones that clearly work or don't are coloured. */
-function PlacesTable({ map, rows, t }: { map: string; rows: PositionRow[]; t: TFunction }) {
+/** Kills and deaths per place; the ones clearly better or worse than the player's own average on that map and side are coloured. */
+function PlacesTable({ map, rows, meanOf, t }: { map: string; rows: PositionRow[]; meanOf: ReturnType<typeof spotMeans>; t: TFunction }) {
   if (rows.length === 0) return null;
   return (
     <Card className={TABLE}>
       <div className="flex min-h-11 items-center justify-between px-4 pt-1">
-        <h2 className="font-display text-base font-semibold">{t("raport.gracz.positions")} {mapDisplayName(map)}</h2>
+        <div className="flex items-center gap-2">
+          <h2 className="font-display text-base font-semibold">{t("raport.gracz.positions")} {mapDisplayName(map)}</h2>
+          <InfoPopover label={t("raport.gracz.positions")}>{t("raport.gracz.positionsInfo")}</InfoPopover>
+        </div>
         <Link href={`/callouts?map=${map}`} className="inline-flex min-h-11 items-center text-xs text-[var(--accent-hover)] hover:underline">
           {t("raport.gracz.positionMap")}
         </Link>
@@ -221,7 +225,7 @@ function PlacesTable({ map, rows, t }: { map: string; rows: PositionRow[]; t: TF
           </thead>
           <tbody>
             {rows.map((r) => {
-              const verdict = spotVerdict(r);
+              const verdict = spotVerdict(r, meanOf(r));
               const color = verdict === "bad" ? "text-[var(--mistake)]" : verdict === "good" ? "text-[var(--good)]" : "text-[var(--text-primary)]";
               return (
                 <tr key={`${r.side}|${r.place}`}>
