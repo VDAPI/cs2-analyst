@@ -1,6 +1,5 @@
 import { APP_TIME_ZONE } from "@/lib/utils/formatters";
 import { INTL_LOCALE, type Locale } from "@/lib/i18n/config";
-import type { MessageKey } from "@/lib/i18n/translate";
 
 /** "/matches" with the map filter and page; page 1 and "every map" stay out of the address. */
 export function matchesHref({ map, page }: { map?: string; page?: number }): string {
@@ -43,16 +42,9 @@ export function rowDateTime(iso: string, locale: Locale): string {
   });
 }
 
-/** Workers store English messages; the ones a player meets have a short text of their own. */
-const KNOWN_ERRORS: [RegExp, MessageKey][] = [
-  [/CS:GO demo/i, "matchList.errCsgo"],
-  [/not a CS2 demo/i, "matchList.errNotCs2"],
-  [/no longer available|replay link is gone/i, "matchList.errGone"],
-  [/not ready|not yet available|Demo not found \(404\)|no download_url|Empty demo resource/i, "matchList.errNotReady"],
-  [/download failed|R2 GET|fetch failed|larger than/i, "matchList.errDownload"],
-  [/stalled/i, "matchList.errStalled"],
-];
-
-export function uploadErrorKey(error: string): MessageKey | null {
-  return KNOWN_ERRORS.find(([re]) => re.test(error))?.[1] ?? null;
+/** A waiting time worth showing: 5 s steps up to a minute, 10 s steps up to two, then minutes. */
+export function waitParts(seconds: number): { unit: "seconds" | "minutes"; n: number } {
+  if (seconds > 120) return { unit: "minutes", n: Math.round(seconds / 60) };
+  const step = seconds <= 60 ? 5 : 10;
+  return { unit: "seconds", n: Math.max(step, Math.ceil(seconds / step) * step) };
 }

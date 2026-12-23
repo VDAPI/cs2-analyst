@@ -6,6 +6,7 @@ import type { PrismaClient, UploadKind, UploadSource } from "@prisma/client";
 import type { MatchResult } from "@/components/match";
 import { ownScore } from "./match-score";
 import { deleteStoredDemo } from "./storage/demo-store";
+import { failureReason, needsNewFile, type FailureReason } from "./uploads/failure";
 
 /**
  * Delete an analysis: its match (rounds, events, replay data cascade), its
@@ -96,12 +97,17 @@ export interface QueueItem {
   kind: UploadKind;
   stage: Exclude<QueueStage, "done">;
   progress: number;
-  /** Failure reason; on a queued upload, why the last attempt is being repeated. */
-  error: string | null;
-  /** "Retry" has something to run: a stored demo or a source to download from. */
+  /** Why it failed; null while it hasn't. */
+  failure: FailureReason | null;
+  /** "Retry" has something to run and could end differently; otherwise the player sends another file. */
   retryable: boolean;
-  /** FaceitMatch.id, to upload its demo by hand when it can't be retried. */
-  faceitRef: string | null;
+  /** Where to send another file for the same match. */
+  uploadHref: string;
+  /** Analyses that go before this one; null when it isn't waiting for its turn. */
+  ahead: number | null;
+  /** Seconds until it should be ready; null when unknown (no recent analyses, or still downloading). */
+  readyInS: number | null;
+  /** Date of the FACEIT / Premier match, to tell two on one map apart. */
   matchDate: string | null;
   createdAt: string;
 }
@@ -114,14 +120,71 @@ export function canRetry(
   return Boolean((u.fileUrl && !u.demoDeletedAt) || (u.faceitMatchId && faceitDownloads) || u.steamMatch?.demoUrl);
 }
 
-const STAGE_ORDER: Record<QueueItem["stage"], number> = { parsing: 0, downloading: 1, queued: 2, failed: 3 };
+/** What needs a click first (newest first), then what is ready soonest. */
+export function sortQueue<T extends Pick<QueueItem, "stage" | "createdAt" | "readyInS">>(items: T[]): T[] {
+  const wait = (i: T) => (i.stage === "downloading" ? Number.MAX_VALUE : (i.readyInS ?? (i.stage === "parsing" ? 0 : 1e9)));
+  return [...items].sort((a, b) => {
+    if (a.stage === "failed" || b.stage === "failed") {
+      return Number(b.stage === "failed") - Number(a.stage === "failed") || b.createdAt.localeCompare(a.createdAt);
+    }
+    return wait(a) - wait(b) || a.createdAt.localeCompare(b.createdAt);
+  });
+}
 
-/** Running first, then the queue in the order it will run, failures (newest first) last. */
-export function sortQueue<T extends Pick<QueueItem, "stage" | "createdAt">>(items: T[]): T[] {
-  return [...items].sort(
-    (a, b) =>
-      STAGE_ORDER[a.stage] - STAGE_ORDER[b.stage] ||
-      (a.stage === "failed" ? b.createdAt.localeCompare(a.createdAt) : a.createdAt.localeCompare(b.createdAt))
+/** Analyses measured for the waiting time. */
+const TYPICAL_SAMPLE = 20;
+
+/**
+ * Pure: place in the queue and time left for every waiting or running
+ * analysis, oldest first, as run by `parallel` processes. A finished one ends
+ * `typicalMs` after it started.
+ */
+export function queueForecast(
+  line: Array<{ id: string; running: boolean; progress: number }>,
+  typicalMs: number | null
+): Map<string, { ahead: number | null; readyInS: number | null }> {
+  const parallel = Math.max(1, line.filter((u) => u.running).length);
+  const out = new Map<string, { ahead: number | null; readyInS: number | null }>();
+  // When each process gets free, in ms from now.
+  const free: number[] = [];
+  for (const u of line) {
+    if (!u.running) continue;
+    const left = typicalMs === null ? 0 : typicalMs * (1 - Math.min(u.progress, 95) / 100);
+    free.push(left);
+    out.set(u.id, { ahead: null, readyInS: typicalMs === null ? null : Math.ceil(left / 1000) });
+  }
+  while (free.length < parallel) free.push(0);
+  let ahead = 0;
+  for (const u of line) {
+    if (u.running) continue;
+    free.sort((a, b) => a - b);
+    free[0] += typicalMs ?? 0;
+    out.set(u.id, { ahead, readyInS: typicalMs === null ? null : Math.ceil(free[0] / 1000) });
+    ahead++;
+  }
+  return out;
+}
+
+async function currentForecast(prisma: PrismaClient): Promise<ReturnType<typeof queueForecast>> {
+  const [line, recent] = await Promise.all([
+    prisma.demoUpload.findMany({
+      // A download still running has no file and no place in the queue yet.
+      where: { deletedAt: null, status: { in: ["QUEUED", "PARSING"] }, OR: [{ fileUrl: { not: "" } }, { status: "PARSING" }] },
+      select: { id: true, status: true, progress: true },
+      // Last touched when it was put in the queue: a retried or downloaded demo goes to the end.
+      orderBy: { updatedAt: "asc" },
+    }),
+    prisma.demoUpload.findMany({
+      where: { status: "COMPLETED", parseMs: { not: null } },
+      select: { parseMs: true },
+      orderBy: { updatedAt: "desc" },
+      take: TYPICAL_SAMPLE,
+    }),
+  ]);
+  const times = recent.map((r) => r.parseMs!).sort((a, b) => a - b);
+  return queueForecast(
+    line.map((u) => ({ id: u.id, running: u.status === "PARSING", progress: u.progress })),
+    times.length > 0 ? times[times.length >> 1] : null
   );
 }
 
@@ -144,26 +207,33 @@ export async function getQueueItems(prisma: PrismaClient, userId: string): Promi
       faceitMatchId: true,
       createdAt: true,
       faceitMatch: { select: { id: true, map: true, date: true } },
-      steamMatch: { select: { demoUrl: true } },
+      steamMatch: { select: { id: true, demoUrl: true, createdAt: true } },
     },
   });
   // As faceitDownloadsEnabled(); importing it would open the job queues here too.
   const faceitDownloads = Boolean(process.env.FACEIT_DOWNLOADS_API_KEY);
+  const active = uploads.some((u) => u.status === "QUEUED" || u.status === "PARSING");
+  const forecast = active ? await currentForecast(prisma) : null;
   return sortQueue(
-    uploads.map((u) => ({
-      id: u.id,
-      fileName: u.fileName,
-      map: u.faceitMatch?.map ?? null,
-      source: u.source,
-      kind: u.kind,
-      stage: queueStage(u.status) as QueueItem["stage"],
-      progress: u.progress,
-      error: u.error,
-      retryable: canRetry(u, faceitDownloads),
-      faceitRef: u.faceitMatch?.id ?? null,
-      matchDate: u.faceitMatch?.date.toISOString() ?? null,
-      createdAt: u.createdAt.toISOString(),
-    }))
+    uploads.map((u) => {
+      const failure = u.status === "FAILED" ? failureReason(u.error) : null;
+      return {
+        id: u.id,
+        fileName: u.fileName,
+        map: u.faceitMatch?.map ?? null,
+        source: u.source,
+        kind: u.kind,
+        stage: queueStage(u.status) as QueueItem["stage"],
+        progress: u.progress,
+        failure,
+        retryable: canRetry(u, faceitDownloads) && !(failure && needsNewFile(failure)),
+        uploadHref: `/upload?tab=file${u.faceitMatch ? `&faceit=${u.faceitMatch.id}` : u.steamMatch ? `&steam=${u.steamMatch.id}` : ""}`,
+        ahead: forecast?.get(u.id)?.ahead ?? null,
+        readyInS: forecast?.get(u.id)?.readyInS ?? null,
+        matchDate: (u.faceitMatch?.date ?? u.steamMatch?.createdAt)?.toISOString() ?? null,
+        createdAt: u.createdAt.toISOString(),
+      };
+    })
   );
 }
 

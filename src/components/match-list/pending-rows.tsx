@@ -7,14 +7,16 @@ import { Check, CircleAlert, Clock, Download, FileText, RotateCcw, X } from "luc
 import { Badge, Button, Progress, buttonVariants, useToast } from "@/components/ui";
 import { SourceBadge } from "@/components/match";
 import { useLocale, useT } from "@/lib/i18n/client";
-import type { MessageKey } from "@/lib/i18n/translate";
+import type { MessageKey, TFunction } from "@/lib/i18n/translate";
 import type { QueueItem } from "@/lib/library";
 import { cn } from "@/lib/utils/cn";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import { rowDate, rowDateTime, uploadErrorKey } from "./format";
+import { rowDate, rowDateTime, waitParts } from "./format";
 import { ROW } from "./row-grid";
 
 const POLL_MS = 3000;
+/** How long a removed upload can be taken back. */
+const UNDO_MS = 5000;
 /** More uploads than this fold behind "show all", so they never push the matches off the screen. */
 const FOLD_AFTER = 6;
 
@@ -30,6 +32,39 @@ const STAGE: Record<Stage, { label: MessageKey; icon: typeof Clock }> = {
 };
 
 const isActive = (i: QueueItem) => i.stage !== "failed";
+
+/** "ok. 30 s", the number in the numbers' font. */
+function waitText(seconds: number, t: TFunction) {
+  const { unit, n } = waitParts(seconds);
+  return t(`queue.${unit}`, { n })
+    .split(/(\d+)/)
+    .map((part, i) =>
+      i % 2 === 1 ? (
+        <span key={i} className="font-mono tabular-nums">
+          {part}
+        </span>
+      ) : (
+        part
+      )
+    );
+}
+
+/** Several demos at once (a rival's before a match): when can they all be read? */
+function AllReady({ items }: { items: QueueItem[] }) {
+  const t = useT();
+  const waits = items.filter(isActive).map((i) => i.readyInS);
+  const known = waits.filter((w) => w !== null);
+  if (waits.length < 2 || known.length === 0) return null;
+  const label =
+    known.length < waits.length ? "queue.someReadyIn" : items.length > waits.length ? "queue.restReadyIn" : "queue.allReadyIn";
+  return (
+    <li role="status" className="flex min-h-9 items-center px-3 text-[13px] text-[var(--text-secondary)] md:px-3.5">
+      <span>
+        {t(label)} <b className="font-semibold text-[var(--text-primary)]">{waitText(Math.max(...known), t)}</b>
+      </span>
+    </li>
+  );
+}
 
 /** Uploads on their way to the list below: waiting, downloading, analysing, failed. */
 export function PendingRows({ initialItems }: { initialItems: QueueItem[] }) {
@@ -98,6 +133,7 @@ export function PendingRows({ initialItems }: { initialItems: QueueItem[] }) {
   const shown = showAll || items.length <= FOLD_AFTER ? items : items.slice(0, FOLD_AFTER - 1);
   return (
     <>
+      <AllReady items={items.filter((i) => !done.has(i.id))} />
       {shown.map((item) => (
         <PendingRow key={item.id} item={item} stage={done.has(item.id) ? "done" : item.stage} />
       ))}
@@ -124,6 +160,9 @@ function PendingRow({ item, stage }: { item: QueueItem; stage: Stage }) {
   const [sending, setSending] = useState(false);
   const [refreshing, startRefresh] = useTransition();
   const busy = sending || refreshing;
+  // Set while a removed row waits for "Undo". Leaving the screen doesn't stop
+  // it: the timer still sends the request.
+  const [removing, setRemoving] = useState<ReturnType<typeof setTimeout> | null>(null);
 
   const act = async (method: "POST" | "DELETE", path: string) => {
     setSending(true);
@@ -143,15 +182,43 @@ function PendingRow({ item, stage }: { item: QueueItem; stage: Stage }) {
       : item.source === "STEAM"
         ? t("matchList.premierMatch")
         : item.fileName;
-  const errorKey = item.error ? uploadErrorKey(item.error) : null;
-  const reason = item.error && (errorKey ? t(errorKey) : item.error);
   const failed = stage === "failed";
   const running = stage === "parsing" || stage === "downloading" || stage === "done";
   const percent = stage === "done" ? 100 : stage === "parsing" ? item.progress : null;
   const Icon = STAGE[stage].icon;
-  const uploadHref = item.faceitRef ? `/upload?faceit=${item.faceitRef}` : "/upload";
-  // A queued upload with an error is waiting for its next automatic try.
-  const status = failed ? (reason ?? t("matchList.failed")) : t(STAGE[stage].label) + (reason && !running ? ` · ${reason}` : "");
+  const waiting = stage === "queued" || stage === "parsing";
+  const status = failed ? (
+    t(`queue.failure.${item.failure ?? "server"}`)
+  ) : (
+    <>
+      {t(STAGE[stage].label)}
+      {waiting && item.readyInS !== null && <> · {waitText(item.readyInS, t)}</>}
+      {stage === "queued" && item.readyInS === null && !!item.ahead && ` · ${t("queue.ahead", { n: item.ahead })}`}
+    </>
+  );
+
+  const remove = () =>
+    setRemoving(
+      setTimeout(() => {
+        void act("DELETE", `/api/uploads/${item.id}`).then(() => setRemoving(null));
+      }, UNDO_MS)
+    );
+  const undo = () => {
+    if (removing) clearTimeout(removing);
+    setRemoving(null);
+  };
+  if (removing) {
+    return (
+      <li data-testid="removed-row" className={cn(ROW, "grid-cols-[minmax(0,1fr)_auto] text-[13px] text-[var(--text-tertiary)]")}>
+        <span role="status" className="truncate">
+          {t("matchList.removed")}
+        </span>
+        <Button size="sm" variant="ghost" className="h-11" disabled={busy} onClick={undo}>
+          {t("matchList.undo")}
+        </Button>
+      </li>
+    );
+  }
 
   return (
     <li
@@ -208,7 +275,7 @@ function PendingRow({ item, stage }: { item: QueueItem; stage: Stage }) {
 
       {running ? (
         <div className="flex items-center gap-3 text-xs max-md:absolute max-md:inset-x-0 max-md:bottom-0">
-          <span className="w-20 shrink-0 text-[var(--accent-hover)] max-md:hidden">{status}</span>
+          <span className="shrink-0 whitespace-nowrap text-[var(--accent-hover)] max-md:hidden">{status}</span>
           <Bar value={percent} label={t(STAGE[stage].label)} />
           <span className="w-10 shrink-0 text-right font-mono font-semibold tabular-nums text-[var(--text-primary)] max-md:hidden">
             {percent !== null && `${percent}%`}
@@ -216,7 +283,6 @@ function PendingRow({ item, stage }: { item: QueueItem; stage: Stage }) {
         </div>
       ) : (
         <p
-          title={item.error ?? undefined}
           className={cn("line-clamp-2 text-[13px] max-md:hidden", failed ? "text-[var(--mistake)]" : "text-[var(--text-secondary)]")}
         >
           {status}
@@ -237,7 +303,7 @@ function PendingRow({ item, stage }: { item: QueueItem; stage: Stage }) {
           </Button>
         )}
         {failed && !item.retryable && (
-          <Link href={uploadHref} className={cn(buttonVariants({ size: "sm", variant: "secondary" }), "h-9 text-[13px]")}>
+          <Link href={item.uploadHref} className={cn(buttonVariants({ size: "sm", variant: "secondary" }), "h-9 text-[13px]")}>
             {t("matchList.uploadAgain")}
           </Link>
         )}
@@ -249,7 +315,7 @@ function PendingRow({ item, stage }: { item: QueueItem; stage: Stage }) {
             disabled={busy}
             aria-label={t(failed ? "matchList.remove" : "matchList.cancel", { match: name })}
             title={t(failed ? "matchList.remove" : "matchList.cancel", { match: name })}
-            onClick={() => act("DELETE", `/api/uploads/${item.id}`)}
+            onClick={remove}
           >
             <X className="h-[18px] w-[18px]" aria-hidden />
           </Button>

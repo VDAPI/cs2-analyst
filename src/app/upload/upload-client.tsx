@@ -16,6 +16,8 @@ import {
 } from "lucide-react";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { formatDate } from "@/lib/utils/formatters";
+import { DEMO_ACCEPT, demoPacking } from "@/lib/uploads/packing";
+import { failureReason, type FailureReason } from "@/lib/uploads/failure";
 import { useT } from "@/lib/i18n/client";
 import type { TFunction } from "@/lib/i18n/translate";
 
@@ -64,7 +66,7 @@ interface Props {
 
 type UploadKind = "PLAYER" | "TEAM";
 
-const isDem = (f: File) => f.name.toLowerCase().endsWith(".dem");
+const isDem = (f: File) => demoPacking(f.name) !== null;
 
 const formatSize = (bytes: number) => {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -106,7 +108,13 @@ function sendUpload(
       if (xhr.status >= 200 && xhr.status < 300 && data.uploadId) {
         resolve({ uploadId: data.uploadId, keepDemoIgnored: data.keepDemoIgnored === true });
       } else {
-        const message = data.code === "duplicate" ? t("upload.duplicate") : data.error;
+        const reason = failureReason(data.error);
+        const message =
+          data.code === "duplicate"
+            ? t("upload.duplicate")
+            : reason === "server" || reason === "interrupted"
+              ? data.error
+              : t(`queue.failure.${reason}`);
         reject(new Error(message ?? t("upload.sendFailedStatus", { status: xhr.status })));
       }
     };
@@ -207,7 +215,7 @@ export function UploadClient({
               else if (data.status === "COMPLETED" && data.matchId)
                 update(it.key, { status: "done", matchId: data.matchId });
               else if (data.status === "FAILED")
-                update(it.key, { status: "error", error: data.error ?? t("upload.failed") });
+                update(it.key, { status: "error", error: data.failure ? t(`queue.failure.${data.failure as FailureReason}`) : t("upload.failed") });
             } catch {
               // retry on next poll
             }
@@ -373,7 +381,7 @@ export function UploadClient({
                         <Upload className="h-4 w-4" aria-hidden /> {t("upload.pickFile")}
                         <input
                           type="file"
-                          accept=".dem"
+                          accept={DEMO_ACCEPT}
                           className="hidden"
                           onChange={(e) =>
                             addFiles(Array.from(e.target.files ?? []), { faceitMatch: slot.id })
@@ -411,7 +419,7 @@ export function UploadClient({
                         <Upload className="h-4 w-4" aria-hidden /> {t("upload.pickFile")}
                         <input
                           type="file"
-                          accept=".dem"
+                          accept={DEMO_ACCEPT}
                           className="hidden"
                           onChange={(e) =>
                             addFiles(Array.from(e.target.files ?? []), { steamMatch: slot.id })
@@ -453,7 +461,7 @@ export function UploadClient({
               </p>
               <input
                 type="file"
-                accept=".dem"
+                accept={DEMO_ACCEPT}
                 multiple
                 className="hidden"
                 onChange={(e) => {

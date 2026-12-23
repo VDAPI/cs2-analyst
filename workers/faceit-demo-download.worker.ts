@@ -28,7 +28,8 @@ import {
   storeDemoFile,
 } from "../src/lib/storage/demo-store";
 import { deleteAnalysis } from "../src/lib/library";
-import type { FaceitDemoDownloadJobData } from "../src/lib/queue";
+import { faceitDemoDownloadQueue, type FaceitDemoDownloadJobData } from "../src/lib/queue";
+import { claimAnalysis, redisAliveStore, type RedisCommands } from "../src/lib/uploads/queue-watch";
 import { notifyUploadFinished } from "../src/lib/notifications/notify";
 import { refreshPlanAfterAnalysis } from "../src/lib/coach/persist";
 import { initWorkerSentry, reportJobFailure } from "../src/lib/monitoring/worker-sentry";
@@ -43,6 +44,21 @@ const REDIS_URL = process.env.REDIS_URL ?? "redis://localhost:6379";
 const JOB_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes
 
 async function processDownload(job: Job<FaceitDemoDownloadJobData>) {
+  const { uploadId } = job.data;
+  const redis = (await faceitDemoDownloadQueue.client) as unknown as RedisCommands;
+  const release = await claimAnalysis(redisAliveStore(redis), uploadId);
+  if (!release) {
+    console.log(`[faceit-download] skip uploadId=${uploadId}: another process is analysing it`);
+    return null;
+  }
+  try {
+    return await downloadAndAnalyse(job);
+  } finally {
+    await release();
+  }
+}
+
+async function downloadAndAnalyse(job: Job<FaceitDemoDownloadJobData>) {
   const { uploadId, faceitMatchId, userId } = job.data;
   console.log(
     `[faceit-download] start uploadId=${uploadId} faceitMatchId=${faceitMatchId}`

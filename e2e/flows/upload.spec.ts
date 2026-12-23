@@ -102,18 +102,24 @@ test("uszkodzone demo kończy się błędem w kolejce", async ({ page }, testInf
   const name = `e2e-zepsute-${testInfo.project.name}.dem`;
   // CS2 magic, so it passes the upload's header check and fails in the parser.
   await uploadDemo(page, name, "PBDEMS2\0 to nie jest demo CS2");
-  await expect(page.getByText("Demo file is corrupt or not a CS2 demo")).toBeVisible({ timeout: ANALYSIS_TIMEOUT });
+  await expect(page.getByText("Plik uszkodzony albo niepełny.")).toBeVisible({ timeout: ANALYSIS_TIMEOUT });
 
   await page.goto("/matches");
   const item = page.getByTestId("pending-row").filter({ hasText: name });
-  await expect(item.getByRole("button", { name: "Ponów" })).toBeVisible();
-  await expect(item.getByText("Uszkodzony plik albo nie demo CS2").filter({ visible: true })).toBeVisible();
+  await expect(item.getByRole("link", { name: "Wgraj" })).toBeVisible();
+  await expect(item.getByText(/Plik uszkodzony/).filter({ visible: true })).toBeVisible();
+  // One tap never loses a demo: it can be taken back for a few seconds.
   await item.getByRole("button", { name: /^Usuń z listy/ }).click();
+  await page.getByRole("button", { name: "Cofnij" }).click();
+  await expect(item).toBeVisible();
+  const deleted = page.waitForResponse((r) => r.request().method() === "DELETE" && r.url().includes("/api/uploads/"));
+  await item.getByRole("button", { name: /^Usuń z listy/ }).click();
+  expect((await deleted).ok()).toBe(true);
   await expect(page.getByText(name)).toHaveCount(0);
 });
 
 test("plik, który nie jest demem CS2, jest odrzucony przy wysyłaniu", async ({ page }, testInfo) => {
   const name = `e2e-nie-demo-${testInfo.project.name}.dem`;
   await uploadDemo(page, name, "PK\u0003\u0004 archiwum zip z inną nazwą");
-  await expect(page.getByText("This file is not a CS2 demo")).toBeVisible();
+  await expect(page.getByText("To nie jest demo z CS2.")).toBeVisible();
 });
