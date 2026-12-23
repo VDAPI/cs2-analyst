@@ -59,7 +59,10 @@ function SubscriptionCount({ billing, t, locale }: { billing: AdminBilling; t: T
           {billing.paying}
         </b>{" "}
         {t(live ? `admin.kpi.paying${n}` : `admin.kpi.subs${n}`)}
-        {!live && ` · ${t(billing.mode === "test" ? "admin.kpi.test" : "admin.kpi.stripeOff")}`}
+        {/* Narrow: the mode is the badge of the subscriptions panel, the title needs the room. */}
+        {!live && (
+          <span className="hidden @[45rem]/studio:inline">{` · ${t(billing.mode === "test" ? "admin.kpi.test" : "admin.kpi.stripeOff")}`}</span>
+        )}
       </span>
       {billing.overdue > 0 && (
         <span className="text-[var(--warning)]">

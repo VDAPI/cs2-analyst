@@ -77,7 +77,18 @@ const ERRORS = {
 } as const satisfies Record<CodeError, string>;
 
 /** Asks for the password and makes a code (Settings; first steps after a reload). */
-export function MakeRecoveryCode({ onCode, onCancel, cancelLabel }: { onCode: (code: string) => void; onCancel: () => void; cancelLabel: string }) {
+export function MakeRecoveryCode({
+  onCode,
+  onCancel,
+  cancelLabel,
+  onBusy,
+}: {
+  onCode: (code: string) => void;
+  onCancel: () => void;
+  cancelLabel: string;
+  /** The old code may already be replaced: don't close before the new one shows. */
+  onBusy?: (busy: boolean) => void;
+}) {
   const t = useT();
   const [password, setPassword] = useState("");
   const [error, setError] = useState<CodeError | null>(null);
@@ -86,9 +97,11 @@ export function MakeRecoveryCode({ onCode, onCancel, cancelLabel }: { onCode: (c
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
+    onBusy?.(true);
     setError(null);
     const result = await makeRecoveryCode(password);
     setBusy(false);
+    onBusy?.(false);
     if ("code" in result) onCode(result.code);
     else setError(result.error);
   }
@@ -108,7 +121,7 @@ export function MakeRecoveryCode({ onCode, onCancel, cancelLabel }: { onCode: (c
       <Button type="submit" variant="cta" size="lg" className="w-full" disabled={busy}>
         {t("auth.codeShow")}
       </Button>
-      <Button type="button" variant="secondary" className="h-11 w-full" onClick={onCancel}>
+      <Button type="button" variant="secondary" className="h-11 w-full" disabled={busy} onClick={onCancel}>
         {cancelLabel}
       </Button>
     </form>

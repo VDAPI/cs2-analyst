@@ -249,7 +249,6 @@ export const pl = {
   queue: {
     ahead: "przed nim: {n}",
     allReadyIn: "Wszystkie gotowe za",
-    restReadyIn: "Pozostałe gotowe za",
     someReadyIn: "Bez pobieranych wszystkie gotowe za",
     seconds: "ok. {n} s",
     minutes: "ok. {n} min",

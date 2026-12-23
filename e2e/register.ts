@@ -15,7 +15,7 @@ export function visitor() {
 
 export async function registerAccount(page: Page, email: string, password: string) {
   await page.getByLabel("E-mail").fill(email);
-  await page.getByLabel("Hasło", { exact: true }).fill(password);
+  await page.getByLabel(/^Hasło/).fill(password);
   await page.getByRole("button", { name: "Załóż konto" }).click();
   await page.waitForURL((url) => url.pathname === "/welcome");
 }

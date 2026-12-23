@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { RecoverForm } from "@/components/auth/recover-form";
-import { SteamLoginButton } from "@/components/auth/steam-login";
-import { AuthDivider, AuthLink, AuthShell } from "@/components/auth/auth-shell";
+import { AuthLink, AuthShell } from "@/components/auth/auth-shell";
 import { getT } from "@/lib/i18n/server";
 import { isSteamLoginEnabled } from "@/lib/auth";
 import { callbackParam } from "@/lib/callback-param";
@@ -24,11 +23,10 @@ export default async function RecoverPage({ searchParams }: Props) {
     <AuthShell>
       <RecoverForm callback={callback}>
         {isSteamLoginEnabled() && (
-          <>
-            <AuthDivider label={t("auth.or")} />
-            <SteamLoginButton callback={callback} />
-            <p className="-mt-1 text-xs text-[var(--text-tertiary)]">{t("auth.steamLinkedOnly")}</p>
-          </>
+          // Not the Steam button itself: an unlinked Steam would make a second, empty account here.
+          <p className="-mb-2 text-[13px]">
+            <AuthLink href={withCallback("/login", callback)}>{t("auth.steamLinkedOnly")}</AuthLink>
+          </p>
         )}
         <p className="text-xs text-[var(--text-tertiary)]">{t("auth.recoverNoCode")}</p>
         <p className="-mb-2 -mt-3 text-[13px]">

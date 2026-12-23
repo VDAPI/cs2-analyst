@@ -136,12 +136,11 @@ export function CredentialsForm({ mode, callback }: { mode: "login" | "register"
         required
       />
       <Field
-        label={t("auth.password")}
+        label={t(mode === "register" ? "auth.passwordNew" : "auth.password")}
         type="password"
         autoComplete={mode === "register" ? "new-password" : "current-password"}
         value={password}
         onChange={(e) => setPassword(e.target.value)}
-        placeholder={mode === "register" ? t("auth.passwordPlaceholder") : undefined}
         minLength={mode === "register" ? 8 : undefined}
         maxLength={200}
         error={at("password")}

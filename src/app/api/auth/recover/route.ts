@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { passwordSchema, resetPassword } from "@/lib/account/recovery";
 import { normalizeEmail } from "@/lib/email";
-import { clientIp } from "@/lib/security/rate-limit";
+import { clearRateLimit, clientIp } from "@/lib/security/rate-limit";
 import { rateLimit } from "@/lib/security/rate-limit-http";
 
 const schema = z.object({
@@ -27,5 +27,7 @@ export async function POST(req: Request) {
 
   const recoveryCode = await resetPassword(prisma, body.data);
   if (!recoveryCode) return NextResponse.json({ error: "Wrong or used code", code: "invalid_code" }, { status: 403 });
+  // Wrong guesses of the forgotten password must not lock out the new one.
+  await clearRateLimit("loginEmail", body.data.email);
   return NextResponse.json({ recoveryCode }, { headers: { "Cache-Control": "no-store" } });
 }

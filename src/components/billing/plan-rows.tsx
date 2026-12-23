@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import type { Plan } from "@prisma/client";
+import { ChevronRight } from "lucide-react";
 import { Panel } from "@/components/studio";
 import { Badge } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
@@ -19,11 +20,13 @@ export interface PlanRow {
 }
 
 /** The "Change plan" panel of /billing: one compact row per plan. */
-export function PlanRows({ rows, currentPlan, buyer, initialInterval }: {
+export function PlanRows({ rows, currentPlan, buyer, initialInterval, limits }: {
   rows: PlanRow[];
   currentPlan: Plan;
   buyer: Buyer;
   initialInterval: BillingInterval;
+  /** The full comparison, folded under the rows. */
+  limits: ReactNode;
 }) {
   const t = useT();
   // Above the panel, so shutting it keeps the chosen period.
@@ -70,6 +73,13 @@ export function PlanRows({ rows, currentPlan, buyer, initialInterval }: {
           </li>
         ))}
       </ul>
+      <details className="group border-t border-[var(--border)]">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm text-[var(--accent-hover)] hover:underline sm:px-5 [&::-webkit-details-marker]:hidden">
+          <ChevronRight aria-hidden className="h-4 w-4 transition-transform group-open:rotate-90" />
+          {t("billing.limitsTitle")}
+        </summary>
+        <div className="px-3 pb-3 sm:px-5">{limits}</div>
+      </details>
     </Panel>
   );
 }

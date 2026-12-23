@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { Archive, Play } from "lucide-react";
 import { Badge, buttonVariants } from "@/components/ui";
+import { Panel, PanelGroup, Studio } from "@/components/studio";
 import { MapThumb, ResultBadge, SourceBadge, resultColor } from "@/components/match";
 import { getT } from "@/lib/i18n/server";
 import type { MatchList as MatchListData, MatchRow, QueueItem } from "@/lib/library";
 import { cn } from "@/lib/utils/cn";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { matchesHref, rowDate } from "./format";
-import { PendingRows } from "./pending-rows";
+import { PendingPanel } from "./pending-rows";
 import { MATCH_COLUMNS, ROW } from "./row-grid";
 import { RowMenu } from "./row-menu";
 
@@ -27,32 +28,38 @@ export async function MatchList({
   const { t } = await getT();
   return (
     <div className="space-y-3">
-      <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-1)] shadow-[var(--shadow-sm)]">
-        {list.rows.length > 0 && (
-          <div
-            aria-hidden
-            className={cn("hidden h-9 items-center gap-x-3.5 pl-3.5 pr-2 text-right text-xs text-[var(--text-tertiary)] md:grid", MATCH_COLUMNS)}
-          >
-            <span className="col-start-3">{t("matchList.score")}</span>
-            <span className="first-letter:uppercase">{t("matchList.rating")}</span>
-            <span>{t("matchList.adr")}</span>
-          </div>
-        )}
-        <ul className={cn(list.rows.length > 0 && "md:border-t md:border-[var(--divider)]")}>
-          <PendingRows initialItems={pending} />
-          {list.rows.map((row) => (
-            <Row key={row.matchId} row={row} keptLimit={keptLimit} />
-          ))}
-          {list.rows.length === 0 && map && (
-            <li className="flex flex-wrap items-center justify-center gap-x-3 border-t border-[var(--divider)] p-6 text-sm text-[var(--text-secondary)] first:border-t-0">
-              {t("matchList.noneOnMap")}
-              <Link href="/matches" className={buttonVariants({ variant: "ghost", size: "sm" })}>
-                {t("matchList.allMaps")}
-              </Link>
-            </li>
+      <Studio inset>
+        <PanelGroup panels={["mecze.wtoku", "mecze.lista"]}>
+          <PendingPanel initialItems={pending} />
+          {(list.rows.length > 0 || map) && (
+            <Panel id="mecze.lista" title={t("matchList.listTitle")} summary={list.summary.total}>
+              {list.rows.length > 0 && (
+                <div
+                  aria-hidden
+                  className={cn("hidden h-9 items-center gap-x-3.5 border-b border-[var(--divider)] pl-3.5 pr-2 text-right text-xs text-[var(--text-tertiary)] md:grid", MATCH_COLUMNS)}
+                >
+                  <span className="col-start-3">{t("matchList.score")}</span>
+                  <span className="first-letter:uppercase">{t("matchList.rating")}</span>
+                  <span>{t("matchList.adr")}</span>
+                </div>
+              )}
+              <ul>
+                {list.rows.map((row) => (
+                  <Row key={row.matchId} row={row} keptLimit={keptLimit} />
+                ))}
+                {list.rows.length === 0 && (
+                  <li className="flex flex-wrap items-center justify-center gap-x-3 p-6 text-sm text-[var(--text-secondary)]">
+                    {t("matchList.noneOnMap")}
+                    <Link href="/matches" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+                      {t("matchList.allMaps")}
+                    </Link>
+                  </li>
+                )}
+              </ul>
+            </Panel>
           )}
-        </ul>
-      </div>
+        </PanelGroup>
+      </Studio>
       {list.pages > 1 && <Pages page={list.page} pages={list.pages} map={map} />}
     </div>
   );

@@ -27,7 +27,7 @@ test("rejestracja, wejście do aplikacji i wylogowanie", async ({ page }, testIn
 
 test("rejestracja: pokazane hasło, zajęty e-mail prowadzi do logowania", async ({ page }, testInfo) => {
   await page.goto("/register?callbackUrl=%2Fprogress");
-  const password = page.getByLabel("Hasło", { exact: true });
+  const password = page.getByLabel(/^Hasło/);
   await password.fill("bardzo-tajne-1");
   await expect(password).toHaveAttribute("type", "password");
   await page.getByRole("button", { name: "Pokaż hasło" }).click();
@@ -66,7 +66,7 @@ test("kapitan zaprasza, nowy gracz trafia do drużyny", async ({ page, browser }
   await expectScreen(guest, "Twoje konto");
   await guest.getByLabel("Nick").fill("Mateo");
   await guest.getByLabel("E-mail").fill(`mateo-${id}@example.com`);
-  await guest.getByLabel("Hasło", { exact: true }).fill("bardzo-tajne-2");
+  await guest.getByLabel(/^Hasło/).fill("bardzo-tajne-2");
   await guest.getByRole("button", { name: "Dołącz" }).click();
   await saveCode(guest, "Gotowe");
   await guest.waitForURL((url) => /^\/team\/[\w-]+$/.test(url.pathname));
@@ -134,7 +134,7 @@ test("eksport danych i usunięcie konta", async ({ page }, testInfo) => {
   // The account is gone: its password no longer signs in.
   await page.goto("/login");
   await page.getByLabel("E-mail").fill(email);
-  await page.getByLabel("Hasło", { exact: true }).fill(password);
+  await page.getByLabel(/^Hasło/).fill(password);
   await page.getByRole("button", { name: "Zaloguj się" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Zły e-mail lub hasło" })).toBeVisible();
 });

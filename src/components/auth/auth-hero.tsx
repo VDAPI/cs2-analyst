@@ -39,7 +39,6 @@ export function AuthHero({ title, demoLabel, mapLabel }: { title: string; demoLa
           </g>
           <Players at={T_SIDE} color="var(--t-gold)" />
           <Players at={CT_SIDE} color="var(--ct-blue)" />
-          <circle cx="560" cy="772" r="60" fill="none" stroke="var(--accent-2)" strokeWidth="3" opacity=".9" />
         </svg>
       </div>
       <div className="flex flex-col px-4 pt-2 md:flex-row md:items-center md:justify-between md:gap-4 md:border-t md:border-[var(--border)] md:px-6 md:py-4">

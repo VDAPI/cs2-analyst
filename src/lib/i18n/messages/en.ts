@@ -246,7 +246,6 @@ export const en: Messages = {
   queue: {
     ahead: "{n} before it",
     allReadyIn: "All ready in",
-    restReadyIn: "The rest ready in",
     someReadyIn: "All but the downloads ready in",
     seconds: "about {n} s",
     minutes: "about {n} min",

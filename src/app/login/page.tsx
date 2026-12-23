@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { CredentialsForm } from "@/components/auth/credentials-form";
+import { Consent } from "@/components/auth/consent";
 import { SteamLoginButton } from "@/components/auth/steam-login";
 import { DevLoginButton } from "@/components/auth/dev-login";
 import { AuthDivider, AuthLink, AuthShell, AuthTitle } from "@/components/auth/auth-shell";
@@ -33,6 +34,7 @@ export default async function LoginPage({ searchParams }: Props) {
           <>
             <AuthDivider label={t("auth.or")} />
             <SteamLoginButton callback={callback} />
+            <Consent />
           </>
         )}
         <DevLoginButton callback={callback} />

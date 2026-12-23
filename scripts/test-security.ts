@@ -269,6 +269,11 @@ async function main() {
   const lib = (f: string) => readFileSync(join(process.cwd(), "src/lib", f), "utf8");
   check("export: never the code's hash", !/recoveryCodeHash/.test(lib("account/export.ts")));
   check("sessions: the cut-off is checked in the session callback", /sessionStillValid\(token\.signedInAt, dbUser\.sessionsValidFrom\)/.test(lib("auth.ts")));
+  check("sessions: a Steam sign-in never attaches to a cookie from before a reset", /jwt: \{ decode: decodeLiveSession \}/.test(readFileSync(join(process.cwd(), "src/app/api/auth/[...nextauth]/route.ts"), "utf8")));
+  check(
+    "sessions: app screens send a session without a user to sign in",
+    ["src/app/(dashboard)/layout.tsx", "src/app/upload/layout.tsx"].every((f) => /if \(!session\?\.user\?\.id\) redirect\("\/login"\)/.test(readFileSync(join(process.cwd(), f), "utf8")))
+  );
 
   // ─── 6. Endpoint permissions (static review) ─────────────
   const root = join(process.cwd(), "src/app");

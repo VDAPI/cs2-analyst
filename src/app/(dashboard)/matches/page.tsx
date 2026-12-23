@@ -125,7 +125,7 @@ function Usage({ usage, t }: { usage: PlanUsage; t: TFunction }) {
           {usage.used}/{formatLimit(usage.limit)}
         </b>
       </span>
-      <span>
+      <span className="max-md:hidden">
         {t("matchList.kept")}{" "}
         <b className={NUMBER}>
           {usage.keptDemos}/{formatLimit(usage.limits.keptDemos)}
@@ -133,6 +133,12 @@ function Usage({ usage, t }: { usage: PlanUsage; t: TFunction }) {
       </span>
       <InfoPopover className="-ml-1" label={t("matchList.info")}>
         <p className="mb-2">{t("matchList.usageInfo")}</p>
+        <p className="mb-2 md:hidden">
+          {t("matchList.kept")}{" "}
+          <b className={NUMBER}>
+            {usage.keptDemos}/{formatLimit(usage.limits.keptDemos)}
+          </b>
+        </p>
         <p className="mb-2">{t(demoRetention() === "keep" ? "matchList.demosStay" : "matchList.demosDeleted")}</p>
         {isR2Enabled() && <p className="mb-2">{t("matchList.usageR2")}</p>}
         <Link href="/billing" className="inline-block font-semibold text-[var(--accent-hover)] hover:underline">

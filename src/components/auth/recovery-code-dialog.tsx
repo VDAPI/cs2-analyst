@@ -17,15 +17,16 @@ export function RecoveryCodeDialog({ hasCode }: { hasCode: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   function close() {
     setOpen(false);
     setCode(null);
     router.refresh(); // hasCode comes from the server
   }
-  // A click outside must not throw away a code that is shown only once.
+  // A click outside must not throw away a code that is shown only once, or is on its way.
   const keepCode = (e: Event) => {
-    if (code) e.preventDefault();
+    if (code || busy) e.preventDefault();
   };
 
   return (
@@ -50,7 +51,7 @@ export function RecoveryCodeDialog({ hasCode }: { hasCode: boolean }) {
           {code ? (
             <RecoveryCode code={code} onDone={close} doneLabel={t("auth.done")} />
           ) : (
-            <MakeRecoveryCode onCode={setCode} onCancel={close} cancelLabel={t("common.cancel")} />
+            <MakeRecoveryCode onCode={setCode} onBusy={setBusy} onCancel={close} cancelLabel={t("common.cancel")} />
           )}
         </Dialog.Content>
       </Dialog.Portal>

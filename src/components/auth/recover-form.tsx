@@ -89,7 +89,6 @@ export function RecoverForm({ callback, children }: { callback: string | null; c
           autoComplete="new-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder={t("auth.passwordPlaceholder")}
           minLength={8}
           maxLength={200}
           required

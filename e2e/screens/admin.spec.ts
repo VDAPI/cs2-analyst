@@ -5,11 +5,18 @@ test("przegląd admina: trzy liczby, subskrypcje i ustawienia bez wartości kluc
   await page.goto("/admin");
   await expectScreen(page, "Panel admina");
   const main = page.getByRole("main");
-  await expect(main.getByRole("heading", { name: /^spraw/ })).toBeVisible();
-  await expect(main.getByRole("heading", { name: /^płac/ })).toBeVisible();
-  await expect(main.getByText(/^\d\/9$/)).toBeVisible();
-  await expect(main.getByRole("heading", { name: "Subskrypcje" })).toBeVisible();
-  await expect(main.getByRole("heading", { name: "Ruch" })).toBeVisible();
+  // Header: how many things to do and how many subscriptions.
+  await expect(main.getByText(/^spraw(a|y)?$/)).toBeVisible();
+  await expect(main.getByText(/\d+ (subskrypcj|płac)/).first()).toBeVisible();
+  for (const name of ["Do zrobienia", "Ruch", "Subskrypcje", "Ustawienia serwera"]) {
+    await expect(main.getByRole("region", { name })).toBeVisible();
+  }
+
+  // A shut panel keeps its result: how many optional settings are on.
+  const config = main.getByRole("region", { name: "Ustawienia serwera" });
+  await config.getByRole("button", { name: "Ustawienia serwera" }).click();
+  await expect(config.getByText(/\d\/9/).first()).toBeVisible();
+  await config.getByRole("button", { name: "Ustawienia serwera" }).click();
 
   // Names of the missing variables open on request; the database address never shows.
   await main.getByText("Jak włączyć").click();

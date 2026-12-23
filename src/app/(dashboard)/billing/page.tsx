@@ -148,7 +148,7 @@ export default async function BillingPage({ searchParams }: Props) {
         </div>
       )}
 
-      <PanelGroup panels={["billing.plan", "billing.zmiana", "billing.limity", "billing.faktury"]}>
+      <PanelGroup panels={["billing.plan", "billing.zmiana", "billing.faktury"]}>
         <Panel
           id="billing.plan"
           title={t("billing.current")}
@@ -229,23 +229,8 @@ export default async function BillingPage({ searchParams }: Props) {
           currentPlan={user.plan}
           buyer={{ signedIn: true, payments: Boolean(cfg), subscription: currentSubscription(user.subscriptions) }}
           initialInterval={params.interval === "year" || granting?.interval === "year" ? "year" : "month"}
+          limits={<LimitsTable current={usage.plan} />}
         />
-
-        <Panel
-          id="billing.limity"
-          title={t("billing.limitsTitle")}
-          summary={
-            Number.isFinite(usage.limit) ? (
-              <Numbers>{countText(t, locale, "analyses", usage.limit)}</Numbers>
-            ) : (
-              <span className="font-sans">{t("billing.unlimited")}</span>
-            )
-          }
-        >
-          <div className="px-3 py-3 sm:px-5">
-            <LimitsTable current={usage.plan} />
-          </div>
-        </Panel>
 
         <Panel
           id="billing.faktury"
