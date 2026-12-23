@@ -27,7 +27,7 @@ function round(matchId: string, nr: number, side: "CT" | "T", over: Partial<Roun
     utility: [],
     thrown: [],
     paths: [],
-    awp: [],
+    awp: null, awpKills: [], aim: null, aliveAtPlant: null,
     site: null,
     pace: null,
     hitS: null,

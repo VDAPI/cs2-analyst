@@ -22,6 +22,7 @@ import { run as runMap } from "./team-tests/map";
 import { run as runOverview } from "./team-tests/overview";
 import { run as runSquad } from "./team-tests/squad";
 import { run as runTactics } from "./team-tests/tactics";
+import { run as runSilnik } from "./team-tests/silnik";
 import { MIN_FOCUS, flatPoint, focusCrop, laneRoutes, placeLabels, radarPoint, routeMark, splitByFloor } from "../src/lib/team/play-map";
 import { readFileSync } from "node:fs";
 import {
@@ -582,7 +583,7 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
 }
 
 // ─── 6. One file per screen ──────────────────────────────
-for (const run of [runRival, runRivals, runMatch, runMap, runOverview, runSquad, runTactics]) run(check);
+for (const run of [runRival, runRivals, runMatch, runMap, runOverview, runSquad, runTactics, runSilnik]) run(check);
 
 let failed = 0;
 for (const [label, ok] of checks) {

@@ -6,7 +6,7 @@ import { useToast } from "@/components/ui";
 import { SIDE_VAR } from "@/components/studio/tones";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
-import { PLAN_LINES_MAX, PLAN_TEXT_MAX, planHas, planLines, type PlanLine, type PlanOp } from "@/lib/team/plan";
+import { PLAN_LINES_MAX, PLAN_TEXT_MAX, planHas, planLines, planOf, type PlanLine, type PlanOp } from "@/lib/team/plan";
 
 interface PlanState {
   lines: PlanLine[];
@@ -94,7 +94,7 @@ export function AddToPlan({ map, side, text }: Omit<PlanLine, "id">) {
 /** How many lines the plan has on this map, for the shut panel. */
 export function PlanCount({ map }: { map: string }) {
   const { lines } = usePlan();
-  return <>{lines.filter((l) => l.map === map).length}</>;
+  return <>{planOf(lines, map, "CT").length + planOf(lines, map, "T").length}</>;
 }
 
 /** Both halves of the plan, under the rival's half they answer: they attack → we defend. */
@@ -112,7 +112,7 @@ function PlanSide({ map, side }: { map: string; side: PlanLine["side"] }) {
   const { lines, run } = usePlan();
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
-  const own = planLines(lines, map, side);
+  const shown = planOf(lines, map, side);
   const label = side === "CT" ? t("teamRival.weDefend") : t("teamRival.weAttack");
 
   async function add(e: React.FormEvent) {
@@ -131,20 +131,20 @@ function PlanSide({ map, side }: { map: string; side: PlanLine["side"] }) {
         </b>
         {label}
       </h3>
-      {own.length > 0 && (
+      {shown.length > 0 && (
         <ul className="divide-y divide-[var(--border)]">
-          {own.map((l) => (
+          {shown.map((l) => (
             <PlanRow key={l.id} line={l} />
           ))}
         </ul>
       )}
-      {own.length < PLAN_LINES_MAX && (
-        <form onSubmit={add} className={cn("flex items-center gap-2", own.length > 0 && "border-t border-[var(--border)]")}>
+      {planLines(lines, map, side).length < PLAN_LINES_MAX && (
+        <form onSubmit={add} className={cn("flex items-center gap-2", shown.length > 0 && "border-t border-[var(--border)]")}>
           <input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             maxLength={PLAN_TEXT_MAX}
-            placeholder={own.length === 0 && side === "CT" ? t("teamRival.planPlaceholder") : t("teamRival.planAdd")}
+            placeholder={shown.length === 0 && side === "CT" ? t("teamRival.planPlaceholder") : t("teamRival.planAdd")}
             aria-label={`${label}: ${t("teamRival.planAdd")}`}
             className="h-11 min-w-0 flex-1 bg-transparent text-base text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none sm:text-[15px]"
           />
@@ -222,7 +222,7 @@ export function PlanPrint({ map }: { map: string }) {
         <div key={side}>
           <h3 className="mb-1 font-semibold">{side === "CT" ? t("teamRival.weDefend") : t("teamRival.weAttack")}</h3>
           <ul>
-            {planLines(lines, map, side).map((l) => (
+            {planOf(lines, map, side).map((l) => (
               <li key={l.id} className="border-t border-current/20 py-1">
                 {l.text}
               </li>

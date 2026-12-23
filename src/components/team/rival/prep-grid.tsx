@@ -1,26 +1,29 @@
 import { PlayMap, type PlayMapCallout } from "@/components/team/play-map";
 import { ReplayLink } from "@/components/studio";
 import { SIDE_VAR } from "@/components/studio/tones";
-import type { Locale } from "@/lib/i18n/config";
 import type { TFunction } from "@/lib/i18n/translate";
-import type { AntiStratReport } from "@/lib/team/antistrat";
+import type { AntiStratReport, RoundBreakdown } from "@/lib/team/antistrat";
 import { boardFromRound } from "@/lib/team/board";
 import { roundClock } from "@/lib/team/breakdown-text";
 import { laneRoutes } from "@/lib/team/play-map";
 import { playOf } from "@/lib/team/plays";
-import type { PrepCell } from "@/lib/team/prep";
+import { approach, type PrepCell } from "@/lib/team/prep";
 import { cn } from "@/lib/utils/cn";
 import { getMapConfig } from "@/lib/utils/maps";
-import { cellView, momentName, sideName, type CellView } from "./cell-view";
+import { cellView, type CellView } from "./cell-view";
 import { Fold, FoldBody, FoldCover, MapToggle } from "./fold";
 import { ToBoard } from "./to-board";
 
 export interface SheetContext {
   t: TFunction;
-  locale: Locale;
-  /** The map itself, and its key for position names. */
-  map: string;
+  /** The open map; null = one they have no demo on. */
+  map: string | null;
+  /** Its key for position names. */
   lanes: string;
+  /** Rounds on that map. */
+  rounds: RoundBreakdown[];
+  /** Maps the habits of the team are counted over. */
+  maps: number;
   names: AntiStratReport["names"];
   callouts: PlayMapCallout[];
   teamId: string;
@@ -30,69 +33,75 @@ export interface SheetContext {
 const NADE_DOT: Record<string, string> = { SMOKE: "bg-[var(--smoke)]", MOLOTOV: "bg-[var(--molotov)]", FLASH: "bg-[var(--flash)]", HE: "bg-[var(--he)]" };
 
 /**
- * Moments of a half, their attack next to their defence. The pair shares a
- * row, so the two maps start level; on a phone one follows the other.
+ * `pistol`: words beside the map, one under the other; `full`: words over a
+ * large map, attack next to defence; `rare`: words, the map on request.
  */
-export function PrepGrid({ ctx, cells }: { ctx: SheetContext; cells: PrepCell[] }) {
-  const { t } = ctx;
+export type CellLook = "pistol" | "full" | "rare";
+
+export function PrepGrid({ ctx, cells, look }: { ctx: SheetContext; cells: PrepCell[]; look: CellLook }) {
   const seen = cells.filter((c) => c.of > 0);
-  const missing = cells.filter((c) => c.of === 0);
   return (
-    // A longer column beside it leaves room at the bottom: the maps' own black fills it.
-    <div className="min-w-0 grow bg-[var(--canvas)]">
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-px bg-[var(--border)] @[40rem]/studio:grid-cols-2">
-        {seen.map((c) => (
-          <Cell key={`${c.moment}${c.side}`} ctx={ctx} cell={c} />
-        ))}
-        {seen.length % 2 > 0 && <div aria-hidden className="hidden bg-[var(--surface-1)] @[40rem]/studio:block" />}
-      </div>
-      {missing.length > 0 && (
-        <p className={cn("bg-[var(--surface-1)] px-3 py-2.5 text-[13px] leading-snug text-[var(--text-secondary)] sm:px-5", seen.length > 0 && "border-t border-[var(--border)]")}>
-          {t("teamRival.missing", { list: missing.map((c) => `${momentName(t, c.moment).toLowerCase()} ${sideName(t, c.side)}`).join(" · ") })}
-        </p>
-      )}
+    <div className={cn("grid min-w-0 grow grid-cols-[minmax(0,1fr)] gap-px bg-[var(--border)]", look !== "pistol" && "@[40rem]/studio:grid-cols-2")}>
+      {seen.map((c) => (
+        <Cell key={`${c.moment}${c.side}`} ctx={ctx} cell={c} look={look} />
+      ))}
+      {look !== "pistol" && seen.length % 2 > 0 && <div aria-hidden className="hidden bg-[var(--surface-1)] @[40rem]/studio:block" />}
     </div>
   );
 }
 
-const hasMap = (view: CellView, c: PrepCell) => !!c.sample && view.kind !== "noHit" && (c.side === "T" ? c.sample.site != null : c.sample.positions.some((p) => p.x != null));
+const hasMap = (c: PrepCell) => !!c.sample && (c.side === "T" ? c.sample.site != null : c.sample.positions.some((p) => p.x != null));
 
 /** The picture of a cell: the typical round, with the grenades that come back. */
 export function CellMap({ ctx, cell, view, size, aspect, className }: { ctx: SheetContext; cell: PrepCell; view: CellView; size: "sm" | "md"; aspect?: number; className?: string }) {
   const r = cell.sample!;
   return (
     <PlayMap
-      map={ctx.map}
+      map={ctx.map!}
       label={ctx.t("teamRival.mapAlt", { moment: view.moment, side: view.side, title: view.title })}
       size={size}
       focus="marks"
       aspect={aspect}
       callouts={ctx.callouts}
-      routes={cell.side === "T" ? laneRoutes(playOf(ctx.lanes, r), r) : []}
+      routes={cell.side === "T" ? laneRoutes(playOf(ctx.lanes, r), approach(r)).filter((w) => !w.faint) : []}
       players={cell.side === "CT" ? r.positions.flatMap((p) => (p.x != null && p.y != null ? [{ x: p.x, y: p.y, side: "CT" as const, name: ctx.names[p.steamId] }] : [])) : []}
-      // Only a grenade that is missing in some of the rounds gets its number; on a small map it would cover the names.
-      nades={cell.nades.map((n) => ({ type: n.type, x: n.x, y: n.y, from: n.from, badge: size === "md" && n.n < n.of ? `${n.n}/${n.of}` : undefined }))}
+      // How often is in the list beside the map; numbers on it would cover the names.
+      nades={cell.nades.map((n) => ({ type: n.type, x: n.x, y: n.y, from: n.from }))}
       className={className}
     />
   );
 }
 
-function Cell({ ctx, cell }: { ctx: SheetContext; cell: PrepCell }) {
-  const { t } = ctx;
-  const view = cellView(t, ctx.locale, ctx.lanes, cell);
-  const label = (
-    <h3 className="min-w-0 font-display text-[15px] font-semibold leading-tight">
-      <span className="mr-1">{view.moment}</span>{" "}
-      <span className="font-sans text-sm font-medium" style={{ color: SIDE_VAR[cell.side] }}>
-        {view.side}
-      </span>
-    </h3>
+/** What, who, when, how often: one grenade a row, so the eye runs down the columns. */
+function Nades({ view }: { view: CellView }) {
+  if (view.nades.length === 0) return null;
+  return (
+    <ul className="grid min-w-0 content-start gap-y-1 text-[13px] leading-5">
+      {view.nades.map((n, i) => (
+        <li key={i} className="flex min-w-0 items-center gap-2">
+          <span aria-hidden className={cn("h-2.5 w-2.5 shrink-0 rounded-full", NADE_DOT[n.type] ?? NADE_DOT.SMOKE)} />
+          <span className="min-w-0 truncate">{n.name}</span>
+          <span className="min-w-0 truncate text-[var(--text-secondary)]">{n.who}</span>
+          <span className="ml-auto shrink-0 font-mono tabular-nums text-[var(--text-secondary)]">
+            {n.clock}
+            {n.share && <span className="ml-2.5 text-[var(--text-primary)]">{n.share}</span>}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
+}
 
+function Cell({ ctx, cell, look }: { ctx: SheetContext; cell: PrepCell; look: CellLook }) {
+  const { t } = ctx;
+  const view = cellView(t, ctx.names, cell);
+  const color = SIDE_VAR[cell.side];
   const r = cell.sample;
-  const big = cell.moment === "pistol" || cell.moment === "full";
-  const drawn = hasMap(view, cell);
-  const board = r && r.positions.length > 0 && (
+  const drawn = hasMap(cell);
+  const name = `${view.moment}, ${view.side}`;
+  const beside = look === "pistol";
+
+  const board = ctx.map && r && r.positions.length > 0 && (
     <ToBoard
       teamId={ctx.teamId}
       rivalId={ctx.rival.id}
@@ -104,68 +113,73 @@ function Cell({ ctx, cell }: { ctx: SheetContext; cell: PrepCell }) {
         cell.side,
         r.positions.map((p) => ({ name: ctx.names[p.steamId] ?? "", x: p.x, y: p.y })),
         cell.nades,
-        { setup: `${view.moment}, ${view.side}: ${view.title}`, utility: view.nades.map((n) => n.text).join(", ") }
+        { setup: `${name}: ${view.title}`, utility: view.nades.map((n) => `${n.name} ${n.clock}`).join(", ") }
       )}
     />
   );
-
   const replay = r && <ReplayLink target={{ matchId: r.matchId, round: r.round, tick: r.tick }} time={r.hitS != null ? roundClock(r.hitS) : undefined} />;
 
   return (
     <Fold>
-      <section className="flex min-w-0 flex-col bg-[var(--surface-1)]">
-        <div className="relative px-3 py-2.5 sm:px-5 @[40rem]/studio:pt-2">
-          <header className="flex min-w-0 items-center gap-2 @[40rem]/studio:min-h-9">
-            {label}
-            <span className="ml-auto hidden shrink-0 items-center gap-2 @[40rem]/studio:flex">
-              {board}
-              {drawn && !big && <MapToggle title={`${view.moment}, ${view.side}`} />}
-              {replay}
-            </span>
+      <section aria-label={name} className={cn("flex min-w-0 flex-col bg-[var(--surface-1)]", beside && "@[40rem]/studio:grid @[40rem]/studio:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]")}>
+        <div className={cn("relative flex min-w-0 flex-col px-3 py-2.5 sm:px-5", beside && "@[40rem]/studio:pr-3")}>
+          <header className="flex min-w-0 items-center gap-2 @[40rem]/studio:min-h-8">
+            <h3 className="min-w-0 text-sm font-medium text-[var(--text-secondary)]">
+              {view.moment} <span style={{ color }}>{view.side}</span>
+            </h3>
+            {!beside && (
+              <span className="ml-auto hidden shrink-0 items-center gap-2 @[40rem]/studio:flex">
+                {board}
+                {drawn && look === "rare" && <MapToggle title={name} />}
+                {replay}
+              </span>
+            )}
           </header>
-          <div className="mt-1 grid min-w-0 grid-cols-[84px_minmax(0,1fr)] items-start gap-x-2 @[40rem]/studio:mt-2">
-            <div>
-              <b
-                className={cn("block font-mono text-[28px] font-semibold leading-none tracking-[-0.05em] tabular-nums", big && "@[40rem]/studio:text-4xl/none", view.kind === "example" && "text-[var(--text-secondary)]")}
-                style={view.kind === "example" ? undefined : { color: SIDE_VAR[cell.side] }}
-              >
-                {view.value}
-              </b>
-              <span className="mt-1 block whitespace-nowrap font-mono text-xs leading-none text-[var(--text-secondary)]">{view.unit}</span>
-            </div>
+          <div className={cn("mt-1 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-x-5 gap-y-2.5", !beside && "@[52rem]/studio:grid-cols-2")}>
             <div className="min-w-0">
-              <p className={cn("font-display text-[17px] font-semibold leading-tight", big && "@[40rem]/studio:text-xl/tight")}>{view.title}</p>
-              <p className="mt-0.5 flex flex-wrap gap-x-3 text-sm leading-snug text-[var(--text-secondary)]">
+              <p className={cn("pr-5 font-display text-[19px] font-semibold leading-tight @[40rem]/studio:pr-0", look === "full" && "@[40rem]/studio:text-[22px]")}>{view.title}</p>
+              {view.figures.length > 0 && (
+                <p className="mt-1.5 flex flex-wrap items-baseline gap-x-4 text-sm text-[var(--text-secondary)]">
+                  {view.figures.map((f, i) => (
+                    <span key={f.label} className="whitespace-nowrap">
+                      {f.label}{" "}
+                      <b className="font-mono text-2xl font-semibold leading-none tracking-[-0.04em] tabular-nums text-[var(--text-primary)]" style={i === 0 && view.figures.length > 1 ? { color } : undefined}>
+                        {f.value}
+                      </b>
+                    </span>
+                  ))}
+                </p>
+              )}
+              <p className={cn("flex flex-wrap gap-x-3 text-sm leading-snug text-[var(--text-secondary)]", view.figures.length > 0 ? "mt-1.5" : "mt-0.5")}>
+                {view.result && <b className="font-medium text-[var(--text-primary)]">{view.result}</b>}
+                {view.second && <span>{view.second}</span>}
                 {view.facts.map((f) => (
                   <span key={f}>{f}</span>
                 ))}
               </p>
             </div>
-            {view.nades.length > 0 && (
-              <ul className="col-span-2 mt-2 flex flex-wrap gap-x-3.5 gap-y-1 text-[13px] leading-4">
-                {view.nades.map((n) => (
-                  <li key={n.text} className="flex items-center gap-1.5 whitespace-nowrap">
-                    <span aria-hidden className={cn("h-2.5 w-2.5 rounded-full", NADE_DOT[n.type] ?? NADE_DOT.SMOKE)} />
-                    {n.text}
-                  </li>
-                ))}
-              </ul>
-            )}
+            <Nades view={view} />
           </div>
-          {r && <FoldCover title={`${view.moment}, ${view.side}: ${view.title}`} />}
+          {beside && (
+            <div className="mt-auto hidden items-center gap-2 pt-2.5 @[40rem]/studio:flex">
+              {replay}
+              {board}
+            </div>
+          )}
+          {r && <FoldCover title={`${name}: ${view.title}`} />}
         </div>
         {r && (
           <FoldBody className="@[40rem]/studio:hidden">
-            <div className="flex items-center justify-end gap-2 px-3 pb-2.5">
-              {board}
+            <div className="flex items-center gap-2 px-3 pb-2.5">
               {replay}
+              {board}
             </div>
           </FoldBody>
         )}
         {/* At the bottom of the row: the two maps of a pair end, and so start, level. */}
         {drawn && (
-          <FoldBody wide={big} className="mt-auto">
-            <CellMap ctx={ctx} cell={cell} view={view} size={cell.moment === "full" ? "md" : "sm"} aspect={1.18} />
+          <FoldBody wide={look !== "rare"} className={cn(beside ? "min-w-0 bg-[var(--canvas)] @[40rem]/studio:grid @[40rem]/studio:content-center" : "mt-auto")}>
+            <CellMap ctx={ctx} cell={cell} view={view} size={look === "full" ? "md" : "sm"} aspect={beside ? 1.05 : 1.35} />
           </FoldBody>
         )}
       </section>

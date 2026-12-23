@@ -22,7 +22,7 @@ const round = (nr: number, side: "T" | "CT"): RoundBreakdown => ({
   utility: [],
   thrown: [],
   paths: [],
-  awp: [],
+  awp: null, awpKills: [], aim: null, aliveAtPlant: null,
   site: null,
   pace: null,
   hitS: null,
