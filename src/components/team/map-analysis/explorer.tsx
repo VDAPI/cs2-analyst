@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, ListVideo } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ListVideo } from "lucide-react";
 import { buttonVariants, InfoPopover } from "@/components/ui";
 import { Panel, ReplayLink, StudioColumns } from "@/components/studio";
 import { SIDE_VAR } from "@/components/studio/tones";
@@ -28,7 +28,6 @@ interface ExplorerProps {
   info?: string;
   empty: React.ReactNode;
   callouts: PlayMapCallout[];
-  /** Under the map: which level the radar shows on a two-storey map. */
   /** Texts with a plural, already counted on the server: "Obejrzyj 11 rund" per entry. */
   watch: Record<number, string>;
   /** Public page: no replay, no boards. */
@@ -62,6 +61,13 @@ export function Explorer({ view, map, mapName, data, title, info, empty, callout
   const query = useSearchParams();
   const items = useMemo(() => data.groups.flatMap((g) => g.items), [data]);
   const [picked, setPicked] = useState(() => ({ id: query.get("sel"), round: query.get("r") }));
+  const [open, setOpen] = useState<ReadonlySet<ViewGroup>>(() => new Set(data.groups.filter((g) => g.items.slice(g.fold).some((i) => g.fold != null && i.id === picked.id))));
+  const visible = data.groups.flatMap((g) => (open.has(g) ? g.items : g.items.slice(0, g.fold)));
+  const toggle = (g: ViewGroup) => {
+    const next = new Set(open);
+    if (!next.delete(g)) next.add(g);
+    setOpen(next);
+  };
   const mapBox = useRef<HTMLDivElement>(null);
 
   const item = items.find((i) => i.id === picked.id) ?? items[0];
@@ -101,7 +107,7 @@ export function Explorer({ view, map, mapName, data, title, info, empty, callout
       }
     >
       {filters && <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] px-3 py-2 sm:px-5">{filters}</div>}
-      {items.length === 0 ? <div className="p-6 text-center text-sm text-[var(--text-secondary)]">{empty}</div> : data.groups.map((g, i) => <Group key={i} group={g} activeId={item.id} onPick={pickItem} />)}
+      {items.length === 0 ? <div className="p-6 text-center text-sm text-[var(--text-secondary)]">{empty}</div> : data.groups.map((g, i) => <Group key={i} group={g} open={open.has(g)} onToggle={() => toggle(g)} activeId={item.id} onPick={pickItem} />)}
       {footer}
     </Panel>
   );
@@ -132,6 +138,7 @@ export function Explorer({ view, map, mapName, data, title, info, empty, callout
                 mapName={mapName}
                 data={data}
                 items={items}
+                visible={visible}
                 item={item}
                 index={index}
                 callouts={callouts}
@@ -157,8 +164,22 @@ export function Explorer({ view, map, mapName, data, title, info, empty, callout
 
 // ─── List ────────────────────────────────────────────────
 
-function Group({ group, activeId, onPick }: { group: ViewGroup; activeId: string; onPick: (id: string) => void }) {
+function Group({ group, open, onToggle, activeId, onPick }: { group: ViewGroup; open: boolean; onToggle: () => void; activeId: string; onPick: (id: string) => void }) {
+  const t = useT();
   const head = group.title || group.cols.length > 0;
+  const hidden = open || group.fold == null ? 0 : group.items.length - group.fold;
+  const Chevron = open ? ChevronUp : ChevronDown;
+  if (group.fold === 0)
+    return (
+      <section className="border-b border-[var(--border)] last:border-b-0">
+        <FoldButton open={open} onToggle={onToggle}>
+          <span className="flex-1 text-left">{group.title}</span>
+          <span className="font-mono tabular-nums">{group.items.length}</span>
+          <Chevron aria-hidden className="h-4 w-4" />
+        </FoldButton>
+        {open && <Rows items={group.items} activeId={activeId} onPick={onPick} />}
+      </section>
+    );
   return (
     <section className="border-b border-[var(--border)] last:border-b-0">
       {head && (
@@ -171,14 +192,40 @@ function Group({ group, activeId, onPick }: { group: ViewGroup; activeId: string
           ))}
         </div>
       )}
-      <ul>
-        {group.items.map((i) => (
-          <li key={i.id}>
-            <Row item={i} active={i.id === activeId} onPick={() => onPick(i.id)} />
-          </li>
-        ))}
-      </ul>
+      <Rows items={hidden ? group.items.slice(0, group.fold) : group.items} activeId={activeId} onPick={onPick} />
+      {group.fold != null && (
+        <FoldButton open={open} onToggle={onToggle}>
+          <span className="flex-1 text-left">{t(open ? "teamMap.less" : "teamMap.more")}</span>
+          {hidden > 0 && <span className="font-mono tabular-nums">{hidden}</span>}
+          <Chevron aria-hidden className="h-4 w-4" />
+        </FoldButton>
+      )}
     </section>
+  );
+}
+
+function FoldButton({ open, onToggle, children }: { open: boolean; onToggle: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      className="flex min-h-10 w-full items-center gap-2 px-3 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none sm:px-5 pointer-coarse:min-h-11"
+    >
+      {children}
+    </button>
+  );
+}
+
+function Rows({ items, activeId, onPick }: { items: ViewItem[]; activeId: string; onPick: (id: string) => void }) {
+  return (
+    <ul>
+      {items.map((i) => (
+        <li key={i.id}>
+          <Row item={i} active={i.id === activeId} onPick={() => onPick(i.id)} />
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -209,7 +256,13 @@ function Row({ item, active, onPick }: { item: ViewItem; active: boolean; onPick
           )}
           {item.title}
         </span>
-        {item.sub && <span className="block truncate text-xs leading-4 text-[var(--text-secondary)]">{item.sub}</span>}
+        {(item.why || item.sub) && (
+          <span className="block truncate text-xs leading-4 text-[var(--text-secondary)]">
+            {item.why && <span className="font-medium text-[var(--text-primary)]">{item.why}</span>}
+            {item.why && item.sub && " · "}
+            {item.sub}
+          </span>
+        )}
         {item.bar != null && !item.round && (
           <span aria-hidden className={cn("mt-1 block h-1 overflow-hidden rounded-full", item.tone ? "bg-[color-mix(in_srgb,var(--mistake)_70%,var(--surface-1))]" : "bg-[var(--surface-3)]", item.tone === "few" && "opacity-50")}>
             <span className="block h-full rounded-full" style={{ width: `${Math.round(item.bar * 100)}%`, background: item.tone ? "var(--good)" : SIDE_VAR[item.side] }} />
@@ -234,6 +287,8 @@ interface PreviewProps {
   mapName: string;
   data: ViewData;
   items: ViewItem[];
+  /** Entries the list shows: only these are on the map. */
+  visible: ViewItem[];
   item: ViewItem;
   index: number;
   callouts: PlayMapCallout[];
@@ -244,7 +299,7 @@ interface PreviewProps {
   onItem: (id: string) => void;
 }
 
-function Preview({ mapRef, view, map, mapName, data, items, item, index, callouts, watch, shared, teamId, onMoment, onItem }: PreviewProps) {
+function Preview({ mapRef, view, map, mapName, data, items, visible, item, index, callouts, watch, shared, teamId, onMoment, onItem }: PreviewProps) {
   const t = useT();
   const moment = index >= 0 ? item.moments[index] : undefined;
   const marks: Marks = moment?.marks ?? item.typical?.marks ?? {};
@@ -260,16 +315,22 @@ function Preview({ mapRef, view, map, mapName, data, items, item, index, callout
   const step = (by: -1 | 1) => (view === "rounds" ? onItem(items[at + by].id) : onMoment(at + by));
 
   const drawn = drawMarks(data, item, marks);
-  const others = view === "utility" ? items.filter((i) => i !== item).flatMap((i) => i.typical?.marks.g ?? []) : [];
+  const others = view === "utility" ? visible.filter((i) => i !== item).flatMap((i) => i.typical?.marks.g ?? []) : [];
   const nades = [...others.map((g) => ({ type: g.type, x: g.at[0], y: g.at[1], dim: true })), ...(drawn.nades ?? [])];
   const cloud = view === "setups" && index < 0 ? item.moments.flatMap((m) => m.marks.p ?? []).map((p) => [p[0], p[1]] as const) : [];
   const spots =
     view === "utility"
-      ? items.flatMap((i) => (i.typical?.marks.g ?? []).map((g) => ({ id: i.id, at: g.at, active: i === item, label: i.title })))
+      ? visible.flatMap((i) => (i.typical?.marks.g ?? []).map((g) => ({ id: i.id, at: g.at, active: i === item, label: i.title })))
       : view === "duels"
-      ? items.flatMap((i) => (i.at && i.tone ? [{ id: i.id, at: i.at, tone: i.tone, active: i === item, label: `${i.title} ${i.cells[0]}`, text: i.tone !== "few" || i === item ? i.cells[0] : undefined }] : []))
+      ? [...new Set([...visible, item])].flatMap((i) => (i.at && i.tone ? [{ id: i.id, at: i.at, tone: i.tone, active: i === item, label: `${i.title} ${i.cells[0]}`, ...(i.tone !== "few" || i === item ? { text: i.cells[0], name: i.title } : {}) }] : []))
       : [];
 
+  // A bubble named "A" already says where A is.
+  const named = view === "duels" ? callouts.filter((c) => !spots.some((s) => "name" in s && s.name === c.text)) : callouts;
+  // The typical picture is drawn from one round (`moments[0]`); its grenades are counted over all of them.
+  const source = index < 0 && (view === "setups" || view === "plays") ? t(marks.p ? "teamMap.standOf" : "teamMap.routeOf", { nr }) : "";
+
+  const cols = data.groups.find((g) => g.items.includes(item))?.cols ?? [];
   const facts = index < 0 ? item.facts : undefined;
   // One grenade over all its rounds is the entry itself; its throwers are the news.
   const listed = view === "utility" && index < 0 ? undefined : marks.g;
@@ -299,9 +360,30 @@ function Preview({ mapRef, view, map, mapName, data, items, item, index, callout
           </>
         }
       >
-        <div ref={mapRef} className="scroll-mt-14 bg-[var(--canvas)]">
+        <div ref={mapRef} className="flex scroll-mt-14 flex-wrap items-baseline gap-x-4 gap-y-0.5 border-b border-[var(--border)] px-3 py-1.5 text-xs text-[var(--text-secondary)] sm:px-5">
+          <p className="min-w-0 max-w-full truncate">
+            {item.round && (
+              <span className="mr-1.5 font-mono" style={{ color: SIDE_VAR[item.side] }}>
+                {item.side}
+              </span>
+            )}
+            <span className="text-[15px] font-semibold leading-5 text-[var(--text-primary)]">{item.title}</span>
+            {view === "plays" && item.sub && item.id !== "none" && ` · ${item.sub}`}
+            {view === "rounds" && [item.why, ...item.cells].map((x) => x && ` · ${x}`)}
+          </p>
+          <dl className="flex gap-x-3">
+            {cols.map((c, i) => (
+              <div key={c} className="flex items-baseline gap-1">
+                <dt>{c}</dt>
+                <dd className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">{item.cells[i]}</dd>
+              </div>
+            ))}
+          </dl>
+          {source ? <span className="sm:ml-auto">{source}</span> : moment && clock && <span className="ml-auto font-mono tabular-nums sm:hidden">{clock}</span>}
+        </div>
+        <div className="bg-[var(--canvas)]">
           <div className={MAP_FIT}>
-            <PlayMap map={map} label={`${mapName}: ${item.title}${moment ? `, R${nr}` : ""}`} callouts={view === "duels" ? [] : callouts} {...drawn} nades={nades} />
+            <PlayMap map={map} label={`${mapName}: ${item.title}${moment ? `, R${nr}` : ""}`} callouts={named} {...drawn} nades={nades} />
             {(cloud.length > 0 || spots.length > 0) && <MapOverlay map={map} cloud={cloud} cloudColor={SIDE_VAR[item.side]} spots={spots} onSpot={onItem} />}
           </div>
         </div>
@@ -408,17 +490,20 @@ function Chips({ data, item, index, typicalName, onMoment }: { data: ViewData; i
   );
 }
 
-function Facts({ facts }: { facts: Array<[string, string]> }) {
-  return (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-1.5 text-sm">
-      {facts.map(([label, value]) => (
-        <div key={label} className="flex items-baseline justify-between gap-2">
-          <dt className="min-w-0 truncate text-[var(--text-secondary)]">{label}</dt>
-          <dd className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
+function Facts({ facts }: { facts: NonNullable<ViewItem["facts"]> }) {
+  return facts.map(({ title, rows }, i) => (
+    <div key={i}>
+      {title && <h3 className="mb-1.5 text-xs font-medium text-[var(--text-secondary)]">{title}</h3>}
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-1.5 text-sm">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex items-baseline justify-between gap-2">
+            <dt className="min-w-0 text-[var(--text-primary)]">{label}</dt>
+            <dd className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  ));
 }
 
 function Nades({ data, marks, nades }: { data: ViewData; marks: Marks; nades: NadeMark[] }) {

@@ -12,7 +12,7 @@ export function PeopleTable({ table, side, playerLabel }: { table: Table; side: 
               {playerLabel}
             </th>
             {table.cols.map((c) => (
-              <th key={c} scope="col" className="max-w-20 truncate px-1 font-medium" title={c}>
+              <th key={c} scope="col" className="max-w-20 px-0.5 align-bottom font-medium leading-tight">
                 {c}
               </th>
             ))}

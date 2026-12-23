@@ -49,8 +49,9 @@ const MIRAGE: MapLanes = {
     apartments: "B Apps",
     bapartments: "B Apps",
     house: "Apps (T)",
-    sidealley: "Alley",
-    backalley: "Alley",
+    // Two streets far apart: from T Spawn to Top Mid, and in front of B Apps.
+    sidealley: "Side Alley",
+    backalley: "Back Alley",
     underpass: "Underpass",
     shop: "Market",
     market: "Market",
