@@ -93,11 +93,12 @@ def dedupe(matches: list[MatchRows]) -> list[MatchRows]:
 
 
 def load_from_db(database_url: str) -> list[MatchRows]:
-    """Every stored snapshot set (pro and player matches alike: game state → result is the same game)."""
+    """Snapshot sets of pro demos. Players' matches are left out until the terms and the
+    privacy policy say that models are trained on them."""
     import psycopg
 
     with psycopg.connect(database_url) as conn, conn.cursor() as cur:
-        cur.execute('SELECT "matchId", version, pro, features, rows FROM "WinProbData"')
+        cur.execute('SELECT "matchId", version, pro, features, rows FROM "WinProbData" WHERE pro')
         return [
             MatchRows(match_id=mid, version=int(ver), pro=bool(pro), features=list(feats), rows=list(rows))
             for mid, ver, pro, feats, rows in cur.fetchall()

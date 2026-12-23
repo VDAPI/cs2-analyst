@@ -14,7 +14,7 @@ import { UTILITY_VERSION, type UtilityMoment, type UtilityThrow } from "@/lib/an
 import { getTacticsStats } from "@/lib/analysis/persist-tactics";
 import { TACTICS_VERSION, type TacticsMoment } from "@/lib/analysis/tactics";
 import { detectFindings, FINDINGS_VERSION } from "./detect";
-import { findingImpacts, getActiveModel } from "@/lib/winprob/persist";
+import { findingWp, getWpState, type FindingWp, type WpState } from "@/lib/winprob/persist";
 import { WP_FEATURES_VERSION } from "@/lib/winprob/features";
 import { IMPACT_VERSION } from "@/lib/winprob/impact";
 import { ROLES_VERSION } from "@/lib/roles/roles";
@@ -29,10 +29,25 @@ export const FINDINGS_STAMP = `f${FINDINGS_VERSION}.m${MECHANICS_VERSION}.a${AIM
 
 /**
  * The stamp also covers how the win-probability impacts are measured (S14).
- * The model they were scored with is kept apart (`Match.findingsWpModel`): a
- * retrain only rescores the stored rows in place, so finding ids survive it.
+ * What they were scored with (model, its CS2 check, the pro pool) is kept
+ * apart (`Match.findingsWpModel`): a change there only rescores the stored
+ * rows in place, so finding ids survive it.
  */
 export const findingsStamp = () => `${FINDINGS_STAMP}.w${WP_FEATURES_VERSION}.i${IMPACT_VERSION}`;
+
+/** Bring the newest matches' stored costs and pro answers up to date, so opening a report never waits for them. */
+export async function refreshFindingsWp(prisma: PrismaClient, limit: number): Promise<void> {
+  const matches = await prisma.match.findMany({
+    where: { findingsVersion: findingsStamp(), upload: { status: "COMPLETED", deletedAt: null } },
+    orderBy: { date: "desc" },
+    take: limit,
+    select: { id: true, findingsWpModel: true },
+  });
+  for (const m of matches) {
+    const state = await getWpState(prisma, m.id);
+    if (m.findingsWpModel !== state.stamp) await rescoreFindings(prisma, m.id, state);
+  }
+}
 
 /** Rebuild the match's findings. Returns how many were stored. */
 export async function computeAndPersistFindings(prisma: PrismaClient, matchId: string): Promise<number> {
@@ -75,9 +90,9 @@ export async function computeAndPersistFindings(prisma: PrismaClient, matchId: s
     roleOf,
   });
 
-  // What each mistake cost the team (S14). A failure only loses the numbers.
-  const model = await getActiveModel(prisma);
-  const impacts = await findingImpacts(prisma, matchId, drafts, model);
+  // What each mistake cost the team, and whether pros answer it (S14). A failure only loses these.
+  const wpState = await getWpState(prisma, matchId);
+  const wp = await findingWp(prisma, matchId, drafts, wpState);
 
   // Serialised per match: the report and the replay can both trigger a
   // rebuild on first view, and two interleaved delete+insert runs would
@@ -90,9 +105,7 @@ export async function computeAndPersistFindings(prisma: PrismaClient, matchId: s
         ...d,
         matchId,
         values: d.values as unknown as Prisma.InputJsonValue,
-        wpBefore: impacts[i]?.before ?? null,
-        wpAfter: impacts[i]?.after ?? null,
-        wpKind: impacts[i]?.kind ?? null,
+        ...wpColumns(wp[i]),
       })),
     });
     // No stats yet (no replay data): leave the stamp unset so a later backfill
@@ -102,7 +115,7 @@ export async function computeAndPersistFindings(prisma: PrismaClient, matchId: s
       data: {
         findingsVersion:
           mechanics.length + aim.length + tactics.length + utility.length > 0 ? findingsStamp() : null,
-        findingsWpModel: model.id,
+        findingsWpModel: wpState.stamp,
       },
     });
   });
@@ -121,9 +134,9 @@ export async function getFindings(prisma: PrismaClient, matchId: string, steamId
     await computeAndPersistFindings(prisma, matchId);
     changed = true;
   } else {
-    const model = await getActiveModel(prisma);
-    if (match.findingsWpModel !== model.id) {
-      await rescoreFindingImpacts(prisma, matchId);
+    const wpState = await getWpState(prisma, matchId);
+    if (match.findingsWpModel !== wpState.stamp) {
+      await rescoreFindings(prisma, matchId, wpState);
       changed = true;
     }
   }
@@ -160,23 +173,25 @@ type FindingRow = Awaited<ReturnType<PrismaClient["finding"]["findMany"]>>[numbe
 const findingsCache = new Map<string, FindingRow[]>();
 const FINDINGS_CACHE_SIZE = 50;
 
-/** Re-score the stored findings' win-probability costs with the active model, keeping the rows. */
-async function rescoreFindingImpacts(prisma: PrismaClient, matchId: string): Promise<void> {
-  const model = await getActiveModel(prisma);
+const wpColumns = ({ impact, proReady }: FindingWp) => ({
+  wpBefore: impact?.before ?? null,
+  wpAfter: impact?.after ?? null,
+  wpKind: impact?.kind ?? null,
+  proReady,
+});
+
+/** Compute the stored findings' costs and pro answers again, keeping the rows. */
+async function rescoreFindings(prisma: PrismaClient, matchId: string, state: WpState): Promise<void> {
   const rows = await prisma.finding.findMany({
     where: { matchId },
     select: { id: true, type: true, steamId: true, roundNumber: true, tick: true, targetSteamId: true },
   });
-  const impacts = await findingImpacts(prisma, matchId, rows, model);
+  const wp = await findingWp(prisma, matchId, rows, state);
+  const withData = rows.map((r, i) => ({ id: r.id, wp: wp[i] })).filter((r) => r.wp.impact || r.wp.proReady);
   await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`findings:${matchId}`}))`;
-    for (let i = 0; i < rows.length; i++) {
-      const impact = impacts[i];
-      await tx.finding.updateMany({
-        where: { id: rows[i].id },
-        data: { wpBefore: impact?.before ?? null, wpAfter: impact?.after ?? null, wpKind: impact?.kind ?? null },
-      });
-    }
-    await tx.match.update({ where: { id: matchId }, data: { findingsWpModel: model.id } });
+    await tx.finding.updateMany({ where: { matchId }, data: wpColumns({ impact: null, proReady: false }) });
+    for (const r of withData) await tx.finding.updateMany({ where: { id: r.id }, data: wpColumns(r.wp) });
+    await tx.match.update({ where: { id: matchId }, data: { findingsWpModel: state.stamp } });
   }, { timeout: 30_000 });
 }

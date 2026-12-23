@@ -30,9 +30,19 @@ import {
   type WpRound,
 } from "@/lib/winprob/features";
 import { predictT, rawScore, type GbdtModel } from "@/lib/winprob/model";
-import { PRIOR_MODEL } from "@/lib/winprob/prior";
+import { CHECK_MODEL, PRIOR_MODEL } from "@/lib/winprob/prior";
+import {
+  checkPool,
+  debiasedError,
+  MIN_TEST_MATCHES,
+  numberAllowed,
+  openSlices,
+  slicesOf,
+  SLICES,
+  type Reliability,
+} from "@/lib/winprob/reliability";
 import { findingImpact, IMPACT_RULE, impactPp } from "@/lib/winprob/impact";
-import { matchWpa, roundSeries } from "@/lib/winprob/series";
+import { matchWpa, roundSeries, turningPoint, type WpEvent } from "@/lib/winprob/series";
 import { calibrationReport, snapshotPoints } from "@/lib/winprob/calibration";
 import { actionAfter, similarSituations, situationAt, situationDistance, type Candidate } from "@/lib/winprob/situations";
 import { FINDING_TYPES } from "@/lib/findings/catalog";
@@ -213,7 +223,11 @@ check("snapshots: label is the round result", snaps.every((s) => s.tWin === 0));
 check("snapshots: one value per feature", snaps.every((s) => s.features.length === WP_FEATURES.length));
 
 // ─── 3. Scoring ──────────────────────────────────────────
-check("prior: terms use known features", PRIOR_MODEL.terms.every((t) => t.f.every((f) => (WP_FEATURES as readonly string[]).includes(f))));
+check(
+  "shipped models use known features",
+  [PRIOR_MODEL, CHECK_MODEL].every((m) => m.features.every((f) => (WP_FEATURES as readonly string[]).includes(f)))
+);
+check("shipped models: trees and a logistic check", PRIOR_MODEL.kind === "gbdt" && CHECK_MODEL.kind === "logistic");
 const base = stateAt(ctx, S(5));
 const withAlive = (t: number, c: number) => ({
   ...base,
@@ -326,31 +340,42 @@ check("action: C2 repositions to the bomb", ["push", "reposition"].includes(acti
 const q = { side: "T" as const, aliveUs: 2, aliveThem: 3, planted: false, timeLeft: 40, x: 0, y: 0, z: 0, hp: 100 };
 check("distance: side must match", situationDistance(q, { ...q, side: "CT" }) === Infinity);
 check("distance: closer is smaller", situationDistance(q, { ...q, x: 100 }) < situationDistance(q, { ...q, x: 1500 }));
+check("distance: another alive count is another situation", situationDistance(q, { ...q, aliveThem: 2 }) === Infinity);
+check(
+  "distance: too far in place or time",
+  situationDistance(q, { ...q, x: 501 }) === Infinity && situationDistance(q, { ...q, timeLeft: 51 }) === Infinity
+);
 const cand = (i: number, over: Partial<Candidate>): Candidate => ({
   ...q,
   id: `c${i}`,
+  matchId: `m${i % 4}`,
+  roundNumber: i,
   action: "hold",
   kill: false,
   died: false,
-  wpBefore: 0.3,
-  wpAfter: 0.3,
   ...over,
 });
-const pool: Candidate[] = [
-  ...Array.from({ length: 6 }, (_, i) => cand(i, { x: i * 50, action: "fall_back", wpAfter: 0.35 })),
-  ...Array.from({ length: 5 }, (_, i) => cand(20 + i, { x: 2000 + i * 50, action: "push", wpAfter: 0.2, died: true })),
-  ...Array.from({ length: 10 }, (_, i) => cand(40 + i, { aliveThem: 2, action: "plant" })),
+const similar = [
+  ...Array.from({ length: 4 }, (_, i) => cand(i, { x: i * 10, action: "fall_back" })),
+  ...Array.from({ length: 2 }, (_, i) => cand(10 + i, { x: 100 + i * 10, action: "push" })),
 ];
-const res = similarSituations(q, pool);
-check("search: few exact matches → widened", !res.exact && res.n === 21);
-check("search: nearest first", res.nearest[0].x === 0 && res.nearest[0].aliveThem === 3);
-check("search: shares sum to 1", near(res.actions.reduce((a, s) => a + s.share, 0), 1, 0.02));
-check("search: most common action first", res.actions[0].action === "fall_back");
-const fb = res.actions.find((a) => a.action === "fall_back")!;
-const push = res.actions.find((a) => a.action === "push")!;
-check("search: average change per action", fb.avgDeltaPp === 5 && push.avgDeltaPp === -10 && push.diedShare === 1);
-const exactPool = Array.from({ length: 15 }, (_, i) => cand(i, { x: i * 10 }));
-check("search: enough exact matches → exact only", similarSituations(q, [...exactPool, ...pool.slice(20)]).exact);
+const res = similarSituations(q, [...similar, cand(50, { x: 2000 }), cand(51, { aliveUs: 3 })]);
+check("search: only the same situation counts", res?.rounds === 6 && res.matches === 4);
+check("search: rounds per action, most common first", res?.actions[0].action === "fall_back" && res.actions[0].n === 4 && res.actions[1].n === 2);
+check("search: nearest first", res?.nearest[0] === "c0");
+check(
+  "search: many moments of one pro round count once",
+  similarSituations(q, [...similar, ...Array.from({ length: 20 }, (_, i) => cand(100 + i, { matchId: "m0", roundNumber: 0, x: 5 }))])?.rounds === 6
+);
+check("search: under 5 rounds → no answer", similarSituations(q, similar.slice(0, 4)) == null);
+check("search: under 3 matches → no answer", similarSituations(q, similar.map((c, i) => ({ ...c, matchId: `m${i % 2}` }))) == null);
+check("search: at most 10 rounds", similarSituations(q, Array.from({ length: 30 }, (_, i) => cand(i, {})))?.rounds === 10);
+
+// Turning point of a round: only a jump that clearly outweighs the rest.
+const jump = (tick: number, before: number, after: number): WpEvent => ({ tick, kind: "kill", steamId: "x", side: "CT", before, after });
+check("turning point: the jump 10 pp above the second", turningPoint([jump(1, 0.5, 0.6), jump(2, 0.6, 0.3), jump(3, 0.3, 0.5)])?.tick === 2);
+check("turning point: two similar jumps → none", turningPoint([jump(1, 0.5, 0.75), jump(2, 0.75, 0.45)]) == null);
+check("turning point: no events → none", turningPoint([]) == null);
 
 let failed = 0;
 // ─── 7. Calibration (/admin/ml) ──────────────────────────
@@ -374,6 +399,35 @@ let failed = 0;
     "calibration: stored rows scored like the live model",
     near(sp.points[0].p, predictT(PRIOR_MODEL, { t_alive: 5, ct_alive: 1, defuse_margin: NaN })) && sp.points[0].y === 1 && sp.points[2].y === 0
   );
+}
+
+// ─── 8. When numbers may be shown ────────────────────────
+{
+  check("slices: 1v1 after the plant is both", slicesOf({ t_alive: 1, ct_alive: 1, planted: 1, t_equip: 4, ct_equip: 5 }).join() === "1v1,post_plant");
+  check("slices: eco needs a poor and a rich side", slicesOf({ t_alive: 5, ct_alive: 4, planted: 0, t_equip: 5, ct_equip: 18 }).join() === "eco");
+  // 200 rounds, each one snapshot: a model at 30% where 30% win has no error left, at 60% it has.
+  const pts = (p: number) => Array.from({ length: 200 }, (_, i) => ({ p, y: (i % 10 < 3 ? 1 : 0) as 0 | 1, w: 1, round: String(i) }));
+  check("debiased error: 0 for a right model, ≈30 pp for a wrong one", debiasedError(pts(0.3)) === 0 && near(debiasedError(pts(0.6))!, 0.3, 0.01));
+  check("debiased error: null without data", debiasedError([]) == null);
+
+  // Constant models on synthetic matches where T wins half of the 1v1 rounds.
+  const features = ["t_alive", "ct_alive", "planted", "t_equip", "ct_equip"];
+  const sets = (n: number) =>
+    Array.from({ length: n }, () => ({ features, rows: Array.from({ length: 10 }, (_, r) => [r, 1, r % 2, 1, 1, 0, 4, 4]) }));
+  const constant = (intercept: number) => ({ kind: "logistic" as const, features: [], intercept, terms: [], fill: {} });
+  const good = checkPool(sets(MIN_TEST_MATCHES), constant(0));
+  check("check: a right model passes, slices without rounds do not", good.overall.verdict === "ok" && good.slices["1v1"].verdict === "ok" && good.slices.eco.verdict === "few");
+  check("check: a wrong model fails", checkPool(sets(MIN_TEST_MATCHES), constant(1)).overall.verdict === "off");
+  const few = checkPool(sets(MIN_TEST_MATCHES - 1), constant(0));
+  check("check: too few matches", few.overall.verdict === "few" && few.matches === MIN_TEST_MATCHES - 1);
+
+  const rel: Reliability = { modelId: "m1", pools: { player: good, pro: few } };
+  const open = openSlices(rel, "player", "m1");
+  check("gate: only passed situations open", open?.has("1v1") === true && open.size === 1);
+  check("gate: closed for another model, another pool, or no check", openSlices(rel, "player", "m2") == null && openSlices(rel, "pro", "m1") == null && openSlices(null, "player", "m1") == null);
+  const duel = { t_alive: 1, ct_alive: 1, planted: 0, t_equip: 4, ct_equip: 4 };
+  check("gate: a state needs every situation it belongs to", numberAllowed(open, duel) && !numberAllowed(open, { ...duel, planted: 1 }));
+  check("gate: closed means no number anywhere", !numberAllowed(null, { t_alive: 3, ct_alive: 2 }) && SLICES.length === 4);
 }
 
 for (const [label, ok] of checks) {

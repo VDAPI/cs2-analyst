@@ -22,14 +22,25 @@ import {
 } from "./features";
 import { FINDING_TYPES, isFindingType } from "@/lib/findings/catalog";
 import { findingImpact, type Impact, type ImpactTarget } from "./impact";
-import { isModelSpec, predictSide, type WinProbModelSpec } from "./model";
-import { PRIOR_ID, PRIOR_MODEL } from "./prior";
+import { isModelSpec, type WinProbModelSpec } from "./model";
+import { CHECK_MODEL, PRIOR_ID, PRIOR_MODEL } from "./prior";
+import {
+  checkPool,
+  MAX_MODEL_GAP,
+  MIN_TEST_MATCHES,
+  numberAllowed,
+  openSlices,
+  POOLS,
+  type Pool,
+  type Reliability,
+  type Slice,
+} from "./reliability";
+import type { StoredSnapshots } from "./calibration";
 import { matchWpa, type PlayerWpa } from "./series";
 import {
-  ACTION_HORIZON_S,
   actionAfter,
-  MIN_EXACT,
-  NEIGHBOURS,
+  MAX_DISTANCE,
+  MAX_TIME_GAP_S,
   roundSituations,
   similarSituations,
   situationAt,
@@ -37,7 +48,7 @@ import {
   type ActionResult,
   type Candidate,
   type ProAction,
-  type SimilarResult,
+  type ProAnswer,
   type Situation,
 } from "./situations";
 
@@ -148,7 +159,8 @@ export async function getActiveModel(prisma: PrismaClient): Promise<ActiveModel>
   let model = PRIOR;
   try {
     const row = await prisma.winProbModel.findFirst({
-      where: { active: true, featuresVersion: WP_FEATURES_VERSION },
+      // Only models trained on pro demos: the terms do not cover training on players' demos.
+      where: { active: true, featuresVersion: WP_FEATURES_VERSION, metrics: { path: ["proOnly"], equals: true } },
       orderBy: { createdAt: "desc" },
       select: { id: true, kind: true, spec: true, nMatches: true },
     });
@@ -269,7 +281,131 @@ export async function backfillWinProb(
       log?.(` match=${m.id} failed: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
+  try {
+    await refreshReliability(prisma);
+    // Imported here: findings/persist imports this module.
+    const { refreshFindingsWp } = await import("@/lib/findings/persist");
+    await refreshFindingsWp(prisma, limit);
+  } catch (err) {
+    log?.(` checking the model failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
   return done;
+}
+
+// ─── May numbers be shown? ───────────────────────────────
+
+const RELIABILITY_KEY = "winprob:reliability";
+/** Newest matches per pool the model is checked on. */
+const TEST_MATCHES_MAX = 200;
+/** Snapshot sets read at a time (each is a few hundred KB). */
+const TEST_BATCH = 20;
+const RELIABILITY_TTL_MS = 60_000;
+let reliabilityCache: { at: number; value: Reliability | null } | null = null;
+
+/**
+ * Check the active model on the stored CS2 matches and remember the result.
+ * Runs with the backfill (after analyses, at worker start, from /admin/ml);
+ * skipped while neither the model nor the matches changed.
+ */
+export async function refreshReliability(prisma: PrismaClient): Promise<Reliability> {
+  const model = await getActiveModel(prisma);
+  // A trained model has seen the pro matches stored before it.
+  const trainedAt = model.trained
+    ? (await prisma.winProbModel.findUnique({ where: { id: model.id }, select: { createdAt: true } }))?.createdAt
+    : undefined;
+  const ids = {} as Record<Pool, string[]>;
+  for (const pool of POOLS) {
+    const rows = await prisma.winProbData.findMany({
+      where: {
+        version: WP_FEATURES_VERSION,
+        pro: pool === "pro",
+        rounds: { gt: 0 },
+        ...(pool === "pro" && trainedAt ? { createdAt: { gt: trainedAt } } : {}),
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: TEST_MATCHES_MAX,
+      select: { id: true },
+    });
+    ids[pool] = rows.map((r) => r.id);
+  }
+  const data = POOLS.map((p) => `${ids[p].length}:${ids[p][0] ?? ""}`).join("|");
+  const stored = await readReliability(prisma);
+  if (stored?.modelId === model.id && stored.data === data) return stored;
+
+  const pools = {} as Reliability["pools"];
+  for (const pool of POOLS) {
+    const sets: StoredSnapshots[] = [];
+    if (ids[pool].length >= MIN_TEST_MATCHES) {
+      for (let i = 0; i < ids[pool].length; i += TEST_BATCH) {
+        const rows = await prisma.winProbData.findMany({
+          where: { id: { in: ids[pool].slice(i, i + TEST_BATCH) } },
+          select: { features: true, rows: true },
+        });
+        sets.push(...rows.map((r) => ({ features: r.features as string[], rows: r.rows as StoredSnapshots["rows"] })));
+      }
+    }
+    pools[pool] = { ...checkPool(sets, model.spec), matches: ids[pool].length };
+  }
+  const value = { modelId: model.id, data, pools };
+  const json = JSON.stringify(value);
+  await prisma.appSetting.upsert({
+    where: { key: RELIABILITY_KEY },
+    create: { key: RELIABILITY_KEY, value: json },
+    update: { value: json },
+  });
+  reliabilityCache = { at: Date.now(), value };
+  return value;
+}
+
+async function readReliability(prisma: PrismaClient): Promise<(Reliability & { data?: string }) | null> {
+  const row = await prisma.appSetting.findUnique({ where: { key: RELIABILITY_KEY } });
+  if (!row) return null;
+  try {
+    return JSON.parse(row.value) as Reliability & { data?: string };
+  } catch {
+    return null;
+  }
+}
+
+/** The last check of the model (cached for a minute), null before the first one. */
+export async function getReliability(prisma: PrismaClient): Promise<Reliability | null> {
+  if (reliabilityCache && Date.now() - reliabilityCache.at < RELIABILITY_TTL_MS) return reliabilityCache.value;
+  const value = await readReliability(prisma);
+  reliabilityCache = { at: Date.now(), value };
+  return value;
+}
+
+/** Pro matches needed before "co zrobiłby pro" is offered at all. */
+export const MIN_PRO_POOL = 50;
+/** Older reports are searched again whenever the pro pool grew by this many matches. */
+const PRO_POOL_STEP = 10;
+
+/** Everything a match's stored costs and pro answers depend on. */
+export interface WpState {
+  model: ActiveModel;
+  open: Set<Slice> | null;
+  /** Pro demos are enough to answer "co zrobiłby pro". */
+  proOpen: boolean;
+  /** Changes when stored costs or pro answers must be computed again (Match.findingsWpModel). */
+  stamp: string;
+}
+
+export async function getWpState(prisma: PrismaClient, matchId: string): Promise<WpState> {
+  const [model, reliability, upload, proMatches] = await Promise.all([
+    getActiveModel(prisma),
+    getReliability(prisma),
+    prisma.demoUpload.findFirst({ where: { matchId }, select: { pro: true } }),
+    prisma.winProbData.count({ where: { pro: true } }),
+  ]);
+  const open = openSlices(reliability, upload?.pro ? "pro" : "player", model.id);
+  const proOpen = proMatches >= MIN_PRO_POOL;
+  const gate = open ? ["open", ...open].join("+") : "closed";
+  return {
+    model,
+    open,
+    proOpen,
+    stamp: `${model.id}|${gate}|pro${proOpen ? Math.floor(proMatches / PRO_POOL_STEP) : 0}`,
+  };
 }
 
 // ─── WPA ─────────────────────────────────────────────────
@@ -290,46 +426,60 @@ export async function getMatchWpa(prisma: PrismaClient, matchId: string): Promis
   return rows;
 }
 
-// ─── Findings impact ─────────────────────────────────────
+// ─── Findings: cost and pro answer ───────────────────────
+
+export interface FindingWp {
+  /** What the mistake cost, only where the model may show numbers. */
+  impact: Impact | null;
+  /** "Co zrobiłby pro" has an answer. */
+  proReady: boolean;
+}
 
 /**
- * Impact of each target (findings of one match), same order; null where the
- * type has no rule or its round has no replay data. Never throws: a failure
- * only loses the numbers.
+ * Cost and pro answer of each target (findings of one match), same order.
+ * Never throws: a failure only loses the extras.
  */
-export async function findingImpacts(
+export async function findingWp(
   prisma: PrismaClient,
   matchId: string,
   targets: ImpactTarget[],
-  model: ActiveModel
-): Promise<Array<Impact | null>> {
-  if (targets.length === 0) return [];
+  state: WpState
+): Promise<FindingWp[]> {
+  const none = targets.map(() => ({ impact: null, proReady: false }));
+  if (targets.length === 0 || (!state.open && !state.proOpen)) return none;
   try {
     const rounds = [...new Set(targets.map((t) => t.roundNumber))];
     const match = await loadWinProbMatch(prisma, matchId, { rounds });
-    if (!match) return targets.map(() => null);
+    if (!match) return none;
     const ctxs = new Map<number, RoundContext>(
       match.rounds.map((r) => [r.number, buildRoundContext(r, match.tickRate, match.sites)])
     );
-    return targets.map((t) => {
-      try {
-        return findingImpact(t, ctxs.get(t.roundNumber), model.spec);
-      } catch {
-        return null;
-      }
-    });
+    const out: FindingWp[] = [];
+    for (const t of targets) {
+      const ctx = ctxs.get(t.roundNumber);
+      const found = state.proOpen && ctx ? await proAnswer(prisma, match.map, ctx, { ...t, matchId }) : null;
+      out.push({ impact: ctx ? verifiedImpact(t, ctx, state) : null, proReady: found != null });
+    }
+    return out;
   } catch (error) {
-    console.error(`[winprob] impacts failed match=${matchId}:`, error);
-    return targets.map(() => null);
+    console.error(`[winprob] finding costs failed match=${matchId}:`, error);
+    return none;
   }
 }
 
-// ─── Co zrobiłby pro ─────────────────────────────────────
+/** The cost, when its situation passed the CS2 check and a second model agrees with it. */
+function verifiedImpact(t: ImpactTarget, ctx: RoundContext, state: WpState): Impact | null {
+  const impact = findingImpact(t, ctx, state.model.spec);
+  if (!impact || !numberAllowed(state.open, stateAt(ctx, impact.tick))) return null;
+  // A death is measured against the state before it: that one must have passed too.
+  if (!numberAllowed(state.open, stateAt(ctx, impact.tick - 1))) return null;
+  const second = findingImpact(t, ctx, CHECK_MODEL);
+  if (!second) return null;
+  const gap = Math.abs(impact.after - impact.before - (second.after - second.before));
+  return gap <= MAX_MODEL_GAP ? impact : null;
+}
 
-/** Most candidates read per search; the index narrows them to one map, side, bomb state and ±1 alive. */
-const MAX_CANDIDATES = 6000;
-/** Candidates within this many seconds of round clock are fetched first. */
-const TIME_WINDOW_S = 25;
+// ─── Co zrobiłby pro ─────────────────────────────────────
 
 export interface ProExample {
   matchId: string;
@@ -339,132 +489,97 @@ export interface ProExample {
   steamId: string;
   name: string;
   action: ProAction;
-  deltaPp: number;
-  died: boolean;
-  kill: boolean;
 }
 
 export interface ProAdvice {
   /** The player's situation at the decision point (a few seconds before the mistake). */
   situation: Situation;
-  decisionTick: number;
   /** What the player did from there. */
   you: ActionResult | null;
-  /** Your team's win probability then and ACTION_HORIZON_S later. */
-  youDeltaPp: number | null;
-  result: Omit<SimilarResult, "nearest">;
+  answer: ProAnswer;
+  /** The closest pro moments, for the clips. */
   examples: ProExample[];
-  /** Pro demos on this map with situations. */
-  proMatches: number;
 }
 
-/**
- * "Co zrobiłby pro" for one stored finding, or null when the moment cannot be
- * rebuilt (no replay data, the player was not alive at the decision point).
- * `result.n` is 0 when there are no pro demos of the map yet.
- */
-export async function proAdviceForFinding(
-  prisma: PrismaClient,
-  finding: { matchId: string; type: string; steamId: string; roundNumber: number; tick: number }
-): Promise<ProAdvice | null> {
-  const match = await loadWinProbMatch(prisma, finding.matchId, { rounds: [finding.roundNumber] });
-  const round = match?.rounds[0];
-  if (!match || !round || round.frames.length === 0) return null;
-  const ctx = buildRoundContext(round, match.tickRate, match.sites);
+type ProTarget = Pick<ImpactTarget, "type" | "steamId" | "tick"> & { matchId: string };
+
+/** The decision point of a finding and what pros did in the same situation; null without an answer. */
+async function proAnswer(prisma: PrismaClient, map: string, ctx: RoundContext, finding: ProTarget) {
+  if (ctx.frames.length === 0) return null;
   const before = isFindingType(finding.type) ? FINDING_TYPES[finding.type].clip.before : 3;
   // The decision is made before the mistake shows: the start of the finding's clip.
-  let decisionTick = Math.max(ctx.freezeEnd, finding.tick - Math.round(before * match.tickRate));
+  let decisionTick = Math.max(ctx.freezeEnd, finding.tick - Math.round(before * ctx.tickRate));
   let situation = situationAt(ctx, finding.steamId, decisionTick);
   for (let back = 1; !situation && back <= 3; back++) {
-    decisionTick = Math.max(ctx.freezeEnd, finding.tick - back * match.tickRate);
+    decisionTick = Math.max(ctx.freezeEnd, finding.tick - back * ctx.tickRate);
     situation = situationAt(ctx, finding.steamId, decisionTick);
   }
   if (!situation) return null;
 
-  const model = await getActiveModel(prisma);
-  const you = actionAfter(ctx, finding.steamId, decisionTick);
-  const later = Math.min(decisionTick + ACTION_HORIZON_S * match.tickRate, ctx.decided - 1);
-  const youDeltaPp =
-    later > decisionTick
-      ? Math.round(
-          (predictSide(model.spec, stateAt(ctx, later), situation.side) -
-            predictSide(model.spec, stateAt(ctx, decisionTick), situation.side)) *
-            1000
-        ) / 10
-      : null;
-
-  // Exact alive counts first, ±1 only when there are too few; each within a
-  // time window first, so the cap keeps the most similar rows, not arbitrary ones.
-  const base = {
-    map: match.map,
-    version: SITUATIONS_VERSION,
-    side: situation.side,
-    planted: situation.planted,
-    // Never compare a pro demo with itself.
-    matchId: { not: finding.matchId },
-  };
-  const fetchRows = async (band: number, windowed: boolean) =>
-    prisma.proSituation.findMany({
-      where: {
-        ...base,
-        aliveUs: { gte: situation.aliveUs - band, lte: situation.aliveUs + band },
-        aliveThem: { gte: situation.aliveThem - band, lte: situation.aliveThem + band },
-        ...(windowed
-          ? { timeLeft: { gte: situation.timeLeft - TIME_WINDOW_S, lte: situation.timeLeft + TIME_WINDOW_S } }
-          : {}),
-      },
-      orderBy: { id: "asc" },
-      take: MAX_CANDIDATES,
-    });
-  let rows = await fetchRows(0, true);
-  if (rows.length < NEIGHBOURS) rows = await fetchRows(0, false);
-  if (rows.length < MIN_EXACT) {
-    rows = await fetchRows(1, true);
-    if (rows.length < NEIGHBOURS) rows = await fetchRows(1, false);
-  }
+  const around = (v: number, d: number) => ({ gte: v - d, lte: v + d });
+  const rows = await prisma.proSituation.findMany({
+    where: {
+      map,
+      version: SITUATIONS_VERSION,
+      side: situation.side,
+      planted: situation.planted,
+      aliveUs: situation.aliveUs,
+      aliveThem: situation.aliveThem,
+      timeLeft: around(situation.timeLeft, MAX_TIME_GAP_S),
+      x: around(situation.x, MAX_DISTANCE),
+      y: around(situation.y, MAX_DISTANCE),
+      // Never compare a pro demo with itself.
+      matchId: { not: finding.matchId },
+    },
+  });
   const candidates: Candidate[] = rows.map((r) => ({
-    id: r.id,
+    ...r,
     side: r.side === "T" ? "T" : "CT",
-    aliveUs: r.aliveUs,
-    aliveThem: r.aliveThem,
-    planted: r.planted,
-    timeLeft: r.timeLeft,
-    x: r.x,
-    y: r.y,
-    z: r.z,
-    hp: r.hp,
     action: r.action as ProAction,
-    kill: r.kill,
-    died: r.died,
-    wpBefore: r.wpBefore,
-    wpAfter: r.wpAfter,
   }));
-  const { nearest, ...result } = similarSituations(situation, candidates);
+  const answer = similarSituations(situation, candidates);
+  return answer ? { situation, decisionTick, answer, rows } : null;
+}
 
-  const byId = new Map(rows.map((r) => [r.id, r]));
-  const near = nearest.map((n) => byId.get(n.id)!).filter(Boolean);
+/** Clips offered next to the answer. */
+const PRO_EXAMPLES = 3;
+
+/** "Co zrobiłby pro" for one stored finding, or null when there is no answer. */
+export async function proAdviceForFinding(
+  prisma: PrismaClient,
+  finding: ProTarget & { roundNumber: number }
+): Promise<ProAdvice | null> {
+  const match = await loadWinProbMatch(prisma, finding.matchId, { rounds: [finding.roundNumber] });
+  const round = match?.rounds[0];
+  if (!match || !round) return null;
+  const ctx = buildRoundContext(round, match.tickRate, match.sites);
+  const found = await proAnswer(prisma, match.map, ctx, finding);
+  if (!found) return null;
+
+  const byId = new Map(found.rows.map((r) => [r.id, r]));
+  const near = found.answer.nearest.slice(0, PRO_EXAMPLES).map((id) => byId.get(id)!);
   const matchIds = [...new Set(near.map((r) => r.matchId))];
-  const [uploads, players, proMatches] = await Promise.all([
+  const [uploads, players] = await Promise.all([
     prisma.demoUpload.findMany({ where: { matchId: { in: matchIds } }, select: { matchId: true, proLabel: true, fileName: true } }),
     prisma.matchPlayer.findMany({
       where: { matchId: { in: matchIds }, steamId: { in: near.map((r) => r.steamId) } },
       select: { matchId: true, steamId: true, name: true },
     }),
-    prisma.winProbData.count({ where: { map: match.map, pro: true } }),
   ]);
   const labelOf = new Map(uploads.map((u) => [u.matchId, u.proLabel || u.fileName.replace(/\.dem(\.bz2)?$/i, "")]));
   const nameOf = new Map(players.map((p) => [`${p.matchId}:${p.steamId}`, p.name]));
-  const examples: ProExample[] = near.map((r) => ({
-    matchId: r.matchId,
-    label: labelOf.get(r.matchId) ?? "",
-    roundNumber: r.roundNumber,
-    tick: r.tick,
-    steamId: r.steamId,
-    name: nameOf.get(`${r.matchId}:${r.steamId}`) ?? "",
-    action: r.action as ProAction,
-    deltaPp: Math.round((r.wpAfter - r.wpBefore) * 1000) / 10,
-    died: r.died,
-    kill: r.kill,
-  }));
-  return { situation, decisionTick, you, youDeltaPp, result, examples, proMatches };
+  return {
+    situation: found.situation,
+    you: actionAfter(ctx, finding.steamId, found.decisionTick),
+    answer: found.answer,
+    examples: near.map((r) => ({
+      matchId: r.matchId,
+      label: labelOf.get(r.matchId) ?? "",
+      roundNumber: r.roundNumber,
+      tick: r.tick,
+      steamId: r.steamId,
+      name: nameOf.get(`${r.matchId}:${r.steamId}`) ?? "",
+      action: r.action as ProAction,
+    })),
+  };
 }

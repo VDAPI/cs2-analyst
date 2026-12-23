@@ -91,6 +91,17 @@ export function roundSeries(ctx: RoundContext, model: WinProbModelSpec, stepS = 
   return { roundNumber: ctx.round.number, freezeEnd: ctx.freezeEnd, decided: ctx.decided, winner: ctx.round.winner, points, events };
 }
 
+/** The round's biggest jump must beat the second one by this much to be called its turning point. */
+export const TURNING_POINT_MARGIN = 0.1;
+
+/** The one event that decided the round's course, or null when no jump stands out. */
+export function turningPoint(events: WpEvent[]): WpEvent | null {
+  const size = (e: WpEvent) => Math.abs(e.after - e.before);
+  const [first, second] = [...events].sort((a, b) => size(b) - size(a));
+  if (!first) return null;
+  return size(first) - (second ? size(second) : 0) >= TURNING_POINT_MARGIN - 1e-9 ? first : null;
+}
+
 export interface PlayerWpa {
   steamId: string;
   /** Rounds the player appears in with replay data. */

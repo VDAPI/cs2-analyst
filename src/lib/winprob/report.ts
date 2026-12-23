@@ -1,13 +1,13 @@
 /**
  * What the report shows about round win probability (S14): the player's WPA
- * and which model the "pp" numbers come from. Never throws; without it the
- * report just leaves the numbers out.
+ * and which model the "pp" numbers come from. Null (the report leaves the
+ * numbers out) until the model passed its CS2 check; never throws.
  */
 import type { PrismaClient } from "@prisma/client";
 import type { TFunction } from "@/lib/i18n/translate";
 import type { Locale } from "@/lib/i18n/config";
 import { fmtPp as fmtPpLocale } from "./format";
-import { getActiveModel, getMatchWpa } from "./persist";
+import { getMatchWpa, getWpState } from "./persist";
 
 export interface ReportWinProb {
   /** Win probability added per round by the player's kills and deaths, pp; null without replay data. */
@@ -27,7 +27,9 @@ export async function loadReportWinProb(
   locale: Locale
 ): Promise<ReportWinProb | null> {
   try {
-    const [model, wpa] = await Promise.all([getActiveModel(prisma), getMatchWpa(prisma, matchId)]);
+    const { model, open } = await getWpState(prisma, matchId);
+    if (!open) return null;
+    const wpa = await getMatchWpa(prisma, matchId);
     const mine = wpa.find((p) => p.steamId === steamId);
     return {
       wpaPerRoundPp: mine && mine.rounds > 0 ? Math.round((mine.total / mine.rounds) * 1000) / 10 : null,

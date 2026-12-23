@@ -908,6 +908,8 @@ model Finding {
   wpBefore      Float?
   wpAfter       Float?
   wpKind        String?
+  // "Co zrobiłby pro" has an answer: enough similar rounds in pro demos.
+  proReady      Boolean @default(false)
   // Role the severity and advice were adjusted for (S31, ROLE_RULES in
   // src/lib/findings/detect.ts); null when the role changed nothing.
   role          String?
