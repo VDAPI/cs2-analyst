@@ -277,15 +277,15 @@ export function CalloutCanvas(props: Props) {
       }
     }
     g.globalAlpha = 1;
-    // Next to suggestions the zones already drawn stand out: they win, suggestions go around them.
-    if (quiet)
+    // Drawn zones always stand out from the game's own names, also next to suggestions.
+    if (!draft)
       for (const path of zones.flatMap((z) => zonePath(z.points, z.level))) {
         g.fillStyle = colours.accent;
-        g.globalAlpha = 0.28;
+        g.globalAlpha = quiet ? 0.28 : 0.12;
         g.fill(path);
-        g.globalAlpha = 1;
+        g.globalAlpha = quiet ? 1 : 0.8;
         g.strokeStyle = colours.accentHover;
-        g.lineWidth = 2 * px;
+        g.lineWidth = (quiet ? 2 : 1.5) * px;
         g.stroke(path);
       }
     if (!draft)
@@ -368,10 +368,11 @@ export function CalloutCanvas(props: Props) {
         const home = scene.names.find((n) => n.label === a.label)?.anchors[0];
         add(a.label, home ? [[home.x, home.y]] : a.anchors.map((p) => [p.x, p.y]), big, 700, colours.textPrimary, true, a.sites && `→ ${a.sites}`);
       }
-      for (const a of [...scene.names].sort(byLabelRank)) {
+      for (const a of [...scene.names].sort((x, y) => Number(drawn.has(y.label)) - Number(drawn.has(x.label)) || byLabelRank(x, y))) {
         if (groups.has(a.label) || (a.label === own && edited)) continue;
-        // Drawn zones read brighter than the game's own names.
-        add(a.label, a.anchors.map((p) => [p.x, p.y]), plain, 600, drawn.has(a.label) ? colours.textPrimary : colours.textSecondary);
+        // Drawn zones are always named; the game's own names only where there is room.
+        const mine = drawn.has(a.label);
+        add(a.label, a.anchors.map((p) => [p.x, p.y]), plain, mine ? 700 : 600, mine ? colours.accentHover : colours.textSecondary, mine);
       }
     }
     for (const { item, x, y } of placeLabels(requests, w, h, blocked, covered)) {
@@ -550,12 +551,13 @@ export function CalloutCanvas(props: Props) {
 
   const pickAt = (at: Pt): CalloutPick => {
     const { point, level } = plane.toWorld(at);
-    const hit = proposals
-      .filter(({ proposal }) => sameFloor(proposal.level, level) && insidePolygon(point[0], point[1], proposal.points))
-      .sort((a, b) => zoneArea(a.proposal.points) - zoneArea(b.proposal.points))[0];
-    if (hit) return { kind: "proposal", id: hit.proposal.id };
+    // A drawn zone wins over a suggestion under it; suggestions left out are picked from the list only.
     const zone = zoneAt(zones, point[0], point[1], level);
     if (zone) return { kind: "zone", id: zone.id };
+    const hit = proposals
+      .filter(({ proposal, ready }) => ready && sameFloor(proposal.level, level) && insidePolygon(point[0], point[1], proposal.points))
+      .sort((a, b) => zoneArea(a.proposal.points) - zoneArea(b.proposal.points))[0];
+    if (hit) return { kind: "proposal", id: hit.proposal.id };
     const owner = scene && ownerAt(scene, at);
     return owner?.kind === "place" ? { kind: "place", raw: owner.place.raw } : null;
   };
