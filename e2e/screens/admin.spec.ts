@@ -15,7 +15,7 @@ test("przegląd admina: trzy liczby, subskrypcje i ustawienia bez wartości kluc
   // A shut panel keeps its result: how many optional settings are on.
   const config = main.getByRole("region", { name: "Ustawienia serwera" });
   await config.getByRole("button", { name: "Ustawienia serwera" }).click();
-  await expect(config.getByText(/\d\/9/).first()).toBeVisible();
+  await expect(config.getByText(/\d\/10/).first()).toBeVisible();
   await config.getByRole("button", { name: "Ustawienia serwera" }).click();
 
   // Names of the missing variables open on request; the database address never shows.
