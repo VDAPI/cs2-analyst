@@ -22,6 +22,8 @@ Pliki: `src/components/ui/`, `src/components/layout/`, `src/components/landing/`
 1. Listy narzędzi czytają do 1000 meczów z graczami, żeby pokazać 15 (`allHeatMatches`): przy dużych bibliotekach czytać najpierw same nagłówki.
 2. Wspólny `Select`, pasek statystyk dzielony liniami zamiast ramek (`StatCard`), nagłówki stron publicznych (cennik, regulamin).
 3. Gdy własna kopia dema nie ma replayu, a kopia kolegi ma, Replay pokazuje „Brak replayu”.
+4. `MomentMap` na Nuke i Vertigo bez podpisu „▼ Dół” (zgłosiły Mapy, PR 104): miejsce daje `floorLabelAt` z `src/lib/canvas/radar.ts`,
+   tekst `calloutMap.lower`. W aplikacji mapę tę pokazują Porady (`training/advice-board.tsx`, zbliżenie), więc podpis tylko, gdy mieści się w kadrze.
 
 ## Wzorce zrzutów
 `--update-snapshots` pomija różnice poniżej 2%, więc po zmianie menu trzeba `--update-snapshots=all`. Bez `--no-deps`,
