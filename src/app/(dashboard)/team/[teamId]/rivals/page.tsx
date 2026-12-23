@@ -1,122 +1,103 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
-import { ChevronRight, Swords } from "lucide-react";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
-import { findTeamMatches, getTeamContext } from "@/lib/team/load";
+import { pluralForm } from "@/lib/i18n/translate";
+import { checkMonthlyDemoLimit } from "@/lib/limits";
+import { findTeamMatches, getTeamContext, type TeamContext } from "@/lib/team/load";
+import { findSameRival, loadRivalDemos, type RivalDemosState } from "@/lib/team/rival-demos";
+import { countOldDemos } from "@/lib/team/rival-import";
+import { loadRivalList } from "@/lib/team/rival-list";
 import { canManageRivals } from "@/lib/team/roster";
-import type { AntiStratReport } from "@/lib/team/antistrat";
-import { formatDate } from "@/lib/utils/formatters";
-import { EmptyState, SectionTitle } from "@/components/ui";
-import { TeamHeader } from "@/components/team/team-header";
-import { RivalCreate } from "@/components/team/rival-create";
+import { PanelGroup } from "@/components/studio";
+import { TeamFrame } from "@/components/team/team-frame";
+import { OldFolders } from "@/components/team/rivals/old-folders";
+import { RivalAdd, type RivalCandidate } from "@/components/team/rivals/rival-add";
+import { RivalDrop } from "@/components/team/rivals/rival-drop";
+import { RivalList } from "@/components/team/rivals/rival-list";
 
 interface Props {
   params: Promise<{ teamId: string }>;
 }
 
-/** /team/[teamId]/rivals — the rivals the team scouts, and adding one. */
+/** Queues opened at once; the rest are one click away in the list. */
+const MAX_QUEUES = 5;
+
+/** Lineups a rival can be made of without uploading: whoever played us, and both sides of the user's other demos. New teams only, each once. */
+async function rivalCandidates(ctx: TeamContext, userId: string): Promise<{ fromTeam: RivalCandidate[]; fromLibrary: RivalCandidate[] }> {
+  const ours = await findTeamMatches(prisma, ctx, 15);
+  const sideOf = new Map(ours.map((m) => [m.id, m.teamSide]));
+  const select = { id: true, map: true, date: true, players: { select: { steamId: true, name: true, team: true } } } as const;
+  const [team, library, rivals] = await Promise.all([
+    prisma.match.findMany({ where: { id: { in: [...sideOf.keys()] } }, orderBy: { date: "desc" }, select }),
+    prisma.match.findMany({
+      where: { id: { notIn: [...sideOf.keys()] }, upload: { userId, deletedAt: null, pro: false, status: "COMPLETED" } },
+      orderBy: { date: "desc" },
+      take: 20,
+      select,
+    }),
+    prisma.teamRival.findMany({ where: { teamId: ctx.team.id }, select: { steamIds: true } }),
+  ]);
+  const seen = [...rivals];
+  const candidate = (m: (typeof team)[number], side: "CT" | "T"): RivalCandidate[] => {
+    const players = m.players.filter((p) => p.team === side);
+    const steamIds = players.map((p) => p.steamId);
+    if (findSameRival(steamIds, seen)) return [];
+    seen.push({ steamIds });
+    return [{ matchId: m.id, side, map: m.map, date: m.date.toISOString(), names: players.map((p) => p.name) }];
+  };
+  return {
+    fromTeam: team.flatMap((m) => candidate(m, sideOf.get(m.id) === "CT" ? "T" : "CT")),
+    fromLibrary: library.flatMap((m) => [...candidate(m, "CT"), ...candidate(m, "T")]),
+  };
+}
+
+/** /team/[teamId]/rivals — drop a rival's demos, watch them turn into a prep sheet, every rival in groups. */
 export default async function RivalsPage({ params }: Props) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) redirect("/login");
+  const userId = session.user.id;
   const { teamId } = await params;
-  const { t } = await getT();
-  const ctx = await getTeamContext(prisma, session.user.id, teamId);
+  const { t, locale } = await getT();
+  const ctx = await getTeamContext(prisma, userId, teamId);
   if (!ctx) notFound();
+  const canManage = canManageRivals(ctx.role);
 
-  const [rivals, teamMatches, own] = await Promise.all([
-    prisma.teamRival.findMany({
-      where: { teamId },
-      orderBy: { createdAt: "desc" },
-      select: { id: true, name: true, steamIds: true, report: true, createdAt: true, _count: { select: { boards: true } } },
-    }),
-    findTeamMatches(prisma, ctx, 15),
-    prisma.match.findMany({
-      where: { upload: { userId: session.user.id, deletedAt: null, pro: false, status: "COMPLETED" } },
-      orderBy: { date: "desc" },
-      take: 20,
-      select: { id: true, map: true, date: true, players: { select: { name: true, team: true } } },
-    }),
-  ]);
-  const names = await prisma.match.findMany({
-    where: { id: { in: teamMatches.map((m) => m.id) } },
-    select: { id: true, players: { select: { name: true, team: true } } },
-  });
-  const playersOf = new Map(names.map((m) => [m.id, m.players]));
-  const teamIds = new Set(teamMatches.map((m) => m.id));
+  let list = await loadRivalList(prisma, ctx);
+  const queue: RivalDemosState[] = [];
+  if (canManage) {
+    for (const id of list.active.slice(0, MAX_QUEUES)) {
+      const state = await loadRivalDemos(prisma, ctx, id, userId);
+      if (state && !queue.some((q) => q.rivalId === state.rivalId)) queue.push(state);
+    }
+    // Reading a queue can settle who the rival is: the list then has a new row.
+    if (queue.some((q) => q.players.length > 0 && !list.rows.some((r) => r.id === q.rivalId))) list = await loadRivalList(prisma, ctx);
+  }
+  const [limit, oldDemos, candidates] = canManage
+    ? await Promise.all([checkMonthlyDemoLimit(userId), countOldDemos(prisma, userId), rivalCandidates(ctx, userId)])
+    : [null, 0, null];
+  const oldKey = { one: "teamRivals.oldOne", few: "teamRivals.oldFew", many: "teamRivals.oldMany" } as const;
 
   return (
-    <div className="min-w-0 space-y-8">
-      <TeamHeader team={ctx.team} active="rivals" title={t("rivals.title")} description={t("rivals.description")} />
-
-      <section aria-labelledby="rywale" className="space-y-3">
-        <SectionTitle>
-          <span id="rywale">{t("rivals.listTitle")}</span>
-        </SectionTitle>
-        {rivals.length === 0 ? (
-          <EmptyState icon={Swords} title={t("rivals.emptyTitle")} description={t("rivals.emptyBody")} />
-        ) : (
-          <ul className="grid gap-3 sm:grid-cols-2">
-            {rivals.map((r) => {
-              const report = r.report as unknown as AntiStratReport | null;
-              return (
-                <li key={r.id}>
-                  <Link
-                    href={`/team/${teamId}/rivals/${r.id}`}
-                    className="flex min-h-16 items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-3 transition-colors hover:border-[var(--border-hover)]"
-                  >
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--mistake-muted)] text-[var(--mistake)]">
-                      <Swords className="h-5 w-5" aria-hidden />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium text-[var(--text-primary)]">{r.name}</span>
-                      <span className="block text-xs text-[var(--text-tertiary)]">
-                        {t("rivals.listCounts", { players: r.steamIds.length, matches: report?.matches.length ?? "—", boards: r._count.boards })}
-                      </span>
-                    </span>
-                    <span className="hidden font-mono text-xs text-[var(--text-tertiary)] sm:block">{formatDate(r.createdAt)}</span>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-tertiary)]" aria-hidden />
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-
-      <section aria-labelledby="dodaj-rywala" className="space-y-3">
-        <SectionTitle>
-          <span id="dodaj-rywala">{t("rivals.addTitle")}</span>
-        </SectionTitle>
-        {!canManageRivals(ctx.role) ? (
-          <p className="text-sm text-[var(--text-secondary)]">{t("rivals.addOwnerOnly")}</p>
-        ) : (
-        <RivalCreate
+    <TeamFrame team={ctx.team} active="rivals" title={t("teamRivals.title")}>
+      {canManage && candidates ? (
+        <RivalDrop
           teamId={teamId}
-          teamMatches={teamMatches.map((m) => {
-            const opp = m.teamSide === "CT" ? "T" : "CT";
-            return {
-              matchId: m.id,
-              map: m.map,
-              date: m.date.toISOString(),
-              side: opp,
-              names: (playersOf.get(m.id) ?? []).filter((p) => p.team === opp).map((p) => p.name),
-            };
-          })}
-          libraryMatches={own
-            .filter((m) => !teamIds.has(m.id))
-            .map((m) => ({
-              matchId: m.id,
-              map: m.map,
-              date: m.date.toISOString(),
-              ct: m.players.filter((p) => p.team === "CT").map((p) => p.name),
-              t: m.players.filter((p) => p.team === "T").map((p) => p.name),
-            }))}
+          queue={queue}
+          left={limit && Number.isFinite(limit.remaining) ? limit.remaining : null}
+          big={list.rows.length === 0 && queue.length === 0}
+          otherWays={<RivalAdd teamId={teamId} {...candidates} />}
         />
-        )}
-      </section>
-    </div>
+      ) : (
+        <p className="border-b border-[var(--border)] px-3 py-3 text-sm text-[var(--text-secondary)] sm:px-5">{t("teamRivals.managersOnly")}</p>
+      )}
+      {oldDemos > 0 && <OldFolders teamId={teamId} text={t(oldKey[pluralForm(locale, oldDemos)], { n: oldDemos })} />}
+      {(list.rows.length > 0 || list.groups.length > 0 || !canManage) && (
+        <PanelGroup panels={["rywale.lista"]}>
+          <RivalList teamId={teamId} rows={list.rows} groups={list.groups} canManage={canManage} />
+        </PanelGroup>
+      )}
+    </TeamFrame>
   );
 }

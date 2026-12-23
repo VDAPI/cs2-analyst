@@ -2,7 +2,8 @@
  * Leaving a team (S17), shared by "leave", the owner removing a member and
  * account deletion: the owner's role passes to the next member (a coach
  * first, then the longest member), and a team with nobody left is deleted
- * with its rivals and boards.
+ * with its rivals and boards. Rival groups the leaver made (TeamFolder rows
+ * of the team) pass to the owner, or deleting the account would take them.
  */
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { nextOwner } from "./roster";
@@ -15,6 +16,7 @@ export async function removeMember(tx: Tx, teamId: string, userId: string): Prom
   if (!leaving) return "left";
   const heir = leaving.role === "OWNER" ? nextOwner(members, userId) : null;
   if (members.length <= 1) {
+    await tx.teamFolder.deleteMany({ where: { teamId } });
     await tx.team.delete({ where: { id: teamId } });
     return "deleted";
   }
@@ -22,6 +24,8 @@ export async function removeMember(tx: Tx, teamId: string, userId: string): Prom
   if (heir && !members.some((m) => m.role === "OWNER" && m.userId !== userId)) {
     await tx.teamMember.update({ where: { id: heir.id }, data: { role: "OWNER" } });
   }
+  const owner = heir ?? members.find((m) => m.role === "OWNER");
+  if (owner) await tx.teamFolder.updateMany({ where: { teamId, userId }, data: { userId: owner.userId } });
   return "left";
 }
 

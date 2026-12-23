@@ -16,6 +16,8 @@ import { rateLimit } from "@/lib/security/rate-limit-http";
 import { activeUploadId, FACEIT_UPLOAD_INCLUDE, releaseFaceitMatch } from "@/lib/faceit/analyze";
 import { getQueueItems } from "@/lib/library";
 import { activeSteamUploadId, releaseSteamMatch, STEAM_UPLOAD_INCLUDE } from "@/lib/steam/premier";
+import { getTeamContext } from "@/lib/team/load";
+import { canManageRivals } from "@/lib/team/roster";
 import { mkdir, unlink } from "fs/promises";
 import { createWriteStream } from "fs";
 import { Readable } from "stream";
@@ -81,6 +83,19 @@ export async function POST(req: Request) {
     const folder = await prisma.teamFolder.findFirst({ where: { id: folderRef, userId }, select: { id: true } });
     if (!folder) return NextResponse.json({ error: "Folder not found" }, { status: 404 });
     folderId = folder.id;
+  }
+  // A demo dropped into a rival's prep. The rival may have been merged into
+  // another one while the file was on its way: then the demo is kept unlinked
+  // and the client links it to the rival it became.
+  const rivalRef = formData.get("rivalId");
+  let rivalId: string | null = null;
+  if (kind === "TEAM" && typeof rivalRef === "string" && rivalRef) {
+    const rival = await prisma.teamRival.findUnique({ where: { id: rivalRef }, select: { id: true, teamId: true } });
+    const team = rival && (await getTeamContext(prisma, userId, rival.teamId));
+    if (rival && !(team && canManageRivals(team.role))) {
+      return NextResponse.json({ error: "Rival not found" }, { status: 404 });
+    }
+    rivalId = rival?.id ?? null;
   }
 
   if (!file) {
@@ -215,6 +230,7 @@ export async function POST(req: Request) {
         keepDemo,
         kind,
         folderId,
+        rivalId,
         playedAt: playedAtHint(formData.get("fileDate")),
         ...(faceitMatchId ? { source: "FACEIT" as const, faceitMatchId } : {}),
         ...(steamMatchId ? { source: "STEAM" as const } : {}),
