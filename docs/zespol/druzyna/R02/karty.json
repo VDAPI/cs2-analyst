@@ -1,0 +1,187 @@
+{
+ "id": "druzyna-R02",
+ "tytul": "Drużyna: gotowe w aplikacji",
+ "obszar": "druzyna",
+ "data": "2026-12-23",
+ "opis": "Wszystkie polecane warianty działają w aplikacji. Zrzuty są z prawdziwych dem Mirage; dwa z trzech dem rywala to kopie, stąd wyniki typu 3/3.",
+ "karty": [
+  {
+   "id": "druzyna.sciaga",
+   "dzial": "Drużyna",
+   "tytul": "Ściąga na rywala",
+   "autor": "Dział Drużyna",
+   "etap": "W aplikacji",
+   "wersja": "v3",
+   "opis": "Wrzucasz kilka dem i widzisz, jaki pistolet zagrają, jak bronią, co robią na fullu i na co uważać.",
+   "gdzie": "Drużyna → Rywale → rywal",
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "Każda rzecz ma mapkę i wejście w replay 2D",
+      "Rada pojawia się tylko, gdy potwierdza ją ponad połowa prób",
+      "Własny plan meczu i wydruk na jedną kartkę"
+     ]
+    },
+    {
+     "tytul": "Do sprawdzenia",
+     "punkty": [
+      "Wrzuć 2–4 dema prawdziwego rywala i sprawdź, czy tak naprawdę grają"
+     ]
+    }
+   ],
+   "obrazy": [
+    "/mnt/project-files/druzyna/R02/1-sciaga-na-rywala.jpg",
+    "/mnt/project-files/druzyna/R02/7-telefon.jpg"
+   ]
+  },
+  {
+   "id": "druzyna.lista-rywali",
+   "dzial": "Drużyna",
+   "tytul": "Rywale i wrzucanie dem",
+   "autor": "Dział Drużyna",
+   "etap": "W aplikacji",
+   "wersja": "v3",
+   "opis": "Upuszczasz dema, a aplikacja sama rozpoznaje skład rywala i zakłada mu stronę.",
+   "gdzie": "Drużyna → Rywale",
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "Kilka plików naraz, także spakowane",
+      "Grupy rywali widzi cała drużyna",
+      "Stare foldery z analiz przenoszą się tutaj"
+     ]
+    },
+    {
+     "tytul": "Do sprawdzenia",
+     "punkty": [
+      "Czas od wrzucenia do gotowej ściągi na Twoim komputerze"
+     ]
+    }
+   ],
+   "obrazy": [
+    "/mnt/project-files/druzyna/R02/8-lista-rywali.jpg"
+   ]
+  },
+  {
+   "id": "druzyna.mapa",
+   "dzial": "Drużyna",
+   "tytul": "Analiza mapy: my i rywal",
+   "autor": "Dział Drużyna",
+   "etap": "W aplikacji",
+   "wersja": "v3",
+   "opis": "Ustawienia CT, zagrywki, granaty, pojedynki i rundy w jednym miejscu, zawsze z mapą obok.",
+   "gdzie": "Drużyna → rywal lub mapa → Analiza mapy",
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "Pojedynki są oceniane względem średniej drużyny",
+      "Granat pokazuje wszystkie miejsca, z których leci",
+      "Zniknęły fałszywe „Rush”: wejście to plant albo walka na bombie"
+     ]
+    },
+    {
+     "tytul": "Do sprawdzenia",
+     "punkty": [
+      "Nuke, Vertigo i Train na prawdziwym demie"
+     ]
+    }
+   ],
+   "obrazy": [
+    "/mnt/project-files/druzyna/R02/10-ustawienia-ct.jpg",
+    "/mnt/project-files/druzyna/R02/3-pojedynki.jpg",
+    "/mnt/project-files/druzyna/R02/6-granaty.jpg"
+   ]
+  },
+  {
+   "id": "druzyna.mecz",
+   "dzial": "Drużyna",
+   "tytul": "Mecz drużyny",
+   "autor": "Dział Drużyna",
+   "etap": "W aplikacji",
+   "wersja": "v3",
+   "opis": "Dlaczego przegraliście rundy: powód, runda i moment na mapie.",
+   "gdzie": "Mecz → Drużyna",
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "Powody przegranych pogrupowane od najczęstszego",
+      "Przegrane rundy jedną po drugiej w replayu 2D"
+     ]
+    },
+    {
+     "tytul": "Do sprawdzenia",
+     "punkty": [
+      "Czy powody zgadzają się z tym, co pamiętasz z meczu"
+     ]
+    }
+   ],
+   "obrazy": [
+    "/mnt/project-files/druzyna/R02/4-mecz-druzyny.jpg"
+   ]
+  },
+  {
+   "id": "druzyna.przeglad",
+   "dzial": "Drużyna",
+   "tytul": "Przegląd i skład",
+   "autor": "Dział Drużyna",
+   "etap": "W aplikacji",
+   "wersja": "v3",
+   "opis": "Rywal do przygotowania, co trenować i kto gdzie gra.",
+   "gdzie": "Drużyna",
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "Wasze liczby stoją obok liczb rywali",
+      "Mała próba jest podpisana, a nie udaje wniosku",
+      "Zaproszenie jednym linkiem, także imienne dla gracza ze składu"
+     ]
+    },
+    {
+     "tytul": "Do sprawdzenia",
+     "punkty": [
+      "Zaproś jedną osobę z drużyny telefonem"
+     ]
+    }
+   ],
+   "obrazy": [
+    "/mnt/project-files/druzyna/R02/2-przeglad.jpg",
+    "/mnt/project-files/druzyna/R02/9-sklad.jpg"
+   ]
+  },
+  {
+   "id": "druzyna.taktyki",
+   "dzial": "Drużyna",
+   "tytul": "Taktyki",
+   "autor": "Dział Drużyna",
+   "etap": "W aplikacji",
+   "wersja": "v3",
+   "opis": "Rysujesz taktykę krokami albo bierzesz ją z zagranej rundy.",
+   "gdzie": "Drużyna → Taktyki",
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "Zapisuje się sama",
+      "Tryb „Pokaż” na ekran podczas rozmowy",
+      "Każdy granat ma rzucającego"
+     ]
+    },
+    {
+     "tytul": "Do sprawdzenia",
+     "punkty": [
+      "Dwie osoby edytujące tę samą taktykę naraz"
+     ]
+    }
+   ],
+   "obrazy": [
+    "/mnt/project-files/druzyna/R02/5-taktyki.jpg",
+    "/mnt/project-files/druzyna/R02/11-taktyki-telefon.jpg"
+   ]
+  }
+ ]
+}
