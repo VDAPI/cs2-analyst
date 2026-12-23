@@ -15,6 +15,10 @@ const GRAVITY = 800;
 const GRAVITY_TOLERANCE = 0.4;
 /** Frames further apart than this (a gap in the recording) can't be compared. */
 const MAX_FRAME_GAP_TICKS = 8;
+/** Rising this fast (u/s) is a jump: the take-off gives ~300, running up stairs stays below 200. */
+const JUMP_RISE = 200;
+/** A jump on flat ground lands after ~0.75 s. */
+const JUMP_AIRTIME_S = 0.8;
 
 export interface HeightFrame {
   tick: number;
@@ -46,4 +50,20 @@ export function airborneAtFrame(frames: HeightFrame[], i: number, steamId: strin
     pts.push({ tick: frames[k].tick, z });
   }
   return inFreeFall(pts.slice(0, 3), tickRate) && inFreeFall(pts.slice(1), tickRate);
+}
+
+/**
+ * Did the player jump himself (rather than walk or drop off a ledge) to be in
+ * the air at frame `i`? He was pushed up within one jump's airtime.
+ */
+export function jumpedAtFrame(frames: HeightFrame[], i: number, steamId: string, tickRate: number): boolean {
+  const height = (k: number) => frames[k]?.players.find((p) => p.steamId === steamId)?.z;
+  for (let k = i; k > 0 && frames[i].tick - frames[k].tick <= JUMP_AIRTIME_S * tickRate; k--) {
+    const to = height(k);
+    const from = height(k - 1);
+    const gap = frames[k].tick - frames[k - 1].tick;
+    if (to == null || from == null || gap <= 0 || gap > MAX_FRAME_GAP_TICKS) return false;
+    if (((to - from) / gap) * tickRate >= JUMP_RISE) return true;
+  }
+  return false;
 }

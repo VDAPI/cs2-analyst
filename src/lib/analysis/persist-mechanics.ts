@@ -24,6 +24,7 @@ export async function loadMechanicsInput(prisma: PrismaClient, matchId: string):
           shots: {
             select: {
               tick: true, steamId: true, weapon: true, velX: true, velY: true, velZ: true,
+              x: true, y: true, z: true, pitch: true, yaw: true,
               inaccuracy: true, spread: true, airborne: true,
             },
           },
@@ -34,7 +35,13 @@ export async function loadMechanicsInput(prisma: PrismaClient, matchId: string):
               victimSteamId: true,
               weapon: true,
               hitgroup: true,
+              dmgHealth: true,
+              healthAfter: true,
             },
+          },
+          grenades: {
+            where: { grenadeType: "SMOKE" },
+            select: { tick: true, landPosX: true, landPosY: true, landPosZ: true, duration: true },
           },
         },
       },
@@ -51,6 +58,16 @@ export async function loadMechanicsInput(prisma: PrismaClient, matchId: string):
     })),
     shots: match.rounds.flatMap((r) => r.shots.map((s) => ({ ...s, roundNumber: r.number }))),
     damages: match.rounds.flatMap((r) => r.damages.map((d) => ({ ...d, roundNumber: r.number }))),
+    smokes: match.rounds.flatMap((r) =>
+      r.grenades.map((g) => ({
+        roundNumber: r.number,
+        tick: g.tick,
+        x: g.landPosX,
+        y: g.landPosY,
+        z: g.landPosZ,
+        duration: g.duration == null ? null : g.duration / 1000,
+      }))
+    ),
   };
 }
 
