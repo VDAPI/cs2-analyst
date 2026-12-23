@@ -50,20 +50,19 @@ export function BottomBar({ wide }: { wide: boolean }) {
     return (
       <div ref={bar} className={shell}>
         {strip}
-        <div className="flex flex-col gap-1 px-2 pb-2 pt-1.5">
-          <div inert={locked} className="min-w-0 px-1">
+        {/* Portrait phone: timeline on top. Wider: everything in one row. */}
+        <div className="flex flex-wrap items-center justify-between gap-1 px-2 pb-2 pt-1.5 sm:flex-nowrap sm:gap-3 sm:pb-1">
+          <div inert={locked} className="w-full min-w-0 px-1 sm:order-3 sm:w-auto sm:flex-1">
             {timeline}
           </div>
-          <div className="flex items-center justify-between gap-1">
-            <RoundClock />
-            <div inert={locked} className="flex items-center gap-1">
-              <Transport />
-              <SpeedControl single />
-            </div>
-            <div className="flex items-center">
-              <DrawButton />
-              <ClipButton />
-            </div>
+          <RoundClock className="sm:order-2" />
+          <div inert={locked} className="flex items-center gap-1 sm:order-1">
+            <Transport />
+            <SpeedControl single />
+          </div>
+          <div className="flex items-center sm:order-4">
+            <DrawButton />
+            <ClipButton />
           </div>
         </div>
       </div>
@@ -72,7 +71,7 @@ export function BottomBar({ wide }: { wide: boolean }) {
   return (
     <div ref={bar} className={shell}>
       {strip}
-      <div className="flex min-h-16 items-center gap-3 px-3 py-2">
+      <div className="flex min-h-16 items-center gap-3 px-3 py-[3px]">
         <div inert={locked}>
           <Transport />
         </div>

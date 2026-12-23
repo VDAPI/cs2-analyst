@@ -61,6 +61,7 @@ function PhoneBar() {
   const [picking, setPicking] = useState(false);
   return (
     <header className="flex h-12 items-center justify-between px-1">
+      <h1 className="sr-only">{mapName}</h1>
       <Link href={BACK} aria-label={t("replay2d.player.back")} className={iconButton}>
         <ArrowLeft className="h-[18px] w-[18px]" aria-hidden />
       </Link>

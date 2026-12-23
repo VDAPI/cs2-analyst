@@ -93,7 +93,8 @@ export function MistakeList({ withReport }: { withReport?: boolean }) {
     const row = el?.querySelector<HTMLElement>("[aria-current]");
     if (!el || !row) return;
     const top = row.offsetTop;
-    if (top < el.scrollTop) el.scrollTop = top;
+    // An open advice can be taller than the list: start it at the top.
+    if (top < el.scrollTop || row.offsetHeight > el.clientHeight) el.scrollTop = top;
     else if (top + row.offsetHeight > el.scrollTop + el.clientHeight) el.scrollTop = top + row.offsetHeight - el.clientHeight;
   }, [nowId, openId]);
 
@@ -157,7 +158,7 @@ export function MistakeList({ withReport }: { withReport?: boolean }) {
                       {player && <span className="sr-only">, {player.name}</span>}
                     </span>
                     {now && !open && main ? (
-                      <span className="shrink-0 font-mono text-xs">
+                      <span className="shrink-0 text-xs">
                         <Value v={main} />
                       </span>
                     ) : (
@@ -204,7 +205,7 @@ function Value({ v }: { v: FindingValue }) {
   const n = comma ? String(v.value).replace(".", ",") : String(v.value);
   return (
     <>
-      {n}
+      <span className="font-mono">{n}</span>
       {v.unit === "" || v.unit === "°" ? v.unit : ` ${v.unit}`}
     </>
   );
@@ -237,7 +238,7 @@ function AdviceItem({ f, titled }: { f: FindingView; titled: boolean }) {
           {f.values.map((v) => (
             <span key={v.label}>
               {v.label}{" "}
-              <span className="font-mono text-[var(--text-primary)]">
+              <span className="text-[var(--text-primary)]">
                 <Value v={v} />
               </span>
             </span>

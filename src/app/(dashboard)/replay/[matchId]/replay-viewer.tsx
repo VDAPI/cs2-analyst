@@ -66,7 +66,7 @@ function Screen() {
   const [lists] = usePanel("lists");
   useReplayKeys(stepRound, locked);
 
-  const columns = `${left ? "clamp(236px,16.5vw,320px)" : "0px"} minmax(0,1fr) ${right ? "clamp(236px,16.5vw,320px)" : "0px"}`;
+  const columns = `${left ? "clamp(236px,20.5vw,340px)" : "0px"} minmax(0,1fr) ${right ? "clamp(236px,20.5vw,340px)" : "0px"}`;
   return (
     <div
       // Clicks don't take the focus, so Space keeps playing instead of pressing the last button.
@@ -77,7 +77,8 @@ function Screen() {
         "grid h-full overflow-hidden bg-[var(--canvas)] text-[var(--text-primary)]",
         "grid-cols-[minmax(0,1fr)] grid-rows-[auto_min(46dvh,88vw)_minmax(0,1fr)_auto] [grid-template-areas:'top'_'map'_'side'_'bottom']",
         // Phone on its side: the lists stand next to the map.
-        "[@media(max-width:1023px)_and_(max-height:520px)]:grid-cols-[minmax(0,1fr)_minmax(0,340px)] [@media(max-width:1023px)_and_(max-height:520px)]:grid-rows-[auto_minmax(0,1fr)_auto] [@media(max-width:1023px)_and_(max-height:520px)]:[grid-template-areas:'top_top'_'map_side'_'bottom_bottom']",
+        lists &&
+          "max-lg:[@media(max-height:520px)]:grid-cols-[minmax(0,1fr)_minmax(0,340px)] max-lg:[@media(max-height:520px)]:grid-rows-[auto_minmax(0,1fr)_auto] max-lg:[@media(max-height:520px)]:[grid-template-areas:'top_top'_'map_side'_'bottom_bottom']",
         !lists && "max-lg:grid-rows-[auto_minmax(0,1fr)_auto_auto]",
         "lg:grid-cols-[var(--replay-columns)] lg:grid-rows-[auto_minmax(0,1fr)_auto] lg:[grid-template-areas:'top_top_top'_'left_map_side'_'bottom_bottom_bottom']"
       )}
