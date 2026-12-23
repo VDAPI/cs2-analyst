@@ -130,6 +130,7 @@ export function drawClipFrame(ctx: CanvasRenderingContext2D, size: number, scene
     ui,
     view: { x: camera.cx - side / 2, y: camera.cy - side / 2 + top, w: side, h: side - top - (inset?.bottom ?? 0) * ui },
     labels: size / px >= FULL_LABELS_PX ? "full" : "small",
+    selectedInFull: true,
     layers: { grenades: true, sight: true },
     selected: steamId,
     mistake: marker ? { steamId, targetSteamId, severity, tick: focus } : null,
@@ -242,7 +243,11 @@ export function drawExportOverlay(
 
   ctx.font = `700 ${11 * u}px ${overlay.displayFont}`;
   ctx.textAlign = "right";
+  const bw = ctx.measureText(overlay.brand).width + 12 * u;
+  ctx.fillStyle = "rgba(16,14,25,0.82)";
+  roundRect(ctx, size - pad - bw, size - pad - 18 * u, bw, 18 * u, 4 * u);
+  ctx.fill();
   ctx.fillStyle = CANVAS_COLORS.accent;
-  ctx.fillText(overlay.brand, size - pad, size - pad - 9 * u);
+  ctx.fillText(overlay.brand, size - pad - 6 * u, size - pad - 9 * u);
   ctx.restore();
 }
