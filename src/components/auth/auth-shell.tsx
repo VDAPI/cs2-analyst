@@ -33,7 +33,7 @@ export function AuthShell({ title, subtitle, children, footer }: AuthShellProps)
             <Crosshair className="h-5 w-5 text-[var(--on-accent)]" strokeWidth={2.5} />
           </span>
           <span className="font-display text-xl font-bold tracking-wide text-[var(--text-primary)]">
-            CS2 <span className="text-[var(--accent-2)]">Analyst</span>
+            CS2 <span className="text-[var(--text-secondary)]">Analyst</span>
           </span>
         </Link>
 

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
+import { getT } from "@/lib/i18n/server";
 
 /** Page `page` (1-based) of `count` items, `size` per page. */
 export function pageSlice<T>(items: T[], page: number, size: number): { items: T[]; page: number; pages: number } {
@@ -10,15 +11,16 @@ export function pageSlice<T>(items: T[], page: number, size: number): { items: T
 }
 
 /** Prev / numbered / next links; `href(n)` builds each page's URL. Renders nothing for one page. */
-export function Pager({ page, pages, href }: { page: number; pages: number; href: (page: number) => string }) {
+export async function Pager({ page, pages, href }: { page: number; pages: number; href: (page: number) => string }) {
   if (pages <= 1) return null;
+  const { t } = await getT();
   // First, last, and two around the current page.
   const shown = [...new Set([1, page - 2, page - 1, page, page + 1, page + 2, pages])].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b);
-  const item = "flex min-h-9 min-w-9 items-center justify-center rounded-lg border px-2 text-sm transition-colors";
+  const item = "flex min-h-9 min-w-9 pointer-coarse:min-h-11 pointer-coarse:min-w-11 items-center justify-center rounded-lg border px-2 text-sm transition-colors";
   return (
-    <nav aria-label="Strony" className="flex flex-wrap items-center justify-center gap-1.5">
+    <nav aria-label={t("common.pages")} className="flex flex-wrap items-center justify-center gap-1.5">
       {page > 1 && (
-        <Link href={href(page - 1)} className={cn(item, "border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--border-hover)]")} aria-label="Poprzednia strona">
+        <Link href={href(page - 1)} className={cn(item, "border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--border-hover)]")} aria-label={t("common.prevPage")}>
           <ChevronLeft className="h-4 w-4" aria-hidden />
         </Link>
       )}
@@ -40,7 +42,7 @@ export function Pager({ page, pages, href }: { page: number; pages: number; href
         </span>
       ))}
       {page < pages && (
-        <Link href={href(page + 1)} className={cn(item, "border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--border-hover)]")} aria-label="Następna strona">
+        <Link href={href(page + 1)} className={cn(item, "border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--border-hover)]")} aria-label={t("common.nextPage")}>
           <ChevronRight className="h-4 w-4" aria-hidden />
         </Link>
       )}

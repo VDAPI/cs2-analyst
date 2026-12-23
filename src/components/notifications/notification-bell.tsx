@@ -79,7 +79,9 @@ export function NotificationBell() {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      ref.current?.querySelector("button")?.focus();
     }
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
@@ -121,11 +123,11 @@ export function NotificationBell() {
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={unread > 0 ? t("notifications.unread", { count: unread }) : t("notifications.open")}
-        className="relative flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-tertiary)] transition-colors hover:bg-[rgba(190,160,255,0.06)] hover:text-[var(--text-secondary)] md:h-9 md:w-9"
+        className="relative flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-tertiary)] transition-colors hover:bg-[rgba(190,160,255,0.06)] hover:text-[var(--text-secondary)] md:h-9 md:w-9 pointer-coarse:h-11 pointer-coarse:w-11"
       >
         <Bell className="h-4 w-4" />
         {unread > 0 && (
-          <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent-2)] px-1 font-mono text-[10px] font-bold leading-none text-[var(--on-accent)] md:right-0.5 md:top-0.5">
+          <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent-2)] px-1 font-mono text-xs font-bold leading-none text-[var(--on-accent)] md:right-0.5 md:top-0.5">
             {unread > 9 ? "9+" : unread}
           </span>
         )}
@@ -135,7 +137,7 @@ export function NotificationBell() {
         <div
           role="dialog"
           aria-label={t("notifications.title")}
-          className="fixed inset-x-2 top-[calc(var(--topbar-height)+4px)] z-50 rounded-xl border border-[var(--border-hover)] bg-[var(--surface-2)] shadow-[var(--shadow-md)] animate-scale-in sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96"
+          className="fixed inset-x-2 top-[calc(var(--topbar-height)+4px)] z-50 rounded-lg border border-[var(--border-hover)] bg-[var(--surface-1)] animate-scale-in sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96"
         >
           <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3">
             <p className="font-display text-sm font-semibold text-[var(--text-primary)]">
@@ -145,7 +147,7 @@ export function NotificationBell() {
               <button
                 type="button"
                 onClick={markAllRead}
-                className="min-h-11 text-xs font-medium text-[var(--accent)] hover:text-[var(--accent-hover)] md:min-h-0"
+                className="min-h-11 text-xs font-medium text-[var(--accent)] hover:text-[var(--accent-hover)] md:min-h-0 pointer-coarse:min-h-11"
               >
                 {t("notifications.markAllRead")}
               </button>

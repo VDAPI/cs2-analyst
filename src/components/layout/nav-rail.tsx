@@ -67,7 +67,7 @@ function RailCategory({ group, current }: { group: NavGroup; current: boolean })
           aria-label={label}
           className={cn(
             navRow,
-            "w-full justify-center px-0 data-[state=open]:bg-[var(--surface-2)]",
+            "w-full justify-center px-0 aria-expanded:bg-[var(--surface-2)]",
             current && "bg-[var(--accent-muted)] hover:bg-[var(--accent-muted)]"
           )}
         >
@@ -92,7 +92,7 @@ function RailCategory({ group, current }: { group: NavGroup; current: boolean })
             {label}
           </DropdownMenu.Label>
           {group.items.map((item) => (
-            <DropdownMenu.Item key={item.href} asChild disabled={item.soon}>
+            <DropdownMenu.Item key={item.href} asChild>
               <NavLink item={item} active={isActivePath(pathname, item.href)} />
             </DropdownMenu.Item>
           ))}

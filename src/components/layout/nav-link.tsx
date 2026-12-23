@@ -20,16 +20,6 @@ export function NavLink({ item, active, compact, className, ...props }: NavLinkP
   const Icon = item.icon;
   const row = cn(navRow, compact && "justify-center px-0", className);
 
-  if (item.soon) {
-    return (
-      <span aria-disabled className={cn(row, "pointer-events-none text-[var(--text-disabled)]")}>
-        <Icon aria-hidden className="h-[18px] w-[18px] shrink-0" />
-        <span className={compact ? "sr-only" : "truncate"}>{t(item.labelKey)}</span>
-        {!compact && <span className="ml-auto text-xs">{t("common.soon")}</span>}
-      </span>
-    );
-  }
-
   return (
     <Link
       {...props}

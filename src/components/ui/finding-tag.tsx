@@ -1,29 +1,33 @@
+"use client";
+
 import { AlertTriangle, CheckCircle2, Info, XOctagon } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
+import { useT } from "@/lib/i18n/client";
+import type { MessageKey } from "@/lib/i18n/translate";
 
 export type FindingSeverity = "high" | "medium" | "low" | "good";
 
 const severityStyles: Record<
   FindingSeverity,
-  { label: string; className: string; icon: typeof Info }
+  { labelKey: MessageKey; className: string; icon: typeof Info }
 > = {
   high: {
-    label: "Poważny błąd",
+    labelKey: "common.severity.high",
     className: "bg-[var(--mistake-muted)] text-[var(--mistake)]",
     icon: XOctagon,
   },
   medium: {
-    label: "Do poprawy",
+    labelKey: "common.severity.medium",
     className: "bg-[var(--warning-muted)] text-[var(--warning)]",
     icon: AlertTriangle,
   },
   low: {
-    label: "Wskazówka",
+    labelKey: "common.severity.low",
     className: "bg-[var(--accent-muted)] text-[var(--accent-hover)]",
     icon: Info,
   },
   good: {
-    label: "Dobra decyzja",
+    labelKey: "common.severity.good",
     className: "bg-[var(--good-muted)] text-[var(--good)]",
     icon: CheckCircle2,
   },
@@ -38,6 +42,7 @@ interface FindingTagProps {
 
 /** Severity tag for a detected mistake. Never colour-only: always icon + text. */
 export function FindingTag({ severity, children, className }: FindingTagProps) {
+  const t = useT();
   const style = severityStyles[severity];
   const Icon = style.icon;
   return (
@@ -49,7 +54,7 @@ export function FindingTag({ severity, children, className }: FindingTagProps) {
       )}
     >
       <Icon aria-hidden className="h-3.5 w-3.5" />
-      {children ?? style.label}
+      {children ?? t(style.labelKey)}
     </span>
   );
 }

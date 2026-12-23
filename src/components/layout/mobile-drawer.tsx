@@ -13,11 +13,13 @@ import { useT } from "@/lib/i18n/client";
 interface MobileDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Puts the focus back on the button that opened the drawer. */
+  returnFocus: () => void;
   isAdmin: boolean;
 }
 
 /** Full navigation for screens below 1024px (opened from the top bar or the "Więcej" tab). */
-export function MobileDrawer({ open, onOpenChange, isAdmin }: MobileDrawerProps) {
+export function MobileDrawer({ open, onOpenChange, returnFocus, isAdmin }: MobileDrawerProps) {
   const pathname = usePathname();
   const t = useT();
   const close = () => onOpenChange(false);
@@ -28,6 +30,10 @@ export function MobileDrawer({ open, onOpenChange, isAdmin }: MobileDrawerProps)
         <Dialog.Overlay className="fixed inset-0 z-[60] bg-[var(--overlay)] animate-fade-in lg:hidden" />
         <Dialog.Content
           aria-describedby={undefined}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            returnFocus();
+          }}
           className="fixed inset-y-0 left-0 z-[61] flex w-[min(300px,85vw)] flex-col border-r border-[var(--border)] bg-[var(--surface-1)] animate-fade-in focus:outline-none lg:hidden"
         >
           <Dialog.Title className="sr-only">{t("nav.menu")}</Dialog.Title>

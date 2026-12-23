@@ -15,7 +15,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
       <label
         htmlFor={id}
         className={cn(
-          "inline-flex cursor-pointer select-none items-center gap-2.5 text-sm text-[var(--text-secondary)] max-md:min-h-11",
+          "inline-flex cursor-pointer select-none items-center gap-2.5 text-sm text-[var(--text-secondary)] max-md:min-h-11 pointer-coarse:min-h-11",
           disabled && "cursor-not-allowed opacity-40",
           className
         )}

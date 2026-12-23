@@ -1,10 +1,10 @@
 "use client";
 
-import { useLayoutEffect, useState } from "react";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { NotificationBell } from "@/components/notifications/notification-bell";
+import { usePanel } from "@/components/studio/panel-state";
 import { useT } from "@/lib/i18n/client";
 import { AccountMenu } from "./account-menu";
 import { Logo } from "./logo";
@@ -12,8 +12,6 @@ import { NavGroups } from "./nav-groups";
 import { NavRail, RailTip } from "./nav-rail";
 import { navRow } from "./nav-link";
 import { useDesktop } from "./use-desktop";
-
-const STORAGE_KEY = "cs2a:sidebar-collapsed";
 
 /** The bell hangs its list below itself; at the bottom of the window it opens up or to the side. */
 const bellList = "[&_[role=dialog]]:right-auto [&_[role=dialog]]:top-auto";
@@ -24,25 +22,9 @@ const bellListCollapsed = "[&_[role=dialog]]:bottom-0 [&_[role=dialog]]:left-ful
 export function Sidebar({ isAdmin }: { isAdmin: boolean }) {
   const t = useT();
   const desktop = useDesktop();
-  const [collapsed, setCollapsed] = useState(false);
-
-  // Before paint: moving between layouts mounts a new sidebar, which must not start open.
-  useLayoutEffect(() => {
-    try {
-      setCollapsed(localStorage.getItem(STORAGE_KEY) === "1");
-    } catch {
-      // storage unavailable: stays open
-    }
-  }, []);
-
-  function toggle() {
-    setCollapsed(!collapsed);
-    try {
-      localStorage.setItem(STORAGE_KEY, collapsed ? "0" : "1");
-    } catch {
-      // storage unavailable: the state just isn't remembered
-    }
-  }
+  // Same cookie as the panels, so the server already renders the right width.
+  const { open, toggle } = usePanel("app.sidebar");
+  const collapsed = !open;
 
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
   const toggleLabel = t(collapsed ? "nav.expandMenu" : "nav.collapseMenu");

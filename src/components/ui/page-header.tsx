@@ -7,7 +7,7 @@ interface PageHeaderProps {
   title: React.ReactNode;
   /** A string goes under the (i); other content (score, date, links) stays visible beside the title. */
   description?: React.ReactNode;
-  /** Small context after the title (e.g. "Raport meczu", the team's name). */
+  /** Context after the title (the team's name). A plain string shows only below a menu screen (with `back`): on the others the menu already says it. */
   eyebrow?: React.ReactNode;
   /** Buttons on the right; wraps under the title on phones. */
   actions?: React.ReactNode;
@@ -43,7 +43,7 @@ export function PageHeader({ title, description, eyebrow, actions, back, classNa
             </h1>
             {hint && <TitleInfo>{hint}</TitleInfo>}
           </div>
-          {eyebrow && <p className="text-[13px] text-[var(--text-tertiary)]">{eyebrow}</p>}
+          {eyebrow && (back || typeof eyebrow !== "string") && <p className="text-[13px] text-[var(--text-tertiary)]">{eyebrow}</p>}
         </div>
       </div>
       {description && hint === null && (

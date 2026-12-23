@@ -37,8 +37,6 @@ export interface NavItem {
   /** Translation key of the label (src/lib/i18n/messages). */
   labelKey: MessageKey;
   icon: LucideIcon;
-  /** Planned screen that does not exist yet — shown, but not clickable. */
-  soon?: boolean;
 }
 
 export interface NavGroup {
@@ -140,8 +138,12 @@ export const accountItems = (isAdmin: boolean) => [...itemsAt("account"), ...(is
 /** The four destinations pinned to the mobile bottom bar; the rest live under "Więcej". */
 export const mobilePrimaryHrefs = ["/matches", "/team", "/replay", "/report"];
 
+/** Screens opened from another one: which menu item stays marked. */
+const PARENT: Record<string, string> = { "/mechanics": "/matches" };
+
 export function isActivePath(pathname: string, href: string) {
-  return pathname === href || pathname.startsWith(`${href}/`);
+  const parent = Object.keys(PARENT).find((p) => pathname.startsWith(`${p}/`));
+  return pathname === href || pathname.startsWith(`${href}/`) || (parent !== undefined && PARENT[parent] === href);
 }
 
 /** The group holding the current screen, if any. */

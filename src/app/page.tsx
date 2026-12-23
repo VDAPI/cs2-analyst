@@ -26,6 +26,9 @@ const TEXT_LINK =
 export default async function HomePage() {
   const [session, { t }] = await Promise.all([getServerSession(authOptions), getT()]);
 
+  const upload = "/upload?tab=file";
+  const uploadHref = session?.user ? upload : `/register?callbackUrl=${encodeURIComponent(upload)}`;
+
   return (
     <div className="min-h-dvh overflow-x-clip bg-[var(--canvas)] text-[var(--text-primary)]">
       <LandingHeader signedIn={Boolean(session?.user)} t={t} />
@@ -33,7 +36,7 @@ export default async function HomePage() {
       <main>
         <section
           aria-labelledby="hero-title"
-          className="relative isolate flex min-h-[480px] items-end overflow-hidden bg-[radial-gradient(110%_90%_at_72%_10%,var(--accent-muted),transparent_70%)] pb-24 pt-32 md:min-h-[540px] md:items-center md:pb-32 md:pt-10"
+          className="relative isolate flex min-h-[480px] items-end overflow-hidden bg-[radial-gradient(110%_90%_at_72%_10%,var(--accent-muted),transparent_70%)] pb-24 pt-32 md:min-h-[430px] md:items-center md:pb-28 md:pt-6"
         >
           <HeroRunners className="absolute inset-0 -z-20 block h-full w-full" />
           {/* Keeps the copy readable over the runners and lets them fade out behind the product frame. */}
@@ -44,7 +47,7 @@ export default async function HomePage() {
           <div className={WIDTH}>
             <h1
               id="hero-title"
-              className="font-display text-[clamp(2.4rem,10.8vw,2.75rem)] font-bold leading-[0.98] tracking-tight sm:text-6xl lg:text-7xl"
+              className="font-display text-[clamp(2.4rem,10.8vw,2.75rem)] font-bold leading-[0.98] tracking-tight sm:text-6xl"
             >
               <span className="block">{t("landing.titleA")}</span>
               <span className="block">{t("landing.titleB")}</span>
@@ -53,7 +56,7 @@ export default async function HomePage() {
               <span className="inline-block">{t("landing.lead")}</span> <span className="inline-block">{t("landing.leadFor")}</span>
             </p>
             <div className="mt-6 grid grid-cols-2 gap-3 sm:flex md:mt-7">
-              <Link href="/upload" className={cn(buttonVariants({ variant: "cta", size: "lg" }), "max-sm:px-3")}>
+              <Link href={uploadHref} className={cn(buttonVariants({ variant: "cta", size: "lg" }), "max-sm:px-3")}>
                 <Upload aria-hidden className="h-4 w-4" />
                 {t("landing.upload")}
               </Link>

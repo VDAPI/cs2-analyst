@@ -27,7 +27,13 @@ export function AccountMenu({ isAdmin, withName, listClassName }: AccountMenuPro
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
 
-  if (!session?.user) return <span aria-hidden className="m-1.5 h-8 w-8 shrink-0 rounded-full bg-[var(--surface-3)]" />;
+  if (!session?.user) {
+    return (
+      <span aria-hidden className={cn("p-1.5", withName && "flex-1")}>
+        <span className="block h-8 w-8 rounded-full bg-[var(--surface-3)]" />
+      </span>
+    );
+  }
   const name = session.user.name ?? "?";
 
   return (
