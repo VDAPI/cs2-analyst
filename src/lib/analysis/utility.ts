@@ -30,7 +30,7 @@
  * Changing the analysis means bumping UTILITY_VERSION.
  */
 
-export const UTILITY_VERSION = 3;
+export const UTILITY_VERSION = 4;
 
 /** Smoke lasts ~18 s once it blooms (CS2). */
 export const SMOKE_LIFE_S = 18;

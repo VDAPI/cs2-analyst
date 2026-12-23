@@ -4,6 +4,7 @@
  * Called by the parse pipeline, and lazily by the findings for matches
  * analysed before S12 or with an older TACTICS_VERSION.
  */
+import { ANALYSIS_TX } from "./tx";
 import type { PrismaClient } from "@prisma/client";
 import { decodeRoundTicksCached } from "@/lib/replay/decode-cache";
 import { analyzeTactics, TACTICS_VERSION, type TacticsFrame, type TacticsInput } from "./tactics";
@@ -101,7 +102,7 @@ export async function computeAndPersistTactics(prisma: PrismaClient, matchId: st
         moments: moments as unknown as object,
       })),
     });
-  });
+  }, ANALYSIS_TX);
   return results.length;
 }
 
