@@ -1,0 +1,187 @@
+"use client";
+
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { Eraser, Loader2, MapPin, MoveUpRight, PenLine, Undo2, type LucideIcon } from "lucide-react";
+import { Button, useToast } from "@/components/ui";
+import { useT } from "@/lib/i18n/client";
+import { MAX_NOTE_TEXT, NOTE_COLORS, type NoteColor } from "@/lib/replay/notes";
+import type { DrawTool } from "@/lib/replay/sketch";
+import { cn } from "@/lib/utils/cn";
+import { useStage } from "../stage/stage-context";
+import { sketchEmpty, useNotes, useNotesApi } from "./notes-store";
+
+const TOOLS: Array<{ id: DrawTool; icon: LucideIcon }> = [
+  { id: "arrow", icon: MoveUpRight },
+  { id: "pen", icon: PenLine },
+  { id: "pin", icon: MapPin },
+];
+const SWATCH: Record<NoteColor, string> = {
+  lime: "bg-[var(--accent-2)]",
+  ct: "bg-[var(--ct-blue)]",
+  t: "bg-[var(--t-gold)]",
+  red: "bg-[var(--mistake)]",
+};
+
+const button =
+  "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-transparent text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--text-primary)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none disabled:pointer-events-none disabled:opacity-35";
+const pressed = "border-[var(--border-active)] bg-[var(--accent-muted)] text-[var(--text-primary)]";
+
+/** Side panels fit next to the map from here (same line as the player's layout). */
+const WIDE = "(min-width: 1024px)";
+
+/**
+ * Where the tools go so the map stays in view. Wide: a strip along the bottom
+ * of the map, which gives that strip up. Phone: right under the map, over the
+ * lists; with the on-screen keyboard up, just above the keyboard.
+ */
+function useDock(frame: RefObject<HTMLDivElement | null>, dock: RefObject<HTMLDivElement | null>) {
+  const stage = useStage();
+  const [top, setTop] = useState<number | null>(null);
+
+  useLayoutEffect(() => {
+    const el = dock.current;
+    const map = frame.current;
+    if (!el || !map) return;
+    const wide = window.matchMedia(WIDE);
+    const place = () => {
+      if (wide.matches) {
+        setTop(null);
+        stage.reserveBottom(el.offsetHeight + 16);
+        return;
+      }
+      stage.reserveBottom(0);
+      const vv = window.visualViewport;
+      const visibleEnd = vv ? vv.offsetTop + vv.height : window.innerHeight;
+      setTop(Math.round(Math.min(map.getBoundingClientRect().bottom, visibleEnd - el.offsetHeight)));
+    };
+    place();
+    const resize = new ResizeObserver(place);
+    resize.observe(el);
+    resize.observe(map);
+    wide.addEventListener("change", place);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, { passive: true });
+    window.visualViewport?.addEventListener("resize", place);
+    window.visualViewport?.addEventListener("scroll", place);
+    return () => {
+      resize.disconnect();
+      wide.removeEventListener("change", place);
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place);
+      window.visualViewport?.removeEventListener("resize", place);
+      window.visualViewport?.removeEventListener("scroll", place);
+      stage.reserveBottom(0);
+    };
+  }, [stage, frame, dock]);
+
+  return top;
+}
+
+export function DrawTools({ frame }: { frame: RefObject<HTMLDivElement | null> }) {
+  const t = useT();
+  const toast = useToast();
+  const store = useNotesApi();
+  const tool = useNotes((s) => s.tool);
+  const color = useNotes((s) => s.color);
+  const text = useNotes((s) => s.sketch?.text ?? "");
+  const canUndo = useNotes((s) => (s.sketch?.past.length ?? 0) > 0);
+  const hasShapes = useNotes((s) => (s.sketch?.shapes.length ?? 0) > 0);
+  const empty = useNotes((s) => sketchEmpty(s.sketch));
+  const saving = useNotes((s) => s.saving);
+  const [typing, setTyping] = useState(false);
+  const dock = useRef<HTMLDivElement>(null);
+  const top = useDock(frame, dock);
+  const docked = top != null;
+  /** On a phone the field gets the whole row while the keyboard is up. */
+  const onlyField = docked && typing;
+  const { setTool, setColor, setText, undo, clear } = store.getState();
+
+  async function save() {
+    const ok = await store.getState().save();
+    toast(ok ? { title: t("replay2d.draw.saved"), variant: "success", duration: 2500 } : { title: t("replay2d.draw.saveFailed"), variant: "error" });
+  }
+
+  return (
+    <div
+      ref={dock}
+      role="group"
+      aria-label={t("replay2d.draw.tools")}
+      style={docked ? { top } : undefined}
+      className={cn(
+        "pointer-events-auto flex flex-wrap items-center gap-x-2 gap-y-1 border-[var(--border-hover)] bg-[var(--surface-2)] p-1.5",
+        docked ? "fixed inset-x-0 z-50 border-y px-2" : "absolute inset-x-2 bottom-2 rounded-xl border"
+      )}
+    >
+      <div className={cn("flex items-center gap-1", onlyField && "hidden")}>
+        {TOOLS.map(({ id, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setTool(id)}
+            aria-pressed={tool === id}
+            aria-label={t(`replay2d.draw.${id}`)}
+            title={t(`replay2d.draw.${id}`)}
+            className={cn(button, tool === id && pressed)}
+          >
+            <Icon className="h-5 w-5" aria-hidden />
+          </button>
+        ))}
+        <span aria-hidden className="mx-0.5 h-6 w-px bg-[var(--border-hover)]" />
+        <div role="group" aria-label={t("replay2d.draw.colors")} className="flex">
+          {NOTE_COLORS.map((c) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => setColor(c)}
+              aria-pressed={color === c}
+              aria-label={t(`replay2d.draw.${c}`)}
+              title={t(`replay2d.draw.${c}`)}
+              className={cn(button, "hover:bg-transparent")}
+            >
+              <span
+                className={cn(
+                  "h-5 w-5 rounded-full transition-shadow",
+                  SWATCH[c],
+                  color === c && "shadow-[0_0_0_2px_var(--surface-2),0_0_0_4px_var(--text-primary)]"
+                )}
+              />
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <form
+        className="flex min-w-0 flex-[1_1_320px] items-center gap-1"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!empty && !saving) void save();
+        }}
+      >
+        <div className={cn("flex", onlyField && "hidden")}>
+          <button type="button" className={button} onClick={undo} disabled={!canUndo} aria-label={t("replay2d.draw.undo")} title={`${t("replay2d.draw.undo")} (Ctrl+Z)`}>
+            <Undo2 className="h-5 w-5" aria-hidden />
+          </button>
+          <button type="button" className={button} onClick={clear} disabled={!hasShapes} aria-label={t("replay2d.draw.clear")} title={t("replay2d.draw.clear")}>
+            <Eraser className="h-5 w-5" aria-hidden />
+          </button>
+        </div>
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onFocus={() => setTyping(true)}
+          onBlur={() => setTyping(false)}
+          maxLength={MAX_NOTE_TEXT}
+          placeholder={t(docked && !typing ? "replay2d.draw.note" : "replay2d.draw.notePlaceholder")}
+          aria-label={t("replay2d.draw.notePlaceholder")}
+          enterKeyHint="done"
+          autoComplete="off"
+          className="h-10 min-w-0 flex-1 rounded-lg border border-[var(--border-hover)] bg-[var(--surface-3)] px-3 text-base text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent)] focus:outline-none lg:text-[15px]"
+        />
+        <Button type="submit" variant="cta" className="ml-1 h-10 shrink-0" disabled={empty || saving} onPointerDown={(e) => e.preventDefault()}>
+          {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+          {t("replay2d.draw.save")}
+        </Button>
+      </form>
+    </div>
+  );
+}
