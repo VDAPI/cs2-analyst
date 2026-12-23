@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import { PageHeader } from "@/components/ui";
+import { steamHistoryAvailable } from "@/lib/steam/match-history";
 import { STEAM_UPLOAD_INCLUDE } from "@/lib/steam/premier";
 import { PremierClient, type PremierRow } from "./premier-client";
 
@@ -57,6 +58,7 @@ export default async function PremierPage() {
       <PremierClient
         rows={rows}
         steamLinked={Boolean(user?.steamId)}
+        historyAvailable={steamHistoryAvailable()}
         historyOn={Boolean(user?.steamAuthCode)}
         lastSync={user?.lastSteamSync?.toISOString() ?? null}
       />

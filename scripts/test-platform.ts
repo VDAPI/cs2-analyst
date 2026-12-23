@@ -29,6 +29,7 @@ import { en } from "@/lib/i18n/messages/en";
 import { resolveLocale } from "@/lib/i18n/config";
 import { createT, pluralForm, translate } from "@/lib/i18n/translate";
 import { notificationView } from "@/lib/notifications/text";
+import { playerScore } from "@/lib/match-score";
 import { isAllowedPushEndpoint } from "@/lib/notifications/push-endpoint";
 import { navGroups, activeGroupId, mobilePrimaryHrefs } from "@/components/layout/nav-items";
 import {
@@ -108,6 +109,13 @@ async function main() {
   };
   check("412 → invalid_auth", (await errorCode(412)) === "invalid_auth");
   check("403 → invalid_auth", (await errorCode(403)) === "invalid_auth");
+  let keyError = "";
+  await fetchNextShareCode(args, async () => ({
+    status: 403,
+    json: async () => ({}),
+    text: async () => "Access is denied. Please verify your <pre>key=</pre> parameter.",
+  })).catch((err: unknown) => (keyError = err instanceof SteamHistoryError ? err.code : "other"));
+  check("403 for the server's key is not the player's code", keyError === "no_api_key");
   check("429 → rate_limited", (await errorCode(429)) === "rate_limited");
   check("500 → steam_error", (await errorCode(500)) === "steam_error");
   let sentUrl = "";
@@ -142,6 +150,13 @@ async function main() {
   check("plural en: 1/3", pluralForm("en", 1) === "one" && pluralForm("en", 3) === "many");
 
   // ─── 5. Notification text ──────────────────────────────
+  const lost = {
+    scoreCT: 13,
+    scoreT: 9,
+    players: [{ steamId: "me", team: "T" }, { steamId: "other", team: "CT" }],
+  };
+  check("notification score: the player's team first", playerScore(lost, "me") === "9:13" && playerScore(lost, "other") === "13:9");
+  check("notification score: none when the player isn't recognised", playerScore(lost, null) === null && playerScore(lost, "x") === null);
   const done = notificationView(createT("pl"), {
     type: "ANALYSIS_DONE",
     matchId: "m1",

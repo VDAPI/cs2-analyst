@@ -23,59 +23,32 @@ function headers(): HeadersInit {
   };
 }
 
+const HISTORY_PAGE = 50;
+
 /**
- * Fetch a player's recent CS2 match history from FACEIT Data API.
- * Uses offset/limit pagination — no "from" filter (unreliable).
+ * A player's most recent CS2 matches, newest first, read page by page.
+ * No "from" filter (unreliable).
  * @param playerId - FACEIT player UUID (guid)
- * @param limit - Max matches to return (default 20)
+ * @param max - Max matches to return
  */
-export async function getMatchHistory(
-  playerId: string,
-  limit = 20
-): Promise<FaceitMatchSummary[]> {
-  const url = new URL(`${FACEIT_DATA_API}/players/${playerId}/history`);
-  url.searchParams.set("game", "cs2");
-  url.searchParams.set("offset", "0");
-  url.searchParams.set("limit", limit.toString());
-
-  console.log("[FACEIT API] GET", url.toString());
-  const res = await fetch(url.toString(), { headers: headers() });
-
-  if (!res.ok) {
-    const body = await res.text();
-    console.error("[FACEIT API] Error:", res.status, body);
-    throw new Error(`FACEIT API error: ${res.status} ${res.statusText}`);
+export async function getMatchHistory(playerId: string, max = 100): Promise<FaceitMatchSummary[]> {
+  const items: FaceitMatchSummary[] = [];
+  while (items.length < max) {
+    const limit = Math.min(HISTORY_PAGE, max - items.length);
+    const page = await dataGet<FaceitMatchHistoryResponse>(
+      `/players/${encodeURIComponent(playerId)}/history?game=cs2&offset=${items.length}&limit=${limit}`,
+      RETRIES
+    );
+    const got = page.items ?? [];
+    items.push(...got);
+    if (got.length < limit) break;
   }
-
-  const data: FaceitMatchHistoryResponse = await res.json();
-  console.log("[FACEIT API] Response: items =", data.items?.length ?? 0);
-  if (data.items?.length) {
-    console.log("[FACEIT API] First match:", data.items[0].match_id, "status:", data.items[0].status);
-  }
-  return data.items ?? [];
+  return items;
 }
 
-/**
- * Fetch full match details including demo URL.
- * @param matchId - FACEIT match ID
- */
-export async function getMatchDetails(
-  matchId: string
-): Promise<FaceitMatchDetail> {
-  const url = `${FACEIT_DATA_API}/matches/${matchId}`;
-  console.log("[FACEIT API] GET", url);
-
-  const res = await fetch(url, { headers: headers() });
-
-  if (!res.ok) {
-    const body = await res.text();
-    console.error("[FACEIT API] Match details error:", res.status, body);
-    throw new Error(`FACEIT API error: ${res.status} ${res.statusText}`);
-  }
-
-  const data = await res.json();
-  console.log("[FACEIT API] Match details demo_url:", JSON.stringify(data.demo_url));
-  return data;
+/** Full match details including the demo URL. */
+export function getMatchDetails(matchId: string): Promise<FaceitMatchDetail> {
+  return dataGet(`/matches/${encodeURIComponent(matchId)}`, RETRIES);
 }
 
 /** A Data API call that failed; `status` lets callers tell 404 from an outage. */
@@ -86,11 +59,19 @@ export class FaceitApiError extends Error {
   }
 }
 
-async function dataGet<T>(path: string): Promise<T> {
+/** Extra tries after a 429, for calls that run in bulk (history sync). */
+const RETRIES = 2;
+
+async function dataGet<T>(path: string, retries = 0): Promise<T> {
   const res = await fetch(`${FACEIT_DATA_API}${path}`, {
     headers: headers(),
     signal: AbortSignal.timeout(10_000),
   });
+  if (res.status === 429 && retries > 0) {
+    const seconds = Number(res.headers.get("retry-after")) || 1;
+    await new Promise((resolve) => setTimeout(resolve, Math.min(seconds, 5) * 1000));
+    return dataGet(path, retries - 1);
+  }
   if (!res.ok) {
     throw new FaceitApiError(res.status, `FACEIT API error: ${res.status} ${res.statusText} (${path})`);
   }

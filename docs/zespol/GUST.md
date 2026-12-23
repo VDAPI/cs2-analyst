@@ -16,6 +16,9 @@ Czyta każdy agent przed pracą (`docs/ZESPOL.md` §9). Nowsza reguła wygrywa z
 - Nie usuwamy istniejących funkcji bez decyzji właściciela; przebudowa = przeprojektować i uprościć (CLAUDE.md).
 
 ## Funkcje
+- Integracje R01 (2026-12-23, właściciel, głosowo): sześć napraw tak; Discord **B** (jedna wiadomość na kanale drużyny
+  po każdym jej meczu); dodawanie meczów **B** (jeden ekran „Dodaj mecze”: FACEIT, Premier, Plik); scouting **B** (co grają
+  rywale, jeden ban od 5 pp, „Zapisz rywala”; osobny ekran zostaje i służy do banowania w jednym lobby).
 - Mniej funkcji. Każdy filtr, opcja czy przełącznik musi mieć realną potrzebę użytkownika, mało kodu i zero wpływu
   na płynność. Wątpliwe → nie dodawaj albo zapytaj (2026-12-15, szablon §7).
 

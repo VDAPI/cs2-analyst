@@ -50,7 +50,9 @@ import {
 } from "@/lib/discord/format";
 import { executeWebhook, registerCommands, sendDirectMessage, appBaseUrl } from "@/lib/discord/rest";
 import { backoffMs, FATAL_CLOSE_CODES } from "@/lib/discord/gateway";
-import { faceitMatchRow } from "@/lib/faceit/sync";
+import { getMatchHistory } from "@/lib/faceit/api";
+import { factionScore, faceitMatchRow } from "@/lib/faceit/sync";
+import { faceitOwnScore } from "@/lib/match-score";
 import type { FaceitMatchDetail } from "@/lib/faceit/types";
 import { RATE_RULES } from "@/lib/security/rate-limit";
 
@@ -282,6 +284,40 @@ async function main() {
   } as unknown as FaceitMatchDetail;
   const row = faceitMatchRow(details, "me");
   check("extension match row: map, score, result, url", row.map === "de_mirage" && row.score === "9-13" && row.result === "WIN" && row.faceitUrl.includes("/en/cs2/room/"));
+  check("FACEIT score: rounds, not maps won", factionScore({
+    ...details,
+    results: { winner: "faction2", score: { faction1: 0, faction2: 1 } },
+    detailed_results: [{ factions: { faction1: { score: 9 }, faction2: { score: 13 } } }],
+  }) === "9-13");
+  check("FACEIT score from the player's side",
+    faceitOwnScore("9-13", "WIN") === "13-9" && faceitOwnScore("13-9", "LOSS") === "9-13" && faceitOwnScore("9-13", null) === "9-13");
+
+  // History pages: 50 at a time up to the limit, one retry after a 429.
+  const realFetch = globalThis.fetch;
+  const realKey = process.env.FACEIT_API_KEY;
+  process.env.FACEIT_API_KEY = "test";
+  const offsets: string[] = [];
+  let limited = true;
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    if (limited) {
+      limited = false;
+      return new Response("", { status: 429, headers: { "retry-after": "0.01" } });
+    }
+    const url = new URL(String(input));
+    const offset = Number(url.searchParams.get("offset"));
+    offsets.push(`${offset}+${url.searchParams.get("limit")}`);
+    const n = Math.max(0, Math.min(Number(url.searchParams.get("limit")), 170 - offset));
+    return Response.json({ items: Array.from({ length: n }, (_, i) => ({ match_id: String(offset + i) })) });
+  }) as typeof fetch;
+  try {
+    const history = await getMatchHistory("p", 100);
+    check("FACEIT history: next pages, 100 matches, retried after 429",
+      history.length === 100 && new Set(history.map((m) => m.match_id)).size === 100 && offsets.join() === "0+50,50+50");
+  } finally {
+    globalThis.fetch = realFetch;
+    if (realKey === undefined) delete process.env.FACEIT_API_KEY;
+    else process.env.FACEIT_API_KEY = realKey;
+  }
   check("extension match row: demo resource kept, nothing downloaded", row.demoStatus === "AVAILABLE" && row.date.getTime() === 1_760_000_000_000);
   const root = process.cwd();
   check("room page exists", existsSync(join(root, "src/app/(dashboard)/faceit/room/[matchId]/page.tsx")));
