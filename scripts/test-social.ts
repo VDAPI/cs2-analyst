@@ -274,7 +274,7 @@ check("highlight share passes the schema", clipShareSchema.safeParse(share).succ
 check("parseClipShare round trip", isDeepStrictEqual(parseClipShare(JSON.parse(JSON.stringify(share))), JSON.parse(JSON.stringify(share))));
 const long = { ...share, segments: undefined, focus: share.from };
 {
-  const { segments: _s, players: _p, retake: _r, defuse: _d, ...old } = share;
+  const old = { ...share, segments: undefined, players: undefined, retake: undefined, defuse: undefined };
   check("a link made before segments reads as one uncut segment", JSON.stringify(parseClipShare(old)?.segments) === JSON.stringify([{ from: share.from, to: share.to }]));
   const many = highlightClipShare(fourK!);
   check("cut clip longer than 30 s of the round passes, its span alone does not", many.to - many.from > MAX_CLIP_SECONDS * T && !!parseClipShare(many) && !parseClipShare({ ...many, segments: undefined }));
