@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { Layers } from "lucide-react";
 import { ClipButton } from "@/components/replay/clip/clip-editor";
 import { DrawButton, NoteMarks } from "@/components/replay/notes/notes";
@@ -11,10 +12,32 @@ import { Menu } from "./menu";
 import { useReplayScreen } from "./replay-context";
 import { RoundClock, SpeedControl, Transport } from "./transport";
 
+/** Toasts stand above the bar, whatever its height. */
+function useToastsAbove() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const root = document.documentElement.style;
+    const observer = new ResizeObserver(() => {
+      root.setProperty("--toast-bottom", `${el.offsetHeight + 12}px`);
+      root.setProperty("--bottom-nav-height", `${el.offsetHeight}px`);
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      root.removeProperty("--toast-bottom");
+      root.removeProperty("--bottom-nav-height");
+    };
+  }, []);
+  return ref;
+}
+
 /** Always on screen: transport, clock, timeline, speed and the tools. */
 export function BottomBar({ wide }: { wide: boolean }) {
   const t = useT();
   const { matchId, viewer, goToFinding, locked, chance } = useReplayScreen();
+  const bar = useToastsAbove();
   const timeline = (
     <RoundTimeline ownSteamIds={viewer.ownSteamIds} onFinding={goToFinding} compact={!wide}>
       <NoteMarks />
@@ -29,7 +52,7 @@ export function BottomBar({ wide }: { wide: boolean }) {
 
   if (!wide) {
     return (
-      <div className={shell}>
+      <div ref={bar} className={shell}>
         {strip}
         <div className="flex flex-col gap-1 px-2 pb-2 pt-1.5">
           <div inert={locked} className="min-w-0 px-1">
@@ -51,7 +74,7 @@ export function BottomBar({ wide }: { wide: boolean }) {
     );
   }
   return (
-    <div className={shell}>
+    <div ref={bar} className={shell}>
       {strip}
       <div className="flex min-h-16 items-center gap-3 px-3 py-2">
         <div inert={locked}>

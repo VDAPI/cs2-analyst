@@ -111,7 +111,7 @@ const PlayerRow = memo(function PlayerRow({
       title={name}
       className={cn(
         "relative flex w-full items-center gap-1.5 rounded-lg px-1.5 text-left transition-colors",
-        stacked ? "h-[46px]" : "h-10",
+        stacked ? "h-[41px]" : "h-10",
         focusRing,
         selected ? "bg-[var(--accent-muted)] shadow-[inset_0_0_0_1px_var(--border-active)]" : "hover:bg-[var(--surface-2)]"
       )}
