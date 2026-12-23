@@ -48,6 +48,8 @@ export interface RoundViewData {
   /** Why the round was lost, "Oddana przewaga 5v4"; empty when won. */
   why: string;
   key: { clock: string; tick: number; us: number; them: number; player?: string };
+  /** The death that decided it as one line, with who shot from where; null when no single one did. */
+  turn: (RoundStep & { from: [number, number]; at: [number, number] }) | null;
   steps: RoundStep[];
   /** The key moment and nothing after it, ready for `PlayMap`: who was alive where, who had died, how the Ts got there. */
   map: {
@@ -222,6 +224,8 @@ export function roundView(
     return walked.length > 1 ? [{ ...w, points: walked, ...(badge && badge !== "×1" ? { badge } : {}) }] : [];
   });
 
+  const plain = ({ clock, tick, text, detail, deaths, us, them, tone }: RoundStep): RoundStep => ({ clock, tick, text, detail, us, them, ...(deaths ? { deaths } : {}), ...(tone ? { tone } : {}) });
+
   return {
     matchId: r.matchId,
     round: r.round,
@@ -238,7 +242,8 @@ export function roundView(
       : setupSpots(map, r).map((s) => `${s.spot}: ${s.ids.map(nameOf).join(", ")}`),
     why: whyText(t, r, reason),
     key: { ...at(key.s), ...(key.duel?.ours ? { player: key.duel.victim } : {}) },
-    steps: steps.map(({ clock, tick, text, detail, deaths, us, them, tone }) => ({ clock, tick, text, detail, us, them, ...(deaths ? { deaths } : {}), ...(tone ? { tone } : {}) })),
+    turn: key.duel?.ours && key.duel.k ? { ...plain(duelStep(key.duel)), from: key.duel.k, at: key.duel.v } : null,
+    steps: steps.map(plain),
     map: {
       routes,
       players,
@@ -260,9 +265,10 @@ export interface UsualSpot {
   of: number;
 }
 
-/** The way a T took: the lane into the site the team went for, else where the route ended. */
+/** The way a T took: the lane into the site the team was going for, else where the route ended. */
 function wayOf(map: string, r: RoundBreakdown, p: RoundBreakdown["paths"][number]): string | null {
-  const lane = r.site && laneOf(map, r.site, p.path);
+  const target = r.aim ?? r.site;
+  const lane = target && laneOf(map, target, p.path);
   if (lane) return lane;
   const end = p.path.filter((x) => !/spawn/i.test(x)).at(-1);
   return end ? shortPlace(map, end) : null;
@@ -330,10 +336,10 @@ export function sharedFacts(t: TFunction, { reason, rounds }: LossGroup, nameOf:
     const story = d?.killer ? t("teamMatch.kills", { name: nameOf(d.killer), victim: nameOf(d.victim) }) : d ? t("teamMatch.dies", { name: nameOf(d.victim) }) : "";
     return [...states, ...(after ? sites : d ? [place(d.vPlace)] : []), story].filter(Boolean).slice(0, MAX_FACTS + 1);
   }
-  const times = (keys: string[], text = (k: string) => k) => counted(keys).slice(0, 1).flatMap(([k, n]) => (n > 1 ? [{ n, text: `${text(k)} ×${n}` }] : []));
+  const times = (keys: string[], text = (k: string) => k) => counted(keys).slice(0, 1).flatMap(([k, n]) => (n > 1 ? [{ n, text: `${text(k)}\u00a0×${n}` }] : []));
   const facts = [
     ...times(states),
-    ...times(after ? sites : deaths.map((d) => place(d.vPlace))),
+    ...times(after ? sites : deaths.map((d) => place(d.vPlace)).filter(Boolean)),
     ...times(deaths.map((d) => nameOf(d.victim)), (name) => t("teamMatch.dies", { name })),
     ...times(deaths.flatMap((d) => (d.killer ? [nameOf(d.killer)] : [])), (name) => t("teamMatch.killsMost", { name })),
   ].sort((a, b) => b.n - a.n);

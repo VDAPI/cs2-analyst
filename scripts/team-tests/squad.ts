@@ -2,6 +2,7 @@
 import {
   countRoles,
   identityChoices,
+  lineupJobs,
   shareText,
   squadGroups,
   squadPeers,
@@ -113,6 +114,20 @@ export function run(check: (label: string, ok: boolean) => void) {
       { role: "anchor", site: "A" },
       { role: "anchor", site: "B" },
     ])[0].site === null,
+  );
+
+  // ─── What the lineup has and lacks ───
+  type R = SquadPlayer["roles"]["CT"][number];
+  const five = (ct: Array<[R["role"], R["site"]]>, tSide: Array<R["role"]>) =>
+    ct.map(([role, site], i) => player(`p${i}`, { roles: { CT: [{ role, site, n: 3 }], T: tSide[i] ? [{ role: tSide[i], site: null, n: 3 }] : [] } }));
+  const wolves = lineupJobs(five([["anchor", "A"], ["anchor", "A"], ["rotator", null], ["rotator", null], ["mid", null]], ["entry", "support", "support", "support", "support"]));
+  check(
+    "roles: counted per side, with what nobody does",
+    wolves.map((s) => `${s.side} ${s.have.map((h) => h.n + h.job).join("+")} -${s.missing.join()}`).join(" | ") === "T 1entry+4support -awp | CT 2A+1mid+2rotator -B",
+  );
+  check(
+    "roles: an anchor of both sites is no hole, an unknown role says nothing about the side",
+    lineupJobs(five([["anchor", "A"], ["anchor", null], ["rotator", null], ["rotator", null], ["mid", null]], ["entry"])).map((s) => `${s.side}${s.missing.length}`).join() === "CT0",
   );
 
   // ─── Small samples, SteamID input ───

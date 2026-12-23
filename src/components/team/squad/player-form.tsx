@@ -66,6 +66,33 @@ export function RatingBars({ form, matches }: { form: SquadPlayer["form"]; match
   );
 }
 
+/** Matches the row's small chart goes back to. */
+const FORM_MATCHES = 8;
+const FORM_HALF = 12;
+
+/** The last ratings as tiny bars from the 1.00 line; the numbers are in the open row. */
+export function FormBars({ form }: { form: SquadPlayer["form"] }) {
+  const last = form.slice(-FORM_MATCHES);
+  return (
+    <span aria-hidden className="relative flex gap-0.5" style={{ height: FORM_HALF * 2 + 1 }}>
+      <span className="absolute inset-x-0 h-px bg-[var(--border-hover)]" style={{ top: FORM_HALF }} />
+      {last.map((rating, i) => {
+        const h = rating == null ? 0 : Math.max(2, Math.min(1, Math.abs(rating - 1) / FULL) * FORM_HALF);
+        return (
+          <span key={i} className="relative w-1.5">
+            {rating != null && (
+              <span
+                className={cn("absolute inset-x-0", rating >= 1 ? "rounded-t-sm bg-[var(--good)]" : "rounded-b-sm bg-[var(--text-tertiary)]")}
+                style={rating >= 1 ? { height: h, bottom: FORM_HALF + 1 } : { height: h, top: FORM_HALF + 1 }}
+              />
+            )}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 export function useRoleName() {
   const t = useT();
   return (r: RoleCount) => {

@@ -32,7 +32,6 @@ export function RoundView({
   const t = useT();
   const { players, routes, nades, lines, bomb } = round.map;
   const drawn = players.length + routes.length + nades.length > 0;
-  const crop = radarCrop(map);
   return (
     <>
       <div className="flex min-h-11 flex-wrap items-center gap-x-2.5 gap-y-0.5 border-b border-[var(--border)] px-3 py-1.5 sm:px-5">
@@ -59,7 +58,7 @@ export function RoundView({
       </div>
       {drawn ? (
         <div className="grid justify-items-center bg-[var(--canvas)]">
-          <div className="w-full" style={{ maxWidth: `calc((100dvh - 360px) * ${(crop.w / crop.h).toFixed(3)})`, minWidth: "min(100%, 480px)" }}>
+          <div className="w-full" style={mapWidth(map)}>
             <PlayMap
               map={map}
               label={t("teamMatch.mapLabel", { nr: round.round, name: round.name })}
@@ -99,9 +98,16 @@ export function RoundView({
   );
 }
 
-const ROW = "grid min-h-9 grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-1.5 text-sm pointer-coarse:min-h-11 sm:px-5";
+/** As wide as the map can be while the screen still shows what is under it. */
+export function mapWidth(map: string): React.CSSProperties {
+  const crop = radarCrop(map);
+  return { maxWidth: `calc((100dvh - 360px) * ${(crop.w / crop.h).toFixed(3)})`, minWidth: "min(100%, 480px)" };
+}
 
-function Step({ step }: { step: RoundStep }) {
+/** Line of a timeline or a list of moments: when, what, players left. */
+export const ROW = "grid min-h-9 grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-1.5 text-sm pointer-coarse:min-h-11 sm:px-5";
+
+export function Step({ step }: { step: RoundStep }) {
   return (
     <>
       <span className="whitespace-nowrap font-mono text-[13px] tabular-nums text-[var(--text-secondary)]">{step.clock}</span>

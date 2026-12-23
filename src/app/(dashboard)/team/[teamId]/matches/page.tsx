@@ -8,12 +8,13 @@ import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import { findTeamMatches, getTeamContext } from "@/lib/team/load";
 import { mapCounts } from "@/lib/team/map-report";
-import { opponentOf, sideScores } from "@/lib/team/overview";
+import { loadMatchLines } from "@/lib/team/match-list";
+import { opponentOf } from "@/lib/team/overview";
 import { cn } from "@/lib/utils/cn";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { Pager, buttonVariants, pageSlice } from "@/components/ui";
 import { MapPicker } from "@/components/team/map-picker";
-import { MatchList } from "@/components/team/overview/match-list";
+import { MatchRows } from "@/components/team/match/match-rows";
 import { UpgradeHint } from "@/components/billing/upgrade-hint";
 import { TeamFrame } from "@/components/team/team-frame";
 
@@ -39,11 +40,12 @@ export default async function TeamMatchesPage({ params, searchParams }: Props) {
   /** The map the analysis button opens on; with several and none picked it is the most played one, so the button names none. */
   const analysed = map ?? (maps.length === 1 ? maps[0].map : undefined);
   const { items, page, pages } = pageSlice(map ? heads.filter((h) => h.map === map) : heads, Number(query.page), PER_PAGE);
-  const [details, rivals] = await Promise.all([
+  const [details, lines, rivals] = await Promise.all([
     prisma.match.findMany({
       where: { id: { in: items.map((h) => h.id) } },
-      select: { id: true, rounds: { select: { number: true, winner: true, ctScore: true, tScore: true } }, players: { select: { steamId: true, name: true, team: true } }, upload: { select: { user: { select: { id: true, name: true } } } } },
+      select: { id: true, players: { select: { steamId: true, name: true, team: true } }, upload: { select: { user: { select: { id: true, name: true } } } } },
     }),
+    loadMatchLines(prisma, t, items),
     prisma.teamRival.findMany({ where: { teamId }, select: { name: true, steamIds: true } }),
   ]);
   const detail = new Map(details.map((m) => [m.id, m]));
@@ -62,7 +64,7 @@ export default async function TeamMatchesPage({ params, searchParams }: Props) {
         <>
           {heads.length > 0 && (
             <Link href={`/team/${teamId}/map${map ? `?map=${map}` : ""}`} className={cn(buttonVariants({ variant: "secondary" }), "h-9 px-3 pointer-coarse:h-11")}>
-              {analysed ? t("teamOverview.analysisOf", { map: mapDisplayName(analysed) }) : t("teamOverview.mapAnalysis")}
+              {analysed ? t("teamMatch.ourGame", { map: mapDisplayName(analysed) }) : t("teamOverview.mapAnalysis")}
             </Link>
           )}
           <Link href="/upload" aria-label={t("teamOverview.upload")} className={cn(buttonVariants({ variant: heads.length > 0 ? "secondary" : "cta" }), "h-9 px-3 pointer-coarse:h-11")}>
@@ -98,8 +100,7 @@ export default async function TeamMatchesPage({ params, searchParams }: Props) {
               />
             </div>
           )}
-          <MatchList
-            wide
+          <MatchRows
             t={t}
             matches={items.map((h) => {
               const m = detail.get(h.id);
@@ -111,7 +112,7 @@ export default async function TeamMatchesPage({ params, searchParams }: Props) {
                 own,
                 opp,
                 opponent: opponentOf((m?.players ?? []).filter((p) => p.team !== h.teamSide), rivals),
-                scores: sideScores({ ...h, rounds: m?.rounds ?? [] }),
+                line: lines.get(h.id) ?? null,
                 uploader: ctx.members.length > 1 ? (m?.upload?.user.name ?? undefined) : undefined,
               };
             })}

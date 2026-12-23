@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ListVideo, Play } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
@@ -13,6 +13,7 @@ import { buttonVariants, InfoPopover } from "@/components/ui";
 import {
   InsightList,
   InsightSummary,
+  KeyBadge,
   MatchScore,
   Panel,
   RoundAxis,
@@ -28,6 +29,7 @@ import {
 import { SIDE_VAR } from "@/components/studio/tones";
 import { NADE_VAR, type PlayMapCallout } from "../play-map";
 import { RoundView } from "../round-view";
+import { TurnsView } from "./turns-view";
 import { useRoleName } from "../squad/player-form";
 import { MatchMenu, type BoardTeam, type MatchFiling } from "./match-menu";
 
@@ -79,11 +81,34 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
   const [tab, setTab] = useState<"why" | "plays">(view.why.length ? "why" : "plays");
   const insights = tab === "why" ? view.why : view.plays;
   const numbers = useMemo(() => view.rounds.map((r) => r.round), [view.rounds]);
-  const { round, insight, pickRound, stepRound, pickInsight } = useRoundSelection(insights, asked ?? view.why[0]?.rounds[0] ?? numbers[0], PREVIEW);
+  const selection = useRoundSelection(insights, asked ?? view.why[0]?.rounds[0] ?? numbers[0], PREVIEW);
+  const { round, insight } = selection;
+  // A reason is first seen as all of its moments at once, a picked round as itself.
+  const [together, setTogether] = useState(asked === null);
+  const pickRound = (nr: number, of?: number) => {
+    setTogether(false);
+    selection.pickRound(nr, of);
+  };
+  const select = selection.stepRound;
+  const stepRound = useCallback(
+    (nr: number) => {
+      setTogether(false);
+      select(nr);
+    },
+    [select]
+  );
+  const pickInsight = (nr: number | null) => {
+    setTogether(nr !== null);
+    selection.pickInsight(nr);
+  };
   const shown = view.rounds.find((r) => r.round === round);
   const nameOf = (s: Side) => teams.find((x) => x.side === s)?.name ?? "";
   const rival = nameOf(side === "CT" ? "T" : "CT");
   const badge = insights.find((i) => i.nr === insight) ?? insights.find((i) => i.rounds.includes(round));
+  const turns = tab === "why" && together && badge ? view.rounds.filter((r) => r.turn && badge.rounds.includes(r.round)) : [];
+  const all = turns.length > 1;
+  // The first reason is on the map before anyone opens it, so its row and rounds are lit too.
+  const openNr = insight ?? (all && badge ? badge.nr : null);
 
   // The address always names what is on the screen, so it can be sent to a teammate.
   useEffect(() => {
@@ -106,7 +131,7 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
   const playersPanel = players.length > 0 && (
     // On a phone the picture of the round comes first: it is what the reasons above open.
     <Panel id={PLAYERS} title={t("teamMatch.players")} className="@max-[60rem]/studio:order-1 @max-[60rem]/studio:border-b">
-      <table className="data-table">
+      <table className="data-table [&_:is(td,th)]:!px-2.5 sm:[&_:is(td,th):first-child]:!pl-5 max-sm:[&_:is(td,th):first-child]:!pl-3">
         <thead>
           <tr>
             <th>{t("team.colPlayer")}</th>
@@ -198,15 +223,12 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
       </div>
     </Panel>
   );
-  // With one reason open the button plays just its rounds.
-  const opened = tab === "why" ? insights.find((i) => i.nr === insight) : undefined;
-  const queue = opened ? view.lost.filter((r) => opened.rounds.includes(r.round)) : view.lost;
   const playLost = (className: string) =>
-    queue.length > 0 && (
-      <Link href={playlistHref(queue, 0, true)} className={cn(buttonVariants({ variant: "cta" }), "h-9 pointer-coarse:h-11", className)}>
+    view.lost.length > 0 && (
+      <Link href={playlistHref(view.lost, 0, true)} className={cn(buttonVariants({ variant: "cta" }), "h-9 pointer-coarse:h-11", className)}>
         <ListVideo className="h-4 w-4" aria-hidden />
-        {t(opened ? "teamMatch.playThese" : "teamMatch.playLost")}
-        <span className="font-mono tabular-nums">{queue.length}</span>
+        {t("teamMatch.playLost")}
+        <span className="font-mono tabular-nums">{view.lost.length}</span>
       </Link>
     );
 
@@ -270,7 +292,7 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
                   </>
                 }
               >
-                <RoundAxis rounds={view.axis} insights={tab === "why" ? insights : []} openNr={insight} currentRound={round} onRound={pickRound} />
+                <RoundAxis rounds={view.axis} insights={tab === "why" ? insights : []} openNr={openNr} currentRound={all ? undefined : round} onRound={pickRound} />
               </Panel>
               <Panel
                 id={FINDINGS}
@@ -298,7 +320,10 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
                 }
               >
                 {insights.length ? (
-                  <InsightList insights={insights} rounds={view.axis} openNr={insight} currentRound={round} onInsight={pickInsight} onRound={pickRound} />
+                  // Two facts take two lines next to a long row of rounds.
+                  <div className="sm:[&_li>p>span]:line-clamp-2">
+                    <InsightList insights={insights} rounds={view.axis} openNr={openNr} currentRound={all ? 0 : round} onInsight={pickInsight} onRound={pickRound} />
+                  </div>
                 ) : (
                   <p className="px-3 py-6 text-sm text-[var(--text-secondary)] sm:px-5">{t(tab === "why" ? "teamMatch.noLost" : "teamMatch.noPlays")}</p>
                 )}
@@ -313,19 +338,43 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
           panels: [PREVIEW, ...(nadesPanel ? [UTILITY] : [])],
           content: (
             <>
-            <RoundPreview
-              id={PREVIEW}
-              round={round}
-              rounds={numbers}
-              time={shown?.key.clock}
-              us={shown && { name: nameOf(side), side: shown.side, alive: shown.key.us }}
-              them={shown && { name: rival, side: shown.side === "CT" ? "T" : "CT", alive: shown.key.them }}
-              insight={badge}
-              replay={shown && { matchId, round, tick: shown.key.tick, player: shown.key.player }}
-              onRound={stepRound}
-            >
-              {shown && <RoundView map={map} round={shown} callouts={callouts} />}
-            </RoundPreview>
+            {all && badge ? (
+              <Panel
+                id={PREVIEW}
+                title={t("studio.preview")}
+                summary={<InsightSummary insights={[badge]} />}
+                actions={
+                  <>
+                    <KeyBadge nr={badge.nr} tone={badge.tone} />
+                    <span className="min-w-0 flex-1 truncate font-display text-base font-semibold max-sm:hidden">{badge.title}</span>
+                    <Link
+                      href={playlistHref(view.lost.filter((r) => badge.rounds.includes(r.round)), 0, true)}
+                      className={cn(buttonVariants({ variant: "primary" }), "h-8 max-sm:ml-auto pointer-coarse:h-11")}
+                    >
+                      <ListVideo className="h-4 w-4" aria-hidden />
+                      {t("teamMatch.playThese")}
+                      <span className="font-mono tabular-nums">{badge.rounds.length}</span>
+                    </Link>
+                  </>
+                }
+              >
+                <TurnsView map={map} title={badge.title} rounds={turns} callouts={callouts} onRound={stepRound} />
+              </Panel>
+            ) : (
+              <RoundPreview
+                id={PREVIEW}
+                round={round}
+                rounds={numbers}
+                time={shown?.key.clock}
+                us={shown && { name: nameOf(side), side: shown.side, alive: shown.key.us }}
+                them={shown && { name: rival, side: shown.side === "CT" ? "T" : "CT", alive: shown.key.them }}
+                insight={badge}
+                replay={shown && { matchId, round, tick: shown.key.tick, player: shown.key.player }}
+                onRound={stepRound}
+              >
+                {shown && <RoundView map={map} round={shown} callouts={callouts} />}
+              </RoundPreview>
+            )}
             {nadesPanel}
             </>
           ),
@@ -342,7 +391,8 @@ function Spot({ role, spot }: SideSpot) {
   const known = role && role.role !== "support";
   return (
     <span className="flex min-w-0 items-baseline gap-2">
-      {known && <span className="font-sans text-[var(--text-primary)]">{roleName(role)}</span>}
+      {/* "Anchor · B 12/12": the spot already names the site. */}
+      {known && <span className="font-sans text-[var(--text-primary)]">{roleName(role.site === spot?.place ? { ...role, site: null } : role)}</span>}
       {spot?.place ? (
         <span className="font-mono text-[13px]">
           {spot.place}{" "}
