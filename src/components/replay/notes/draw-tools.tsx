@@ -44,8 +44,8 @@ const LISTS_BELOW = 0.55;
 /**
  * Where the tools go so the map stays in view. Wide: a strip along the bottom
  * of the map, which gives that strip up. Phone: right under the map, over the
- * lists (on its side: over the timeline; with the lists folded the map gives
- * up the strip). With the on-screen keyboard up, just above the keyboard.
+ * lists (lists folded or the phone on its side: the map gives up the strip).
+ * With the on-screen keyboard up, just above the keyboard.
  */
 function useDock(frame: RefObject<HTMLDivElement | null>, dock: RefObject<HTMLDivElement | null>) {
   const stage = useStage();
@@ -64,7 +64,7 @@ function useDock(frame: RefObject<HTMLDivElement | null>, dock: RefObject<HTMLDi
       }
       const area = map.getBoundingClientRect();
       const height = el.offsetHeight;
-      const below = window.innerWidth > window.innerHeight || area.height < window.innerHeight * LISTS_BELOW;
+      const below = window.innerWidth < window.innerHeight && area.height < window.innerHeight * LISTS_BELOW;
       stage.reserveBottom(below ? 0 : height);
       const vv = window.visualViewport;
       const visibleEnd = vv ? vv.offsetTop + vv.height : window.innerHeight;
