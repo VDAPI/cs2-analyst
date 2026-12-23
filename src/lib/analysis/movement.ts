@@ -26,6 +26,8 @@
  *   a known, living target because of the movement (see `movementSpoiledShot`).
  */
 
+import { airborneAtFrame } from "./airborne";
+
 /** Weapon max movement speed (units/s, unscoped) — CS2 weapon data. */
 export const WEAPON_MAX_SPEED: Record<string, number> = {
   // Pistols
@@ -56,12 +58,6 @@ export const STRAFE_LOOKBACK_S = 1;
 export const MAX_STOP_MS = 250;
 /** Vertical speed above which the shooter is in the air, for shots with nothing better to go by. */
 export const AIRBORNE_SPEED = 30;
-/** sv_gravity (u/s²): in the air vertical speed drops by this much, on stairs and ramps it doesn't. */
-const GRAVITY = 800;
-/** How far (u/s) the vertical speed change may be off free fall (positions are stored in whole units). */
-const GRAVITY_TOLERANCE = 20;
-/** Frames further apart than this can't tell a jump from a slope. */
-const MAX_FRAME_GAP_TICKS = 8;
 /** player_hurt belongs to a shot at most this many ticks earlier (same tick on every demo measured). */
 const HIT_WINDOW_TICKS = 4;
 /** An enemy hit on the shooter this soon after the last bullet was still part of the same fight. */
@@ -266,9 +262,10 @@ export function analyzeMovement(input: MovementInput): PlayerMechanics[] {
     const gun = normalizeWeapon(s.weapon);
     if (!gun) continue;
     const speed = Math.hypot(s.velX, s.velY);
+    const frames = roundByNumber.get(s.roundNumber)?.frames ?? [];
     const airborne =
       s.airborne ??
-      airborneFromFrames(s.steamId, s.tick, roundByNumber.get(s.roundNumber)?.frames ?? [], tickRate) ??
+      airborneAtFrame(frames, frameIndexAt(frames, s.tick), s.steamId, tickRate) ??
       Math.abs(s.velZ) > AIRBORNE_SPEED;
     shots.push({
       ...s,
@@ -483,35 +480,6 @@ function frameIndexAt(frames: FrameInput[], tick: number): number {
     else hi = mid;
   }
   return lo - 1;
-}
-
-/**
- * Was the player in free fall around `tick`? The vertical speed between frames
- * has to drop like gravity over two frames in a row (the one at the shot and the
- * next); stairs and ramps change height too, but at a steady speed. Null when the
- * frames can't say (no positions, player gone, gaps).
- */
-function airborneFromFrames(
-  steamId: string,
-  tick: number,
-  frames: FrameInput[],
-  tickRate: number
-): boolean | null {
-  const at = frameIndexAt(frames, tick);
-  if (at < 2 || at + 1 >= frames.length) return null;
-  const pts: Array<{ tick: number; z: number }> = [];
-  for (let i = at - 2; i <= at + 1; i++) {
-    const p = frames[i].players.find((pl) => pl.steamId === steamId);
-    if (p?.z == null) return null;
-    const prev = pts[pts.length - 1];
-    if (prev && frames[i].tick - prev.tick > MAX_FRAME_GAP_TICKS) return null;
-    pts.push({ tick: frames[i].tick, z: p.z });
-  }
-  const speed = (i: number) => ((pts[i].z - pts[i - 1].z) / (pts[i].tick - pts[i - 1].tick)) * tickRate;
-  return [2, 3].every((i) => {
-    const dt = (pts[i].tick - pts[i - 2].tick) / 2 / tickRate;
-    return Math.abs(speed(i) - speed(i - 1) + GRAVITY * dt) <= GRAVITY_TOLERANCE;
-  });
 }
 
 /** Distance between two living players at `tick`, null when either isn't there. */

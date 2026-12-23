@@ -22,7 +22,7 @@ import { buildLineups, matchLineup, setposCommand, suggestLineup, type LineupThr
 import { aggregatePlaces, humanizePlace, placeLookup } from "@/lib/analysis/places";
 import { detectFindings, fromUtility } from "@/lib/findings/detect";
 import { FINDING_TYPES } from "@/lib/findings/catalog";
-import { buildReport, playerMetrics } from "@/lib/findings/report";
+import { buildReport, allPlayerMetrics } from "@/lib/findings/report";
 
 const checks: [string, boolean][] = [];
 const check = (label: string, ok: boolean) => checks.push([label, ok]);
@@ -300,7 +300,7 @@ check("unknown inventory not counted", (result.find((r) => r.steamId === C2)?.de
 
 // ─── Findings from the moments ───────────────────────────
 
-const findings = detectFindings({ mechanics: [], aim: [], utility: [{ steamId: P, moments: me.moments, throws: me.throws }], utilityContext: { placeOf: (p) => (Math.hypot(p.x - A_MAIN.x, p.y - A_MAIN.y) < 400 ? "A Main" : null) } });
+const findings = detectFindings({ includeHidden: true, mechanics: [], aim: [], utility: [{ steamId: P, moments: me.moments, throws: me.throws }], utilityContext: { placeOf: (p) => (Math.hypot(p.x - A_MAIN.x, p.y - A_MAIN.y) < 400 ? "A Main" : null) } });
 const f1 = findings.find((f) => f.type === "smoke_early" && f.roundNumber === 1);
 check(
   "Finding: „smoke na A Main o 1:45 jako CT” with advice",
@@ -352,7 +352,7 @@ check(
 
 // ─── 10. Report metrics ──────────────────────────────────
 
-const metrics = playerMetrics(null, null, null, { ...me, smokes: 10, smokesVoid: 5, flashes: 6, flashEnemySec: 3, flashTeamSec: 6 });
+const metrics = allPlayerMetrics(null, null, null, { ...me, smokes: 10, smokesVoid: 5, flashes: 6, flashEnemySec: 3, flashTeamSec: 6 });
 const m = (k: string) => metrics.find((x) => x.key === k);
 check("smoke metric: 50% wasted → bad", m("smoke_wasted")?.value === 50 && m("smoke_wasted")?.status === "bad");
 check("flash blind metric: 0.5 s per flash → bad", m("flash_blind")?.value === 0.5 && m("flash_blind")?.status === "bad");
@@ -360,7 +360,7 @@ check("team flash metric: 1 s per flash → bad", m("team_flash")?.status === "b
 check("HE metric with 2 HEs → not judged (too few)", m("he_damage")?.status === "none");
 const report = buildReport(findings, metrics);
 check("report has a utility category with issues", (report.byCategory.find((c) => c.category.key === "utility")?.issues.length ?? 0) > 0);
-check("unused-utility metric only with inventory data", playerMetrics(null, null, null, { ...me, inventoryData: false }).every((x) => x.key !== "unused_utility"));
+check("unused-utility metric only with inventory data", allPlayerMetrics(null, null, null, { ...me, inventoryData: false }).every((x) => x.key !== "unused_utility"));
 
 // ─────────────────────────────────────────────────────────
 

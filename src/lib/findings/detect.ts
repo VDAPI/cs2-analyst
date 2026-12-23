@@ -12,16 +12,17 @@
  */
 import type { MovementMoment } from "@/lib/analysis/movement";
 import type { AimMoment } from "@/lib/analysis/aim";
-import { fmtClock, type GrenadeKind, type Point3, type UtilityMoment, type UtilityThrow } from "@/lib/analysis/utility";
+import { fmtClock, type GrenadeKind, type MateOutcome, type Point3, type UtilityMoment, type UtilityThrow } from "@/lib/analysis/utility";
 import { lineupName, setposCommand, suggestLineup, type Lineup } from "@/lib/analysis/lineups";
 import type { TacticsMoment } from "@/lib/analysis/tactics";
 import { weaponLabel } from "@/lib/utils/weapons";
 import type { Role } from "@/lib/roles/roles";
 import type { RoleOf } from "@/lib/roles/effective";
 import { FINDING_TYPES, type FindingCategory, type FindingSeverity, type FindingType } from "./catalog";
+import { isHiddenType } from "./hidden";
 
 /** Bump when detectors or severities change, so stored findings are rebuilt. */
-export const FINDINGS_VERSION = 5;
+export const FINDINGS_VERSION = 6;
 
 /** One number on a finding card ("Prędkość 180 u/s, próg 73"). */
 export interface FindingValue {
@@ -117,8 +118,8 @@ export function fromMechanics(rows: MechanicsInput[]): FindingDraft[] {
             detail: `${gun}: strzał po ${m.strafeMs} ms hamowania przy ${m.speed} u/s (celnie poniżej ${m.threshold}), ${result}`,
             advice:
               m.strafeMs < 60
-                ? "Hamowanie dopiero się zaczęło: stuknij przeciwny klawisz wcześniej, zanim wróg wejdzie w celownik."
-                : `Brakowało kilkudziesięciu ms: poczekaj, aż prędkość spadnie poniżej ${m.threshold} u/s, i dopiero wtedy strzel.`,
+                ? "Stuknij przeciwny klawisz wcześniej, zanim wróg wejdzie w celownik."
+                : "Poczekaj ułamek sekundy, aż staniesz, i dopiero strzel.",
           })
         );
         continue;
@@ -138,7 +139,7 @@ export function fromMechanics(rows: MechanicsInput[]): FindingDraft[] {
             ? `${gun}: pierwszy strzał pojedynku w powietrzu, ${result}`
             : `${gun}: pierwszy strzał pojedynku przy ${m.speed} u/s (celnie poniżej ${m.threshold}), ${result}`,
           advice: m.airborne
-            ? "Nie zaczynaj pojedynku w skoku: wyląduj i zatrzymaj się, zanim strzelisz."
+            ? "Wyląduj i zatrzymaj się, zanim strzelisz."
             : undefined,
         })
       );
@@ -221,7 +222,7 @@ export function fromAim(rows: AimInput[]): FindingDraft[] {
           out.push(
             draft(type, {
               ...base,
-              severity: "high",
+              severity: m.advantage ? "high" : "medium",
               values: [{ label: "Prędkość peeku", value: m.value, unit: "u/s" }],
             })
           );
@@ -294,6 +295,21 @@ const GRENADE_NAME: Record<GrenadeKind, string> = {
 
 const plural = (n: number, one: string, few: string, many: string) =>
   n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many;
+
+const pl = (n: number) => String(n).replace(".", ",");
+
+/** "kolega ślepy 4,3 s, zginął po 1,2 s": the worst thing the player's own grenade led to (utility v4 moments). */
+function mateFate(m: UtilityMoment, thrower: string): string | null {
+  const rank = (o: MateOutcome) => (o.fate === "died" ? 2 : o.fate === "hit" ? 1 : 0) * (o.whileBlind === false ? 0 : 100) + o.amount;
+  const o = [...(m.outcomes ?? [])].sort((a, b) => rank(b) - rank(a))[0];
+  if (!o) return null;
+  const self = o.steamId === thrower;
+  const hurt = m.type === "team_flash" ? `${self ? "byłeś ślepy" : "kolega ślepy"} ${pl(o.amount)} s` : `kolega stracił ${o.amount} HP`;
+  if (!o.fate || o.whileBlind === false) return hurt;
+  if (o.by === thrower) return `${hurt} i zginął od twojego granatu`;
+  const verb = o.fate === "died" ? (self ? "zginąłeś" : "zginął") : self ? "dostałeś" : "dostał";
+  return `${hurt}, ${verb} ${o.after ? `po ${pl(o.after)} s` : "od razu"}`;
+}
 
 export function fromUtility(rows: UtilityInput[], ctx: UtilityContext = {}): FindingDraft[] {
   const out: FindingDraft[] = [];
@@ -371,9 +387,9 @@ export function fromUtility(rows: UtilityInput[], ctx: UtilityContext = {}): Fin
               ...base,
               severity: m.costly ? "high" : m.value >= 2.5 || others >= 2 ? "medium" : "low",
               values: [{ label: "Oślepienie swoich", value: m.value, unit: "s", ref: 1 }],
-              detail: `Flash${where(m.land)}${when(m)}: oślepiłeś ${who || "swoich"} na łącznie ${m.value} s${m.costly ? ", oślepiony kolega dostał od wroga" : ""}`,
+              detail: `Flash${where(m.land)}${when(m)}: ${mateFate(m, row.steamId) ?? `oślepiłeś ${who || "swoich"} na łącznie ${m.value} s`}${m.enemySec != null ? `. ${m.enemySec > 0 ? `Wrogowie ślepi ${pl(m.enemySec)} s` : "Żadnego wroga nie oślepił"}` : ""}`,
               advice: self && others === 0
-                ? "Oślepiłeś sam siebie: odwróć się od flasha albo rzucaj go odbiciem od ściany, tak by wybuchł poza twoim polem widzenia."
+                ? "Odwróć się od flasha albo rzuć go odbiciem od ściany."
                 : undefined,
             })
           );
@@ -416,7 +432,7 @@ export function fromUtility(rows: UtilityInput[], ctx: UtilityContext = {}): Fin
               severity: m.value >= 50 ? "high" : "medium",
               targetSteamId: null,
               values: [{ label: "Obrażenia w swoich", value: m.value, unit: "HP" }],
-              detail: `${GRENADE_NAME[m.grenade ?? "HE"]}${where(m.land)}${when(m)}: ${m.value} HP obrażeń w ${(m.mates?.length ?? 1) > 1 ? "kolegów" : "kolegę"}`,
+              detail: `${GRENADE_NAME[m.grenade ?? "HE"]}${where(m.land)}${when(m)}: ${mateFate(m, row.steamId) ?? `${m.value} HP obrażeń w swoich`}`,
             })
           );
           break;
@@ -432,7 +448,13 @@ export function fromUtility(rows: UtilityInput[], ctx: UtilityContext = {}): Fin
               ...base,
               severity: held.length >= 3 ? "high" : "medium",
               values: [{ label: "Niewykorzystane utility", value: m.value, unit: "$" }],
-              detail: `Śmierć${when(m)} z niewykorzystanymi granatami: ${list} (${m.value} $)`,
+              detail:
+                `Śmierć${when(m)}, w kieszeni: ${list} (${m.value} $)` +
+                (m.calmLasted == null || m.calmBefore == null || m.calmLasted < 10
+                  ? ""
+                  : m.calmBefore >= 3
+                    ? `. Ostatnia spokojna chwila na rzut: ${m.calmBefore} s wcześniej`
+                    : `. Wcześniej ${m.calmLasted} s spokoju na rzut`),
             })
           );
           break;
@@ -471,11 +493,11 @@ export function fromUtility(rows: UtilityInput[], ctx: UtilityContext = {}): Fin
 /** Advice for sub-cases of a type; the catalog advice covers the rest. */
 const TACTICS_ADVICE: Record<string, string> = {
   "clutch_decision:save":
-    "Bez szans na rozbrojenie schowaj się i uratuj broń; dwie kolejne rundy z karabinem są warte więcej niż ta jedna.",
+    "Bez szans na rozbrojenie schowaj się i uratuj broń.",
   "clutch_decision:no_plant":
     "Sam z bombą przy końcu czasu: idź na plant najkrótszą drogą albo zrezygnuj wcześnie i ratuj broń, nie czekaj do zera.",
   "clutch_decision:time":
-    "Po plancie w clutchu czas gra dla ciebie: schowaj się w pozycji na bombę i strzelaj dopiero, gdy CT zaczyna rozbrajać.",
+    "Czekaj w ukryciu, strzelaj, gdy CT zaczyna rozbrajać.",
   "death_with_money:last_round":
     "W ostatniej rundzie połowy kasa przepada: wydaj wszystko na utility, pancerz i najlepszą broń, albo kup koledze.",
   "death_with_money:match_end":
@@ -484,7 +506,8 @@ const TACTICS_ADVICE: Record<string, string> = {
 
 const TACTICS_SEVERITY: Record<TacticsMoment["type"], (m: TacticsMoment) => FindingSeverity> = {
   untraded_death: (m) => (m.lost ? "high" : "medium"),
-  missed_trade: (m) => (m.costly || m.lost ? "high" : "medium"),
+  // Serious only when the same enemy went on to kill another teammate.
+  missed_trade: (m) => (m.nextKillS != null ? "high" : "medium"),
   entry_death: (m) => (m.lost ? "high" : "medium"),
   lurk_death: (m) => (m.lost ? "high" : "medium"),
   early_rotation: (m) => (m.lost ? "high" : "medium"),
@@ -540,29 +563,29 @@ export interface RoleRule {
 export const ROLE_RULES: Partial<Record<FindingType, Partial<Record<Role, RoleRule>>>> = {
   entry_death: {
     entry:
-      { advice: "Jako entry wchodzisz pierwszy, ale nie sam: poczekaj, aż support stanie 1–2 m za tobą z flashem, i dopiero wtedy bierz kontakt." },
+      { advice: "Poczekaj, aż support z flashem stanie tuż za tobą." },
     awp: {
       shift: 1,
-      advice: "Z AWP nie bierz pierwszego kontaktu bez wsparcia: strata AWP (4750 $) boli podwójnie. Zostaw wejście entry i graj zza niego.",
+      advice: "Z AWP zostaw wejście entry i graj zza niego.",
     },
-    support: { advice: "Nie jesteś entry tej drużyny: zanim wejdziesz pierwszy, upewnij się, że ktoś idzie tuż za tobą, albo oddaj wejście entry." },
-    lurk: { advice: "Lurk nie otwiera rundy: twoja śmierć jako pierwsza zabiera drużynie info z flanki. Bierz walkę, gdy team zaczyna wejście." },
+    support: { advice: "Oddaj pierwsze wejście entry, sam idź tuż za nim." },
+    lurk: { advice: "Na lurku bierz walkę dopiero, gdy team zaczyna wejście." },
   },
   untraded_death: {
     anchor: {
       shift: -1,
-      advice: "Na samotnej pozycji anchor często nie ma trade'u. Liczy się, czy kupiłeś czas: utility na wejście i cofnięcie zamiast walki do końca.",
+      advice: "Kup czas granatem i cofnij się, zamiast walczyć do końca.",
     },
     lurk: {
       shift: -1,
-      advice: "Na lurku grasz z dala od teamu z założenia: śmierć ma sens tylko z info albo fragiem. Podaj call przed walką i bij w momencie wejścia drużyny.",
+      advice: "Podaj call przed walką i bij razem z wejściem teamu.",
     },
-    entry: { advice: "Jako entry potrzebujesz tradera tuż za sobą: bez niego twoja śmierć to tylko gra w osłabieniu. Poczekaj na supportera." },
-    awp: { advice: "Z AWP graj tak, żeby kolega mógł odegrać i podnieść broń: nie bierz pojedynku daleko od drużyny." },
+    entry: { advice: "Poczekaj na supporta tuż za sobą, zanim wejdziesz." },
+    awp: { advice: "Z AWP walcz tam, gdzie kolega podniesie twoją broń." },
   },
   missed_trade: {
-    support: { shift: 1, advice: "Trade to twoja praca jako support: stój 400–700 u za wchodzącym i wychodź na zabójcę od razu, z innego kąta." },
-    awp: { shift: -1, advice: "Z AWP trade z bliska nie jest twoją główną pracą, ale trzymaj linię na miejsce, z którego wróg zabił kolegę." },
+    support: { advice: "Idź tuż za entry i od razu odgrywaj." },
+    awp: { shift: -1, advice: "Trzymaj linię na miejsce, z którego wróg zabił kolegę." },
   },
   early_rotation: {
     anchor: { shift: 1, advice: "Jako anchor nie schodzisz z bombsite'u bez info: rotują rotator i mid, ty kupujesz czas na swoim sicie." },
@@ -575,9 +598,9 @@ export const ROLE_RULES: Partial<Record<FindingType, Partial<Record<Role, RoleRu
     },
   },
   lurk_death: {
-    entry: { advice: "Zostałeś daleko od drużyny, choć grasz entry: twoje miejsce jest na czele wejścia, a nie na flance." },
-    support: { advice: "Zostałeś daleko od drużyny, choć nie grasz lurka: trzymaj się bliżej teamu albo podaj call, zanim weźmiesz walkę sam." },
-    awp: { advice: "Z AWP zostałeś daleko od drużyny: nikt nie odegra ani nie podniesie broni. Trzymaj linię, którą team może wspierać." },
+    entry: { advice: "Jako entry trzymaj się czoła wejścia, nie flanki." },
+    support: { advice: "Trzymaj się teamu albo podaj call przed walką." },
+    awp: { advice: "Z AWP trzymaj linię, którą team może wspierać." },
   },
 };
 
@@ -591,7 +614,7 @@ export function applyRole(d: FindingDraft, role: Role | null): FindingDraft {
   return { ...d, severity: SEVERITY_STEPS[step], advice: rule.advice ?? d.advice, role };
 }
 
-/** Every detector, in one place. */
+/** Every detector, in one place. Types in hidden.ts are left out unless `includeHidden`. */
 export function detectFindings(input: {
   mechanics: MechanicsInput[];
   aim: AimInput[];
@@ -600,13 +623,15 @@ export function detectFindings(input: {
   utilityContext?: UtilityContext;
   /** The player's role in a round (S31); without it findings ignore roles. */
   roleOf?: RoleOf;
+  /** Also return the types players don't see (detector tests, accuracy checks). */
+  includeHidden?: boolean;
 }): FindingDraft[] {
   const drafts = [
     ...fromMechanics(input.mechanics),
     ...fromAim(input.aim),
     ...fromTactics(input.tactics ?? []),
     ...fromUtility(input.utility ?? [], input.utilityContext),
-  ];
+  ].filter((d) => input.includeHidden || !isHiddenType(d.type));
   const roleOf = input.roleOf;
   return (roleOf ? drafts.map((d) => applyRole(d, roleOf(d.steamId, d.roundNumber))) : drafts).sort(
     (a, b) => a.roundNumber - b.roundNumber || a.tick - b.tick || a.steamId.localeCompare(b.steamId)

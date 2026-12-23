@@ -13,19 +13,18 @@
 const GRAVITY = 800;
 /** Allowed error of the measured drop, as a share of gravity (heights are stored in whole units). */
 const GRAVITY_TOLERANCE = 0.4;
+/** Frames further apart than this (a gap in the recording) can't be compared. */
+const MAX_FRAME_GAP_TICKS = 8;
 
 export interface HeightFrame {
   tick: number;
-  players: Array<{ steamId: string; z: number }>;
+  players: Array<{ steamId: string; z?: number }>;
 }
 
-/** Does gravity alone explain the height at frames k−2, k−1, k? null = not enough data. */
-function inFreeFall(heights: Array<{ tick: number; z: number } | null>, tickRate: number): boolean | null {
-  const [c, b, a] = heights;
-  if (!a || !b || !c) return null;
+/** Does gravity alone explain the height at three frames in a row? */
+function inFreeFall([c, b, a]: Array<{ tick: number; z: number }>, tickRate: number): boolean {
   const dt1 = (a.tick - b.tick) / tickRate;
   const dt0 = (b.tick - c.tick) / tickRate;
-  if (dt1 <= 0 || dt0 <= 0) return null;
   const drop = ((b.z - c.z) / dt0 - (a.z - b.z) / dt1) / ((dt0 + dt1) / 2);
   return Math.abs(drop - GRAVITY) <= GRAVITY * GRAVITY_TOLERANCE;
 }
@@ -33,13 +32,18 @@ function inFreeFall(heights: Array<{ tick: number; z: number } | null>, tickRate
 /**
  * `i` = index of the last frame at or before the tick (frames sorted by tick).
  * Both the samples up to `i` and the ones up to `i + 1` must look like free
- * fall: one alone is often a landing or a step off a ledge.
+ * fall: one alone is often a landing or a step off a ledge. Null when the
+ * frames can't say (no heights, player gone, a gap in the frames).
  */
-export function airborneAtFrame(frames: HeightFrame[], i: number, steamId: string, tickRate: number): boolean {
-  const at = (k: number) => {
-    const z = frames[k]?.players.find((p) => p.steamId === steamId)?.z;
-    return z === undefined ? null : { tick: frames[k].tick, z };
-  };
-  const h = [at(i - 2), at(i - 1), at(i), at(i + 1)];
-  return inFreeFall(h.slice(0, 3), tickRate) === true && inFreeFall(h.slice(1), tickRate) === true;
+export function airborneAtFrame(frames: HeightFrame[], i: number, steamId: string, tickRate: number): boolean | null {
+  if (i < 2 || i + 1 >= frames.length) return null;
+  const pts: Array<{ tick: number; z: number }> = [];
+  for (let k = i - 2; k <= i + 1; k++) {
+    const z = frames[k].players.find((p) => p.steamId === steamId)?.z;
+    if (z == null) return null;
+    const gap = pts.length > 0 ? frames[k].tick - pts[pts.length - 1].tick : 1;
+    if (gap <= 0 || gap > MAX_FRAME_GAP_TICKS) return null;
+    pts.push({ tick: frames[k].tick, z });
+  }
+  return inFreeFall(pts.slice(0, 3), tickRate) && inFreeFall(pts.slice(1), tickRate);
 }

@@ -41,7 +41,7 @@ import {
 import { NavGrid } from "@/lib/analysis/nav";
 import { FINDING_TYPES } from "@/lib/findings/catalog";
 import { applyRole, detectFindings, ROLE_RULES } from "@/lib/findings/detect";
-import { buildReport, playerMetrics } from "@/lib/findings/report";
+import { buildReport, allPlayerMetrics } from "@/lib/findings/report";
 import { detectTradeKills } from "@/lib/utils/tradeKills";
 import { detectMultiKills, multiKillsByRound } from "@/lib/utils/multiKills";
 import { teamBuySyncScore } from "@/lib/utils/buySync";
@@ -320,7 +320,7 @@ check("A2 switched spots every round → not predictable", moments(A2, "predicta
 
 // ─── 8. Findings and metrics ─────────────────────────────
 
-const drafts = detectFindings({ mechanics: [], aim: [], tactics: result.map((p) => ({ steamId: p.steamId, moments: p.moments })) });
+const drafts = detectFindings({ includeHidden: true, mechanics: [], aim: [], tactics: result.map((p) => ({ steamId: p.steamId, moments: p.moments })) });
 const types = new Set(drafts.map((d) => d.type));
 const S12: TacticsMomentType[] = [
   "untraded_death", "missed_trade", "entry_death", "lurk_death", "early_rotation", "postplant_death",
@@ -334,7 +334,7 @@ check("every finding: round, tick, values, advice", drafts.every((d) => d.roundN
 check("clutch save gets the save advice", drafts.some((d) => d.type === "clutch_decision" && d.advice.includes("uratuj broń")));
 check("lost-round rotation is high severity", drafts.some((d) => d.type === "early_rotation" && d.severity === "high"));
 
-const metrics = playerMetrics(null, null, of(A1));
+const metrics = allPlayerMetrics(null, null, of(A1));
 const keys = new Set(metrics.map((m) => m.key));
 check("tactics metrics present", ["traded_deaths", "trades", "opening", "same_spot", "bad_force"].every((k) => keys.has(k)));
 check("same spot judged (6 samples, 83%) as bad", metrics.find((m) => m.key === "same_spot")?.status === "bad");
@@ -395,10 +395,10 @@ check("predictable position reaches A1's top 3", a1Report.top.some((i) => i.type
   });
   const planted = withPlant.find((p) => p.steamId === A1)!.moments.find((m) => m.type === "isolated_aggression");
   check("plants stand in for unknown sites; a plant there is mentioned", planted?.detail.includes("podłożyli") === true);
-  const isoDrafts = detectFindings({ mechanics: [], aim: [], tactics: [{ steamId: A1, moments: agg }] });
-  check("isolated aggression finding: positioning, high in a lost round, passive play is fine in the advice",
+  const isoDrafts = detectFindings({ includeHidden: true, mechanics: [], aim: [], tactics: [{ steamId: A1, moments: agg }] });
+  check("isolated aggression finding: positioning, high in a lost round, passive play is said to be fine",
     isoDrafts.length === 1 && isoDrafts[0].category === "positioning" && isoDrafts[0].severity === "high" &&
-    isoDrafts[0].advice.includes("nie błąd"));
+    FINDING_TYPES.isolated_aggression.why.includes("nie błąd"));
 }
 
 // ─── 10. Role-aware findings (S31) ───────────────────────
@@ -408,7 +408,7 @@ check("predictable position reaches A1's top 3", a1Report.top.some((i) => i.type
   const untradedDraft = drafts.find((d) => d.type === "untraded_death")!;
   const asEntry = applyRole(entryDraft, "entry");
   check("entry who dies untraded still gets the finding, same severity, entry advice",
-    asEntry.severity === entryDraft.severity && asEntry.role === "entry" && asEntry.advice.includes("entry"));
+    asEntry.severity === entryDraft.severity && asEntry.role === "entry" && asEntry.advice !== entryDraft.advice);
   const asAwp = applyRole({ ...entryDraft, severity: "medium" }, "awp");
   check("AWP taking the first contact alone: one step more severe", asAwp.severity === "high" && asAwp.advice.includes("AWP"));
   check("severity never goes past high", applyRole({ ...entryDraft, severity: "high" }, "awp").severity === "high");
@@ -416,11 +416,12 @@ check("predictable position reaches A1's top 3", a1Report.top.some((i) => i.type
   check("anchor dying untraded on his spot: one step milder", asAnchor.severity === "medium" && asAnchor.role === "anchor");
   check("severity never goes below low", applyRole({ ...untradedDraft, severity: "low" }, "anchor").severity === "low");
   const supportTrade = applyRole({ ...drafts.find((d) => d.type === "missed_trade")!, severity: "medium" }, "support");
-  check("support missing a trade: more severe (it's the job)", supportTrade.severity === "high");
+  check("support missing a trade: the role's advice, severity unchanged", supportTrade.severity === "medium" && supportTrade.role === "support");
   const plain = drafts.find((d) => d.type === "bad_force")!;
   check("no rule for the type → unchanged, no role stored", applyRole(plain, "entry") === plain && plain.role === null);
   check("no role → unchanged", applyRole(entryDraft, null) === entryDraft);
   const roleDrafts = detectFindings({
+    includeHidden: true,
     mechanics: [], aim: [], tactics: result.map((p) => ({ steamId: p.steamId, moments: p.moments })),
     roleOf: (id) => (id === A1 ? "awp" : null),
   });
@@ -505,7 +506,7 @@ check("predictable position reaches A1's top 3", a1Report.top.some((i) => i.type
   const end = eb1.moments.find((m) => m.type === "death_with_money" && m.roundNumber === 24);
   check("money in the match's final round: own variant, no side-change text",
     end?.variant === "match_end" && !end.detail.includes("zmianie stron"));
-  const endDraft = detectFindings({ mechanics: [], aim: [], tactics: [{ steamId: B1, moments: end ? [end] : [] }] })[0];
+  const endDraft = detectFindings({ includeHidden: true, mechanics: [], aim: [], tactics: [{ steamId: B1, moments: end ? [end] : [] }] })[0];
   check("match-end money gets its own advice", !!endDraft && endDraft.advice.includes("meczu") && endDraft.severity === "medium");
 }
 

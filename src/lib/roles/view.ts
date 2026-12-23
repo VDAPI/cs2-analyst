@@ -8,7 +8,9 @@
  */
 import type { MessageKey } from "@/lib/i18n/translate";
 import {
+  canJudge,
   METRIC_DIRECTION,
+  MIN_ROLE_VERDICT_N,
   proNorm,
   roleNorm,
   sampleKey,
@@ -32,13 +34,13 @@ const m = (metric: string, situation: Situation = "all"): RoleMetric => ({ metri
 
 /** The metrics each role is judged on first, most telling first. */
 export const ROLE_METRICS: Record<Role, RoleMetric[]> = {
-  entry: [m("opening"), m("traded_deaths"), m("reaction"), m("first_bullet"), m("moving_first"), m("dry_peek")],
-  awp: [m("first_bullet", "awp"), m("moving_first", "awp"), m("opening"), m("reaction"), m("crosshair"), m("traded_deaths")],
-  lurk: [m("noise"), m("opening"), m("crosshair"), m("reaction"), m("unused_utility"), m("jump")],
-  anchor: [m("same_spot"), m("crosshair"), m("preaim"), m("molotov_damage"), m("unused_utility"), m("reaction")],
-  support: [m("flash_blind"), m("flash_follow"), m("team_flash"), m("trades"), m("he_damage"), m("smoke_wasted")],
-  rotator: [m("trades"), m("crosshair"), m("reaction"), m("noise"), m("unused_utility"), m("smoke_wasted")],
-  mid: [m("opening"), m("crosshair"), m("reaction"), m("trades"), m("flash_blind"), m("unused_utility")],
+  entry: [m("opening"), m("traded_deaths"), m("first_bullet"), m("moving_first"), m("dry_peek")],
+  awp: [m("first_bullet", "awp"), m("moving_first", "awp"), m("opening"), m("crosshair"), m("traded_deaths")],
+  lurk: [m("opening"), m("crosshair"), m("unused_utility")],
+  anchor: [m("crosshair"), m("preaim"), m("molotov_damage"), m("unused_utility")],
+  support: [m("flash_blind"), m("flash_follow"), m("team_flash"), m("trades"), m("he_damage")],
+  rotator: [m("trades"), m("crosshair"), m("unused_utility")],
+  mid: [m("opening"), m("crosshair"), m("trades"), m("flash_blind"), m("unused_utility")],
 };
 
 export const roleKey = (role: Role): MessageKey => `roles.name.${role}` as MessageKey;
@@ -87,6 +89,7 @@ export function compareRoleMetrics(
     const byRole = roleNorm(table, role, rm.metric, ctxS);
     const norm = byRole ?? proNorm(table, rm.metric, ctxS);
     const direction = METRIC_DIRECTION[rm.metric];
+    const judged = canJudge(table, rm.metric, ctxS) && (!byRole || byRole.n >= MIN_ROLE_VERDICT_N);
     return {
       ...rm,
       key,
@@ -94,7 +97,7 @@ export function compareRoleMetrics(
       value: typeof value === "number" && Number.isFinite(value) ? value : null,
       norm,
       roleSpecific: byRole != null,
-      verdict: norm && direction ? verdictVs(value, norm, direction) : null,
+      verdict: judged && norm && direction ? verdictVs(value, norm, direction) : null,
     };
   });
 }

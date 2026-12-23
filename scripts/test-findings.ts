@@ -20,7 +20,9 @@ import {
   findingDef,
 } from "@/lib/findings/catalog";
 import { detectFindings, fromAim, fromMechanics } from "@/lib/findings/detect";
-import { buildReport, formatMetric, playerMetrics, type AimSummary, type MechanicsSummary } from "@/lib/findings/report";
+import { buildReport, formatMetric, allPlayerMetrics,
+  playerMetrics, type AimSummary, type MechanicsSummary } from "@/lib/findings/report";
+import { isHiddenMetric } from "@/lib/findings/hidden";
 import type { MovementMoment } from "@/lib/analysis/movement";
 import type { AimMoment } from "@/lib/analysis/aim";
 
@@ -77,7 +79,7 @@ check(
   mech[3].type === "late_strafe" && mech[3].values.some((v) => v.label === "Hamowanie" && v.value === 45) && mech[3].severity === "medium"
 );
 check("strafeMs 0 = moving_shot, not late_strafe", mech[4].type === "moving_shot");
-check("airborne advice is about landing", mech[5].type === "moving_shot" && /wyląduj/.test(mech[5].advice));
+check("airborne advice is about landing", mech[5].type === "moving_shot" && /wyląduj/i.test(mech[5].advice));
 check("movement enemy becomes the clip target", mech[0].targetSteamId === E);
 check("speed value carries the threshold", mech[0].values[0].value === 180 && mech[0].values[0].ref === 73);
 
@@ -95,7 +97,8 @@ const aim = fromAim([
       am("reaction", { value: 650, costly: true }),
       am("spray", { value: 9, enemy: undefined }),
       am("overflick", { value: 5 }),
-      am("dry_peek", { value: 240, costly: true }),
+      am("dry_peek", { value: 240, costly: true, advantage: true }),
+      am("dry_peek", { value: 120, costly: true, advantage: false }),
       am("noise", { value: 1.2, costly: true }),
       am("jump", { value: 600 }),
       am("air_shot", { weapon: "ak47", value: 250, enemy: undefined }),
@@ -105,11 +108,11 @@ const aim = fromAim([
   },
 ]);
 const byType = (t: string) => aim.filter((f) => f.type === t);
-check("one finding per aim moment, SSG jump shot skipped", aim.length === 10 && byType("air_shot").length === 1);
+check("one finding per aim moment, SSG jump shot skipped", aim.length === 11 && byType("air_shot").length === 1);
 check("costly 35° crosshair = high", byType("crosshair")[0].severity === "high");
 check("18° crosshair that did not cost = low", byType("crosshair")[1].severity === "low");
 check("650 ms reaction = high", byType("reaction")[0].severity === "high");
-check("lost dry peek = high", byType("dry_peek")[0].severity === "high");
+check("dry peek with a man up = high, otherwise medium", byType("dry_peek")[0].severity === "high" && byType("dry_peek")[1].severity === "medium");
 check("costly noise = high, plain jump = medium", byType("noise")[0].severity === "high" && byType("jump")[0].severity === "medium");
 check("enemy becomes the clip target", byType("dry_peek")[0].targetSteamId === E && byType("spray")[0].targetSteamId === null);
 check("reload without clip data has no clip value", byType("reload")[0].values.length === 0);
@@ -118,6 +121,9 @@ check("aim categories", byType("dry_peek")[0].category === "duels" && byType("no
 // ─── 4. Every finding ────────────────────────────────────
 
 const all = detectFindings({ mechanics: [{ steamId: P, moments: [mv({})] }], aim: [{ steamId: P, moments: [am("dry_peek", { costly: true }), am("crosshair", { roundNumber: 1 })] }] });
+const withHidden = { mechanics: [], aim: [{ steamId: P, moments: [am("noise", {}), am("reaction", { value: 650 }), am("dry_peek", { costly: true })] }] };
+check("detectFindings leaves out hidden types", detectFindings(withHidden).map((f) => f.type).join() === "dry_peek");
+check("…unless asked for them", detectFindings({ ...withHidden, includeHidden: true }).length === 3);
 check("detectFindings sorts by round, tick", all.map((f) => f.roundNumber).join(",") === "1,3,5");
 check(
   "every finding has round, tick, advice, category of its type",
@@ -145,13 +151,14 @@ const aimSummary: AimSummary = {
 };
 const metrics = playerMetrics(mechSummary, aimSummary);
 const metric = (k: string) => metrics.find((m) => m.key === k)!;
-check("14 metrics (4 mechanics + 10 aim)", metrics.length === 14);
+check("10 metrics (4 mechanics + 6 aim), 14 with the hidden ones", metrics.length === 10 && allPlayerMetrics(mechSummary, aimSummary).length === 14);
+check("hidden metrics never reach the player", metrics.every((m) => !isHiddenMetric(m.key)));
+check("time to damage is a number without a verdict", playerMetrics(mechSummary, { ...aimSummary, ttdSamples: 40 }).find((m) => m.key === "ttd")?.status === "none");
 check("40% first shots moving = bad", metric("moving_first").value === 40 && metric("moving_first").status === "bad");
 check("counter-strafe over 3 samples is not judged", metric("strafe").status === "none");
 check("time to damage over 2 samples is not judged", metric("ttd").status === "none");
 check("20% first bullet = bad, 55% HS = good", metric("first_bullet").status === "bad" && metric("hs").status === "good");
-check("reaction 280 ms = good", metric("reaction").status === "good");
-check("count metrics are judged at any sample size", metric("noise").status === "good");
+check("count metrics are judged at any sample size", metric("reload").status === "warn");
 check("formatMetric", formatMetric({ value: 8, unit: "°" }) === "8°" && formatMetric({ value: 280, unit: "ms" }) === "280 ms" && formatMetric({ value: null, unit: "%" }) === "–");
 
 // ─── 6. Report ───────────────────────────────────────────
@@ -161,9 +168,9 @@ const findings = [
   ...fromAim([{
     steamId: P,
     moments: [
-      am("dry_peek", { costly: true, roundNumber: 2 }),
-      am("dry_peek", { costly: true, roundNumber: 6 }),
-      am("dry_peek", { costly: true, roundNumber: 9 }),
+      am("dry_peek", { costly: true, advantage: true, roundNumber: 2 }),
+      am("dry_peek", { costly: true, advantage: true, roundNumber: 6 }),
+      am("dry_peek", { costly: true, advantage: true, roundNumber: 9 }),
       am("air_shot", { weapon: "ak47" }),
       am("air_shot", { weapon: "ak47", roundNumber: 8 }),
       am("crosshair", { value: 18, roundNumber: 10 }),
@@ -182,7 +189,7 @@ const dp = report.issues.find((i) => i.type === "dry_peek")!;
 check("dry peek issue: 3 high, all costly, worst first", dp.high === 3 && dp.costly === 3 && dp.findings[0].severity === "high");
 const ms = report.issues.find((i) => i.type === "moving_shot")!;
 check("moving shot findings ordered high → low", ms.findings[0].severity === "high" && ms.findings[ms.findings.length - 1].severity === "low");
-check("strengths = good metrics (HS, reaction…)", report.strengths.some((m) => m.key === "hs") && report.strengths.some((m) => m.key === "reaction") && report.strengths.every((m) => m.status === "good"));
+check("strengths = good metrics (HS…)", report.strengths.some((m) => m.key === "hs") && report.strengths.every((m) => m.status === "good"));
 check("a good metric with moments is not in the top", !topTypes.includes("crosshair") || metric("crosshair").status !== "good");
 check("8 categories, planned ones empty", report.byCategory.length === 8 &&
   report.byCategory.filter((c) => c.category.plannedIn).every((c) => c.issues.length === 0));
