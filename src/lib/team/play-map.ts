@@ -178,6 +178,8 @@ export function layoutLabels(asks: LabelAsk[], crop: RadarCrop, width: number, t
     let best: { spot: LabelSpot; box: Rect; cost: number } | null = null;
     [a.at, ...(a.or ?? [])].forEach((at, nth) => {
       const [x, y] = px(at);
+      // Off the picture (the other floor): its label would hang on the edge, next to nothing.
+      if (x < 0 || y < 0 || x > width || y > height) return;
       const centres: XY[] = a.on ? [[0, 0]] : [];
       for (const gap of GAPS) for (const [sx, sy] of AROUND) centres.push([sx * (a.w / 2 + a.r * (sx && sy ? 0.6 : 1) + gap), sy * (a.h / 2 + a.r * (sx && sy ? 0.6 : 1) + gap)]);
       centres.forEach(([ox, oy], j) => {

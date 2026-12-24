@@ -395,7 +395,7 @@ function Preview({ mapRef, view, map, mapName, data, items, visible, item, index
         }
       >
         <div ref={mapRef} className="flex scroll-mt-14 flex-wrap items-baseline gap-x-4 gap-y-0.5 border-b border-[var(--border)] px-3 py-1.5 text-xs text-[var(--text-secondary)] sm:px-5">
-          <p className="min-w-0 max-w-full truncate sm:flex-1 sm:basis-0">
+          <p className={cn("min-w-0 max-w-full sm:flex-1 sm:basis-0", view === "utility" ? "line-clamp-2" : "truncate")}>
             {item.round && (
               <span className="mr-1.5 font-mono" style={{ color: SIDE_VAR[item.side] }}>
                 {item.side}

@@ -145,7 +145,9 @@ export async function MapAnalysis({
   const items = view.data.groups.flatMap((g) => g.items);
   const watchText = (n: number) => t(`teamMap.watch_${pluralForm(locale, n)}`, { n });
   const side = q.view === "plays" ? "T" : "CT";
-  const people = q.view === "setups" || q.view === "plays" ? peopleTable(report, rounds, side, t("teamMap.other")) : null;
+  // With one site picked: where they stand when they go there.
+  const stood = q.view === "plays" && q.bomb ? rounds.filter((r) => (r.aim ?? "none") === q.bomb) : rounds;
+  const people = q.view === "setups" || q.view === "plays" ? peopleTable(report, stood, side, t("teamMap.other")) : null;
   const infoKey = INFO_KEY[q.view];
   const titles = whose === "own" ? OWN_TITLE : RIVAL_TITLE;
 
