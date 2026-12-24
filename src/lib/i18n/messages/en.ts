@@ -200,6 +200,8 @@ export const en: Messages = {
     minutesAgo: "{n} min ago",
     hoursAgo: "{n} h ago",
     someone: "A player",
+    helpCodeTitle: "We issued a code for your password",
+    helpCodeBody: "Not you? Make a new backup code in Settings and that one stops working.",
     friendRequestTitle: "Friend request",
     friendRequestBody: "{name} wants to add you as a friend.",
     friendAcceptedTitle: "New friend",

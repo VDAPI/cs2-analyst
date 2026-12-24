@@ -7,6 +7,7 @@ import { Loader2, Pencil, ShieldCheck, Users } from "lucide-react";
 import { Badge, Button, buttonVariants, Checkbox, EmptyState, Input, useToast } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/format";
+import { HelpCode } from "./help-code";
 import { MonoDigits } from "./mono-digits";
 import { formatDate } from "@/lib/utils/formatters";
 import type { AdminUserRow } from "@/lib/admin/data";
@@ -144,13 +145,18 @@ export function AdminUsersList({
   users,
   selfId,
   planLimits,
+  helpHours,
 }: {
   users: AdminUserRow[];
   selfId: string;
   planLimits: Record<Plan, string>;
+  /** How long a help code works. */
+  helpHours: number;
 }) {
   const t = useT();
   const [editing, setEditing] = useState<string | null>(null);
+  // A help code is being issued or shown (only once): the row stays open until "Done".
+  const [codeOpen, setCodeOpen] = useState(false);
 
   if (users.length === 0) {
     return (
@@ -257,6 +263,7 @@ export function AdminUsersList({
                     size="icon"
                     aria-label={t("admin.users.edit", { name: u.label })}
                     aria-expanded={editing === u.id}
+                    disabled={codeOpen}
                     onClick={() => setEditing(editing === u.id ? null : u.id)}
                   >
                     <Pencil className="h-4 w-4" aria-hidden />
@@ -264,12 +271,18 @@ export function AdminUsersList({
                 </div>
               </div>
               {editing === u.id && (
-                <UserEditor
-                  user={u}
-                  isSelf={u.id === selfId}
-                  planLimits={planLimits}
-                  onDone={() => setEditing(null)}
-                />
+                <>
+                  {/* Hidden, not gone: unsaved changes are still there afterwards. */}
+                  <div hidden={codeOpen}>
+                    <UserEditor
+                      user={u}
+                      isSelf={u.id === selfId}
+                      planLimits={planLimits}
+                      onDone={() => setEditing(null)}
+                    />
+                  </div>
+                  <HelpCode user={u} hours={helpHours} onOpenChange={setCodeOpen} />
+                </>
               )}
             </li>
           );

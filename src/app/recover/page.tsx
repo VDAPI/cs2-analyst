@@ -30,15 +30,15 @@ export default async function RecoverPage({ searchParams }: Props) {
             <AuthLink href={withCallback("/login", callback)}>{t("auth.steamLinkedOnly")}</AuthLink>
           </p>
         )}
-        <p className="-my-2 text-[13px]">
+        <p className={contact ? "-mt-2 text-[13px]" : "-my-2 text-[13px]"}>
           <AuthLink href={withCallback("/login", callback)}>{t("auth.signIn")}</AuthLink>
         </p>
         {contact && (
-          <p className="-mb-2 text-[13px] text-[var(--text-secondary)]">
-            {t("auth.recoverContact")}{" "}
+          <p className="-mb-2 text-[13px] leading-5 text-[var(--text-secondary)]">
+            <span className="block">{t("auth.recoverContact")}</span>
             <a
               href={`mailto:${contact}`}
-              className="inline-flex min-h-11 items-center break-all font-semibold text-[var(--accent)] hover:text-[var(--accent-hover)]"
+              className="-mt-2.5 inline-flex min-h-11 items-center break-all font-semibold text-[var(--accent)] hover:text-[var(--accent-hover)]"
             >
               {contact}
             </a>

@@ -1,6 +1,7 @@
 /**
  * DB reads for the admin panel (server only).
  */
+import { helpCodeRefusal, type HelpCodeRefusal } from "@/lib/account/recovery";
 import type { ParseStatus, Plan, Prisma, UploadSource, UserRole } from "@prisma/client";
 import { cache } from "react";
 import { prisma } from "@/lib/db/prisma";
@@ -318,6 +319,10 @@ export interface AdminUserRow {
   totalAnalyses: number;
   failedAnalyses: number;
   createdAt: string;
+  /** Why a help code can't be issued for this account. */
+  helpRefusal: HelpCodeRefusal | null;
+  /** The newest code an admin issued for a forgotten password. */
+  lastHelpCode: { at: string; admin: string | null; state: "used" | "waiting" | "expired" } | null;
 }
 
 function finiteOrNull(n: number): number | null {
@@ -373,6 +378,13 @@ export async function getAdminUsers(query: string): Promise<{ total: number; new
         role: true,
         monthlyDemoLimit: true,
         createdAt: true,
+        password: true,
+        adminRemovedAt: true,
+        helpCodes: {
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: { createdAt: true, expiresAt: true, usedAt: true, admin: { select: { id: true, email: true, name: true, faceitNickname: true } } },
+        },
         subscriptions: { where: { status: { in: [...GRANTING_STATUSES] } }, select: { id: true }, take: 1 },
       },
     }),
@@ -419,6 +431,14 @@ export async function getAdminUsers(query: string): Promise<{ total: number; new
     totalAnalyses: totals.get(u.id)?.total ?? 0,
     failedAnalyses: totals.get(u.id)?.failed ?? 0,
     createdAt: u.createdAt.toISOString(),
+    helpRefusal: u.email ? helpCodeRefusal(u) : ("no_password" as const),
+    lastHelpCode: u.helpCodes[0]
+      ? {
+          at: u.helpCodes[0].createdAt.toISOString(),
+          admin: u.helpCodes[0].admin && userLabel(u.helpCodes[0].admin),
+          state: u.helpCodes[0].usedAt ? ("used" as const) : u.helpCodes[0].expiresAt > new Date() ? ("waiting" as const) : ("expired" as const),
+        }
+      : null,
   }));
   return { total, new7d, rows };
 }

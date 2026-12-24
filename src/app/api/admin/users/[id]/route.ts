@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { changeRole } from "@/lib/account/recovery";
 import { prisma } from "@/lib/db/prisma";
 import { GRANTING_STATUSES } from "@/lib/billing/state";
 import { getAdminUser } from "@/lib/admin/session";
@@ -36,10 +37,14 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (live > 0) return NextResponse.json({ error: "Plan ustawia Stripe" }, { status: 409 });
   }
 
-  const user = await prisma.user.update({
-    where: { id },
-    data,
-    select: { id: true, plan: true, role: true, monthlyDemoLimit: true },
+  const { role, ...rest } = data;
+  const user = await prisma.$transaction(async (tx) => {
+    if (role) await changeRole(tx, id, role);
+    return tx.user.update({
+      where: { id },
+      data: rest,
+      select: { id: true, plan: true, role: true, monthlyDemoLimit: true },
+    });
   });
   console.log(`[admin] user=${id} updated by=${admin.id}: ${JSON.stringify(data)}`);
   return NextResponse.json({ user });

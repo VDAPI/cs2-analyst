@@ -64,7 +64,7 @@ Aplikacja działa bez żadnych kluczy: konto, wgrywanie dem, raport, replay 2D, 
 | `STEAM_API_KEY` | Logowanie przez Steam i historia meczów Premier | <https://steamcommunity.com/dev/apikey> |
 | `DISCORD_BOT_TOKEN` | Bot Discord: wiadomość „analiza gotowa”, `/stats`, `/ostatni-mecz` (patrz [punkt 11](#11-bot-discord)). Webhook kanału działa bez niego. | <https://discord.com/developers/applications> → twoja aplikacja → Bot → Reset Token |
 | `STRIPE_SECRET_KEY` | Testowe płatności za plan Pro i Drużyna (patrz [punkt 10](#10-płatności-testowe-stripe)). Tylko klucz testowy `sk_test_…`. | <https://dashboard.stripe.com/test/apikeys> |
-| `CONTACT_EMAIL` | Adres, pod który pisze gracz bez hasła i kodu zapasowego (ekran „Nie pamiętam hasła”). Pusty = nie pokazujemy kontaktu. | Twój adres; zmieniasz go tylko tutaj |
+| `CONTACT_EMAIL` | Adres, pod który pisze gracz bez hasła i kodu zapasowego (ekran „Nie pamiętam hasła”). Pusty = nie pokazujemy kontaktu. Kod dla takiego gracza wydajesz w panelu admina: Konta → ołówek → Zapomniane hasło. | Twój adres; zmieniasz go tylko tutaj |
 
 Jak wpisać klucze:
 
