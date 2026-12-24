@@ -11,7 +11,7 @@ import type { PrismaClient } from "@prisma/client";
 import { TRADE_WINDOW_S } from "@/lib/analysis/tactics";
 import { findingDef } from "@/lib/findings/catalog";
 import { findingsStamp, getFindings } from "@/lib/findings/persist";
-import { createSideResolver, otherSide, type ScoredRound, type Side } from "@/lib/utils/sideSplit";
+import { createSideResolver, otherSide, type Side } from "@/lib/utils/sideSplit";
 import { TRADE_S, buyKind, type BuyKind } from "./antistrat";
 import { canManageRivals, rivalSideInMatch, type FinalSide, type TeamRoleName } from "./roster";
 import type { RivalRow } from "./rival-list";
