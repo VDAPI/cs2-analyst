@@ -153,6 +153,8 @@ const AROUND: XY[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1]
 const GAPS = [4, 14];
 /** Share of a label another mark may cover before the label is better left out. */
 const MAX_COVERED = 0.45;
+/** Clear pixels between two labels in one line. */
+const LABEL_GAP = 5;
 
 /**
  * A place for every label of a picture `width` screen pixels wide, in order:
@@ -183,7 +185,8 @@ export function layoutLabels(asks: LabelAsk[], crop: RadarCrop, width: number, t
         const cx = Math.min(Math.max(x + ox, a.w / 2 + 2), width - a.w / 2 - 2);
         const cy = Math.min(Math.max(y + oy, a.h / 2 + 2), height - a.h / 2 - 2);
         const box: Rect = [cx - a.w / 2, cy - a.h / 2, cx + a.w / 2, cy + a.h / 2];
-        if (placed.some((p) => overlap(box, p) > 1)) return;
+        // Two numbers side by side read as one ("2" and "4" as 24).
+        if (placed.some((p) => overlap([box[0] - LABEL_GAP, box[1], box[2] + LABEL_GAP, box[3]], p) > 1)) return;
         const covered = [...own, ...others].reduce((sum, m) => sum + overlap(box, m), 0) / area;
         const cost = covered + j * 0.004 + nth * 0.05;
         if (covered <= MAX_COVERED && (!best || cost < best.cost)) best = { spot: { at, dx: Math.round(cx - x), dy: Math.round(cy - y) }, box, cost };
