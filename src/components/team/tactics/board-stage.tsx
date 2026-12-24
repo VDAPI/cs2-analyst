@@ -7,7 +7,7 @@ import { drawBoardItems, hasAction, hitBoardItem, nadeCallouts, planLabels, play
 import { pageFont } from "@/lib/canvas/page-font";
 import { CANVAS_COLORS } from "@/lib/canvas/palette";
 import type { RadarConfig } from "@/lib/canvas/radar";
-import { clockText, type BoardItem, type BoardSide, type BoardStep, type XY } from "@/lib/team/board";
+import { clockText, playerIn, type BoardItem, type BoardSide, type BoardStep, type XY } from "@/lib/team/board";
 import { placeAt, type BoardPlace } from "@/lib/team/board-place-name";
 import { nadeLeft, playClock, stepMs, thrownIn } from "@/lib/team/board-time";
 import { floorCut, layWays, type LaidWay } from "@/lib/team/board-ways";
@@ -152,7 +152,8 @@ export function paintBoard(ctx: CanvasRenderingContext2D, o: PaintOptions, plan:
     unitPx: unitPxOf(o.config, size),
     ours: o.ours,
     selectedId: o.selectedId,
-    focus: o.focus,
+    // Once he is dead the rest of the tactic is what there is to see.
+    focus: o.focus && playerIn(steps[step], o.focus) ? o.focus : null,
     numbers: plan.numbers,
     thrown: draft ? new Set([...plan.thrown, draft.id]) : plan.thrown,
     frame,
@@ -186,6 +187,7 @@ function radarAt(radar: HTMLImageElement, px: number): CanvasImageSource {
 export function BoardStage({ config, mapName, steps, step, ours, places, label, selectedId, draft, run, onStep, onEnd, onFrame, input, onPlayer, focus, names, big, title, note, precise, overlay, children, className }: BoardStageProps) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
   const [rect, setRect] = useState({ w: 0, h: 0 });
   /** Where the viewer moved the map to; null = the step's own view. */
   const [held, setHeld] = useState<View | null>(null);
@@ -195,10 +197,16 @@ export function BoardStage({ config, mapName, steps, step, ours, places, label, 
   const [fonts, setFonts] = useState(0);
   const t = useT();
 
+  /** The size of the stage, but not under a finger: picking a player opens his job below, and the map must stay where it is being touched. */
+  const measure = useRef(() => {
+    const el = box.current;
+    if (el && pointers.current.size === 0) setRect((had) => (had.w === el.clientWidth && had.h === el.clientHeight ? had : { w: el.clientWidth, h: el.clientHeight }));
+  });
+
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setRect({ w: el.clientWidth, h: el.clientHeight }));
+    const ro = new ResizeObserver(() => measure.current());
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -338,7 +346,6 @@ export function BoardStage({ config, mapName, steps, step, ours, places, label, 
     hold({ zoom, cx: cx + dx / s - dx / next, cy: cy + dy / s - dy / next });
   }, [hold]);
 
-  const pointers = useRef(new Map<number, { x: number; y: number }>());
   const mode = useRef<"idle" | "tool" | "pan" | "pinch">("idle");
   /** Where a finger went down, while it may still be a tap. */
   const tap = useRef<{ x: number; y: number } | null>(null);
@@ -414,6 +421,7 @@ export function BoardStage({ config, mapName, steps, step, ours, places, label, 
     tap.current = null;
     // After a pinch the finger that stays must not start drawing.
     mode.current = pointers.current.size > 0 ? "pan" : "idle";
+    measure.current();
   }
 
   const stage: StageView = { toPx: ([x, y]) => ({ x: x * size + ox, y: y * size + oy }), width: rect.w, height: rect.h };
@@ -424,8 +432,8 @@ export function BoardStage({ config, mapName, steps, step, ours, places, label, 
         ref={canvas}
         role="img"
         aria-label={label}
-        className={cn("absolute inset-0 h-full w-full select-none", precise && !busy ? "cursor-crosshair" : zoomed ? "cursor-grab active:cursor-grabbing" : "cursor-default")}
-        style={{ touchAction: zoomed || precise ? "none" : "pan-y" }}
+        className={cn("absolute left-0 top-0 select-none", precise && !busy ? "cursor-crosshair" : zoomed ? "cursor-grab active:cursor-grabbing" : "cursor-default")}
+        style={{ width: rect.w, height: rect.h, touchAction: zoomed || precise ? "none" : "pan-y" }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

@@ -462,7 +462,13 @@ function drawWay(ctx: CanvasRenderingContext2D, item: Extract<BoardItem, { kind:
   };
   line(0, walked, 0.3);
   line(walked, 1, 1);
-  if (walked > 0.97) return;
+}
+
+/** Its head and the player's number: after every line, or another way would cross the number out. */
+function drawTip(ctx: CanvasRenderingContext2D, item: Extract<BoardItem, { kind: "arrow" }>, way: LaidWay, o: BoardDrawOpts, selected: boolean) {
+  if ((o.frame?.walked.get(item.by!) ?? 0) > 0.97) return;
+  const { size, ui } = o;
+  const color = COLOR[item.color];
   const pts = way.points;
   if (!way.far) {
     ctx.fillStyle = color;
@@ -682,11 +688,16 @@ export function drawBoardItems(ctx: CanvasRenderingContext2D, items: BoardItem[]
       ctx.restore();
     }
   };
+  const wayOfItem = (item: BoardItem) => (item.kind === "arrow" && item.by ? o.ways?.get(item.by) : undefined);
   each((item, selected) => {
-    const way = item.kind === "arrow" && item.by ? o.ways?.get(item.by) : undefined;
+    const way = wayOfItem(item);
     if (way && item.kind === "arrow") drawWay(ctx, item, way, o, selected);
     else if (item.kind === "line" || item.kind === "arrow") strokeLine(ctx, item, o, selected);
     else if (item.kind === "util") drawNade(ctx, item, items, o, selected);
+  });
+  each((item, selected) => {
+    const way = wayOfItem(item);
+    if (way && item.kind === "arrow") drawTip(ctx, item, way, o, selected);
   });
   each((item, selected) => {
     if (item.kind === "util") nadeMark(ctx, item, items, o);

@@ -59,7 +59,8 @@ export function StepTasks({ steps, step, ours, places, focus, selectedId, flying
   const nades = throwsOf(steps, step);
   const players = stepPlayers(steps, step, ours);
   const timed = nades.some((n) => n.clock != null);
-  const back = (mine: boolean) => focus != null && !mine && "opacity-35";
+  const here = focus != null && !!playerIn(steps[step], focus);
+  const back = (mine: boolean) => here && !mine && "opacity-35";
 
   return (
     <>
@@ -131,7 +132,7 @@ export function StepTasks({ steps, step, ours, places, focus, selectedId, flying
   );
 }
 
-/** Phones: a number per player over the time axis; the picked one's job in one line above, over the map. */
+/** Phones: a number per player over the time axis, and above them the picked one's job. */
 export function TaskStrip({ steps, step, ours, places, focus, onFocus, className }: { steps: BoardStep[]; step: number; ours: BoardSide | null; places: BoardPlace[]; focus: string | null; onFocus: (id: string | null) => void; className?: string }) {
   const t = useT();
   const numbers = tokenNumbers(steps);
@@ -143,19 +144,29 @@ export function TaskStrip({ steps, step, ours, places, focus, onFocus, className
   const to = way ? (placeAt(places, endOf(steps[step], who.id)!) ?? t("teamTactics.moves")) : null;
   const at = now && placeAt(places, [now.x, now.y]);
   const nades = who ? throwsOf(steps, step).filter((n) => n.by === who.id) : [];
+  // The same grenade to the same place twice in a row is one thing to remember with two times.
+  const jobs: Array<{ id: string; type: BoardNade["type"]; clocks: string[]; place: string | null }> = [];
+  for (const n of nades) {
+    const place = placeAt(places, [n.x, n.y]);
+    const last = jobs[jobs.length - 1];
+    const clocks = n.clock != null ? [clockText(n.clock)] : [];
+    if (last && clocks.length > 0 && last.type === n.type && last.place === place) last.clocks.push(...clocks);
+    else jobs.push({ id: n.id, type: n.type, clocks, place });
+  }
   if (all.length === 0) return null;
 
   return (
-    <div className={cn("relative border-t border-[var(--border)] bg-[var(--surface-1)]", className)}>
+    <div className={cn("border-t border-[var(--border)] bg-[var(--surface-1)]", className)}>
       {who && (
-        <p aria-live="polite" className="absolute inset-x-0 bottom-full flex flex-wrap items-center gap-x-2.5 gap-y-0.5 border-t border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 text-[15px] leading-6">
+        // Two lines whatever the step: the map above must not change its size while it plays.
+        <p aria-live="polite" className="flex min-h-16 flex-wrap content-center items-center gap-x-2.5 px-3 py-1.5 text-[15px] leading-6">
           <b className="max-w-[45%] truncate">{who.label.length > 2 ? who.label : t("teamTactics.playerN", { n: numbers.get(who.id) ?? "" })}</b>
           {!now && <span className="text-[var(--text-tertiary)]">{t("teamTactics.away")}</span>}
-          {nades.map((n) => (
-            <span key={n.id} className="flex items-center gap-1.5 whitespace-nowrap">
-              {n.clock != null && <span className="font-mono font-semibold tabular-nums">{clockText(n.clock)}</span>}
-              <NadeLetter type={n.type} />
-              {placeAt(places, [n.x, n.y]) ?? NADE_LABEL[n.type]}
+          {jobs.map(({ id, type, clocks, place }) => (
+            <span key={id} className="flex items-center gap-1.5 whitespace-nowrap">
+              {clocks.length > 0 && <span className="font-mono font-semibold tabular-nums">{clocks.join(" ")}</span>}
+              <NadeLetter type={type} />
+              {place ?? NADE_LABEL[type]}
             </span>
           ))}
           {(to || (nades.length === 0 && at)) && (

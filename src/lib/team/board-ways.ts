@@ -25,7 +25,7 @@ const STEP = 6;
 /** Room between two ways in one corridor, px between their middles. */
 const LANE = 7;
 /** Tips closer than this are moved apart, px. */
-export const TIP_GAP = 17;
+const TIP_GAP = 17;
 /** The last stretch of a way that bends to its moved tip, px. */
 const TIP_BEND = 42;
 /** A tip this close to its own token gets no number, px. */
