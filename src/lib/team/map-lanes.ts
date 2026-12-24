@@ -196,7 +196,7 @@ const TALK: Record<string, MapTalk> = {
     zones: [
       { name: "A", side: "A", spots: ["A"], places: ["tramp", "palace", "palaceinterior", "palacealley"] },
       { name: "Mid", side: "mid", spots: ["Con", "Window", "Short"], places: ["topofmid"] },
-      { name: "B", side: "B", spots: ["B"], places: ["house", "backalley"] },
+      { name: "B", side: "B", spots: ["B"], places: ["house", "backalley", "sidealley"] },
     ],
     // Underpass comes out at the bottom of Short.
     rooms: { Underpass: "Short" },
