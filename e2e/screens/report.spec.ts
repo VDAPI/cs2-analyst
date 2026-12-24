@@ -48,7 +48,7 @@ test("okno klipu: klawiatura, adres i przejście do replayu", async ({ page, see
 test("mecz bez kosztownych błędów: liczby, lista śmierci i klip każdej z nich", async ({ page, seed }) => {
   await page.goto(`/report/${seed.matchIds[0]}`);
   await expect(page.getByRole("heading", { level: 2, name: "Bez kosztownych błędów" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Najdalej od pro" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Liczby", exact: true })).toBeVisible();
   await page.getByRole("button", { name: /^Otwórz klip śmierci: runda \d+/ }).first().click();
   const clip = page.getByRole("dialog");
   await expectCanvasPainted(page, "[role=dialog] canvas");

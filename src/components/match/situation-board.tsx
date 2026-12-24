@@ -15,6 +15,7 @@ import { SituationCard, type InsightView } from "./situation-card";
 import { SituationDialog } from "./situation-dialog";
 import { DeathMark, Nums } from "./situation-parts";
 import type { DeathView, SituationView } from "./situation-view";
+import { SituationWatch } from "./situation-watch";
 
 /** Where a situation's 2D data comes from. */
 export interface ClipSource {
@@ -51,7 +52,7 @@ const PLACES = "raport.miejsca";
 
 /**
  * The first tab of a report: costly situations as at most three conclusions,
- * every death of the match with its clip, and the numbers next to the pros.
+ * every death of the match with its clip, and the numbers next to the match.
  * Most matches hold few certain mistakes, so the deaths and the numbers carry
  * the tab when there are none.
  */
@@ -101,6 +102,7 @@ export function SituationBoard({
     setWatching({ key, cause, keys });
     writeUrl(key);
   }, []);
+  const watchAll = useCallback((keys: string[], cause: Cause | null) => watch(keys[0], cause, keys), [watch]);
   const close = useCallback(() => {
     setWatching(null);
     writeUrl(null);
@@ -125,7 +127,6 @@ export function SituationBoard({
       onClose={close}
     />
   );
-  // Without a costly mistake the numbers are the first thing to work on.
   const deathsPanel = (
     <Panel
       key={DEATHS}
@@ -156,9 +157,11 @@ export function SituationBoard({
     </Panel>
   );
   const numbersPanel = (
-    <Panel key={NUMBERS} id={NUMBERS} title={t("raport.gora.numbers.title")} summary={numbers.summary}>
-      {numbers.content}
-    </Panel>
+    <Studio inset>
+      <Panel id={NUMBERS} title={t("raport.gora.numbers.title")} summary={numbers.summary}>
+        <SituationWatch.Provider value={watchAll}>{numbers.content}</SituationWatch.Provider>
+      </Panel>
+    </Studio>
   );
 
   return (
@@ -255,14 +258,11 @@ export function SituationBoard({
         </section>
       )}
 
+      {/* Without a costly mistake the numbers are the first thing to work on. */}
+      {costly.length === 0 && numbersPanel}
       <Studio inset>
         <StudioColumns
-          left={{
-            panels: [DEATHS, NUMBERS],
-            content: (<>
-              {costly.length > 0 ? [deathsPanel, numbersPanel] : [numbersPanel, deathsPanel]}
-            </>),
-          }}
+          left={{ panels: [DEATHS], content: deathsPanel }}
           right={{
             panels: [PLACES],
             content: (
@@ -282,6 +282,7 @@ export function SituationBoard({
           }}
         />
       </Studio>
+      {costly.length > 0 && numbersPanel}
 
       {dialog}
     </div>

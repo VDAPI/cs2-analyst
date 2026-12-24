@@ -15,6 +15,10 @@ export const miary = {
   same_spot: "To samo miejsce CT",
   unused_utility: "Granaty na śmierć",
   team_flash: "Ślepi koledzy na flash",
+  flash_blind: "Ślepi rywale na flash",
   flash_follow: "Flashe z wejściem",
+  he_damage: "Obrażenia na HE",
+  molotov_damage: "Obrażenia na molotova",
+  bad_force: "Przegrane force'y",
   smoke_wasted: "Zmarnowane smoki",
 } as const;

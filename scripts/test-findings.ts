@@ -32,14 +32,14 @@ import { buildReport, formatMetric, allPlayerMetrics,
 import { isHiddenMetric } from "@/lib/findings/hidden";
 import { fmtRoundTime } from "@/lib/findings/clock";
 import { CAUSES, causeAdvice, causeName, causeOf } from "@/lib/findings/causes";
-import { buildMechanicsView, mechanicsMoments, PRO_BAND, scalePos } from "@/lib/findings/mechanics-view";
+import { buildMechanicsView, mechanicsMoments, weaponRows } from "@/lib/findings/mechanics-view";
 import { compareStats, COMPARE_STATS, summarizeShared, Z_CERTAIN, type CompareMatch, type SharedMatch } from "@/lib/match/compare";
 import {
   buildPlayerHistory, form, mapShares, MIN_RATE_SAMPLES, positionRows, RATE_PARTS, rateRows,
   type HistoryMatchInput, type RateInput,
 } from "@/lib/findings/player-history";
 import { mainKiller, playerDeaths, spreadMarks } from "@/lib/findings/deaths";
-import { numbersVsPro } from "@/lib/findings/numbers";
+import { buildAxis, measuredNorm, numberRow, numbersInMatch, standingOf, type PlayerNumbers } from "@/lib/findings/numbers";
 import { proNorm } from "@/lib/norms/norms";
 import { SITUATION_CLIP_S, buildSituations, costlyCounts, shownSituations, situationClip, type Situation, type SituationKill } from "@/lib/findings/situations";
 import type { FindingView } from "@/lib/findings/view";
@@ -266,22 +266,35 @@ check("every cause has a name and advice of at most 10 words, PL and EN", (["pl"
 // ─── 8. Mechanics screen ─────────────────────────────────
 
 const pro = (p25: number, p50: number, p75: number, source: "pro" | "reference" = "reference") => ({ p25, p50, p75, p10: null, p90: null, n: 0, source, metric: "", map: "all" });
-const mechOf = (over: Partial<MechanicsSummary>): MechanicsSummary => ({ firstShots: 14, firstShotsMoving: 5, firstShotHits: 7, hits: 25, headHits: 3, counterStrafes: 10, counterStrafeAvgMs: 43, ...over });
-const norms: Record<string, ReturnType<typeof pro>> = { moving_first: pro(8, 12, 17), first_bullet: pro(42, 48, 55), hs: pro(20, 24, 28), strafe: pro(45, 55, 68) };
-const mechView = (mine: Partial<MechanicsSummary>, normOf: (k: string) => ReturnType<typeof pro> | null = (k) => norms[k] ?? null, aim: AimSummary | null = null, judged = true) =>
-  buildMechanicsView([{ steamId: E, mech: mechOf({ firstShots: 9, firstShotsMoving: 2 }), aim: null }, { steamId: P, mech: mechOf(mine), aim }], P, { rounds: 10, normOf, judged: () => judged, costly: sit.costly as unknown as Situation[] });
-const mechV1 = mechView({});
-check("mechanics: furthest from pro is first, with its costly situations", mechV1.farthest === "moving_first" && mechV1.main[0].metric.key === "moving_first" && mechV1.main[0].situations.length === 2 && !mechV1.allSmall);
-check("mechanics: tries behind each rate, small samples flagged", mechV1.main[0].me.part === 5 && mechV1.main[0].me.samples === 14 && !mechV1.main[0].me.small && mechV1.main[0].mates[0].small);
-check("mechanics: estimated norms give a place but no verdict", mechV1.main.every((r) => r.verdict === null && r.me.pos !== null));
-check("mechanics: measured norms give a verdict", mechView({}, () => pro(8, 12, 17, "pro")).main.find((r) => r.metric.key === "moving_first")!.verdict === "worse");
-check("mechanics: no verdict before the pools are big enough", mechView({}, () => pro(8, 12, 17, "pro"), null, false).main.every((r) => r.verdict === null && r.me.pos !== null));
-check("mechanics: a metric that isn't reported has no row", !mechV1.main.some((r) => r.metric.key === "spray" || r.metric.key === "crosshair") && mechV1.other.length === 0);
-const tiny = mechView({ firstShots: 4, firstShotsMoving: 4, firstShotHits: 0, hits: 3, headHits: 0, counterStrafes: 1 });
-check("mechanics: a tiny sample is never singled out", tiny.farthest === null && tiny.allSmall);
-check("mechanics: no norms → rows without a scale", mechView({}, () => null).main.every((r) => r.pro === null && r.me.pos === null) && mechView({}, () => null).farthest === null);
-check("mechanics: scale keeps the pro range in place and the worse side left", scalePos(17, norms.moving_first, "lower") === PRO_BAND.from && Math.round(scalePos(8, norms.moving_first, "lower")) === PRO_BAND.to &&
-  scalePos(36, norms.moving_first, "lower") < PRO_BAND.from && scalePos(0, norms.moving_first, "lower") > PRO_BAND.to && scalePos(12, norms.hs, "higher") < PRO_BAND.from && scalePos(0, pro(0, 0, 0), "lower") === 50 && scalePos(3, pro(0, 0, 0), "lower") < PRO_BAND.from);
+const mechOf = (over: Partial<MechanicsSummary>): MechanicsSummary => ({ firstShots: 40, firstShotsMoving: 12, firstShotHits: 16, hits: 60, headHits: 12, counterStrafes: 20, counterStrafeAvgMs: 60, ...over });
+/** The player against nine ordinary ones; the first four are teammates. */
+const mechView = (mine: Partial<MechanicsSummary>, normOf: (k: string) => ReturnType<typeof pro> | null = () => null, judged = true, peers = 9) =>
+  buildMechanicsView(
+    [
+      ...Array.from({ length: peers }, (_, i) => ({ steamId: `q${i}`, name: `q${i}`, mate: i < 4, mech: mechOf({ firstShotsMoving: 10 + (i % 5), counterStrafeAvgMs: 50 + i * 3 }), aim: null })),
+      { steamId: P, name: "P", mate: false, mech: mechOf(mine), aim: null },
+    ],
+    P,
+    { normOf, judged: () => judged, situations: sit.all as unknown as Situation[] }
+  );
+const rowOf = (v: ReturnType<typeof mechView>, key: string) => [...v.main, ...v.other].find((r) => r.metric.key === key)!;
+const runs = mechView({ firstShotsMoving: 32 });
+check("mechanics: the weakest number of the match leads, with its costly situations", runs.spotlight?.metric.key === "moving_first" && runs.spotlight.out === "worst" && runs.spotlight.costly && runs.spotlight.situations.length === 2 && runs.spotlight.standing?.from === 10);
+check("mechanics: within the noise nothing is singled out, the highest place opens the screen unmarked", (({ spotlight: s }) => s != null && s.out === null && s.situations.length === 0)(mechView({})));
+check("mechanics: with nothing weak the best number leads, without moments", (({ spotlight: s }) => s?.metric.key === "first_bullet" && s.out === "best" && s.situations.length === 0)(mechView({ firstShotHits: 34 })));
+check("mechanics: tries behind each rate; a handful has no place", (({ me, standing, axis }) => me.part === 4 && me.samples === 5 && me.small && standing === null && axis?.me === null && axis.others.length === 9)(rowOf(mechView({ firstShots: 5, firstShotsMoving: 4 }), "moving_first")));
+check("mechanics: a tiny sample is never singled out", (() => { const v = mechView({ firstShots: 4, firstShotsMoving: 4, firstShotHits: 0, hits: 3, headHits: 0, counterStrafes: 1 }); return v.spotlight === null && v.main.every((r) => r.me.small && r.out === null); })());
+check("mechanics: teammates only beside the player, the best of the team marked", (({ me, mates }) => mates.length === 4 && mates.map((c) => c.best).join() === "true,false,false,false" && !me.best)(rowOf(runs, "strafe")));
+check("mechanics: estimated norms are never shown", (() => { const r = rowOf(mechView({ firstShotsMoving: 32 }, () => pro(8, 12, 17)), "moving_first"); return r.axis?.pro === null && r.verdict === null; })());
+check("mechanics: measured norms give a mark and, once the pools are big enough, a verdict", (() => {
+  const norm = () => pro(8, 12, 17, "pro");
+  const [judgedRow, early] = [true, false].map((j) => rowOf(mechView({ firstShotsMoving: 32 }, norm, j), "moving_first"));
+  return judgedRow.axis?.pro?.value === 12 && judgedRow.verdict === "worse" && early.axis?.pro?.value === 12 && early.verdict === null;
+})());
+check("mechanics: a metric that isn't reported has no row", !runs.main.some((r) => r.metric.key === "spray" || r.metric.key === "crosshair") && runs.other.length === 0);
+const gun = (weapon: string, hits: number, shots: number) => ({ weapon, hits, shots, movingShots: 0, firstShots: 0, firstShotsMoving: 0, firstShotHits: 0, headHits: 0 });
+const guns = weaponRows([gun("mp9", 60, 120), gun("ak47", 24, 120), gun("m4a1", 1, 80), gun("awp", 5, 9), gun("nova", 9, 40)], Array.from({ length: 4 }, () => [gun("ak47", 20, 100), gun("mp9", 25, 100), gun("galilar", 20, 100)]));
+check("weapons: strong, level and weak against the same weapon, its class when nobody else had it", guns.map((g) => `${g.weapon}:${g.out ?? "-"}:${g.rest?.by ?? "-"}`).join() === "mp9:best:weapon,ak47:-:weapon,m4a1:worst:class,nova:-:-,awp:-:-" && guns[4].small);
 const moments8 = mechanicsMoments(sit.all.map((s) => ({ ...s, findings: s.findings.map((f) => ({ ...f, category: FINDING_TYPES[f.type as FindingType].category })) })) as unknown as Situation[]);
 check("mechanics: moments keep only mechanical causes", moments8.length === 4 && moments8.every((m) => !m.causes.includes("alone") && !m.causes.includes("missedTrade")));
 // ─── 9. Two players compared ─────────────────────────────
@@ -480,13 +493,47 @@ check("main killer: three deaths and at least half of them", mainKiller(deathRow
   mainKiller([...deathRows, ...deathRows.map((d) => ({ ...d, kill: { ...d.kill, attackerSteamId: X } })), { ...deathRows[0], kill: { ...deathRows[0].kill, attackerSteamId: M } }]) === null);
 const spread = spreadMarks([{ x: 100, y: 100 }, { x: 100, y: 100 }, { x: 110, y: 100 }, { x: 900, y: 900 }], 50);
 check("map badges never cover each other, lone ones stay put", spread.every((a, i) => spread.every((b, j) => i === j || Math.hypot(a.x - b.x, a.y - b.y) > 45)) && spread[3].x === 900);
-const metricOf = (key: string, value: number, samples: number, unit = "%") => ({ key, value, samples, unit, label: key, threshold: "", status: "none" }) as unknown as Parameters<typeof numbersVsPro>[0][number];
-const ranked = numbersVsPro(
-  [metricOf("moving_first", 36, 14), metricOf("hs", 23, 40), metricOf("first_bullet", 60, 20), metricOf("trades", 10, 4), metricOf("team_flash", 9, 30, ""), metricOf("flash_follow", 1, 30)],
-  () => pro(20, 24, 28)
+const metricOf = (key: string, value: number, samples: number, unit = "%") => ({ key, value, samples, unit, label: key, type: "moving_shot", threshold: "", status: "none", hint: "" }) as unknown as Parameters<typeof numberRow>[0];
+const crew = (key: string, values: number[], samples = 40, unit = "%"): PlayerNumbers[] =>
+  values.map((value, i) => ({ steamId: `q${i}`, name: `q${i}`, mate: i < 4, metrics: [{ key, value, samples, unit }] }));
+const usual = [20, 25, 25, 30, 30, 30, 35, 35, 40];
+const place = (key: string, value: number, samples = 40, values = usual) => numberRow(metricOf(key, value, samples), crew(key, values));
+check("numbers: a clear gap at the end of the match stands out, on the side the metric says", place("moving_first", 65)?.out === "worst" && place("first_bullet", 65)?.out === "best" && place("moving_first", 3)?.out === "best");
+check("numbers: last place within the noise is only a place", (({ out, standing }) => out === null && standing.from === 10 && standing.of === 10)(place("moving_first", 45)!));
+check("numbers: the same rate from fewer tries proves nothing", place("moving_first", 55, 60)?.out === "worst" && place("moving_first", 55, 9)?.out === null);
+check("numbers: too few tries, or too few players with enough of them, is no comparison", place("moving_first", 65, 7) === null && place("moving_first", 65, 40, [20, 25, 30, 35]) === null &&
+  numberRow(metricOf("moving_first", 65, 40), [...crew("moving_first", [20, 25, 30, 35]), ...crew("moving_first", usual, 3)]) === null);
+check("numbers: equal values share their places", (({ from, to, of }) => `${from}-${to}/${of}` === "4-7/10")(standingOf(30, usual, "lower")) && standingOf(30, usual, "higher").from === 4);
+check("numbers: averages must leave the others' middle half by more than the demo can measure", (() => {
+  const ms = (value: number) => numberRow(metricOf("strafe", value, 20, "ms"), crew("strafe", [48, 50, 52, 52, 54, 55, 56, 58, 60], 20, "ms"))?.out;
+  return ms(70) === null && ms(120) === "worst";
+})());
+check("numbers: axis has the better side right, equal dots never cover each other, the player is not among them", (() => {
+  const axis = buildAxis(56, crew("x", [14, 14, 14, 33, 40]).map((p) => ({ ...p, value: p.metrics[0].value!, samples: 40 })), "lower");
+  return axis.me! < axis.others[0].pos && axis.others.at(-1)!.pos > 90 && new Set(axis.others.filter((d) => d.value === 14).map((d) => d.lift)).size === 3 && axis.others.length === 5 && axis.median.value === 14;
+})());
+check("numbers: only norms measured on pros reach the axis", (() => {
+  const at = (source: "pro" | "reference") => numberRow(metricOf("moving_first", 30, 40), crew("moving_first", usual), { proOf: () => pro(5, 10, 15, source) })?.axis.pro?.value ?? null;
+  return at("pro") === 10 && at("reference") === null && measuredNorm(null) === null;
+})());
+const panel = numbersInMatch(
+  [metricOf("moving_first", 65, 40), metricOf("dry_peek", 30, 40), metricOf("first_bullet", 65, 40), metricOf("hs", 38, 40), metricOf("reload", 3, 40, ""), metricOf("flash_follow", 90, 40)],
+  usual.map((value, i): PlayerNumbers => ({ steamId: `q${i}`, name: `q${i}`, mate: false, metrics: ["moving_first", "dry_peek", "first_bullet", "hs", "flash_follow"].map((key) => ({ key, value, samples: 40, unit: "%" })) }))
 );
-check("numbers: far ones first, near-pro ones apart, small samples and counts left out",
-  ranked.far.map((r) => r.metric.key).join() === "moving_first" && ranked.near.map((r) => r.metric.key).join() === "first_bullet,hs");
+check("numbers: what stands out goes first, the next standings fill up unmarked, counts and unjudged facts stay out of the top", panel.anyOut &&
+  panel.worst.map((r) => `${r.metric.key}:${r.out}`).join() === "moving_first:worst" && panel.best.map((r) => `${r.metric.key}:${r.out}`).join() === "first_bullet:best,hs:null" &&
+  panel.rest.map((r) => r.metric.key).sort().join() === "dry_peek,flash_follow");
+check("numbers: against many matches the place is a share, and an end is a third of the crowd", (() => {
+  const crowd = crew("moving_first", Array.from({ length: 60 }, (_, i) => 20 + (i % 20)));
+  const at = (value: number) => numberRow(metricOf("moving_first", value, 400), crowd, { crowd: true })!;
+  return at(37).standing.beats < 20 && at(37).out === "worst" && at(20).out === "best" && at(29).out === null;
+})());
+check("numbers: a number leads to its costly situations, else to every one of them", (() => {
+  const all = sit.all as unknown as Situation[];
+  const lead = numberRow(metricOf("moving_first", 30, 40), crew("moving_first", usual), { situations: all })!;
+  const free = numberRow(metricOf("moving_first", 30, 40), crew("moving_first", usual), { situations: all.map((s) => ({ ...s, costly: false })) })!;
+  return lead.costly && lead.situations.length === 2 && !free.costly && free.situations.length === 2;
+})());
 
 // ─── Report ──────────────────────────────────────────────
 

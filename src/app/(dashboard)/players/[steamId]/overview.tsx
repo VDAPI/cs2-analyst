@@ -1,7 +1,7 @@
 import { Panel, Studio, StudioColumns } from "@/components/studio";
 import { Badge } from "@/components/ui";
 import { prisma } from "@/lib/db/prisma";
-import { numbersSummary, ProNumbers } from "@/components/match/pro-numbers";
+import { MatchNumbers, numbersSummary } from "@/components/match/match-numbers";
 import { causeAdvice, causeName } from "@/lib/findings/causes";
 import {
   buildPlayerHistory,
@@ -12,7 +12,8 @@ import {
   type PlayerHistory,
   type RateRow,
 } from "@/lib/findings/player-history";
-import { numbersVsPro } from "@/lib/findings/numbers";
+import { loadOthersInMatches } from "@/lib/findings/match-numbers";
+import { measuredNorm, numbersInMatch } from "@/lib/findings/numbers";
 import { playerMetrics } from "@/lib/findings/report";
 import { spreadMarks } from "@/lib/findings/deaths";
 import { loadPlaceNames } from "@/lib/findings/place-names";
@@ -59,10 +60,11 @@ export async function Overview({
   const num = makeNum(locale);
   const recent = [...entries].reverse();
   const maps = [...new Set(recent.map((e) => e.map))];
-  const [matches, placeOf, norms] = await Promise.all([
+  const [matches, placeOf, norms, others] = await Promise.all([
     loadWindow(recent.map((e) => e.matchId), steamId),
     loadPlaceNames(userId, maps),
     getNormTable(prisma, { pools: ["pro"], map: maps.length === 1 ? maps[0] : undefined }),
+    loadOthersInMatches(prisma, recent.map((e) => e.matchId), steamId),
   ]);
   refreshOneStale(matches);
 
@@ -75,8 +77,11 @@ export async function Overview({
   };
   const normOf = (key: string) => proNorm(norms, key, { map: maps.length === 1 ? maps[0] : undefined });
   const rates = rateRows(window, normOf);
-  // The report's own list, over the summed counts of these matches.
-  const { near, far } = numbersVsPro(playerMetrics(window.mech, window.aim, window.tactics, window.utility), normOf);
+  // The report's own list, over the summed counts of these matches, next to everyone else in them.
+  const numbers = numbersInMatch(playerMetrics(window.mech, window.aim, window.tactics, window.utility), others, {
+    proOf: (key) => measuredNorm(normOf(key)),
+    crowd: true,
+  });
   const positions = positionRows(
     matches.map((m) => ({ map: m.map, sideOf: m.sideOf, kills: m.match.kills })),
     steamId,
@@ -183,8 +188,8 @@ export async function Overview({
           left={{
             panels: bothSides ? ["gracz.pro", "gracz.strony"] : ["gracz.pro"],
             content: [
-              <Panel key="pro" id="gracz.pro" title={t("raport.gracz.vsPro")} summary={numbersSummary(far, { t, locale })} className="grow-0">
-                <ProNumbers near={near} far={far} i18n={{ t, locale }} stacked />
+              <Panel key="pro" id="gracz.pro" title={t("raport.gora.numbers.title")} summary={numbersSummary(numbers, { t, locale })} className="grow-0">
+                <MatchNumbers numbers={numbers} name={recent.at(-1)?.name ?? ""} i18n={{ t, locale }} crowd stacked />
               </Panel>,
               // One side of a short match would only repeat its score.
               bothSides && <SidesPanel key="sides" matches={matches} history={history} t={t} num={num} />,

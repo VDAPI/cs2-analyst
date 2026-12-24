@@ -56,7 +56,7 @@ test("upload → analiza → raport → replay → usunięcie analizy", async ({
   await page.goto(`/report/${matchId}`);
   // (a generated match may hold no costly situation: the title says so, the numbers are always there)
   await expect(page.getByRole("heading", { level: 2, name: /kosztown/ })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Najdalej od pro" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Liczby", exact: true })).toBeVisible();
   await page.goto(`/replay/${matchId}`);
   await expectCanvasPainted(page);
 
