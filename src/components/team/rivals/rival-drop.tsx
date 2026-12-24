@@ -46,6 +46,7 @@ export function RivalDrop({
   const t = useT();
   const toast = useToast();
   const router = useRouter();
+  const zone = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -115,6 +116,8 @@ export function RivalDrop({
         sendDemos(teamId, id, fresh.slice(0, room));
         if (linked.length + room > 0) setStarted(true);
         const watch = id;
+        // Asked for from a row further down: the queue it goes to is up here.
+        if (into !== rivalId) zone.current?.scrollIntoView({ block: "start" });
         closed.current.delete(watch);
         // A new key reads the queue again when the rival was already watched.
         if (!rivalId || linked.length > 0) setWatched((w) => [{ id: watch }, ...w.filter((x) => x.id !== watch)]);
@@ -176,7 +179,7 @@ export function RivalDrop({
 
   return (
     <>
-      <section aria-label={t("teamRivals.drop")} className="border-b border-[var(--border)] p-3 sm:px-5 sm:py-4">
+      <section ref={zone} aria-label={t("teamRivals.drop")} className="scroll-mt-16 border-b border-[var(--border)] p-3 sm:px-5 sm:py-4">
         {full && <UpgradeHint text={full} action={t("teamRivals.plan")} />}
         <div
           hidden={full != null}

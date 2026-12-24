@@ -113,8 +113,8 @@ export function RivalQueue({
   const total = state.demos.length + waiting.length;
   const done = state.demos.filter(isReady).length;
   // All of it worked: the header says so, the rows have nothing left to tell.
-  // Said once for all of them; files still being sent have no place in the queue yet.
-  const waits = state.demos.filter(inFlight).flatMap((d) => (d.readyInS == null ? [] : [d.readyInS]));
+  // Said once for all of them, when every file is in: one still being sent has no place in the queue yet.
+  const waits = waiting.length > 0 ? [] : state.demos.filter(inFlight).flatMap((d) => (d.readyInS == null ? [] : [d.readyInS]));
   const wait = waits.length > 0 ? waitParts(Math.max(...waits)) : null;
   const settled = header && state.ready && done === total;
   if (!header && total === 0) return null;
