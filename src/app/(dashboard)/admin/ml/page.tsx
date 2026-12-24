@@ -1,4 +1,4 @@
-import { Card, CardHeader, PageHeader, StatCard } from "@/components/ui";
+import { Card, CardHeader, InfoPopover, PageHeader, StatCard } from "@/components/ui";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { MlActions } from "@/components/admin/ml-actions";
 import { countAdminUploads } from "@/lib/admin/data";
@@ -14,7 +14,10 @@ import { getActiveModel, getReliability } from "@/lib/winprob/persist";
 import { PRIOR_SOURCES } from "@/lib/winprob/prior";
 import {
   MAX_ECE,
+  MAX_KILL_ERROR,
   MAX_SLICE_ERROR,
+  MIN_KILLS,
+  MIN_SLICE_KILLS,
   MIN_SLICE_ROUNDS,
   MIN_TEST_MATCHES,
   openSlices,
@@ -72,14 +75,21 @@ function readEvaluation(v: unknown): Evaluation | null {
 }
 
 /** "2,1 pp · zdany", or that there are too few rounds. */
-function CheckResult({ check, t }: { check: SliceCheck; t: TFunction }) {
+function CheckResult({ check, t, unit = "pp" }: { check: SliceCheck; t: TFunction; unit?: "pp" | "%" }) {
   if (check.verdict === "few" || check.error == null) {
     return <span className="text-[var(--text-tertiary)]">{t("winprob.admin.check.few")}</span>;
   }
   const ok = check.verdict === "ok";
+  if (check.killError != null) {
+    return (
+      <span className="text-[var(--mistake)]">
+        {t("winprob.admin.check.offKills", { n: (check.killError * 100).toFixed(1) })}
+      </span>
+    );
+  }
   return (
     <span className={ok ? "text-[var(--good)]" : "text-[var(--mistake)]"}>
-      <span className="font-mono">{(check.error * 100).toFixed(1)} pp</span> · {t(`winprob.admin.check.${check.verdict}`)}
+      <span className="font-mono">{(check.error * 100).toFixed(1)} {unit}</span> · {t(`winprob.admin.check.${check.verdict}`)}
     </span>
   );
 }
@@ -212,18 +222,30 @@ export default async function AdminMlPage() {
                     ))}
                   </tr>
                 ))}
+                <tr>
+                  <td className="whitespace-normal">{t("winprob.admin.check.kills")}</td>
+                  {POOLS.map((pool) => (
+                    <td key={pool} className="text-right">
+                      <CheckResult check={checked.pools[pool].kills} t={t} unit="%" />
+                    </td>
+                  ))}
+                </tr>
               </tbody>
             </table>
           </div>
         )}
-        <p className="text-xs text-[var(--text-tertiary)]">
-          {t("winprob.admin.check.hint", {
-            min: MIN_TEST_MATCHES,
-            max: MAX_ECE * 100,
-            sliceMax: MAX_SLICE_ERROR * 100,
-            sliceMin: MIN_SLICE_ROUNDS,
-          })}
-        </p>
+        <div className="flex items-center gap-1.5 text-xs text-[var(--text-tertiary)]">
+          <span>{t("winprob.admin.check.hint", { min: MIN_TEST_MATCHES, max: MAX_ECE * 100 })}</span>
+          <InfoPopover label={t("winprob.admin.check.limits")}>
+            {t("winprob.admin.check.limitsText", {
+              sliceMax: MAX_SLICE_ERROR * 100,
+              sliceMin: MIN_SLICE_ROUNDS,
+              killMax: MAX_KILL_ERROR * 100,
+              killMin: MIN_KILLS,
+              killSliceMin: MIN_SLICE_KILLS,
+            })}
+          </InfoPopover>
+        </div>
       </section>
 
       <Card className="space-y-3">

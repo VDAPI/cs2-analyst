@@ -1,0 +1,24 @@
+
+wersja 1
+all             ll 0.4206  ece 0.8  nadwyżka T -0.0 [-0.3, +0.2] pp  zabójstwo 0.816 [0.812, 0.819] n=240452
+1v1             ll 0.6132  ece 5.7  nadwyżka T -0.0 [-1.6, +1.6] pp  zabójstwo 0.944 [0.924, 0.963] n=1491
+5v5             ll 0.5586  ece 0.3  nadwyżka T +0.1 [-0.3, +0.4] pp  zabójstwo 0.830 [0.811, 0.848] n=40964
+eco             ll 0.2548  ece 0.6  nadwyżka T +0.1 [-0.3, +0.5] pp  zabójstwo 0.791 [0.781, 0.802] n=56181
+post_plant      ll 0.2009  ece 1.0  nadwyżka T -0.0 [-0.3, +0.3] pp  zabójstwo 0.799 [0.790, 0.809] n=38772
+before_plant    ll 0.4597  ece 0.8  nadwyżka T +0.0 [-0.3, +0.3] pp  zabójstwo 0.821 [0.817, 0.825] n=201680
+1v1_post_plant  ll 0.5517  ece 3.4  nadwyżka T +2.7 [+1.4, +4.3] pp  zabójstwo 0.944 [0.924, 0.963] n=1490
+eco T           ll 0.2452  ece 0.6  nadwyżka T +0.1 [-0.3, +0.7] pp  zabójstwo 0.801 [0.787, 0.816] n=30900
+eco CT          ll 0.2660  ece 0.8  nadwyżka T +0.1 [-0.5, +0.7] pp  zabójstwo 0.781 [0.766, 0.796] n=25281
+zły znak: 0.04% zabójstw, o > 1 pp: 0.00%
+
+wersja 2
+all             ll 0.4193  ece 0.8  nadwyżka T +0.0 [-0.3, +0.2] pp  zabójstwo 0.936 [0.932, 0.940] n=240452
+1v1             ll 0.6008  ece 4.7  nadwyżka T +0.2 [-1.4, +1.8] pp  zabójstwo 0.943 [0.923, 0.963] n=1491
+5v5             ll 0.5582  ece 0.4  nadwyżka T +0.0 [-0.4, +0.4] pp  zabójstwo 0.933 [0.912, 0.953] n=40964
+eco             ll 0.2531  ece 0.5  nadwyżka T +0.2 [-0.2, +0.5] pp  zabójstwo 0.911 [0.897, 0.924] n=56181
+post_plant      ll 0.1985  ece 0.9  nadwyżka T -0.0 [-0.3, +0.2] pp  zabójstwo 0.931 [0.918, 0.942] n=38772
+before_plant    ll 0.4586  ece 0.8  nadwyżka T +0.0 [-0.3, +0.3] pp  zabójstwo 0.937 [0.933, 0.942] n=201680
+1v1_post_plant  ll 0.5418  ece 2.9  nadwyżka T +2.4 [+1.0, +3.9] pp  zabójstwo 0.943 [0.923, 0.963] n=1490
+eco T           ll 0.2437  ece 0.5  nadwyżka T -0.0 [-0.5, +0.5] pp  zabójstwo 0.938 [0.918, 0.957] n=30900
+eco CT          ll 0.2641  ece 0.7  nadwyżka T +0.3 [-0.3, +0.9] pp  zabójstwo 0.885 [0.865, 0.903] n=25281
+zły znak: 0.59% zabójstw, o > 1 pp: 0.05%

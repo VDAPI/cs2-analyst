@@ -465,6 +465,8 @@ export async function findingWp(
 /** The cost, when its situation passed the CS2 check and a second model agrees with it. */
 function verifiedImpact(t: ImpactTarget, ctx: RoundContext, state: WpState): Impact | null {
   const impact = findingImpact(t, ctx, state.model.spec);
+  // The check covers deaths and trades, not what a rifle is worth.
+  if (impact?.kind === "drop") return null;
   // Both the state that happened and the one it is compared with must have passed.
   if (!impact || !impact.states.every((f) => numberAllowed(state.open, f))) return null;
   const second = findingImpact(t, ctx, CHECK_MODEL);

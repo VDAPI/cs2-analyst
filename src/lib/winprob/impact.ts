@@ -5,7 +5,8 @@
  * The cost is measured on what actually followed the mistake, never guessed:
  * - "death": the player died in the moments after it (the duel the mistake
  *   lost) → WP right after the death vs. the same moment with the player
- *   still alive (so a kill on the same tick is not counted in).
+ *   still alive (so a kill on the same tick is not counted in). At that moment
+ *   nobody knows yet whether he will be traded, and the model counts on it.
  * - "mate_death": a team flash whose blinded player was then hit → same, on
  *   the first kill by that enemy on the thrower's team in the next seconds.
  * - "trade": a missed trade → WP when the trade window closed vs. the same
@@ -24,7 +25,7 @@ import { otherSide, stateAt, type Counterfactual, type WpFeatures, type RoundCon
 import { sideChance, type WinProbModelSpec } from "./model";
 
 /** Bump when how a cost is measured changes: stored findings are rebuilt. */
-export const IMPACT_VERSION = 2;
+export const IMPACT_VERSION = 3;
 
 export type ImpactKind = "death" | "mate_death" | "trade" | "drop";
 
@@ -148,11 +149,13 @@ export function findingImpact(
       if (!killer || ctx.sideOf.get(killer) !== otherSide(side)) return null;
       const at = Math.min(f.tick + TRADE_WINDOW_S * tr, ctx.decided);
       if (at <= ctx.freezeEnd) return null;
-      // Had the killer been traded, his later kills (until `at`) would not have happened.
+      // A trade lands somewhere in the window: take its middle.
+      const killedAt = (f.tick + at) / 2;
+      // Had the killer been traded then, his later kills (until `at`) would not have happened.
       const laterVictims = ctx.round.kills
-        .filter((k) => k.attackerSteamId === killer && k.tick > f.tick && k.tick <= at)
+        .filter((k) => k.attackerSteamId === killer && k.tick > killedAt && k.tick <= at)
         .map((k) => k.victimSteamId);
-      return against(kind, at, { kill: [killer], revive: laterVictims });
+      return against(kind, at, { kill: [killer], killedAt, revive: laterVictims });
     }
     case "drop": {
       const mates = [...ctx.sideOf.entries()]
