@@ -96,6 +96,8 @@ export function FormBars({ form }: { form: SquadPlayer["form"] }) {
 export function useRoleName() {
   const t = useT();
   return (r: RoleCount) => {
+    // "Support" is what is left when no job fits: that is what it says.
+    if (r.role === "support") return t("teamSquad.noRole");
     const name = t(roleKey(r.role));
     const text = name.charAt(0).toUpperCase() + name.slice(1);
     return r.site ? t("teamSquad.site", { role: text, site: r.site }) : text;

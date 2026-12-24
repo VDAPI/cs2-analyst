@@ -24,14 +24,16 @@ import {
   Studio,
   StudioColumns,
   StudioHeader,
+  usePanel,
   useRoundSelection,
 } from "@/components/studio";
 import { SIDE_VAR } from "@/components/studio/tones";
 import { NADE_VAR, type PlayMapCallout } from "../play-map";
 import { RoundView } from "../round-view";
-import { TurnsView } from "./turns-view";
 import { useRoleName } from "../squad/player-form";
 import { MatchMenu, type BoardTeam, type MatchFiling } from "./match-menu";
+import { PlayList, RestRounds } from "./round-lists";
+import { TurnsView } from "./turns-view";
 
 type Side = "CT" | "T";
 
@@ -72,6 +74,7 @@ const ROUNDS = "team-match.rounds";
 const PREVIEW = "team-match.preview";
 const PLAYERS = "team-match.players";
 const UTILITY = "team-match.utility";
+const NONE: MatchViewData["why"] = [];
 /** Grenades per side on a phone; the wide screen has room for all of them. */
 const PHONE_NADES = 3;
 
@@ -79,9 +82,10 @@ const PHONE_NADES = 3;
 export function MatchScreen({ matchId, map, date, teams, side, score, view, players, nades, round: asked, callouts, boardTeams, filing }: MatchScreenProps) {
   const t = useT();
   const [tab, setTab] = useState<"why" | "plays">(view.why.length ? "why" : "plays");
-  const insights = tab === "why" ? view.why : view.plays;
+  const insights = tab === "why" ? view.why : NONE;
   const numbers = useMemo(() => view.rounds.map((r) => r.round), [view.rounds]);
   const selection = useRoundSelection(insights, asked ?? view.why[0]?.rounds[0] ?? numbers[0], PREVIEW);
+  const preview = usePanel(PREVIEW);
   const { round, insight } = selection;
   // A reason is first seen as all of its moments at once, a picked round as itself.
   const [together, setTogether] = useState(asked === null);
@@ -100,11 +104,21 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
   const pickInsight = (nr: number | null) => {
     setTogether(nr !== null);
     selection.pickInsight(nr);
+    if (nr === null) return;
+    preview.show();
+    // Stacked, the map with the reason's moments is below the list: bring it up. Side by side it is in view already.
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`panel-${PREVIEW.replaceAll(".", "-")}`)?.parentElement;
+      const box = el?.getBoundingClientRect();
+      if (!el || !box || (box.top < window.innerHeight / 2 && box.bottom > 160)) return;
+      el.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    });
   };
   const shown = view.rounds.find((r) => r.round === round);
   const nameOf = (s: Side) => teams.find((x) => x.side === s)?.name ?? "";
   const rival = nameOf(side === "CT" ? "T" : "CT");
   const badge = insights.find((i) => i.nr === insight) ?? insights.find((i) => i.rounds.includes(round));
+  const rest = tab === "why" ? view.whyRest : view.playsRest;
   const turns = tab === "why" && together && badge ? view.rounds.filter((r) => r.turn && badge.rounds.includes(r.round)) : [];
   const all = turns.length > 1;
   // The first reason is on the map before anyone opens it, so its row and rounds are lit too.
@@ -149,7 +163,7 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
                 <td className="max-sm:!max-w-none max-sm:!whitespace-normal max-sm:!border-r-0">
                   <span className="font-medium">{p.name}</span>
                   {(["T", "CT"] as const).map((s) => (
-                    <span key={s} className="flex items-baseline gap-2 text-[13px] sm:hidden">
+                    <span key={s} className="flex items-baseline gap-2 text-[13px] leading-5 sm:hidden">
                       <b className="w-5 shrink-0 font-mono text-xs font-semibold" style={{ color: SIDE_VAR[s] }}>
                         {s}
                       </b>
@@ -205,6 +219,7 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
                     <i aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: NADE_VAR[g.type] }} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate">
+                        {g.times > 1 && <span className="font-mono">{g.times}× </span>}
                         {g.name} <b className="font-semibold">{g.place}</b>
                       </span>
                       <span className="block truncate text-[13px] text-[var(--text-tertiary)]">
@@ -294,13 +309,13 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
                   </>
                 }
               >
-                <RoundAxis rounds={view.axis} insights={tab === "why" ? insights : []} openNr={openNr} currentRound={all ? undefined : round} onRound={pickRound} />
+                <RoundAxis rounds={view.axis} insights={insights} openNr={openNr} currentRound={all ? undefined : round} onRound={pickRound} />
               </Panel>
               <Panel
                 id={FINDINGS}
                 title={t("teamMatch.findings")}
-                summary={<InsightSummary insights={insights.slice(0, 4)} />}
-                stripSummary={<InsightSummary insights={insights.slice(0, 4)} stacked />}
+                summary={<InsightSummary insights={view.why} />}
+                stripSummary={<InsightSummary insights={view.why} stacked />}
                 className="grow-0"
                 actions={
                   <div role="group" aria-label={t("teamMatch.view")} className="ml-auto flex">
@@ -321,12 +336,15 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
                   </div>
                 }
               >
-                {insights.length ? (
+                {tab === "why" && insights.length > 0 && (
                   // Two facts take two lines next to a long row of rounds.
                   <div className="sm:[&_li>p>span]:line-clamp-2">
                     <InsightList insights={insights} rounds={view.axis} openNr={openNr} currentRound={all ? 0 : round} onInsight={pickInsight} onRound={pickRound} />
                   </div>
-                ) : (
+                )}
+                {tab === "plays" && <PlayList rows={view.plays} currentRound={all ? 0 : round} onRound={pickRound} />}
+                {rest.length > 0 && <RestRounds title={t(tab === "why" ? "teamMatch.rest" : "teamMatch.once")} rounds={rest} currentRound={all ? 0 : round} onRound={pickRound} />}
+                {rest.length + (tab === "why" ? view.why : view.plays).length === 0 && (
                   <p className="px-3 py-6 text-sm text-[var(--text-secondary)] sm:px-5">{t(tab === "why" ? "teamMatch.noLost" : "teamMatch.noPlays")}</p>
                 )}
                 {/* On a phone after the reasons: above them it would push the first one off the screen. */}
@@ -360,7 +378,7 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
                   </>
                 }
               >
-                <TurnsView map={map} title={badge.title} rounds={turns} callouts={callouts} onRound={stepRound} />
+                <TurnsView map={map} title={badge.title} advice={badge.advice} rounds={turns} callouts={callouts} onRound={stepRound} />
               </Panel>
             ) : (
               <RoundPreview
@@ -386,25 +404,25 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
   );
 }
 
-/** What a player does on a side: the role when it says something, and the usual spot. */
+/** What a player does on a side: the role as on the roster, and the most frequent spot, a rare one too. */
 function Spot({ role, spot }: SideSpot) {
-  const t = useT();
   const roleName = useRoleName();
-  const known = role && role.role !== "support";
+  if (!role && !spot) return <span className="text-[var(--text-tertiary)]">–</span>;
   return (
-    <span className="flex min-w-0 items-baseline gap-2">
-      {/* "Anchor · B 12/12": the spot already names the site. */}
-      {known && <span className="font-sans text-[var(--text-primary)]">{roleName(role.site === spot?.place ? { ...role, site: null } : role)}</span>}
-      {spot?.place ? (
-        <span className="font-mono text-[13px]">
-          {spot.place}{" "}
-          {/* Not in the half-width column of a small laptop: the names need the room. */}
-          <span className="text-[var(--text-tertiary)] sm:@max-[72rem]/studio:hidden">
+    <span className="flex min-w-0 items-baseline gap-x-2 sm:flex-col sm:items-start">
+      {role && (
+        <span className={cn("whitespace-nowrap font-sans text-sm", role.role === "support" ? "text-[var(--text-tertiary)]" : "text-[var(--text-primary)]")}>
+          {/* "Anchor · B 12/12": the spot already names the site. */}
+          {roleName(role.site === spot?.place ? { ...role, site: null } : role)}
+        </span>
+      )}
+      {spot && (
+        <span className="whitespace-nowrap font-mono text-[13px] text-[var(--text-secondary)]">
+          {spot.top}{" "}
+          <span className="text-[var(--text-tertiary)]">
             {spot.n}/{spot.of}
           </span>
         </span>
-      ) : (
-        !known && <span className="font-sans text-[13px] text-[var(--text-tertiary)]">{spot ? t("teamMatch.anywhere") : "–"}</span>
       )}
     </span>
   );

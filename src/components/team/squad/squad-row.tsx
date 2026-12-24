@@ -1,13 +1,15 @@
 "use client";
 
-import { Fragment, useState } from "react";
-import { ChevronDown, Link2 } from "lucide-react";
+import { Fragment, Suspense, use, useState } from "react";
+import Link from "next/link";
+import { ChevronDown, ChevronRight, Link2, Play } from "lucide-react";
 import { Button, InfoPopover, UserAvatar } from "@/components/ui";
 import { ToggleRow } from "@/components/tools/segmented";
 import { useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
+import { playlistHref } from "@/lib/replay/playlist";
 import type { TeamRoleName } from "@/lib/team/roster";
-import { shareText, type SquadMatch, type SquadPlayer, type SquadStats, type Suggestion } from "@/lib/team/squad";
+import { shareText, type PlayerMistake, type SquadMatch, type SquadPlayer, type SquadStats, type Suggestion } from "@/lib/team/squad";
 import { cn } from "@/lib/utils/cn";
 import { IdentityPicker } from "./identity-picker";
 import { FormBars, PartTitle, RatingBars, RoleBars, useRoleName } from "./player-form";
@@ -97,6 +99,7 @@ export interface RowActions {
 export interface RowProps {
   player: SquadPlayer;
   matches: SquadMatch[];
+  mistakes: Promise<Record<string, PlayerMistake[]>>;
   best: Best | null;
   open: boolean;
   onToggle: () => void;
@@ -111,7 +114,7 @@ export interface RowProps {
   actions: RowActions;
 }
 
-export function SquadRow({ player: p, matches, best, open, onToggle, choices, isOwner, canManageRoster, seat, actions }: RowProps) {
+export function SquadRow({ player: p, matches, mistakes, best, open, onToggle, choices, isOwner, canManageRoster, seat, actions }: RowProps) {
   const t = useT();
   const name = p.member ? (p.name ?? p.inGameName ?? t("common.noName")) : (p.inGameName ?? p.steamId ?? "");
   const unknown = isUnknown(p);
@@ -149,10 +152,10 @@ export function SquadRow({ player: p, matches, best, open, onToggle, choices, is
             <p className="flex min-w-0 items-baseline gap-2">
               <span className="truncate font-display text-base font-semibold">{name}</span>
               {p.member?.isMe && <span className="shrink-0 text-xs text-[var(--accent-hover)]">{t("teamSquad.you")}</span>}
+              {p.member && p.member.role !== "PLAYER" && <span className="shrink-0 text-xs text-[var(--text-secondary)] @[56rem]/studio:hidden">{teamRole}</span>}
             </p>
-            {(!p.member || p.member.role !== "PLAYER") && <p className="truncate text-xs text-[var(--text-secondary)] @[56rem]/studio:hidden">{teamRole}</p>}
             {inDemos && <p className={cn("truncate text-[13px]", unknown ? "text-[var(--warning)]" : "text-[var(--text-secondary)]")}>{inDemos}</p>}
-            <InGameRoles roles={p.roles} className="mt-0.5 flex gap-3 @[56rem]/studio:hidden" />
+            <InGameRoles roles={p.roles} known className="mt-0.5 flex gap-3 @[56rem]/studio:hidden" />
           </div>
         </div>
         {p.stats && (
@@ -209,8 +212,9 @@ export function SquadRow({ player: p, matches, best, open, onToggle, choices, is
         <div className="grid gap-x-8 gap-y-5 px-3 pb-4 pt-1 sm:px-5 @[56rem]/studio:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1fr)] @[56rem]/studio:pb-5 @[56rem]/studio:pt-2">
           {p.stats && (
             <>
-              <dl className="grid grid-cols-[repeat(4,minmax(0,1fr))_auto] gap-1 text-center @[56rem]/studio:hidden">
-                {SQUAD_STATS.slice(1).map((s) => (
+              {/* Only what the shut row doesn't show already. */}
+              <dl className="grid grid-cols-[repeat(3,minmax(0,1fr))_auto] gap-1 text-center @[56rem]/studio:hidden">
+                {SQUAD_STATS.slice(2).map((s) => (
                   <div key={s.key} className="min-w-0">
                     <dt className="truncate text-xs text-[var(--text-tertiary)]">{statLabel(s, t)}</dt>
                     <dd>
@@ -219,14 +223,54 @@ export function SquadRow({ player: p, matches, best, open, onToggle, choices, is
                   </div>
                 ))}
               </dl>
-              <RatingBars form={p.form} matches={matches} />
-              {p.roles.T.length + p.roles.CT.length > 0 ? <RoleBars roles={p.roles} /> : <span className="hidden @[56rem]/studio:block" />}
+              <div className="min-w-0">
+                <PartTitle>{t("teamSquad.costliest")}</PartTitle>
+                <Suspense fallback={<p className="mt-2 text-sm text-[var(--text-tertiary)]">{t("teamSquad.loading")}</p>}>
+                  <Mistakes all={mistakes} steamId={p.steamId!} />
+                </Suspense>
+                <Link
+                  href={`/players/${p.steamId}`}
+                  className="mt-1 inline-flex h-9 items-center gap-1 rounded text-sm font-semibold text-[var(--accent-hover)] hover:underline focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11"
+                >
+                  {t("teamSquad.profile")}
+                  <ChevronRight className="h-4 w-4" aria-hidden />
+                </Link>
+              </div>
+              <div className="min-w-0 space-y-5">
+                <RatingBars form={p.form} matches={matches} />
+                {/* The row says the usual role; the rest only when there is more than one. */}
+                {(p.roles.T.length > 1 || p.roles.CT.length > 1) && <RoleBars roles={p.roles} />}
+              </div>
             </>
           )}
           <Manage player={p} choices={choices} isOwner={isOwner} canManageRoster={canManageRoster} seat={seat} actions={actions} inviteButton={inviteButton} />
         </div>
       )}
     </li>
+  );
+}
+
+/** One or two things the player pays for most, each with its moments. */
+function Mistakes({ all, steamId }: { all: Promise<Record<string, PlayerMistake[]>>; steamId: string }) {
+  const t = useT();
+  const mine = use(all)[steamId] ?? [];
+  if (mine.length === 0) return <p className="mt-2 text-sm text-[var(--text-secondary)]">{t("teamSquad.noMistakes")}</p>;
+  return (
+    <ul className="mt-1">
+      {mine.map((m) => (
+        <li key={m.type}>
+          <Link
+            href={playlistHref(m.moments, 0, true)}
+            aria-label={t("teamSquad.watchMistake", { name: m.label, n: m.count })}
+            className="group/m -mx-2 flex min-h-9 items-center gap-3 rounded px-2 text-sm hover:bg-[var(--surface-3)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none pointer-coarse:min-h-11"
+          >
+            <b className="w-6 font-mono font-semibold tabular-nums text-[var(--mistake)]">{m.count}</b>
+            <span className="min-w-0 flex-1 truncate">{m.label}</span>
+            <Play aria-hidden className="h-3.5 w-3.5 shrink-0 fill-current text-[var(--accent)] group-hover/m:text-[var(--accent-hover)]" />
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -248,12 +292,14 @@ function Value({ stat, stats, best, className }: { stat: Stat; stats: SquadStats
   );
 }
 
-function InGameRoles({ roles, className }: { roles: SquadPlayer["roles"]; className?: string }) {
+/** `known`: on a phone a side without a fixed role is left out, unless both are. */
+function InGameRoles({ roles, known, className }: { roles: SquadPlayer["roles"]; known?: boolean; className?: string }) {
   const name = useRoleName();
+  const fixed = (["T", "CT"] as const).filter((side) => roles[side][0] && roles[side][0].role !== "support");
   if (roles.T.length + roles.CT.length === 0) return <span className={cn(className, "max-[56rem]:hidden")} />;
   return (
     <div className={cn("min-w-0 text-[13px] text-[var(--text-secondary)]", className)}>
-      {(["T", "CT"] as const).map(
+      {(known ? (fixed.length ? fixed : (["T"] as const)) : (["T", "CT"] as const)).map(
         (side) =>
           roles[side][0] && (
             <span key={side} className="flex min-w-0 items-baseline gap-1.5">

@@ -6,13 +6,13 @@ import { InfoPopover, useToast } from "@/components/ui";
 import { Panel, PanelGroup } from "@/components/studio";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { pluralForm } from "@/lib/i18n/translate";
-import { lineupJobs, squadGroups, type Squad, type SquadPlayer, type SquadSeats } from "@/lib/team/squad";
+import { lineupJobs, squadFact, squadGroups, type PlayerMistake, type Squad, type SquadPlayer, type SquadSeats } from "@/lib/team/squad";
 import { cn } from "@/lib/utils/cn";
 import { AddPlayer } from "./add-player";
 import { DialogActions, SquadDialog } from "./squad-dialog";
 import { SQUAD_COLUMNS, SQUAD_STATS, SquadRow, bestOf, statLabel, type Best, type RowActions } from "./squad-row";
 import { useInvite } from "./use-invite";
-import { SideJobsLine } from "./side-jobs";
+import { FactLine, SideJobsLine } from "./side-jobs";
 import { useTeamCall } from "./use-team-call";
 
 /** The roster: who plays, who is on the bench, what is still unknown, and adding somebody. */
@@ -20,6 +20,7 @@ export function SquadScreen({
   team,
   squad,
   seats,
+  mistakes,
   extras,
   inviteCode,
   isOwner,
@@ -32,6 +33,8 @@ export function SquadScreen({
   squad: Squad;
   /** Seats of the paid plan; null on a team without one. */
   seats: SquadSeats | null;
+  /** Each player's costliest mistakes; arrives after the screen. */
+  mistakes: Promise<Record<string, PlayerMistake[]>>;
   /** `Team.extraSteamIds`: players without an account. */
   extras: string[];
   inviteCode: string | null;
@@ -54,6 +57,8 @@ export function SquadScreen({
   const { unknown, lineup, bench, coaches } = squadGroups(squad.players);
   const best = bestOf(lineup);
   const jobs = lineupJobs(lineup);
+  const fact = squadFact(lineup);
+  const about = fact && lineup.find((p) => p.key === fact.player);
   const nameOf = (p: SquadPlayer) => p.name ?? p.inGameName ?? t("common.noName");
 
   const saveExtras = (ids: string[]) => call("", "PATCH", { extraSteamIds: ids });
@@ -79,6 +84,7 @@ export function SquadScreen({
           key={p.key}
           player={p}
           matches={squad.matches}
+          mistakes={mistakes}
           best={bestHere}
           open={open === p.key}
           onToggle={() => setOpen(open === p.key ? null : p.key)}
@@ -122,6 +128,7 @@ export function SquadScreen({
             </p>
           )}
           {jobs.length > 0 && <SideJobsLine jobs={jobs} />}
+          {fact && about && <FactLine fact={fact} name={about.inGameName ?? nameOf(about)} moments={about.missed[fact.key]} />}
           {unknown.length > 0 && rows(unknown)}
           {n > 0 && (
             <div

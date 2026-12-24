@@ -52,7 +52,7 @@ export default async function MatchTeamPrintPage({ params, searchParams }: Props
         </Link>
         <PrintButton label={t("teamMatch.print")} />
       </div>
-      {view.why.length > 0 && (
+      {view.why.length + view.whyRest.length > 0 && (
         <ul className="grid gap-x-8 gap-y-1 border-b border-[var(--border)] px-3 py-4 text-sm sm:grid-cols-2 sm:px-5">
           {view.why.map((w) => (
             <li key={w.nr} className="flex flex-wrap gap-x-2">
@@ -61,6 +61,12 @@ export default async function MatchTeamPrintPage({ params, searchParams }: Props
               <span className="font-mono text-[var(--text-secondary)]">{w.rounds.map((n) => `R${n}`).join(" ")}</span>
             </li>
           ))}
+          {view.whyRest.length > 0 && (
+            <li className="flex flex-wrap gap-x-2">
+              <span className="font-semibold">{t("teamMatch.rest")}</span>
+              <span className="text-[var(--text-secondary)]">{view.whyRest.map((r) => `R${r.round} ${r.label}`).join(" · ")}</span>
+            </li>
+          )}
         </ul>
       )}
       <ol className="divide-y divide-[var(--border)]">

@@ -49,7 +49,7 @@ export default async function MatchTeamPage({ params, searchParams }: Props) {
   ]);
   const players: PlayerSpot[] = report.players.map((p) => {
     const roles = rolesOf(p.steamId);
-    const on = (side: "CT" | "T") => ({ role: roles[side][0] ?? null, spot: usualSpot(report, p.steamId, side) });
+    const on = (side: "CT" | "T") => ({ role: roles[side][0] ?? null, spot: usualSpot(report, p.steamId, side, roles[side][0]?.site) });
     return { steamId: p.steamId, name: p.name, T: on("T"), CT: on("CT"), openings: openingsOf(report.rounds, p.steamId), kd: [p.kills, p.deaths] };
   });
   const asked = Number(query.round);

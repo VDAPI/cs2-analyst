@@ -17,12 +17,15 @@ import { mapWidth, ROW, Step } from "../round-view";
 export function TurnsView({
   map,
   title,
+  advice,
   rounds,
   callouts,
   onRound,
 }: {
   map: string;
   title: string;
+  /** On a phone the list with the advice is scrolled away by now, so it stands above the map again. */
+  advice?: string;
   /** Lost rounds with a `turn`. */
   rounds: RoundViewData[];
   callouts?: PlayMapCallout[];
@@ -33,7 +36,10 @@ export function TurnsView({
   return (
     <>
       {/* On a wide screen the title is in the panel's header. */}
-      <p className="border-b border-[var(--border)] px-3 py-2 font-display text-base font-semibold leading-tight sm:hidden">{title}</p>
+      <div className="border-b border-[var(--border)] px-3 py-2 sm:hidden">
+        <p className="font-display text-base font-semibold leading-tight">{title}</p>
+        {advice && <p className="mt-0.5 text-sm leading-snug">{advice}</p>}
+      </div>
       <div className="grid justify-items-center bg-[var(--canvas)]">
         <div className="w-full" style={mapWidth(map)}>
           <PlayMap
