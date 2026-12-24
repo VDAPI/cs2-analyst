@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getServerSession } from "next-auth";
-import { ArrowLeft, Clapperboard, ClipboardCheck, Crosshair, DollarSign, Flame, Footprints, Play, Users } from "lucide-react";
+import { ArrowLeft, Clapperboard, ClipboardCheck, Crosshair, DollarSign, Flame, Footprints, Play, Users, type LucideIcon } from "lucide-react";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { ownMatchWhere } from "@/lib/sharing/access";
@@ -18,13 +18,15 @@ import { toFindingView } from "@/lib/findings/view";
 import type { TFunction } from "@/lib/i18n/format";
 import { getT } from "@/lib/i18n/server";
 import { buildMatchOverview, liveStartsOf, oppTeam, type RoundView } from "@/lib/match/overview";
+import { roundMap } from "@/lib/match/round-map";
+import { featuredRound, matchFact } from "@/lib/match/story";
+import { floorLabelAt } from "@/lib/canvas/radar";
 import { cn } from "@/lib/utils/cn";
 import { formatDate } from "@/lib/utils/formatters";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import type { Side } from "@/lib/utils/sideSplit";
+import { radarConfigFor } from "@/lib/utils/maps";
 import { RoundTimeline } from "./round-timeline";
 import type { RoundExtras } from "./round-panel";
-import { SideTag } from "./side-tag";
 import { ScoreboardTable, type ScoreboardPlayer } from "./scoreboard-table";
 
 interface Props {
@@ -70,6 +72,7 @@ export default async function MatchDetailPage({ params, searchParams }: Props) {
   const me = match.players.find((p) => p.steamId === session?.user?.steamId) ?? null;
   const overview = buildMatchOverview({ ...match, viewerId: me?.steamId ?? null });
   const views = overview.segments.flatMap((s) => s.rounds);
+  const fact = matchFact(views);
 
   // Rounds analysed before replay data was stored still open while the .dem is on disk.
   const demoOnDisk = !!match.upload?.fileUrl && match.upload.demoDeletedAt == null;
@@ -80,12 +83,6 @@ export default async function MatchDetailPage({ params, searchParams }: Props) {
   const names: [string, string] = me
     ? [t("raport.mecz.us"), t("raport.mecz.them")]
     : [t("raport.mecz.teamA"), t("raport.mecz.teamB")];
-
-  // Halves, then every overtime as one.
-  const overtimes = overview.segments.filter((s) => s.kind === "overtime");
-  const scoreParts: { side: Side | null; score: [number, number] }[] = overview.segments.filter((s) => s.kind === "half");
-  if (overtimes.length > 0)
-    scoreParts.push({ side: null, score: [0, 1].map((i) => overtimes.reduce((n, s) => n + s.score[i], 0)) as [number, number] });
 
   // Players come ordered by rating, so a place is a position in the list.
   const best = match.players[0];
@@ -122,7 +119,10 @@ export default async function MatchDetailPage({ params, searchParams }: Props) {
         smokeKills: specials.get(p.steamId)?.smokeKills ?? 0,
       }));
 
-  const tools = [
+  const canReplay = replayRounds.length > 0 || match.rounds.length === 0;
+  const tools: { href: string; label: string; icon: LucideIcon; only?: "md" }[] = [
+    // A button of its own on a phone.
+    ...(canReplay ? [{ href: `/replay/${matchId}`, label: t("raport.mecz.replay"), icon: Play, only: "md" as const }] : []),
     { href: `/matches/${matchId}/team`, label: t("raport.mecz.team"), icon: Users },
     { href: `/economy/${matchId}`, label: t("raport.mecz.economy"), icon: DollarSign },
     { href: `/mechanics/${matchId}`, label: t("raport.mecz.mechanics"), icon: Footprints },
@@ -132,7 +132,18 @@ export default async function MatchDetailPage({ params, searchParams }: Props) {
   ];
 
   const requested = Number(r);
-  const initialRound = views.some((v) => v.number === requested) ? requested : views[0]?.number ?? null;
+  const initialRound = views.some((v) => v.number === requested) ? requested : featuredRound(views, fact);
+
+  const roster = new Set(match.players.map((p) => p.steamId));
+  const maps = Object.fromEntries(
+    match.rounds.flatMap((x) => {
+      const drawn = roundMap(match.map, x, roster);
+      return drawn ? [[x.number, drawn]] : [];
+    })
+  );
+  const radar = radarConfigFor(match.map);
+
+  const reportHref = `/report/${matchId}`;
 
   return (
     <>
@@ -142,7 +153,7 @@ export default async function MatchDetailPage({ params, searchParams }: Props) {
       </Suspense>
     )}
     <Studio>
-      <header className="grid items-center gap-4 border-b border-[var(--border)] px-3 py-3 sm:px-5 md:grid-cols-[auto_minmax(0,1fr)_auto]">
+      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 border-b border-[var(--border)] px-3 py-2 sm:px-5 @[60rem]/studio:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
         <div className="flex min-w-0 items-center gap-3">
           <Link
             href="/matches"
@@ -151,7 +162,7 @@ export default async function MatchDetailPage({ params, searchParams }: Props) {
           >
             <ArrowLeft className="h-4 w-4" aria-hidden />
           </Link>
-          <MapThumb map={match.map} size="lg" />
+          <MapThumb map={match.map} size="lg" className="max-md:hidden" />
           <div className="min-w-0">
             <h1 className="truncate font-display text-xl font-semibold leading-tight">{mapDisplayName(match.map)}</h1>
             <div className="flex items-center gap-1.5 whitespace-nowrap text-[13px] text-[var(--text-secondary)]">
@@ -168,82 +179,93 @@ export default async function MatchDetailPage({ params, searchParams }: Props) {
           </div>
         </div>
 
-        <div className="text-center max-md:order-first" data-testid="match-score">
+        <div className="order-first col-span-2 text-center @[60rem]/studio:order-none @[60rem]/studio:col-span-1" data-testid="match-score">
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-sm font-semibold leading-tight md:gap-4">
-            <span className="text-right md:whitespace-nowrap">{names[0]}</span>
+            <span className="whitespace-nowrap text-right">{names[0]}</span>
             <span className="font-mono text-[44px] font-bold leading-none tracking-tight tabular-nums">
               {/* Nobody's match: the losing score steps back instead of a win / loss label. */}
               <span className={cn(!me && own < opp && "text-[var(--text-tertiary)]")}>{own}</span>
               <span className="px-1 text-[var(--text-tertiary)]">:</span>
               <span className={cn(!me && opp < own && "text-[var(--text-tertiary)]")}>{opp}</span>
             </span>
-            <span className="text-left text-[var(--text-secondary)]">{names[1]}</span>
+            <span className={cn("whitespace-nowrap text-left", me && "text-[var(--text-secondary)]")}>{names[1]}</span>
           </div>
-          <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-            {result && (
-              <span className={cn("rounded-md px-2.5 py-0.5 font-display text-sm font-semibold", RESULT_CLASS[result])}>
-                {t(`raport.mecz.result.${result}`)}
-              </span>
-            )}
-            {scoreParts.length > 1 &&
-              scoreParts.map((s) => (
-                <span key={s.side ?? "overtime"} className="inline-flex items-center gap-1.5 text-[13px] text-[var(--text-secondary)]">
-                  {s.side ? <SideTag side={s.side} /> : t("raport.mecz.overtime")}
-                  <b className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">
-                    {s.score[0]}:{s.score[1]}
-                  </b>
+          {(result || fact) && (
+            <div className="mt-1 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[13px]">
+              {result && (
+                <span className={cn("rounded-md px-2 font-display text-sm font-semibold leading-6", RESULT_CLASS[result])}>
+                  {t(`raport.mecz.result.${result}`)}
                 </span>
-              ))}
-          </div>
+              )}
+              {fact && (
+                <span className="text-[var(--text-secondary)]">
+                  {t(`raport.mecz.fact.${fact.kind}`, {
+                    team: names[fact.team],
+                    n: fact.rounds[1] - fact.rounds[0] + 1,
+                    from: fact.from.join(":"),
+                    to: fact.to.join(":"),
+                  })}
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
-        <div className="flex items-center justify-between gap-4 max-md:flex-col max-md:items-stretch md:justify-end lg:gap-6">
+        <div className="flex items-center gap-4 justify-self-end lg:gap-5">
           {rated && (
-            <div className="max-md:flex max-md:items-baseline max-md:gap-2">
-              <p className="text-xs text-[var(--text-secondary)]">
+            <div className="min-w-0 text-right">
+              <p className="flex items-baseline justify-end gap-2 text-xs text-[var(--text-secondary)]">
                 {t(me ? "raport.mecz.yourRating" : "raport.mecz.bestRating")}
+                <b className="font-mono text-xl font-semibold leading-tight tabular-nums text-[var(--text-primary)]">{rating}</b>
               </p>
-              <p className="font-mono text-2xl font-semibold leading-tight tabular-nums">{rating}</p>
-              <p className="max-w-40 truncate text-xs text-[var(--text-tertiary)] max-md:ml-auto max-md:max-w-none">
-                {me
-                  ? t("raport.mecz.place", { team: inTeam.indexOf(me) + 1, match: match.players.indexOf(me) + 1 })
-                  : match.players.filter((p) => p.hltvRating.toFixed(2) === rated.hltvRating.toFixed(2)).map((p) => p.name).join(", ")}
+              <p className="max-w-[84px] truncate text-xs text-[var(--text-tertiary)] max-md:ml-auto md:max-w-44">
+                {me ? (
+                  <>
+                    <span className="max-md:hidden">{t("raport.mecz.place", { n: inTeam.indexOf(me) + 1 })}, </span>
+                    {t("raport.mecz.placeInMatch", { n: match.players.indexOf(me) + 1 })}
+                  </>
+                ) : ( match.players.filter((p) => p.hltvRating.toFixed(2) === rated.hltvRating.toFixed(2)).map((p) => p.name).join(", ")
+                )}
               </p>
             </div>
           )}
-          <div className="grid shrink-0 grid-cols-2 gap-2 md:w-[164px] md:grid-cols-1">
-            <Link href={`/report/${matchId}`} className={buttonVariants({ variant: "cta", className: "gap-1.5 whitespace-nowrap px-2" })}>
-              <ClipboardCheck className="h-4 w-4 shrink-0" aria-hidden />
-              {t("raport.mecz.report")}
+          <Link href={reportHref} className={buttonVariants({ variant: "cta", className: "gap-1.5 whitespace-nowrap px-3 max-md:hidden" })}>
+            <ClipboardCheck className="h-4 w-4 shrink-0" aria-hidden />
+            {t("raport.mecz.report")}
+          </Link>
+        </div>
+
+        <div className="col-span-2 grid grid-cols-2 gap-2 md:hidden">
+          <Link href={reportHref} className={buttonVariants({ variant: "cta", className: "gap-1.5 whitespace-nowrap px-2" })}>
+            <ClipboardCheck className="h-4 w-4 shrink-0" aria-hidden />
+            {t("raport.mecz.report")}
+          </Link>
+          {canReplay ? (
+            <Link href={`/replay/${matchId}`} className={buttonVariants({ variant: "primary", className: "gap-1.5 whitespace-nowrap px-2" })}>
+              <Play className="h-4 w-4 shrink-0" aria-hidden />
+              {t("raport.mecz.replay")}
             </Link>
-            {replayRounds.length > 0 || match.rounds.length === 0 ? (
-              <Link href={`/replay/${matchId}`} className={buttonVariants({ variant: "primary", className: "gap-1.5 whitespace-nowrap px-2" })}>
-                <Play className="h-4 w-4 shrink-0" aria-hidden />
-                {t("raport.mecz.replay")}
-              </Link>
-            ) : (
-              <span className="inline-flex min-h-10 items-center justify-center text-[13px] text-[var(--text-tertiary)]">
-                {t("raport.mecz.noReplay")}
-              </span>
-            )}
-          </div>
+          ) : (
+            <span className="inline-flex items-center justify-center text-[13px] text-[var(--text-tertiary)]">{t("raport.mecz.noReplay")}</span>
+          )}
         </div>
       </header>
 
-      <nav
-        aria-label={t("raport.mecz.tools")}
-        className="grid grid-cols-3 border-b border-[var(--border)] px-1 sm:px-3 md:grid-cols-6"
-      >
-        {tools.map(({ href, label, icon: Icon }) => (
+      <nav aria-label={t("raport.mecz.tools")} className="grid grid-cols-3 border-b border-[var(--border)] px-1 sm:px-3 md:flex md:justify-between">
+        {tools.map(({ href, label, icon: Icon, only }) => (
           <Link
             key={href}
             href={href}
-            className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none md:text-sm"
+            className={cn(
+              "flex min-h-11 items-center justify-center gap-1.5 rounded-lg text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none md:min-h-10 md:px-2 lg:px-3 lg:text-sm pointer-coarse:min-h-11",
+              only === "md" && "max-md:hidden"
+            )}
           >
             <Icon className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden />
             {label}
           </Link>
         ))}
+        {!canReplay && <span className="inline-flex items-center px-3 text-[13px] text-[var(--text-tertiary)] max-md:hidden">{t("raport.mecz.noReplay")}</span>}
       </nav>
 
       {views.length > 0 && initialRound != null ? (
@@ -255,6 +277,10 @@ export default async function MatchDetailPage({ params, searchParams }: Props) {
           tickRate={match.tickRate}
           replayRounds={replayRounds}
           initialRound={initialRound}
+          fact={fact}
+          maps={maps}
+          radarImage={radar?.radarImage ?? null}
+          floorLabel={floorLabelAt(radar)}
           extras={loadRoundExtras(matchId, match.tickRate, views, me?.steamId ?? null, t)}
         />
       ) : (
@@ -262,6 +288,7 @@ export default async function MatchDetailPage({ params, searchParams }: Props) {
       )}
 
       <ScoreboardTable
+        matchId={matchId}
         teams={[
           { name: names[0], score: own, players: teamRows(overview.ownTeam) },
           { name: names[1], score: opp, players: teamRows(oppTeam(overview)) },

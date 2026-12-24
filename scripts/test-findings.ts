@@ -41,6 +41,9 @@ import {
   buildPlayerHistory, form, mapShares, MIN_RATE_SAMPLES, positionRows, RATE_PARTS, rateRows,
   type HistoryMatchInput, type RateInput,
 } from "@/lib/findings/player-history";
+import { featuredRound, matchFact, runningScores, sideSpans } from "@/lib/match/story";
+import { MAP_ASPECT, roundMap } from "@/lib/match/round-map";
+import type { RoundEvent, RoundMark } from "@/lib/match/overview";
 import { mainKiller, playerDeaths, spreadMarks } from "@/lib/findings/deaths";
 import { numbersVsPro } from "@/lib/findings/numbers";
 import { proNorm } from "@/lib/norms/norms";
@@ -490,6 +493,47 @@ const ranked = numbersVsPro(
 );
 check("numbers: far ones first, near-pro ones apart, small samples and counts left out",
   ranked.far.map((r) => r.metric.key).join() === "moving_first" && ranked.near.map((r) => r.metric.key).join() === "first_bullet,hs");
+
+// ─── Match screen: the story of the score, the round to open, the kill map ──
+
+const course = (won: string) => [...won].map((c, i) => ({ number: i + 1, won: c === "1" }));
+const factOf = (won: string) => {
+  const f = matchFact(course(won));
+  return f && `${f.kind} ${f.team} ${f.from.join(":")}>${f.to.join(":")} R${f.rounds.join("-")}`;
+};
+check("story: score after every round", runningScores(course("1101")).map((s) => s.join(":")).join() === "1:0,2:0,2:1,3:1");
+check("story: side stretches, two in an overtime", sideSpans([..."TTTCCC"].map((c) => ({ side: c === "T" ? ("T" as const) : ("CT" as const) }))).map((s) => s.side + s.n).join() === "T3,CT3");
+check("story: seven in a row in a 16:14", factOf("110111011011" + "001001100000" + "001111") === "run 1 12:7>12:14 R20-26");
+check("story: a comeback counts from the last moment of the biggest gap", factOf("000100000111" + "111000111111") === "comeback 0 1:8>13:11 R10-24");
+check("story: a sweep, nothing lost", factOf("1".repeat(13)) === "sweep 0 0:0>13:0 R1-13" && factOf("0".repeat(13)) === "sweep 1 0:0>0:13 R1-13");
+check("story: two opposite halves", factOf("110111011011" + "001001001000" + "1") === "halves 0 9:3>3:9 R1-24");
+check("story: ahead all the way", factOf("1101101101101101111".slice(0, 18)) === "ahead 0 0:0>13:5 R1-18");
+check("story: an even match has no made-up fact", factOf("011010101010") === null && factOf("") === null);
+
+const play = (label: string, won: boolean | null = null, me = false): RoundMark => ({ label, steamId: P, name: "P", own: true, me, won });
+const anEvent = [{ kind: "explosion", tick: 1, late: false, player: null, site: null }] satisfies RoundEvent[];
+const withMarks = (...marks: RoundMark[][]) => marks.map((m, i) => ({ number: i + 1, marks: m, events: anEvent }));
+check("first round shown: the rarest play, later on a tie", featuredRound(withMarks([play("3K")], [play("4K")], [play("1v3", true)], [play("3K")]), null) === 3 &&
+  featuredRound(withMarks([play("4K")], [], [play("4K")]), null) === 3);
+check("first round shown: a lost 1vX is no reason, the viewer's play is", featuredRound(withMarks([play("1v4", false)], [play("3K", null, true)], [play("4K")]), null) === 2);
+check("first round shown: without plays where it turned, else the last one played", featuredRound(withMarks([], [], []), { kind: "run", team: 0, from: [0, 1], to: [5, 1], rounds: [2, 6] }) === 2 &&
+  featuredRound([...withMarks([], []), { number: 3, marks: [], events: [] }], null) === 2);
+
+const killAt = (n: number, [ax, ay, az]: number[], [vx, vy, vz]: number[], attacker = E) => ({
+  tick: n, attackerSteamId: attacker, victimSteamId: `v${n}`, attackerPosX: ax, attackerPosY: ay, attackerPosZ: az, victimPosX: vx, victimPosY: vy, victimPosZ: vz,
+});
+const killMap = roundMap("de_mirage", {
+  endTick: 100,
+  kills: [killAt(2, [-300, -1500, -160], [-310, -2100, -170]), killAt(1, [100, -1600, -160], [-300, -2100, -170]), killAt(3, [0, 0, 0], [-290, -2110, -170], "world")],
+  bombs: [{ type: "PLANTED", tick: 200, posX: 0, posY: 0, posZ: 0 }],
+}, new Set([E]))!;
+check("kill map: numbered in time order, no line from the world, a late plant left out", killMap.kills.map((k) => k.victimSteamId).join() === "v1,v2,v3" && killMap.kills[2].from === null && killMap.kills[0].from !== null && killMap.plant === null);
+check("kill map: numbers stay on the picture and off each other", Math.abs(killMap.crop.w / killMap.crop.h - MAP_ASPECT) < 0.02 && killMap.kills.every((a, i) =>
+  a.mark[0] > killMap.crop.x && a.mark[0] < killMap.crop.x + killMap.crop.w && a.mark[1] > killMap.crop.y && a.mark[1] < killMap.crop.y + killMap.crop.h &&
+  killMap.kills.every((b, j) => i === j || Math.hypot(a.mark[0] - b.mark[0], a.mark[1] - b.mark[1]) > killMap.crop.w * 0.05)));
+const nuke = roundMap("de_nuke", { endTick: 100, kills: [killAt(1, [600, -800, -400], [600, -800, -400]), killAt(2, [600, -800, -760], [600, -800, -760])], bombs: [] }, new Set([E]))!;
+check("kill map: the lower floor of Nuke is drawn apart from the upper one", Math.hypot(nuke.kills[0].to[0] - nuke.kills[1].to[0], nuke.kills[0].to[1] - nuke.kills[1].to[1]) > 200);
+check("kill map: nothing without kills or a radar", roundMap("de_mirage", { endTick: 1, kills: [], bombs: [] }, new Set()) === null && roundMap("workshop_x", { endTick: 1, kills: [killAt(1, [0, 0, 0], [1, 1, 1])], bombs: [] }, new Set([E])) === null);
 
 // ─── Report ──────────────────────────────────────────────
 
