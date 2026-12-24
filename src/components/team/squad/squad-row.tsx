@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { ChevronDown, Link2 } from "lucide-react";
 import { Button, InfoPopover, UserAvatar } from "@/components/ui";
 import { ToggleRow } from "@/components/tools/segmented";
@@ -10,13 +10,13 @@ import type { TeamRoleName } from "@/lib/team/roster";
 import { shareText, type SquadMatch, type SquadPlayer, type SquadStats, type Suggestion } from "@/lib/team/squad";
 import { cn } from "@/lib/utils/cn";
 import { IdentityPicker } from "./identity-picker";
-import { PartTitle, RatingBars, RoleBars, useRoleName } from "./player-form";
+import { FormBars, PartTitle, RatingBars, RoleBars, useRoleName } from "./player-form";
 
 const ROLE: Record<TeamRoleName, MessageKey> = { OWNER: "teamSquad.owner", COACH: "teamSquad.coach", PLAYER: "teamSquad.player" };
 
 /** One table on a wide screen; below that a row is the nick, the rating and what the player does. */
 export const SQUAD_COLUMNS =
-  "@[56rem]/studio:grid @[56rem]/studio:grid-cols-[minmax(0,1fr)_96px_48px_52px_52px_60px_124px_60px_72px_104px_20px] @[56rem]/studio:gap-x-3";
+  "@[56rem]/studio:grid @[56rem]/studio:grid-cols-[minmax(0,1fr)_124px_48px_60px_48px_56px_116px_56px_68px_100px_20px] @[56rem]/studio:gap-x-3";
 
 type StatKey = "rating" | "adr" | "kd" | "openings" | "clutches" | "trades";
 interface Stat {
@@ -149,10 +149,8 @@ export function SquadRow({ player: p, matches, best, open, onToggle, choices, is
             <p className="flex min-w-0 items-baseline gap-2">
               <span className="truncate font-display text-base font-semibold">{name}</span>
               {p.member?.isMe && <span className="shrink-0 text-xs text-[var(--accent-hover)]">{t("teamSquad.you")}</span>}
-              {(!p.member || p.member.role !== "PLAYER") && (
-                <span className="shrink-0 text-xs text-[var(--text-secondary)] @[56rem]/studio:hidden">{teamRole}</span>
-              )}
             </p>
+            {(!p.member || p.member.role !== "PLAYER") && <p className="truncate text-xs text-[var(--text-secondary)] @[56rem]/studio:hidden">{teamRole}</p>}
             {inDemos && <p className={cn("truncate text-[13px]", unknown ? "text-[var(--warning)]" : "text-[var(--text-secondary)]")}>{inDemos}</p>}
             <InGameRoles roles={p.roles} className="mt-0.5 flex gap-3 @[56rem]/studio:hidden" />
           </div>
@@ -160,9 +158,19 @@ export function SquadRow({ player: p, matches, best, open, onToggle, choices, is
         {p.stats && (
           <>
             <InGameRoles roles={p.roles} className="hidden flex-col @[56rem]/studio:flex" />
-            <span className="hidden text-right font-mono text-[15px] tabular-nums text-[var(--text-secondary)] @[56rem]/studio:block">{p.stats.matches}</span>
             {SQUAD_STATS.map((s) => (
-              <Value key={s.key} stat={s} stats={p.stats!} best={best} className="hidden text-right @[56rem]/studio:block" />
+              <Fragment key={s.key}>
+                <Value stat={s} stats={p.stats!} best={best} className="hidden text-right @[56rem]/studio:block" />
+                {/* How many matches the numbers come from only when somebody missed some. */}
+                {s.key === "rating" && (
+                  <span className="hidden pl-1 @[56rem]/studio:block">
+                    <FormBars form={p.form} />
+                    {p.stats!.matches < matches.length && (
+                      <span className="block font-mono text-xs tabular-nums text-[var(--text-tertiary)]">{t("teamSquad.playedOf", { n: p.stats!.matches, of: matches.length })}</span>
+                    )}
+                  </span>
+                )}
+              </Fragment>
             ))}
           </>
         )}
@@ -254,7 +262,11 @@ function InGameRoles({ roles, className }: { roles: SquadPlayer["roles"]; classN
               >
                 {side}
               </span>
-              <span className="truncate">{name(roles[side][0])}</span>
+              {/* "Support" is what is left when nothing else fits: no conclusion, so it stays quiet. */}
+              <span className={cn("truncate", roles[side][0].role === "support" ? "text-[var(--text-tertiary)]" : "text-[var(--text-primary)]")}>{name(roles[side][0])}</span>
+              <span className="hidden shrink-0 font-mono text-xs tabular-nums text-[var(--text-tertiary)] @[56rem]/studio:inline">
+                {roles[side][0].n}/{roles[side].reduce((n, r) => n + r.n, 0)}
+              </span>
             </span>
           ),
       )}

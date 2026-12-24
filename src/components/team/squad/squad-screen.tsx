@@ -1,17 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import Link from "next/link";
 import { InfoPopover, useToast } from "@/components/ui";
 import { Panel, PanelGroup } from "@/components/studio";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { pluralForm } from "@/lib/i18n/translate";
-import { squadGroups, type Squad, type SquadPlayer, type SquadSeats } from "@/lib/team/squad";
+import { lineupJobs, squadGroups, type Squad, type SquadPlayer, type SquadSeats } from "@/lib/team/squad";
 import { cn } from "@/lib/utils/cn";
 import { AddPlayer } from "./add-player";
 import { DialogActions, SquadDialog } from "./squad-dialog";
 import { SQUAD_COLUMNS, SQUAD_STATS, SquadRow, bestOf, statLabel, type Best, type RowActions } from "./squad-row";
 import { useInvite } from "./use-invite";
+import { SideJobsLine } from "./side-jobs";
 import { useTeamCall } from "./use-team-call";
 
 /** The roster: who plays, who is on the bench, what is still unknown, and adding somebody. */
@@ -52,6 +53,7 @@ export function SquadScreen({
   const [removing, setRemoving] = useState<SquadPlayer | null>(null);
   const { unknown, lineup, bench, coaches } = squadGroups(squad.players);
   const best = bestOf(lineup);
+  const jobs = lineupJobs(lineup);
   const nameOf = (p: SquadPlayer) => p.name ?? p.inGameName ?? t("common.noName");
 
   const saveExtras = (ids: string[]) => call("", "PATCH", { extraSteamIds: ids });
@@ -119,6 +121,7 @@ export function SquadScreen({
               </Link>
             </p>
           )}
+          {jobs.length > 0 && <SideJobsLine jobs={jobs} />}
           {unknown.length > 0 && rows(unknown)}
           {n > 0 && (
             <div
@@ -131,11 +134,11 @@ export function SquadScreen({
             >
               <span>{t("teamSquad.colPlayer")}</span>
               <span>{t("teamSquad.colRole")}</span>
-              <span className="text-right">{t("teamSquad.colMatches")}</span>
               {SQUAD_STATS.map((s) => (
-                <span key={s.key} className="text-right">
-                  {statLabel(s, t)}
-                </span>
+                <Fragment key={s.key}>
+                  <span className="text-right">{statLabel(s, t)}</span>
+                  {s.key === "rating" && <span className="pl-1">{t("teamSquad.colForm")}</span>}
+                </Fragment>
               ))}
               <span className="pl-2">{t("teamSquad.colAccount")}</span>
             </div>

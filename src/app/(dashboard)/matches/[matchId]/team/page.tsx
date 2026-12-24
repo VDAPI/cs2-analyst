@@ -4,8 +4,8 @@ import { prisma } from "@/lib/db/prisma";
 import { siteCallouts } from "@/lib/team/play-map";
 import { getMapPlaces } from "@/lib/analysis/persist-utility";
 import { getT } from "@/lib/i18n/server";
-import type { MessageKey } from "@/lib/i18n/translate";
-import { matchNades, matchView, usualSpot } from "@/lib/team/match-view";
+import { matchNades, matchView, openingsOf, usualSpot } from "@/lib/team/match-view";
+import { loadSideRoles } from "@/lib/team/squad-load";
 import { formatDate } from "@/lib/utils/formatters";
 import { EmptyState, buttonVariants } from "@/components/ui";
 import { MatchScreen, type PlayerSpot } from "@/components/team/match/match-screen";
@@ -21,13 +21,6 @@ interface Props {
 
 /** Grenades per side. */
 const NADE_ROWS = 5;
-
-const ROLE_KEY: Record<string, MessageKey> = {
-  awp: "antistrat.roleAwp",
-  entry: "antistrat.roleEntry",
-  lurk: "antistrat.roleLurk",
-  anchor: "antistrat.roleAnchor",
-};
 
 /** /matches/[matchId]/team — one team's match, round by round: why rounds were lost and what was played. */
 export default async function MatchTeamPage({ params, searchParams }: Props) {
@@ -50,19 +43,15 @@ export default async function MatchTeamPage({ params, searchParams }: Props) {
     );
   }
 
-  const { sites } = await getMapPlaces(prisma, match.map);
-  const spot = (steamId: string, side: "CT" | "T") => {
-    const s = usualSpot(report, steamId, side);
-    return s ? `${s.place} ${s.n}/${s.of}` : "—";
-  };
-  const players: PlayerSpot[] = report.players.map((p) => ({
-    steamId: p.steamId,
-    name: p.name,
-    roles: p.roles.map((r) => t(ROLE_KEY[r])),
-    t: spot(p.steamId, "T"),
-    ct: spot(p.steamId, "CT"),
-    kd: `${p.kills}/${p.deaths}`,
-  }));
+  const [{ sites }, rolesOf] = await Promise.all([
+    getMapPlaces(prisma, match.map),
+    loadSideRoles(prisma, [matchId], report.players.map((p) => p.steamId)),
+  ]);
+  const players: PlayerSpot[] = report.players.map((p) => {
+    const roles = rolesOf(p.steamId);
+    const on = (side: "CT" | "T") => ({ role: roles[side][0] ?? null, spot: usualSpot(report, p.steamId, side) });
+    return { steamId: p.steamId, name: p.name, T: on("T"), CT: on("CT"), openings: openingsOf(report.rounds, p.steamId), kd: [p.kills, p.deaths] };
+  });
   const asked = Number(query.round);
 
   return (

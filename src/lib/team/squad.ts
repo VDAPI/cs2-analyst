@@ -110,6 +110,37 @@ export function squadGroups(players: SquadPlayer[]): SquadGroups {
   return { unknown, lineup: rest.slice(0, cut), bench: rest.slice(cut), coaches };
 }
 
+/** Jobs a lineup is counted by, in the order they are read; a CT anchor counts for the site held. */
+export type Job = "A" | "B" | "mid" | "rotator" | "entry" | "lurk" | "awp" | "support";
+const JOBS: Record<FinalSide, Job[]> = { CT: ["A", "B", "mid", "rotator", "awp", "support"], T: ["entry", "lurk", "awp", "support"] };
+/** Somebody has to do these; nobody doing one is the thing to talk about. */
+const NEEDED: Record<FinalSide, Job[]> = { CT: ["A", "B"], T: ["entry", "awp"] };
+
+export interface SideJobs {
+  side: FinalSide;
+  have: Array<{ job: Job; n: number }>;
+  missing: Job[];
+}
+
+/**
+ * The lineup's usual roles counted per side, with the ones nobody has. Only
+ * for a full five with known roles: a gap in the data is no gap in the team.
+ */
+export function lineupJobs(lineup: Array<Pick<SquadPlayer, "roles">>): SideJobs[] {
+  return (["T", "CT"] as const).flatMap((side) => {
+    const usual = lineup.flatMap((p) => p.roles[side][0] ?? []);
+    if (usual.length < LINEUP_SIZE) return [];
+    const jobs = usual.map((r): Job | null => (r.role === "anchor" ? r.site : r.role));
+    // An anchor of both sites is a job done, just not on one of them.
+    const loose = jobs.includes(null);
+    const have = JOBS[side].flatMap((job) => {
+      const n = jobs.filter((j) => j === job).length;
+      return n > 0 ? [{ job, n }] : [];
+    });
+    return [{ side, have, missing: loose && side === "CT" ? [] : NEEDED[side].filter((job) => !jobs.includes(job)) }];
+  });
+}
+
 /** "45%", or "2/5" while the sample is small, or null without one. */
 export function shareText(n: number, of: number): string | null {
   if (of <= 0) return null;

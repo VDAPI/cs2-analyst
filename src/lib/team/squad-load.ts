@@ -41,6 +41,24 @@ export async function joinChoices(prisma: PrismaClient, teamId: string, userId: 
   return { players: [...names].map(([steamId, name]) => ({ steamId, name })), preset };
 }
 
+/**
+ * What each player did on each side over the given matches. The one place
+ * team screens take a role from, so the roster and a match never disagree.
+ */
+export async function loadSideRoles(prisma: PrismaClient, matchIds: string[], steamIds: string[]): Promise<(steamId: string | null) => SquadPlayer["roles"]> {
+  const samples = await prisma.normSample.findMany({
+    where: { matchId: { in: matchIds }, steamId: { in: steamIds }, side: { in: ["CT", "T"] }, role: { not: null } },
+    select: { steamId: true, side: true, role: true, profile: true },
+  });
+  const rolesOn = (steamId: string | null, side: FinalSide) =>
+    countRoles(
+      samples.flatMap((x) =>
+        x.steamId === steamId && x.side === side && isRole(x.role) ? [{ role: x.role, site: anchorSite(x.profile as SideProfile | null) }] : [],
+      ),
+    );
+  return (steamId) => ({ CT: rolesOn(steamId, "CT"), T: rolesOn(steamId, "T") });
+}
+
 /** `limit`: newest team matches the numbers come from. */
 export async function loadSquad(prisma: PrismaClient, ctx: TeamContext, viewerId: string, limit: number): Promise<Squad> {
   const { roster } = ctx;
@@ -77,12 +95,9 @@ export async function loadSquad(prisma: PrismaClient, ctx: TeamContext, viewerId
     .reverse();
 
   // The overview's loader: both screens count from the same rounds.
-  const [matches, samples, names, mine] = await Promise.all([
+  const [matches, rolesOf, names, mine] = await Promise.all([
     loadOverviewMatches(prisma, heads),
-    prisma.normSample.findMany({
-      where: { matchId: { in: heads.map((m) => m.id) }, steamId: { in: roster }, side: { in: ["CT", "T"] }, role: { not: null } },
-      select: { steamId: true, side: true, role: true, profile: true },
-    }),
+    loadSideRoles(prisma, heads.map((m) => m.id), roster),
     inGameNames(prisma, roster),
     memberCandidates(prisma, viewerId),
   ]);
@@ -93,12 +108,6 @@ export async function loadSquad(prisma: PrismaClient, ctx: TeamContext, viewerId
 
   const player = (steamId: string | null, rest: Pick<SquadPlayer, "key" | "member" | "name" | "image">): SquadPlayer => {
     const s = steamId ? summary.get(steamId) : undefined;
-    const rolesOn = (side: FinalSide) =>
-      countRoles(
-        samples.flatMap((x) =>
-          x.steamId === steamId && x.side === side && isRole(x.role) ? [{ role: x.role, site: anchorSite(x.profile as SideProfile | null) }] : [],
-        ),
-      );
     return {
       ...rest,
       steamId,
@@ -119,7 +128,7 @@ export async function loadSquad(prisma: PrismaClient, ctx: TeamContext, viewerId
           }
         : null,
       form: s ? heads.map((m) => linesOf.get(m.id)?.find((p) => p.steamId === steamId)?.hltvRating ?? null) : [],
-      roles: { CT: rolesOn("CT"), T: rolesOn("T") },
+      roles: rolesOf(steamId),
     };
   };
 
