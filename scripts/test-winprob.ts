@@ -292,7 +292,7 @@ const even = predictT(PRIOR_MODEL, withAlive(5, 5));
           if (t > 1 && predictT(model, { ...state(t - 1, c), t_fresh_loss: 1 }) > now + 0.01) wrong.push(`${name} ${planted} ${tEquip}/${ctEquip}/${hp}/${late} T ${t}v${c}`);
           if (c > 1 && predictT(model, { ...state(t, c - 1), ct_fresh_loss: 1 }) < now - 0.01) wrong.push(`${name} ${planted} ${tEquip}/${ctEquip}/${hp}/${late} CT ${t}v${c}`);
         }
-  check(`shipped models: a death never helps its team (${wrong.join(", ") || "800 deaths"})`, wrong.length === 0);
+  check(`shipped models: a death never helps its team by more than 1 pp (${wrong.join(", ") || "800 deaths"})`, wrong.length === 0);
 }
 check("prior: 5v5 at the start ≈ 50%", even > 0.4 && even < 0.6);
 const p54 = predictT(PRIOR_MODEL, withAlive(5, 4));

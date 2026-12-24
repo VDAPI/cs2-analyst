@@ -1,4 +1,4 @@
-import { Card, CardHeader, PageHeader, StatCard } from "@/components/ui";
+import { Card, CardHeader, InfoPopover, PageHeader, StatCard } from "@/components/ui";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { MlActions } from "@/components/admin/ml-actions";
 import { countAdminUploads } from "@/lib/admin/data";
@@ -83,7 +83,7 @@ function CheckResult({ check, t, unit = "pp" }: { check: SliceCheck; t: TFunctio
   if (check.killError != null) {
     return (
       <span className="text-[var(--mistake)]">
-        {t("winprob.admin.check.offKills", { n: Math.round(check.killError * 100) })}
+        {t("winprob.admin.check.offKills", { n: (check.killError * 100).toFixed(1) })}
       </span>
     );
   }
@@ -234,17 +234,18 @@ export default async function AdminMlPage() {
             </table>
           </div>
         )}
-        <p className="text-xs text-[var(--text-tertiary)]">
-          {t("winprob.admin.check.hint", {
-            min: MIN_TEST_MATCHES,
-            max: MAX_ECE * 100,
-            sliceMax: MAX_SLICE_ERROR * 100,
-            sliceMin: MIN_SLICE_ROUNDS,
-            killMax: MAX_KILL_ERROR * 100,
-            killMin: MIN_KILLS,
-            killSliceMin: MIN_SLICE_KILLS,
-          })}
-        </p>
+        <div className="flex items-center gap-1.5 text-xs text-[var(--text-tertiary)]">
+          <span>{t("winprob.admin.check.hint", { min: MIN_TEST_MATCHES, max: MAX_ECE * 100 })}</span>
+          <InfoPopover label={t("winprob.admin.check.limits")}>
+            {t("winprob.admin.check.limitsText", {
+              sliceMax: MAX_SLICE_ERROR * 100,
+              sliceMin: MIN_SLICE_ROUNDS,
+              killMax: MAX_KILL_ERROR * 100,
+              killMin: MIN_KILLS,
+              killSliceMin: MIN_SLICE_KILLS,
+            })}
+          </InfoPopover>
+        </div>
       </section>
 
       <Card className="space-y-3">

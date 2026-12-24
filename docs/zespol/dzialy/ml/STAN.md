@@ -61,6 +61,7 @@ Co się zmieniło (tylko dane z CS:GO, nic z dem testowych CS2):
 - Replay: podepnie `WinProbStrip` pod nowy store (`useReplayAxis` to jedyne miejsce, które go czyta) i zdecyduje, czy jest domyślnie włączony (dziś widać go zawsze).
 
 ## Do zrobienia, zanim bramka się otworzy
+- Koszt niewykorzystanego trade'u liczymy ok. 1,5 s po trade'zie, a sprawdzian zabójstw mierzy samą chwilę śmierci. Zmierzyć go osobno.
 - 1 na 1 nie dostanie własnego testu zabójstw: to ok. jedno zabójstwo na mecz, a próg to 500. Chroni je tylko test poziomu szansy.
 - Trener na demach CS2 (`ml/cs2ml/train.py`) wybiera model po samym log loss. Dodać tę samą regułę zabójstw co w `fit_prior_esta.py`, zanim ruszy nauka na CS2.
 - Po treningu na demach pro pula pro liczy się od nowa (tylko dema nowsze niż model). Dać stały zestaw odłożony.
