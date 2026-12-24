@@ -296,7 +296,7 @@ export function openingsOf(rounds: RoundBreakdown[], steamId: string): [won: num
 // ─── Why the lost rounds were lost ───────────────────────
 
 /** Reasons a team can work on, the most costly first when they tie. */
-const PLAYED: LossReason[] = ["advantage", "postPlant", "retake", "opening", "time", "pistol"];
+export const PLAYED: LossReason[] = ["advantage", "postPlant", "retake", "opening", "time", "pistol"];
 /** Rows of "why" at most, the last one shared by the rest when they don't all fit. */
 const MAX_WHY = 4;
 

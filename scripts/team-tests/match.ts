@@ -166,12 +166,12 @@ export function run(check: (label: string, ok: boolean) => void): void {
   check("openings: first duels of the round, won and lost", openingsOf([round(1, { duels: [duel(5, false), duel(9, true, { victim: "u1" })] }), round(2, { duels: [duel(5, true, { victim: "u1" })] })], "u1").join() === "1,1");
 
   // ── The match list.
-  const line = matchLine(t, lost, { u2: "bob" });
+  const line = matchLine(t, lost, { u2: "bob" }, TICK);
   check("list: every round won or lost, the reason that cost most of them", line.rounds.length === 10 && line.lost === 9 && line.why?.reason === "pistol" && line.why.rounds === 3);
-  check("list: one round is no pattern", matchLine(t, [round(1, { duels: [duel(5, true)] }), round(2, { won: true })], {}).why === null);
+  check("list: one round is no pattern", matchLine(t, [round(1, { duels: [duel(5, true)] }), round(2, { won: true })], {}, TICK).why === null);
   const full = stored();
   const light = lineOf(t, { ...full, rounds: full.rounds.map((r) => ({ ...r, frames: [] })) });
-  const same = matchLine(t, analyzeRival({ rival: US, matches: [stored()], maps: {} }).rounds, { u2: "u2" });
+  const same = matchLine(t, analyzeRival({ rival: US, matches: [stored()], maps: {} }).rounds, { u2: "u2" }, TICK);
   check("list: without replay data the reasons are those of the match screen", light.why?.reason === same.why?.reason && light.why?.rounds === same.why?.rounds && light.lost === 2);
 
   // ── The screen.
