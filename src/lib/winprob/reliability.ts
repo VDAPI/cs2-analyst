@@ -10,8 +10,8 @@
  *   situation that failed, or has too few rounds, gets no number,
  * - kills: a finding's cost is a difference of two states, so the chance must
  *   also move by the right amount when a player dies (at most MAX_KILL_ERROR off).
- *   That covers deaths and trades; nothing checks a dropped rifle, so a "drop"
- *   cost is never shown (persist.ts).
+ *   A trade is a kill too, only looked at a second or two later. Nothing checks
+ *   a dropped rifle, so a "drop" cost is never shown (persist.ts).
  *
  * A check that has passed closes again only KEEP_FACTOR above its limit.
  *
@@ -70,6 +70,8 @@ export interface SliceCheck {
   /** Calibration error, 0–1; null without data. */
   error: number | null;
   verdict: Verdict;
+  /** Set when the situation failed on its kills instead: the share their change of chance is off by. */
+  killError?: number;
 }
 
 export interface PoolCheck {
@@ -120,7 +122,7 @@ export interface KillCheck {
   kills: number;
   /** Null without kills. */
   slope: number | null;
-  /** 90% interval of the slope, matches drawn with replacement. */
+  /** 90% interval of the slope, matches drawn with replacement; NaN for one situation. */
   low: number;
   high: number;
 }
@@ -153,6 +155,8 @@ export function killSlope(scored: ScoredSet[], slice?: Slice): KillCheck {
   // A fixed generator: the same matches always give the same verdict.
   let seed = 1;
   const pick = () => matches[Math.floor(((seed = (seed * 48271) % 2147483647) / 2147483647) * matches.length)];
+  // Only the overall check uses the interval.
+  if (slice) return { kills, slope: ratio(matches), low: NaN, high: NaN };
   const draws = Array.from({ length: 400 }, () => ratio(matches.map(pick))).sort((a, b) => a - b);
   return { kills, slope: ratio(matches), low: draws[20], high: draws[379] };
 }
@@ -203,7 +207,8 @@ export function checkPool(sets: StoredSnapshots[], model: WinProbModelSpec, befo
     const c = killSlope(perMatch, s);
     if (slices[s].verdict !== "ok" || c.kills < MIN_SLICE_KILLS || c.slope == null) continue;
     // The point estimate here: one situation has too few kills for a narrow interval.
-    slices[s].verdict = verdict(Math.abs(1 - c.slope), MAX_KILL_ERROR, before?.slices[s]);
+    const off = Math.abs(1 - c.slope);
+    if (verdict(off, MAX_KILL_ERROR, before?.slices[s]) === "off") slices[s] = { ...slices[s], verdict: "off", killError: off };
   }
   const everyKill = killSlope(perMatch);
   const n = everyKill.kills;

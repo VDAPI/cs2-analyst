@@ -265,28 +265,34 @@ const pCt = [1, 2, 3, 4, 5].map((c) => predictT(PRIOR_MODEL, withAlive(3, c)));
 check("prior: more CT alive → lower", pCt.every((p, i) => i === 0 || p < pCt[i - 1]));
 const even = predictT(PRIOR_MODEL, withAlive(5, 5));
 {
-  // A death takes a player and leaves a fresh loss: together they must still hurt his team, in every state
+  // A death takes a player and leaves a fresh loss: together they must still hurt his team,
+  // with full buys, a T or CT eco, low HP and the clock running out
   // (up to 1 pp of noise: on ESTA 0.05% of kills are further off, and impact.ts cuts those to 0).
   const wrong: string[] = [];
   for (const [name, model] of [["trees", PRIOR_MODEL], ["logistic", CHECK_MODEL]] as const)
     for (const planted of [0, 1])
+      for (const [tEquip, ctEquip, hp, late] of [[4, 5, 100, 0], [1, 5, 100, 0], [4, 1, 100, 0], [4, 5, 40, 0], [4, 5, 100, 1]])
       for (let t = 1; t <= 5; t++)
         for (let c = 1; c <= 5; c++) {
           const state = (a: number, b: number) => ({
             ...(planted ? fPlant : base),
             ...pick(withAlive(a, b)),
-            t_equip: 4 * a,
-            ct_equip: 5 * b,
+            t_equip: tEquip * a,
+            ct_equip: ctEquip * b,
+            equip_avg_diff: tEquip - ctEquip,
+            t_hp: hp * a,
+            ct_hp: hp * b,
+            ...(late ? { time_left: 15, time_pressure: planted ? 0 : 0.4 } : {}),
             t_armor: a,
             ct_armor: b,
             t_fresh_loss: 0,
             ct_fresh_loss: 0,
           });
           const now = predictT(model, state(t, c));
-          if (t > 1 && predictT(model, { ...state(t - 1, c), t_fresh_loss: 1 }) > now + 0.01) wrong.push(`${name} ${planted} T ${t}v${c}`);
-          if (c > 1 && predictT(model, { ...state(t, c - 1), ct_fresh_loss: 1 }) < now - 0.01) wrong.push(`${name} ${planted} CT ${t}v${c}`);
+          if (t > 1 && predictT(model, { ...state(t - 1, c), t_fresh_loss: 1 }) > now + 0.01) wrong.push(`${name} ${planted} ${tEquip}/${ctEquip}/${hp}/${late} T ${t}v${c}`);
+          if (c > 1 && predictT(model, { ...state(t, c - 1), ct_fresh_loss: 1 }) < now - 0.01) wrong.push(`${name} ${planted} ${tEquip}/${ctEquip}/${hp}/${late} CT ${t}v${c}`);
         }
-  check(`shipped models: a death never helps its team (${wrong.join(", ") || "160 deaths"})`, wrong.length === 0);
+  check(`shipped models: a death never helps its team (${wrong.join(", ") || "800 deaths"})`, wrong.length === 0);
 }
 check("prior: 5v5 at the start ≈ 50%", even > 0.4 && even < 0.6);
 const p54 = predictT(PRIOR_MODEL, withAlive(5, 4));
@@ -348,6 +354,14 @@ check("missed trade: the trade is placed in the middle of its window", near(trad
   // The killer died 1 s after his kill anyway (to someone else): his real death counts, not the made-up one.
   const died = buildRoundContext({ ...round1, kills: [...round1.kills, { tick: S(21), attackerSteamId: T1, victimSteamId: C1 }] }, TR, SITES);
   const f = findingImpact({ type: "missed_trade", steamId: T1, roundNumber: 1, tick: S(20), targetSteamId: C1 }, died, PRIOR_MODEL);
+  // C1 also kills T1: before the middle of the window a trade would have come too late to save him.
+  const second = (sec: number) =>
+    findingImpact(
+      { type: "missed_trade", steamId: T1, roundNumber: 1, tick: S(20), targetSteamId: C1 },
+      buildRoundContext({ ...round1, kills: [round1.kills[0], { tick: S(sec), attackerSteamId: C1, victimSteamId: T1 }] }, TR, SITES),
+      PRIOR_MODEL
+    )?.states[0].t_alive;
+  check("missed trade: only kills after the trade are undone", second(21) === 0 && second(22) === 1);
   check("missed trade: a killer who died anyway costs nothing", f != null && f.before === f.after && near(f.states[0].ct_fresh_loss, 0.6, 0.02));
 }
 {
@@ -540,7 +554,7 @@ let failed = 0;
   const kc = killSlope(scored(mixed));
   check("kill slope: the interval holds the value", kc.low < kc.slope! && kc.slope! < kc.high && near(kc.slope!, 0.9, 0.01));
   check("check: the whole interval must fit", near(checkPool(mixed, killModel).kills.error!, 1 - kc.low));
-  check("check: a situation with the right level but wrong kills closes", pool(200, 5).slices["5v5"].verdict === "off");
+  check("check: a situation with the right level but wrong kills closes", pool(200, 5).slices["5v5"].verdict === "off" && near(pool(200, 5).slices["5v5"].killError!, 1));
 
   check("gate: closed while kills are not confirmed", openSlices({ modelId: "m1", pools: { player: good, pro: few } }, "player", "m1") == null);
   const old = Object.fromEntries(Object.entries(good).filter(([k]) => k !== "kills")) as unknown as typeof good;

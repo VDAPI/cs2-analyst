@@ -55,7 +55,8 @@ MONOTONE = {
     "t_fresh_loss": 1, "ct_fresh_loss": -1,
 }
 # Always constrained, also in the plain "lgbm" candidate: the finding costs and WPA
-# revive or remove players, so a kill must never lower the killer's side's chance.
+# revive or remove players, so a player alive must never lower his side's chance (all else equal:
+# *_fresh_loss moves with a death and pulls the other way).
 ALWAYS_MONOTONE = (
     "t_alive", "ct_alive", "alive_diff", "alive_log_ratio", "t_hp", "ct_hp",
     "t_armor", "ct_armor", "t_equip", "ct_equip", "equip_avg_diff", "t_rifles", "ct_rifles",

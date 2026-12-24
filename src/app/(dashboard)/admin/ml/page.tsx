@@ -17,6 +17,7 @@ import {
   MAX_KILL_ERROR,
   MAX_SLICE_ERROR,
   MIN_KILLS,
+  MIN_SLICE_KILLS,
   MIN_SLICE_ROUNDS,
   MIN_TEST_MATCHES,
   openSlices,
@@ -79,6 +80,13 @@ function CheckResult({ check, t, unit = "pp" }: { check: SliceCheck; t: TFunctio
     return <span className="text-[var(--text-tertiary)]">{t("winprob.admin.check.few")}</span>;
   }
   const ok = check.verdict === "ok";
+  if (check.killError != null) {
+    return (
+      <span className="text-[var(--mistake)]">
+        {t("winprob.admin.check.offKills", { n: Math.round(check.killError * 100) })}
+      </span>
+    );
+  }
   return (
     <span className={ok ? "text-[var(--good)]" : "text-[var(--mistake)]"}>
       <span className="font-mono">{(check.error * 100).toFixed(1)} {unit}</span> · {t(`winprob.admin.check.${check.verdict}`)}
@@ -234,6 +242,7 @@ export default async function AdminMlPage() {
             sliceMin: MIN_SLICE_ROUNDS,
             killMax: MAX_KILL_ERROR * 100,
             killMin: MIN_KILLS,
+            killSliceMin: MIN_SLICE_KILLS,
           })}
         </p>
       </section>

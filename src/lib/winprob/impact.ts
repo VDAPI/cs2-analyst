@@ -25,7 +25,7 @@ import { otherSide, stateAt, type Counterfactual, type WpFeatures, type RoundCon
 import { sideChance, type WinProbModelSpec } from "./model";
 
 /** Bump when how a cost is measured changes: stored findings are rebuilt. */
-export const IMPACT_VERSION = 2;
+export const IMPACT_VERSION = 3;
 
 export type ImpactKind = "death" | "mate_death" | "trade" | "drop";
 
@@ -149,12 +149,13 @@ export function findingImpact(
       if (!killer || ctx.sideOf.get(killer) !== otherSide(side)) return null;
       const at = Math.min(f.tick + TRADE_WINDOW_S * tr, ctx.decided);
       if (at <= ctx.freezeEnd) return null;
-      // Had the killer been traded, his later kills (until `at`) would not have happened.
-      const laterVictims = ctx.round.kills
-        .filter((k) => k.attackerSteamId === killer && k.tick > f.tick && k.tick <= at)
-        .map((k) => k.victimSteamId);
       // A trade lands somewhere in the window: take its middle.
-      return against(kind, at, { kill: [killer], killedAt: (f.tick + at) / 2, revive: laterVictims });
+      const killedAt = (f.tick + at) / 2;
+      // Had the killer been traded then, his later kills (until `at`) would not have happened.
+      const laterVictims = ctx.round.kills
+        .filter((k) => k.attackerSteamId === killer && k.tick > killedAt && k.tick <= at)
+        .map((k) => k.victimSteamId);
+      return against(kind, at, { kill: [killer], killedAt, revive: laterVictims });
     }
     case "drop": {
       const mates = [...ctx.sideOf.entries()]

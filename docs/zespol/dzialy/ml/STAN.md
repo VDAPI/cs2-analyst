@@ -10,7 +10,7 @@ Właściciel 2026-12-23: budować polecane warianty bez czekania na oceny kart. 
 | `ml.pro` B | Przycisk tylko z odpowiedzią (`Finding.proReady`): ≥ 5 rund z ≥ 3 meczów, od 50 dem pro w bazie |
 | `ml.dane` A+B | Trener uczy się tylko na demach pro (≥ 50 meczów). Dema drużyn dopiero po zmianie regulaminu |
 
-## Sprawdzenie modelu: 308 odłożonych meczów (uczenie na 1250)
+## Sprawdzenie modelu na CS:GO
 Wersja 2 (2026-12-24, w aplikacji) wobec wersji 1 z PR 85. Walidacja krzyżowa na wszystkich 1558 meczach: każdy ocenia model, który go nie widział (`wersja-2/walidacja.py`, wynik w `walidacja.txt`).
 
 | | log loss v1 → v2 | błąd kalibracji v1 → v2 | zmiana szansy po zabójstwie potwierdzona wynikami (1 = cała) |
@@ -21,7 +21,7 @@ Wersja 2 (2026-12-24, w aplikacji) wobec wersji 1 z PR 85. Walidacja krzyżowa n
 | eco | 0,255 → 0,253 | 0,6 → 0,5 pp | 0,79 → 0,91 |
 | po plancie | 0,201 → 0,199 | 1,0 → 0,9 pp | 0,80 → 0,93 |
 
-Przedział 90% dla 0,94 (wszystkie): 0,93-0,94, n = 240 452 zabójstwa. Na 308 odłożonych meczach: zabójstwo 0,82 → 0,93, 1 na 1 6,9 → 5,0 pp, eco 1,3 → 1,2 pp. Tych 308 meczów oglądaliśmy już wiele razy, także zanim zapadła decyzja o nowej cesze, więc wiarygodniejsza jest walidacja.
+Przedział 90% dla 0,94 (wszystkie): 0,93-0,94, n = 240 452 zabójstwa. Na 308 odłożonych meczach: zabójstwo 0,82 → 0,93, 1 na 1 6,9 → 5,0 pp, eco 1,3 → 1,2 pp. Tych 308 meczów oglądaliśmy już wiele razy, także zanim zapadła decyzja o nowej cesze, więc wiarygodniejsza jest walidacja (zawiera je też, razem z 250 meczami, na których wybraliśmy okno i drzewa; przy takiej różnicy to nie zmienia wniosku).
 
 Co się zmieniło (tylko dane z CS:GO, nic z dem testowych CS2):
 - **Świeża strata** (`t_fresh_loss`, `ct_fresh_loss`: 1 w chwili śmierci od wroga, 0 po 5 s albo gdy nie ma już kto pomścić). Model nie widział, że śmierć sprzed sekundy często kończy się trade'em, więc liczył każde zabójstwo po pełnej cenie. Okno 3, 5 i 8 s daje to samo.
@@ -29,6 +29,7 @@ Co się zmieniło (tylko dane z CS:GO, nic z dem testowych CS2):
 - Niewykorzystany trade porównujemy ze stanem, w którym trade padł w połowie okna 3 s.
 - Śmierć, po której model daje własnej drużynie większą szansę: 0,6% zabójstw, o ponad 1 pp 0,05%. Taki koszt jest obcinany do 0.
 - **Eco bez istotnej poprawy.** Na 1558 meczach CS:GO model nie faworyzuje tam żadnej strony (+0,1 pp w v1, +0,2 w v2, też osobno dla eco T i eco CT). Nadwyżka T z CS2 (+2,4 pp) wynika więc najpewniej z różnic między grami i bez dem CS2 do nauki nie da się jej uczciwie usunąć.
+- Zostaje odchylenie: 1 na 1 po plancie daje T +2,4 pp za dużo [+1,0; +3,9], a w eco CT zabójstwo nadal jest zawyżone (0,89).
 - Na CS2 wersja 2 **nie była sprawdzana**: dema testowe są skasowane.
 
 - 1 na 1 nadal najsłabsze, dlatego ma osobną bramkę.
@@ -52,7 +53,7 @@ Co się zmieniło (tylko dane z CS:GO, nic z dem testowych CS2):
 - Mecze graczy (FACEIT, Premier) nadal niezmierzone.
 
 ## Sprawdzian na CS2
-≥ 50 meczów spoza nauki, ECE ≤ 3 pp; osobno 1v1 / 5v5 / eco / po plancie: ≥ 200 rund i błąd po odjęciu szumu ≤ 5 pp; pro i gracze osobno. Do tego zmiana szansy po zabójstwie (≥ 2000 zabójstw) może się mylić najwyżej o 15% razem z niepewnością (cały przedział 90%), a sytuacja z ≥ 500 zabójstwami musi to spełnić także sama. Zdany sprawdzian zamyka się dopiero 30% ponad progiem, żeby liczby nie migały. Koszt braku dropu (`no_drop`) zostaje ukryty, bo wartości karabinu nic nie sprawdza. Liczy się sam po analizach i przy starcie workera. Dodatkowo koszt znika, gdy oba modele różnią się o > 5 pp.
+≥ 50 meczów spoza nauki, ECE ≤ 3 pp; osobno 1v1 / 5v5 / eco / po plancie: ≥ 200 rund i błąd po odjęciu szumu ≤ 5 pp; pro i gracze osobno. Do tego zmiana szansy po zabójstwie (≥ 2000 zabójstw) może się mylić najwyżej o 15% razem z niepewnością (cały przedział 90%), a sytuacja z ≥ 500 zabójstwami musi mieć ≤ 15% także sama (tu bez przedziału). Zdany sprawdzian zamyka się dopiero 30% ponad progiem, żeby liczby nie migały. Koszt braku dropu (`no_drop`) zostaje ukryty, bo wartości karabinu nic nie sprawdza. Liczy się sam po analizach i przy starcie workera. Dodatkowo koszt znika, gdy oba modele różnią się o > 5 pp.
 
 ## Czekamy
 - Parser: poprawki są na main (PR 82). Starych meczów nie da się naprawić z bazy, więc do nauki i sprawdzianu wchodzą tylko dema wgrane po nich (`WinProbData.clean`).
@@ -60,6 +61,8 @@ Co się zmieniło (tylko dane z CS:GO, nic z dem testowych CS2):
 - Replay: podepnie `WinProbStrip` pod nowy store (`useReplayAxis` to jedyne miejsce, które go czyta) i zdecyduje, czy jest domyślnie włączony (dziś widać go zawsze).
 
 ## Do zrobienia, zanim bramka się otworzy
+- 1 na 1 nie dostanie własnego testu zabójstw: to ok. jedno zabójstwo na mecz, a próg to 500. Chroni je tylko test poziomu szansy.
+- Trener na demach CS2 (`ml/cs2ml/train.py`) wybiera model po samym log loss. Dodać tę samą regułę zabójstw co w `fit_prior_esta.py`, zanim ruszy nauka na CS2.
 - Po treningu na demach pro pula pro liczy się od nowa (tylko dema nowsze niż model). Dać stały zestaw odłożony.
 
 - Cecha `defusing` trwa 10 s od każdego dotknięcia bomby, także porzuconego, więc „Przełom” może wskazać dotknięcie zamiast właściwego rozbrajania.
