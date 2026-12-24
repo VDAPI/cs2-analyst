@@ -2,20 +2,19 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { Play } from "lucide-react";
-import { Panel, Studio, StudioColumns } from "@/components/studio";
+import { Panel, PanelGroup, Studio } from "@/components/studio";
 import { Button } from "@/components/ui";
 import type { RadarConfig } from "@/lib/canvas/radar";
 import type { RadarCrop } from "@/lib/studio/radar-crop";
 import type { Cause } from "@/lib/findings/causes";
+import type { DeathPatterns } from "@/lib/findings/deaths";
 import type { LineHalf, LineRound } from "@/lib/findings/round-line";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
-import { DeathMap } from "./death-map";
-import { DeathList } from "./death-list";
+import { DeathsPanel } from "./deaths-panel";
 import { RoundLine, RoundLineLegend } from "./round-line";
 import { SituationDialog } from "./situation-dialog";
 import { InsightItem, RoundChips } from "./situation-list";
-import { Nums } from "./situation-parts";
 import { SituationStage } from "./situation-stage";
 import type { DeathView, InsightView, SituationView } from "./situation-view";
 
@@ -52,7 +51,6 @@ function writeUrl(key: string | null) {
 
 const DEATHS = "raport.smierci";
 const NUMBERS = "raport.liczby";
-const PLACES = "raport.miejsca";
 
 /**
  * The first tab of a report: the whole match as one line of rounds, what cost
@@ -78,7 +76,7 @@ export function SituationBoard({
   /** "kosztownych sytuacji" in the right form, for the count in front of it. */
   title: string;
   /** Every death of the player. */
-  deathList: { items: DeathView[]; traded: number; mainKiller: { name: string; n: number } | null };
+  deathList: { items: DeathView[]; patterns: DeathPatterns };
   /** Drawn part of the radar. */
   crop: RadarCrop;
   /** The numbers panel, rendered on the server. */
@@ -97,7 +95,6 @@ export function SituationBoard({
       ? { key: initialKey, cause: null, keys: listOf(initialKey) }
       : null
   );
-  const [pointed, setPointed] = useState<string | null>(null);
   /** The line beside the clip and the situation on it. */
   const [pick, setPick] = useState(() => ({ id: insights[0]?.id ?? REST, key: insights[0]?.shown ?? "" }));
   /** Pointed at on the round line, and in the list. */
@@ -130,10 +127,6 @@ export function SituationBoard({
     const id = keysOf(pick.id).includes(r.clip) ? pick.id : (insights.find((i) => i.keys.includes(r.clip as string))?.id ?? (rest.includes(r.clip) ? REST : null));
     if (id) choose(id, r.clip);
     watch(r.clip, null, r.costly ? costly : deathKeys);
-  };
-  const pointAt = (r: LineRound | null) => {
-    setRound(r);
-    setPointed(r?.death ?? null);
   };
 
   const dialog = watching && (
@@ -188,38 +181,8 @@ export function SituationBoard({
       pick.id === REST && stage
     );
   }
-  // Without a costly mistake the numbers are the first thing to work on.
-  const deathsPanel = (
-    <Panel
-      key={DEATHS}
-      id={DEATHS}
-      title={t("raport.gora.dead.title")}
-      summary={deathList.items.length}
-      actions={
-        <span className="ml-auto flex min-w-0 items-baseline gap-3 text-[13px] text-[var(--text-secondary)]">
-          {deathList.mainKiller && (
-            <span className="min-w-0 truncate">
-              <b className="font-mono font-semibold text-[var(--mistake)]">{deathList.mainKiller.n}×</b> {deathList.mainKiller.name}
-            </span>
-          )}
-          {deathList.traded > 0 && (
-            <span className="shrink-0">
-              <Nums>{t("raport.gora.dead.tradedOf", { n: deathList.traded })}</Nums>
-            </span>
-          )}
-          <span className="font-mono text-base font-semibold tabular-nums text-[var(--text-primary)]">{deathList.items.length}</span>
-        </span>
-      }
-    >
-      {deathList.items.length > 0 ? (
-        <DeathList deaths={deathList.items} active={pointed} onActive={setPointed} onWatch={(key) => watch(key, null, deathKeys)} />
-      ) : (
-        <p className="px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{t("raport.gora.dead.none")}</p>
-      )}
-    </Panel>
-  );
   const numbersPanel = (
-    <Panel key={NUMBERS} id={NUMBERS} title={t("raport.gora.numbers.title")} summary={numbers.summary}>
+    <Panel id={NUMBERS} title={t("raport.gora.numbers.title")} summary={numbers.summary}>
       {numbers.content}
     </Panel>
   );
@@ -255,7 +218,7 @@ export function SituationBoard({
             markTone={costly.length > 0 && insights.find((i) => i.id === (hover ?? pick.id))?.tone !== "good" ? "mistake" : "accent"}
             current={shown?.round ?? null}
             onOpen={openRound}
-            onPoint={pointAt}
+            onPoint={setRound}
             replayOf={source.readOnly ? null : (nr) => `/replay/${source.matchId}?round=${nr}&player=${source.steamId}`}
           />
           <RoundLineLegend costly={costly.length > 0} className="px-3 pb-3 sm:px-5 @[52rem]/studio:hidden" />
@@ -285,31 +248,17 @@ export function SituationBoard({
       </Studio>
 
       <Studio inset>
-        <StudioColumns
-          left={{
-            panels: [DEATHS, NUMBERS],
-            content: (<>
-              {costly.length > 0 ? [deathsPanel, numbersPanel] : [numbersPanel, deathsPanel]}
-            </>),
-          }}
-          right={{
-            panels: [PLACES],
-            content: (
-              <Panel id={PLACES} title={t("raport.gora.dead.places")} summary={source.mapName}>
-                {source.mapConfig && (
-                  <DeathMap
-                    deaths={deathList.items}
-                    mapConfig={source.mapConfig}
-                    crop={crop}
-                    active={pointed}
-                    onActive={setPointed}
-                    onWatch={(key) => watch(key, null, deathKeys)}
-                  />
-                )}
-              </Panel>
-            ),
-          }}
-        />
+        <PanelGroup panels={[DEATHS, NUMBERS]}>
+          <DeathsPanel
+            id={DEATHS}
+            deaths={deathList.items}
+            patterns={deathList.patterns}
+            mapConfig={source.mapConfig}
+            crop={crop}
+            onWatch={(key, keys) => watch(key, null, keys)}
+          />
+          {numbersPanel}
+        </PanelGroup>
       </Studio>
 
       {dialog}

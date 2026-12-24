@@ -96,8 +96,10 @@ export interface DeathView {
   killer: string;
   weapon: string;
   headshot: boolean;
-  /** "pierwsza w rundzie", "odegrana po 1,8 s", in a few words each. */
-  facts: string[];
+  /** Metres to the killer; null without positions or a killer. */
+  distance: number | null;
+  /** The one thing worth knowing about it, a few words: "przez smoke", "pierwsza w rundzie", at least "zostało 3v4". */
+  fact: string;
   side: "CT" | "T";
   /** Where the player and the killer stood, world units; the height picks the floor on Nuke and Vertigo. */
   at: { x: number; y: number; z?: number };
@@ -287,6 +289,13 @@ const deathFacts = ({ kill, first, tradedAfter }: PlayerDeath, { t, locale }: Si
   ...(kill.wallbang ? [t("raport.gora.dead.wall")] : []),
 ];
 
+/** The one fact of a row, the rarest first; a plain death says how the round stood after it. */
+const rowFact = (d: PlayerDeath, c: SituationContext) => {
+  const { kill } = d;
+  const [first] = deathFacts(kill.throughSmoke || kill.wallbang ? { ...d, first: false, tradedAfter: null } : d, c);
+  return first ?? c.t("raport.smierci.left", { score: `${d.alive[0]}v${d.alive[1]}` });
+};
+
 const deathNumbers = (d: PlayerDeath, { t, locale }: SituationContext) => [
   ...(d.distance != null ? [{ label: t("raport.gora.dead.distance"), value: `${num(Math.round(d.distance), locale)} m` }] : []),
   { label: t("raport.gora.dead.alive"), value: `${d.alive[0]} : ${d.alive[1]}` },
@@ -315,12 +324,13 @@ export function toDeathViews(
   const clips: SituationView[] = [];
   const list = deaths.map((d): DeathView => {
     const { kill } = d;
-    const facts = deathFacts(d, c);
     const place = kill.victimPosX == null || kill.victimPosY == null ? null : (c.placeOf?.({ x: kill.victimPosX, y: kill.victimPosY, z: kill.victimPosZ ?? 0 }) ?? null);
     // The numbers of the death already say whether it was traded.
     const shown = deathFacts({ ...d, tradedAfter: null }, c);
     const known = situations.find((s) => s.key === d.key);
     const weapon = gun(kill.weapon, t);
+    const alone = kill.attackerSteamId === steamId;
+    const killer = alone ? t("raport.smierci.alone") : kill.attackerName;
     if (known) {
       Object.assign(known, { facts: shown, numbers: deathNumbers(d, c), place });
     } else {
@@ -352,10 +362,11 @@ export function toDeathViews(
       key: d.key,
       round: kill.roundNumber,
       time: known?.time ?? clips[clips.length - 1].time,
-      killer: kill.attackerName,
+      killer,
       weapon,
       headshot: kill.headshot,
-      facts,
+      distance: d.distance == null || alone ? null : Math.round(d.distance),
+      fact: rowFact(d, c),
       side: d.side,
       at: { x: kill.victimPosX ?? 0, y: kill.victimPosY ?? 0, z: kill.victimPosZ },
       from: { x: kill.attackerPosX ?? 0, y: kill.attackerPosY ?? 0, z: kill.attackerPosZ },

@@ -12,7 +12,7 @@ import { matchCoachInput } from "@/lib/coach/match";
 import { loadFeedbackWeights, loadRatings, matchCoachText } from "@/lib/coach/persist";
 import { prisma } from "@/lib/db/prisma";
 import { causeAdvice, causeName, causeOf } from "@/lib/findings/causes";
-import { mainKiller } from "@/lib/findings/deaths";
+import { deathPatternsBySide, playerDeaths } from "@/lib/findings/deaths";
 import { loadPlaceNames } from "@/lib/findings/place-names";
 import type { Point } from "@/lib/findings/player-history";
 import { numbersVsPro } from "@/lib/findings/numbers";
@@ -83,6 +83,10 @@ export async function FixTab({ report: r, ctx, i18n, situation, userId }: TabPro
   // Nothing was costly: the best round and what the deaths have in common take the place of the causes.
   // One or two causes leave room for the best round next to them.
   const big = r.big.map((round) => ({ round, view: toBigRoundView(round, player.steamId, r.startOf, context) }));
+  const teamOf = new Map(match.players.map((p) => [p.steamId, p.team]));
+  const others = match.players.filter((p) => p.steamId !== player.steamId).map((p) => playerDeaths(r.situationMatch, p.steamId, teamOf, []));
+  const labels = new Map(dead.list.map((d) => [d.key, d]));
+  const patterns = deathPatternsBySide(r.deaths, (key) => labels.get(key) ?? { place: null, mistake: null }, others);
   const { near, far } = numbersVsPro(r.metrics, (key) => proNorm(table, key, { map: match.map }));
 
   return (
@@ -92,7 +96,7 @@ export async function FixTab({ report: r, ctx, i18n, situation, userId }: TabPro
       situations={[...views, ...dead.clips, ...big.map((b) => b.view)]}
       insights={n > 0 ? [...insights, ...calmTracks(big, [], context)].slice(0, TOP_INSIGHTS) : calmTracks(big, r.deaths, context)}
       title={t(`raport.gora.costly.${pluralForm(locale, n)}`)}
-      deathList={{ items: dead.list, traded: r.deaths.filter((d) => d.tradedAfter != null).length, mainKiller: mainKiller(r.deaths) }}
+      deathList={{ items: dead.list, patterns }}
       crop={radarCrop(match.map)}
       numbers={{
         content: <ProNumbers near={near} far={far} i18n={i18n} />,
