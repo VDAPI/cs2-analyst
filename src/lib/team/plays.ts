@@ -152,6 +152,12 @@ function floorAt(map: string, p: { x?: number; y?: number }): "upper" | "lower" 
 /** The CT position somebody of a report stood on: Vents on Nuke is A at the top and B at the bottom. */
 export const ctSpotAt = (map: string, p: { place: string; x?: number; y?: number }) => ctSpotOf(map, p.place, floorAt(map, p));
 
+/** A CT smoke by the position it closes ("Ramp", not "Trophy"), as some of its landings tell; else by its callout. */
+export function coverName(map: string, places: Array<{ place: string; x?: number; y?: number }>): string {
+  const spot = topOf(places.flatMap((p) => ctSpotAt(map, p) ?? []))?.key;
+  return spot && spot !== "A" && spot !== "B" ? spot : shortPlace(map, topOf(places.map((p) => p.place))?.key ?? "");
+}
+
 /**
  * A CT setup the way a team says it: "3 A · 2 B" on Inferno, "2 A · 2 Outside
  * · 1 Ramp" on Nuke, "2 A · 1 Mid · 2 B" on Mirage. Someone off every part of
@@ -262,7 +268,7 @@ export function nadeSpots(map: string, rounds: RoundBreakdown[], keep: (g: Throw
         type: c.type,
         x: Math.round(c.x),
         y: Math.round(c.y),
-        place: shortPlace(map, topOf(c.hits.map((h) => h.g.place))!.key),
+        place: c.type === "SMOKE" && c.hits.every((h) => h.r.side === "CT") ? coverName(map, c.hits.map((h) => h.g)) : shortPlace(map, topOf(c.hits.map((h) => h.g.place))!.key),
         n: used.length,
         of: rounds.length,
         s: mid(c.hits.map((h) => h.g.s)),

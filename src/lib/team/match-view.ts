@@ -10,7 +10,7 @@ import type { AxisRound, BuyType, Insight, InsightTone, Side } from "@/lib/studi
 import type { AntiStratReport, BuyKind, RoundBreakdown, RoundDuel } from "./antistrat";
 import { DEFAULT_PROBE_S, EARLY_UTILITY_S, EXECUTE_UTILITY_S, SETUP_PROBE_S } from "./antistrat";
 import { namesFromReport, reportLanes, roundClock, utilName } from "./breakdown-text";
-import { aliveAt, bestLead, keyMoment, lossGroups, lossReason, plantAlive, untradedOpening, type LossGroup, type LossReason } from "./loss-reason";
+import { aliveAt, aliveTimeline, bestLead, keyMoment, lossGroups, lossReason, plantAlive, untradedOpening, type LossGroup, type LossReason } from "./loss-reason";
 import { laneOf, shortPlace } from "./map-lanes";
 import { laneRoutes, type LaneRoute } from "./play-map";
 import { ctSpotAt, nadeSpots, playLanes, playName, playOf, setupSpots, setupZones } from "./plays";
@@ -131,11 +131,14 @@ export function roundView(
   const play = r.side === "T" ? playOf(map, r) : null;
   const at = (s: number) => ({ clock: roundClock(s, r.plantS), tick: tickAt(r, Math.max(0, s - REPLAY_LEAD_S), opts.tickRate), ...aliveAt(r, s) });
 
+  // By the kill itself: a trade in the same tenth of a second doesn't count yet.
+  const after = new Map(aliveTimeline(r).map(({ us, them }, i) => [r.duels[i], { us, them }]));
   const duelStep = (d: RoundDuel): RoundStep & { s: number } => {
     const from = [place(d.kPlace), /awp/i.test(d.weapon) ? "AWP" : ""].filter(Boolean).join(", ");
     return {
       s: d.s,
       ...at(d.s),
+      ...after.get(d),
       text: d.ours || !d.killer ? t("teamMatch.dies", { name: nameOf(d.victim) }) : t("teamMatch.kills", { name: nameOf(d.killer), victim: nameOf(d.victim) }),
       detail: d.ours && d.killer ? `${place(d.vPlace)} · ${nameOf(d.killer)}${from ? ` (${from})` : ""}` : place(d.vPlace),
       tone: d.ours ? "mistake" : "good",

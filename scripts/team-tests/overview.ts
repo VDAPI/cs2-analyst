@@ -17,7 +17,6 @@ import {
   rankMistakes,
   rivalToPrepare,
   sideLeak,
-  sideScores,
   slipTick,
   splitTopics,
   triesOf,
@@ -197,19 +196,6 @@ export function run(check: (label: string, ok: boolean) => void) {
   check("one map's side, next to the same side on our other maps", oneMap?.map === "de_nuke" && oneMap.side === "CT" && oneMap.us.won === 6 && oneMap.other.won === 20 && oneMap.them.won === 15 && oneMap.missed.every((x) => x.matchId === "m2"));
   check("a map that only looks bad among many is not one", sideLeak(onNuke(11)) === null);
   check("it leads unless a training costs more rounds", leakLeads(leak, []) && leakLeads(leak, [topic("retake", [10, 20], [14, 20])]) && !leakLeads(leak, [topic("force", [5, 60], [30, 60])]) && !leakLeads(null, []));
-
-  // ─── Matches, players ───
-  // Two rounds as T, one as CT, finished on CT: 1:1 and 1:0.
-  const three = [
-    { number: 11, winner: "CT", ctScore: 0, tScore: 1 },
-    { number: 12, winner: "T", ctScore: 1, tScore: 1 },
-    { number: 13, winner: "CT", ctScore: 2, tScore: 1 },
-  ];
-  const own = sideScores({ teamSide: "CT", scoreCT: 2, scoreT: 1, rounds: three });
-  const theirs = sideScores({ teamSide: "T", scoreCT: 2, scoreT: 1, rounds: three });
-  check("rounds per side, from both teams", own?.T.join(":") === "1:1" && own.CT.join(":") === "1:0" && theirs?.CT.join(":") === "1:1" && theirs.T.join(":") === "0:1");
-  check("pistols of the match", own?.pistols.join(":") === "1:0" && theirs?.pistols.join(":") === "0:1");
-  check("rounds that don't add up to the score say nothing", sideScores({ teamSide: "CT", scoreCT: 13, scoreT: 1, rounds: three }) === null);
 
   // ─── Rival ───
   const rival = (name: string, lastDemo: string | null, met: string | null, busy = 0): RivalRow => ({

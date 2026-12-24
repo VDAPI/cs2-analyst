@@ -142,12 +142,6 @@ type Standing = Parameters<typeof ctSpotAt>[1];
 /** What a team calls the place a defender stands at. */
 export const spotName = (map: string, p: Standing) => ctSpotAt(map, p) ?? shortPlace(map, p.place);
 
-/** A CT smoke by the position it closes ("Ramp", not "Trophy"), as some of its landings tell; else by its callout. */
-export function coverName(map: string, places: Standing[]): string {
-  const spot = biggest(groupBy(places, (p) => ctSpotAt(map, p)))?.[0];
-  return spot && spot !== "A" && spot !== "B" ? spot : shortPlace(map, biggest(groupBy(places, (p) => p.place))?.[0] ?? "");
-}
-
 /** Ways in taken in at least half of `rounds`, the most walked first, two at most. */
 export function laneNames(map: string, rounds: RoundBreakdown[]): string[] {
   const seen = new Map<string, { rounds: number; players: number }>();
@@ -206,7 +200,7 @@ function ctCell(map: string, rounds: RoundBreakdown[]): Statement {
     .filter((same) => seen.length >= STEADY_OF && same.length >= seen.length * STEADY_SHARE && same.length > shown.length && !/^[AB]$/.test(same[0].spot))
     .sort((a, b) => b.length - a.length)[0];
   // What they throw at the start doesn't depend on who stands where: every round counts.
-  const nades = nadeSpots(map, seen, (g) => g.s <= SETUP_PROBE_S + 5).map((n) => (n.type === "SMOKE" ? { ...n, place: coverName(map, n.hits.map((h) => h.g)) } : n));
+  const nades = nadeSpots(map, seen, (g) => g.s <= SETUP_PROBE_S + 5);
   return {
     lines: groups.map(([, rs]) => ({ kind: "setup", spots: spots.get(rs[0])!, n: rs.length, won: wonOf(rs) })),
     steady: held ? { spot: held[0].spot, players: held[0].n, n: held.length, of: seen.length } : null,

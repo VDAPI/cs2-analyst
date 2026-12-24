@@ -335,22 +335,6 @@ export const leakLeads = (leak: SideLeak | null, train: Topic[]): boolean =>
 /** Rounds to watch now: the misses of the newest matches that have any, up to `max`. */
 export const newestMissed = (t: Pick<Topic, "missed">, max = 8) => t.missed.slice(0, max);
 
-export type MatchScores = Record<Side | "pistols", [won: number, lost: number]>;
-
-/** Rounds won and lost on each side and in the pistols; null when the stored rounds don't add up to the score. */
-export function sideScores(m: { teamSide: FinalSide; scoreCT: number; scoreT: number; rounds: ScoredRound[] }): MatchScores | null {
-  const sideIn = createSideResolver(m.rounds);
-  const out: MatchScores = { CT: [0, 0], T: [0, 0], pistols: [0, 0] };
-  for (const r of m.rounds) {
-    const side = sideIn(m.teamSide, r.number);
-    const result = r.winner === side ? 0 : 1;
-    out[side][result]++;
-    if (isPistolRound(r.number)) out.pistols[result]++;
-  }
-  const [own, opp] = m.teamSide === "CT" ? [m.scoreCT, m.scoreT] : [m.scoreT, m.scoreCT];
-  return out.CT[0] + out.T[0] === own && out.CT[1] + out.T[1] === opp ? out : null;
-}
-
 /** Clearly below the team's own average on that side, not just two unlucky rounds. */
 export const clearlyBelow = (r: Record2, average: Record2) =>
   r.played > 0 && average.played > r.played && 1 - wilsonLow(r.played - r.won, r.played, Z) < share(average);

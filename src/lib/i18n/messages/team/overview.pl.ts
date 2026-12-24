@@ -73,10 +73,6 @@ export const teamOverviewPl = {
   // Matches
   allMaps: "Wszystkie",
   mapFilter: "Mapa",
-  colOpponent: "Przeciwnik",
-  colScore: "Wynik",
-  colDate: "Data",
-  uploadedBy: "Dodał: {name}",
   noMatches: "Nie ma jeszcze żadnego wspólnego meczu.",
   win: "wygrana",
   loss: "przegrana",

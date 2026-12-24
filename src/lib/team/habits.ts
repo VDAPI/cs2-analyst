@@ -15,8 +15,8 @@
 import type { AntiStratReport, BuyKind, RoundBreakdown } from "./antistrat";
 import { SETUP_PROBE_S } from "./antistrat";
 import { placeKey, shortPlace } from "./map-lanes";
-import { biggest, coverName, groupBy, laneNames, median, moments, spotName } from "./prep";
-import { ctSpotAt, setupSpots } from "./plays";
+import { biggest, groupBy, laneNames, median, moments, spotName } from "./prep";
+import { coverName, ctSpotAt, setupSpots } from "./plays";
 import { wilsonLow } from "./wilson";
 
 type Site = "A" | "B";
