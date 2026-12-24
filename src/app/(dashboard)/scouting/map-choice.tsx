@@ -5,28 +5,47 @@ import { Badge } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import type { MapChoice } from "@/lib/scouting/insights";
+import { BAN_GAP, type MapChoice } from "@/lib/scouting/insights";
 
-const pct = (x: number | null) => (x === null ? "–" : `${Math.round(x * 100)}%`);
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+
+/** A winrate gap under the threshold is noise, so it isn't written down. */
+const gapShown = (r: MapChoice["rows"][number]) => r.gap !== null && Math.abs(r.gap) >= BAN_GAP;
 
 /** The pool by how often the opponents play it, at most one ban; a row opens the plan for its map. */
 export function MapChoiceList({
   choice,
+  veto,
   selected,
   onSelect,
 }: {
   choice: MapChoice;
+  /** False once it is over: no point in a ban then. */
+  veto: boolean;
   selected: string;
   onSelect: (map: string) => void;
 }) {
   const t = useT();
+  const ban = veto ? choice.rows.find((r) => r.map === choice.ban) : undefined;
+  // The ban's numbers are in the sentence above the list.
+  const shown = (r: MapChoice["rows"][number]) => r !== ban && gapShown(r);
+  const gaps = choice.rows.some(shown);
   const max = Math.max(1, ...choice.rows.map((r) => r.played));
   return (
     <>
-      {!choice.ban && <p className="px-3 pt-3 sm:px-5 text-sm text-[var(--text-secondary)]">{t(choice.compared ? "scouting.noGap" : "scouting.noSample")}</p>}
+      <p className="px-3 pt-3 text-sm sm:px-5">
+        {ban ? (
+          <>
+            <b className="text-[15px] font-semibold text-[var(--text-primary)]">{t("scouting.banMap", { map: mapDisplayName(ban.map) })}</b>{" "}
+            <span className="text-[var(--text-secondary)]">{t("scouting.banFact", { ours: pct(ban.ours!), theirs: pct(ban.theirs!) })}</span>
+          </>
+        ) : (
+          <span className="text-[var(--text-secondary)]">{t(!veto ? "scouting.whichMap" : !choice.known ? "scouting.noPlayer" : choice.compared ? "scouting.noGap" : "scouting.noSample")}</span>
+        )}
+      </p>
       <p className="flex justify-between gap-3 px-3 pt-2 text-xs text-[var(--text-tertiary)] sm:px-5">
-        <span>{t("scouting.colPlayed", { total: choice.total })}</span>
-        <span>{t("scouting.colWinrate")}</span>
+        {t("scouting.colPlayed", { total: choice.total })}
+        {gaps && <span className="text-right">{t("scouting.colWins")}</span>}
       </p>
       <ul className="space-y-1 p-1 sm:px-3">
         {choice.rows.map((r) => (
@@ -36,34 +55,31 @@ export function MapChoiceList({
               aria-pressed={r.map === selected}
               onClick={() => onSelect(r.map)}
               className={cn(
-                "flex min-h-12 w-full items-center gap-3 rounded-lg border px-2 py-1 text-left transition-colors",
+                "flex min-h-11 w-full items-center gap-3 rounded-lg border px-2 py-1 text-left transition-colors",
                 r.map === selected
                   ? "border-[var(--accent)] bg-[var(--accent-muted)]"
                   : "border-transparent hover:border-[var(--border-hover)]"
               )}
             >
               <MapThumb map={r.map} size="sm" />
-              <span className="min-w-0 flex-1">
-                <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-[var(--text-primary)]">
-                  {mapDisplayName(r.map)}
-                  {r.map === choice.ban && <Badge variant="error">{t("scouting.ban")}</Badge>}
-                  {choice.complete && r.played === 0 && <Badge variant="neutral">{t("scouting.notPlayed")}</Badge>}
-                </span>
-                <span className="mt-1.5 flex items-center gap-2">
-                  <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--surface-3)]" aria-hidden>
-                    <span className="block h-full rounded-full bg-[var(--accent)]" style={{ width: `${(r.played / max) * 100}%` }} />
-                  </span>
-                  <span className="w-7 text-right font-mono text-xs text-[var(--text-secondary)]">{r.played}</span>
-                </span>
+              <span className="flex w-28 shrink-0 flex-wrap items-center gap-x-2 text-sm font-medium text-[var(--text-primary)] sm:w-36">
+                {mapDisplayName(r.map)}
+                {r === ban && <Badge variant="error">{t("scouting.ban")}</Badge>}
+                {choice.complete && r.played === 0 && <Badge variant="neutral">{t("scouting.notPlayed")}</Badge>}
               </span>
-              <span className="w-20 shrink-0 text-right font-mono text-xs text-[var(--text-tertiary)]">
-                <span className="block">
-                  {t("scouting.us")} <span className="text-[var(--text-primary)]">{pct(r.ours)}</span>
-                </span>
-                <span className="block">
-                  {t("scouting.them")} <span className="text-[var(--text-primary)]">{pct(r.theirs)}</span>
-                </span>
+              <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--surface-3)]" aria-hidden>
+                <span className="block h-full rounded-full bg-[var(--accent)]" style={{ width: `${(r.played / max) * 100}%` }} />
               </span>
+              <span className="w-6 shrink-0 text-right font-mono text-xs text-[var(--text-secondary)]">{r.played}</span>
+              {gaps && (
+                <span className="w-[4.5rem] shrink-0 text-right font-mono text-xs text-[var(--text-secondary)]">
+                  {shown(r) && (
+                    <>
+                      <span className={r.gap! > 0 ? "text-[var(--accent-2)]" : "text-[var(--mistake)]"}>{pct(r.ours!)}</span> : {pct(r.theirs!)}
+                    </>
+                  )}
+                </span>
+              )}
             </button>
           </li>
         ))}

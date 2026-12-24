@@ -1,155 +1,145 @@
 "use client";
 
-import Link from "next/link";
-import { ArrowDown, ArrowUp, Crosshair, MapPin, Skull, Star, Target, Users, Swords, type LucideIcon } from "lucide-react";
-import { Badge, UserAvatar, type BadgeProps } from "@/components/ui";
-import { useT } from "@/lib/i18n/client";
+import { ArrowUpRight, Crosshair, DoorOpen, Map as MapIcon, MapPin, Shield, Star, Swords, Target, TrendingUp, Users, UserX, type LucideIcon } from "lucide-react";
+import { pluralForm } from "@/lib/i18n/format";
+import { useLocale, useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
-import type { PlanItem, PlayerOnMap, PlayerTag } from "@/lib/scouting/insights";
+import type { PlanItem, PlayerTag, Strong } from "@/lib/scouting/insights";
 
-const fixed = (x: number | null) => (x === null ? "–" : x.toFixed(2));
+const fixed = (x: number) => x.toFixed(2);
+const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 const PLAN_ICON: Record<PlanItem["kind"], { icon: LucideIcon; color: string }> = {
-  danger: { icon: Skull, color: "text-[var(--mistake)]" },
+  target: { icon: Target, color: "text-[var(--good)]" },
   spot: { icon: MapPin, color: "text-[var(--ct-blue)]" },
   awp: { icon: Crosshair, color: "text-[var(--warning)]" },
-  weak: { icon: Target, color: "text-[var(--good)]" },
+  ours: { icon: Star, color: "text-[var(--good)]" },
+  best: { icon: TrendingUp, color: "text-[var(--warning)]" },
+  rare: { icon: UserX, color: "text-[var(--good)]" },
   party: { icon: Users, color: "text-[var(--accent)]" },
-  carry: { icon: Star, color: "text-[var(--accent-2)]" },
-  experience: { icon: Swords, color: "text-[var(--good)]" },
-  inexperience: { icon: Swords, color: "text-[var(--warning)]" },
+  weak: { icon: Target, color: "text-[var(--good)]" },
+  open: { icon: DoorOpen, color: "text-[var(--good)]" },
+  pairs: { icon: Swords, color: "text-[var(--warning)]" },
+  site: { icon: ArrowUpRight, color: "text-[var(--t-gold)]" },
+  help: { icon: Shield, color: "text-[var(--ct-blue)]" },
 };
 
-/** The few facts about this lobby that change how to play it, each with what to do. */
-export function MatchPlan({ plan }: { plan: PlanItem[] }) {
-  const t = useT();
-  const who = (item: PlanItem) => ("name" in item ? item.name : "names" in item ? item.names.join(", ") : null);
-  const fact = (item: PlanItem): string => {
-    switch (item.kind) {
-      case "danger":
-      case "weak":
-      case "carry":
-        return t(item.overall ? "scouting.fact.overall" : "scouting.fact.onMap", { kd: fixed(item.kd), matches: item.matches });
-      case "party":
-        return t("scouting.fact.party", { matches: item.matches, of: item.of });
-      case "spot":
-        return t("scouting.fact.spot", { place: item.place, rounds: item.rounds, of: item.of });
-      case "awp":
-        return t("scouting.fact.awp", { pct: item.pct });
-      default:
-        return t(`scouting.fact.${item.kind}`, { ours: item.ours, theirs: item.theirs });
-    }
-  };
-  return (
-    <>
-      {plan.length === 0 && <p className="px-3 py-4 text-sm text-[var(--text-tertiary)] sm:px-5">{t("scouting.planNone")}</p>}
-      <ul className="divide-y divide-[var(--divider)]">
-        {plan.map((item) => {
-          const { icon: Icon, color } = PLAN_ICON[item.kind];
-          return (
-            <li key={item.kind} className="flex items-start gap-3 px-3 py-3 sm:px-5">
-              <Icon className={cn("mt-0.5 h-5 w-5 shrink-0", color)} aria-hidden />
-              <div className="min-w-0">
-                <p className="break-words text-sm text-[var(--text-secondary)]">
-                  {who(item) && <b className="font-semibold text-[var(--text-primary)]">{who(item)}: </b>}
-                  {t(`scouting.do.${item.kind}`)}
-                </p>
-                <p className="break-words text-[13px] text-[var(--text-tertiary)]">{fact(item)}</p>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-    </>
-  );
+/** "Play through A on T"; duels of one player are advice for that player. */
+function siteTitle(t: ReturnType<typeof useT>, item: Extract<PlanItem, { kind: "site" | "help" }>): string {
+  const { kind, site, by, weak, strong } = item;
+  if (by?.length === 1) return t(`scouting.do.${kind}One`, { site, name: by[0] });
+  if (weak) return t("scouting.do.siteWeak", { site, name: weak });
+  return strong ? t("scouting.do.siteStrong", { site, name: strong }) : t(`scouting.do.${kind}`, { site });
 }
 
-const TAG_VARIANT: Record<PlayerTag, BadgeProps["variant"]> = {
-  danger: "error",
-  weak: "success",
-  awp: "warning",
-  hot: "neutral",
-  cold: "neutral",
-  newToMap: "neutral",
-};
+/** What the map can show: where the opponents stand on CT, or our duels on a side. */
+export type MapView = "them" | "T" | "CT";
 
-/** A team's players on the map, most dangerous first. */
-export function PlayersOnMap({ players, own }: { players: PlayerOnMap[]; own?: boolean }) {
+/** The picture behind a line, when there is one. */
+function viewOf(item: PlanItem): MapView | null {
+  if (item.kind === "site") return "T";
+  if (item.kind === "help") return "CT";
+  return item.kind === "target" || item.kind === "spot" || ("spot" in item && item.spot) ? "them" : null;
+}
+
+/** What to do in this lobby, each line with the number it comes from. */
+export function MatchPlan({ plan, known, onShow }: { plan: PlanItem[]; known: boolean; onShow: ((view: MapView) => void) | null }) {
   const t = useT();
+  const locale = useLocale();
+  const here = (n: number) => (n > 0 ? t(`scouting.here.${pluralForm(locale, n)}`, { n }) : t("scouting.never"));
+  const holder = (h: { name: string; tag?: PlayerTag; place: string; rounds: number; of: number }) =>
+    `${h.name}${h.tag ? ` (${t(`scouting.tag.${h.tag}`)})` : ""}: ${t("scouting.fact.holds", { place: h.place, rounds: h.rounds, of: h.of })}`;
+  const names = (list: string[]) => list.join(` ${t("scouting.and")} `);
+  const why = (p: Strong): string => {
+    if (p.why === "hot") return t("scouting.fact.hot", { kd: fixed(p.kd), usual: fixed(p.usual) });
+    const fact = p.why === "opener" ? t("scouting.fact.opener", { rate: pct(p.rate), won: pct(p.won) }) : `K/D ${fixed(p.kd)}`;
+    return p.overall ? `${fact} (${t("scouting.allMaps")})` : fact;
+  };
+  const title = (item: PlanItem): string => {
+    switch (item.kind) {
+      case "target":
+      case "spot":
+        return t(`scouting.do.${item.kind}`, { name: item.name, place: item.place });
+      case "awp":
+        return item.spot?.sure ? t("scouting.do.awpSpot", { name: item.name, place: item.spot.place }) : t(item.spot ? "scouting.do.awpAt" : "scouting.do.awp", { name: item.name, place: item.spot?.place ?? "" });
+      case "open":
+        return item.insteadOf
+          ? t("scouting.do.openSwap", { name: item.name, other: item.insteadOf.name })
+          : t("scouting.do.open", { name: item.name });
+      case "site":
+      case "help":
+        return siteTitle(t, item);
+      case "pairs":
+        return t("scouting.do.pairs", { names: names(item.players.map((p) => p.name)) });
+      case "party":
+        return t("scouting.party", { names: item.names.join(", ") });
+      default:
+        return t(`scouting.do.${item.kind}`, { name: item.name });
+    }
+  };
+  const fact = (item: PlanItem): string => {
+    switch (item.kind) {
+      case "target":
+      case "spot":
+        return t("scouting.fact.spot", { rounds: item.rounds, of: item.of, kd: fixed(item.kd) });
+      case "awp":
+        return (
+          t("scouting.fact.awp", { share: pct(item.share) }) +
+          (item.spot ? ` · ${t("scouting.fact.awpSpot", { rounds: item.spot.rounds, of: item.spot.of })}` : "")
+        );
+      case "party":
+        return t("scouting.fact.party", { n: item.matches, of: item.of });
+      case "rare":
+        return here(item.matches);
+      case "ours":
+      case "best":
+      case "weak":
+        return `${"elo" in item && item.elo ? `${item.elo} ELO · ` : ""}K/D ${fixed(item.kd)}${item.overall ? ` (${t("scouting.allMaps")})` : ""} · ${here(item.matches)}${"spot" in item && item.spot ? ` · ${t("scouting.fact.stands", { ...item.spot })}` : ""}`;
+      case "open":
+        return item.insteadOf
+          ? t("scouting.fact.openSwap", { name: item.name, won: pct(item.won), other: item.insteadOf.name, otherWon: pct(item.insteadOf.won), n: item.n, otherN: item.insteadOf.n })
+          : t("scouting.fact.open", { won: pct(item.won), n: item.n });
+      case "pairs":
+        return item.players.map((p) => (item.players.length > 1 ? `${p.name} ${why(p)}` : why(p))).join(" · ");
+      default:
+        return (
+          t("scouting.fact.site", { won: pct(item.won), n: item.n }) +
+          (item.holder ? ` · ${holder(item.holder)}` : "")
+        );
+    }
+  };
+  if (plan.length === 0) return <p className="px-3 py-4 text-sm text-[var(--text-tertiary)] sm:px-5">{t(known ? "scouting.planNone" : "scouting.planUnknown")}</p>;
   return (
-    <table className="w-full table-fixed text-sm [&_td:first-child]:pl-3 [&_td:last-child]:pr-3 [&_th:first-child]:pl-3 [&_th:last-child]:pr-3 sm:[&_td:first-child]:pl-5 sm:[&_td:last-child]:pr-5 sm:[&_th:first-child]:pl-5 sm:[&_th:last-child]:pr-5">
-      <thead>
-        <tr className="text-xs text-[var(--text-tertiary)]">
-          <th className="py-2 text-left font-medium">{t("scouting.colPlayer")}</th>
-          <th className="w-[4.5rem] py-2 text-right font-medium sm:w-24">{t("scouting.colMap")}</th>
-          <th className="w-[4.5rem] py-2 text-right font-medium sm:w-24">{t("scouting.colRecent")}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {players.map(({ player: p, matches, kd, tags, demo }) => {
-          // Form is the arrow next to the K/D.
-          const shown = tags.filter((tag) => tag !== "hot" && tag !== "cold" && !(own && tag === "weak"));
-          const hot = tags.includes("hot");
-          const Trend = hot ? ArrowUp : tags.includes("cold") ? ArrowDown : null;
-          return (
-            <tr key={p.playerId} className="border-t border-[var(--divider)] align-top">
-              <td className="py-3 pr-2">
-                <div className="flex items-start gap-3">
-                  <UserAvatar name={p.nickname} image={p.avatar} size="md" />
-                  <div className="min-w-0">
-                    <a
-                      href={`https://www.faceit.com/pl/players/${encodeURIComponent(p.nickname)}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="block truncate font-semibold text-[var(--text-primary)] hover:text-[var(--accent-hover)]"
-                    >
-                      {p.nickname}
-                    </a>
-                    <p className="truncate font-mono text-xs text-[var(--text-tertiary)]">
-                      {p.level !== null && `LVL ${p.level}`}
-                      {p.elo !== null && ` · ${p.elo}`}
-                    </p>
-                    {shown.length > 0 && (
-                      <p className="mt-1 flex flex-wrap gap-1">
-                        {shown.map((tag) => (
-                          <Badge key={tag} variant={own ? (tag === "danger" ? "lime" : "neutral") : TAG_VARIANT[tag]}>
-                            {t(own && tag === "danger" ? "scouting.tag.best" : `scouting.tag.${tag}`)}
-                          </Badge>
-                        ))}
-                      </p>
-                    )}
-                    {demo && (
-                      <Link
-                        href={`/matches/${demo.matchId}`}
-                        className="mt-1 block text-xs text-[var(--accent-hover)] hover:underline"
-                      >
-                        {demo.ctSpot
-                          ? t("scouting.demoSpot", { place: demo.ctSpot.place, rounds: demo.ctSpot.rounds, of: demo.ctSpot.of })
-                          : t("scouting.demoMatches", { n: demo.matches })}
-                      </Link>
-                    )}
-                  </div>
-                </div>
-              </td>
-              <td className="py-3 text-right font-mono text-[var(--text-primary)]">
-                {matches ? fixed(kd) : "–"}
-                <span className="block text-xs text-[var(--text-tertiary)]">
-                  {matches ? t("scouting.matchesShort", { n: matches }) : matches === 0 && t("scouting.never")}
-                </span>
-              </td>
-              <td className="py-3 text-right font-mono text-[var(--text-primary)]">
-                <span className="inline-flex items-center gap-0.5">
-                  {Trend && <Trend className={cn("h-3.5 w-3.5", hot ? "text-[var(--good)]" : "text-[var(--mistake)]")} role="img" aria-label={t(hot ? "scouting.tag.hot" : "scouting.tag.cold")} />}
-                  {fixed(p.recent.kd)}
-                </span>
-                <span className="block text-xs text-[var(--text-tertiary)]">
-                  {p.recent.matches > 0 && `${p.recent.wins}/${p.recent.matches} W`}
-                </span>
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+    <ul className="divide-y divide-[var(--divider)]">
+      {plan.map((item) => {
+        const { icon: Icon, color } = PLAN_ICON[item.kind];
+        const view = onShow && viewOf(item);
+        const body = (
+          <>
+            <Icon className={cn("mt-0.5 h-5 w-5 shrink-0", color)} aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block break-words text-[15px] font-semibold leading-snug text-[var(--text-primary)]">{title(item)}</span>
+              <span className="mt-0.5 block break-words text-[13px] text-[var(--text-secondary)]">
+                {fact(item)}
+                {"overall" in item && item.overall && item.kind !== "weak" && item.kind !== "best" && item.kind !== "ours" && ` · ${t("scouting.allMaps")}`}
+              </span>
+            </span>
+          </>
+        );
+        const row = "flex w-full items-start gap-3 px-3 py-2.5 text-left sm:px-5";
+        return (
+          <li key={item.kind}>
+            {view ? (
+              <button type="button" onClick={() => onShow(view)} className={cn(row, "transition-colors hover:bg-[var(--surface-2)]")}>
+                {body}
+                <MapIcon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-hover)]" role="img" aria-label={t("scouting.showOnMap")} />
+              </button>
+            ) : (
+              <div className={row}>{body}</div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

@@ -37,6 +37,8 @@ export const RATE_RULES = {
   sync: { max: 20, windowMs: 10 * MIN },
   /** Opponent scouting: up to 31 FACEIT API calls, mostly one while the page waits for the veto (every 20 s). */
   scouting: { max: 40, windowMs: 10 * MIN },
+  /** Duels of the own lineup on a map, read when a map is opened in scouting. */
+  scoutingGround: { max: 60, windowMs: 10 * MIN },
   /** AI coach text (Claude API calls; AI_DAILY_LIMIT caps the cost per day). */
   coach: { max: 30, windowMs: 10 * MIN },
   /**
