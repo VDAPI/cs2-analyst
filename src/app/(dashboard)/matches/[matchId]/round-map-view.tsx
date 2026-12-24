@@ -50,7 +50,7 @@ export function RoundMap({
   return (
     <div role="group" aria-label={label} className="relative w-full overflow-hidden bg-[var(--canvas)]" style={{ aspectRatio: `${crop.w} / ${crop.h}` }}>
       <svg viewBox={`${crop.x} ${crop.y} ${crop.w} ${crop.h}`} className="absolute inset-0 h-full w-full" aria-hidden>
-        <image href={radarImage} width={RADAR_PX} height={RADAR_PX} className="[filter:grayscale(1)_brightness(1.15)_contrast(1.05)]" />
+        <image href={radarImage} width={RADAR_PX} height={RADAR_PX} />
         {kills.map((k) => {
           const on = lit?.has(k.nr);
           return (

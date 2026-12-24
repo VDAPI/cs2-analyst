@@ -108,11 +108,16 @@ export function AxisLegend({ name, crowd = false, pro = false, t, className }: {
   );
 }
 
-/** "3. z 10"; equal values share their places: "1–4. z 10". Against many matches: "lepiej niż 72%". */
+/** Sharing a value with this many others is no place any more. */
+const CROWD_TIE = 3;
+
+/** "3. z 10"; equal values share their places: "3–4. z 10", and many of them are just "jak 8 innych". Against many matches: "lepiej niż 72%". */
 export const standingText = (s: Standing, t: TFunction, crowd = false) =>
   crowd
     ? t("raport.mechanika.numbers.beats", { n: s.beats })
-    : t("raport.mechanika.numbers.place", { place: s.from === s.to ? s.from : `${s.from}–${s.to}`, of: s.of });
+    : s.to - s.from >= CROWD_TIE
+      ? t("raport.mechanika.numbers.tie", { n: s.to - s.from })
+      : t("raport.mechanika.numbers.place", { place: s.from === s.to ? s.from : `${s.from}–${s.to}`, of: s.of });
 
 /** The place of the player; coloured only when the difference is more than chance. */
 export function StandingTag({ standing, out, t, crowd = false, className }: { standing: Standing; out: "best" | "worst" | null; t: TFunction; crowd?: boolean; className?: string }) {

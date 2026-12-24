@@ -50,6 +50,7 @@ export const mechanika = {
     levelCrowd: "Nic wyraźnie nie odstaje od innych graczy.",
     few: "Za mało prób w tym meczu.",
     place: "{place}. z {of}",
+    tie: "jak {n} innych",
     beats: "lepiej niż {n}%",
     mates: "drużyna",
     rivals: "rywale",

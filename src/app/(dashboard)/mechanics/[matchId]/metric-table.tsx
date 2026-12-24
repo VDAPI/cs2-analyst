@@ -124,7 +124,7 @@ export function MetricTable({ groups, matchId, steamId, nameOf, t, locale }: Pro
                     )}
                   </th>
                   <td className="whitespace-nowrap text-right align-middle font-mono tabular-nums md:pr-6">
-                    <span className={cn("block text-xl font-semibold leading-6", me.small || me.value == null ? "text-[var(--text-tertiary)]" : me.best ? "text-[var(--accent-2)]" : "text-[var(--text-primary)]")}>
+                    <span className={cn("block text-xl font-semibold leading-6", me.small || me.value == null ? "text-[var(--text-tertiary)]" : row.out === "best" ? "text-[var(--accent-2)]" : "text-[var(--text-primary)]")}>
                       {cellText(me, unit, locale)}
                     </span>
                     <span className="block text-xs leading-4 text-[var(--text-tertiary)]">

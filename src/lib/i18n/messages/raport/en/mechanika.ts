@@ -50,6 +50,7 @@ export const mechanika = {
     levelCrowd: "Nothing clearly stands out from the other players.",
     few: "Too few tries in this match.",
     place: "#{place} of {of}",
+    tie: "same as {n} others",
     beats: "better than {n}%",
     mates: "team",
     rivals: "opponents",
