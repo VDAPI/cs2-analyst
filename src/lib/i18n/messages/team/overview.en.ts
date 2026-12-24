@@ -27,6 +27,8 @@ export const teamOverviewEn: Messages["teamOverview"] = {
   weakest: "worst on",
   all: "total",
   side: { CT: "Defence", T: "Attack" },
+  sideOn: { CT: "{map}: defence", T: "{map}: attack" },
+  otherMaps: "on other maps",
   onSide: { CT: "on defence", T: "on attack" },
   ofLost: "of {n} rounds lost",
   step: { firstKill: "First kill", plant: "Plant", postPlant: "Post-plant", noPlant: "No plant", retake: "Retake" },

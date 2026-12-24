@@ -107,9 +107,12 @@ function LeadHead({ t, title, us, them, color, watch }: { t: TFunction; title: s
 const LEAD = "border-b border-[var(--border)] px-3 py-4 sm:px-5";
 const FACTS = "mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-[var(--text-secondary)]";
 
+/** "Atak", or "Nuke: obrona" when it is one map. */
+export const leakTitle = (t: TFunction, { side, map }: SideLeak) => (map ? t(`teamOverview.sideOn.${side}`, { map: mapDisplayName(map) }) : t(`teamOverview.side.${side}`));
+
 function LeakLead({ t, locale, leak }: Copy & { leak: SideLeak }) {
   const color = SIDE_VAR[leak.side];
-  const title = t(`teamOverview.side.${leak.side}`);
+  const title = leakTitle(t, leak);
   const worst = weakestMap(leak.maps);
   return (
     <div className={LEAD}>
@@ -119,7 +122,7 @@ function LeakLead({ t, locale, leak }: Copy & { leak: SideLeak }) {
           <Num>{leak.lost.here}</Num> {t("teamOverview.ofLost", { n: leak.lost.all })}
         </span>
         <span className="whitespace-nowrap">
-          {t(`teamOverview.onSide.${leak.side === "T" ? "CT" : "T"}`)} <Num>{shareText(leak.other)}</Num>
+          {t(leak.map ? "teamOverview.otherMaps" : `teamOverview.onSide.${leak.side === "T" ? "CT" : "T"}`)} <Num>{shareText(leak.other)}</Num>
         </span>
         {worst && <Fact label={`${t("teamOverview.weakest")} ${mapDisplayName(worst.map)}`} value={worst} />}
       </p>

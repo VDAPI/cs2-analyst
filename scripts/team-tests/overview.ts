@@ -27,7 +27,8 @@ import {
 } from "@/lib/team/overview";
 import type { RivalRow } from "@/lib/team/rival-list";
 import { bestLead } from "@/lib/team/loss-reason";
-import type { RoundBreakdown } from "@/lib/team/antistrat";
+import type { AntiStratReport, RoundBreakdown } from "@/lib/team/antistrat";
+import { rivalHeadline } from "@/lib/team/overview-rival";
 import { buildTeamDashboard, type TeamMatchInput } from "@/lib/team/stats";
 
 const US = ["u1", "u2", "u3", "u4", "u5"];
@@ -183,11 +184,18 @@ export function run(check: (label: string, ok: boolean) => void) {
     );
   const played2 = (ct: [number, number], tSide: [number, number]) => [{ matchId: "m1", map: "de_nuke", rounds: [...half("m1", "CT", ...ct), ...half("m1", "T", ...tSide)] }];
   const leak = sideLeak(played2([24, 30], [8, 30]));
-  check("a side surely under half and under the other one is what costs us", leak?.side === "T" && leak.us.won === 8 && leak.other.won === 24 && leak.lost.here === 22 && leak.lost.all === 28);
+  check("a side surely under half and under the other one is what costs us", leak?.side === "T" && leak.map === null && leak.us.won === 8 && leak.other.won === 24 && leak.lost.here === 22 && leak.lost.all === 28);
   check("their number on it is what they won on it against us", leak?.them.won === 6 && leak.them.played === 30);
   check("step by step: first kill, plant, after it", leak?.steps.map((s) => `${s.key}${s.us.won}/${s.us.played}`).join() === "firstKill8/30,plant8/30,postPlant8/8");
   check("rounds to watch are the lost ones we had money for", leak?.missed.length === 21);
   check("alike sides, a decent weaker side or a few rounds are no leak", !sideLeak(played2([12, 30], [8, 30])) && !sideLeak(played2([27, 30], [15, 30])) && !sideLeak(played2([10, 12], [2, 12])));
+  const onNuke = (won: number) => [
+    { matchId: "m2", map: "de_nuke", rounds: [...half("m2", "CT", won, 30), ...half("m2", "T", 15, 30)] },
+    { matchId: "m3", map: "de_mirage", rounds: [...half("m3", "CT", 20, 30), ...half("m3", "T", 14, 30)] },
+  ];
+  const oneMap = sideLeak(onNuke(6));
+  check("one map's side, next to the same side on our other maps", oneMap?.map === "de_nuke" && oneMap.side === "CT" && oneMap.us.won === 6 && oneMap.other.won === 20 && oneMap.them.won === 15 && oneMap.missed.every((x) => x.matchId === "m2"));
+  check("a map that only looks bad among many is not one", sideLeak(onNuke(11)) === null);
   check("it leads unless a training costs more rounds", leakLeads(leak, []) && leakLeads(leak, [topic("retake", [10, 20], [14, 20])]) && !leakLeads(leak, [topic("force", [5, 60], [30, 60])]) && !leakLeads(null, []));
 
   // ─── Matches, players ───
@@ -220,6 +228,23 @@ export function run(check: (label: string, ok: boolean) => void) {
   const old = rivalToPrepare([played, rival("empty", null, null)]);
   check("only teams we have played: the last one, not called the next", old?.rival.name === "played" && old.next === false);
   check("demos on their way count, no rivals at all is nobody", rivalToPrepare([rival("new", null, null, 2)])?.next === true && rivalToPrepare([]) === null);
+  // ─── What to know about the rival ───
+  /** `b` of `n` full buys on attack go B, every one of those won. */
+  const sheet = (map: string, b: number, n: number) => ({
+    map,
+    report: {
+      map,
+      names: {},
+      matches: [{ matchId: map }],
+      rounds: Array.from({ length: n }, (_, i) => ({
+        matchId: map, round: 3 + i, side: "T", buy: "full", won: i < b, aim: i < b ? "B" : "A", awp: null, awpKills: [], hitS: null, playersOnSite: 0,
+        paths: [], positions: [], thrown: [], duels: [], aggression: [],
+      })),
+    } as unknown as AntiStratReport,
+  });
+  const head = rivalHeadline([sheet("de_nuke", 5, 8), sheet("de_inferno", 8, 9)]);
+  check("the rival's strongest habit over every map, with the sheet it is on", head?.map === "de_inferno" && head.habit.kind === "aim" && head.habit.n === 8 && head.habit.answer != null);
+  check("nothing certain about the rival is not a headline", rivalHeadline([sheet("de_nuke", 2, 3)]) === null && rivalHeadline([]) === null);
   const names = [...THEM.map((id) => ({ steamId: id, name: `nick_${id}` }))];
   check("an opponent is a known rival or the players' nicks", opponentOf(names, [{ name: "Orka", steamIds: ["t1", "t2", "t3", "x"] }]).name === "Orka" && opponentOf(names, [{ name: "Szum", steamIds: [] }]).name.startsWith("nick_t1, nick_t2"));
 

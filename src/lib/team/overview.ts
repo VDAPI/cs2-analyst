@@ -24,6 +24,8 @@ export const OVERVIEW_MATCHES = 15;
 export const MIN_TRIES = 20;
 /** One-sided 90%: one training on a false alarm is cheap, never training the real one is not. */
 const Z = 1.28;
+/** One-sided 97.5% for a side of a single map. */
+const Z_MAP = 1.96;
 /** Seconds of play before the moment the replay opens at. */
 const LEAD_S = 4;
 /** Freeze time; the overview doesn't decode replay data just to find its exact end. */
@@ -203,10 +205,10 @@ export const testable = (t: Topic) => t.us.played >= MIN_TRIES && t.them.played 
 /** Whether "no gap found" is an answer: at least half of the topics had enough tries on both sides. */
 export const enoughRounds = (topics: Topic[]) => topics.filter(testable).length * 2 >= TOPICS.length;
 
-const low = (r: Record2) => wilsonLow(r.won, r.played, Z);
-const high = (r: Record2) => 1 - wilsonLow(r.played - r.won, r.played, Z);
+const low = (r: Record2, z = Z) => wilsonLow(r.won, r.played, z);
+const high = (r: Record2, z = Z) => 1 - wilsonLow(r.played - r.won, r.played, z);
 /** Newcombe: is `a` still above `b` after both margins? */
-const beats = (a: Record2, b: Record2) => share(a) - share(b) > Math.hypot(share(a) - low(a), high(b) - share(b));
+const beats = (a: Record2, b: Record2, z = Z) => share(a) - share(b) > Math.hypot(share(a) - low(a, z), high(b, z) - share(b));
 
 /** -1: we do it worse than our opponents by more than chance explains, 1: better, 0: can't tell. */
 export function verdict(t: Topic): -1 | 0 | 1 {
@@ -236,13 +238,15 @@ export function splitTopics(topics: Topic[], max = 3): { train: Topic[]; rest: T
 
 export type StepKey = "firstKill" | "plant" | "postPlant" | "noPlant" | "retake";
 
-/** The side of the map that costs us the match. */
+/** A side, on every map or on one, that costs us the match. */
 export interface SideLeak {
   side: Side;
+  /** Null: on every map. */
+  map: string | null;
   /** Rounds won on it, ours and our opponents' when they played it against us. */
   us: Record2;
   them: Record2;
-  /** Our other side. */
+  /** Our other side; of one map: the same side on our other maps. */
   other: Record2;
   /** Rounds we lost on it, of all we lost. */
   lost: { here: number; all: number };
@@ -273,37 +277,48 @@ export function slipTick(r: PlayedRound): number {
   return tick ?? r.plantTick ?? r.startTick + FREEZE_S * r.tickRate;
 }
 
+/** Rounds lost beyond an even split. */
+const sideCost = (r: Record2) => (0.5 - share(r)) * r.played;
+
 /**
- * The side we lose most rounds on, when that is certain: surely under half of
- * its rounds, and surely worse than on our other side. Null when both sides
- * are alike or there are too few rounds to tell.
+ * The side that costs us the most rounds, when that is certain: surely under
+ * half of its rounds, and surely worse than what we do elsewhere (our other
+ * side; for one map, that side on the other maps). A single map has to pass a
+ * stricter test: with ten of them compared, one is bound to look bad. Null
+ * when nothing stands out or there are too few rounds to tell.
  */
 export function sideLeak(matches: PlayedMatch[]): SideLeak | null {
-  const rounds = matches.flatMap((m) => m.rounds);
+  const all = matches.flatMap((m) => m.rounds.map((r) => ({ r, map: m.map })));
+  const maps = [...new Set(matches.map((m) => m.map))];
   const won = (r: PlayedRound) => r.won;
-  const on = (side: Side) => rounds.filter((r) => r.side === side);
-  const side: Side = share(count(on("T"), won)) <= share(count(on("CT"), won)) ? "T" : "CT";
-  const ours = on(side);
-  const theirs = on(otherSide(side)).map(flip);
-  const us = count(ours, won);
-  const other = count(on(otherSide(side)), won);
-  if (us.played < MIN_TRIES || other.played < MIN_TRIES || high(us) >= 0.5 || !beats(other, us)) return null;
+  const on = (side: Side, map: string | null = null) => all.filter((x) => x.r.side === side && (!map || x.map === map)).map((x) => x.r);
+  const found = (["T", "CT"] as const).flatMap((side) =>
+    [null, ...(maps.length > 1 ? maps : [])].flatMap((map) => {
+      const us = count(on(side, map), won);
+      const other = map ? count(all.filter((x) => x.r.side === side && x.map !== map).map((x) => x.r), won) : count(on(otherSide(side)), won);
+      const z = map ? Z_MAP : Z;
+      const certain = us.played >= MIN_TRIES && other.played >= MIN_TRIES && high(us, z) < 0.5 && beats(other, us, z);
+      return certain ? [{ side, map, us, other }] : [];
+    })
+  );
+  const worst = found.sort((a, b) => sideCost(b.us) - sideCost(a.us))[0];
+  if (!worst) return null;
 
+  const { side, map, us } = worst;
+  const ours = on(side, map);
+  const theirs = on(otherSide(side), map).map(flip);
   const step = (key: StepKey, of: (rounds: PlayedRound[]) => Record2) => ({ key, us: of(ours), them: of(theirs) });
   const planted = (r: PlayedRound) => r.plantTick != null;
-  const maps = new Map(matches.map((m) => [m.map, matches.filter((x) => x.map === m.map).flatMap((x) => x.rounds.filter((r) => r.side === side))]));
   return {
-    side,
-    us,
+    ...worst,
     them: count(theirs, won),
-    other,
-    lost: { here: us.played - us.won, all: rounds.filter((r) => !r.won).length },
+    lost: { here: us.played - us.won, all: all.filter((x) => !x.r.won).length },
     steps: [
       step("firstKill", (rs) => triesIn(rs, "firstKill")),
       side === "T" ? step("plant", (rs) => count(rs, planted)) : step("noPlant", (rs) => count(rs, (r) => !planted(r))),
       side === "T" ? step("postPlant", (rs) => triesIn(rs, "postPlant")) : step("retake", (rs) => triesIn(rs, "retake")),
     ],
-    maps: [...maps].map(([map, rs]) => ({ map, ...count(rs, won) })).sort((a, b) => share(a) - share(b) || b.played - a.played),
+    maps: map ? [] : maps.map((m) => ({ map: m, ...count(on(side, m), won) })).sort((a, b) => share(a) - share(b) || b.played - a.played),
     missed: ours
       .filter((r) => !r.won && r.buy !== "eco")
       .map((r) => ({ matchId: r.matchId, round: r.number, tick: Math.max(r.startTick, slipTick(r) - LEAD_S * r.tickRate) })),
@@ -315,7 +330,7 @@ const topicCost = (t: Topic) => gap(t) * t.us.played * (t.key === "trade" ? 0.25
 
 /** What costs us the most: a weak side when it takes more rounds than the first training does. */
 export const leakLeads = (leak: SideLeak | null, train: Topic[]): boolean =>
-  leak != null && (train.length === 0 || (0.5 - share(leak.us)) * leak.us.played >= Math.max(...train.map(topicCost)));
+  leak != null && (train.length === 0 || sideCost(leak.us) >= Math.max(...train.map(topicCost)));
 
 /** Rounds to watch now: the misses of the newest matches that have any, up to `max`. */
 export const newestMissed = (t: Pick<Topic, "missed">, max = 8) => t.missed.slice(0, max);

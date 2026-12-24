@@ -28,6 +28,8 @@ export const teamOverviewPl = {
   weakest: "najsłabiej",
   all: "razem",
   side: { CT: "Obrona", T: "Atak" },
+  sideOn: { CT: "{map}: obrona", T: "{map}: atak" },
+  otherMaps: "na innych mapach",
   onSide: { CT: "w obronie", T: "w ataku" },
   ofLost: "z {n} przegranych rund",
   step: { firstKill: "Pierwszy frag", plant: "Plant", postPlant: "Po plancie", noPlant: "Bez plantu", retake: "Retake" },

@@ -36,8 +36,12 @@ export async function RivalInsight({ t, ctx, rivalId, steamIds, maps }: { t: TFu
         <span className="mt-1 block text-xs leading-none text-[var(--text-secondary)]">{v.unit}</span>
       </span>
       <span className="min-w-0">
+        {!habit.everywhere && <span className="block text-xs text-[var(--text-secondary)]">{mapDisplayName(map)}</span>}
         <span className="block font-display text-lg font-semibold leading-tight group-hover/ins:text-[var(--accent-hover)]">{v.title}</span>
-        <span className="mt-0.5 block text-sm leading-snug text-[var(--text-secondary)]">{[...(habit.everywhere ? [] : [mapDisplayName(map)]), ...v.facts].slice(0, 3).join(" · ")}</span>
+        <span className="mt-0.5 block text-sm leading-snug text-[var(--text-secondary)]">
+          {v.facts[0]}
+          {v.facts[1] && <span className="max-sm:hidden"> · {v.facts[1]}</span>}
+        </span>
         {v.answer && (
           <b className="mt-0.5 flex items-center gap-1.5 text-sm font-semibold">
             <ArrowRight aria-hidden className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />

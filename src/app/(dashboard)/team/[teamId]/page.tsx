@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils/cn";
 import { Panel, StudioColumns } from "@/components/studio";
 import { SIDE_VAR } from "@/components/studio/tones";
 import { InfoPopover, buttonVariants } from "@/components/ui";
-import { Cost } from "@/components/team/overview/cost";
+import { Cost, leakTitle } from "@/components/team/overview/cost";
 import { FirstSteps } from "@/components/team/overview/first-steps";
 import { Form, matchRecord } from "@/components/team/overview/form";
 import { MapPool, OnlyMap } from "@/components/team/overview/map-pool";
@@ -117,7 +117,7 @@ export default async function TeamOverviewPage({ params }: Props) {
   const weakSide = sideLeak(played);
   const leak = leakLeads(weakSide, train) ? weakSide : null;
   // A step of the weak side is not said again among the other numbers.
-  const said = (key: string) => leak?.steps.some((s) => s.key === key);
+  const said = (key: string) => leak?.map === null && leak.steps.some((s) => s.key === key);
   const numbers = rest.filter((x) => !said(x.key));
   const trainings = train.filter((x) => !said(x.key));
   const opponents = new Map(matches.map((m) => [m.input.matchId, opponentOf(m.others, rivals)]));
@@ -127,6 +127,63 @@ export default async function TeamOverviewPage({ params }: Props) {
   const insight = rival && rival.rival.demos > 0 && (
     <RivalInsight t={t} ctx={ctx} rivalId={rival.rival.id} steamIds={rivals.find((r) => r.id === rival.rival.id)?.steamIds ?? []} maps={rival.rival.maps.map((m) => m.map)} />
   );
+  const cost = (
+    <Panel
+      id="druzyna.trening"
+      className="grow-0"
+      // Nothing certain costs us anything: only the numbers.
+      title={t(leak || trainings.length > 0 ? "teamOverview.cost" : "teamOverview.versus")}
+      summary={
+        leak ? (
+          <span style={{ color: SIDE_VAR[leak.side] }}>
+            <span className="font-sans">{leakTitle(t, leak)}</span> {shareText(leak.us)}
+          </span>
+        ) : (
+          trainings.map((x) => (
+            <span key={x.key} className="truncate text-[var(--mistake)]">
+              <span className="font-sans">{t(`teamOverview.topic.${x.key}`)}</span> {shareText(x.us)}
+            </span>
+          ))
+        )
+      }
+      stripSummary={leak ? shareText(leak.us) : trainings.map((x) => <span key={x.key}>{shareText(x.us)}</span>)}
+      actions={
+        <span className="ml-auto flex items-center gap-3">
+          {(leak || trainings.length > 0) && <MarkLegend>{t("teamOverview.rivals")}</MarkLegend>}
+          <InfoPopover label={t("teamOverview.howLabel")}>
+            <p>{t("teamOverview.how", { n: MIN_TRIES })}</p>
+            <dl className="mt-2 space-y-1">
+              {[...train, ...rest].map((x) => (
+                <div key={x.key}>
+                  <dt className="inline font-semibold">{t(`teamOverview.topic.${x.key}`)}: </dt>
+                  <dd className="inline text-[var(--text-secondary)]">{t(`teamOverview.rule.${x.key}`, { s: TRADE_S })}</dd>
+                </div>
+              ))}
+            </dl>
+          </InfoPopover>
+        </span>
+      }
+    >
+      <Cost t={t} locale={locale} leak={leak} train={trainings} rest={numbers} />
+    </Panel>
+  );
+  // Under the shorter column: with several maps the right one is long already.
+  const faults = (
+    <Panel
+      id="druzyna.bledy"
+      className="grow-0"
+      title={t("teamOverview.mistakes")}
+      summary={
+        <Suspense fallback={<span className="font-sans font-normal">{t("teamOverview.loading")}</span>}>
+          <TopMistake t={t} locale={locale} mistakes={mistakes} of={inputs.length} />
+        </Suspense>
+      }
+    >
+      <Suspense fallback={<p className="px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{t("teamOverview.loading")}</p>}>
+        <Mistakes t={t} locale={locale} mistakes={mistakes} of={inputs.length} />
+      </Suspense>
+    </Panel>
+  );
   const bars = d.recent.length > RECENT_ROWS;
 
   return frame(
@@ -134,50 +191,16 @@ export default async function TeamOverviewPage({ params }: Props) {
       <NextRival t={t} teamId={teamId} found={rival} canManage={canManageRivals(ctx.role)} insight={insight} />
       <StudioColumns
         left={{
-          panels: ["druzyna.trening"],
+          panels: ["druzyna.trening", ...(d.maps.length > 1 ? ["druzyna.bledy"] : [])],
           content: (
-            <Panel
-              id="druzyna.trening"
-              className="grow-0"
-              // Nothing certain costs us anything: only the numbers.
-              title={t(leak || trainings.length > 0 ? "teamOverview.cost" : "teamOverview.versus")}
-              summary={
-                leak ? (
-                  <span style={{ color: SIDE_VAR[leak.side] }}>
-                    <span className="font-sans">{t(`teamOverview.side.${leak.side}`)}</span> {shareText(leak.us)}
-                  </span>
-                ) : (
-                  trainings.map((x) => (
-                    <span key={x.key} className="truncate text-[var(--mistake)]">
-                      <span className="font-sans">{t(`teamOverview.topic.${x.key}`)}</span> {shareText(x.us)}
-                    </span>
-                  ))
-                )
-              }
-              stripSummary={leak ? shareText(leak.us) : trainings.map((x) => <span key={x.key}>{shareText(x.us)}</span>)}
-              actions={
-                <span className="ml-auto flex items-center gap-3">
-                  {(leak || trainings.length > 0) && <MarkLegend>{t("teamOverview.rivals")}</MarkLegend>}
-                  <InfoPopover label={t("teamOverview.howLabel")}>
-                    <p>{t("teamOverview.how", { n: MIN_TRIES })}</p>
-                    <dl className="mt-2 space-y-1">
-                      {[...train, ...rest].map((x) => (
-                        <div key={x.key}>
-                          <dt className="inline font-semibold">{t(`teamOverview.topic.${x.key}`)}: </dt>
-                          <dd className="inline text-[var(--text-secondary)]">{t(`teamOverview.rule.${x.key}`, { s: TRADE_S })}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                  </InfoPopover>
-                </span>
-              }
-            >
-              <Cost t={t} locale={locale} leak={leak} train={trainings} rest={numbers} />
-            </Panel>
+            <>
+              {cost}
+              {d.maps.length > 1 && faults}
+            </>
           ),
         }}
         right={{
-          panels: ["druzyna.mecze", ...(d.maps.length > 1 ? ["druzyna.mapy"] : []), "druzyna.bledy"],
+          panels: ["druzyna.mecze", d.maps.length > 1 ? "druzyna.mapy" : "druzyna.bledy"],
           content: (
             <>
               <Panel
@@ -194,7 +217,7 @@ export default async function TeamOverviewPage({ params }: Props) {
                   </Link>
                 }
               >
-                <Form t={t} d={d} opponents={new Map([...opponents].map(([id, o]) => [id, o.name]))} sides={!leak} bars={bars} />
+                <Form t={t} d={d} opponents={new Map([...opponents].map(([id, o]) => [id, o.name]))} sides={!leak || leak.map !== null} bars={bars} />
                 <MatchList t={t} matches={d.recent.slice(0, bars ? ROWS_UNDER_BARS : RECENT_ROWS).map((m) => ({ ...m, opponent: opponents.get(m.matchId)! }))} />
                 {d.maps.length === 1 && <OnlyMap t={t} teamId={teamId} map={d.maps[0].map} />}
               </Panel>
@@ -213,20 +236,7 @@ export default async function TeamOverviewPage({ params }: Props) {
                   <MapPool t={t} teamId={teamId} d={d} />
                 </Panel>
               )}
-              <Panel
-                id="druzyna.bledy"
-                className="grow-0"
-                title={t("teamOverview.mistakes")}
-                summary={
-                  <Suspense fallback={<span className="font-sans font-normal">{t("teamOverview.loading")}</span>}>
-                    <TopMistake t={t} locale={locale} mistakes={mistakes} of={inputs.length} />
-                  </Suspense>
-                }
-              >
-                <Suspense fallback={<p className="px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{t("teamOverview.loading")}</p>}>
-                  <Mistakes t={t} locale={locale} mistakes={mistakes} of={inputs.length} />
-                </Suspense>
-              </Panel>
+              {d.maps.length === 1 && faults}
             </>
           ),
         }}

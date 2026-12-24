@@ -19,7 +19,7 @@ export interface RivalHeadline {
 export function rivalHeadline(sheets: Array<{ map: string; report: AntiStratReport }>): RivalHeadline | null {
   const all = sheets.map((s) => s.report);
   const found = sheets.flatMap(({ map, report }): RivalHeadline[] => {
-    const habit = buildHabits({ all, open: { map, lanes: reportLanes(report, map), report } }).top.find((h) => h.solid);
+    const habit = buildHabits({ all, open: { map, lanes: reportLanes(report), report } }).top.find((h) => h.solid);
     return habit ? [{ map, habit, names: report.names }] : [];
   });
   const worth = ({ habit: h }: RivalHeadline) => (h.answer ? 1 : 0) + wilsonLow(h.n, h.of);
