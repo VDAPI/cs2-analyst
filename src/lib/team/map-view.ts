@@ -14,14 +14,14 @@ import { playlistHref, MAX_PLAYLIST } from "@/lib/replay/playlist";
 import { DEFAULT_PROBE_S, EARLY_UTILITY_S, EXECUTE_UTILITY_S, SETUP_PROBE_S, type AntiStratReport, type BuyKind, type RoundBreakdown, type RoundDuel } from "./antistrat";
 import { namesFromReport, reportLanes, roundClock, utilName, type NameOf } from "./breakdown-text";
 import { counted } from "./counted";
-import { keyMoment, lossReason, type LossReason } from "./loss-reason";
+import { aliveTimeline, bestLead, keyMoment, lossReason, type LossReason } from "./loss-reason";
 import { mapLanes, shortPlace } from "./map-lanes";
 import { roundName, roundView } from "./match-view";
 import { laneRoutes } from "./play-map";
 import { commonPlay, ctSpotAt, nadeSpots, playKey, playLanes, playName, playOf, setupSpots, setupZones, type NadeSpot, type Play } from "./plays";
 import { momentOf, typicalSetup } from "./prep";
 import { spotVerdict } from "./spot-stats";
-import { isUtilityKill, winShare } from "@/lib/analysis/duel-zones";
+import { isUtilityKill, MIN_DUELS, winShare } from "@/lib/analysis/duel-zones";
 import { formatShortDate } from "@/lib/utils/formatters";
 
 export const MAP_VIEWS = ["setups", "plays", "utility", "duels", "rounds"] as const;
@@ -184,6 +184,8 @@ export interface ViewGroup {
 export interface LeadFact {
   value: string;
   text: string;
+  /** A second fact that only makes sense next to the first one. */
+  sub?: string;
   item?: string;
 }
 
@@ -864,6 +866,7 @@ function utilityView(ctx: ViewContext, rounds: RoundBreakdown[], side: Side, typ
 // ─── 4. Duels per position ───────────────────────────────
 
 const TONE_RANK: Record<ItemTone, number> = { worse: 0, good: 1, even: 2 };
+const toneOf = (verdict: ReturnType<typeof spotVerdict>): ItemTone => (verdict === "good" ? "good" : verdict === "bad" ? "worse" : "even");
 /** Players named in a position's line; the others share one entry, so the balances add up. */
 const MAX_NAMED = 2;
 
@@ -900,17 +903,33 @@ export function ownDuels(rounds: RoundBreakdown[], q: Pick<MapQuery, "player" | 
   });
 }
 
-/** "Pierwszy kontakt 8/12" and what it decides. */
-function openingFacts(t: TFunction, rounds: RoundBreakdown[], q: Pick<MapQuery, "player" | "awp">): LeadFact[] {
+/** Who wins the first contact and what it decides, who has the best balance, where they die most. */
+function duelFacts(b: Builder, rounds: RoundBreakdown[], all: OwnDuel[], items: Array<ViewItem & { tone: ItemTone }>, q: Pick<MapQuery, "player" | "first" | "awp">): Array<LeadFact | null> {
+  const { t } = b;
   const openings = ownDuels(rounds, { ...q, first: true });
-  if (openings.length < HABIT_ROUNDS) return [];
   const [good, bad] = [openings.filter((x) => !x.d.ours), openings.filter((x) => x.d.ours)];
+  const after = [good.length > 0 && t("teamMap.leadAfterWon", { n: won(good.map((x) => x.r)) }), bad.length > 0 && t("teamMap.leadAfterLost", { n: won(bad.map((x) => x.r)) })];
+  const best = q.player ? undefined : byBalance(all).find((x) => x.xs.length >= MIN_DUELS);
+  const deaths = all.filter((x) => x.d.ours);
+  // The place that is surely worse than the others; without one, simply where they die most.
+  const weak = items.find((x) => x.tone === "worse");
+  const [place, there] = groupBy(deaths, (x) => b.short(x.place))[0] ?? [];
   return [
-    { value: `${good.length}/${openings.length}`, text: t("teamMap.leadOpening") },
-    ...(good.length > 0 ? [{ value: won(good.map((x) => x.r)), text: t("teamMap.leadAfterWon") }] : []),
-    ...(bad.length > 0 ? [{ value: won(bad.map((x) => x.r)), text: t("teamMap.leadAfterLost") }] : []),
+    openings.length >= HABIT_ROUNDS ? { value: `${good.length}/${openings.length}`, text: t("teamMap.leadOpening"), sub: after.filter(Boolean).join(" · ") } : null,
+    best ? { value: balance(best.xs), text: t("teamMap.leadBest", { name: b.nameOf(best.steamId) }) } : null,
+    weak
+      ? { value: weak.cells[0], text: t("teamMap.leadWeak", { place: weak.title }), item: weak.id }
+      : place && there && there.length >= SIGN_FROM && items.length > 1
+        ? { value: `${there.length}/${deaths.length}`, text: t("teamMap.leadDeaths", { place }), item: place }
+        : null,
   ];
 }
+
+/** Players by how their duels go, best first. */
+const byBalance = (all: OwnDuel[]) =>
+  groupBy(all, (x) => x.who)
+    .map(([steamId, xs]) => ({ steamId, xs, kills: xs.filter((x) => !x.d.ours).length }))
+    .sort((x, y) => winShare(y.kills, y.xs.length - y.kills) - winShare(x.kills, x.xs.length - x.kills) || y.kills - x.kills);
 
 function duelsView(ctx: ViewContext, rounds: RoundBreakdown[], side: Side, q: Pick<MapQuery, "player" | "first" | "awp">): ViewData {
   const b = new Builder(ctx);
@@ -954,7 +973,7 @@ function duelsView(ctx: ViewContext, rounds: RoundBreakdown[], side: Side, q: Pi
         ? undefined
         : [...named.map(([id, ys]) => `${b.nameOf(id)} ${balance(ys)}`), ...(crowd.length ? [`${t("teamMap.others")} ${balance(crowd)}`] : [])].join(" · "),
       side,
-      tone: verdict === "good" ? "good" : verdict === "bad" ? "worse" : "even",
+      tone: toneOf(verdict),
       cells: [balance(xs)],
       bar: kills.length / xs.length,
       mean,
@@ -983,7 +1002,7 @@ function duelsView(ctx: ViewContext, rounds: RoundBreakdown[], side: Side, q: Pi
   items.sort((x, y) => TONE_RANK[x.tone] - TONE_RANK[y.tone]);
   return b.done(
     [{ title: t("teamMap.spotsMean", { mean: Math.round(mean * 100) }), cols: [t("teamMap.colKd")], items, ...(items.length > SPOTS_SHOWN + 2 ? { fold: SPOTS_SHOWN } : {}) }],
-    openingFacts(t, rounds, q)
+    duelFacts(b, rounds, all, items, q)
   );
 }
 
@@ -1023,6 +1042,22 @@ function roundEvents(b: Builder, r: RoundBreakdown, inPicture: (g: RoundBreakdow
   return events.sort((x, y) => x[0] - y[0]).map(([, line]) => line);
 }
 
+/** How a won round ended; a lost one says why instead. */
+function wonHow(t: TFunction, r: RoundBreakdown): string {
+  if (r.retake?.result === "won") return t("teamMap.retake_won", { n: r.retake.alive });
+  const left = aliveTimeline(r).at(-1)?.us ?? 5;
+  const end = /defused/i.test(r.endReason) ? "endDefused" : /exploded/i.test(r.endReason) ? "endExploded" : /time|saved/i.test(r.endReason) ? "endTime" : "endWiped";
+  return [t(`teamMatch.${end}`), t("teamMap.left", { n: left })].join(" · ");
+}
+
+/** Rounds they were ahead in players for a moment, and what became of them next to the others. */
+function leadHeld(t: TFunction, rounds: RoundBreakdown[]): LeadFact | null {
+  const ahead = rounds.filter((r) => bestLead(r));
+  if (ahead.length < HABIT_ROUNDS) return null;
+  const rest = rounds.filter((r) => !bestLead(r));
+  return { value: won(ahead), text: t("teamMap.leadHeld"), ...(rest.length > 0 ? { sub: t("teamMap.leadNotHeld", { n: won(rest) }) } : {}) };
+}
+
 function roundsView(ctx: ViewContext, pool: RoundBreakdown[], q: Pick<MapQuery, "result" | "why" | "bomb" | "play" | "page">): RoundsView {
   const b = new Builder(ctx);
   const { t, map } = b;
@@ -1036,7 +1071,7 @@ function roundsView(ctx: ViewContext, pool: RoundBreakdown[], q: Pick<MapQuery, 
   );
   const rounds = played.filter((r) => (!q.result || r.won === (q.result === "won")) && (!q.why || reasonOf.get(r) === q.why));
   const whys = groupBy(played, (r) => reasonOf.get(r) ?? null)
-    .map(([value, rs]) => ({ value: value as LossReason, label: t(`teamMatch.short.${value as LossReason}`), n: rs.length }))
+    .map(([value, rs]) => ({ value: value as LossReason, label: t(`teamMatch.why.${value as LossReason}`), n: rs.length }))
     .sort((x, y) => Number(x.value === "other") - Number(y.value === "other") || y.n - x.n);
   // A page ends where a match does.
   const cuts: RoundBreakdown[][] = [];
@@ -1069,12 +1104,14 @@ function roundsView(ctx: ViewContext, pool: RoundBreakdown[], q: Pick<MapQuery, 
     };
     const retake = r.retake && t(`teamMap.retake_${r.retake.result}`, { n: r.retake.alive });
     const isWhy = reason === "retake";
+    // The last one alive put it down where he could: the round was about the other site.
+    const stray = r.aim && r.plantSite && r.aim !== r.plantSite && t("teamMap.stray", { aim: r.aim, site: r.plantSite });
     // A full buy is what a round is: only another one is news, and not when the reason has just named it.
     const buy = r.buy !== "full" && reason !== "pistol" && reason !== "eco" && reason !== "force" && t(BUY_LABEL[r.buy]);
     return {
       id: roundKey(r.matchId, r.round),
       title: (r.side === "CT" ? setupTitle(map, r) : roundName(t, map, r)) || t("teamDemo.noPositions"),
-      sub: upperFirst([buy, play && playLanes(play), !isWhy && retake].filter(Boolean).join(" · ")) || undefined,
+      sub: upperFirst([buy, stray, play && playLanes(play), r.won ? wonHow(t, r) : !isWhy && retake].filter(Boolean).join(" · ")) || undefined,
       why: isWhy && retake ? upperFirst(retake) : v.why || undefined,
       side: r.side,
       round: [r.round, r.won ? 1 : 0],
@@ -1084,7 +1121,7 @@ function roundsView(ctx: ViewContext, pool: RoundBreakdown[], q: Pick<MapQuery, 
     };
   };
   return {
-    data: b.done(matchesOf(shown).map((rs, i) => ({ title: b.matchLabel(rs[0].matchId), cols: [], items: rs.map(item), ...(i > 0 && shown.length > FOLD_FROM ? { fold: 0 } : {}) }))),
+    data: b.done(matchesOf(shown).map((rs, i) => ({ title: b.matchLabel(rs[0].matchId), cols: [], items: rs.map(item), ...(i > 0 && shown.length > FOLD_FROM ? { fold: 0 } : {}) })), [leadHeld(t, played)]),
     total: rounds.length,
     pages,
     results: { won: played.filter((r) => r.won).length, lost: played.filter((r) => !r.won).length, whys },
@@ -1148,26 +1185,29 @@ export interface DuelPlayer {
   /** Rounds with the AWP in hand, of all rounds. */
   awp: number;
   of: number;
+  /** Surely better or worse than the team: the same rule as a position's. */
+  tone: ItemTone;
 }
 
 /** Who wins their duels, best balance first: all of them, the first of the round, with an AWP. */
 export function duelPlayers(report: AntiStratReport, rounds: RoundBreakdown[]): DuelPlayer[] {
   const nameOf = namesFromReport(report);
-  return groupBy(ownDuels(rounds, { player: null, first: false, awp: false }), (x) => x.who)
-    .map(([steamId, xs]): DuelPlayer => {
-      const kills = xs.filter((x) => !x.d.ours);
-      const first = xs.filter((x) => x.first);
-      return {
-        steamId,
-        name: nameOf(steamId),
-        kills: kills.length,
-        deaths: xs.length - kills.length,
-        first: [first.filter((x) => !x.d.ours).length, first.filter((x) => x.d.ours).length],
-        awp: rounds.filter((r) => r.awp === steamId).length,
-        of: rounds.length,
-      };
-    })
-    .sort((x, y) => winShare(y.kills, y.deaths) - winShare(x.kills, x.deaths));
+  const all = ownDuels(rounds, { player: null, first: false, awp: false });
+  const lost = all.filter((x) => x.d.ours).length;
+  const mean = winShare(all.length - lost, lost);
+  return byBalance(all).map(({ steamId, xs, kills }): DuelPlayer => {
+    const first = xs.filter((x) => x.first);
+    return {
+      steamId,
+      name: nameOf(steamId),
+      kills,
+      deaths: xs.length - kills,
+      first: [first.filter((x) => !x.d.ours).length, first.filter((x) => x.d.ours).length],
+      awp: rounds.filter((r) => r.awp === steamId).length,
+      of: rounds.length,
+      tone: toneOf(spotVerdict({ kills, deaths: xs.length - kills }, mean)),
+    };
+  });
 }
 
 /**

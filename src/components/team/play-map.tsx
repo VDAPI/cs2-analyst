@@ -155,7 +155,7 @@ export function PlayMap({ map, label, players = [], routes = [], nades = [], lin
     for (const s of [...spots].sort((a, b) => Number(!!b.active) - Number(!!a.active))) {
       texts.push({
         at: at(s.x, s.y),
-        on: true,
+        near: true,
         w: s.text.length * CHAR + 12,
         h: 20,
         r: 4,

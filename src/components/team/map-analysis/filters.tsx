@@ -11,6 +11,8 @@ export interface FilterOption {
   active: boolean;
   /** Colour of the open option: a side's own. */
   tone?: "CT" | "T";
+  /** How many rounds it has. */
+  n?: number;
 }
 
 /** A filter with many values: a native select whose options are addresses. */
@@ -61,6 +63,7 @@ export function FilterTabs({ label, options }: { label: string; options: FilterO
           )}
         >
           {o.label}
+          {o.n != null && <span className="ml-1.5 font-mono tabular-nums">{o.n}</span>}
         </Link>
       ))}
     </nav>
@@ -74,7 +77,9 @@ export interface FilterChip extends FilterOption {
 /** A filter that is also the answer: every value with how many rounds it has. The open chip opens everything back. */
 export function FilterChips({ label, options }: { label: string; options: FilterChip[] }) {
   return (
-    <nav aria-label={label} className="flex w-full flex-wrap gap-1.5">
+    <nav aria-label={label} className="w-full">
+      <h3 className="mb-1.5 text-xs font-medium text-[var(--text-secondary)]">{label}</h3>
+      <div className="flex gap-1.5 max-sm:-mx-3 max-sm:overflow-x-auto max-sm:px-3 max-sm:[scrollbar-width:none] sm:flex-wrap">
       {options.map((o) => (
         <Link
           key={o.label}
@@ -82,7 +87,7 @@ export function FilterChips({ label, options }: { label: string; options: Filter
           scroll={false}
           aria-current={o.active ? "true" : undefined}
           className={cn(
-            "inline-flex min-h-8 items-center gap-1.5 rounded-md border px-2 text-[13px] leading-4 transition-colors focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:min-h-11",
+            "inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-md border px-2 text-[13px] leading-4 transition-colors focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:min-h-11",
             o.active ? "border-[var(--accent)] bg-[var(--accent-muted)] text-[var(--text-primary)]" : "border-[var(--border)] text-[var(--text-primary)] hover:border-[var(--border-hover)]"
           )}
         >
@@ -90,6 +95,7 @@ export function FilterChips({ label, options }: { label: string; options: Filter
           {o.label}
         </Link>
       ))}
+      </div>
     </nav>
   );
 }

@@ -3,7 +3,6 @@ import Link from "next/link";
 import { ListVideo } from "lucide-react";
 import { buttonVariants, InfoPopover, LinkTabs, Pager } from "@/components/ui";
 import { Panel } from "@/components/studio";
-import { SIDE_VAR } from "@/components/studio/tones";
 import { getMapPlaces } from "@/lib/analysis/persist-utility";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
@@ -19,7 +18,6 @@ import { Explorer } from "./explorer";
 import { AimBar } from "./aim-bar";
 import { DuelTable } from "./duel-table";
 import { FilterChips, FilterSelect, FilterTabs, type FilterChip, type FilterOption } from "./filters";
-import { Lead } from "./lead";
 import { PeopleTable } from "./people-table";
 
 const VIEW_KEY: Record<MapView, MessageKey> = { setups: "teamMap.viewSetups", plays: "teamMap.viewPlays", utility: "teamMap.viewUtility", duels: "teamMap.viewDuels", rounds: "teamMap.viewRounds" };
@@ -108,12 +106,12 @@ export async function MapAnalysis({
   const filtered = !!(q.buy || q.last || q.type || q.player || q.first || q.awp || q.result || q.why || q.bomb || q.play);
 
   const players = q.view === "duels" ? duelPlayers(report, rounds) : [];
-  const resultChips = ({ won, lost, whys }: NonNullable<typeof view.results>): FilterChip[] => [
+  const resultTabs = ({ won, lost }: NonNullable<typeof view.results>): FilterOption[] => [
     { n: won + lost, label: t("teamMap.resultEvery"), href: href({ result: null, why: null }), active: !q.result && !q.why },
     { n: won, label: t("teamMap.resultWon"), href: href({ result: q.result === "won" ? null : "won", why: null }), active: q.result === "won" },
-    { n: lost, label: t("teamMap.resultLost"), href: href({ result: q.result === "lost" ? null : "lost", why: null }), active: q.result === "lost" },
-    ...whys.map((w) => ({ n: w.n, label: w.label, href: href({ why: q.why === w.value ? null : w.value, result: null }), active: q.why === w.value })),
+    { n: lost, label: t("teamMap.resultLost"), href: href({ result: q.result === "lost" ? null : "lost", why: null }), active: q.result === "lost" || !!q.why },
   ];
+  const whyChips = ({ whys }: NonNullable<typeof view.results>): FilterChip[] => whys.map((w) => ({ n: w.n, label: w.label, href: href({ why: q.why === w.value ? null : w.value, result: null }), active: q.why === w.value }));
   const own =
     q.view === "utility" ? (
       <FilterTabs key="type" label={t("teamMap.type")} options={options("type", t("teamMap.typeAll"), NADE_FILTERS.map((v) => ({ value: v, label: t(NADE_KEY[v]) })))} />
@@ -129,16 +127,17 @@ export async function MapAnalysis({
       />
     ) : q.view === "rounds" ? (
       <Fragment key="rounds">
-        {view.results && <FilterChips label={t("teamMap.results")} options={resultChips(view.results)} />}
+        {view.results && <FilterTabs label={t("teamMap.results")} options={resultTabs(view.results)} />}
         <FilterSelect
-          label={t("teamMap.bomb")}
-          options={options("bomb", t("teamMap.bombAll"), [
-            { value: "A", label: t("teamMap.bombA") },
-            { value: "B", label: t("teamMap.bombB") },
-            { value: "none", label: t("teamMap.bombNone") },
-          ])}
+          className="min-w-24 flex-1"
+          label={`${t("teamMap.bomb")}, ${t("teamMap.play")}`}
+          options={[
+            { label: t("teamMap.roundAny"), href: href({ bomb: null, play: null }), active: !q.bomb && !q.play },
+            ...([["A", "teamMap.bombA"], ["B", "teamMap.bombB"], ["none", "teamMap.bombNone"]] as const).map(([value, key]) => ({ label: t(key), href: href({ bomb: value, play: null }), active: q.bomb === value && !q.play })),
+            ...(q.side === "CT" ? [] : view.plays.map((p) => ({ label: `${p.label} (${p.n})`, href: href({ play: p.value, bomb: null }), active: q.play === p.value }))),
+          ]}
         />
-        {q.side !== "CT" && <FilterSelect label={t("teamMap.play")} options={options("play", t("teamMap.playAll"), view.plays.map((p) => ({ value: p.value, label: `${p.label} (${p.n})` })))} />}
+        {view.results && view.results.whys.length > 0 && <FilterChips label={t("teamMap.whyLost")} options={whyChips(view.results)} />}
       </Fragment>
     ) : null;
 
@@ -179,6 +178,7 @@ export async function MapAnalysis({
         callouts={await siteLabels(map)}
         watch={Object.fromEntries([...new Set(items.map((i) => i.total))].map((n) => [n, watchText(n)]))}
         shared={shared}
+        own={whose === "own"}
         teamId={teamId}
         filters={own}
         lead={q.view === "plays" && rounds.length > 0 ? <AimBar key="aims" aims={aimsOf(rounds)} open={q.bomb} href={(site) => href({ bomb: site })} /> : undefined}
@@ -186,12 +186,8 @@ export async function MapAnalysis({
           players.length > 0
             ? {
                 id: "teammap.who",
-                content: (
-                  <Panel key="who" id="teammap.who" className="order-2 grow-0" title={t("teamMap.who")}>
-                    {view.data.lead && <Lead facts={view.data.lead} color={SIDE_VAR[q.side ?? "CT"]} />}
-                    <DuelTable players={players} side={q.side ?? "CT"} open={q.player} href={(player) => href({ player })} />
-                  </Panel>
-                ),
+                title: t("teamMap.who"),
+                content: <DuelTable key="who" players={players} side={q.side ?? "CT"} open={q.player} href={(player) => href({ player })} />,
               }
             : undefined
         }

@@ -132,6 +132,8 @@ export interface LabelAsk {
   r: number;
   /** Tries the mark itself first: a count written inside it. */
   on?: boolean;
+  /** Right next to its mark or not at all: for a mark that means nothing without knowing which label is its. */
+  near?: boolean;
   /** Other marks it may belong to instead: a route's count can sit anywhere along it. */
   or?: XY[];
 }
@@ -181,11 +183,12 @@ export function layoutLabels(asks: LabelAsk[], crop: RadarCrop, width: number, t
       // Off the picture (the other floor): its label would hang on the edge, next to nothing.
       if (x < 0 || y < 0 || x > width || y > height) return;
       const centres: XY[] = a.on ? [[0, 0]] : [];
-      for (const gap of GAPS) for (const [sx, sy] of AROUND) centres.push([sx * (a.w / 2 + a.r * (sx && sy ? 0.6 : 1) + gap), sy * (a.h / 2 + a.r * (sx && sy ? 0.6 : 1) + gap)]);
+      for (const gap of a.near ? GAPS.slice(0, 1) : GAPS) for (const [sx, sy] of AROUND) centres.push([sx * (a.w / 2 + a.r * (sx && sy ? 0.6 : 1) + gap), sy * (a.h / 2 + a.r * (sx && sy ? 0.6 : 1) + gap)]);
       centres.forEach(([ox, oy], j) => {
         // Slid back inside the picture: near an edge a label hangs a little off its mark's middle.
         const cx = Math.min(Math.max(x + ox, a.w / 2 + 2), width - a.w / 2 - 2);
         const cy = Math.min(Math.max(y + oy, a.h / 2 + 2), height - a.h / 2 - 2);
+        if (a.near && Math.hypot(cx - x - ox, cy - y - oy) > a.h / 2) return;
         const box: Rect = [cx - a.w / 2, cy - a.h / 2, cx + a.w / 2, cy + a.h / 2];
         // Two numbers side by side read as one ("2" and "4" as 24).
         if (placed.some((p) => overlap([box[0] - LABEL_GAP, box[1], box[2] + LABEL_GAP, box[3]], p) > 1)) return;

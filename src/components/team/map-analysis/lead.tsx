@@ -1,11 +1,12 @@
 "use client";
 
 import type { LeadFact } from "@/lib/team/map-view";
+import { cn } from "@/lib/utils/cn";
 
 /** What the view says before anyone reads the list: at most three numbers; one that comes from an entry opens it. */
-export function Lead({ facts, color, onPick }: { facts: LeadFact[]; color: string; onPick?: (id: string) => void }) {
+export function Lead({ facts, color, onPick, className }: { facts: LeadFact[]; color: string; onPick?: (id: string) => void; className?: string }) {
   return (
-    <ul className="flex border-b border-[var(--border)]">
+    <ul className={cn("flex border-b border-[var(--border)]", className)}>
       {facts.map((f) => {
         const { item } = f;
         const body = (
@@ -14,6 +15,7 @@ export function Lead({ facts, color, onPick }: { facts: LeadFact[]; color: strin
               {f.value}
             </b>
             <span className="block break-words text-[13px] leading-4 text-[var(--text-primary)]">{f.text}</span>
+            {f.sub && <span className="block break-words text-xs leading-4 text-[var(--text-secondary)]">{f.sub}</span>}
           </>
         );
         return (
