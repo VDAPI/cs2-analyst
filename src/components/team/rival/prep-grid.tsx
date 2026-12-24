@@ -66,7 +66,7 @@ export function CellMap({ ctx, cell, view, size, aspect, className }: { ctx: She
       routes={cell.side === "T" ? laneRoutes(playOf(ctx.lanes, r), approach(r)).filter((w) => !w.faint) : []}
       players={cell.side === "CT" ? r.positions.flatMap((p) => (p.x != null && p.y != null ? [{ x: p.x, y: p.y, side: "CT" as const, name: ctx.names[p.steamId] }] : [])) : []}
       // How often is in the list beside the map; numbers on it would cover the names.
-      nades={cell.nades.map((n) => ({ type: n.type, x: n.x, y: n.y, from: n.from }))}
+      nades={cell.nades.flatMap((n) => n.marks).map((n) => ({ type: n.type, x: n.x, y: n.y, from: n.from }))}
       className={className}
     />
   );
@@ -76,12 +76,12 @@ export function CellMap({ ctx, cell, view, size, aspect, className }: { ctx: She
 function Nades({ view }: { view: CellView }) {
   if (view.nades.length === 0) return null;
   return (
-    <ul className="grid min-w-0 content-start gap-y-1 text-[13px] leading-5">
+    <ul className="mt-2 grid min-w-0 content-start gap-y-1 text-[13px] leading-5">
       {view.nades.map((n, i) => (
         <li key={i} className="flex min-w-0 items-center gap-2">
           <span aria-hidden className={cn("h-2.5 w-2.5 shrink-0 rounded-full", NADE_DOT[n.type] ?? NADE_DOT.SMOKE)} />
           <span className="min-w-0 truncate">{n.name}</span>
-          <span className="min-w-0 truncate text-[var(--text-secondary)]">{n.who}</span>
+          <span className="min-w-0 shrink-[999] truncate text-[var(--text-secondary)]">{n.who}</span>
           <span className="ml-auto shrink-0 font-mono tabular-nums text-[var(--text-secondary)]">
             {n.clock}
             {n.share && <span className="ml-2.5 text-[var(--text-primary)]">{n.share}</span>}
@@ -112,7 +112,7 @@ function Cell({ ctx, cell, look }: { ctx: SheetContext; cell: PrepCell; look: Ce
         getMapConfig(ctx.map) ?? null,
         cell.side,
         r.positions.map((p) => ({ name: ctx.names[p.steamId] ?? "", x: p.x, y: p.y })),
-        cell.nades,
+        cell.nades.flatMap((n) => n.marks),
         { setup: `${name}: ${view.title}`, utility: view.nades.map((n) => `${n.name} ${n.clock}`).join(", ") }
       )}
     />
@@ -121,7 +121,7 @@ function Cell({ ctx, cell, look }: { ctx: SheetContext; cell: PrepCell; look: Ce
 
   return (
     <Fold>
-      <section aria-label={name} className={cn("flex min-w-0 flex-col bg-[var(--surface-1)]", beside && "@[40rem]/studio:grid @[40rem]/studio:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]")}>
+      <section aria-label={name} className={cn("flex min-w-0 flex-col bg-[var(--surface-1)]", beside && "@[40rem]/studio:grid @[40rem]/studio:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]")}>
         <div className={cn("relative flex min-w-0 flex-col px-3 py-2.5 sm:px-5", beside && "@[40rem]/studio:pr-3")}>
           <header className="flex min-w-0 items-center gap-2 @[40rem]/studio:min-h-8">
             <h3 className="min-w-0 text-sm font-medium text-[var(--text-secondary)]">
@@ -135,29 +135,27 @@ function Cell({ ctx, cell, look }: { ctx: SheetContext; cell: PrepCell; look: Ce
               </span>
             )}
           </header>
-          <div className={cn("mt-1 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-x-5 gap-y-2.5", !beside && "@[52rem]/studio:grid-cols-2")}>
-            <div className="min-w-0">
-              <p className={cn("pr-5 font-display text-[19px] font-semibold leading-tight @[40rem]/studio:pr-0", look === "full" && "@[40rem]/studio:text-[22px]")}>{view.title}</p>
-              {view.figures.length > 0 && (
-                <p className="mt-1.5 flex flex-wrap items-baseline gap-x-4 text-sm text-[var(--text-secondary)]">
-                  {view.figures.map((f, i) => (
-                    <span key={f.label} className="whitespace-nowrap">
-                      {f.label}{" "}
-                      <b className="font-mono text-2xl font-semibold leading-none tracking-[-0.04em] tabular-nums text-[var(--text-primary)]" style={i === 0 && view.figures.length > 1 ? { color } : undefined}>
-                        {f.value}
-                      </b>
-                    </span>
-                  ))}
-                </p>
-              )}
-              <p className={cn("flex flex-wrap gap-x-3 text-sm leading-snug text-[var(--text-secondary)]", view.figures.length > 0 ? "mt-1.5" : "mt-0.5")}>
-                {view.result && <b className="font-medium text-[var(--text-primary)]">{view.result}</b>}
-                {view.second && <span>{view.second}</span>}
-                {view.facts.map((f) => (
-                  <span key={f}>{f}</span>
+          <div className={cn("mt-1 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-x-5", !beside && "@[52rem]/studio:grid-cols-[minmax(0,1fr)_17.5rem]")}>
+            <p className={cn("col-span-full pr-5 font-display text-[19px] font-semibold leading-tight @[40rem]/studio:pr-0", look === "full" && "@[40rem]/studio:text-[22px]")}>{view.title}</p>
+            {view.figures.length > 0 && (
+              <p className="col-span-full mt-1.5 flex flex-wrap items-baseline gap-x-4 text-sm text-[var(--text-secondary)]">
+                {view.figures.map((f, i) => (
+                  <span key={f.label} className="whitespace-nowrap">
+                    {f.label}{" "}
+                    <b className="font-mono text-2xl font-semibold leading-none tracking-[-0.04em] tabular-nums text-[var(--text-primary)]" style={i === 0 && view.figures.length > 1 ? { color } : undefined}>
+                      {f.value}
+                    </b>
+                  </span>
                 ))}
               </p>
-            </div>
+            )}
+            <p className={cn("flex flex-wrap content-start gap-x-3 gap-y-0.5 text-sm leading-snug text-[var(--text-secondary)]", view.figures.length > 0 ? "mt-1.5" : "mt-0.5")}>
+              {view.result && <b className="font-medium text-[var(--text-primary)]">{view.result}</b>}
+              {view.second && <span className="text-[var(--text-primary)]">{view.second}</span>}
+              {view.facts.map((f) => (
+                <span key={f}>{f}</span>
+              ))}
+            </p>
             <Nades view={view} />
           </div>
           {beside && (
@@ -179,7 +177,7 @@ function Cell({ ctx, cell, look }: { ctx: SheetContext; cell: PrepCell; look: Ce
         {/* At the bottom of the row: the two maps of a pair end, and so start, level. */}
         {drawn && (
           <FoldBody wide={look !== "rare"} className={cn(beside ? "min-w-0 bg-[var(--canvas)] @[40rem]/studio:grid @[40rem]/studio:content-center" : "mt-auto")}>
-            <CellMap ctx={ctx} cell={cell} view={view} size={look === "full" ? "md" : "sm"} aspect={beside ? 1.05 : 1.35} />
+            <CellMap ctx={ctx} cell={cell} view={view} size={look === "full" ? "md" : "sm"} aspect={beside ? 0.95 : 1.35} />
           </FoldBody>
         )}
       </section>

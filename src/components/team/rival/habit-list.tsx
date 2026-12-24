@@ -35,6 +35,7 @@ function HabitRow({ ctx, habit: h }: { ctx: SheetContext; habit: Habit }) {
                 {view.value}
               </b>
               <span className="mt-1 block whitespace-nowrap font-mono text-xs leading-none text-[var(--text-secondary)]">{view.unit}</span>
+              {view.scope && <span className="mt-1 block whitespace-nowrap font-mono text-xs leading-none text-[var(--text-tertiary)]">{view.scope}</span>}
             </div>
             <div className="min-w-0">
               <h3 className="pr-5 font-display text-[17px] font-semibold leading-tight @[40rem]/studio:pr-0">{view.title}</h3>

@@ -205,7 +205,7 @@ export default async function RivalPage({ params, searchParams }: Props) {
 
   const planPanel = (
     <Panel id="rival.plan" title={t("teamRival.planTitle")} summary={<PlanCount map={planMap} />}>
-      <PlanBoard map={planMap} />
+      <PlanBoard map={planMap} stacked={!map} />
     </Panel>
   );
 
@@ -293,7 +293,7 @@ function BuyLine({ ctx, buy }: { ctx: SheetContext; buy: BuyHabit }) {
     <div className="flex min-h-12 items-center gap-3 border-t border-[var(--border)] bg-[var(--surface-1)] px-3 py-1.5 sm:px-5">
       <b className="shrink-0 font-mono text-xl font-semibold leading-none tracking-[-0.04em] tabular-nums">{view.value}</b>
       <p className="min-w-0 text-sm leading-snug">
-        {view.title} <span className="text-[var(--text-secondary)]">{view.facts.join(" · ")}</span>
+        {view.title} <span className="text-[var(--text-secondary)]">{[...view.facts, ...(view.scope ? [view.scope] : [])].join(" · ")}</span>
       </p>
       <ReplayLink size="icon" target={{ matchId: r.matchId, round: r.round, tick: r.tick }} className="ml-auto" />
     </div>
