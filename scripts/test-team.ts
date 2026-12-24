@@ -23,7 +23,7 @@ import { run as runOverview } from "./team-tests/overview";
 import { run as runSquad } from "./team-tests/squad";
 import { run as runTactics } from "./team-tests/tactics";
 import { run as runSilnik } from "./team-tests/silnik";
-import { MIN_FOCUS, flatPoint, focusCrop, laneRoutes, placeLabels, radarPoint, routeMark, splitByFloor } from "../src/lib/team/play-map";
+import { MIN_FOCUS, flatPoint, focusCrop, laneRoutes, layoutLabels, mapCrop, radarPoint, alongRoute, cleanRoute, splitByFloor } from "../src/lib/team/play-map";
 import { readFileSync } from "node:fs";
 import {
   ANTISTRAT_MIN_TOGETHER,
@@ -564,16 +564,34 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
   const edge = focusCrop("de_mirage", [[300, full.y + 4], [600, full.y + full.h - 60]], 1.18);
   check("play map: a mark at the edge of the map is not cut", edge.y <= full.y + 4 - 20 && Math.abs(edge.w / edge.h - 1.18) < 0.01);
   check("play map: every mark is inside the zoom", wide.x <= 100 && wide.x + wide.w >= 940 && wide.y <= 160 && wide.y + wide.h >= 890);
-  const box = (x: number, y: number) => ({ at: [x, y] as [number, number], w: 60, h: 14, r: 8 });
-  const sides = placeLabels([box(300, 400), box(340, 400), box(945, 500)], full);
-  check("play map: a label moves off its neighbour and off the edge", sides[0] !== "right" && sides[1] === "right" && sides[2] !== "right");
-  check("play map: a route's count sits two thirds along it", routeMark([[0, 0], [0, 60], [30, 60]]).join() === "0,60" && routeMark([[0, 0], [0, 90]]).join() === "0,60");
+  const ask = (x: number, y: number, over = {}) => ({ at: [x, y] as [number, number], w: 60, h: 14, r: 8, ...over });
+  const width = 360;
+  const boxes = (asks: ReturnType<typeof ask>[]) =>
+    layoutLabels(asks, full, width).map((l, i) => {
+      const k = width / full.w;
+      const [x, y] = l ? [(l.at[0] - full.x) * k + l.dx, (l.at[1] - full.y) * k + l.dy] : [NaN, NaN];
+      return [x - asks[i].w / 2, y - asks[i].h / 2, x + asks[i].w / 2, y + asks[i].h / 2];
+    });
+  const crowd = boxes([ask(300, 400), ask(340, 400), ask(320, 420), ask(full.x + full.w - 4, 500), ask(500, full.y + full.h)]);
+  check("play map: labels are never cut by the edge of the picture", crowd.every(([x0, y0, x1, y1]) => x0 >= 0 && y0 >= 0 && x1 <= width && y1 <= (width * full.h) / full.w));
+  check("play map: labels never cover each other", crowd.every((a, i) => crowd.every((b, j) => i === j || a[0] >= b[2] - 1 || b[0] >= a[2] - 1 || a[1] >= b[3] - 1 || b[1] >= a[3] - 1)));
+  check("play map: a label with no room is left out", layoutLabels(Array.from({ length: 40 }, () => ask(500, 500)), full, width).includes(null));
+  check("play map: a mark outside the picture gets no label", layoutLabels([ask(full.x + full.w + 40, 500), ask(500, 500)], full, width).map((l) => !!l).join() === "false,true");
+  const [two, four] = boxes([ask(500, 500, { on: true, w: 8 }), ask(526, 500, { on: true, w: 8 })]);
+  check("play map: two numbers side by side never read as one", four[0] - two[2] >= 4 || Math.abs(four[1] - two[1]) >= 13);
+  check("play map: a count sits on its mark, a second one on the same spot does not", ((l) => l[0]?.dx === 0 && l[0]?.dy === 0 && (l[1]?.dx !== 0 || l[1]?.dy !== 0))(layoutLabels([ask(500, 500, { on: true, w: 20 }), ask(500, 500, { on: true, w: 20 })], full, width)));
+  check("play map: a route's count sits part of the way along it", alongRoute([[0, 0], [0, 60], [30, 60]], 2 / 3).join() === "0,60" && alongRoute([[0, 0], [0, 90]], 2 / 3).join() === "0,60");
+  check("play map: walking back and forth is not drawn", cleanRoute([[0, 0], [100, 0], [100, 80], [104, 2], [200, 0]]).every((p) => p[1] <= 12) && cleanRoute([[0, 0], [100, 0], [100, 100]]).join("|") === "0,0|100,0|100,100");
+  const upper = mapCrop("de_nuke", [[500, 300], [560, 340]]);
+  check("play map: two floors on one picture = zoomed to the marks in the same shape, one floor = the whole map", mapCrop("de_mirage", [[300, 400]]).w === full.w && upper.w < 500 && Math.abs(upper.w / upper.h - focusCrop("de_nuke", []).w / focusCrop("de_nuke", []).h) < 0.01);
   const way = (steamId: string, onSite: boolean, n: number) => ({ steamId, onSite, path: [], points: Array.from({ length: n }, (_, i) => [i * 200, 0, i] as [number, number, number]) });
   const lanes = laneRoutes(
     { kind: "split", late: false, site: "A", lanes: [{ lane: "Con", ids: ["a", "b"] }, { lane: "Rampa", ids: ["c"] }], rest: [{ place: "Mid", ids: ["d", "e"], lurk: false }] },
     { paths: [way("a", false, 9), way("b", true, 5), way("c", true, 4), way("d", false, 3), way("e", false, 1)] }
   );
   check("play map: one arrow per lane, the rest faint, no route from one point", lanes.map((l) => l.badge ?? "-").join() === "-,×2,×1" && lanes[1].points.length === 5 && lanes[0].faint === true);
+  const late = laneRoutes({ kind: "hit", late: true, site: "A", lanes: [{ lane: "Con", ids: ["a"] }], rest: [] }, { hitS: 90, paths: [way("a", true, 95)] });
+  check("play map: a late hit draws the way in, not the minute of waiting", late[0].points[0][2] === 65 && late[0].points.at(-1)![2] === 94);
 }
 
 // ─── 5. Copy and navigation ──────────────────────────────

@@ -66,3 +66,30 @@ export function FilterTabs({ label, options }: { label: string; options: FilterO
     </nav>
   );
 }
+
+export interface FilterChip extends FilterOption {
+  n: number;
+}
+
+/** A filter that is also the answer: every value with how many rounds it has. The open chip opens everything back. */
+export function FilterChips({ label, options }: { label: string; options: FilterChip[] }) {
+  return (
+    <nav aria-label={label} className="flex w-full flex-wrap gap-1.5">
+      {options.map((o) => (
+        <Link
+          key={o.label}
+          href={o.href}
+          scroll={false}
+          aria-current={o.active ? "true" : undefined}
+          className={cn(
+            "inline-flex min-h-8 items-center gap-1.5 rounded-md border px-2 text-[13px] leading-4 transition-colors focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:min-h-11",
+            o.active ? "border-[var(--accent)] bg-[var(--accent-muted)] text-[var(--text-primary)]" : "border-[var(--border)] text-[var(--text-primary)] hover:border-[var(--border-hover)]"
+          )}
+        >
+          <b className="font-mono text-sm font-semibold tabular-nums">{o.n}</b>
+          {o.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
