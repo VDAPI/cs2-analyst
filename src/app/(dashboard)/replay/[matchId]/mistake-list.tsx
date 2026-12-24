@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, Info, Skull, Target, X } from "lucide-react";
+import { AlertBadge } from "@/components/replay/timeline/alert-badge";
 import type { FindingValue } from "@/lib/findings/detect";
 import type { FindingView } from "@/lib/findings/view";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { clockAt } from "@/lib/replay/clock";
-import { listedMoments, type Moment } from "@/lib/replay/round-state";
+import { listedMoments, shownCritical, type Moment } from "@/lib/replay/round-state";
 import { TICK_RATE } from "@/lib/replay/types";
 import { hasLineupPractice } from "@/lib/training/lineup-trainer";
 import { cn } from "@/lib/utils/cn";
@@ -71,7 +72,7 @@ export function ReportLink() {
 /** `withReport` (phone): the way to the report ends the list. */
 export function MistakeList({ withReport }: { withReport?: boolean }) {
   const t = useT();
-  const { roster, goToFinding } = useReplayScreen();
+  const { roster, goToFinding, state } = useReplayScreen();
   const [all, setAll] = useState(true);
   const every = useMistakeRows(true);
   const serious = useMistakeRows(false);
@@ -111,6 +112,9 @@ export function MistakeList({ withReport }: { withReport?: boolean }) {
     if (top < el.scrollTop || row.offsetHeight > el.clientHeight) el.scrollTop = top;
     else if (top + row.offsetHeight > el.scrollTop + el.clientHeight) el.scrollTop = top + row.offsetHeight - el.clientHeight;
   }, [nowId, openId]);
+
+  // The ones the timeline marks with "!" carry it here too.
+  const critical = useMemo(() => new Set(state ? [...shownCritical(state.critical, selected).values()].map((f) => f.id) : []), [state, selected]);
 
   const who = selected ? roster.get(selected) : null;
   return (
@@ -161,6 +165,7 @@ export function MistakeList({ withReport }: { withReport?: boolean }) {
             const open = now && m.top.id === openId;
             const player = who ? null : roster.get(m.top.steamId);
             const main = m.top.values[0];
+            const alert = m.items.some((f) => critical.has(f.id));
             return (
               <li key={m.top.id} aria-current={now ? "true" : undefined} className={cn("rounded-lg", now && "bg-[var(--surface-3)]")}>
                 <div className="flex items-center">
@@ -171,10 +176,13 @@ export function MistakeList({ withReport }: { withReport?: boolean }) {
                   >
                     <MomentClock tick={m.top.tick} strong={now} />
                     {player ? <PlayerToken slot={player.slot} side={player.side} /> : null}
-                    <span aria-hidden className={cn("mx-0.5 h-[7px] w-[7px] shrink-0 rotate-45 rounded-[2px]", severityFill[m.top.severity])} />
+                    <span className="grid w-[13px] shrink-0 place-items-center">
+                      {alert ? <AlertBadge size={13} /> : <span aria-hidden className={cn("h-[7px] w-[7px] rotate-45 rounded-[2px]", severityFill[m.top.severity])} />}
+                    </span>
                     <span className="min-w-0 flex-1 leading-tight">
                       {m.top.label}
                       {player && <span className="sr-only">, {player.name}</span>}
+                      {alert && <span className="sr-only">, {t("replay2d.player.died")}</span>}
                     </span>
                     {now && !open && main ? (
                       <span className="shrink-0 text-xs">
@@ -182,7 +190,7 @@ export function MistakeList({ withReport }: { withReport?: boolean }) {
                       </span>
                     ) : (
                       <span className="flex shrink-0 items-center gap-1">
-                        {m.death && <Skull className="h-3.5 w-3.5 text-[var(--mistake)]" aria-label={t("replay2d.player.died")} />}
+                        {m.death && !alert && <Skull className="h-3.5 w-3.5 text-[var(--mistake)]" aria-label={t("replay2d.player.died")} />}
                         {m.count > 1 ? (
                           <span className="font-mono text-xs text-[var(--text-tertiary)]">{m.count}</span>
                         ) : (

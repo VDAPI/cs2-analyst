@@ -15,7 +15,7 @@ import { playhead, useReplayPlayer, type LoadedRound } from "@/stores/replay-pla
 import { goBefore, isAhead, LEAD, useAim } from "./aim";
 import { KillSummary, MistakeSummary } from "./kill-text";
 import {
-  deathGroups, deathTargets, hitTarget, LINES_HEIGHT, mistakeMarks, rowTargets, TIMELINE_HEIGHT, timeScale,
+  deathGroups, deathTargets, hitTarget, LINES_HEIGHT, mistakeMarks, rowTargets, tappedDeath, TIMELINE_HEIGHT, timeScale,
   type DeathMark, type RowMark, type TimeScale,
 } from "./layout";
 import { EventRowContext, TimeScaleContext, type EventRow, type ExtraMark } from "./scale-context";
@@ -144,7 +144,7 @@ function Track({ round, state, critical, scale, selected, mistakes, extras, comp
       [targets, extras]
     ),
     pick: useCallback(
-      (h: Hit) => {
+      (h: Hit, touch: boolean) => {
         // What the bubble said is on the map now.
         setHover(null);
         setSaid(null);
@@ -155,14 +155,16 @@ function Track({ round, state, critical, scale, selected, mistakes, extras, comp
           onFinding(top);
           return goBefore({ tick: top.tick, key: mistakeKey(top.id) });
         }
-        const { kill } = h.death;
+        const group = touch ? groups.find((g) => g.marks.includes(h.death)) : undefined;
+        const mark = group ? tappedDeath(group, useAim.getState().key, playhead(), LEAD) : h.death;
+        const { kill } = mark;
         const finding = critical.get(kill.victimSteamId);
-        if (finding && explain) setSaid({ x: h.death.x, moments: [{ top: finding, items: [finding], death: kill }], round: round.number });
+        if (finding && explain) setSaid({ x: mark.x, moments: [{ top: finding, items: [finding], death: kill }], round: round.number });
         if (finding) onFinding(finding);
         // The same moment as in the kill list, also for a mistake made a little earlier.
         goBefore({ tick: kill.tick, key: deathKey(kill.victimSteamId) });
       },
-      [critical, explain, onFinding, round.number]
+      [critical, explain, groups, onFinding, round.number]
     ),
     setHover,
   });
@@ -284,7 +286,7 @@ function onKeyDown(e: KeyboardEvent) {
 
 interface PointerActions {
   hit: (x: number, y: number, touch: boolean) => Hit | null;
-  pick: (hit: Hit) => void;
+  pick: (hit: Hit, touch: boolean) => void;
   setHover: (hover: { x: number; hit: Hit | null } | null) => void;
 }
 
@@ -344,7 +346,7 @@ function usePointer(scale: TimeScale, { hit, pick, setHover }: PointerActions) {
       const p = at(e);
       if (!down.scrubbing) {
         const mark = hit(down.x, down.y, p.touch);
-        if (mark) pick(mark);
+        if (mark) pick(mark, p.touch);
         else useReplayPlayer.getState().seek(scale.xToTick(p.x));
       } else {
         cancelAnimationFrame(frame.current);

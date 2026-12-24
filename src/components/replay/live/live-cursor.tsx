@@ -18,16 +18,25 @@ const TAG_H = 20;
 const TAG_PAD = 7;
 const TEXT = 12;
 
-/** The leader's pointer with their name, on the viewer's map. */
+/** The leader's pointer on the viewer's map; their name is with it only when it appears. */
 export function LeaderCursor({ controller, name }: { controller: LiveController; name: string }) {
   const stage = useStage();
   const { layer, stop } = useMemo(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let due = 0;
     let width = 0;
     let font = "";
     const wake = () => {
       timer = null;
       stage.invalidate();
+    };
+    /** Draws again after `ms`; an earlier plan stays. */
+    const wakeIn = (ms: number) => {
+      const at = performance.now() + ms;
+      if (timer && due <= at) return;
+      if (timer) clearTimeout(timer);
+      due = at;
+      timer = setTimeout(wake, ms);
     };
     const drawing: StageLayer = {
       draw: ({ ctx, project, ui }) => {
@@ -62,6 +71,11 @@ export function LeaderCursor({ controller, name }: { controller: LiveController;
         ctx.strokeStyle = CANVAS_COLORS.textPrimary;
         ctx.stroke();
 
+        if (c.still === 0) stage.invalidate();
+        else wakeIn(c.still);
+        if (c.name === 0) return;
+
+        ctx.globalAlpha = c.alpha * c.name;
         const tx = left ? -(DOT + 4) - width : DOT + 4;
         const ty = above ? -(DOT + 2) - TAG_H : DOT + 2;
         ctx.beginPath();
@@ -73,9 +87,6 @@ export function LeaderCursor({ controller, name }: { controller: LiveController;
         ctx.textBaseline = "middle";
         ctx.fillStyle = CANVAS_COLORS.canvas;
         ctx.fillText(name, tx + TAG_PAD, ty + TAG_H / 2 + 0.5, width - 2 * TAG_PAD);
-
-        if (c.still === 0) stage.invalidate();
-        else timer ??= setTimeout(wake, c.still);
       },
     };
     return { layer: drawing, stop: () => void (timer && clearTimeout(timer)) };

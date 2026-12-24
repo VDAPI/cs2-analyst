@@ -22,16 +22,19 @@ export const clipSeconds = (s: number, locale: string) => (locale === "pl" ? s.t
 
 const leftOf = (tick: number, s: ClipSegment) => `${((tick - s.from) / (s.to - s.from)) * 100}%`;
 
-/** The clip's timeline: its segments with the seconds cut out between them, kills and the defuse. */
+/** The clip's timeline: its segments with the seconds cut out between them, kills, the defuse and a mistake. */
 export function ClipTrack({
   clip,
   marks,
+  moment = false,
   onSeek,
   ref,
 }: {
   clip: ClipShare;
   /** Null while the round is loading. */
   marks: FilmMark[] | null;
+  /** The clip is the seconds around one shared moment: marks it. */
+  moment?: boolean;
   onSeek: (seconds: number) => void;
   ref: Ref<ClipTrackHandle>;
 }) {
@@ -133,6 +136,12 @@ export function ClipTrack({
                     className={cn("absolute -top-4 h-3 w-[3px] -translate-x-1/2 rounded-sm", m.side === "CT" ? "bg-[var(--ct-blue)]" : "bg-[var(--t-gold)]")}
                   />
                 ))}
+              {(moment || clip.kind === "finding") && clip.focus >= s.from && clip.focus <= s.to && (
+                <span
+                  style={{ left: leftOf(clip.focus, s) }}
+                  className={cn("absolute -top-4 h-3 w-[3px] -translate-x-1/2 rounded-sm", moment ? "bg-[var(--accent-2)]" : "bg-[var(--mistake)]")}
+                />
+              )}
               {defuse != null && defuse >= s.from && defuse <= s.to && (
                 <Bomb aria-hidden style={{ left: leftOf(defuse, s) }} className="absolute -top-[19px] h-3.5 w-3.5 -translate-x-[11px] text-[var(--good)]" />
               )}

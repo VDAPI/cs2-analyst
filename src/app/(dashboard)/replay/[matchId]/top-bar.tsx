@@ -55,6 +55,9 @@ function WideBar() {
   );
 }
 
+/** On its side the phone has the room for whole 44 px. */
+const phoneButton = cn(iconButton, "[@media(min-width:560px)_and_(max-height:520px)]:w-11");
+
 function PhoneBar() {
   const t = useT();
   const { mapName, score, roundScore, rounds, stepRound, buys } = useReplayScreen();
@@ -65,11 +68,11 @@ function PhoneBar() {
   return (
     <header className="flex h-12 items-center justify-between px-1">
       <h1 className="sr-only">{mapName}</h1>
-      <Link href={BACK} aria-label={t("replay2d.player.back")} className={iconButton}>
+      <Link href={BACK} aria-label={t("replay2d.player.back")} className={phoneButton}>
         <ArrowLeft className="h-[18px] w-[18px]" aria-hidden />
       </Link>
       <div className="flex items-center gap-0.5">
-        <button type="button" className={iconButton} aria-label={t("replay2d.player.prevRound")} disabled={round <= (rounds[0]?.number ?? 1)} onClick={() => stepRound(-1)}>
+        <button type="button" className={phoneButton} aria-label={t("replay2d.player.prevRound")} disabled={round <= (rounds[0]?.number ?? 1)} onClick={() => stepRound(-1)}>
           <ChevronLeft className="h-5 w-5" aria-hidden />
         </button>
         <Dialog.Root open={picking} onOpenChange={setPicking}>
@@ -95,7 +98,7 @@ function PhoneBar() {
             </Dialog.Content>
           </Dialog.Portal>
         </Dialog.Root>
-        <button type="button" className={iconButton} aria-label={t("replay2d.player.nextRound")} disabled={round >= (rounds.at(-1)?.number ?? 1)} onClick={() => stepRound(1)}>
+        <button type="button" className={phoneButton} aria-label={t("replay2d.player.nextRound")} disabled={round >= (rounds.at(-1)?.number ?? 1)} onClick={() => stepRound(1)}>
           <ChevronRight className="h-5 w-5" aria-hidden />
         </button>
       </div>
@@ -109,8 +112,8 @@ function PhoneBar() {
           </span>
           {bought && (
             <span className="flex gap-1.5 leading-4">
-              <BuyLabel side="CT" className={sideText.CT} />
-              {/* A pistol round is one for both. */}
+              {/* A pistol round is one for both: in nobody's colour. */}
+              <BuyLabel side="CT" className={bought.CT.buy === "PISTOL" ? undefined : sideText.CT} />
               {bought.CT.buy !== "PISTOL" && <BuyLabel side="T" className={sideText.T} />}
             </span>
           )}

@@ -22,7 +22,7 @@ import { LEAD_S, ReplayScreenProvider, useReplayScreen, type ReplayMatch } from 
 import { Roster } from "./roster";
 import { focusRing } from "./styles";
 import { TopBar } from "./top-bar";
-import { usePanel, useWide } from "./use-panels";
+import { usePanel, usePhoneLists, useSideways, useWide } from "./use-panels";
 import { useReplayKeys } from "./use-replay-keys";
 
 export interface ReplayStart {
@@ -79,7 +79,8 @@ function Screen() {
   const clip = useClipOpen();
   // The clip panel stands in their place, folded or not.
   const right = usePanel("right")[0] || clip;
-  const lists = usePanel("lists")[0] || clip;
+  const lists = usePhoneLists().open || clip;
+  const sideways = useSideways();
   useReplayKeys(stepRound);
 
   // The side panels take the width a map of this shape leaves, so neither side of it stays empty.
@@ -96,21 +97,19 @@ function Screen() {
         if ((e.target as Element).closest("button, a")) e.preventDefault();
       }}
       className={cn(
-        "grid h-full overflow-hidden bg-[var(--canvas)] text-[var(--text-primary)]",
+        "grid h-full overflow-hidden bg-[var(--canvas)] text-[var(--text-primary)] max-lg:pl-[env(safe-area-inset-left)] max-lg:pr-[env(safe-area-inset-right)]",
         "grid-cols-[minmax(0,1fr)] grid-rows-[auto_var(--replay-map)_minmax(0,1fr)_auto] [grid-template-areas:'top'_'map'_'side'_'bottom']",
-        // Phone on its side: the lists stand next to the map.
-        lists &&
-          "max-lg:[@media(max-height:520px)]:grid-cols-[minmax(0,1fr)_minmax(0,340px)] max-lg:[@media(max-height:520px)]:grid-rows-[auto_minmax(0,1fr)_auto] max-lg:[@media(max-height:520px)]:[grid-template-areas:'top_top'_'map_side'_'bottom_bottom']",
         !lists && "max-lg:grid-rows-[auto_minmax(0,1fr)_auto_auto]",
+        // Phone on its side: the bar and the lists stand next to the map, which gets the whole height.
+        "max-lg:[@media(min-width:560px)_and_(max-height:520px)]:grid-cols-[minmax(0,1fr)_368px] max-lg:[@media(min-width:560px)_and_(max-height:520px)]:grid-rows-[auto_minmax(0,1fr)_auto] max-lg:[@media(min-width:560px)_and_(max-height:520px)]:[grid-template-areas:'map_top'_'map_side'_'bottom_bottom']",
         "lg:grid-cols-[var(--replay-columns)] lg:grid-rows-[auto_minmax(0,1fr)_auto] lg:[grid-template-areas:'top_top_top'_'left_map_side'_'bottom_bottom_bottom']"
       )}
       style={{ ["--replay-columns" as string]: columns, ["--replay-map" as string]: mapHeight }}
     >
-      <div className="relative [grid-area:top]">
+      <div inert={clip && sideways} className="relative [grid-area:top]">
         {wide !== null && <TopBar wide={wide} />}
         {wide === false && liveRow && (
-          // Phone on its side: in the bar's empty half, the map needs the height.
-          <div className="flex justify-center pb-1.5 [@media(min-width:740px)_and_(max-height:520px)]:absolute [@media(min-width:740px)_and_(max-height:520px)]:left-14 [@media(min-width:740px)_and_(max-height:520px)]:top-0.5 [@media(min-width:740px)_and_(max-height:520px)]:z-10">
+          <div className="flex justify-center pb-1.5">
             <LiveControl />
           </div>
         )}
@@ -219,11 +218,11 @@ function LoadState() {
   );
 }
 
-/** The clip editor lies over the lists while it's open. */
+/** The clip editor lies over the lists while it's open; on a phone on its side over the bar too, it needs the height. */
 function ClipSlot() {
   const { matchId, mapName, mapConfig, viewer } = useReplayScreen();
   return (
-    <div className="z-10 min-h-0 bg-[var(--canvas)] [grid-area:side] empty:hidden">
+    <div className="z-10 min-h-0 bg-[var(--canvas)] [grid-area:side] empty:hidden max-lg:[@media(min-width:560px)_and_(max-height:520px)]:row-start-1">
       <ClipEditor matchId={matchId} mapName={mapName} mapConfig={mapConfig} canShare={viewer.isUploader || viewer.team !== null} />
     </div>
   );

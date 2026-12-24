@@ -11,7 +11,7 @@ import { LayerItems } from "./layer-items";
 import { Menu } from "./menu";
 import { WinProbStrip } from "./on-demand";
 import { useReplayScreen } from "./replay-context";
-import { usePanel } from "./use-panels";
+import { usePhoneLists } from "./use-panels";
 import { RoundClock, SpeedControl, Transport } from "./transport";
 
 /** Toasts stand above the bar, whatever its height. */
@@ -39,7 +39,7 @@ function useToastsAbove() {
 export function BottomBar({ wide }: { wide: boolean }) {
   const t = useT();
   const { matchId, viewer, goToFinding, chance, setPhoneTab } = useReplayScreen();
-  const listsShown = usePanel("lists")[0];
+  const { open: listsShown } = usePhoneLists();
   const cutting = useClipOpen();
   const bar = useToastsAbove();
   const timeline = (

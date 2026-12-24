@@ -17,11 +17,12 @@ interface Person {
   presence: Presence;
 }
 
-/** Everybody in the team but the leader, those watching first. */
-function peopleOf(view: LiveView): Person[] {
+/** Everybody in the team but the leader, those watching first. `me`: this tab knows itself before the server says so. */
+function peopleOf(view: LiveView, me: string): Person[] {
   const leader = view.session?.leader.userId;
   const here = new Map(view.members.map((m) => [m.userId, m]));
   const presence = (id: string): Presence => {
+    if (id === me && view.role !== "none") return view.role === "solo" ? "alone" : "with";
     const m = here.get(id);
     return !m ? "away" : m.following ? "with" : "alone";
   };
@@ -51,8 +52,12 @@ function Avatar({ person, className }: { person: Person; className?: string }) {
   );
 }
 
-/** Who is watching: the avatars open the list, with the team's link in it. */
-export function LivePeople() {
+/**
+ * Who is watching: the avatars open the list, with the team's link in it.
+ * `leads` (a phone's bottom strip): who leads stands on the button too, and
+ * the list opens upwards; `offline`: that person vanished.
+ */
+export function LivePeople({ leads, offline }: { leads?: string; offline?: boolean }) {
   const t = useT();
   const toast = useToast();
   const live = useLive();
@@ -85,7 +90,7 @@ export function LivePeople() {
   const { view, controller, matchId, viewer } = live;
   const leader = view.session?.leader.userId;
   const mayLead = !leading && canLead(viewer.team?.role);
-  const people = peopleOf(view);
+  const people = peopleOf(view, viewer.userId);
   const here = people.filter((p) => p.presence !== "away").length;
   const label = t("replay2d.live.watchingCount", { n: here, total: people.length });
 
@@ -98,7 +103,7 @@ export function LivePeople() {
 
   return (
     // On a phone the list hangs from the whole row, in the middle of the screen.
-    <div ref={root} className="flex lg:relative">
+    <div ref={root} className={cn("flex", leads ? "min-w-0 flex-1" : "lg:relative")}>
       <button
         ref={button}
         type="button"
@@ -107,25 +112,38 @@ export function LivePeople() {
         title={label}
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          "flex h-10 items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2 text-sm hover:border-[var(--border-hover)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none",
-          open && "border-[var(--border-active)]"
+          "rounded-lg text-sm focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none",
+          leads
+            ? "flex h-11 min-w-0 flex-1 flex-col justify-center text-left"
+            : "flex h-10 items-center gap-2 border border-[var(--border)] bg-[var(--surface-2)] px-2 hover:border-[var(--border-hover)]",
+          !leads && open && "border-[var(--border-active)]"
         )}
       >
-        <span className="hidden items-center gap-1 xl:flex">
-          {people.slice(0, 5).map((p) => (
-            <Avatar key={p.userId} person={p} className="h-7 w-7" />
-          ))}
-        </span>
-        <Users className="h-[18px] w-[18px] text-[var(--text-secondary)] xl:hidden" aria-hidden />
-        <span className="font-mono">
-          {here}/{people.length}
+        {leads ? (
+          <span className="w-full truncate leading-5">{leads}</span>
+        ) : (
+          <span className="hidden items-center gap-1 xl:flex">
+            {people.slice(0, 5).map((p) => (
+              <Avatar key={p.userId} person={p} className="h-7 w-7" />
+            ))}
+          </span>
+        )}
+        <span className={cn("flex items-center", leads ? cn("gap-1 text-[13px] leading-4 text-[var(--text-tertiary)]", open && "text-[var(--accent-hover)]") : "gap-2")}>
+          <Users className={cn(leads ? "h-3.5 w-3.5" : "h-[18px] w-[18px] text-[var(--text-secondary)] xl:hidden")} aria-hidden />
+          <span className="font-mono">
+            {here}/{people.length}
+          </span>
+          {offline && <span className="ml-1 text-[var(--warning)]">{t("replay2d.live.offline")}</span>}
         </span>
       </button>
       {open && (
         <div
           role="group"
           aria-label={t("replay2d.live.watching")}
-          className="absolute left-1/2 top-full z-40 mt-1 w-[min(20rem,calc(100vw-16px))] -translate-x-1/2 rounded-xl border border-[var(--border-hover)] bg-[var(--surface-2)] p-3 shadow-[var(--shadow-lg)] lg:left-auto lg:right-0 lg:w-64 lg:translate-x-0"
+          className={cn(
+            "absolute z-40 w-[min(20rem,calc(100vw-16px))] rounded-xl border border-[var(--border-hover)] bg-[var(--surface-2)] p-3 text-sm shadow-[var(--shadow-lg)]",
+            leads ? "bottom-full right-2 mb-1 sm:left-2 sm:right-auto" : "left-1/2 top-full mt-1 -translate-x-1/2 lg:left-auto lg:right-0 lg:w-64 lg:translate-x-0"
+          )}
         >
           <p className="label-overline text-[var(--text-secondary)]">{t("replay2d.live.watching")}</p>
           <ul className="mt-2 max-h-56 space-y-1 overflow-y-auto">
@@ -141,7 +159,7 @@ export function LivePeople() {
               </li>
             ))}
           </ul>
-          <Button variant="primary" className="mt-3 w-full" onClick={() => void copy()}>
+          <Button variant={leading ? "primary" : "secondary"} className="mt-3 w-full" onClick={() => void copy()}>
             <Link2 className="h-4 w-4" aria-hidden />
             {t("replay2d.live.copyLink")}
           </Button>

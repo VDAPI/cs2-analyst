@@ -12,6 +12,7 @@ import { useNotes, useNotesApi } from "../notes/notes-store";
 import { useStageLayer, type StageLayer } from "../stage/stage-context";
 import { LeaderCursor, OwnPointer } from "./live-cursor";
 import { LiveDot } from "./live-dot";
+import { LivePeople } from "./live-people";
 import { useLive } from "./live-provider";
 
 /** Over the map of a session: who leads and where, their drawing and pointer. */
@@ -44,12 +45,13 @@ function Strip() {
     : null;
   // The top bar has the rest.
   if (role !== "following" && !trouble) return null;
+  const says = trouble ?? t("replay2d.live.leads", { name });
   /** The leader vanished: the session waits for them, or another coach goes on with it. */
-  const takeOver = away && view.link === "open" && !view.down && canLead(viewer.team?.role);
+  const gone = away && view.link === "open" && !view.down;
+  const takeOver = gone && canLead(viewer.team?.role);
 
   return (
     <div
-      role="status"
       // Over the map: the note's sentence makes room for it.
       data-live-strip={!trouble ? undefined : role === "following" ? "wide" : "all"}
       className={cn(
@@ -62,11 +64,21 @@ function Strip() {
         // On a phone it takes the place of the controls (they are the leader's
         // now) and leaves the clock and the map alone.
         role === "following" && !drawing &&
-          "max-lg:fixed max-lg:bottom-0 max-lg:left-[5.25rem] max-lg:right-0 max-lg:z-30 max-lg:min-h-[calc(3.5rem+env(safe-area-inset-bottom))] max-lg:w-auto max-lg:max-w-none max-lg:translate-x-0 max-lg:justify-between max-lg:rounded-none max-lg:border-0 max-lg:bg-[var(--surface-1)] max-lg:pb-[env(safe-area-inset-bottom)] max-lg:pr-2 max-lg:shadow-none"
+          // On its side the bar is one row: over the play buttons alone, the clock and the timeline stay.
+          "sm:max-lg:left-0 sm:max-lg:right-auto sm:max-lg:h-[calc(var(--bottom-nav-height)-1px)] sm:max-lg:w-[13rem] sm:max-lg:gap-2 sm:max-lg:pl-3.5 max-lg:fixed max-lg:bottom-0 max-lg:left-[5.25rem] max-lg:right-0 max-lg:z-30 max-lg:min-h-[calc(3.5rem+env(safe-area-inset-bottom))] max-lg:w-auto max-lg:max-w-none max-lg:translate-x-0 max-lg:justify-between max-lg:rounded-none max-lg:border-0 max-lg:bg-[var(--surface-1)] max-lg:pb-[env(safe-area-inset-bottom)] max-lg:pr-2 max-lg:shadow-none"
       )}
     >
       {(trouble || role === "following") && <LiveDot off={trouble !== null} />}
-      <span className={cn("min-w-0 truncate max-lg:flex-1", !takeOver && role !== "following" && "pr-3")}>{trouble ?? t("replay2d.live.leads", { name })}</span>
+      <span role="status" className={cn("min-w-0 truncate", role === "following" ? "max-lg:sr-only" : !takeOver && "pr-3")}>
+        {says}
+      </span>
+      {/* A phone has no top bar for it: who watches along is under who leads. */}
+      {role === "following" && (
+        <div className="flex min-w-0 flex-1 lg:hidden">
+          {/* The name alone: with the word behind it, a long one would cut "offline" off. */}
+          <LivePeople leads={gone ? name : says} offline={gone} />
+        </div>
+      )}
       {takeOver ? (
         // On a phone in two lines: the name and "offline" fit next to it.
         <Button variant="cta" className="shrink-0 px-3.5 max-lg:w-min max-lg:whitespace-normal max-lg:py-0 max-lg:text-[13px] max-lg:leading-4" disabled={view.busy} onClick={() => void controller.lead()}>
@@ -74,7 +86,7 @@ function Strip() {
         </Button>
       ) : (
         role === "following" && (
-          <Button variant="secondary" className="shrink-0 px-3.5" onClick={() => controller.alone()}>
+          <Button variant="secondary" className="shrink-0 px-3.5 sm:max-lg:w-min sm:max-lg:whitespace-normal sm:max-lg:px-2.5 sm:max-lg:py-0 sm:max-lg:text-[13px] sm:max-lg:leading-4" onClick={() => controller.alone()}>
             {t("replay2d.live.watchAlone")}
           </Button>
         )

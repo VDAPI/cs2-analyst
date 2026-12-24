@@ -71,10 +71,8 @@ export interface FindingClipProps {
   className?: string;
   /** Public link token, when the viewer doesn't own the match (S16). */
   share?: string | null;
-  /** Draw the mistake marker at `tick` (off for a shared replay moment). */
+  /** Draw the mistake marker at `tick` (off for a pro's example). */
   marker?: boolean;
-  /** Map notes to pin on the clip (world coordinates). */
-  notes?: Array<{ x: number; y: number; tick: number; label: string }>;
 }
 
 type Status = "idle" | "loading" | "ready" | "error";
@@ -113,7 +111,6 @@ export function FindingClip({
   className,
   share = null,
   marker = true,
-  notes,
 }: FindingClipProps) {
   const t = useT();
   const toast = useToast();
@@ -175,9 +172,9 @@ export function FindingClip({
   const scene = useMemo<ClipScene | null>(
     () =>
       data
-        ? { data, worldToCanvas, steamId, targetSteamId, severity, marker, focus: tick, notes }
+        ? { data, worldToCanvas, steamId, targetSteamId, severity, marker, focus: tick }
         : null,
-    [data, worldToCanvas, steamId, targetSteamId, severity, marker, tick, notes]
+    [data, worldToCanvas, steamId, targetSteamId, severity, marker, tick]
   );
   /** Only once there is something to draw: a report holds dozens of clips. */
   const loaded = data !== null;

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { weaponName } from "@/app/(dashboard)/replay/[matchId]/weapon-name";
 import { useRadarImage } from "@/components/maps/use-canvas";
 import { makeWorldToCanvas, type RadarConfig } from "@/lib/canvas/radar";
+import type { ClipPin } from "@/lib/canvas/clip-render";
 import type { ClipShare } from "@/lib/clips/clip";
 import { filmMarks } from "@/lib/clips/range";
 import { useT } from "@/lib/i18n/client";
@@ -27,6 +28,8 @@ export interface PlayableClip {
   share?: string | null;
   /** In the file's name instead of the title. */
   fileLabel?: string;
+  /** Numbered notes of a shared moment, listed beside it: on the page only, a file has no list. */
+  pins?: ClipPin[];
 }
 
 /** Stored replay frames are 4 ticks apart. */

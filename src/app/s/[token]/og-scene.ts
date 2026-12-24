@@ -6,9 +6,9 @@
  */
 import { join } from "node:path";
 import { prisma } from "@/lib/db/prisma";
-import { MOMENT_CLIP } from "@/lib/sharing/share";
+import { momentRange } from "@/lib/sharing/share";
 import { CANVAS_COLORS as C, sideColor } from "@/lib/canvas/palette";
-import { LabelLayout, leaderOf, type LabelItem } from "@/lib/canvas/labels";
+import { LabelLayout, crowded, leaderOf, type LabelItem, type Line } from "@/lib/canvas/labels";
 import { spreadTokens, type Circle } from "@/lib/canvas/spread";
 import { TOOL_CANVAS_SIZE, makeWorldToCanvas, type RadarConfig } from "@/lib/canvas/radar";
 import type { ClipDrawing, ClipShare } from "@/lib/clips/clip";
@@ -120,17 +120,18 @@ interface Named extends LabelItem {
 }
 
 /** Nicks where the film would put them, with the lines to players they had to move away from. Without a free spot the number has to do. */
-function placeLabels(named: Named[], blocks: Circle[], soft: Circle[]): { labels: OgLabel[]; lines: string } {
+function placeLabels(named: Named[], blocks: Circle[], soft: Circle[], shots: Line[]): { labels: OgLabel[]; lines: string } {
   const small = (c: Circle): Circle => ({ x: c.x / UNIT, y: c.y / UNIT, r: c.r / UNIT });
   const items = named.map((i) => ({
     ...i,
     ...small(i),
     w: i.w / UNIT,
     h: i.h / UNIT,
-    clear: i.clear && { x1: i.clear.x1 / UNIT, y1: i.clear.y1 / UNIT, x2: i.clear.x2 / UNIT, y2: i.clear.y2 / UNIT },
   }));
+  const kept = shots.map((l) => ({ x1: l.x1 / UNIT, y1: l.y1 / UNIT, x2: l.x2 / UNIT, y2: l.y2 / UNIT }));
   const view = { x: (MAP_X + 30) / UNIT, y: 10 / UNIT, w: (MAP_PX - 40) / UNIT, h: (MAP_PX - 20) / UNIT };
-  const spots = new LabelLayout().place({ items, first: named.find((i) => i.hero)?.id, blocks: blocks.map(small), soft: soft.map(small), view }, 0);
+  const spots = new LabelLayout().place({ items, first: named.find((i) => i.hero)?.id, blocks: blocks.map(small), soft: soft.map(small), lines: kept, view }, 0);
+  const close = crowded(items);
   const labels: OgLabel[] = [];
   let lines = "";
   for (const i of items) {
@@ -138,7 +139,7 @@ function placeLabels(named: Named[], blocks: Circle[], soft: Circle[]): { labels
     if (!box) continue;
     const color = sideColor(i.side);
     labels.push({ x: Math.round(box.x * UNIT), y: Math.round(box.y * UNIT), w: Math.round(box.w * UNIT), name: i.name, color, hero: i.hero });
-    const l = leaderOf(i, box);
+    const l = leaderOf(i, box, close.has(i.id));
     if (l) lines += `<path d="M${n(l.x1 * UNIT)} ${n(l.y1 * UNIT)}L${n(l.x2 * UNIT)} ${n(l.y2 * UNIT)}" stroke="${color}" stroke-width="3"/>`;
   }
   return { labels, lines };
@@ -163,8 +164,7 @@ function viewOf(points: Pt[], config: RadarConfig): Drawn["view"] {
 }
 
 async function draw(m: OgMoment, config: RadarConfig): Promise<Drawn | null> {
-  const around = MOMENT_CLIP.before * TICK_RATE;
-  const [from, to] = m.clip ? [m.clip.from, m.clip.to] : [m.tick - around, m.tick + around];
+  const { from, to } = m.clip ?? momentRange(m.tick);
   const round = await prisma.round.findUnique({
     where: { matchId_number: { matchId: m.matchId, number: m.round } },
     select: {
@@ -220,7 +220,7 @@ async function draw(m: OgMoment, config: RadarConfig): Promise<Drawn | null> {
 
   const named: Named[] = [];
   const blocks: Circle[] = bomb ? [bomb] : [];
-  const name = (p: PlayerSnapshot, c: Circle, more?: Pick<LabelItem, "look" | "clear">) => {
+  const name = (p: PlayerSnapshot, c: Circle, more?: Pick<LabelItem, "look">) => {
     const hero = isHero(p.steamId);
     const room = { x: c.x, y: c.y, r: c.r + (hero ? 9 : 0) };
     const nick = drawnNick(p.name);
@@ -228,10 +228,12 @@ async function draw(m: OgMoment, config: RadarConfig): Promise<Drawn | null> {
     const text = fitNick(nick, LABEL.size, LABEL_MAX_W);
     named.push({ id: p.steamId, ...room, w: Math.round(nickWidth(text, LABEL.size) + 20), h: LABEL.height, name: text, side: p.team, hero, ...more });
   };
+  const shots: Line[] = [];
   for (const { kill: e, ...c } of fallen) {
     const p = players.find((q) => q.steamId === e.victimSteamId);
     const [x1, y1] = at(e.attackerPosX, e.attackerPosY, e.attackerPosZ);
-    if (p && onMap(c)) name(p, c, { clear: { x1, y1, x2: c.x, y2: c.y } });
+    shots.push({ x1, y1, x2: c.x, y2: c.y });
+    if (p && onMap(c)) name(p, c);
   }
   for (const { p, ...c } of tokens) name(p, c, isHero(p.steamId) ? { look: (-p.yaw * Math.PI) / 180 } : undefined);
   for (const d of drawings) {
@@ -241,7 +243,7 @@ async function draw(m: OgMoment, config: RadarConfig): Promise<Drawn | null> {
     };
     blocks.push(...shapeCovers(d.shapes, inPicture, UNIT));
   }
-  const { labels, lines } = placeLabels(named, blocks, smokes);
+  const { labels, lines } = placeLabels(named, blocks, smokes, shots);
 
   const slot = new Map(roundPlayers(frames).map((p) => [p.steamId, String(p.slot)]));
   const marks = [

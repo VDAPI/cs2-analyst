@@ -1,6 +1,7 @@
 /** Deaths, the bomb and the mistake marker of the replay scene. */
 import { BOMB_S } from "@/lib/replay/clock";
 import { TICK_RATE, type KillEvent, type PlayerSnapshot } from "@/lib/replay/types";
+import type { Line } from "./labels";
 import { CANVAS_COLORS as C, alpha, grenadeStyle, mix, sideColor } from "./palette";
 import type { RoundFacts, bombAt } from "./scene-round";
 import { TAU, c4Icon, casedLine, circle, dial, levelsDiffer, monoText, pill, type Paint } from "./scene-shapes";
@@ -61,12 +62,29 @@ export function drawDeaths(p: Paint, facts: RoundFacts, tokenR: number, selected
   return out;
 }
 
+/** Falls, the bomb and own grenades have no killer to point at. */
+const hasKiller = (k: KillEvent) => !!k.attackerSteamId && k.attackerSteamId !== k.victimSteamId;
+/** Between two levels of the map there's no line to draw. */
+const pointsAtKiller = (p: Paint, k: KillEvent) => hasKiller(k) && !levelsDiffer(p, k.victimX, k.victimY, k.attackerZ, k.victimZ);
+
+/** The shots drawn at `tick`, for the nicks to keep off. */
+export function killLines(p: Paint, facts: RoundFacts, tick: number): Line[] {
+  const out: Line[] = [];
+  for (const k of facts.deaths) {
+    if (k.tick > tick) break;
+    if (tick - k.tick >= KILL_LINE_S * TICK_RATE || !pointsAtKiller(p, k)) continue;
+    const from = p.at(k.attackerX, k.attackerY, k.attackerZ);
+    const to = p.at(k.victimX, k.victimY, k.victimZ);
+    out.push({ x1: from.x, y1: from.y, x2: to.x, y2: to.y });
+  }
+  return out;
+}
+
 function killLine(p: Paint, facts: RoundFacts, k: KillEvent, body: Circle, strength: number): Body["from"] {
-  // Falls, the bomb and own grenades have no killer to point at.
-  if (!k.attackerSteamId || k.attackerSteamId === k.victimSteamId) return null;
+  if (!hasKiller(k)) return null;
   const color = sideColor(facts.sideOf.get(k.attackerSteamId));
   const from = { ...p.at(k.attackerX, k.attackerY, k.attackerZ), color, alpha: strength };
-  if (levelsDiffer(p, k.victimX, k.victimY, k.attackerZ, k.victimZ)) return from;
+  if (!pointsAtKiller(p, k)) return from;
   const d = Math.hypot(body.x - from.x, body.y - from.y);
   if (d < body.r + 12) return from;
   const { ctx } = p;

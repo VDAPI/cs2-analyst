@@ -6,8 +6,8 @@ import { parseDrawing } from "./note-schema";
 import { noteShapes, type ReplayNote } from "./notes";
 import { decodeRoundTicks, subsampleFrames } from "./round-ticks";
 import { getReplayViewer } from "./viewer-context";
-import { TICK_RATE, type ReplayBombEvent } from "./types";
-import { MOMENT_CLIP } from "@/lib/sharing/share";
+import type { ReplayBombEvent } from "./types";
+import { momentRange } from "@/lib/sharing/share";
 
 /** Per match and team (or author). */
 export const MAX_NOTES_PER_MATCH = 200;
@@ -164,13 +164,14 @@ export interface PublicNote {
  * A drawing without a sentence has nothing to say there.
  */
 export async function loadPublicNotes(prisma: PrismaClient, matchId: string, authorId: string, at: { round: number; tick: number }): Promise<PublicNote[]> {
+  const { from, to } = momentRange(at.tick);
   const rows = await prisma.mapNote.findMany({
     where: {
       matchId,
       userId: authorId,
       roundNumber: at.round,
       text: { not: "" },
-      tick: { gte: Math.floor(at.tick - MOMENT_CLIP.before * TICK_RATE), lte: Math.ceil(at.tick + MOMENT_CLIP.after * TICK_RATE) },
+      tick: { gte: from, lte: to },
     },
     orderBy: ORDER,
   });

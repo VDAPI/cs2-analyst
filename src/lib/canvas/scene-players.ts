@@ -147,11 +147,13 @@ export interface LabelLook {
   anchor: Point & { r: number };
   health: number;
   selected: boolean;
+  /** Somebody else's token is right beside theirs. */
+  inCrowd: boolean;
 }
 
 /** Joins a player to a label that had to move away. Draw every line before the first label, so none runs over a nick. */
 export function drawLeader({ ctx }: Paint, box: Rect, look: LabelLook) {
-  const line = leaderOf(look.anchor, box);
+  const line = leaderOf(look.anchor, box, look.inCrowd);
   if (!line) return;
   ctx.beginPath();
   ctx.moveTo(line.x1, line.y1);

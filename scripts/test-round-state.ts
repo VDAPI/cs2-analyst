@@ -12,12 +12,12 @@
  */
 import type { FindingView } from "@/lib/findings/view";
 import {
-  aliveAt, buildRoundState, criticalMoments, isGunKill, lastKillIndex, listedMoments, moments, roundEvents, roundKills,
+  aliveAt, buildRoundState, criticalMoments, deathKey, isGunKill, isLiving, lastKillIndex, listedMoments, moments, roundEvents, roundKills,
   roundPlayers, shownCritical, stepEvent,
 } from "@/lib/replay/round-state";
 import {
   deathGroups, deathTargets, freeX, hitTarget, lane, LINES_HEIGHT, MARK_GAP, MIDDLE, mistakeMarks, ROW_Y, rowTargets, rulerMarks,
-  thin, timeScale,
+  tappedDeath, thin, timeScale,
 } from "@/components/replay/timeline/layout";
 import type { KillEvent, ReplayBombEvent, RoundData, Side, TickFrame } from "@/lib/replay/types";
 import { killFeed } from "@/app/(dashboard)/replay/[matchId]/kill-feed";
@@ -140,6 +140,17 @@ const vs = (a: { CT: number; T: number }) => `${a.CT}v${a.T}`;
   check("plant and defuse", s.plant?.tick === at(25) && s.result?.reason === "defused" && s.result.winner === "CT");
   check("alive at a tick", vs(aliveAt(s, at(9))) === "5v5" && vs(aliveAt(s, at(10))) === "4v5" && vs(aliveAt(s, at(60))) === "3v4");
   check("no mistakes, no marks", s.critical.size === 0);
+
+  // The kill ends the round, so no later sample says the victim is dead.
+  const r = round({ end: 45.2, kills: [kill(45.1, "t1", "c1")], leaves: { t5: 12 } });
+  const last = buildRoundState(r, [], []);
+  const everyone = roundPlayers(r.frames);
+  check("the last victim is dead at the round's end, whatever the last sample says",
+    r.frames.at(-1)?.players.find((p) => p.steamId === "c1")?.isAlive === true && !isLiving(last, "c1", at(45.2)) && isLiving(last, "c1", at(44)));
+  check("the rosters count the same as the clock", [0, 11, 13, 45, 45.1, 45.2].every((sec) => {
+    const n = (side: Side) => everyone.filter((p) => p.side === side && isLiving(last, p.steamId, at(sec))).length;
+    return vs({ CT: n("CT"), T: n("T") }) === vs(aliveAt(last, at(sec)));
+  }) && !isLiving(last, "nobody", at(1)));
 }
 {
   const wipe = (side: "c" | "t") => [1, 2, 3, 4, 5].map((i) => kill(10 + i, side === "c" ? "t1" : "c1", `${side}${i}`));
@@ -171,6 +182,11 @@ const vs = (a: { CT: number; T: number }) => `${a.CT}v${a.T}`;
   check("markers stay by the timeline's ends", groups.every((g) => g.x - g.width / 2 >= -8 && g.x + g.width / 2 <= 608));
   const deaths = deathTargets(groups);
   check("a finger catches a marker 24 px away, a mouse doesn't", hitTarget(deaths, 122, groups[0].y, true)?.slot === 4 && hitTarget(deaths, 122, groups[0].y, false) === null);
+  const LEAD = 128;
+  const pill = groups[1];
+  const tapped = (aim: string | null, sec: number) => tappedDeath(pill, aim, at(sec), LEAD).slot;
+  check("tapping a shared marker: the first death, then the next, then around", tapped(null, 0) === 2 && tapped(deathKey("c2"), 18) === 1 && tapped(deathKey("c1"), 18.5) === 2);
+  check("a tap after the playhead went elsewhere starts from the first", tapped(deathKey("c2"), 40) === 2 && tapped(deathKey("c4"), 8) === 2);
   check("a finger on the T half doesn't catch a CT death", hitTarget(deaths, 100, MIDDLE + 5, true) === null);
   const lanes = (["CT", "T"] as const).flatMap((side) => [4, 5, 7].flatMap((n) => Array.from({ length: n }, (_, i) => lane(side, i, n))));
   check("every line fits, also 4 or 7 a side", lanes.every((l) => l.y >= 0 && l.y + l.height <= LINES_HEIGHT));
@@ -188,6 +204,12 @@ const vs = (a: { CT: number; T: number }) => `${a.CT}v${a.T}`;
   }
   const after = rulerMarks(s, scale, 60);
   check("seconds after the plant are the bomb's", after.filter((m) => m.x > 300).every((m) => m.kind === "bomb") && after.some((m) => m.kind === "bomb"));
+  for (const [plantAtS, end] of [[55, 95], [40, 80], [70, 100], [60, 86]]) {
+    const late = buildRoundState(round({ end, bombs: [bomb(plantAtS, "PLANTED")] }), [], []);
+    const marks = rulerMarks(late, timeScale(late.start, late.end, 336), 60).sort((a, b) => a.x - b.x);
+    check(`phone, plant at ${plantAtS} s of ${end}: a time between it and the end, nothing touches`,
+      marks.some((m) => m.kind === "bomb") && marks.every((m, i) => i === 0 || m.x - marks[i - 1].x >= 40) && marks.every((m) => m.x <= 302));
+  }
   const early = buildRoundState(round({ end: 40, bombs: [bomb(1, "PLANTED")] }), [], []);
   check("plant in the first seconds replaces 1:55", rulerMarks(early, timeScale(early.start, early.end, 330), 60)[0].kind === "plant");
 }

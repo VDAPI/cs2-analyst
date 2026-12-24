@@ -31,11 +31,12 @@ export function NotesList() {
 
   const rows = useMemo(() => withSketches<ReplayNote, Sketch>(notes, sketch ? [...drafts, sketch] : drafts), [notes, drafts, sketch]);
 
-  // The open moment (or the sketch) stays in view while stepping, playing or drawing.
+  // The open moment (or the sketch, which grows with its words) stays in view while stepping, playing or drawing.
   const currentId = drawing ? (editing ?? sketch?.id) : current?.id;
+  const words = drawing ? sketch?.text : undefined;
   useEffect(() => {
     if (currentId) list.current?.querySelector(`[data-note="${currentId}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [currentId]);
+  }, [currentId, words]);
 
   if (status === "error") {
     return (

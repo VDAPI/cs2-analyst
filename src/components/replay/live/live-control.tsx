@@ -16,15 +16,13 @@ const LivePeople = dynamic(() => import("./live-people").then((m) => m.LivePeopl
 
 /**
  * Phones: the session gets its own row over the map. Without one there is only
- * "start" in the menu; somebody watching along has the strip at the bottom, so
- * no row either.
+ * "start" in the menu; for somebody watching along everything is in the strip
+ * at the bottom, so no row either.
  */
 export function useLiveRow(): "row" | null {
   const live = useLive();
   if (!live?.view.session) return null;
-  const { role } = live.view;
-  // For somebody who may lead: the way to take over is in the row.
-  return role === "following" && !canLead(live.viewer.team?.role) ? null : "row";
+  return live.view.role === "following" ? null : "row";
 }
 
 /** Top bar: start (owner, coach) / join / the session's people. */
@@ -63,9 +61,9 @@ export function LiveControl() {
   }
 
   return (
-    <div className="flex shrink-0 items-center gap-2 max-lg:relative max-lg:max-w-full max-lg:shrink">
+    <div className="group/live flex shrink-0 items-center gap-2 max-lg:relative max-lg:max-w-full max-lg:shrink">
       {view.role === "leading" && (
-        <span className="flex h-8 items-center gap-2.5 whitespace-nowrap rounded-full bg-[var(--accent-muted)] pl-3.5 pr-3 text-[13px] font-semibold text-[var(--accent-hover)] max-lg:bg-[var(--surface-3)]">
+        <span className="flex h-8 items-center gap-2.5 whitespace-nowrap rounded-full bg-[var(--accent-muted)] pl-3.5 pr-3 text-[13px] font-semibold text-[var(--accent-hover)] max-lg:bg-[var(--surface-3)] max-sm:group-has-[[data-sure]]/live:hidden">
           <LiveDot />
           {t("replay2d.live.title")}
         </span>
@@ -104,7 +102,9 @@ function EndButton({ controller, watched }: { controller: LiveController; watche
   return (
     <Button
       variant="secondary"
-      className={cn("h-10 min-w-[6.5rem] bg-[var(--surface-2)] px-3.5", sure && "bg-[var(--mistake-muted)] text-[var(--mistake)] hover:text-[var(--mistake)]")}
+      className={cn("h-10 min-w-[6.5rem] bg-[var(--surface-2)] px-3.5", sure && "border-[var(--mistake)] bg-[var(--mistake-muted)] text-[var(--mistake)] hover:bg-[var(--mistake-muted)] hover:text-[var(--mistake)]")}
+      // On a phone the question takes the place of "live".
+      data-sure={sure || undefined}
       onClick={watched ? press : () => void controller.end()}
     >
       {t(sure ? "replay2d.live.endSure" : "replay2d.live.end")}

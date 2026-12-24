@@ -27,8 +27,9 @@ import {
 } from "../src/lib/live/rules";
 import { LEADER_BEAT_MS, type LiveState } from "../src/lib/replay/live";
 import { livePresencePostSchema, liveStatePostSchema } from "../src/lib/replay/live-schema";
-import { CURSOR_FADE_MS, CURSOR_REST_MS, CursorTrail } from "../src/lib/replay/live-cursor";
+import { CURSOR_FADE_MS, CURSOR_NAME_MS, CURSOR_REST_MS, CursorTrail } from "../src/lib/replay/live-cursor";
 import { TICK_RATE } from "../src/lib/replay/types";
+import { quietSpot } from "../src/components/replay/notes/quiet-side";
 import { RATE_RULES } from "../src/lib/security/rate-limit";
 
 const checks: [string, boolean][] = [];
@@ -87,10 +88,12 @@ check("numbers grow across a reload of the leader", nextSeq(0, 1_798_000_000_123
   }
   check("ten points a second are one even way", near(last, 500) && biggest <= 10.001);
   const rest = 1_500 + CURSOR_REST_MS;
-  check("stands still, asks for no frames until the fade", trail.at(1_700)?.still === rest - 1_700 && trail.at(rest)?.alpha === 1);
+  check("the name goes 2 s after the pointer appeared, also while it moves; the dot stays", trail.at(1_700)?.name === 1 && trail.at(1_700)?.still === 1_000 + CURSOR_NAME_MS - 1_700 && trail.at(3_100)?.name === 0.5 && trail.at(3_100)?.still === 0 && trail.at(3_200)?.name === 0 && trail.at(3_200)?.alpha === 1);
+  check("stands still, asks for no frames until the fade", trail.at(3_300)?.still === rest - 3_300 && trail.at(rest)?.alpha === 1);
   check("fades and is gone after a rest", (trail.at(rest + CURSOR_FADE_MS / 2)?.alpha ?? 0) === 0.5 && trail.at(rest + CURSOR_FADE_MS) === null);
   trail.push({ x: 5, y: 5 }, 8_000);
   for (let t = 9_000; t <= 20_000; t += 1_000) trail.push({ x: 5, y: 5 }, t);
+  check("somewhere anew, it says whose it is again", trail.at(8_500)?.name === 1 && trail.at(12_000)?.name === 0);
   check("a held finger that repeats its place stays", trail.at(20_900)?.alpha === 1);
   trail.push({ x: 5, y: 5, off: true }, 21_000);
   check("off the map it goes at once", trail.at(21_000 + CURSOR_FADE_MS / 2)?.alpha === 0.5 && trail.at(21_000 + CURSOR_FADE_MS) === null);
@@ -99,6 +102,19 @@ check("numbers grow across a reload of the leader", nextSeq(0, 1_798_000_000_123
   trail.push({ x: 0, y: 0, z: 1 }, 40_000);
   trail.push({ x: 900, y: 0, z: -1 }, 40_100);
   check("onto the other floor it jumps, never slides across the picture", trail.at(40_100)?.x === 900);
+}
+
+// ─── The note's sentence over the map ────────────────────
+{
+  const map = { w: 800, h: 600 };
+  const long = { w: 560, h: 50 };
+  const block = { w: 360, h: 90 };
+  const spot = (players: { x: number; y: number }[], boxes = [long, block]) => quietSpot(players, map, boxes, () => []);
+  const at = (...xs: number[]) => xs.map((x) => ({ x, y: 580 }));
+  check("the long sentence stays while it hides nobody", spot([]).box === 0 && spot(at(650)).box === 0 && spot(at(650)).side === "left");
+  const freed = spot(at(300));
+  check("where the long one always hides somebody, the small block goes to a free corner", spot(at(300), [long]).side === "center" && freed.box === 1 && freed.side === "right");
+  check("no better as a block: the long one in the middle", spot(at(100, 400, 700)).box === 0 && spot(at(100, 400, 700)).side === "center");
 }
 
 /** Plays `seconds` at 60 fps against a leader who started `gapS` ahead. */

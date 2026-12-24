@@ -11,6 +11,7 @@ import { TICK_RATE, type PlayerSnapshot, type RoundData } from "@/lib/replay/typ
 import { CANVAS_COLORS, sideColor } from "./palette";
 import { drawNotePin } from "./replay-draw";
 import { STAGE_SIZE, type Scene } from "./scene";
+import type { Circle } from "./spread";
 
 type WorldToCanvas = (x: number, y: number, z?: number) => { x: number; y: number };
 
@@ -23,7 +24,14 @@ export interface ClipScene {
   /** Draw the finding marker at `focus`. */
   marker: boolean;
   focus: number;
-  notes?: Array<{ x: number; y: number; tick: number; label: string }>;
+}
+
+/** A numbered note on the map, world coordinates; the page lists its words under the same number. */
+export interface ClipPin {
+  x: number;
+  y: number;
+  tick: number;
+  label: string;
 }
 
 export interface ClipCamera {
@@ -63,6 +71,39 @@ export function fixedCamera(scene: ClipScene): ClipCamera {
     }
   }
   return clampCamera(cx, cy, zoom);
+}
+
+/** Closest look at a mistake in a film. */
+const MISTAKE_ZOOM = 2.6;
+/** Free space around the players a mistake is about: their labels, in 1/360 of the width. */
+const MISTAKE_ROOM = 44;
+
+/**
+ * A shared mistake: holds still over everything it is about, between the title
+ * and the bottom line: the player's way through the clip, the enemy at the
+ * mistake and any shot between the two. Null when the player isn't there.
+ */
+export function mistakeCamera(scene: Pick<ClipScene, "data" | "worldToCanvas" | "steamId" | "targetSteamId" | "focus">): ClipCamera | null {
+  const { data, focus, steamId, targetSteamId, worldToCanvas } = scene;
+  const points: Array<{ x: number; y: number }> = [];
+  for (const f of data.frames) {
+    const me = f.players.find((p) => p.steamId === steamId);
+    if (me?.isAlive) points.push(worldToCanvas(me.x, me.y, me.z));
+  }
+  if (points.length === 0) return null;
+  const foe = playersAt(data.frames, focus).find((p) => p.steamId === targetSteamId);
+  if (foe?.isAlive) points.push(worldToCanvas(foe.x, foe.y, foe.z));
+  for (const k of data.kills) {
+    if (![k.attackerSteamId, k.victimSteamId].every((id) => id === steamId || id === targetSteamId)) continue;
+    points.push(worldToCanvas(k.attackerX, k.attackerY, k.attackerZ), worldToCanvas(k.victimX, k.victimY, k.victimZ));
+  }
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const { top, bottom } = EXPORT_INSET;
+  const fit = Math.min((360 - 2 * MISTAKE_ROOM) / Math.max(1, x1 - x0), (360 - top - bottom - 2 * MISTAKE_ROOM) / Math.max(1, y1 - y0));
+  const zoom = Math.min(MISTAKE_ZOOM, Math.max(1, (fit * STAGE_SIZE) / 360));
+  return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 - ((top - bottom) / 2 / 360) * (STAGE_SIZE / zoom), zoom };
 }
 
 /** Zoom of the following camera (highlights move across the map). */
@@ -173,34 +214,62 @@ export interface ClipFrame {
   inset?: { top: number; bottom: number };
   /** Drawings under the players, in stage units (`ui` = one CSS pixel). */
   under?: (ctx: CanvasRenderingContext2D, ui: number) => void;
+  /** Numbered notes over the map; nicks keep off them. */
+  pins?: readonly ClipPin[];
+  /** Things drawn over the frame afterwards: labels keep off them. CSS pixels from the picture's corner. */
+  covers?: Circle[];
+}
+
+/** Radius of a pin's head, `drawNotePin`. */
+const PIN_PX = 11;
+
+/** Where the pins stand, in CSS pixels: notes about one spot side by side, so every number shows. */
+export function pinSpots(points: ReadonlyArray<{ x: number; y: number }>): Array<{ x: number; y: number }> {
+  const out: Array<{ x: number; y: number }> = [];
+  for (const p of points) {
+    let x = p.x;
+    while (out.some((o) => Math.abs(o.x - x) < 2 * PIN_PX && Math.abs(o.y - p.y) < 2 * PIN_PX)) x += PIN_PX;
+    out.push({ x, y: p.y });
+  }
+  return out;
 }
 
 /** Draws the clip on a `size`×`size` canvas. `scene` must be this canvas's own (it remembers label spots). */
 export function drawClipFrame(ctx: CanvasRenderingContext2D, size: number, scene: Scene, clip: ClipScene, frame: ClipFrame) {
-  const { data, worldToCanvas, steamId, targetSteamId, severity, marker, focus, notes } = clip;
+  const { data, worldToCanvas, steamId, targetSteamId, severity, marker, focus } = clip;
   const { at, camera, px, inset } = frame;
   const k = (size / STAGE_SIZE) * camera.zoom;
   const ui = px / k;
   const side = size / k;
   const top = (inset?.top ?? 0) * ui;
+  // The picture's corner, stage units.
+  const [left, up] = [camera.cx - side / 2, camera.cy - side / 2];
+  const pins = pinSpots(
+    (frame.pins ?? []).map((n) => {
+      const p = worldToCanvas(n.x, n.y);
+      return { x: (p.x - left) / ui, y: (p.y - up) / ui };
+    })
+  );
+  const covers = [
+    ...(frame.covers ?? []),
+    ...pins.flatMap(({ x, y }) => [{ x, y: y - PIN_PX * 1.9, r: PIN_PX + 2 }, { x, y: y - 4, r: 5 }]),
+  ].map((c) => ({ ...c, y: c.y - (inset?.top ?? 0) }));
   ctx.setTransform(k, 0, 0, k, size / 2 - camera.cx * k, size / 2 - camera.cy * k);
   scene.draw(ctx, {
     data,
     tick: at,
     ui,
-    view: { x: camera.cx - side / 2, y: camera.cy - side / 2 + top, w: side, h: side - top - (inset?.bottom ?? 0) * ui },
+    view: { x: left, y: up + top, w: side, h: side - top - (inset?.bottom ?? 0) * ui },
     labels: size / px >= FULL_LABELS_PX ? "full" : "small",
     selectedInFull: true,
     layers: { grenades: true, sight: true },
     selected: steamId,
     mistake: marker ? { steamId, targetSteamId, severity, tick: focus } : null,
     pulse: frame.pulse,
+    covers,
     under: frame.under && ((on) => frame.under?.(on, ui)),
   });
-  for (const n of notes ?? []) {
-    const pos = worldToCanvas(n.x, n.y);
-    drawNotePin(ctx, pos.x, pos.y, n.label, Math.abs(at - n.tick) <= 3 * TICK_RATE, ui);
-  }
+  frame.pins?.forEach((n, i) => drawNotePin(ctx, left + pins[i].x * ui, up + pins[i].y * ui, n.label, Math.abs(at - n.tick) <= 3 * TICK_RATE, ui));
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
@@ -215,6 +284,32 @@ export function clipClock(data: RoundData, tick: number, focus: number): string 
 
 /** Height of the title bar and the bottom line of an export, in 1/360 of its width. */
 export const EXPORT_INSET = { top: 46, bottom: 34 };
+
+/** Text of `drawBareClock`, CSS px. */
+const BARE_CLOCK = { font: 12, h: 20, pad: 6, edge: 6 };
+/** Room it takes on a picture this many CSS px wide (it is square), for `ClipFrame.covers`. */
+export const bareClockCovers = (width: number): Circle[] =>
+  [0, 1, 2].map((i) => ({ x: BARE_CLOCK.edge + 9 + i * 13, y: width - BARE_CLOCK.edge - BARE_CLOCK.h / 2, r: BARE_CLOCK.h / 2 + 2 }));
+
+/** The clock alone, where the film has it, on a picture too small for the rest. `px`: canvas pixels per CSS pixel. */
+export function drawBareClock(ctx: CanvasRenderingContext2D, size: number, px: number, clock: string, monoFont: string) {
+  const { font, h, pad, edge } = BARE_CLOCK;
+  ctx.save();
+  ctx.setTransform(px, 0, 0, px, 0, 0);
+  ctx.font = `${font}px ${monoFont}`;
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  const y = size / px - edge - h;
+  ctx.globalAlpha = 0.94;
+  ctx.fillStyle = CANVAS_COLORS.surface1;
+  ctx.beginPath();
+  ctx.roundRect(edge, y, ctx.measureText(clock).width + 2 * pad, h, 4);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = CANVAS_COLORS.textPrimary;
+  ctx.fillText(clock, edge + pad, y + h / 2 + 0.5);
+  ctx.restore();
+}
 
 export interface ClipOverlay {
   title: string;

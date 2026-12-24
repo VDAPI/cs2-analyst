@@ -7,8 +7,10 @@ import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import { Studio, StudioHeader } from "@/components/studio";
 import { EmptyState, PageHeader, buttonVariants } from "@/components/ui";
+import { HeaderCount } from "@/components/admin/header-count";
 import { ClipsView } from "@/components/clips/clips-view";
 import { CLIP_SCOPES, loadClips, type ClipScope } from "@/lib/clips/load";
+import { pluralForm } from "@/lib/i18n/format";
 import { reportClipContext } from "@/lib/findings/player-report";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { cn } from "@/lib/utils/cn";
@@ -27,7 +29,8 @@ const clipsHref = (scope: ClipScope | null, match: string | undefined) => {
 /**
  * "Akcje" (S25, redesigned): the best plays of the latest matches (won
  * clutches and retakes, multi-kills) as 2D clips, for the team, the player
- * or everyone. `?match=` narrows it to one match.
+ * or everyone. `?match=` narrows it to one match, `?play=` is the picked play
+ * (`ClipsView`).
  */
 export default async function ClipsPage({ searchParams }: Props) {
   const session = await getServerSession(authOptions);
@@ -35,7 +38,7 @@ export default async function ClipsPage({ searchParams }: Props) {
   const query = await searchParams;
   // The mistakes tab is gone (they are in the report): old links land on the plays.
   if (query.tab) redirect(clipsHref(null, query.match));
-  const { t } = await getT();
+  const { t, locale } = await getT();
   const scope = CLIP_SCOPES.find((s) => s === query.scope) ?? null;
 
   let data = await loadClips(prisma, { userId: session.user.id, scope, matchId: query.match });
@@ -64,6 +67,7 @@ export default async function ClipsPage({ searchParams }: Props) {
   }
 
   const matches = data.matches.filter((m) => m.highlights.length > 0);
+  const count = matches.reduce((n, m) => n + m.highlights.length, 0);
   const maps = Object.fromEntries(matches.map((m) => [m.map, reportClipContext(m.id, m.map).mapConfig]));
   const one = inMatch ? data.matches[0] : null;
   const everything = clipsHref(query.scope ? data.scope : null, undefined);
@@ -98,33 +102,42 @@ export default async function ClipsPage({ searchParams }: Props) {
   return (
     // The strip of the scrolled-away player is `fixed`; a size container would hold it in.
     <Studio className="flex flex-col [container-type:normal]! md:-mb-6 md:min-h-[calc(100dvh-var(--topbar-height))] lg:min-h-dvh">
-      <StudioHeader
-        title={t("replay2d.moments.title")}
-        meta={
-          <>
-            {filter && <div className="max-sm:hidden">{filter}</div>}
-            {data.scopes.length > 1 && (
-              <nav aria-label={t("replay2d.moments.scopeLabel")} className="flex">
-                {data.scopes.map((s) => (
-                  <Link
-                    key={s}
-                    href={clipsHref(s, inMatch ? query.match : undefined)}
-                    aria-current={s === data.scope ? "page" : undefined}
-                    className={cn(
-                      "flex h-11 items-center border-b-2 px-2.5 text-sm transition-colors md:px-3.5",
-                      s === data.scope
-                        ? "border-[var(--accent)] text-[var(--text-primary)]"
-                        : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    )}
-                  >
-                    {t(`replay2d.moments.scope.${s}`)}
-                  </Link>
-                ))}
-              </nav>
-            )}
-          </>
-        }
-      />
+      <div className="@container/studio">
+        <StudioHeader
+          title={
+            <>
+              {t("replay2d.moments.title")}
+              {/* On a phone the number stands by the title: a row of its own would push the clip down. */}
+              {count > 0 && <span className="ml-2 font-mono tabular-nums @[45rem]/studio:hidden">{count}</span>}
+            </>
+          }
+          center={count > 0 && <div className="hidden @[45rem]/studio:block"><HeaderCount n={count} label={t(`replay2d.moments.count.${pluralForm(locale, count)}`)} /></div>}
+          meta={
+            <>
+              {filter && <div className="max-sm:hidden">{filter}</div>}
+              {data.scopes.length > 1 && (
+                <nav aria-label={t("replay2d.moments.scopeLabel")} className="flex">
+                  {data.scopes.map((s) => (
+                    <Link
+                      key={s}
+                      href={clipsHref(s, inMatch ? query.match : undefined)}
+                      aria-current={s === data.scope ? "page" : undefined}
+                      className={cn(
+                        "flex h-11 items-center border-b-2 px-2.5 text-sm transition-colors md:px-3.5",
+                        s === data.scope
+                          ? "border-[var(--accent)] text-[var(--text-primary)]"
+                          : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      )}
+                    >
+                      {t(`replay2d.moments.scope.${s}`)}
+                    </Link>
+                  ))}
+                </nav>
+              )}
+            </>
+          }
+        />
+      </div>
       {filter && <div className="border-b border-[var(--border)] px-3 py-1.5 sm:hidden">{filter}</div>}
       {matches.length === 0 ? (
         <div className="p-4 sm:p-5">

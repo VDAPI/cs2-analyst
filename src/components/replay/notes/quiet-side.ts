@@ -20,21 +20,30 @@ const corner = (side: Side, area: Box, box: Box): Spot => ({
   y: side.startsWith("top") ? 0 : area.h - box.h,
 });
 
+const PLACES = ["center", "left", "right"] as const;
+
 /**
- * Where a `box` in this part of the map (spots counted from its corner) hides
- * the fewest players: at the bottom in the middle, else in a corner, else at
- * the top, in one of the places free of buttons.
+ * Where a sentence in this part of the map (spots counted from its corner)
+ * hides the fewest players: at the bottom in the middle, else in a corner,
+ * else at the top, in one of the places free of buttons. `boxes`: its shapes,
+ * the best one first; the next one only gets a say when it hides fewer.
  */
-export function quietSide(players: readonly Spot[], area: Box, box: Box, tops: readonly Top[] = ["top"]): Side {
-  let best: Side = "center";
+export function quietSpot(players: readonly Spot[], area: Box, boxes: readonly Box[], tops: (box: Box) => readonly Top[]): { side: Side; box: number } {
+  let best: { side: Side; box: number } = { side: "center", box: 0 };
   let least = Infinity;
-  for (const side of ["center", "left", "right", ...tops] as const) {
-    const at = corner(side, area, box);
-    const n = players.filter((p) => p.x > at.x - TOKEN && p.x < at.x + box.w + TOKEN && p.y > at.y - TOKEN && p.y < at.y + box.h + TOKEN).length;
-    if (n < least) [best, least] = [side, n];
-  }
+  boxes.forEach((box, i) => {
+    if (least === 0) return;
+    for (const side of [...PLACES, ...tops(box)]) {
+      const at = corner(side, area, box);
+      const n = players.filter((p) => p.x > at.x - TOKEN && p.x < at.x + box.w + TOKEN && p.y > at.y - TOKEN && p.y < at.y + box.h + TOKEN).length;
+      if (n < least) [best, least] = [{ side, box: i }, n];
+    }
+  });
   return best;
 }
+
+/** The same with one shape. */
+export const quietSide = (players: readonly Spot[], area: Box, box: Box, tops: readonly Top[] = ["top"]): Side => quietSpot(players, area, [box], () => tops).side;
 
 /** The box as a row of circles that the players' labels keep off. */
 export function boxCovers(side: Side, area: Box, box: Box): Circle[] {

@@ -1,17 +1,20 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { createPortal } from "react-dom";
 import { useReplayScreen } from "@/app/(dashboard)/replay/[matchId]/replay-context";
+import { usePhoneLists, useWide } from "@/app/(dashboard)/replay/[matchId]/use-panels";
 import type { Circle } from "@/lib/canvas/spread";
 import { cn } from "@/lib/utils/cn";
 import { playersAt } from "@/lib/replay/frames";
 import type { ReplayNote } from "@/lib/replay/notes";
 import { useReplayPlayer } from "@/stores/replay-player";
+import { useClipOpen } from "../clip/clip-store";
 import { useStage, useStageLayer, type StageLayer } from "../stage/stage-context";
 import { useNotes } from "./notes-store";
 import { useCurrentNote } from "./notes-provider";
-import { boxCovers, quietSide, type Side, type Top } from "./quiet-side";
+import { boxCovers, quietSpot, type Side, type Top } from "./quiet-side";
 import { useNotesLayer } from "./use-notes-layer";
 import { loadDrawTools } from "./use-pencil";
 
@@ -38,24 +41,89 @@ const PLACE: Record<Side, string> = {
   "top-right": "items-start justify-end",
 };
 
-/** Lies over the map's edge, so the map is as big in a round with notes as in any other. */
 function Caption() {
   const note = useCurrentNote();
   const listOpen = useNotes((s) => s.listOpen);
-  if (!note?.text || listOpen) return null;
-  return <CaptionText key={note.id} note={note} />;
+  const wide = useWide();
+  const cutting = useClipOpen();
+  if (!note?.text || listOpen || wide === null) return null;
+  // The clip panel stands where the phone's sentence would go.
+  return wide || cutting ? <CaptionOnMap key={note.id} note={note} /> : <CaptionUnderMap key={note.id} note={note} />;
+}
+
+/** Lines of the phone's sentence that fit in the height of the tab row. */
+const TAB_LINES = 2;
+const LINE_PX = 18;
+
+/**
+ * Phone: the sentence lies over the tab row, right under the map (on its side:
+ * next to it), so it hides no player and nothing moves. A long one takes the
+ * first row of the list too, whole. A tap opens it on the list, and brings the
+ * tabs back.
+ */
+function CaptionUnderMap({ note }: { note: ReplayNote }) {
+  const { setPhoneTab } = useReplayScreen();
+  const { open, toggle } = usePhoneLists();
+  const [lists, setLists] = useState<Element | null>(null);
+  const text = useRef<HTMLSpanElement>(null);
+  const [long, setLong] = useState(false);
+
+  // The column of the lists: wherever the layout puts it, the sentence is there.
+  useEffect(() => setLists(document.querySelector("[role=tablist]")?.parentElement?.closest("[data-orientation]")?.parentElement ?? null), []);
+
+  useLayoutEffect(() => {
+    const el = text.current;
+    if (!el) return;
+    const measure = () => setLong(el.offsetHeight > TAB_LINES * LINE_PX);
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    measure();
+    return () => watch.disconnect();
+  }, [lists]);
+
+  if (!lists) return null;
+  return createPortal(
+    <div className="relative z-10 order-first h-0 shrink-0">
+      <button
+        type="button"
+        onClick={() => {
+          setPhoneTab("notes");
+          if (!open) toggle?.();
+        }}
+        className={cn(
+          "absolute inset-x-0 flex min-h-11 items-center border-l-[3px] border-[var(--accent-2)] bg-[var(--surface-2)] py-1 pl-[13px] pr-3 text-left text-[13px] leading-[18px] text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none",
+          // Folded lists leave only their tabs under the map: a long one goes up.
+          open ? "top-0" : "-bottom-11",
+          open && long && "min-h-[88px]"
+        )}
+      >
+        <span ref={text} className="line-clamp-4 animate-fade-in [overflow-wrap:anywhere]">
+          {note.text}
+        </span>
+      </button>
+    </div>,
+    lists
+  );
 }
 
 /** Room for the zoom buttons in the map's top right corner. */
 const BUTTONS = 56;
 
-/** In the middle of the bottom, or where it hides fewer players of the note's moment. */
-function CaptionText({ note }: { note: ReplayNote }) {
+/** The sentence's shapes: one or two long lines, or a smaller block where those would hide a player. */
+const SHAPES = ["max-w-[min(98%,560px)] line-clamp-3", "max-w-[min(98%,380px)] line-clamp-4", "max-w-[min(98%,320px)] line-clamp-4"] as const;
+const captionText = "rounded-md bg-[var(--surface-1)]/95 px-2 py-0.5 text-[13px] leading-5 text-[var(--text-primary)] [overflow-wrap:anywhere] lg:px-3 lg:py-1 lg:text-[15px]";
+
+/**
+ * Wide screen: over the map's edge, so the map is as big in a round with notes
+ * as in any other. In the middle of the bottom, or where it hides fewer players
+ * of the note's moment.
+ */
+function CaptionOnMap({ note }: { note: ReplayNote }) {
   const { playlist } = useReplayScreen();
   const stage = useStage();
   const frame = useRef<HTMLDivElement>(null);
-  const box = useRef<HTMLParagraphElement>(null);
-  const [side, setSide] = useState<Side | null>(null);
+  const boxes = useRef<(HTMLParagraphElement | null)[]>([]);
+  const [spot, setSpot] = useState<{ side: Side; box: number } | null>(null);
 
   const layer = useMemo<StageLayer>(() => {
     let a = 0;
@@ -67,29 +135,34 @@ function CaptionText({ note }: { note: ReplayNote }) {
       draw: ({ ctx, project, ui }) => {
         const m = ctx.getTransform();
         const map = frame.current;
-        const el = box.current;
         // Only when the camera or the map's size changed.
-        if (!map || !el || (m.a === a && m.e === e && m.f === f)) return;
+        if (!map || (m.a === a && m.e === e && m.f === f)) return;
         ({ a, e, f } = m);
         /** Stage units → CSS pixels of the part the sentence may take. */
         const css = (x: number, y: number) => ({ x: (x + e / a) / ui - map.offsetLeft, y: (y + f / a) / ui - map.offsetTop });
-        const players = playersAt(useReplayPlayer.getState().round?.frames ?? [], note.tick)
-          .filter((p) => p.isAlive)
+        const round = useReplayPlayer.getState().round;
+        // The last sample may still have a player killed just before it alive.
+        const fallen = new Set((round?.kills ?? []).filter((k) => k.tick <= note.tick).map((k) => k.victimSteamId));
+        const players = playersAt(round?.frames ?? [], note.tick)
+          .filter((p) => p.isAlive && !fallen.has(p.steamId))
           .map((p) => {
             const at = project(p.x, p.y, p.z);
             return css(at.x, at.y);
           });
         const area = { w: map.clientWidth, h: map.clientHeight };
-        const size = { w: el.offsetWidth, h: el.offsetHeight };
+        // A smaller block only when it holds every word.
+        const sizes = boxes.current.flatMap((el, i) => (el && (i === 0 || el.scrollHeight <= el.clientHeight + 1) ? [{ w: el.offsetWidth, h: el.offsetHeight }] : []));
         // On touch there is one button, and only once the map is zoomed.
         const clear = stage.getView().zoom <= 1.01 && window.matchMedia("(pointer: coarse)").matches;
-        const tops: Top[] = playlist ? [] : (["top", "top-left"] as Top[]).filter((t) => clear || (area.w - size.w) / (t === "top" ? 2 : 1) > BUTTONS);
-        if (clear && !playlist) tops.push("top-right");
-        const next = quietSide(players, area, size, tops);
-        covers = boxCovers(next, area, size).map((c) => ({ x: (c.x + map.offsetLeft) * ui - e / a, y: (c.y + map.offsetTop) * ui - f / a, r: c.r * ui }));
+        const next = quietSpot(players, area, sizes, (size) => {
+          if (playlist) return [];
+          const tops = (["top", "top-left"] as Top[]).filter((t) => clear || (area.w - size.w) / (t === "top" ? 2 : 1) > BUTTONS);
+          return clear ? [...tops, "top-right"] : tops;
+        });
+        covers = boxCovers(next.side, area, sizes[next.box]).map((c) => ({ x: (c.x + map.offsetLeft) * ui - e / a, y: (c.y + map.offsetTop) * ui - f / a, r: c.r * ui }));
         // Never a React update, nor another frame, in the middle of a frame.
         queueMicrotask(() => {
-          setSide(next);
+          setSpot(next);
           stage.invalidate();
         });
       },
@@ -103,18 +176,18 @@ function CaptionText({ note }: { note: ReplayNote }) {
       className={cn(
         // Above the live session's strip when there is one.
         "absolute inset-1.5 flex [[data-live-strip=all]~div_&]:bottom-16 lg:[[data-live-strip=wide]~div_&]:bottom-16",
-        PLACE[side ?? "center"]
+        PLACE[spot?.side ?? "center"]
       )}
     >
-      <p
-        ref={box}
-        className={cn(
-          "line-clamp-3 max-w-[min(98%,560px)] rounded-md bg-[var(--glass-bg)] px-2 py-0.5 text-[13px] leading-5 text-[var(--text-primary)] [overflow-wrap:anywhere] lg:px-3 lg:py-1 lg:text-[15px]",
-          side ? "animate-fade-in" : "invisible"
-        )}
-      >
-        {note.text}
-      </p>
+      {SHAPES.map((shape, i) => {
+        const shown = spot?.box === i;
+        // All are laid out, to know their size; one shows.
+        return (
+          <p key={shape} ref={(el) => void (boxes.current[i] = el)} aria-hidden={!shown || undefined} className={cn(captionText, shape, shown ? "animate-fade-in" : "invisible absolute")}>
+            {note.text}
+          </p>
+        );
+      })}
     </div>
   );
 }

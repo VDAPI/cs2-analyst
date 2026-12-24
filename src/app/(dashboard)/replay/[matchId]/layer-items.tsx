@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useT } from "@/lib/i18n/client";
-import { frameIndexAt } from "@/lib/replay/frames";
+import { isLiving } from "@/lib/replay/round-state";
 import { useReplayPlayer } from "@/stores/replay-player";
 import { MenuCheck } from "./menu";
 import { useReplayScreen } from "./replay-context";
@@ -26,13 +26,11 @@ function useHasChance(): boolean | null {
 /** What's drawn on the map, and the win-probability strip (off by default). Only what this moment can show. */
 export function LayerItems() {
   const t = useT();
-  const { chance, setChance } = useReplayScreen();
+  const { chance, setChance, state } = useReplayScreen();
   const layers = useReplayPlayer((s) => s.layers);
   const setLayer = useReplayPlayer((s) => s.setLayer);
   // The view cone belongs to the selected player, while they live.
-  const watching = useReplayPlayer(
-    (s) => !!s.selected && !!s.round?.frames.length && s.round.frames[frameIndexAt(s.round.frames, s.tick)].players.some((p) => p.steamId === s.selected && p.isAlive)
-  );
+  const watching = useReplayPlayer((s) => !!s.selected && !!state && isLiving(state, s.selected, s.tick));
   const hasChance = useHasChance();
   return (
     <>

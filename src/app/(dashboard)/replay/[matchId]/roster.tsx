@@ -5,6 +5,7 @@ import { ChevronDown } from "lucide-react";
 import { shortMoney } from "@/app/(dashboard)/economy/[matchId]/money";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { frameIndexAt } from "@/lib/replay/frames";
+import { isLiving } from "@/lib/replay/round-state";
 import type { Side } from "@/lib/replay/types";
 import { cn } from "@/lib/utils/cn";
 import { useReplayPlayer } from "@/stores/replay-player";
@@ -16,18 +17,21 @@ import { weaponName } from "./weapon-name";
 
 /** One side's players at the playhead, in the order they're numbered on the map. */
 function useSideRows(side: Side) {
-  const { roster } = useReplayScreen();
+  const { roster, state } = useReplayScreen();
   const frame = useReplayPlayer((s) => (s.round?.frames.length ? s.round.frames[frameIndexAt(s.round.frames, s.tick)] : null));
+  // Who lives, as a string: it changes with a death, not with every tick.
+  const living = useReplayPlayer((s) => (state ? [...roster.keys()].filter((id) => isLiving(state, id, s.tick)).join() : ""));
   return useMemo(() => {
     const now = new Map(frame?.players.map((p) => [p.steamId, p]));
+    const alive = new Set(living.split(","));
     return [...roster.values()]
       .filter((p) => p.side === side)
       .map((p) => {
-        const live = now.get(p.steamId);
+        const live = alive.has(p.steamId) ? now.get(p.steamId) : undefined;
         // Not in the frame: left the server. No frames at all: just the names.
         return { ...p, health: live?.isAlive ? live.health : 0, dead: frame ? !live?.isAlive : false, weapon: live?.isAlive ? live.weapon : "" };
       });
-  }, [roster, frame, side]);
+  }, [roster, frame, living, side]);
 }
 
 /** Side panel: header with the score, folds to a row of numbers. */

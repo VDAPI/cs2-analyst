@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { weaponName } from "@/app/(dashboard)/replay/[matchId]/weapon-name";
 import { MapThumb } from "@/components/match/map-thumb";
@@ -10,6 +10,7 @@ import type { ClipHighlight, ClipMatch } from "@/lib/clips/load";
 import { formatShortDate } from "@/lib/utils/formatters";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { cn } from "@/lib/utils/cn";
+import { useFolds } from "./use-folds";
 
 /** Identifies a highlight across matches. */
 export const clipKey = (m: ClipMatch, h: ClipHighlight) => `${m.id}/${h.key}`;
@@ -45,22 +46,51 @@ function openAtFirst(matches: ClipMatch[]): Set<string> {
   return open;
 }
 
-/** Matches, newest first, each folding out its highlights. */
-export function ClipList({ matches, selected, onSelect }: { matches: ClipMatch[]; selected: string; onSelect: (m: ClipMatch, h: ClipHighlight) => void }) {
+/**
+ * Matches, newest first, each folding out its highlights. `reveal`: the match
+ * of the play the address names; it starts unfolded, with that play in sight.
+ * `only`: the viewer came for this one match, so it starts unfolded too.
+ */
+export function ClipList({
+  matches,
+  selected,
+  reveal,
+  only,
+  onSelect,
+}: {
+  matches: ClipMatch[];
+  selected: string;
+  reveal: string | null;
+  only: boolean;
+  onSelect: (m: ClipMatch, h: ClipHighlight) => void;
+}) {
   const t = useT();
   const locale = useLocale();
-  const [open, setOpen] = useState(() => openAtFirst(matches));
-  const toggle = (id: string) =>
-    setOpen((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(id)) next.add(id);
-      return next;
+  const first = useMemo(() => openAtFirst(matches), [matches]);
+  const [folds, fold] = useFolds();
+  const [revealed, setRevealed] = useState(reveal ?? (only ? matches[0].id : null));
+  const isOpenNow = (id: string) => id === revealed || (folds.get(id) ?? first.has(id));
+  const toggle = (id: string) => {
+    fold(id, !isOpenNow(id));
+    if (id === revealed) setRevealed(null);
+  };
+
+  const row = useRef<HTMLButtonElement>(null);
+  const toRow = useRef(reveal != null);
+  useEffect(() => {
+    if (!toRow.current) return;
+    // After the page took its place: coming back, the browser restores its scroll first.
+    const id = requestAnimationFrame(() => {
+      toRow.current = false;
+      row.current?.scrollIntoView({ block: "nearest" });
     });
+    return () => cancelAnimationFrame(id);
+  }, []);
 
   return (
     <div className="@container min-w-0">
       {matches.map((m) => {
-        const isOpen = open.has(m.id);
+        const isOpen = isOpenNow(m.id);
         const n = m.highlights.length;
         return (
           <section key={m.id} className="border-b border-[var(--border)]">
@@ -95,11 +125,12 @@ export function ClipList({ matches, selected, onSelect }: { matches: ClipMatch[]
                   return (
                     <li key={key}>
                       <button
+                        ref={on ? row : undefined}
                         type="button"
                         aria-pressed={on}
                         onClick={() => onSelect(m, h)}
                         className={cn(
-                          "grid min-h-12 w-full grid-cols-[92px_minmax(0,1fr)_auto] items-center gap-2.5 px-3 py-1 text-left outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] md:px-3.5",
+                          "grid min-h-12 w-full scroll-mb-[72px] scroll-mt-[260px] grid-cols-[92px_minmax(0,1fr)_auto] items-center gap-2.5 px-3 py-1 text-left outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] md:scroll-my-4 md:px-3.5",
                           on ? "bg-[var(--accent-muted)] shadow-[inset_3px_0_var(--accent)]" : "hover:bg-[var(--surface-2)]"
                         )}
                       >

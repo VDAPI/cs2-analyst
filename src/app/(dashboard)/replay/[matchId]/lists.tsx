@@ -12,7 +12,7 @@ import { NotesList } from "./on-demand";
 import { useReplayScreen } from "./replay-context";
 import { RosterPair } from "./roster";
 import { focusRing, iconButton } from "./styles";
-import { usePanel } from "./use-panels";
+import { usePhoneLists } from "./use-panels";
 
 function Tab({ value, count, dot, children }: { value: string; count?: number; dot?: boolean; children: ReactNode }) {
   return (
@@ -77,7 +77,7 @@ export function SideLists() {
 /** Phone: everything in tabs under the map; folds to the tab row for a bigger map. */
 export function PhoneLists() {
   const t = useT();
-  const [open, toggle] = usePanel("lists");
+  const { open, toggle } = usePhoneLists();
   const { phoneTab: tab, setPhoneTab: setTab } = useReplayScreen();
   const kills = useVisibleKills();
   return (
@@ -85,7 +85,7 @@ export function PhoneLists() {
       value={open ? tab : ""}
       onValueChange={(v) => {
         setTab(v);
-        if (!open) toggle();
+        if (!open) toggle?.();
       }}
       className={cn("flex min-h-0 flex-col px-2", open && "flex-1")}
     >
@@ -98,9 +98,11 @@ export function PhoneLists() {
             {t("replay2d.player.kills")}
           </Tab>
         </TabsPrimitive.List>
-        <button type="button" onClick={toggle} aria-expanded={open} aria-label={t(open ? "replay2d.player.fold" : "replay2d.player.unfold")} className={iconButton}>
-          <ChevronDown className={cn("h-5 w-5 transition-transform", !open && "rotate-180")} aria-hidden />
-        </button>
+        {toggle && (
+          <button type="button" onClick={toggle} aria-expanded={open} aria-label={t(open ? "replay2d.player.fold" : "replay2d.player.unfold")} className={iconButton}>
+            <ChevronDown className={cn("h-5 w-5 transition-transform", !open && "rotate-180")} aria-hidden />
+          </button>
+        )}
       </div>
       <TabsPrimitive.Content value="players" className={cn(content, "overflow-y-auto")}>
         <RosterPair />

@@ -4,7 +4,7 @@
  */
 import { BOMB_S, ROUND_S, fmtClock } from "@/lib/replay/clock";
 import type { FindingView } from "@/lib/findings/view";
-import type { Moment, RoundKill, RoundState } from "@/lib/replay/round-state";
+import { deathKey, type Moment, type RoundKill, type RoundState } from "@/lib/replay/round-state";
 import { TICK_RATE, type Side } from "@/lib/replay/types";
 
 /** Radius of a death marker. */
@@ -199,6 +199,19 @@ export function hitTarget<T>(targets: Target<T>[], x: number, y: number, touch: 
   return best;
 }
 
+/**
+ * Numbers on a shared marker are too close for a finger: a tap goes to the
+ * first death, the next one to the next, and after the last around again.
+ * `aim` = the event jumped to last, `tick` = where the playhead is; once it
+ * has left the marker's moment the count starts afresh.
+ */
+export function tappedDeath(group: DeathGroup, aim: string | null, tick: number, lead: number): DeathMark {
+  const { marks } = group;
+  const i = marks.findIndex((m) => deathKey(m.kill.victimSteamId) === aim);
+  const near = i >= 0 && tick >= marks[i].kill.tick - lead - 1 && tick <= marks[marks.length - 1].kill.tick + lead;
+  return marks[near ? (i + 1) % marks.length : 0];
+}
+
 export const deathTargets = (groups: DeathGroup[]): Target<DeathMark>[] =>
   groups.flatMap((g) => g.marks.map((m) => ({ x: m.x, y: g.y, r: DOT_R + 2, value: m })));
 export const rowTargets = <T extends { x: number }>(marks: readonly T[]): Target<T>[] => marks.map((m) => ({ x: m.x, y: ROW_Y, r: 8, value: m }));
@@ -210,11 +223,16 @@ export interface RulerMark {
   kind: "start" | "time" | "plant" | "bomb";
 }
 
+/** Seconds between the labels. */
+const STEPS = [5, 10, 15, 30, 60];
+/** The closest two of them may stand, px: "0:15" is 29 wide. */
+const DENSE_GAP = 44;
+
 /** Game clock under the lines: 1:55 counting down, 0:40 from the plant. */
 export function rulerMarks(state: RoundState, scale: TimeScale, minGap: number): RulerMark[] {
   const { start, end, plant } = state;
   const pxPerS = (scale.width / Math.max(1, end - start)) * TICK_RATE;
-  const step = [5, 10, 15, 30].find((s) => s * pxPerS >= minGap) ?? 60;
+  const step = STEPS.find((s) => s * pxPerS >= minGap) ?? 60;
   const out: RulerMark[] = [{ x: 0, label: fmtClock(ROUND_S), kind: "start" }];
   const room = 50;
   /** The first label after 1:55 leaves a gap like the ones that follow. */
@@ -222,20 +240,23 @@ export function rulerMarks(state: RoundState, scale: TimeScale, minGap: number):
   // The plant's label stays clear of the result icon at the end.
   const plantX = plant ? Math.max(20, Math.min(scale.width - 40, scale.tickToX(plant.tick))) : null;
 
-  const add = (kind: "time" | "bomb", from: number, seconds: number, until: number) => {
+  const add = (kind: "time" | "bomb", from: number, seconds: number, until: number, step: number) => {
+    const before = out.length;
     for (let s = (Math.ceil(seconds / step) - 1) * step; s > 0; s -= step) {
       const tick = from + (seconds - s) * TICK_RATE;
       if (tick >= until) break;
       const x = scale.tickToX(tick);
-      if (x < first || x > scale.width - 34 || (plantX != null && Math.abs(x - plantX) < room)) continue;
+      if (x < first || x > scale.width - 34 || (plantX != null && Math.abs(x - plantX) < room) || out.some((m) => Math.abs(m.x - x) < DENSE_GAP)) continue;
       out.push({ x, label: fmtClock(s), kind });
     }
+    return out.length > before;
   };
-  add("time", start, ROUND_S, plant?.tick ?? end);
+  add("time", start, ROUND_S, plant?.tick ?? end, step);
   if (plant && plantX != null) {
     if (plantX < room + 8) out.shift();
     out.push({ x: plantX, label: `${plant.site ? `${plant.site} ` : ""}${fmtClock(BOMB_S)}`, kind: "plant" });
-    add("bomb", plant.tick, BOMB_S, end);
+    // The bomb's time is short: a denser step rather than no label at all.
+    for (const s of STEPS.filter((s) => s <= step).reverse()) if (add("bomb", plant.tick, BOMB_S, end, s)) break;
   }
   return out;
 }

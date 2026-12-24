@@ -32,8 +32,6 @@ export interface LabelItem extends Point {
   h: number;
   /** Direction of a drawn view cone (radians, y down): the label rather stays out of it. */
   look?: number;
-  /** A line that ends at this token and must stay in sight (the shot that killed them). */
-  clear?: Line | null;
 }
 
 export interface LabelInput {
@@ -44,9 +42,13 @@ export interface LabelInput {
   blocks: Circle[];
   /** Things better left uncovered: smokes, fires. */
   soft: Circle[];
+  /** Lines that must stay in sight (the shots that killed somebody). */
+  lines?: Line[];
   view: Rect;
   /** Where the tokens will be in the next moments, nearest first. Called only when a label looks for a spot. */
   future?: () => Array<Map<string, Point>>;
+  /** The `lines` of the same moments. */
+  futureLines?: () => Line[][];
 }
 
 interface Slot {
@@ -82,13 +84,13 @@ const GOOD_ENOUGH = 8;
 const LAYOUT_TRIES = 8;
 const FAR_COST = 40;
 const CHECK_S = 0.25;
-const BETTER_FOR_S = 1.5;
+const BETTER_FOR_S = 2;
 /** A better spot must be this much cheaper to be worth a move… */
 const BETTER_BY = 60;
 /** …but a nick on a line comes back to its player for much less, when the place there costs little: that is, stays free for a while. */
 const BACK_BY = 12;
 /** Pixels a label may sink into the room around a token before it gives its spot up. */
-const HOLD = TOKEN_MARGIN + 1.5;
+const HOLD = TOKEN_MARGIN + 2;
 const IN_VIEW_CONE = 12;
 /** Going back to a spot left less than a second ago reads as a flicker. */
 const STRAIGHT_BACK = 100;
@@ -99,19 +101,34 @@ const LINE_ON_LABEL = 80;
 const LINE_ON_TOKEN = 30;
 const LINE_ON_BLOCK = 10;
 const LINES_CROSS = 20;
-/** Room between a token and its label before a line joins them. */
+/** Room between a token and its label before a line joins them; next to somebody else's token nearly any room does. */
 const LINE_FROM = 6;
+const LINE_FROM_IN_CROWD = 2;
+/** How deep into the plate a line aims. */
+const LINE_INTO = { x: 12, y: 3 };
+/** Somebody this close (centre to centre) makes it unclear whose the label is. */
+const CROWD_PX = 30;
 
 export function overlaps(a: Rect, b: Rect, slack = 0): boolean {
   return a.x < b.x + b.w - slack && a.x + a.w > b.x + slack && a.y < b.y + b.h - slack && a.y + a.h > b.y + slack;
 }
 
-/** The line from a token's edge to its label; null when the label is close enough to do without. */
-export function leaderOf(p: Circle, b: Rect): Line | null {
-  const x2 = Math.max(b.x, Math.min(p.x, b.x + b.w));
-  const y2 = Math.max(b.y, Math.min(p.y, b.y + b.h));
+/** Players with somebody else's token right beside theirs. */
+export function crowded(items: readonly LabelItem[]): Set<string> {
+  return new Set(items.filter((i) => items.some((o) => o !== i && Math.hypot(o.x - i.x, o.y - i.y) < CROWD_PX)).map((i) => i.id));
+}
+
+/**
+ * The line from a token's edge to its label; null when the label is close
+ * enough to do without. It aims at the text: the plate's dark corner can't be
+ * told from the map (the plate, drawn later, covers the end).
+ */
+export function leaderOf(p: Circle, b: Rect, inCrowd = false): Line | null {
+  if (distance(p, b) <= p.r + (inCrowd ? LINE_FROM_IN_CROWD : LINE_FROM)) return null;
+  const into = { x: Math.min(LINE_INTO.x, b.w / 2), y: Math.min(LINE_INTO.y, b.h / 2) };
+  const x2 = Math.max(b.x + into.x, Math.min(p.x, b.x + b.w - into.x));
+  const y2 = Math.max(b.y + into.y, Math.min(p.y, b.y + b.h - into.y));
   const d = Math.hypot(x2 - p.x, y2 - p.y);
-  if (d <= p.r + LINE_FROM) return null;
   return { x1: p.x + ((x2 - p.x) / d) * p.r, y1: p.y + ((y2 - p.y) / d) * p.r, x2, y2 };
 }
 
@@ -164,7 +181,7 @@ export class LabelLayout {
 
   /** `dt`: seconds since the last call, 0 when paused. Labels with no free spot are left out. */
   place(input: LabelInput, dt: number): Map<string, Rect> {
-    const { items, blocks, soft, view } = input;
+    const { items, blocks, soft, view, lines: shots = [] } = input;
     const tokens = items.map((i) => boxOf(i, i.r + TOKEN_MARGIN));
     const walls = blocks.map((b) => boxOf(b, b.r));
     const fog = soft.map((b) => boxOf(b, b.r));
@@ -172,11 +189,14 @@ export class LabelLayout {
     const fresh = this.slots.size === 0;
     /** Spots taken in this call, by player. */
     const taken = new Map<string, Rect>();
-    let future: Array<{ at: Map<string, Point>; boxes: Array<Rect & { id: string }> }> | null = null;
+    let future: Array<{ at: Map<string, Point>; boxes: Array<Rect & { id: string }>; shots: Line[] }> | null = null;
 
     const ahead = () => {
-      future ??= (input.future?.() ?? []).map((at) => ({
+      if (future) return future;
+      const shotsThen = input.futureLines?.() ?? [];
+      future = (input.future?.() ?? []).map((at, n) => ({
         at,
+        shots: shotsThen[n] ?? [],
         boxes: [...at].flatMap(([id, p]) => {
           const i = byId.get(id);
           return i ? [{ id, ...boxOf(p, i.r + TOKEN_MARGIN) }] : [];
@@ -189,8 +209,7 @@ export class LabelLayout {
       const edge = tokenSlack > 0 ? 0 : GAP;
       if (q.x < view.x + edge || q.y < view.y + edge || q.x + q.w > view.x + view.w - edge || q.y + q.h > view.y + view.h - edge) return false;
       const wide = tokenSlack > 0 ? q : { x: q.x - GAP, y: q.y - GAP, w: q.w + 2 * GAP, h: q.h + 2 * GAP };
-      const line = byId.get(id)?.clear;
-      if (line && lineHits(line, q)) return false;
+      if (shots.some((l) => lineHits(l, q))) return false;
       for (const [other, r] of taken) if (other !== id && overlaps(wide, r)) return false;
       return !tokens.some((t) => overlaps(q, t, tokenSlack)) && !walls.some((t) => overlaps(q, t, Math.min(tokenSlack, TOKEN_MARGIN)));
     };
@@ -237,7 +256,7 @@ export class LabelLayout {
         // A new layout is mostly looked at standing still, so there the present counts more.
         const weight = (12 - n) * (fresh ? 0.25 : 1);
         const z = { x: q.x + p.x - i.x, y: q.y + p.y - i.y, w: q.w, h: q.h };
-        if (f.boxes.some((b) => b.id !== i.id && overlaps(z, b)) || walls.some((b) => overlaps(z, b))) cost += weight;
+        if (f.boxes.some((b) => b.id !== i.id && overlaps(z, b)) || walls.some((b) => overlaps(z, b)) || f.shots.some((l) => lineHits(l, z))) cost += weight;
         for (const [id, r] of taken) {
           const o = byId.get(id);
           const m = f.at.get(id);

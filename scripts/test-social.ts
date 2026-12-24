@@ -12,7 +12,9 @@
  *    (fps, cuts, hold), file names, titles; the replay's "Klip": last 10 s,
  *    handles, kills and top fragger, drawings on the film, GIF steps,
  *    a teammate's note never on a clip (browser and server), the team play's
- *    camera, the picture of a link, an encoder that breaks halfway,
+ *    camera, the picture of a link, an encoder that breaks halfway; what a
+ *    clip or moment link may read of its round, the camera of a mistake,
+ *    pins side by side, matches folded on "Akcje",
  * 3. friends ranking: direction, ties, too few matches, window,
  * 4. weekly challenges: deterministic, three groups, same week = same set,
  *    progress counts only this week's matches, by direction,
@@ -54,7 +56,9 @@ import { ownDrawings, type StoredNote } from "@/lib/clips/own-drawings";
 import { drawnNick, drawnText, fitNick, nickWidth } from "@/app/s/[token]/og-nick";
 import { posterOf } from "@/lib/clips/poster";
 import { firstWorking, type ExportJob, type ExportResult } from "@/lib/clips/export";
-import { FOLLOW_ZOOM, GROUP_ZOOM_MIN, groupCamera, shareWidth } from "@/lib/canvas/clip-render";
+import { EXPORT_INSET, FOLLOW_ZOOM, GROUP_ZOOM_MIN, groupCamera, mistakeCamera, pinSpots, shareWidth } from "@/lib/canvas/clip-render";
+import { MAX_FOLDS, parseFolds, withFold } from "@/lib/clips/folds";
+import { clampToWindow, grenadesInWindow, killsInWindow, shareWindow } from "@/lib/sharing/window";
 import { NOTE_WINDOW_S, type NoteShape, type ReplayNote } from "@/lib/replay/notes";
 import type { RoundData } from "@/lib/replay/types";
 import { progressMetric, type MatchInput } from "@/lib/progress/metrics";
@@ -661,6 +665,74 @@ check(
     challengeDaysLeft(new Date("2026-10-14T12:00:00Z")) === 5 &&
     challengeDaysLeft(new Date("2026-10-18T21:30:00Z")) === 1
 );
+
+// ─── 4b. What a public link may read ───────────────────────
+
+{
+  const clip = { from: 1000, to: 1640, focus: 1300, kind: "replay" as const };
+  const w = shareWindow({ kind: "clip", tick: 1300, clip })!;
+  check("clip link: only its seconds and a sample on each side", w.from <= 1000 - 4 && w.from >= 1000 - T && w.to >= 1640 + 4 && w.to <= 1640 + T);
+  const m = shareWindow({ kind: "moment", tick: 5000, clip: null })!;
+  check("moment link: ten seconds around it", m.from <= 5000 - 5 * T - 4 && m.from > 5000 - 6 * T && m.to >= 5000 + 5 * T + 4 && m.to < 5000 + 6 * T);
+  check("a link that can't be read opens nothing", shareWindow({ kind: "clip", tick: 1, clip: null }) === null && shareWindow({ kind: "moment", tick: null, clip: null }) === null && shareWindow({ kind: "odd", tick: 1, clip }) === null);
+  check("asking for the whole round gives the window", isDeepStrictEqual(clampToWindow({ from: NaN, to: NaN }, w), w) && isDeepStrictEqual(clampToWindow({ from: 0, to: 1e9 }, w), w));
+  check("asking for less gives less", isDeepStrictEqual(clampToWindow({ from: 1100, to: 1200 }, w), { from: 1100, to: 1200 }));
+  check("asking past the window gives nothing", (({ from, to }) => from > to)(clampToWindow({ from: 9000, to: 9999 }, w)));
+
+  const k = (tick: number) => ({ tick, attackerSteamId: "a", attackerName: "A", attackerX: 1, attackerY: 2, attackerZ: 3, victimSteamId: `v${tick}`, victimName: "V", victimX: 4, victimY: 5, victimZ: 6, weapon: "ak47", headshot: true });
+  const kills = killsInWindow([k(300), k(900), k(1500), k(2000)], w);
+  check("kills after the window stay out", kills.map((x) => x.tick).join() === "300,900,1500");
+  check("a kill long before it is only a body", kills[0].victimX === 4 && kills[0].victimSteamId === "v300" && !kills[0].attackerSteamId && !kills[0].weapon && !kills[0].victimName && kills[0].attackerX === 0);
+  check("a kill still in the film's corner keeps its killer", kills[1].attackerSteamId === "a" && kills[2].weapon === "ak47");
+
+  const g = (type: string, throwTick: number | null, tick: number, duration: number | null = null) => ({ type, throwTick, tick, duration });
+  const thrown = [
+    g("SMOKE", 0, 1), // still up: 18 s
+    g("SMOKE", 0, 1, 5000), // gone
+    g("FLASH", 100, 200), // went off long ago
+    g("HE", 1600, 1700), // in the air as the film ends
+    g("HE", 1700, 1800), // thrown later
+    g("MOLOTOV", null, 1660), // no throw known, lands later
+  ];
+  check("grenades: what the film shows, nothing thrown later", isDeepStrictEqual(grenadesInWindow(thrown, w), [thrown[0], thrown[3]]));
+}
+
+// ─── 4c. The picture ───────────────────────────────────────
+
+{
+  const p = (steamId: string, x: number, y: number, isAlive = true) => ({ steamId, name: steamId, team: "CT" as Side, x, y, z: 0, yaw: 0, health: 100, isAlive, weapon: "" });
+  const data = (foe: [number, number]) =>
+    ({ frames: [{ tick: 0, players: [p("me", 500, 500), p("foe", ...foe)] }, { tick: 64, players: [p("me", 520, 500), p("foe", ...foe)] }], kills: [] }) as unknown as RoundData;
+  const see = (foe: [number, number], steamId = "me") => mistakeCamera({ data: data(foe), worldToCanvas: (x, y) => ({ x, y }), steamId, targetSteamId: "foe", focus: 64 });
+  /** Is the point between the title and the bottom line, with room for a nick? */
+  const inside = (c: NonNullable<ReturnType<typeof see>>, x: number, y: number) => {
+    const u = (1024 / c.zoom) / 360;
+    const px = (x - c.cx) / u + 180;
+    const py = (y - c.cy) / u + 180;
+    return px > 40 && px < 320 && py > EXPORT_INSET.top + 40 && py < 360 - EXPORT_INSET.bottom - 40;
+  };
+  const near = see([600, 560])!;
+  const below = see([540, 900])!;
+  check("a mistake's film shows the player and the enemy", inside(near, 520, 500) && inside(near, 600, 560) && inside(below, 500, 500) && inside(below, 540, 900));
+  check("it looks closer when they are close", near.zoom > below.zoom && below.zoom >= 1);
+  check("without the player there is nothing to hold on", see([1, 1], "nobody") === null);
+
+  const spots = pinSpots([{ x: 50, y: 50 }, { x: 50, y: 50 }, { x: 52, y: 51 }, { x: 200, y: 50 }]);
+  check("notes about one spot stand side by side", spots.every((a, i) => spots.every((b, j) => i === j || Math.hypot(a.x - b.x, a.y - b.y) >= 22)) && spots[0].x === 50 && spots[3].x === 200);
+}
+
+// ─── 4d. Matches folded on "Akcje" ─────────────────────────
+
+{
+  let raw: string | null = null;
+  raw = withFold(parseFolds(raw), "m1", false);
+  raw = withFold(parseFolds(raw), "m2", true);
+  raw = withFold(parseFolds(raw), "m1", true);
+  check("a fold is remembered, the last choice wins", parseFolds(raw).get("m1") === true && parseFolds(raw).get("m2") === true && parseFolds(raw).size === 2);
+  for (let i = 0; i < 200; i++) raw = withFold(parseFolds(raw), `x${i}`, false);
+  check("only the newest folds are kept", parseFolds(raw).size === MAX_FOLDS && parseFolds(raw).has("x199") && !parseFolds(raw).has("m1"));
+  check("junk in the storage reads as nothing", parseFolds("{").size === 0 && parseFolds("{}").size === 0 && parseFolds('[1,["a"],["b",3]]').size === 0);
+}
 
 // ─── 5. Codes, copy, notifications ────────────────────────
 

@@ -4,7 +4,7 @@
  *   npx tsx --tsconfig tsconfig.json scripts/test-scene.ts
  */
 import assert from "node:assert/strict";
-import { LabelLayout, ellipsize, leaderOf, lineHits, overlaps, type LabelItem, type Rect } from "@/lib/canvas/labels";
+import { LabelLayout, crowded, ellipsize, leaderOf, lineHits, overlaps, type LabelItem, type Rect } from "@/lib/canvas/labels";
 import { Springs, TimerLayout, spreadTokens, type Circle, type Point } from "@/lib/canvas/spread";
 import { buildFloorMask, castCone } from "@/lib/canvas/floor-mask";
 import { BombClock } from "@/lib/canvas/scene-events";
@@ -180,9 +180,9 @@ test("a line to a player: from the token's edge, none when the label is close", 
   const token = { x: 100, y: 100, r: 9 };
   assert.equal(leaderOf(token, { x: 80, y: 113, w: 40, h: 20 }), null);
   const line = leaderOf(token, { x: 160, y: 90, w: 40, h: 20 });
-  assert.deepEqual(line, { x1: 109, y1: 100, x2: 160, y2: 100 });
+  assert.deepEqual(line, { x1: 109, y1: 100, x2: 172, y2: 100 });
   assert.ok(line && lineHits(line, { x: 120, y: 95, w: 10, h: 10 }));
-  assert.ok(line && !lineHits(line, { x: 120, y: 101, w: 10, h: 10 }) && !lineHits(line, { x: 170, y: 95, w: 10, h: 10 }));
+  assert.ok(line && !lineHits(line, { x: 120, y: 101, w: 10, h: 10 }) && !lineHits(line, { x: 175, y: 95, w: 10, h: 10 }));
 });
 
 test("five players in a spawn corner: no line runs over somebody's nick", () => {
@@ -226,16 +226,29 @@ test("smoke seconds: bare only when the whole text lies on the smoke, none over 
   assert.equal(texts, 2);
 });
 
-test("the shot that killed somebody stays clear of their nick", () => {
-  const clear = { x1: 450, y1: 100, x2: 450, y2: 350 };
+test("a shot that killed somebody stays clear of the nicks: the victim's, the killer's and a bystander's", () => {
+  const shot = { x1: 450, y1: 350, x2: 450, y2: 100 };
   const layout = new LabelLayout();
-  const alive = { ...item(0, 450, 350), h: 20 };
-  const other = { x: 450, y: 385, r: 20 };
-  const input = { blocks: [other], soft: [], view: VIEW };
-  layout.place({ items: [alive], ...input }, 0);
-  let box: Rect | undefined;
-  for (let f = 0; f < 30; f++) box = layout.place({ items: [{ ...alive, clear }], ...input }, 1 / 60).get("p0");
-  assert.ok(box && !lineHits(clear, box));
+  const killer = { ...item(0, 450, 350), h: 20 };
+  const bystander = { ...item(1, 480, 220), h: 20 };
+  const victim = { ...item(2, 450, 100), h: 20 };
+  const items = [killer, bystander, victim];
+  // Everybody's room below is taken, so without the shot the nicks above are on its way.
+  const input = { items, blocks: [450, 480].map((x) => ({ x, y: 385, r: 20 })), soft: [], view: VIEW };
+  const covering = (spots: Map<string, Rect>) => [...spots.values()].filter((b) => lineHits(shot, b)).length;
+  assert.ok(covering(layout.place(input, 0)) > 0);
+  let spots = new Map<string, Rect>();
+  for (let f = 0; f < 30; f++) spots = layout.place({ ...input, lines: [shot] }, 1 / 60);
+  assert.equal(spots.size, 3);
+  assert.equal(covering(spots), 0);
+});
+
+test("a nick beside a crowd is joined to its player, alone it needs no line", () => {
+  const me = item(0, 100, 100);
+  const box = { x: 113, y: 90, w: 50, h: 20 };
+  assert.deepEqual([...crowded([me, item(1, 125, 100), item(2, 300, 100)])], ["p0", "p1"]);
+  assert.equal(leaderOf(me, box), null);
+  assert.ok(leaderOf(me, box, true));
 });
 
 test("bomb: seconds inside the ring, beside it while somebody stands there", () => {

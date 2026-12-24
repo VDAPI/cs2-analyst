@@ -4,7 +4,20 @@
  * through this. Browser-only, no React.
  */
 import { pageFont } from "@/lib/canvas/page-font";
-import { EXPORT_INSET, clipClock, drawClipFrame, drawExportOverlay, followCamera, groupCamera, type ClipCamera, type ClipScene } from "@/lib/canvas/clip-render";
+import {
+  EXPORT_INSET,
+  bareClockCovers,
+  clipClock,
+  drawBareClock,
+  drawClipFrame,
+  drawExportOverlay,
+  followCamera,
+  groupCamera,
+  mistakeCamera,
+  type ClipCamera,
+  type ClipPin,
+  type ClipScene,
+} from "@/lib/canvas/clip-render";
 import { STAGE_SIZE, createScene, type Scene } from "@/lib/canvas/scene";
 import { noteAlpha } from "@/lib/replay/sketch";
 import type { RoundData } from "@/lib/replay/types";
@@ -14,11 +27,13 @@ import type { PlayableClip } from "./use-clip-scene";
 
 export interface RenderOptions {
   /**
-   * Leaves the title, the kills and the clock out, for a picture this many CSS
-   * px wide: players and names keep their size on the screen. Without it the
-   * frame is the file's, scaled.
+   * Leaves all words but the clock out, for a picture this many CSS px wide:
+   * players and names keep their size on the screen. Without it the frame is
+   * the file's, scaled.
    */
   bare?: number;
+  /** Numbered notes; a file goes without them. */
+  pins?: readonly ClipPin[];
   /** Off for prefers-reduced-motion. */
   pulse?: boolean;
 }
@@ -93,21 +108,22 @@ export function createClipFilm(
   { radar, worldToCanvas, weapon }: { radar: HTMLImageElement | null; worldToCanvas: ClipScene["worldToCanvas"]; weapon: (key: string) => string }
 ): ClipFilm {
   const { clip } = c;
+  const mistake = clip.kind === "finding";
   const scene: ClipScene = {
     data,
     worldToCanvas,
     steamId: c.steamId ?? "",
-    targetSteamId: null,
-    severity: "low",
-    marker: false,
+    targetSteamId: clip.target ?? null,
+    severity: clip.severity ?? "low",
+    marker: mistake,
     focus: clip.focus,
   };
   const heroes = clip.players?.length ? clip.players : c.steamId ? [c.steamId] : null;
-  // Only what the film shows: the heroes' kills (everybody's on the whole map) from the played segments.
+  // Only what the film shows: the heroes' kills (everybody's on the whole map, a mistake's player's death too) from the played segments.
   const own: RoundData = {
     ...data,
     kills: data.kills.filter(
-      (k) => (!heroes || heroes.includes(k.attackerSteamId)) && clip.segments.some((s) => k.tick >= s.from && k.tick <= s.to)
+      (k) => (!heroes || heroes.includes(k.attackerSteamId) || (mistake && heroes.includes(k.victimSteamId))) && clip.segments.some((s) => k.tick >= s.from && k.tick <= s.to)
     ),
   };
   const overlay = filmOverlay({ title: c.title, subtitle: c.subtitle }, weapon);
@@ -115,28 +131,33 @@ export function createClipFilm(
   const said = clip.drawings?.some((d) => d.text);
   const inset = said ? { ...EXPORT_INSET, bottom: EXPORT_INSET.bottom + CAPTION_ROOM } : EXPORT_INSET;
   const map = heroes ? null : wholeMapCamera(radar, inset);
+  const still = mistake ? mistakeCamera(scene) : null;
   // A team play keeps everyone in it who is alive on the picture.
-  const follow = heroes && (heroes.length > 1 ? groupCamera(scene, heroes) : (tick: number) => followCamera({ ...scene, steamId: heroes[0] }, tick));
+  const follow = still ? () => still : heroes && (heroes.length > 1 ? groupCamera(scene, heroes) : (tick: number) => followCamera({ ...scene, steamId: heroes[0] }, tick));
   const camera = (tick: number): ClipCamera => map ?? (follow ? onMap(follow(tick), radar) : wholeMapCamera(radar, inset));
   return {
     camera,
     makeRender: (painter = clipPainter(c, radar)) =>
-      (ctx, size, tick, { bare, pulse } = {}) => {
+      (ctx, size, tick, { bare, pulse, pins } = {}) => {
+        const px = size / Math.min(LAYOUT, bare ?? LAYOUT);
+        const clock = clipClock(data, tick, clip.focus);
         drawClipFrame(ctx, size, painter, scene, {
           at: tick,
           camera: camera(tick),
-          px: size / Math.min(LAYOUT, bare ?? LAYOUT),
+          px,
           pulse,
+          pins,
+          covers: bare == null ? undefined : bareClockCovers(size / px),
           inset: bare == null ? inset : undefined,
           under: (on, ui) => {
             for (const d of clip.drawings ?? []) drawNoteShapes(on, d.shapes, worldToCanvas, ui, noteAlpha(d.tick, tick));
           },
         });
-        if (bare != null) return;
+        if (bare != null) return drawBareClock(ctx, size, px, clock, overlay.monoFont);
         // Two notes close together: the nearer one speaks.
         const said = (clip.drawings ?? []).filter((d) => d.text).sort((a, b) => Math.abs(a.tick - tick) - Math.abs(b.tick - tick))[0];
         const caption = said?.text ? { text: said.text, alpha: noteAlpha(said.tick, tick) } : null;
-        drawExportOverlay(ctx, size, { ...overlay, clock: clipClock(data, tick, clip.focus), caption }, own, tick);
+        drawExportOverlay(ctx, size, { ...overlay, clock, caption }, own, tick);
       },
   };
 }

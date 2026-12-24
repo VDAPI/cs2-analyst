@@ -10,7 +10,8 @@ interface Props {
 /**
  * GET /api/matches/[matchId]/bombs?round=1
  *
- * Returns bomb events for a round (used by replay viewer for bomb marker).
+ * Returns bomb events for a round (used by replay viewer for bomb marker),
+ * for a clip or moment link none after its last second.
  */
 export async function GET(req: Request, { params }: Props) {
   const { matchId } = await params;
@@ -30,6 +31,7 @@ export async function GET(req: Request, { params }: Props) {
     where: { matchId_number: { matchId, number: roundNum } },
     include: {
       bombs: {
+        where: access.window ? { tick: { lte: access.window.to } } : undefined,
         orderBy: { tick: "asc" },
         select: {
           tick: true,

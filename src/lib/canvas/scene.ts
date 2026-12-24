@@ -10,9 +10,9 @@ import { playersAt } from "@/lib/replay/frames";
 import { roundPlayers } from "@/lib/replay/round-state";
 import { drawFloorLabel, makeWorldToCanvas, type RadarConfig } from "./radar";
 import { CANVAS_COLORS as C, alpha, sideColor } from "./palette";
-import { LabelLayout, type LabelItem } from "./labels";
+import { LabelLayout, crowded, type LabelItem } from "./labels";
 import { prepareRadar, type PreparedRadar } from "./radar-image";
-import { BombClock, drawBomb, drawDeaths, drawMistakeBadge, drawMistakeLine, drawMistakeRing, drawShotOrigins, mistakeStrength, type Body } from "./scene-events";
+import { BombClock, drawBomb, drawDeaths, drawMistakeBadge, drawMistakeLine, drawMistakeRing, drawShotOrigins, killLines, mistakeStrength, type Body } from "./scene-events";
 import { LabelType, drawLabel, drawLeader, drawSlot, drawToken, tokenRadius, type LabelLook, type LabelText, type Token } from "./scene-players";
 import { blindLeft, bombAt, roundFacts, shortWeapon, type RoundFacts } from "./scene-round";
 import type { Paint } from "./scene-shapes";
@@ -239,14 +239,14 @@ export function createScene(options: SceneOptions): Scene {
     if (frame.labels !== "off") {
       const texts = new Map<string, LabelText>();
       const items: LabelItem[] = [];
-      const add = (id: string, p: Circle, t: LabelText, more?: Pick<LabelItem, "look" | "clear">) => {
+      const add = (id: string, p: Circle, t: LabelText, more?: Pick<LabelItem, "look">) => {
         texts.set(id, t);
         items.push({ id, x: p.x, y: p.y, r: p.r, w: t.w, h: t.h, ...more });
       };
       const lying = bodies.filter((b) => b.fresh && inView(b));
       for (const b of lying) {
         const name = round.nameOf.get(b.kill.victimSteamId) ?? b.kill.victimName;
-        add(b.kill.victimSteamId, b, kit.text.layout(ctx, { name, health: 0, weapon: "" }, "nick", small), b.from ? { clear: { x1: b.from.x, y1: b.from.y, x2: b.x, y2: b.y } } : undefined);
+        add(b.kill.victimSteamId, b, kit.text.layout(ctx, { name, health: 0, weapon: "" }, "nick", small));
       }
       for (const t of tokens) {
         const mode = t.p.steamId === selected && (!small || frame.selectedInFull) ? "full" : "small";
@@ -260,15 +260,19 @@ export function createScene(options: SceneOptions): Scene {
           blocks,
           soft: layers.grenades ? [...letters, ...clouds] : letters,
           view,
+          lines: killLines(paint, round, tick),
           future: () => LOOK_AHEAD_S.map((s) => futureSpots(frame.data, tick + s * TICK_RATE, at, lying)),
+          futureLines: () => LOOK_AHEAD_S.map((s) => killLines(paint, round, tick + s * TICK_RATE)),
         },
         dt
       );
+      const close = crowded(items);
       const looks = items.map((i): LabelLook => ({
         color: sideColor(round.sideOf.get(i.id)),
         anchor: i,
         health: byId.get(i.id)?.health ?? 0,
         selected: i.id === selected,
+        inCrowd: close.has(i.id),
       }));
       items.forEach((i, n) => {
         const box = spots.get(i.id);

@@ -38,7 +38,7 @@ function Row({
       aria-current={current || undefined}
       className={cn(
         "border-t border-[var(--divider)] transition-colors",
-        current ? "bg-[var(--accent-2-muted)] shadow-[inset_3px_0_0_var(--accent-2)]" : "hover:bg-[var(--surface-2)]"
+        current ? "bg-[var(--surface-3)] shadow-[inset_3px_0_0_var(--accent-2)]" : "hover:bg-[var(--surface-2)]"
       )}
     >
       <div className="flex items-start">
@@ -68,7 +68,7 @@ function RemoveButton({ onRemove }: { onRemove: () => void }) {
       className={cn(
         "my-1 mr-1 flex h-10 min-w-10 pointer-coarse:h-11 pointer-coarse:min-w-11 shrink-0 items-center justify-center rounded-lg text-xs font-semibold transition-colors",
         focusRing,
-        asking ? "bg-[var(--mistake-muted)] px-2.5 text-[var(--mistake)]" : "text-[var(--text-tertiary)] hover:bg-[var(--surface-3)] hover:text-[var(--mistake)]"
+        asking ? "bg-[var(--mistake-muted)] px-2.5 text-[var(--mistake)]" : "text-[var(--text-tertiary)] hover:bg-[var(--surface-4)] hover:text-[var(--mistake)]"
       )}
     >
       {asking ? t("replay2d.draw.removeSure") : <Trash2 className="h-4 w-4" aria-hidden />}
@@ -88,7 +88,7 @@ function EditButton({ note }: { note: ReplayNote }) {
       aria-label={t("replay2d.draw.edit")}
       title={t("replay2d.draw.edit")}
       className={cn(
-        "my-1 flex h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11 shrink-0 items-center justify-center rounded-lg text-[var(--text-tertiary)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--text-primary)]",
+        "my-1 flex h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11 shrink-0 items-center justify-center rounded-lg text-[var(--text-tertiary)] transition-colors hover:bg-[var(--surface-4)] hover:text-[var(--text-primary)]",
         focusRing
       )}
     >

@@ -233,10 +233,20 @@ export function lastKillIndex(kills: RoundKill[], tick: number): number {
   return kills.findLastIndex((k) => k.tick <= tick);
 }
 
+const livesAt = (state: RoundState, l: PlayerLine, tick: number) => tick < l.until || (l.until === state.end && !l.kill);
+
 /** Players alive on both sides at `tick`. */
 export function aliveAt(state: RoundState, tick: number): Alive {
-  const count = (s: Side) => state.lines[s].filter((l) => tick < l.until || (l.until === state.end && !l.kill)).length;
+  const count = (s: Side) => state.lines[s].filter((l) => livesAt(state, l, tick)).length;
   return { CT: count("CT"), T: count("T") };
+}
+
+/**
+ * Is this player alive at `tick`? Ask this, never `isAlive` of the last sample:
+ * it still says yes for a moment after the kill, and for good when the round ends with it.
+ */
+export function isLiving(state: RoundState, steamId: string, tick: number): boolean {
+  return [...state.lines.CT, ...state.lines.T].some((l) => l.steamId === steamId && livesAt(state, l, tick));
 }
 
 // ─── Stepping from event to event ────────────────────────
