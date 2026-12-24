@@ -15,7 +15,7 @@ const CSS = `
   html, body { background: white !important; overflow: visible !important; height: auto !important }
   body > *:not(.rival-sheet) { display: none !important }
   .rival-sheet {
-    display: block; color: black; font-size: 11px; line-height: 1.35;
+    display: block; color: black; font-size: 12px; line-height: 1.35;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
     --canvas: white; --text-primary: black; --text-secondary: black; --on-accent: black;
     --t-gold: color-mix(in srgb, var(--warning) 80%, black); --flash: color-mix(in srgb, var(--warning) 65%, black);

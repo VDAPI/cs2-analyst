@@ -43,8 +43,8 @@ export const teamRivalEn: Messages["teamRival"] = {
   mapAlt: "{moment}, {side}: {title}",
   topTitle: "What matters",
   unit: {
-    fullT: "T full buys",
-    fullCt: "CT full buys",
+    fullT: "T fulls",
+    fullCt: "CT fulls",
     entries: "hits",
     times: "times",
     roundsCt: "CT rounds",
