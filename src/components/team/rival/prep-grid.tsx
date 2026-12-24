@@ -81,8 +81,9 @@ function Nades({ view }: { view: CellView }) {
         <li key={i} className="flex min-w-0 items-center gap-2">
           <span aria-hidden className={cn("h-2.5 w-2.5 shrink-0 rounded-full", NADE_DOT[n.type] ?? NADE_DOT.SMOKE)} />
           <span className="min-w-0 truncate">{n.name}</span>
-          <span className="min-w-0 shrink-[999] truncate text-[var(--text-secondary)]">{n.who}</span>
-          <span className="ml-auto shrink-0 font-mono tabular-nums text-[var(--text-secondary)]">
+          {/* The thrower gives way first: what lands where is the point. */}
+          <span className="min-w-0 flex-1 truncate text-[var(--text-secondary)]">{n.who}</span>
+          <span className="shrink-0 font-mono tabular-nums text-[var(--text-secondary)]">
             {n.clock}
             {n.share && <span className="ml-2.5 text-[var(--text-primary)]">{n.share}</span>}
           </span>
@@ -147,11 +148,11 @@ function Cell({ ctx, cell, look }: { ctx: SheetContext; cell: PrepCell; look: Ce
                     </b>
                   </span>
                 ))}
+                {view.second && <span className="text-[var(--text-primary)]">{view.second}</span>}
               </p>
             )}
             <p className={cn("flex flex-wrap content-start gap-x-3 gap-y-0.5 text-sm leading-snug text-[var(--text-secondary)]", view.figures.length > 0 ? "mt-1.5" : "mt-0.5")}>
               {view.result && <b className="font-medium text-[var(--text-primary)]">{view.result}</b>}
-              {view.second && <span className="text-[var(--text-primary)]">{view.second}</span>}
               {view.facts.map((f) => (
                 <span key={f}>{f}</span>
               ))}
