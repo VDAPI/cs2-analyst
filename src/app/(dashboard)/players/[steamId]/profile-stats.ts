@@ -1,5 +1,4 @@
 /** The profile tabs' numbers from stored rounds. Pure: `load.ts` reads the rows. */
-import type { WeaponStat } from "@/components/charts/weapon-bar-chart";
 import { detectClutchesBySide, type ClutchSize } from "@/lib/utils/clutches";
 import { weaponDisplayName } from "@/lib/utils/formatters";
 import { WEAPON_LABEL } from "@/lib/utils/weapons";
@@ -17,8 +16,16 @@ export function weaponName(code: string): string {
   return WEAPON_LABEL[code] ?? weaponDisplayName(code);
 }
 
+export interface WeaponStat {
+  weapon: string;
+  displayName: string;
+  kills: number;
+  headshots: number;
+  hsPercent: number;
+}
+
 /** Kills per weapon, most used first. */
-export function weaponStats(matches: KillMatch[], top = 10): WeaponStat[] {
+export function weaponStats(matches: KillMatch[]): WeaponStat[] {
   const acc = new Map<string, { kills: number; headshots: number }>();
   for (const m of matches) {
     for (const k of m.rounds.flatMap((r) => r.kills).filter(m.isFrag)) {
@@ -30,8 +37,7 @@ export function weaponStats(matches: KillMatch[], top = 10): WeaponStat[] {
   }
   return [...acc.entries()]
     .map(([weapon, w]) => ({ weapon, displayName: weaponName(weapon), ...w, hsPercent: share(w.headshots, w.kills) ?? 0 }))
-    .sort((a, b) => b.kills - a.kills)
-    .slice(0, top);
+    .sort((a, b) => b.kills - a.kills || b.headshots - a.headshots);
 }
 
 export const BUY_GROUPS = ["PISTOL", "ECO", "FORCE_BUY", "FULL_BUY"] as const;
@@ -91,10 +97,20 @@ export interface MultiKillRound {
   date: Date;
 }
 
+export interface ClutchRound {
+  size: ClutchSize;
+  won: boolean;
+  roundNumber: number;
+  matchId: string;
+  map: string;
+  date: Date;
+}
+
 export function clutchStats(matches: KillMatch[], steamId: string) {
   const bySize: Record<ClutchSize, { won: number; attempted: number }> = {
     1: { won: 0, attempted: 0 }, 2: { won: 0, attempted: 0 }, 3: { won: 0, attempted: 0 }, 4: { won: 0, attempted: 0 }, 5: { won: 0, attempted: 0 },
   };
+  const rounds: ClutchRound[] = [];
   for (const m of matches) {
     const clutches = detectClutchesBySide({
       rounds: m.rounds.map((r) => ({ id: r.id, number: r.number, winner: r.winner, kills: r.kills })),
@@ -105,10 +121,11 @@ export function clutchStats(matches: KillMatch[], steamId: string) {
       if (c.clutcherSteamId !== steamId) continue;
       bySize[c.size].attempted++;
       if (c.won) bySize[c.size].won++;
+      rounds.push({ size: c.size, won: c.won, roundNumber: c.roundNumber, matchId: m.id, map: m.map, date: m.date });
     }
   }
   const sum = (k: "won" | "attempted") => Object.values(bySize).reduce((s, c) => s + c[k], 0);
-  return { bySize, won: sum("won"), attempted: sum("attempted") };
+  return { bySize, rounds, won: sum("won"), attempted: sum("attempted") };
 }
 
 /** Rounds with 3+ kills, newest match first. */

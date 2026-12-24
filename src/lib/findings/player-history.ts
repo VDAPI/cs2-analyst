@@ -21,6 +21,7 @@ export interface Point {
 }
 
 export interface HistoryKill extends SituationKill {
+  victimName: string;
   attackerPos: Point;
   victimPos: Point;
 }
@@ -180,47 +181,6 @@ export function mapShares(situations: Array<Pick<HistorySituation, "match">>, ma
     .filter((r) => r.count > 0)
     .map((r) => ({ ...r, perMatch: r.count / r.matches }))
     .sort((a, b) => Number(b.matches > 1) - Number(a.matches > 1) || b.perMatch - a.perMatch || b.count - a.count);
-}
-
-// ─── Positions ───────────────────────────────────────────
-
-export interface PositionRow {
-  map: string;
-  side: Side;
-  place: string;
-  kills: number;
-  deaths: number;
-}
-
-export interface PositionInput {
-  map: string;
-  sideOf: (round: number) => Side;
-  kills: Array<Pick<HistoryKill, "roundNumber" | "attackerSteamId" | "victimSteamId" | "attackerPos" | "victimPos">>;
-}
-
-/** Kills made from and deaths taken at every place, most used first. A spot without a name is left out. */
-export function positionRows(
-  matches: PositionInput[],
-  steamId: string,
-  placeOf: (map: string, p: Point) => string | null
-): PositionRow[] {
-  const acc = new Map<string, PositionRow>();
-  for (const m of matches) {
-    for (const k of m.kills) {
-      if (k.attackerSteamId === k.victimSteamId) continue;
-      const killer = k.attackerSteamId === steamId;
-      if (!killer && k.victimSteamId !== steamId) continue;
-      const place = placeOf(m.map, killer ? k.attackerPos : k.victimPos);
-      if (!place) continue;
-      const side = m.sideOf(k.roundNumber);
-      const key = `${m.map}|${side}|${place.toLowerCase()}`;
-      const row = acc.get(key) ?? { map: m.map, side, place, kills: 0, deaths: 0 };
-      if (killer) row.kills++;
-      else row.deaths++;
-      acc.set(key, row);
-    }
-  }
-  return [...acc.values()].sort((a, b) => b.kills + b.deaths - (a.kills + a.deaths) || a.place.localeCompare(b.place));
 }
 
 // ─── Rates against pros ──────────────────────────────────
