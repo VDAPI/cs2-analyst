@@ -1,7 +1,8 @@
 import type { MessageKey, TFunction } from "@/lib/i18n/translate";
 import { roundClock } from "@/lib/team/breakdown-text";
 import { EARLY_ENTRY_S, type Habit } from "@/lib/team/habits";
-import { median } from "@/lib/team/prep";
+import { median, USUAL_FROM } from "@/lib/team/prep";
+import { SIDE_VAR } from "@/components/studio/tones";
 
 /** One habit in words, shared by the screen and the printed page. */
 export interface HabitView {
@@ -23,48 +24,96 @@ const UNIT: Record<Habit["kind"], MessageKey> = {
   awp: "teamRival.unit.fullCt",
   window: "teamRival.unit.fullCt",
   sign: "teamRival.unit.times",
+  opening: "teamRival.unit.won",
+  fake: "teamRival.unit.times",
+  pick: "teamRival.unit.roundsCt",
   push: "teamRival.unit.roundsCt",
   buy: "teamRival.unit.times",
   pistols: "teamRival.unit.pistols",
 };
+const AWP_UNIT = { who: "teamRival.unit.fullCt", attack: "teamRival.unit.fullT", none: "teamRival.unit.full" } as const;
 
 const SIGN = { nukeSecret: "signNukeSecret", infernoB: "signInfernoB" } as const;
 
 function words(t: TFunction, names: Record<string, string>, h: Habit): { title: string; facts: string[]; answer: string | null } {
-  const early = roundClock(EARLY_ENTRY_S);
   switch (h.kind) {
     case "aim": {
-      const against = h.answer && h.answer.site === h.site;
       const other = h.site === "A" ? "B" : "A";
+      const wrong = h.won.n * 2 <= h.won.of && h.other != null && h.other.n >= 2 && h.other.won * 2 > h.other.n;
       return {
-        title: h.answer && !against ? t("teamRival.habit.aimWrong", { site: h.site, other }) : h.lanes.length > 0 ? t("teamRival.habit.aimVia", { site: h.site, lanes: h.lanes.join(" + ") }) : t("teamRival.habit.aim", { site: h.site }),
-        facts: [t("teamRival.won", { n: h.won, of: h.n }), ...(h.other ? [t("teamRival.second", { name: t("teamRival.siteOther", { site: other }), ...h.other })] : [])],
+        title: wrong ? t("teamRival.habit.aimWrong", { site: h.site, other }) : h.lanes.length > 0 ? t("teamRival.habit.aimVia", { site: h.site, lanes: h.lanes.join(" + ") }) : t("teamRival.habit.aim", { site: h.site }),
+        facts: [
+          t(h.wonFull ? "teamRival.wonFull" : "teamRival.won", { ...h.won }),
+          // Why three: said instead of the other site, which has its own line in the full-buy cell.
+          ...(h.held
+            ? [t("teamRival.held", { site: h.site, n: h.held.three.n, of: h.held.three.of, m: h.held.fewer.n, ofM: h.held.fewer.of })]
+            : h.other
+              ? [t("teamRival.second", { name: t("teamRival.siteOther", { site: other }), ...h.other })]
+              : []),
+        ],
         answer: h.answer && t("teamRival.answer.stack", { site: h.answer.site }),
       };
     }
-    case "tempo":
+    case "tempo": {
+      const early = roundClock(EARLY_ENTRY_S);
+      const usual = roundClock(median(h.times));
+      const first = t("teamRival.earliest", { clock: roundClock(h.times[0]) });
       return {
-        title: t(h.pace === "slow" ? "teamRival.habit.slow" : h.pace === "fast" ? "teamRival.habit.fast" : "teamRival.habit.tempo", { clock: early }),
-        facts: [t("teamRival.earliest", { clock: roundClock(h.times[0]) }), t("teamRival.usually", { clock: roundClock(median(h.times)) })],
+        title: h.pace === "slow" ? t("teamRival.habit.slow", { clock: usual }) : h.pace === "fast" ? t("teamRival.habit.fast", { clock: early }) : t("teamRival.habit.tempo", { clock: early }),
+        facts: h.pace === "slow" ? [h.n === h.of ? t("teamRival.neverBefore", { clock: early }) : t("teamRival.lateIn", { clock: early, n: h.n, of: h.of }), first, t("teamRival.noPistols")] : [first, ...(h.of >= USUAL_FROM ? [t("teamRival.usually", { clock: usual })] : [])],
         answer: h.answer && t("teamRival.answer.noEarlyRotation", { clock: early }),
       };
-    case "awp":
+    }
+    case "awp": {
+      const who = names[h.steamId ?? ""] ?? "";
+      const attack = h.attack.of > 0 ? [t("teamRival.awpAttack", { ...h.attack })] : [];
       return {
-        title: h.steamId ? t("teamRival.habit.awp", { name: names[h.steamId] ?? "" }) : t("teamRival.habit.noAwp"),
-        facts: [...(h.spot ? [t("teamRival.awpSpot", { ...h.spot })] : []), ...(h.steamId && h.attack.of > 0 ? [t("teamRival.awpAttack", { ...h.attack })] : [])],
+        title: h.mode === "who" ? t("teamRival.habit.awp", { name: who }) : t(h.mode === "attack" ? "teamRival.habit.noAwpAttack" : "teamRival.habit.noAwp"),
+        facts: h.mode === "who" ? [...(h.spot ? [t("teamRival.awpSpot", { ...h.spot })] : []), ...attack] : h.mode === "attack" && who ? [t("teamRival.awpDefence", { name: who, ...h.defence })] : [],
         answer: h.answer && t("teamRival.answer.longAngles"),
       };
-    case "window":
+    }
+    case "window": {
+      const gone = roundClock(h.clearS);
+      const fire = h.fire.n > 0 ? [t("teamRival.fire", { ...h.fire })] : [];
       return {
-        title: t("teamRival.habit.window", { place: h.place, clock: roundClock(h.clearS) }),
-        facts: [h.again === 0 ? t("teamRival.noSecond") : t("teamRival.again", { n: h.again, of: h.n }), ...(h.alone ? [t("teamRival.alone", { ...h.alone })] : [])],
-        answer: h.answer && t("teamRival.answer.goAfter", { place: h.answer.place, clock: roundClock(h.answer.s) }),
+        title: h.mode === "open" ? t("teamRival.habit.window", { place: h.place, clock: gone }) : t("teamRival.habit.windowHeld", { place: h.place }),
+        facts:
+          h.mode === "open"
+            ? [t("teamRival.clearAfter", { n: h.fire.of - h.fire.n, of: h.fire.of }), ...(h.alone ? [t("teamRival.alone", { ...h.alone })] : [])]
+            : [t("teamRival.goneAt", { clock: gone }), t("teamRival.rushIn", { n: h.fell.in, m: h.fell.out }), ...fire, ...(h.breakS != null ? [t("teamRival.breaks", { clock: roundClock(h.breakS) })] : [])],
+        answer: h.answer && (h.answer.key === "goAfter" ? t("teamRival.answer.goAfter", { place: h.answer.place, clock: roundClock(h.answer.s) }) : t("teamRival.answer.waitFire", { place: h.answer.place })),
       };
+    }
     case "sign":
       return {
-        title: t(`teamRival.habit.${SIGN[h.sign]}`),
-        facts: [...(h.sign === "nukeSecret" ? [t("teamRival.by", { clock: "1:40" })] : []), t("teamRival.without", { ...h.without })],
+        title: t(`teamRival.habit.${SIGN[h.sign]}`, { n: h.points.length }),
+        facts: [
+          ...(h.sign === "nukeSecret" ? [t("teamRival.by", { clock: "1:40" })] : []),
+          t("teamRival.without", { ...h.without }),
+          ...(h.sign === "nukeSecret" && h.then.A + h.then.B > 0 ? [t("teamRival.then", { a: h.then.A, b: h.then.B })] : []),
+        ],
         answer: h.answer && t(`teamRival.answer.${SIGN[h.answer.key]}`),
+      };
+    case "opening": {
+      const by = roundClock(h.beforeS);
+      return {
+        title: t("teamRival.habit.opening"),
+        facts: [
+          t("teamRival.withIt", { ...h.with }),
+          t("teamRival.lookFor", { place: h.place, clock: by, ...h.first }),
+          ...(h.from ? [t("teamRival.shotFrom", { name: names[h.from.steamId ?? ""] ?? "", place: h.from.place, n: h.from.n }).trim()] : []),
+        ],
+        answer: h.answer && t(h.from ? "teamRival.answer.stayBackFrom" : "teamRival.answer.stayBack", { place: h.place, clock: by, from: h.from?.place ?? "" }),
+      };
+    }
+    case "fake":
+      return { title: t("teamRival.habit.fake", { place: h.place, site: h.site }), facts: [], answer: h.answer && t("teamRival.answer.stayOn", { site: h.site }) };
+    case "pick":
+      return {
+        title: t("teamRival.habit.pick", { place: h.place, clock: roundClock(h.beforeS) }),
+        facts: [t("teamRival.duels", { ...h.duels }), ...(h.from ? [t("teamRival.shotFrom", { name: "", place: h.from.place, n: h.from.n }).trim()] : [])],
+        answer: h.answer && t("teamRival.answer.smokeFirst", { place: h.place }),
       };
     case "push":
       return { title: t("teamRival.habit.push", { place: h.place }), facts: [t("teamRival.duels", { ...h.duels })], answer: h.answer && t("teamRival.answer.pair", { place: h.answer.place }) };
@@ -75,16 +124,18 @@ function words(t: TFunction, names: Record<string, string>, h: Habit): { title: 
   }
 }
 
+/** Colour of a habit's number: its side's, none when it holds on both. */
+export const habitColor = (h: Habit): string => (h.kind === "buy" && h.both) || h.kind === "pistols" ? "var(--text-primary)" : SIDE_VAR[h.side];
+
 export function habitView(t: TFunction, names: Record<string, string>, h: Habit, maps: number): HabitView {
   const { title, facts, answer } = words(t, names, h);
   return {
     value: `${h.n}/${h.of}`,
-    unit: t(UNIT[h.kind]),
+    unit: t(h.kind === "awp" ? AWP_UNIT[h.mode] : UNIT[h.kind]),
     title,
     facts,
     scope: h.everywhere && maps > 1 ? t("teamRival.overMaps", { n: maps }) : null,
     answer,
-    // Long angles without an AWP against us are held while they attack.
-    ours: h.kind === "awp" && h.answer ? "CT" : h.side === "CT" ? "T" : "CT",
+    ours: h.side === "CT" ? "T" : "CT",
   };
 }

@@ -58,7 +58,7 @@ export function SheetPrint({ ctx, cells, habits, buy, sample }: { ctx: SheetCont
                     </li>
                   ))}
                 </ul>
-                {cell.moment === "pistol" && cell.sample && (cell.side === "CT" || cell.sample.site) && <CellMap ctx={ctx} cell={cell} view={view} size="sm" aspect={1.6} className="mt-1" />}
+                {cell.moment === "pistol" && cell.sample && (cell.side === "CT" || cell.sample.site) && <CellMap ctx={ctx} cell={cell} view={view} aspect={1.6} className="mt-1" />}
               </section>
             );
           })}

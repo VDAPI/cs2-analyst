@@ -11,6 +11,7 @@ import { approach, type PrepCell } from "@/lib/team/prep";
 import { cn } from "@/lib/utils/cn";
 import { getMapConfig } from "@/lib/utils/maps";
 import { cellView, type CellView } from "./cell-view";
+import { PHONE_ASPECT } from "./habit-picture";
 import { Fold, FoldBody, FoldCover, MapToggle } from "./fold";
 import { ToBoard } from "./to-board";
 
@@ -42,8 +43,8 @@ export function PrepGrid({ ctx, cells, look }: { ctx: SheetContext; cells: PrepC
   const seen = cells.filter((c) => c.of > 0);
   return (
     <div className={cn("grid min-w-0 grow grid-cols-[minmax(0,1fr)] gap-px bg-[var(--border)]", look !== "pistol" && "@[40rem]/studio:grid-cols-2")}>
-      {seen.map((c) => (
-        <Cell key={`${c.moment}${c.side}`} ctx={ctx} cell={c} look={look} />
+      {seen.map((c, i) => (
+        <Cell key={`${c.moment}${c.side}`} ctx={ctx} cell={c} look={look} start={look === "pistol" && i === 0} />
       ))}
       {look !== "pistol" && seen.length % 2 > 0 && <div aria-hidden className="hidden bg-[var(--surface-1)] @[40rem]/studio:block" />}
     </div>
@@ -53,13 +54,12 @@ export function PrepGrid({ ctx, cells, look }: { ctx: SheetContext; cells: PrepC
 const hasMap = (c: PrepCell) => !!c.sample && (c.side === "T" ? c.sample.site != null : c.sample.positions.some((p) => p.x != null));
 
 /** The picture of a cell: the typical round, with the grenades that come back. */
-export function CellMap({ ctx, cell, view, size, aspect, className }: { ctx: SheetContext; cell: PrepCell; view: CellView; size: "sm" | "md"; aspect?: number; className?: string }) {
+export function CellMap({ ctx, cell, view, aspect, className }: { ctx: SheetContext; cell: PrepCell; view: CellView; aspect?: number; className?: string }) {
   const r = cell.sample!;
   return (
     <PlayMap
       map={ctx.map!}
       label={ctx.t("teamRival.mapAlt", { moment: view.moment, side: view.side, title: view.title })}
-      size={size}
       focus="marks"
       aspect={aspect}
       callouts={ctx.callouts}
@@ -93,7 +93,7 @@ function Nades({ view }: { view: CellView }) {
   );
 }
 
-function Cell({ ctx, cell, look }: { ctx: SheetContext; cell: PrepCell; look: CellLook }) {
+function Cell({ ctx, cell, look, start }: { ctx: SheetContext; cell: PrepCell; look: CellLook; /** Open on a phone. */ start: boolean }) {
   const { t } = ctx;
   const view = cellView(t, ctx.names, cell);
   const color = SIDE_VAR[cell.side];
@@ -121,7 +121,7 @@ function Cell({ ctx, cell, look }: { ctx: SheetContext; cell: PrepCell; look: Ce
   const replay = r && <ReplayLink target={{ matchId: r.matchId, round: r.round, tick: r.tick }} time={r.hitS != null ? roundClock(r.hitS) : undefined} />;
 
   return (
-    <Fold>
+    <Fold start={start}>
       <section aria-label={name} className={cn("flex min-w-0 flex-col bg-[var(--surface-1)]", beside && "@[40rem]/studio:grid @[40rem]/studio:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]")}>
         <div className={cn("relative flex min-w-0 flex-col px-3 py-2.5 sm:px-5", beside && "@[40rem]/studio:pr-3")}>
           <header className="flex min-w-0 items-center gap-2 @[40rem]/studio:min-h-8">
@@ -178,7 +178,8 @@ function Cell({ ctx, cell, look }: { ctx: SheetContext; cell: PrepCell; look: Ce
         {/* At the bottom of the row: the two maps of a pair end, and so start, level. */}
         {drawn && (
           <FoldBody wide={look !== "rare"} className={cn(beside ? "min-w-0 bg-[var(--canvas)] @[40rem]/studio:grid @[40rem]/studio:content-center" : "mt-auto")}>
-            <CellMap ctx={ctx} cell={cell} view={view} size={look === "full" ? "md" : "sm"} aspect={beside ? 0.95 : 1.35} />
+            <CellMap ctx={ctx} cell={cell} view={view} aspect={beside ? 0.95 : 1.35} className="max-[40rem]:hidden" />
+            <CellMap ctx={ctx} cell={cell} view={view} aspect={look === "full" ? 1.5 : PHONE_ASPECT} className="@[40rem]/studio:hidden" />
           </FoldBody>
         )}
       </section>

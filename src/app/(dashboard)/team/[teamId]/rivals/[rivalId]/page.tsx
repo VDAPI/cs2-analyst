@@ -31,12 +31,12 @@ import { RivalAdd } from "@/components/team/rivals/rival-add";
 import { RivalDrop } from "@/components/team/rivals/rival-drop";
 import { TeamFrame } from "@/components/team/team-frame";
 import { cellView } from "@/components/team/rival/cell-view";
-import { habitView } from "@/components/team/rival/habit-view";
-import { HabitList } from "@/components/team/rival/habit-list";
+import { habitColor, habitView } from "@/components/team/rival/habit-view";
+import { HabitCards, HabitList } from "@/components/team/rival/habit-list";
 import { RivalDemoList, RivalPlayers } from "@/components/team/rival/details";
 import { RivalMenu } from "@/components/team/rival/menu";
 import { RivalNotes } from "@/components/team/rival/notes";
-import { PlanBoard, PlanCount, PlanProvider } from "@/components/team/rival/plan";
+import { PlanBoard, PlanCount, PlanJump, PlanProvider, PlanTools } from "@/components/team/rival/plan";
 import { PrepGrid, type SheetContext } from "@/components/team/rival/prep-grid";
 import { RareSection } from "@/components/team/rival/rare-section";
 import { SheetPrint } from "@/components/team/rival/sheet-print";
@@ -189,24 +189,35 @@ export default async function RivalPage({ params, searchParams }: Props) {
       </span>
     ));
   const planMap = map ?? PLAN_ANY;
+  const answers = top.flatMap((h) => {
+    const v = habitView(t, sheet.names, h, sheet.maps);
+    return v.answer ? [{ map: h.everywhere ? PLAN_ANY : planMap, side: v.ours, text: v.answer }] : [];
+  });
+  // "The same on two maps" only when each of them says so.
+  const everywhere = sheet.maps > 1 && top.every((h) => (h.perMap?.length ?? 0) === sheet.maps && h.perMap!.every((m) => m.n * 2 > m.of));
   const topPanel = (
     <Panel
       id="rival.top"
-      title={t("teamRival.topTitle")}
+      title={t(map ? "teamRival.topTitle" : everywhere ? "teamRival.sameOnMaps" : "teamRival.topTitle", { n: sheet.maps })}
       actions={<span className="ml-auto truncate font-mono text-[13px] tabular-nums text-[var(--text-secondary)]">{sample}</span>}
       summary={top.map((h) => (
-        <span key={h.kind} style={{ color: SIDE_VAR[h.side] }}>
+        <span key={h.kind} style={{ color: habitColor(h) }}>
           {h.n}/{h.of}
         </span>
       ))}
     >
-      <HabitList ctx={sheet} habits={top} />
+      {map ? <HabitList ctx={sheet} habits={top} /> : <HabitCards ctx={sheet} habits={top} />}
     </Panel>
   );
 
   const planPanel = (
-    <Panel id="rival.plan" title={t("teamRival.planTitle")} summary={<PlanCount map={planMap} />}>
-      <PlanBoard map={planMap} stacked={!map} />
+    <Panel
+      id="rival.plan"
+      title={t("teamRival.planTitle")}
+      summary={<PlanCount map={planMap} />}
+      actions={<PlanTools map={planMap} title={`${rival.name} · ${map ? mapDisplayName(map) : t("teamRival.anyMap")}`} answers={answers} />}
+    >
+      <PlanBoard map={planMap} />
     </Panel>
   );
 
@@ -223,6 +234,7 @@ export default async function RivalPage({ params, searchParams }: Props) {
                 { map: t("teamRival.otherMap"), matches: maps.reduce((n, m) => n + m.matches, 0), href: `${base}?map=${PLAN_ANY}`, active: map === null },
               ]}
             />
+            <PlanJump map={planMap} />
             {typical.length > 0 && (
               <Link href={playlistHref(typical, 0, true)} className={cn(buttonVariants({ variant: "cta" }), "h-9 whitespace-nowrap px-4")}>
                 <Play className="h-3.5 w-3.5 fill-current" aria-hidden />
@@ -239,30 +251,31 @@ export default async function RivalPage({ params, searchParams }: Props) {
             {t("teamRival.noMapDemo", { map: query.map === PLAN_ANY ? t("teamRival.thisMap") : mapDisplayName(query.map ?? "") })}
           </p>
         )}
-        <StudioColumns
-          className="border-b border-[var(--border)] @[60rem]/studio:[&:not(:has(>[data-strip=true]))]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]"
-          left={{ panels: ["rival.top"], content: topPanel }}
-          right={
-            pistols.length > 0
-              ? {
-                  panels: ["rival.prep"],
-                  content: (
-                    <Panel id="rival.prep" title={t("teamRival.pistols")} summary={inShort(pistols)} stripSummary={<span />}>
-                      <PrepGrid ctx={sheet} cells={pistols} look="pistol" />
-                      {buy && <BuyLine ctx={sheet} buy={buy} />}
-                    </Panel>
-                  ),
-                }
-              : { panels: ["rival.plan"], content: planPanel }
-          }
-        />
-        <PanelGroup panels={[...(full.length > 0 ? ["rival.rest"] : []), ...(pistols.length > 0 ? ["rival.plan"] : [])]}>
+        {pistols.length > 0 && (
+          <StudioColumns
+            className="border-b border-[var(--border)] @[60rem]/studio:[&:not(:has(>[data-strip=true]))]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]"
+            left={{ panels: ["rival.top"], content: topPanel }}
+            right={{
+              panels: ["rival.prep"],
+              content: (
+                <Panel id="rival.prep" title={t("teamRival.pistols")} summary={inShort(pistols)} stripSummary={<span />}>
+                  <PrepGrid ctx={sheet} cells={pistols} look="pistol" />
+                  {buy && <BuyLine ctx={sheet} buy={buy} />}
+                </Panel>
+              ),
+            }}
+          />
+        )}
+        <PanelGroup panels={[...(pistols.length > 0 ? [] : ["rival.top"]), ...(full.length > 0 ? ["rival.rest"] : []), "rival.plan"]}>
+          {pistols.length === 0 && topPanel}
           {full.length > 0 && (
             <Panel id="rival.rest" title={t("teamRival.rest")} summary={inShort(full)}>
               <PrepGrid ctx={sheet} cells={full} look="full" />
             </Panel>
           )}
-          {pistols.length > 0 && planPanel}
+          <div id="rival-plan" className="scroll-mt-4 border-b border-[var(--border)]">
+            {planPanel}
+          </div>
         </PanelGroup>
         {map && report && <Doors base={base} map={map} t={t} counts={analysisCounts(report, lanes)} />}
         {after.length > 0 && (
