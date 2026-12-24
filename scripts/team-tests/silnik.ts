@@ -6,10 +6,13 @@
 import { analyzeRival, versusFull, type AntiStratGrenade, type AntiStratMatch, type AntiStratMapContext, type RoundBreakdown } from "../../src/lib/team/antistrat";
 import { ctSpotOf, ctZoneOf, ctZoneOrder, mapLanes, placeKey, registerMapLanes, shortPlace, sideOfPlace } from "../../src/lib/team/map-lanes";
 import { deriveLanes } from "../../src/lib/team/map-lanes-derive";
+import { cellAreas, undrawnAreas } from "../../src/lib/team/board-places";
 import { landingPlace } from "../../src/lib/team/landing";
 import { evenAtPlant, lossReason } from "../../src/lib/team/loss-reason";
 import { commonPlay, groupName, groupPaces, nadeUse, playGroups, playKey, playName, playOf, setupSpots, setupZones } from "../../src/lib/team/plays";
 import { zoneProposals } from "../../src/lib/team/zone-proposals";
+import { insidePolygon } from "../../src/lib/team/zones";
+import { MAP_CONFIGS } from "../../src/lib/utils/maps";
 import { createT } from "../../src/lib/i18n/translate";
 import { humanizePlace, placeLookup, PLACE_CELL, type PlaceCell } from "../../src/lib/analysis/places";
 import cellData from "../fixtures/callout-cells.json";
@@ -238,6 +241,16 @@ export function run(check: (label: string, ok: boolean) => void) {
         return a !== "" && b !== "" && a !== b;
       });
       check(`${map}: positions worked out from the proposals agree with the table (${wrong.join()})`, wrong.length === 0 && own.ctSpots.some((s) => s.places.length > 1));
+    }
+    // The tactic board names a spot like the reports do, also where the proposals are coarse or silent.
+    {
+      const cells = flat(packed.de_nuke);
+      const areas = undrawnAreas(zoneProposals("de_nuke"), cellAreas("de_nuke", cells, MAP_CONFIGS.de_nuke.lower!.below));
+      const named = (c: PlaceCell) => areas.find((a) => a.level === (c.cz < -4 ? "lower" : "upper") && insidePolygon((c.cx + 0.5) * PLACE_CELL, (c.cy + 0.5) * PLACE_CELL, a.points))?.name;
+      const rooms = cells.filter((c) => ["Lobby", "Squeaky"].includes(c.place) && c.count >= 20);
+      const right = rooms.filter((c) => named(c) === c.place).length;
+      check(`board: Lobby and Squeaky on Nuke, not "T Outside" (${right}/${rooms.length})`, rooms.length > 0 && right >= rooms.length * 0.8);
+      check("board: no cell a player stood on is nameless, small drawn spots stay", cells.every((c) => named(c)) && ["Big Box", "Headshot", "Tetris"].every((n) => areas.findIndex((a) => a.name === n) < areas.findIndex((a) => a.name === "Lobby")));
     }
     check("no proposals or no demo of the map yet: no table", deriveLanes("de_train", inferno3d, []) === null && deriveLanes("de_dust2", [], zoneProposals("de_dust2")) === null);
 
