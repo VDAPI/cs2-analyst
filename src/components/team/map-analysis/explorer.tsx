@@ -363,7 +363,8 @@ function Preview({ mapRef, view, map, mapName, data, items, visible, item, index
   // The open one and the most usual others: every grenade at once is a map of dots.
   const others = view === "utility" ? visible.filter((i) => i !== item).slice(0, OTHERS_DRAWN).flatMap((i) => (i.typical?.marks.g ?? []).map((g) => ({ i, g }))) : [];
   const nades = [...others.map(({ i, g }) => ({ type: g.type, x: g.at[0], y: g.at[1], dim: true, badge: String(i.nr) })), ...(drawn.nades ?? [])];
-  const cloud = view === "setups" && index < 0 ? item.moments.flatMap((m) => m.marks.p ?? []).map((p): XY => [p[0], p[1]]) : [];
+  // Where they stood in the other rounds (setups), or before they went (plays).
+  const cloud = index < 0 && (view === "setups" || view === "plays") ? item.moments.flatMap((m) => m.start ?? m.marks.p ?? []).map((p): XY => [p[0], p[1]]) : [];
   const spots =
     view === "duels" ? [...new Set([...visible, item])].flatMap((i) => (i.at ? [{ x: i.at[0], y: i.at[1], text: `${i.title} ${i.cells[0]}`, active: i === item, color: i.tone && TONE_COLOR[i.tone] }] : [])) : [];
   const picks: Array<{ id: string; at: [number, number] }> =
@@ -378,7 +379,7 @@ function Preview({ mapRef, view, map, mapName, data, items, visible, item, index
   // A pill named "A" already says where A is.
   const named = callouts.filter((c) => !spots.some((s) => s.text.startsWith(`${c.text} `)));
   // The typical picture is drawn from one round (`moments[0]`); its grenades are counted over all of them.
-  const source = index < 0 && (view === "setups" || view === "plays") ? t(marks.p ? "teamMap.standOf" : "teamMap.routeOf", { nr }) : "";
+  const source = index < 0 && (view === "setups" || view === "plays") ? t(marks.p ? "teamMap.standLegend" : "teamMap.routeLegend", { nr }) : "";
 
   const cols = data.groups.find((g) => g.items.includes(item))?.cols ?? [];
   // The line under it already has the usual time.
@@ -433,7 +434,7 @@ function Preview({ mapRef, view, map, mapName, data, items, visible, item, index
             ))}
           </dl>
           {view === "rounds" && data.matches.length > 1 && <span className="ml-auto max-sm:hidden">{data.matches[match].label}</span>}
-          {source ? <span className="sm:ml-auto">{source}</span> : moment && clock && <span className="ml-auto font-mono tabular-nums sm:hidden">{clock}</span>}
+          {moment && clock && <span className="ml-auto font-mono tabular-nums sm:hidden">{clock}</span>}
         </div>
         <div className="bg-[var(--canvas)]">
           <div className={MAP_FIT} style={mapFit(map)}>
@@ -454,10 +455,11 @@ function Preview({ mapRef, view, map, mapName, data, items, visible, item, index
           </div>
         </div>
         {view === "duels" && <DuelLegend side={item.side} own={own} />}
+        {source && cloud.length > 0 && <p className="border-t border-[var(--border)] px-3 py-1.5 text-xs text-[var(--text-secondary)] sm:px-5">{source}</p>}
         <div className={cn("flex flex-wrap items-end gap-x-4 gap-y-3 px-3 py-2.5 sm:px-5", view === "rounds" && (shared ? "hidden" : "sm:hidden"))}>
           {!shared && <ReplayLink target={target} size="block" className="sm:hidden" />}
           {view !== "rounds" && <Chips data={data} item={item} index={index} typicalName={item.typical && typicalName} onMoment={onMoment} />}
-          {!shared && (item.playlist || (teamId && (view === "setups" || view === "plays"))) && (
+          {!shared && (item.playlist || (teamId && view !== "duels")) && (
             <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
               {item.playlist && watch && (
                 <Link href={item.playlist} className={cn(buttonVariants({ variant: "cta", size: "sm" }), "pointer-coarse:h-11")}>
@@ -465,7 +467,7 @@ function Preview({ mapRef, view, map, mapName, data, items, visible, item, index
                   {watch}
                 </Link>
               )}
-              {teamId && (view === "setups" || view === "plays") && (marks.p || marks.w) && (
+              {teamId && view !== "duels" && (marks.p || marks.w || marks.g) && (
                 <ToBoard teamId={teamId} map={map} side={item.side} name={[item.title, view === "plays" && item.sub].filter(Boolean).join(" · ")} marks={marks} players={marks.p ?? moment?.start ?? item.typical?.start ?? []} names={data.names} />
               )}
             </div>
@@ -568,21 +570,23 @@ function Chips({ data, item, index, typicalName, onMoment }: { data: ViewData; i
               .sort((a, b) => data.rounds[item.moments[a].r][1] - data.rounds[item.moments[b].r][1])
               .map((i) => {
                 const m = item.moments[i];
-                const [, nr, won] = data.rounds[m.r];
+                const [, nr, won, tag] = data.rounds[m.r];
                 return (
                   <button
                     key={i}
                     type="button"
                     onClick={() => onMoment(i)}
                     aria-pressed={i === index}
-                    aria-label={t(won ? "studio.roundWon" : "studio.roundLost", { nr })}
+                    aria-label={[t(won ? "studio.roundWon" : "studio.roundLost", { nr }), tag].filter(Boolean).join(", ")}
                     className={cn(
                       chip,
+                      tag && "flex items-center gap-1.5 whitespace-nowrap",
                       won ? "bg-[var(--accent-2)] font-semibold text-[var(--on-accent)]" : "bg-[var(--surface-3)] text-[var(--text-secondary)] ring-1 ring-inset ring-[var(--border-hover)]",
                       i === index && current
                     )}
                   >
                     {nr}
+                    {tag && <span className="font-sans text-xs font-normal">{tag}</span>}
                   </button>
                 );
               })}
@@ -596,11 +600,11 @@ function Chips({ data, item, index, typicalName, onMoment }: { data: ViewData; i
 
 function Facts({ facts }: { facts: NonNullable<ViewItem["facts"]> }) {
   return (
-    <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+    <div className={cn("grid gap-x-8 gap-y-3", facts.length > 2 ? "grid-cols-2 sm:grid-cols-3" : "sm:grid-cols-2")}>
       {facts.map(({ title, rows }, i) => (
         <div key={i} className={cn(facts.length === 1 && "sm:col-span-2")}>
           {title && <h3 className="mb-1.5 text-xs font-medium text-[var(--text-secondary)]">{title}</h3>}
-          <dl className={cn("grid grid-cols-2 gap-x-6 gap-y-1.5 text-sm", facts.length > 1 && "sm:grid-cols-1")}>
+          <dl className={cn("grid gap-x-6 gap-y-1.5 text-sm", facts.length > 2 ? "grid-cols-1" : "grid-cols-2", facts.length > 1 && "sm:grid-cols-1")}>
             {rows.map(([label, value]) => (
               <div key={label} className="flex items-baseline justify-between gap-2">
                 <dt className="min-w-0 text-[var(--text-primary)]">{label}</dt>
@@ -630,6 +634,7 @@ function Nades({ data, item, nades }: { data: ViewData; item: ViewItem; nades: N
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-[var(--text-primary)]">
+              {g.times && `${g.times}× `}
               {t(nadeKey(g.type))} {data.places[g.place]}
             </span>
             <span className="block text-xs text-[var(--text-secondary)]">

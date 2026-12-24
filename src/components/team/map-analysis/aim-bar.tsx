@@ -17,7 +17,7 @@ export async function AimBar({ aims, open, href }: { aims: Aims; open: (typeof P
   return (
     <nav aria-label={t("teamMap.aims")} className="flex gap-px border-b border-[var(--border)] bg-[var(--border)]">
       {PARTS.filter((k) => aims[k].n > 0).map((k) => {
-        const { n, won } = aims[k];
+        const { n, won, full } = aims[k];
         const main = k !== "none" && n === most;
         return (
           <Link
@@ -43,6 +43,11 @@ export async function AimBar({ aims, open, href }: { aims: Aims; open: (typeof P
             <span className="block truncate text-[13px] leading-4 text-[var(--text-primary)]">
               {k === "none" ? t("teamMap.aimNone") : t("teamMap.aimWon", { n: `${won}/${n}` })}
             </span>
+            {k !== "none" && full.n > 0 && full.n < n && (
+              <span className="block truncate text-xs leading-4 text-[var(--text-secondary)]">
+                {t("teamMap.worth_full")} {full.won}/{full.n}
+              </span>
+            )}
           </Link>
         );
       })}

@@ -5,7 +5,30 @@ import { ScrollStrip } from "./scroll-strip";
 export function PeopleTable({ table, side, playerLabel }: { table: Table; side: "CT" | "T"; playerLabel: string }) {
   const color = side === "CT" ? "var(--ct-blue)" : "var(--t-gold)";
   return (
-    <ScrollStrip label={playerLabel} active="" className="my-3 mx-3 [scrollbar-width:thin] sm:mx-5">
+    <>
+    {/* A phone has no room for seven columns: every player's own places instead, most used first. */}
+    <dl className="flex flex-col gap-2.5 px-3 py-3 sm:hidden">
+      {table.rows.map((row, i) => {
+        const spots = row.counts.map((n, j) => ({ n, spot: table.cols[j], rest: j === table.rest })).filter((x) => x.n > 0).sort((a, b) => Number(a.rest) - Number(b.rest) || b.n - a.n);
+        return (
+          <div key={i}>
+            <dt className="text-sm font-semibold text-[var(--text-primary)]">
+              {row.name}
+              {row.awp && <span className="ml-1.5 font-mono text-xs font-normal text-[var(--text-secondary)]">AWP</span>}
+            </dt>
+            <dd className="mt-1 flex gap-0.5">
+              {spots.map(({ n, spot, rest }) => (
+                <span key={spot} style={{ flexGrow: n, background: `color-mix(in srgb, ${rest ? "var(--text-tertiary)" : color} ${Math.round(10 + (n / row.of) * 40)}%, var(--surface-1))` }} className="flex h-7 min-w-6 basis-0 items-center gap-1 overflow-hidden rounded-sm px-1.5 text-xs text-[var(--text-primary)]">
+                  <b className="font-mono tabular-nums">{n}</b>
+                  {n * 5 >= row.of && <span className="truncate">{spot}</span>}
+                </span>
+              ))}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
+    <ScrollStrip label={playerLabel} active="" className="my-3 mx-3 [scrollbar-width:thin] max-sm:hidden sm:mx-5">
       <table className="w-full border-separate border-spacing-1 text-sm">
         <thead>
           <tr className="text-xs text-[var(--text-secondary)]">
@@ -41,5 +64,6 @@ export function PeopleTable({ table, side, playerLabel }: { table: Table; side: 
         </tbody>
       </table>
     </ScrollStrip>
+    </>
   );
 }

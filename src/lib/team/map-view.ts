@@ -11,14 +11,14 @@
  */
 import type { MessageKey, TFunction } from "@/lib/i18n/translate";
 import { playlistHref, MAX_PLAYLIST } from "@/lib/replay/playlist";
-import { DEFAULT_PROBE_S, EARLY_UTILITY_S, EXECUTE_UTILITY_S, SETUP_PROBE_S, type AntiStratReport, type BuyKind, type RoundBreakdown, type RoundDuel } from "./antistrat";
+import { DEFAULT_PROBE_S, versusFull, EARLY_UTILITY_S, EXECUTE_UTILITY_S, SETUP_PROBE_S, type AntiStratReport, type BuyKind, type RoundBreakdown, type RoundDuel } from "./antistrat";
 import { namesFromReport, reportLanes, roundClock, utilName, type NameOf } from "./breakdown-text";
 import { counted } from "./counted";
 import { aliveTimeline, bestLead, keyMoment, lossReason, type LossReason } from "./loss-reason";
 import { mapLanes, shortPlace } from "./map-lanes";
 import { roundName, roundView } from "./match-view";
 import { laneRoutes } from "./play-map";
-import { commonPlay, ctSpotAt, nadeSpots, playKey, playLanes, playName, playOf, setupSpots, setupZones, type NadeSpot, type Play } from "./plays";
+import { commonPlay, ctSpotAt, nadeSpots, nadeUse, playKey, playLanes, playName, playOf, setupSpots, setupZones, type NadeSpot, type NadeUse, type Play } from "./plays";
 import { momentOf, typicalSetup } from "./prep";
 import { spotVerdict } from "./spot-stats";
 import { isUtilityKill, MIN_DUELS, winShare } from "@/lib/analysis/duel-zones";
@@ -105,6 +105,8 @@ export interface NadeMark {
   clock: string;
   /** "8/11" for a grenade counted over rounds. */
   share?: string;
+  /** Thrown this many at once. */
+  times?: number;
 }
 /** Killer's spot, victim's spot, whether the analysed team won it. */
 export type DuelMark = [kx: number, ky: number, vx: number, vy: number, won: 0 | 1];
@@ -195,7 +197,8 @@ export interface ViewData {
   names: string[];
   places: string[];
   matches: Array<{ id: string; label: string }>;
-  rounds: Array<[match: number, nr: number, won: 0 | 1]>;
+  /** `tag` = the buy of a round that was not full against full: "pist.", "vs eco". */
+  rounds: Array<[match: number, nr: number, won: 0 | 1, tag?: string]>;
   groups: ViewGroup[];
 }
 
@@ -308,6 +311,20 @@ function groupBy<T>(xs: T[], key: (x: T) => string | null): Array<[string, T[]]>
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
 const won = (rounds: RoundBreakdown[]) => `${rounds.filter((r) => r.won).length}/${rounds.length}`;
 const nadeType = (type: string) => (type === "INCENDIARY" ? "MOLOTOV" : type);
+/** What closes or clears a position says more about a round than a flash. */
+const NADE_ORDER = ["SMOKE", "MOLOTOV", "HE", "FLASH"];
+const nadeRank = (type: string) => NADE_ORDER.indexOf(nadeType(type));
+
+/** What the round was worth: a pistol, an eco or a force is no proof of how they play with full buys on both sides. */
+type RoundWorth = "full" | "pistol" | "eco" | "force" | "vsEco" | "vsForce";
+const WORTH_ORDER: RoundWorth[] = ["full", "vsForce", "vsEco", "force", "eco", "pistol"];
+const worthOf = (r: RoundBreakdown): RoundWorth => (r.buy !== "full" ? r.buy : r.theirBuy === "eco" ? "vsEco" : r.theirBuy === "force" || r.theirBuy === "pistol" ? "vsForce" : "full");
+
+/** "vs full 2/3 · vs eco 1/1 · pistolet 0/1": rounds won of played per worth, adding up to all; empty when every round was full against full. */
+export function worthSplit(t: TFunction, rounds: RoundBreakdown[]): string {
+  const parts = groupBy(rounds, worthOf).sort((a, b) => WORTH_ORDER.indexOf(a[0] as RoundWorth) - WORTH_ORDER.indexOf(b[0] as RoundWorth));
+  return parts.length === 1 && parts[0][0] === "full" ? "" : parts.map(([worth, rs]) => `${t(`teamMap.worth_${worth as RoundWorth}`)} ${won(rs)}`).join(" · ");
+}
 
 const BUY_LABEL: Record<BuyKind, MessageKey> = { pistol: "teamMap.buyPistol", eco: "teamMap.buyEco", force: "teamMap.buyForce", full: "teamMap.buyFull" };
 
@@ -350,7 +367,8 @@ class Builder {
     const known = this.rounds.get(key);
     if (known != null) return known;
     this.rounds.set(key, this.roundRows.length);
-    this.roundRows.push([this.index(this.matches, r.matchId), r.round, r.won ? 1 : 0]);
+    const worth = worthOf(r);
+    this.roundRows.push([this.index(this.matches, r.matchId), r.round, r.won ? 1 : 0, worth === "full" ? undefined : this.t(`teamMap.tag_${worth}`)]);
     return this.roundRows.length - 1;
   }
 
@@ -397,12 +415,13 @@ class Builder {
       share: `${n.n}/${of}`,
     };
   }
-  /** Grenades seen in at least half of `rounds` (and twice), at most `max`. */
-  usual(rounds: RoundBreakdown[], keep: Parameters<typeof nadeSpots>[2], max = 5): NadeMark[] {
-    return nadeSpots(this.map, rounds, keep)
-      .filter((n) => n.n >= 2 && n.n * 2 >= rounds.length)
+  /** Grenades of at least half of `rounds` (and two), counted as on the Utility view; what closes a view first. `early` = thrown by then as a rule. */
+  usual(rounds: RoundBreakdown[], max: number, early = Infinity): NadeMark[] {
+    return nadeUse(this.map, rounds)
+      .filter((n) => n.n >= 2 && n.n * 2 >= rounds.length && n.s <= early)
+      .sort((x, y) => nadeRank(x.type) - nadeRank(y.type) || y.n - x.n || x.s - y.s)
       .slice(0, max)
-      .map((n) => this.spot(n));
+      .map((n) => ({ ...this.spot(n), ...(n.perRound > 1 ? { times: n.perRound } : {}) }));
   }
   duel(d: RoundDuel): DuelMark[] {
     return d.k ? [[d.k[0], d.k[1], d.v[0], d.v[1], d.ours ? 0 : 1]] : [];
@@ -531,19 +550,20 @@ function setupsView(ctx: ViewContext, rounds: RoundBreakdown[]): ViewData {
   const seen = rounds.filter((r) => r.setup);
   const setups = groupBy(seen, (r) => setupTitle(map, r));
   const item = ([title, rs]: [string, RoundBreakdown[]]): ViewItem => {
-    const typical = typicalSetup(rs)!;
+    // How they stand with rifles; a pistol round only when there is nothing else.
+    const full = rs.filter((r) => r.buy === "full");
+    const typical = typicalSetup(full.length > 0 ? full : rs)!;
     // The usual manning, in players: rounds next to a title in players would read as five people Outside.
     const usual = groupBy(rs, (r) => spelled(finer(map, r)))[0];
     const off = usual[0] && (usual[1].length < rs.length ? `${usual[0]} (${usual[1].length}/${rs.length})` : usual[0]);
-    const buys = groupBy(rs, (r) => r.buy).map(([buy, x]) => `${t(BUY_LABEL[buy as BuyKind]).toLowerCase()} ${x.length}`);
     return {
       id: title,
       title,
-      sub: off || (rs.some((r) => r.buy !== "full") ? buys.join(" · ") : undefined),
+      sub: [worthSplit(t, rs), off].filter(Boolean).join(" · ") || undefined,
       side: "CT",
       cells: [`${rs.length}/${seen.length}`, won(rs)],
       bar: rs.length / seen.length,
-      ...(rs.length > 1 ? { typical: { clock: roundClock(SETUP_PROBE_S), marks: { p: b.players(typical), g: b.usual(rs, (g) => g.s <= EARLY_UTILITY_S, 4) } } } : {}),
+      ...(rs.length > 1 ? { typical: { clock: roundClock(SETUP_PROBE_S), marks: { p: b.players(typical), g: b.usual(rs, 4, EARLY_UTILITY_S) } } } : {}),
       moments: first(rs.length > 1 ? typical : null, rs)
         .slice(0, MAX_MOMENTS)
         .map((r) => ({
@@ -591,6 +611,7 @@ function setupsView(ctx: ViewContext, rounds: RoundBreakdown[]): ViewData {
   });
   const cols = [t("teamMap.colRounds"), t("teamMap.colWon")];
   const top = setups[0];
+  const versus = seen.filter(versusFull);
   return b.done(
     [
       { cols, items: setups.filter(([, rs]) => rs.length > 1).map(item) },
@@ -598,6 +619,7 @@ function setupsView(ctx: ViewContext, rounds: RoundBreakdown[]): ViewData {
       { title: t("teamMap.pushes"), cols: [t("teamMap.colRounds"), t("teamMap.colDuels")], items: early },
     ],
     [
+      versus.length >= HABIT_ROUNDS && versus.length < seen.length ? { value: won(versus), text: t("teamMap.leadVsFull") } : null,
       // Below half of the rounds the first row says it well enough.
       top && top[1].length > 1 && top[1].length * 2 >= seen.length ? { value: `${top[1].length}/${seen.length}`, text: top[0], item: top[0] } : null,
       constantSpot(t, map, seen),
@@ -631,12 +653,13 @@ function playMoment(b: Builder, r: RoundBreakdown, play: Play): Moment {
 }
 
 /** Where they were going, and how those rounds ended; `none` = neither site. */
-export type Aims = Record<"A" | "B" | "none", { n: number; won: number }>;
+export type Aims = Record<"A" | "B" | "none", { n: number; won: number; /** The same against full buys. */ full: { n: number; won: number } }>;
 
 export function aimsOf(rounds: RoundBreakdown[]): Aims {
   const of = (site: "A" | "B" | null) => {
     const rs = rounds.filter((r) => (r.aim ?? null) === site);
-    return { n: rs.length, won: rs.filter((r) => r.won).length };
+    const count = (xs: RoundBreakdown[]) => ({ n: xs.length, won: xs.filter((r) => r.won).length });
+    return { ...count(rs), full: count(rs.filter(versusFull)) };
   };
   return { A: of("A"), B: of("B"), none: of(null) };
 }
@@ -657,7 +680,7 @@ function playsView(ctx: ViewContext, pool: RoundBreakdown[], site: MapQuery["bom
   const item = ([key, rs]: [string, RoundBreakdown[]]): ViewItem => {
     // The round where most of them got in shows the whole play.
     const inside = (r: RoundBreakdown) => plays.get(r)!.lanes.reduce((n, l) => n + l.ids.length, 0);
-    const sample = [...rs].sort((x, y) => inside(y) - inside(x))[0];
+    const sample = [...rs].sort((x, y) => inside(y) - inside(x) || Number(y.won) - Number(x.won))[0];
     const play = plays.get(sample)!;
     const again = rs.length > 1;
     const name = playName(t, common.get(key)!);
@@ -681,7 +704,7 @@ function playsView(ctx: ViewContext, pool: RoundBreakdown[], site: MapQuery["bom
       side: "T",
       cells: [`${rs.length}/${rounds.length}`, hit, won(rs)],
       bar: rs.length / rounds.length,
-      ...(again ? { typical: { clock: hit, start: b.players(sample), marks: { w: b.routes(play, sample), g: b.usual(rs, inHit) } } } : {}),
+      ...(again ? { typical: { clock: hit, start: b.players(sample), marks: { w: b.routes(play, sample), g: b.usual(rs, 6) } } } : {}),
       moments: first(again ? sample : null, rs)
         .slice(0, MAX_MOMENTS)
         .map((r) => playMoment(b, r, plays.get(r)!)),
@@ -704,7 +727,7 @@ function playsView(ctx: ViewContext, pool: RoundBreakdown[], site: MapQuery["bom
             cells: [`${none.length}/${rounds.length}`, "–", won(none)],
             bar: none.length / rounds.length,
             ...(typicalDefault && none.length > 1
-              ? { typical: { clock: roundClock(DEFAULT_PROBE_S), marks: { p: b.players(typicalDefault), g: b.usual(none, (g) => g.s <= DEFAULT_PROBE_S + 5, 4) } } }
+              ? { typical: { clock: roundClock(DEFAULT_PROBE_S), marks: { p: b.players(typicalDefault), g: b.usual(none, 4, DEFAULT_PROBE_S + 5) } } }
               : {}),
             moments: first(none.length > 1 ? typicalDefault : null, none)
               .slice(0, MAX_MOMENTS)
@@ -737,128 +760,94 @@ function topPlaces(b: Builder, rounds: RoundBreakdown[], n: number): string[] {
 
 // ─── 3. Grenades that repeat ─────────────────────────────
 
-/** Arcs drawn to one landing; the list has every throw spot. */
-const MAX_ARCS = 3;
-/** Grenades of one kind on one callout this close in time are one habit with a few landings ("the Outside wall"). */
-const SAME_TIME_S = 20;
-/** Thrown together: a set keeps this share of its first grenade's rounds, and each grenade has this share of its own in it. */
-const SET_SHARE = 0.9;
-const SET_OWN_SHARE = 0.75;
-const SET_FROM = 3;
+/** Landings of one grenade on the map; the rest are one-offs. */
+const MAX_LANDINGS = 3;
 /** A grenade announces a site: seen this often, right this often, and this much more often than without it. */
 const SIGN_FROM = 4;
 const SIGN_SHARE = 0.8;
 const SIGN_LIFT = 0.5;
 const SIGN_WITHOUT = 3;
 
-interface Habit {
-  spots: NadeSpot[];
-  rounds: RoundBreakdown[];
-  /** Second of the first throw, the middle one of all rounds. */
-  s: number;
-}
-
-const hitsIn = (spots: NadeSpot[], r: RoundBreakdown) => spots.flatMap((n) => n.hits.filter((h) => h.r === r).map((h) => h.g));
-const firstS = (spots: NadeSpot[], r: RoundBreakdown) => Math.min(...hitsIn(spots, r).map((g) => g.s));
-const habit = (spots: NadeSpot[], rounds: RoundBreakdown[]): Habit => ({ spots, rounds, s: median(rounds.map((r) => firstS(spots, r))) });
-
-/** Landings that come back, joined into what a team would call one thing: a wall of smokes, a set thrown at the same time. */
-export function nadeHabits(spots: NadeSpot[]): Habit[] {
-  const families: Habit[] = [];
-  for (const n of spots) {
-    const own = habit([n], n.rounds);
-    const kin = families.find((f) => f.spots[0].type === n.type && f.spots[0].place === n.place && Math.abs(f.s - own.s) <= SAME_TIME_S);
-    if (!kin) families.push(own);
-    else Object.assign(kin, habit([...kin.spots, n], [...new Set([...kin.rounds, ...n.rounds])]));
-  }
-  families.sort((x, y) => y.rounds.length - x.rounds.length || x.s - y.s);
-  const out: Habit[] = [];
-  const left = new Set(families);
-  for (const f of families) {
-    if (!left.delete(f)) continue;
-    let set = f;
-    for (const g of [...left]) {
-      if (Math.abs(g.s - f.s) > SAME_TIME_S) continue;
-      const both = set.rounds.filter((r) => g.rounds.includes(r));
-      if (both.length < Math.max(SET_FROM, f.rounds.length * SET_SHARE) || both.length < g.rounds.length * SET_OWN_SHARE) continue;
-      set = { spots: [...set.spots, ...g.spots], rounds: both, s: 0 };
-      left.delete(g);
-    }
-    out.push(set === f ? f : habit(set.spots, set.rounds));
-  }
-  return out.filter((h) => h.rounds.length > 1).sort((x, y) => y.rounds.length - x.rounds.length || y.spots.length - x.spots.length || x.s - y.s);
-}
-
-/** The site a grenade announces, by the rounds it was thrown in before they got there. */
-export function signOf(h: Pick<Habit, "rounds" | "spots">, all: RoundBreakdown[]): { site: "A" | "B"; n: number; of: number } | null {
-  const before = h.rounds.filter((r) => firstS(h.spots, r) < (r.hitS ?? r.plantS ?? Infinity));
-  const without = all.filter((r) => !h.rounds.includes(r));
-  if (before.length < SIGN_FROM || without.length < SIGN_WITHOUT) return null;
+/** The site a grenade announces: every round it was thrown in counts, also the ones where they were there already. */
+export function signOf(use: Pick<NadeUse, "type" | "place" | "rounds" | "first">, all: RoundBreakdown[]): { site: "A" | "B"; n: number; of: number } | null {
+  const warned = use.first.filter(({ r, g }) => g.s < (r.hitS ?? r.plantS ?? Infinity)).map((f) => f.r);
+  const without = all.filter((r) => !use.rounds.includes(r));
+  if (warned.length < SIGN_FROM || without.length < SIGN_WITHOUT) return null;
+  const share = (rs: RoundBreakdown[], site: "A" | "B") => rs.filter((r) => r.aim === site).length / rs.length;
   for (const site of ["A", "B"] as const) {
     // On the site itself it is the hit, not a warning.
-    if (h.spots.every((x) => x.place === site)) continue;
-    const n = before.filter((r) => r.aim === site).length;
-    const share = n / before.length;
-    if (share >= SIGN_SHARE && share - without.filter((r) => r.aim === site).length / without.length >= SIGN_LIFT) return { site, n, of: before.length };
+    if (use.place === site) continue;
+    if (Math.min(share(use.rounds, site), share(warned, site)) >= SIGN_SHARE && share(use.rounds, site) - share(without, site) >= SIGN_LIFT)
+      return { site, n: use.rounds.filter((r) => r.aim === site).length, of: use.rounds.length };
   }
   return null;
 }
 
-const NADE_ORDER = ["SMOKE", "MOLOTOV", "HE", "FLASH"];
-
-/** "Smoke Ramp, Squeaky + Molotov Outside": the places of a kind once, what blocks the view first. */
-function habitTitle(b: Builder, h: Habit): string {
-  return [...new Map(groupBy(h.spots, (n) => nadeType(n.type)))]
-    .sort((x, y) => NADE_ORDER.indexOf(x[0]) - NADE_ORDER.indexOf(y[0]))
-    .map(([type, xs]) => `${utilName(b.t, type)} ${[...new Set(xs.map((n) => b.short(n.place)))].join(", ")}`)
-    .join(" + ");
-}
+/** Longest part of a line: who and from where, the rest is under the map. */
+const MAX_WHO = 2;
 
 function utilityView(ctx: ViewContext, rounds: RoundBreakdown[], side: Side, type: NadeFilter | null): ViewData {
   const b = new Builder(ctx);
   const { t, map } = b;
-  // "?" = it went off where the map has no name.
-  const keep = (g: { type: string; place: string }) => g.place !== "?" && (!type || nadeType(g.type) === type);
-  const habits = nadeHabits(nadeSpots(map, rounds, keep)).slice(0, MAX_ITEMS);
-  const signs = habits.map((h) => (side === "T" ? signOf(h, rounds) : null));
-  const items = habits.map((h, i): ViewItem => {
-    const [one] = h.spots;
-    const kinds = new Set(h.spots.map((n) => `${nadeType(n.type)} ${n.place}`)).size;
+  const keep = (g: { type: string }) => !type || nadeType(g.type) === type;
+  const uses = nadeUse(map, rounds, keep).filter((n) => n.n > 1).slice(0, MAX_ITEMS);
+  const signs = uses.map((n) => (side === "T" ? signOf(n, rounds) : null));
+  const items = uses.map((n, i): ViewItem => {
     const sign = signs[i];
-    const perRound = h.rounds.map((r) => new Set(hitsIn(h.spots, r)).size).sort((x, y) => x - y);
-    const usually = median(perRound);
-    const list = h.spots.length > 1;
-    const from = one.origins.length > 0 && t("teamMap.from", { place: counted(one.origins.map((o) => [o.place, o.n]), one.n, 2) });
-    const who = counted(one.throwers.map((x) => [b.nameOf(x.steamId), x.n]), one.n, 2);
+    const got = n.rounds.filter((r) => r.hitS != null);
+    const clock = roundClock(n.s);
+    const throwsOf = (r: RoundBreakdown) => n.hits.filter((h) => h.r === r).map((h) => h.g);
+    const at = new Map(n.first.map((f) => [f.r, f.g.s]));
+    const spots = nadeSpots(map, n.rounds, (g, r) => throwsOf(r).includes(g)).filter((x, k) => k === 0 || x.n > 1);
+    const share = (k: number) => `${k}/${n.n}`;
     return {
-      id: `${nadeType(one.type)}:${one.x}:${one.y}:${h.spots.length}`,
-      title: habitTitle(b, h),
+      id: `${nadeType(n.type)}:${n.place}`,
+      title: `${utilName(t, nadeType(n.type))} ${n.place}`,
       why: sign ? t("teamMap.sign", { site: sign.site, n: `${sign.n}/${sign.of}` }) : undefined,
-      sub: !list ? [from, who].filter(Boolean).join(" · ") : kinds > 1 ? t("teamMap.asSet") : usually > 1 ? t("teamMap.atOnce", { n: usually }) : t("teamMap.landings", { n: h.spots.length }),
+      sub: [
+        n.perRound > 1 && t("teamMap.atOnce", { n: n.perRound }),
+        counted(n.throwers.map((x) => [b.nameOf(x.steamId), x.n]), n.n, MAX_WHO),
+        n.origins.length > 0 && t("teamMap.from", { place: counted(n.origins.map((o) => [o.place, o.n]), n.n, MAX_WHO) }),
+      ]
+        .filter(Boolean)
+        .join(" · "),
       side,
       nr: i + 1,
-      nades: [...new Set(h.spots.map((n) => nadeType(n.type)))].sort((x, y) => NADE_ORDER.indexOf(x) - NADE_ORDER.indexOf(y)),
-      cells: [`${h.rounds.length}/${rounds.length}`, roundClock(h.s)],
-      bar: h.rounds.length / rounds.length,
-      typical: { clock: roundClock(h.s), marks: { g: h.spots.map((n) => b.spot(n, list ? 1 : MAX_ARCS)) } },
-      moments: h.rounds.slice(0, MAX_MOMENTS).map((r) => ({
+      nades: [nadeType(n.type)],
+      cells: [`${n.n}/${rounds.length}`, clock, won(n.rounds)],
+      bar: n.n / rounds.length,
+      facts: [
+        { title: t("teamMap.factWho"), rows: n.throwers.map((x) => [b.nameOf(x.steamId), share(x.n)]) },
+        ...(n.origins.length > 0 ? [{ title: t("teamMap.factFrom"), rows: n.origins.map((o): [string, string] => [o.place, share(o.n)]) }] : []),
+        {
+          title: t("teamMap.factAfter"),
+          rows: [
+            ...(side === "T" ? (["A", "B"] as const).flatMap((site): Array<[string, string]> => (n.rounds.some((r) => r.aim === site) ? [[t("teamMap.factWent", { site }), share(n.rounds.filter((r) => r.aim === site).length)]] : [])) : []),
+            ...(side === "T" ? [[t("teamMap.factGotIn"), share(got.length)] as [string, string]] : []),
+            [t("teamMap.factWon"), won(n.rounds)],
+            ...(n.rounds.some((r) => !versusFull(r)) && n.rounds.some(versusFull) ? [[t("teamMap.factWonFull"), won(n.rounds.filter(versusFull))] as [string, string]] : []),
+          ],
+        },
+      ],
+      typical: { clock, marks: { g: spots.slice(0, Math.max(MAX_LANDINGS, n.perRound)).map((x) => ({ ...b.spot(x, 1), share: share(x.n) })) } },
+      moments: n.rounds.slice(0, MAX_MOMENTS).map((r) => ({
         r: b.round(r),
-        tick: tickAt(r, firstS(h.spots, r) - 6),
-        clock: roundClock(firstS(h.spots, r), r.plantS),
-        marks: { g: hitsIn(h.spots, r).sort((x, y) => x.s - y.s).flatMap((g) => b.nade(r, g)) },
+        tick: tickAt(r, at.get(r)! - 6),
+        clock: roundClock(at.get(r)!, r.plantS),
+        marks: { g: throwsOf(r).flatMap((g) => b.nade(r, g)) },
       })),
-      total: h.rounds.length,
-      playlist: b.playlist(h.rounds, (r) => firstS(h.spots, r) - 6),
+      total: n.rounds.length,
+      playlist: b.playlist(n.rounds, (r) => at.get(r)! - 6),
     };
   });
   // The first of equals: an earlier warning is worth more.
-  const sign = signs.reduce((best, x, i) => (x && (best < 0 || x.n > signs[best]!.n || (x.n === signs[best]!.n && habits[i].s < habits[best].s)) ? i : best), -1);
-  const often = items.filter((x, i) => i !== sign && habits[i].rounds.length >= HABIT_ROUNDS);
+  const sign = signs.reduce((best, x, i) => (x && (best < 0 || x.n > signs[best]!.n || (x.n === signs[best]!.n && uses[i].s < uses[best].s)) ? i : best), -1);
+  const often = items.filter((_, i) => i !== sign && uses[i].n >= HABIT_ROUNDS).sort((x, y) => nadeRank(x.nades![0]) - nadeRank(y.nades![0]));
   return b.done(
-    [{ cols: [t("teamMap.colRounds"), t("teamMap.colClock")], items, ...(items.length > NADES_SHOWN + 2 ? { fold: NADES_SHOWN } : {}) }],
+    [{ cols: [t("teamMap.colRounds"), t("teamMap.colClock"), t("teamMap.colWon")], items, ...(items.length > NADES_SHOWN + 2 ? { fold: NADES_SHOWN } : {}) }],
     [
-      sign >= 0 ? { value: `${signs[sign]!.n}/${signs[sign]!.of}`, text: t("teamMap.leadSign", { name: items[sign].title, site: signs[sign]!.site }), item: items[sign].id } : null,
-      ...often.slice(0, 2).map((x) => ({ value: x.cells[0], text: `${x.title} ${x.cells[1]}`, item: x.id })),
+      sign >= 0 ? { value: `${signs[sign]!.n}/${signs[sign]!.of}`, text: t("teamMap.leadSign", { name: items[sign].title, site: signs[sign]!.site }), sub: items[sign].cells[1], item: items[sign].id } : null,
+      ...often.slice(0, 2).map((x) => ({ value: x.cells[0], text: x.title, sub: x.cells[1], item: x.id })),
     ]
   );
 }
