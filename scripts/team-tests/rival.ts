@@ -1,15 +1,18 @@
 /**
- * The rival's prep sheet: what each cell says, which rounds are worth
- * watching, our answers, and the match plan two people edit at once.
+ * The rival's prep sheet: what each cell says, the habits on top and when an
+ * answer is allowed, which rounds are worth watching, and the match plan two
+ * people edit at once.
  */
 import { createT } from "@/lib/i18n/translate";
-import type { RoundBreakdown, RoundDuel } from "@/lib/team/antistrat";
+import type { AntiStratReport, RoundBreakdown } from "@/lib/team/antistrat";
 import { cellView } from "@/components/team/rival/cell-view";
-import { PLAN_LINES_MAX, PLAN_TEXT_MAX, applyPlanOp, parsePlan, planHas, planOpSchema, type PlanLine, type PlanOp } from "@/lib/team/plan";
-import type { Play } from "@/lib/team/plays";
-import { buildPrep, buildWatch, cellHead, typicalRounds, watchAnswer, type PrepCell, type Watch } from "@/lib/team/prep";
+import { habitView } from "@/components/team/rival/habit-view";
+import { buildHabits, type Habit } from "@/lib/team/habits";
+import { PLAN_ANY, PLAN_LINES_MAX, PLAN_TEXT_MAX, applyPlanOp, parsePlan, planHas, planOf, planOpSchema, type PlanLine, type PlanOp } from "@/lib/team/plan";
+import { approach, buildPrep, typicalRounds, type PrepCell } from "@/lib/team/prep";
 
 const MAP = "de_mirage";
+const P = ["p1", "p2", "p3", "p4", "p5"];
 
 const round = (nr: number, side: "T" | "CT"): RoundBreakdown => ({
   matchId: "m1",
@@ -22,7 +25,10 @@ const round = (nr: number, side: "T" | "CT"): RoundBreakdown => ({
   utility: [],
   thrown: [],
   paths: [],
-  awp: null, awpKills: [], aim: null, aliveAtPlant: null,
+  awp: null,
+  awpKills: [],
+  aim: null,
+  aliveAtPlant: null,
   site: null,
   pace: null,
   hitS: null,
@@ -41,102 +47,130 @@ const round = (nr: number, side: "T" | "CT"): RoundBreakdown => ({
   retake: null,
 });
 
-const split: Play = { kind: "split", late: false, site: "A", lanes: [{ lane: "Con", ids: ["1", "2"] }, { lane: "Palace", ids: ["3"] }], rest: [] };
-
-const cell = (over: Partial<PrepCell>): PrepCell => ({ moment: "full", side: "T", of: 0, wins: 0, hits: 0, site: null, play: null, setup: null, lone: [], buys: [], sample: null, nades: [], rounds: [], ...over });
+type Over = Partial<RoundBreakdown>;
+const reportOf = (rounds: RoundBreakdown[]): AntiStratReport => ({ version: 1, matches: [], maps: [], players: [], rounds, names: { p1: "zed" } });
+const range = (from: number, n: number) => Array.from({ length: n }, (_, i) => from + i);
+type Thrown = RoundBreakdown["thrown"][number];
+const nade = (type: string, place: string, s: number, over: Partial<Thrown> = {}): Thrown => ({ type, place, s, by: "p1", from: null, x: 0, y: 0, fx: 100, fy: 0, ...over });
+const stand = (places: string[]): RoundBreakdown["positions"] => places.map((place, i) => ({ steamId: P[i], place, x: i * 500, y: 0 }));
+const via = (path: string[], ids = P): RoundBreakdown["paths"] => ids.map((steamId) => ({ steamId, path, onSite: true, points: [[0, 0, 0]] }));
 
 export function run(check: (label: string, ok: boolean) => void): void {
-  // ── What a cell says.
-  const head = (over: Partial<PrepCell>) => cellHead(cell(over));
-  check("cell: no round", head({}).kind === "empty");
-  check("cell: one round is an example", head({ of: 1, hits: 1, site: { site: "A", n: 1, won: 0 } }).kind === "example");
-  const play = { play: split, n: 3, won: 1, hitS: 45 };
-  const often = head({ of: 9, hits: 9, site: { site: "A", n: 6, won: 4 }, play });
-  check("cell: a play they repeat, out of every round", often.kind === "play" && often.n === 3 && often.of === 9);
-  const rare = head({ of: 30, hits: 15, site: { site: "B", n: 9, won: 5 }, play });
-  check("cell: a rare play gives way to the site, out of the hits", rare.kind === "site" && rare.n === 9 && rare.of === 15);
-  check("cell: never reached a site", head({ of: 3 }).kind === "noHit");
-  check("cell: nothing repeats", head({ of: 3, hits: 2 }).kind === "mixed" && head({ side: "CT", of: 3 }).kind === "mixed");
-  const setup = head({ side: "CT", of: 4, setup: { A: 2, mid: 1, B: 2, n: 3, won: 2 } });
-  check("cell: a CT setup", setup.kind === "setup" && setup.n === 3 && setup.of === 4);
-
   const t = createT("pl");
-  const small = cellView(t, "pl", MAP, cell({ of: 4, wins: 2, hits: 4, site: { site: "A", n: 4, won: 1 }, play }));
-  check("cell text: play, lanes, clock, wins of that play", small.title === "Split A: Con + Palace" && small.value === "3/4" && small.facts.includes("wejście 1:10") && small.facts[0] === "wygrane 1/3");
-  check("cell text: percent only from 8 rounds", cellView(t, "pl", MAP, cell({ of: 9, hits: 9, play })).value === "33%");
-  check("cell text: what they buy after a pistol", cellView(t, "pl", MAP, cell({ moment: "afterLoss", of: 3, buys: [{ buy: "eco", n: 3 }] })).facts.includes("eco 3/3"));
+  const names = { p1: "zed" };
 
-  check("cell text: one round has no shares", JSON.stringify(cellView(t, "pl", MAP, cell({ moment: "afterWin", of: 1, wins: 1, buys: [{ buy: "full", n: 1 }] })).facts) === '["wygrana","full"]');
+  // ── Cells: the statement is the site or the setup, its count and its wins apart.
+  {
+    const hit = (nr: number, site: "A" | "B", over: Over = {}) => ({ ...round(nr, "T"), aim: site, site, hitS: 80, playersOnSite: 4, ...over });
+    const setupA = stand(["Bombsite A", "Bombsite A", "Connector", "Bombsite B", "Bombsite B"]);
+    const rounds = [
+      hit(1, "B", { buy: "pistol", hitS: 30, thrown: [nade("FLASH", "Bombsite B", 25), nade("SMOKE", "Bombsite B", 27)] }),
+      { ...round(2, "T"), buy: "eco" as const },
+      ...range(3, 6).map((nr) => hit(nr, "A", { won: nr < 7, thrown: [nade("HE", "Bombsite A", 78), nade("FLASH", "Bombsite A", 78, { x: 900 }), nade("MOLOTOV", "Bombsite A", 77), nade("FLASH", "Connector", 79, { y: 2000 }), nade("SMOKE", "Connector", 79, { x: 3000 })] })),
+      hit(9, "B", { site: null, hitS: null }),
+      hit(10, "B"),
+      { ...round(13, "CT"), buy: "pistol" as const, positions: setupA, won: true },
+      { ...round(14, "CT"), positions: setupA, won: true },
+      ...range(15, 4).map((nr) => ({ ...round(nr, "CT"), positions: setupA, won: nr === 15, thrown: [nade("SMOKE", "Connector", 10)] })),
+      { ...round(19, "CT"), positions: stand(["Bombsite A", "Bombsite A", "Bombsite A", "Bombsite B", "Bombsite B"]) },
+    ];
+    const cells = buildPrep(reportOf(rounds), MAP);
+    const cell = (m: string, side: string) => cells.find((c) => c.moment === m && c.side === side)!;
+    const text = (c: PrepCell) => cellView(t, names, c);
+    const full = text(cell("full", "T"));
+    check("cell: the site they go for, planted or not, count and wins apart", full.title === "Na A" && full.figures.map((f) => `${f.label} ${f.value}`).join() === "grają 6/8,wygrane 4/6" && full.second === "Na B 2/8, wygrane 0/2");
+    check("cell: the usual entry, only from real entries", full.facts[0] === "wejście zwykle 0:35");
+    check("cell: smokes first and never cut", full.nades[0].type === "SMOKE" && full.nades.length === 4 && full.nades[1].type === "MOLOTOV" && full.nades.every((n) => n.share === "6/6" && n.who === "zed"));
+    const pistol = text(cell("pistol", "T"));
+    check("cell: one round has a result, not shares", pistol.figures.length === 0 && pistol.result === "przegrali" && pistol.title === "Na B" && pistol.nades[0].type === "SMOKE" && pistol.nades[0].share === null && pistol.nades[0].clock === "1:28");
+    check("cell: the round after a pistol says the buy, no hit is said", text(cell("afterLoss", "T")).facts.includes("eco") && text(cell("afterLoss", "T")).title === "Bez wejścia");
+    const ct = cell("full", "CT");
+    check("cell: a setup from real positions, the full after a pistol is another moment", ct.of === 5 && text(ct).figures[0].value === "4/5" && text(ct).title === "2 A · 1 Mid · 2 B" && ct.sample?.positions.length === 5);
+    check("cell: what happened once is not a second habit", text(ct).second === null);
+    check("cell: a moment without rounds says so", text(cell("afterLoss", "CT")).title === "brak rund");
+    check("empty report: empty cells", buildPrep(reportOf([]), MAP).every((c) => c.of === 0 && !c.sample));
+    // The rounds to watch: typical ones once each, no eco without a hit.
+    const watch = typicalRounds(cells, [{ rounds: [rounds[0], rounds[1]] }, { rounds: [rounds[8]] }]);
+    check("rounds to watch: once each, no empty eco, habits after the cells", new Set(watch).size === watch.length && !watch.includes(rounds[1]) && watch[watch.length - 1] === rounds[8]);
+  }
+  {
+    const p = via(["T Spawn"], ["p1"]).map((x) => ({ ...x, points: range(0, 11).map((i): [number, number, number] => [i * 1000, 0, i]) }));
+    check("route: only the last stretch before the entry", approach({ paths: p }).paths[0].points.map((x) => x[0]).join() === "7000,8000,9000,10000");
+  }
 
-  const wins = (over: Partial<PrepCell>) => cellView(t, "pl", MAP, cell({ of: 30, wins: 20, ...over })).facts[0];
-  check("cell text: wins of the site they go to", wins({ hits: 15, site: { site: "B", n: 9, won: 5 }, play }) === "wygrane 5/9");
-  check("cell text: wins of a setup, of every round without one", wins({ side: "CT", setup: { A: 2, mid: 1, B: 2, n: 12, won: 9 } }) === "wygrane 9/12" && wins({ side: "CT" }) === "wygrane 20/30");
+  // ── Habits: one map.
+  const on = (rounds: RoundBreakdown[], map = MAP, more: AntiStratReport[] = []) => {
+    const report = reportOf(rounds);
+    return buildHabits({ all: [report, ...more], open: { map, lanes: map, report } });
+  };
+  const pick = <K extends Habit["kind"]>(top: Habit[], kind: K) => top.find((h): h is Extract<Habit, { kind: K }> => h.kind === kind);
+  const say = (h: Habit, maps = 1) => habitView(t, names, h, maps);
+  const goes = (nr: number, aim: "A" | "B" | null, won: boolean) => ({ ...round(nr, "T"), aim, won });
+  {
+    // Rounds 3+: a pistol one round before would make the first another moment.
+    const mix = (b: number, bWon: number, a: number, aWon: number) => [...range(3, b).map((nr, i) => goes(nr, "B", i < bWon)), ...range(3 + b, a).map((nr, i) => goes(nr, "A", i < aWon))];
+    const good = pick(on(mix(7, 6, 2, 0)).top, "aim")!;
+    check("aim: they win there, three on that site", good.n === 7 && good.of === 9 && good.won === 6 && good.answer?.site === "B" && say(good).answer === "Trzech na B" && say(good).facts.join(" | ") === "wygrane 6/7 | na A 2/9, wygrane 0/2" && say(good).ours === "CT");
+    const bad = pick(on([...mix(4, 0, 3, 3), goes(20, "B", false), goes(21, "B", false)]).top, "aim")!;
+    check("aim: they die there and win on the other, three on the other", bad.site === "B" && bad.answer?.site === "A" && say(bad).title === "Full na B, a wygrywają na A" && bad.rounds.every((r) => r.aim === "A"));
+    check("aim: half won proves nothing", pick(on(mix(6, 3, 2, 1)).top, "aim")!.answer === null);
+    check("aim: under six fulls a fraction without an answer", ((h) => h.answer === null && !h.solid && say(h).value === "3/3")(pick(on(mix(3, 3, 0, 0)).top, "aim")!));
+    check("aim: as often A as B is no favourite", pick(on(mix(4, 4, 4, 0)).top, "aim") === undefined);
+  }
+  {
+    // A CT smoke that is always there and gone at the same time.
+    const smokes = (n: number, second: number) => range(3, n).map((nr, i) => ({ ...round(nr, "CT"), positions: stand(["Bombsite A", "Bombsite A", "Connector", "Bombsite B", "Bombsite B"]), thrown: [nade("SMOKE", "Connector", 10 + (i % 3)), ...(i < second ? [nade("SMOKE", "Connector", 30)] : [])] }));
+    const open = pick(on(smokes(8, 0)).top, "window")!;
+    check("window: gone 18 s after it lands, go then", open.n === 8 && open.clearS === 29 && say(open).title === "Smoke Con znika o 1:26" && say(open).answer === "Wchodźcie na Con po 1:26" && say(open).ours === "T");
+    check("window: one man behind it", open.alone?.n === 8 && say(open).facts.includes("Con: 1 gracz 8/8"));
+    const again = pick(on(smokes(8, 2)).top, "window")!;
+    check("window: a second smoke closes it, no answer", again.again === 2 && again.answer === null && say(again).facts[0] === "zaraz drugi 2/8");
+    check("window: few rounds, no answer", pick(on(smokes(4, 0)).top, "window")?.answer === null);
+  }
+  {
+    // Signs are looked for by hand, one map each.
+    const banana = nade("SMOKE", "Ruins", 60, { from: "Banana" });
+    const b = (nr: number, aim: "A" | "B", thrown: Thrown[]) => ({ ...round(nr, "T"), aim, thrown, paths: via(["Banana", "BombsiteB"]) });
+    const shown = [...range(3, 6).map((nr) => b(nr, "B", [banana])), ...range(9, 4).map((nr) => b(nr, "A", []))];
+    const sign = pick(on(shown, "de_inferno").top, "sign")!;
+    check("sign: the CT smoke from Banana means B", sign.n === 6 && sign.of === 6 && sign.without.n === 0 && say(sign).answer === "A rotuje od razu");
+    check("sign: thrown from the site it guards a plant", pick(on(shown.map((r) => ({ ...r, thrown: r.thrown.map((g) => ({ ...g, from: "Bombsite B" })) })), "de_inferno").top, "sign") === undefined);
+    check("sign: they go there anyway, so it says nothing", pick(on(shown.map((r) => ({ ...r, aim: "B" as const })), "de_inferno").top, "sign") === undefined);
+    check("sign: never on a map without one", pick(on(shown).top, "sign") === undefined);
+  }
 
-  const unit = (over: Partial<PrepCell>) => cellView(t, "pl", MAP, cell(over)).unit;
-  check("cell text: a bare share names what was counted, a percent keeps its share", unit({ of: 3, hits: 3, play }) === "tak zagrali" && unit({ of: 30, hits: 9, play }) === "3/30 rund" && unit({ side: "CT", of: 3 }) === "rundy");
-
-  // ── "At most one on B": entries count, planted or not; fulls right after a pistol are another cell.
-  const duel = (vPlace: string): RoundDuel => ({ s: 40, killer: "r1", victim: "x", ours: false, weapon: "ak47", k: [0, 0], v: [0, 0], kPlace: "Bombsite B", vPlace, traded: false });
-  const ct = (nr: number, over: Partial<RoundBreakdown>): RoundBreakdown => ({ ...round(nr, "CT"), won: true, setup: { A: 2, mid: 2, B: 1 }, ...over });
-  const stats = [
-    ct(1, { buy: "pistol" }),
-    ct(2, {}),
-    ct(3, { won: false, plantS: 40, plantSite: "B" }),
-    ct(4, { duels: [duel("Bombsite B")] }),
-    ct(5, { duels: [duel("Apartments")] }),
-    ct(6, { duels: [duel("Bombsite B")], plantS: 50, plantSite: "A" }),
-    ct(7, { setup: { A: 3, mid: 2, B: 0 } }),
-    ct(8, {}),
-    ct(9, {}),
-  ];
-  const alone1 = buildWatch({ version: 1, matches: [], maps: [], players: [], rounds: stats, names: {} }, MAP).find((w) => w.kind === "alone");
-  check("watch: full rounds are the sheet's full rounds", alone1?.of === 7 && alone1.n === 7);
-  check("watch: an entry beaten before the plant counts, a fight outside or a plant elsewhere doesn't", alone1?.effect?.n === 1 && alone1.effect.of === 2);
-
-  check("watch: an answer needs six tries and more than half of them", alone1 != null && !alone1.proven && watchAnswer(MAP, alone1) === null);
-
-  const many = (lost: number) => [1, 2, 3, 4, 5, 6, 7, 8].map((nr) => ct(nr, { plantS: 40, plantSite: "B", won: nr > lost }));
-  const watchIn = (rounds: RoundBreakdown[]) => buildWatch({ version: 1, matches: [], maps: [], players: [], rounds, names: {} }, MAP);
-  check("watch: half is not a proof, more than half is", watchIn(many(4)).find((w) => w.kind === "alone")?.proven === false && watchIn(many(5)).find((w) => w.kind === "alone")?.proven === true);
-
-  // The AWPer: his opening kills are counted in the very rounds his spot is.
-  const at = { steamId: "awp", x: 0, y: 0, place: "Bombsite A" };
-  const pick: RoundDuel = { ...duel("Palace"), killer: "awp", weapon: "awp", kPlace: "Bombsite A" };
-  const awpRounds = (lost: number) => [
-    ct(1, { buy: "pistol" }),
-    ...[2, 3].map((nr) => ct(nr, { buy: "force", duels: [pick], positions: [at] })),
-    ...[4, 5, 6, 7, 8, 9, 10].map((nr) => ct(nr, { setup: { A: 2, mid: 1, B: 2 }, positions: [at], duels: nr < 7 ? [pick, duel("Bombsite B")] : [duel("Bombsite B")], won: nr - 3 > lost })),
-  ];
-  const awpWatch = (lost: number) => watchIn(awpRounds(lost)).find((w) => w.kind === "awp");
-  const idle = awpWatch(2);
-  check("watch: AWP opening kills out of the full rounds, no answer without proof", idle?.of === 7 && idle.effect?.kind === "opening" && idle.effect.n === 3 && idle.effect.of === 7 && !idle.proven);
-  const other = awpWatch(4);
-  check("watch: the other site is the answer once they lose the entries there", other?.proven === true && other.effect?.kind === "entries" && other.effect.site === "B" && other.effect.n === 4 && JSON.stringify(watchAnswer(MAP, other)) === '{"key":"goSite","site":"B"}');
-
-  // ── The cell and the "watch" next to it tell one story.
-  const fulls = [ct(1, { buy: "pistol" }), ct(2, { buy: "eco" }), ...[3, 4, 5].map((nr) => ct(nr, { setup: { A: 2, mid: 1, B: 2 } })), ct(6, {}), ct(7, { setup: { A: 1, mid: 3, B: 1 } }), ct(8, { setup: { A: 0, mid: 4, B: 1 } }), ct(9, {})];
-  const fullCt = buildPrep({ version: 1, matches: [], maps: [], players: [], rounds: fulls, names: {} }, MAP).find((c) => c.moment === "full" && c.side === "CT")!;
-  check("cell: one man on B in more rounds than their usual two", fullCt.setup?.B === 2 && fullCt.setup.n === 3 && JSON.stringify(fullCt.lone) === '[{"site":"B","n":4,"of":7}]' && cellView(t, "pl", MAP, fullCt).facts.includes("na B najwyżej jeden 4/7"));
-
-  // ── Rounds to watch: typical ones once each, no eco without a hit.
-  const a = round(1, "T");
-  const b = round(2, "CT");
-  const eco = round(3, "T");
-  const watchOf = (w: Partial<Watch>): Watch => ({ kind: "retake", side: "CT", params: {}, n: 3, of: 6, effect: null, proven: true, rounds: [], ...w });
-  const rounds = typicalRounds(
-    [cell({ of: 2, hits: 2, site: { site: "A", n: 2, won: 0 }, sample: a }), cell({ side: "CT", of: 1, sample: b }), cell({ moment: "afterLoss", of: 2, sample: eco })],
-    [watchOf({ rounds: [b, a] })]
-  );
-  check("rounds to watch: in order, once each, no empty eco", rounds.length === 2 && rounds[0] === a && rounds[1] === b);
-
-  // ── Answers follow from the statement.
-  const answer = (w: Partial<Watch>) => watchAnswer(MAP, watchOf(w));
-  check("answer: smoke the AWP's mid spot", JSON.stringify(answer({ kind: "awp", params: { place: "Window" } })) === '{"key":"smoke","place":"Window"}');
-  check("answer: AWP on a site, go to the other", JSON.stringify(answer({ kind: "awp", params: { place: "A" } })) === '{"key":"goSite","site":"B"}' && JSON.stringify(watchAnswer("de_x", watchOf({ kind: "awp", params: { place: "Bombsite B" } }))) === '{"key":"goSite","site":"A"}');
-  const alone = answer({ kind: "alone", params: { site: "B" } });
-  check("answer: lone defender, fast hit through the map's lanes", alone?.key === "fastSite" && alone.site === "B" && alone.via === "B Apps + Short");
-  const plain = watchAnswer("de_x", watchOf({ kind: "alone", params: { site: "A" } }));
-  check("answer: no lane names invented for a map without a table", plain?.key === "fastSite" && plain.via === null);
+  // ── Habits: every map.
+  const entry = (matchId: string, nr: number, hitS: number) => ({ ...round(nr, "T"), matchId, site: "A" as const, hitS });
+  const tempo = (early: number, late: number, demos = 2) => {
+    const all = [...range(3, early).map((nr) => entry("m1", nr, 25)), ...range(3 + early, late).map((nr, i) => entry(i % demos ? "m2" : "m1", nr, 70))];
+    return pick(buildHabits({ all: [reportOf(all)], open: null }).top, "tempo")!;
+  };
+  check("tempo: never before 1:15, no early rotation", tempo(0, 12).pace === "slow" && say(tempo(0, 12), 2).answer === "Bez rotacji przed 1:15" && say(tempo(0, 12), 2).scope === "z 2 map" && say(tempo(0, 12), 1).scope === null);
+  check("tempo: one demo or few entries is only a fraction", tempo(0, 12, 1).pace === null && tempo(0, 8).answer === null && say(tempo(0, 8)).title === "Wejścia przed 1:15");
+  check("tempo: rushing in half of them", tempo(6, 6).pace === "fast" && tempo(6, 6).answer === null);
+  {
+    const fulls = (side: "T" | "CT", n: number, awp: number, from = 3) => range(from, n).map((nr, i) => ({ ...round(nr, side), awp: i < awp ? "p1" : null }));
+    const awp = (rounds: RoundBreakdown[]) => pick(buildHabits({ all: [reportOf(rounds)], open: null }).top, "awp")!;
+    const def = awp([...fulls("CT", 12, 9), ...fulls("T", 12, 1, 30)]);
+    check("awp: defence only, so long angles are ours", def.steamId === "p1" && def.n === 9 && def.of === 12 && say(def).title === "AWP w obronie: zed" && say(def).facts[0] === "w ataku 1/12" && say(def).ours === "CT" && def.answer != null);
+    check("awp: on both sides there is no answer", awp([...fulls("CT", 12, 9), ...fulls("T", 12, 6, 30)]).answer === null);
+    check("awp: too few attacks seen, no answer", awp([...fulls("CT", 12, 9), ...fulls("T", 5, 0, 30)]).answer === null);
+    const none = awp([...fulls("CT", 12, 1), ...fulls("T", 12, 0, 30)]);
+    check("awp: hardly ever one", none.steamId === null && say(none).title === "Prawie nie grają AWP" && say(none).value === "1/24");
+  }
+  {
+    const lost = (matchId: string): RoundBreakdown[] => [{ ...round(1, "T"), matchId, buy: "pistol" }, { ...round(2, "T"), matchId, buy: "force", won: matchId === "m1" }];
+    const { top, buy } = buildHabits({ all: [reportOf(lost("m1")), reportOf(lost("m2"))], open: null });
+    check("buy: after lost pistols over every map, wins apart", buy?.n === 2 && buy.of === 2 && buy.won === 1 && top.includes(buy) && say(buy).title === "Po przegranym pistolecie: force");
+    check("buy: with a map open it stands under the pistols, not twice", !on(lost("m1")).top.some((h) => h.kind === "buy") && on(lost("m1")).buy != null);
+    check("one demo with nothing in it still says something, without an answer", ((top) => top.length === 1 && top[0].kind === "pistols" && say(top[0]).value === "0/1" && top[0].answer === null)(on([{ ...round(1, "T"), buy: "pistol" }]).top));
+  }
+  {
+    const many = [...range(3, 9).map((nr) => ({ ...goes(nr, "B", true), site: "B" as const, hitS: 70 })), ...range(15, 9).map((nr) => ({ ...round(nr, "CT"), awp: "p1", thrown: [nade("SMOKE", "Connector", 10)] }))];
+    const top = on(many).top;
+    check("top: at most five, one of a kind, an answer goes before a bare fact", top.length <= 5 && new Set(top.map((h) => h.kind)).size === top.length && top[0].kind === "aim" && top.findIndex((h) => !h.answer) >= top.filter((h) => h.answer).length);
+    check("top: an answer only with six tries and more than half", top.every((h) => !h.answer || (h.of >= 6 && (h.kind === "tempo" ? h.n * 2 < h.of : h.n * 2 > h.of))));
+  }
 
   // ── The plan: one change at a time.
   const op = (raw: unknown): PlanOp | null => planOpSchema.safeParse(raw).data ?? null;
@@ -159,5 +193,7 @@ export function run(check: (label: string, ok: boolean) => void): void {
   const over = applyPlanOp(full, add("one more"), "z");
   check("plan: a side is capped, the other is not", full.length === PLAN_LINES_MAX && !over.ok && over.error === "limit" && applyPlanOp(full, add("ok", "T"), "z").ok);
   check("plan: bad changes refused", !op({ op: "add", map: MAP, side: "CT", text: "  " }) && !op({ op: "add", map: MAP, side: "CT", text: "x".repeat(PLAN_TEXT_MAX + 1) }) && !op({ op: "add", map: "../x", side: "CT", text: "x" }) && !op({ op: "set", lines: [] }));
+  const wide = [{ id: "a", map: PLAN_ANY, side: "CT" as const, text: "Bez rotacji" }, { id: "b", map: MAP, side: "CT" as const, text: "Trzech na B" }];
+  check("plan: a line for every map stands in the plan of each", planOf(wide, MAP, "CT").length === 2 && planOf(wide, "de_nuke", "CT").map((l) => l.id).join() === "a" && planOf(wide, PLAN_ANY, "CT").length === 1 && planOf(wide, MAP, "T").length === 0);
   check("plan: stored junk is dropped line by line", parsePlan(null).length === 0 && parsePlan("x").length === 0 && parsePlan({ lines: [plan[0], { id: 1 }, plan[1]] }).length === 2);
 }

@@ -53,7 +53,8 @@ import {
   type AntiStratMapContext,
   type RoundBreakdown,
 } from "@/lib/team/antistrat";
-import { PREP_MOMENTS, buildPrep, buildWatch } from "@/lib/team/prep";
+import { buildHabits } from "@/lib/team/habits";
+import { PREP_MOMENTS, buildPrep } from "@/lib/team/prep";
 import { lossGroups, lossReason } from "@/lib/team/loss-reason";
 import { nadeSpots } from "@/lib/team/plays";
 import { spotVerdict } from "@/lib/team/spot-stats";
@@ -404,21 +405,22 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
     check("named CT positions decide the zone, not the distance", zoneOf({ x: 1000, y: 0, z: 0 }, spots) === "mid" && zoneOf({ x: 1000, y: 0, z: 0 }, { sites: SITES, place: () => null }) === "A");
   }
 
-  // ── Prep sheet and watch list.
+  // ── Prep sheet and the habits on top of it.
   {
     const cells = buildPrep(report, "de_mirage");
     const cell = (mo: string, side: string) => cells.find((c) => c.moment === mo && c.side === side)!;
     check("prep: every moment on both sides", cells.length === PREP_MOMENTS.length * 2);
-    check("prep: one pistol a side is shown, not claimed", cell("pistol", "T").of === 1 && cell("pistol", "T").site === null && cell("pistol", "T").sample?.round === 1);
+    check("prep: one pistol a side is shown as one round", cell("pistol", "T").of === 1 && cell("pistol", "T").sample?.round === 1);
     const fullT = cell("full", "T");
-    check("prep: full buys on T: site, play, usual smoke", fullT.of === 10 && fullT.hits === 8 && fullT.site?.site === "B" && fullT.site.n === 6 && fullT.play != null && fullT.nades[0]?.type === "SMOKE" && fullT.nades[0].n === fullT.rounds.length);
+    const site = fullT.lines[0];
+    check("prep: full buys on T: site, usual smoke", fullT.of === 10 && site?.kind === "site" && site.site === "B" && site.n >= 6 && fullT.nades[0]?.type === "SMOKE" && fullT.nades[0].of === site.n);
     check("prep: the round after the pistol, with the buy", cell("afterLoss", "T").of === 1 && cell("afterLoss", "T").buys[0].buy === "force" && cell("afterWin", "CT").of === 1);
     const fullCt = cell("full", "CT");
-    check("prep: CT setup and a real round for the map", fullCt.setup?.A === 2 && fullCt.setup.n === fullCt.of && fullCt.sample?.positions.length === 5);
-    const watch = buildWatch(report, "de_mirage");
-    check("watch: at most three, one of a kind, numbers behind each", watch.length > 0 && watch.length <= 3 && new Set(watch.map((w) => w.kind)).size === watch.length && watch.every((w) => w.of >= 6 && w.n >= 3 && w.rounds.length >= 3));
-    check("watch: the AWPer's spot", watch.some((w) => w.kind === "awp" && w.params.steamId === THEM[0]));
-    check("empty report: empty cells, nothing to watch", buildPrep({ ...report, rounds: [] }, "de_mirage").every((c) => c.of === 0 && !c.sample) && buildWatch({ ...report, rounds: [] }, "de_mirage").length === 0);
+    const setup = fullCt.lines[0];
+    check("prep: CT setup and a real round for the map", setup?.kind === "setup" && setup.n === fullCt.of && setup.spots.reduce((n, s) => n + s.n, 0) === 5 && fullCt.sample?.positions.length === 5);
+    const { top } = buildHabits({ all: [report], open: { map: "de_mirage", lanes: "de_mirage", report } });
+    check("habits: numbers and rounds behind each", top.length > 0 && top.length <= 5 && top.every((h) => h.of >= h.n && h.rounds.length > 0));
+    check("empty report: empty cells, nothing to say", buildPrep({ ...report, rounds: [] }, "de_mirage").every((c) => c.of === 0 && !c.sample) && buildHabits({ all: [{ ...report, rounds: [] }], open: null }).top.length === 0);
   }
 
   // ── Why rounds were lost.
