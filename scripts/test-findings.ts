@@ -38,7 +38,7 @@ import {
   buildPlayerHistory, form, mapShares, MIN_RATE_SAMPLES, positionRows, RATE_PARTS, rateRows,
   type HistoryMatchInput, type RateInput,
 } from "@/lib/findings/player-history";
-import { mainKiller, playerDeaths, spreadMarks } from "@/lib/findings/deaths";
+import { deathPatterns, deathPatternsBySide, playerDeaths, spreadMarks, type PlayerDeath } from "@/lib/findings/deaths";
 import { numbersVsPro } from "@/lib/findings/numbers";
 import { proNorm } from "@/lib/norms/norms";
 import { SITUATION_CLIP_S, buildSituations, costlyCounts, shownSituations, situationClip, type Situation, type SituationKill } from "@/lib/findings/situations";
@@ -476,8 +476,39 @@ check("a death with a mistake opens its situation, the others their own clip", (
   const own = sit.all.filter((s) => s.death).map((s) => s.key);
   return deathRows.every((d) => (d.situation ? own.includes(d.key) : d.key === `D${d.kill.roundNumber}-${d.kill.tick}`)) && deathRows[0].situation;
 })());
-check("main killer: three deaths and at least half of them", mainKiller(deathRows)?.n === 3 && mainKiller(deathRows.slice(0, 2)) === null &&
-  mainKiller([...deathRows, ...deathRows.map((d) => ({ ...d, kill: { ...d.kill, attackerSteamId: X } })), { ...deathRows[0], kill: { ...deathRows[0].kill, attackerSteamId: M } }]) === null);
+const died = (key: string, by: string, over: Partial<PlayerDeath> = {}): PlayerDeath => ({
+  ...deathRows[0], key, side: "CT", byEnemy: true, first: false, tradedAfter: null, kill: { ...deathRows[0].kill, attackerSteamId: by, attackerName: by }, ...over,
+});
+const diedTo = (...counts: number[]) => counts.flatMap((n, k) => Array.from({ length: n }, (_, i) => died(`${k}-${i}`, `E${k}`)));
+const noLabels = () => ({ place: null, mistake: null });
+const kinds = (list: ReturnType<typeof deathPatterns>) => list.map((p) => p.kind).join();
+check("killed by an enemy, not by a teammate or the bomb", deathRows.every((d) => d.byEnemy) &&
+  !playerDeaths({ ...deathMatch, kills: [{ ...dies(1, 30), attackerSteamId: M }] }, P, teams, [])[0].byEnemy);
+check("pattern: a killer well ahead of the others, with their range", (() => {
+  const [p] = deathPatterns(diedTo(4, 7, 3), noLabels, []);
+  return p?.kind === "killer" && p.name === "E1" && p.keys.length === 7 && p.rest?.join() === "3,4";
+})());
+check("pattern: no killer when the deaths are spread, tied or few", [[5, 5, 4, 3, 2], [4, 4, 1], [6, 5, 5, 5, 3], [2, 1, 1], [3], [3, 2, 1]].every((c) => deathPatterns(diedTo(...c), noLabels, []).length === 0));
+check("pattern: own team never counts as the top killer", kinds(deathPatterns(diedTo(5, 2).map((d) => ({ ...d, byEnemy: false })), noLabels, [])) === "");
+check("pattern: the most common place, only when alone on top", (() => {
+  const at = (names: string[]) => deathPatterns(diedTo(2, 2, 2, 2, 2), (key) => ({ place: names[Number(key[0]) * 2 + Number(key[2])] ?? null, mistake: null }), []);
+  const [p] = at(["A", "A", "A", "A", "B", "B", "B", "Mid", "Con", "Con"]);
+  return p?.kind === "place" && p.name === "A" && p.keys.length === 4 && p.next?.name === "B" && p.next.n === 3 && at(["A", "A", "A", "B", "B", "B", "Mid", "Con"]).length === 0;
+})());
+const restOfMatch = Array.from({ length: 9 }, () => diedTo(4, 4, 4, 4, 4).map((d, i) => ({ ...d, first: i < 2, tradedAfter: i < 5 ? 1 : null, kill: { ...d.kill, throughSmoke: i === 0 } })));
+const spreadDeaths = (over: (i: number) => Partial<PlayerDeath>) => diedTo(4, 4, 4, 4, 4).map((d, i) => ({ ...d, tradedAfter: i < 5 ? 1 : null, ...over(i) }));
+check("pattern: the match's usual share says nothing", kinds(deathPatterns(spreadDeaths((i) => ({ first: i < 2 })), noLabels, restOfMatch)) === "");
+check("pattern: first deaths, untraded and smoke when clearly above the others", kinds(deathPatterns(
+  spreadDeaths((i) => ({ first: i < 5, tradedAfter: null, kill: { ...deathRows[0].kill, attackerSteamId: `E${i % 5}`, throughSmoke: i < 3 } })), noLabels, restOfMatch)) === "untraded,first,smoke");
+check("pattern: mistakes with the most common one, the most common pattern first", (() => {
+  const list = deathPatterns(diedTo(2, 7, 2), (key) => ({ place: null, mistake: { "1-0": "sam", "1-1": "sam", "2-0": "ruch" }[key] ?? null }), []);
+  const last = list.at(-1);
+  return kinds(list) === "killer,mistake" && last?.kind === "mistake" && last.keys.join() === "1-0,1-1,2-0" && last.top.name === "sam" && last.top.n === 2;
+})());
+check("patterns of one side hold only its deaths", (() => {
+  const both = deathPatternsBySide(diedTo(6, 2, 2).map((d, i) => ({ ...d, side: i < 5 ? "CT" : "T" })), noLabels, []);
+  return both.all[0]?.keys.length === 6 && both.CT[0]?.keys.length === 5 && both.T.length === 0;
+})());
 const spread = spreadMarks([{ x: 100, y: 100 }, { x: 100, y: 100 }, { x: 110, y: 100 }, { x: 900, y: 900 }], 50);
 check("map badges never cover each other, lone ones stay put", spread.every((a, i) => spread.every((b, j) => i === j || Math.hypot(a.x - b.x, a.y - b.y) > 45)) && spread[3].x === 900);
 const metricOf = (key: string, value: number, samples: number, unit = "%") => ({ key, value, samples, unit, label: key, threshold: "", status: "none" }) as unknown as Parameters<typeof numbersVsPro>[0][number];

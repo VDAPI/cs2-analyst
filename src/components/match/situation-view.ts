@@ -69,8 +69,10 @@ export interface DeathView {
   killer: string;
   weapon: string;
   headshot: boolean;
-  /** "pierwsza w rundzie", "odegrana po 1,8 s", in a few words each. */
-  facts: string[];
+  /** Metres to the killer; null without positions or a killer. */
+  distance: number | null;
+  /** The one thing worth knowing about it, a few words: "przez smoke", "pierwsza w rundzie", at least "zostało 3v4". */
+  fact: string;
   side: "CT" | "T";
   /** Where the player and the killer stood, world units; the height picks the floor on Nuke and Vertigo. */
   at: { x: number; y: number; z?: number };
@@ -181,9 +183,15 @@ export function findingFact(f: FindingView, s: Pick<Situation, "death">, c: Situ
   }
 }
 
-const gun = (weapon: string) => {
+/** What killed the player when it wasn't a gun. */
+const OTHER_WEAPONS = { hegrenade: "he", inferno: "fire", molotov: "fire", incgrenade: "fire", taser: "taser", planted_c4: "bomb", world: "world", worldent: "world" } as const;
+
+const gun = (weapon: string, t: TFunction) => {
   const w = normalizeWeapon(weapon);
-  return w ? weaponLabel(w) : weapon.toUpperCase();
+  if (w) return weaponLabel(w);
+  const raw = weapon.toLowerCase().replace(/^weapon_/, "");
+  if (/knife|bayonet/.test(raw)) return t("raport.smierci.weapon.knife");
+  return raw in OTHER_WEAPONS ? t(`raport.smierci.weapon.${OTHER_WEAPONS[raw as keyof typeof OTHER_WEAPONS]}`) : weapon.toUpperCase();
 };
 
 export function toSituationView(s: Situation, c: SituationContext): SituationView {
@@ -235,7 +243,7 @@ export function toSituationView(s: Situation, c: SituationContext): SituationVie
     main: s.main,
     facts: [],
     numbers: [],
-    death: s.death ? { name: s.death.attackerName, weapon: gun(s.death.weapon), headshot: s.death.headshot } : null,
+    death: s.death ? { name: s.death.attackerName, weapon: gun(s.death.weapon, t), headshot: s.death.headshot } : null,
     rows,
     points,
     clip,
@@ -253,6 +261,13 @@ const deathFacts = ({ kill, first, tradedAfter }: PlayerDeath, { t, locale }: Si
   ...(kill.throughSmoke ? [t("raport.gora.dead.smoke")] : []),
   ...(kill.wallbang ? [t("raport.gora.dead.wall")] : []),
 ];
+
+/** The one fact of a row, the rarest first; a plain death says how the round stood after it. */
+const rowFact = (d: PlayerDeath, c: SituationContext) => {
+  const { kill } = d;
+  const [first] = deathFacts(kill.throughSmoke || kill.wallbang ? { ...d, first: false, tradedAfter: null } : d, c);
+  return first ?? c.t("raport.smierci.left", { score: `${d.alive[0]}v${d.alive[1]}` });
+};
 
 const deathNumbers = (d: PlayerDeath, { t, locale }: SituationContext) => [
   ...(d.distance != null ? [{ label: t("raport.gora.dead.distance"), value: `${num(Math.round(d.distance), locale)} m` }] : []),
@@ -284,7 +299,9 @@ export function toDeathViews(
     const { kill } = d;
     const facts = deathFacts(d, c);
     const known = situations.find((s) => s.key === d.key);
-    const weapon = gun(kill.weapon);
+    const weapon = gun(kill.weapon, t);
+    const alone = kill.attackerSteamId === steamId;
+    const killer = alone ? t("raport.smierci.alone") : kill.attackerName;
     if (known) {
       known.facts = facts;
     } else {
@@ -303,7 +320,7 @@ export function toDeathViews(
         // The numbers below already say whether it was traded.
         facts: deathFacts({ ...d, tradedAfter: null }, c),
         numbers: deathNumbers(d, c),
-        death: { name: kill.attackerName, weapon, headshot: kill.headshot },
+        death: { name: killer, weapon, headshot: kill.headshot },
         rows: [],
         points: [{ tick: kill.tick, time, causes: [], label: t("raport.gora.death"), death: true, target: kill.attackerSteamId }],
         clip: { ...range, tick: kill.tick, target: kill.attackerSteamId, severity: "low" },
@@ -315,10 +332,11 @@ export function toDeathViews(
       key: d.key,
       round: kill.roundNumber,
       time: known?.time ?? clips[clips.length - 1].time,
-      killer: kill.attackerName,
+      killer,
       weapon,
       headshot: kill.headshot,
-      facts,
+      distance: d.distance == null || alone ? null : Math.round(d.distance),
+      fact: rowFact(d, c),
       side: d.side,
       at: { x: kill.victimPosX ?? 0, y: kill.victimPosY ?? 0, z: kill.victimPosZ },
       from: { x: kill.attackerPosX ?? 0, y: kill.attackerPosY ?? 0, z: kill.attackerPosZ },
