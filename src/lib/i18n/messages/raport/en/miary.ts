@@ -15,6 +15,10 @@ export const miary = {
   same_spot: "Same CT spot",
   unused_utility: "Unused grenades per death",
   team_flash: "Teammates blinded per flash",
+  flash_blind: "Enemies blinded per flash",
   flash_follow: "Flashes followed up",
+  he_damage: "Damage per HE",
+  molotov_damage: "Damage per molotov",
+  bad_force: "Lost force buys",
   smoke_wasted: "Wasted smokes",
 } as const;

@@ -2,37 +2,42 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { ArrowLeft, ClipboardCheck, Crosshair } from "lucide-react";
-import { Panel, Studio } from "@/components/studio";
+import { Panel, Studio, StudioColumns } from "@/components/studio";
 import { EmptyState, buttonVariants } from "@/components/ui";
 import { MapThumb, resultColor, resultFor } from "@/components/match";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
-import { PEEK_TYPES } from "@/lib/analysis/aim";
 import type { WeaponMechanics } from "@/lib/analysis/movement";
 import { getAimStats } from "@/lib/analysis/persist-aim";
 import { getMechanicsStats } from "@/lib/analysis/persist-mechanics";
-import { buildMechanicsView, mechanicsMoments } from "@/lib/findings/mechanics-view";
+import { CLIP_TICK_RATE } from "@/lib/clips/clip";
+import { causeName, causeOf, type Cause } from "@/lib/findings/causes";
+import { buildMechanicsView, mechanicsMoments, weaponRows } from "@/lib/findings/mechanics-view";
 import { getFindings } from "@/lib/findings/persist";
 import { loadSituationMatch } from "@/lib/findings/player-report";
-import { buildSituations, costlyCounts } from "@/lib/findings/situations";
-import { toFindingView } from "@/lib/findings/view";
-import { pl } from "@/lib/i18n/messages/pl";
+import { buildSituations, costlyCounts, situationHref, type Situation } from "@/lib/findings/situations";
+import { fmtRoundTime, toFindingView } from "@/lib/findings/view";
 import { getT } from "@/lib/i18n/server";
 import { canJudge, proNorm } from "@/lib/norms/norms";
 import { getNormTable } from "@/lib/norms/persist";
 import { cn } from "@/lib/utils/cn";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import { Fold } from "./fold";
+import { radarConfigFor } from "@/lib/utils/maps";
+import { cellText, copyOf } from "./copy";
+import { HeroClip } from "./hero-clip";
 import { MetricTable } from "./metric-table";
 import { PlayerPicker } from "./player-picker";
-import { MomentsPanel, PeeksDetails, WeaponsPanel, type PeekData } from "./sections";
-
-const METRICS = pl.raport.mechanika.metric;
+import { FactsPanel, MomentsPanel, PeeksPanel, WeaponsPanel, type PeekData } from "./sections";
+import { MomentSpotlight, Spotlight } from "./spotlight";
 
 interface Props {
   params: Promise<{ matchId: string }>;
   searchParams: Promise<{ player?: string }>;
 }
+
+/** What the still's loop shows around a mistake, seconds. */
+const CLIP_BEFORE_S = 4;
+const CLIP_AFTER_S = 1.5;
 
 export default async function MechanicsPage({ params, searchParams }: Props) {
   const { matchId } = await params;
@@ -106,22 +111,36 @@ export default async function MechanicsPage({ params, searchParams }: Props) {
   const counts = costlyCounts(findings, situationMatch, match.players.map((p) => p.steamId));
   const situations = buildSituations(findings, situationMatch, selected.steamId);
   const moments = mechanicsMoments(situations.all);
-  const team = match.players.filter((p) => p.team === selected.team);
   const view = buildMechanicsView(
-    team.map((p) => ({ steamId: p.steamId, mech: mechOf.get(p.steamId) ?? null, aim: aimOf.get(p.steamId) ?? null })),
+    match.players.map((p) => ({
+      steamId: p.steamId,
+      name: p.name,
+      mate: p.team === selected.team,
+      mech: mechOf.get(p.steamId) ?? null,
+      aim: aimOf.get(p.steamId) ?? null,
+    })),
     selected.steamId,
     {
-      rounds: match._count.rounds,
       normOf: (key) => proNorm(norms, key, { map: match.map }),
       judged: (key) => canJudge(norms, key, { map: match.map }),
-      costly: situations.costly,
+      situations: situations.all,
     }
   );
+  const lead = view.spotlight;
 
   const mine = mechOf.get(selected.steamId);
   const myAim = aimOf.get(selected.steamId) ?? null;
   const nameOf = new Map(match.players.map((p) => [p.steamId, p.name]));
-  const table = { matchId, steamId: selected.steamId, nameOf, t, locale };
+  const weaponsOf = (m: (typeof mech)[number]) => m.weapons as unknown as WeaponMechanics[];
+  const weapons = mine ? weaponRows(weaponsOf(mine), mech.filter((m) => m !== mine).map(weaponsOf)) : [];
+
+  // With no number standing out, the mechanical mistake that cost the most leads instead.
+  const costlyMoments = moments.filter((m) => m.situation.costly);
+  const ranked = [...new Set(costlyMoments.flatMap((m) => m.causes))]
+    .map((cause) => ({ cause, situations: costlyMoments.filter((m) => m.causes.includes(cause)).map((m) => m.situation) }))
+    .sort((a, b) => b.situations.length - a.situations.length);
+  const mistake = lead?.out ? null : (ranked[0] ?? null);
+  const shown = mistake?.situations[0] ?? (lead?.out === "worst" ? situations.all.find((s) => s.key === lead.situations[0]) : undefined);
 
   // The viewer's team first, whoever is picked.
   const home = match.players.find((p) => p.steamId === mySteamId)?.team ?? selected.team;
@@ -132,16 +151,29 @@ export default async function MechanicsPage({ params, searchParams }: Props) {
     me: p.steamId === mySteamId,
   });
   const [own, enemy] = selected.team === "CT" ? [match.scoreCT, match.scoreT] : [match.scoreT, match.scoreCT];
-  const note = view.allSmall ? t("raport.mechanika.allSmall") : view.farthest == null ? t("raport.mechanika.allInRange") : null;
-
-  /** Our short name of a metric; the analysis' own where this screen has none. */
-  const copyName = ({ key, label }: { key: string; label: string }) => (key in METRICS ? t(`raport.mechanika.metric.${key as keyof typeof METRICS}.name`) : label);
-  const far = view.main.find((r) => r.metric.key === view.farthest);
-  const worst = far && { name: copyName(far.metric), value: far.me.part != null ? `${far.me.part}/${far.me.samples}` : far.me.value };
-  const peeks = myAim && PEEK_TYPES.reduce(
-    (sum, type) => ({ won: sum.won + (myAim.peekTypes[type]?.won ?? 0), n: sum.n + (myAim.peekTypes[type]?.won ?? 0) + (myAim.peekTypes[type]?.lost ?? 0) }),
-    { won: 0, n: 0 }
-  );
+  /** The 2D frame of a situation at its first mistake of this cause. */
+  const Clip = ({ situation: s, cause }: { situation: Situation; cause: Cause }) => {
+    const same = s.findings.filter((f) => causeOf(f.type) === cause);
+    const f = same.find((x) => x.costly) ?? same[0] ?? s.findings[0];
+    return (
+      <HeroClip
+        href={situationHref(matchId, selected.steamId, s.key)}
+        label={t(causeName(cause))}
+        caption={fmtRoundTime(s.roundTime, s.plantTime)}
+        matchId={matchId}
+        mapName={mapDisplayName(match.map)}
+        mapConfig={radarConfigFor(match.map)}
+        round={s.round}
+        tick={f.tick}
+        from={f.tick - CLIP_BEFORE_S * CLIP_TICK_RATE}
+        to={f.tick + CLIP_AFTER_S * CLIP_TICK_RATE}
+        mistake
+        steamId={selected.steamId}
+        target={f.targetSteamId ?? s.death?.attackerSteamId ?? null}
+        severity={f.severity}
+      />
+    );
+  };
 
   return (
     <Studio>
@@ -176,26 +208,65 @@ export default async function MechanicsPage({ params, searchParams }: Props) {
         <EmptyState icon={Crosshair} title={t("raport.mechanika.noPlayer")} />
       ) : (
         <>
+          {mistake && shown ? (
+            <MomentSpotlight
+              cause={mistake.cause}
+              moments={mistake.situations}
+              allCostly={situations.costly.length}
+              matchId={matchId}
+              steamId={selected.steamId}
+              clip={<Clip situation={shown} cause={mistake.cause} />}
+              t={t}
+              locale={locale}
+            />
+          ) : lead ? (
+            <Spotlight
+              row={lead}
+              name={selected.name}
+              matchId={matchId}
+              steamId={selected.steamId}
+              clip={shown && lead.cause && <Clip situation={shown} cause={lead.cause} />}
+              t={t}
+              locale={locale}
+            />
+          ) : (
+            <p className="border-b border-[var(--border)] px-3 py-4 text-[15px] font-medium sm:px-5">{t("raport.mechanika.allSmall")}</p>
+          )}
           <Panel
             id="mechanika.miary"
             title={t("raport.mechanika.metrics")}
-            summary={worst && `${worst.name} ${worst.value}`}
-            actions={note && <p className="min-w-0 truncate text-[13px] text-[var(--text-secondary)]">{note}</p>}
+            summary={lead && `${copyOf(lead.metric, t).name} ${cellText(lead.me, lead.metric.unit, locale)}`}
           >
-            <MetricTable rows={view.main} farthest={view.farthest} {...table} />
+            <MetricTable
+              groups={[
+                { title: null, rows: view.main },
+                { title: t("raport.mechanika.other"), rows: view.other },
+              ]}
+              matchId={matchId}
+              steamId={selected.steamId}
+              nameOf={nameOf}
+              t={t}
+              locale={locale}
+            />
           </Panel>
-          {moments.length > 0 && <MomentsPanel moments={moments} allCostly={situations.costly.length} matchId={matchId} steamId={selected.steamId} t={t} />}
-          <WeaponsPanel weapons={mine.weapons as unknown as WeaponMechanics[]} t={t} />
-          {view.other.length > 0 && (
-            <Fold label={t("raport.mechanika.other")} count={view.other.length} className="border-b border-[var(--border)]">
-              <div className="border-t border-[var(--border)]">
-                <MetricTable rows={view.other} {...table} />
-              </div>
-            </Fold>
+          {moments.length > 0 || myAim ? (
+            <StudioColumns
+              className="border-b border-[var(--border)]"
+              left={{
+                panels: [...(moments.length > 0 ? ["mechanika.momenty"] : []), ...(myAim ? ["mechanika.peeki"] : [])],
+                content: (
+                  <>
+                    {moments.length > 0 && <MomentsPanel moments={moments} allCostly={situations.costly.length} matchId={matchId} steamId={selected.steamId} t={t} />}
+                    {myAim && <PeeksPanel aim={myAim} t={t} />}
+                  </>
+                ),
+              }}
+              right={{ panels: ["mechanika.bronie"], content: <WeaponsPanel weapons={weapons} t={t} /> }}
+            />
+          ) : (
+            <WeaponsPanel weapons={weapons} t={t} />
           )}
-          <Fold label={t("raport.mechanika.peeks")} summary={peeks && t("raport.mechanika.peeksWon", peeks)}>
-            <PeeksDetails aim={myAim} mech={mine} t={t} />
-          </Fold>
+          <FactsPanel aim={myAim} mech={mine} t={t} />
         </>
       )}
     </Studio>

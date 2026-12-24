@@ -1,25 +1,40 @@
 /**
- * The mechanics screen: one player's shooting and aim metrics against pros
- * and teammates. Values, samples and units come from `playerMetrics`, norms
- * from `proNorm`; this only decides what is shown and where it sits on the
- * scale. A metric the analysis stops reporting just drops out of the table.
+ * The mechanics screen: one player's shooting and aim metrics next to the
+ * other nine players of the match. Values, samples and units come from
+ * `playerMetrics`, the comparison from `numbers.ts`; this decides which rows
+ * there are, which one leads the screen and how each weapon did. A metric the
+ * analysis stops reporting just drops out.
  *
  * Pure (no DB), covered by `npm run test:findings`.
  */
-import { METRIC_DIRECTION, perMatchCount, COUNT_ROUNDS, verdictVs, type MetricDirection, type ProNorm } from "@/lib/norms/norms";
+import type { WeaponMechanics } from "@/lib/analysis/movement";
+import { METRIC_DIRECTION, verdictVs, weaponClass, type ProNorm } from "@/lib/norms/norms";
 import { causeOf, type Cause } from "./causes";
+import { UNJUDGED_METRICS } from "./hidden";
+import {
+  BULLET_SPREAD,
+  MIN_NUMBER_SAMPLES,
+  MIN_PEERS,
+  Z_STANDS_OUT,
+  buildAxis,
+  measuredNorm,
+  numberRow,
+  peersOf,
+  shareGap,
+  situationsOf,
+  type Axis,
+  type PlayerNumbers,
+  type Standing,
+} from "./numbers";
 import { playerMetrics, type AimSummary, type MechanicsSummary, type ReportMetric } from "./report";
 import type { Situation } from "./situations";
 import type { FindingView } from "./view";
 
-/** Below this many tries a number is shown grey and never singled out. */
-export const SMALL_SAMPLE = 10;
+/** Below this many tries a number is shown grey and never singled out; the report draws the line at the same place. */
+export const SMALL_SAMPLE = MIN_NUMBER_SAMPLES;
 
-/** The main table, in reading order; every other metric goes under "other metrics". */
+/** The main rows, in reading order; every other metric goes under "other metrics". */
 const MAIN = ["moving_first", "first_bullet", "spray", "hs", "crosshair", "strafe"];
-
-/** Metrics that carry their cause's situations, so one cause isn't linked from three rows. */
-const LINKS_CAUSE = new Set(["moving_first", "spray", "crosshair", "dry_peek", "noise", "jump", "reload"]);
 
 /** Finding categories this screen is about. */
 const CATEGORIES = new Set(["shooting", "aim", "duels", "sound"]);
@@ -37,6 +52,9 @@ const PART: Record<string, (m: MechanicsSummary | null, a: AimSummary | null) =>
 
 export interface MechanicsPlayer {
   steamId: string;
+  name: string;
+  /** On the team of the player the screen is about. */
+  mate: boolean;
   mech: MechanicsSummary | null;
   aim: AimSummary | null;
 }
@@ -49,128 +67,157 @@ export interface MechanicsCell {
   part: number | null;
   /** Too few tries to compare. */
   small: boolean;
-  /** 0–100 on the row's scale (0 = far worse than pros), null without a scale. */
-  pos: number | null;
+  /** The best of the team, when at least three of them can be compared and not everyone is equal. */
+  best: boolean;
 }
 
 export interface MechanicsRow {
   metric: Pick<ReportMetric, "key" | "unit" | "label" | "hint">;
   me: MechanicsCell;
   mates: MechanicsCell[];
-  /** Pro median and middle half in this match's terms; null when nothing is known. */
-  pro: { p25: number; p50: number; p75: number; measured: boolean; p50Pos: number } | null;
+  /** The players of the match on one line; null when too few of them had enough tries. */
+  axis: Axis | null;
+  /** Null for the same reason, or when the player had too few tries. */
+  standing: Standing | null;
+  /** Clearly the best or the worst side of the match, beyond chance. */
+  out: "best" | "worst" | null;
   /** Only against pro norms from enough matches (`canJudge`) and with enough tries. */
   verdict: "better" | "within" | "worse" | null;
   cause: Cause | null;
-  /** Costly situations with that cause, in time order. */
-  situations: Situation[];
+  situations: string[];
+  /** Those situations cost something. */
+  costly: boolean;
 }
 
 export interface MechanicsView {
   main: MechanicsRow[];
   other: MechanicsRow[];
-  /** Key of the first main row when it is outside the pro range on the worse side. */
-  farthest: string | null;
-  /** Every main number rests on too few tries. */
-  allSmall: boolean;
+  /**
+   * What the screen opens with: the weakest number that stands out, else the
+   * best one that does, else the player's highest place, unmarked (`out` null).
+   */
+  spotlight: MechanicsRow | null;
 }
 
-/** The pro range always covers the same part of the scale, so it lines up down the table. */
-export const PRO_BAND = { from: 36, to: 64 };
-const EDGE = 4;
-
-/** How far past the worse edge of the pro range, in range widths; 0 = inside or better. */
-function gapOf(value: number, pro: { p25: number; p50: number; p75: number }, dir: MetricDirection) {
-  // A range can collapse to one value (most pros at 0): measure in tenths of it instead.
-  const width = pro.p75 - pro.p25 || Math.max(Math.abs(pro.p50) / 10, 1);
-  const worse = dir === "lower" ? pro.p75 : pro.p25;
-  return { t: (dir === "lower" ? worse - value : value - worse) / width, flat: pro.p75 === pro.p25 };
-}
-
-/** Where a value sits on a row's scale, 0–100: worse left, better right, squeezed outside the pro range. */
-export function scalePos(value: number, pro: { p25: number; p50: number; p75: number }, dir: MetricDirection): number {
-  const { from, to } = PRO_BAND;
-  const { t, flat } = gapOf(value, pro, dir);
-  if (flat && t === 0) return (from + to) / 2;
-  const squeeze = (x: number) => 1 - Math.exp(-x / 1.6);
-  if (t < 0) return from - (from - EDGE) * squeeze(-t);
-  if (t > 1 || flat) return to + (100 - EDGE - to) * squeeze(flat ? t : t - 1);
-  return from + (to - from) * t;
-}
+/** Fewer comparable teammates than this have no "best of the team". */
+const MIN_TEAM = 3;
 
 export function buildMechanicsView(
   players: MechanicsPlayer[],
   steamId: string,
   {
-    rounds,
     normOf,
     judged,
-    costly,
+    situations,
   }: {
-    rounds: number;
     normOf: (key: string) => ProNorm | null;
     /** `canJudge`: enough matches in the pools to say "better / worse than pros". */
     judged: (key: string) => boolean;
-    costly: Situation[];
+    situations: Situation[];
   }
 ): MechanicsView {
   const order = [...players].sort((a, b) => Number(b.steamId === steamId) - Number(a.steamId === steamId));
-  const metricsOf = order.map((p) => new Map(playerMetrics(p.mech, p.aim).map((m) => [m.key, m] as const)));
-  const keys = [...new Map(metricsOf.flatMap((ms) => [...ms])).values()];
+  const metricsOf = new Map(order.map((p) => [p.steamId, playerMetrics(p.mech, p.aim)] as const));
+  const numbers = order.map((p): PlayerNumbers => ({ steamId: p.steamId, name: p.name, mate: p.mate, metrics: metricsOf.get(p.steamId) ?? [] }));
+  const others = numbers.slice(1);
+  const team = order.filter((p, i) => i === 0 || p.mate);
+  const keys = [...new Map(order.flatMap((p) => (metricsOf.get(p.steamId) ?? []).map((m) => [m.key, m] as const))).values()];
 
-  const rows = keys.map((metric): MechanicsRow & { gap: number } => {
+  const rows = keys.map((metric): MechanicsRow & { score: number; type: ReportMetric["type"] } => {
     const { key, unit } = metric;
-    const count = unit === "";
     const dir = METRIC_DIRECTION[key];
-    // Norms of counts are per COUNT_ROUNDS rounds; put them on this match's length.
-    const norm = dir && (!count || perMatchCount(0, rounds) != null) ? normOf(key) : null;
-    const k = count ? rounds / COUNT_ROUNDS : 1;
-    const pro = norm && { p25: norm.p25 * k, p50: norm.p50 * k, p75: norm.p75 * k };
-    const [me, ...mates] = order.map((p, i): MechanicsCell => {
-      const m = metricsOf[i].get(key);
-      const value = m?.value ?? null;
+    const mine = metricsOf.get(steamId)?.find((m) => m.key === key);
+    const cells = team.map((p): MechanicsCell => {
+      const m = metricsOf.get(p.steamId)?.find((x) => x.key === key);
       return {
         steamId: p.steamId,
-        value,
+        value: m?.value ?? null,
         samples: m?.samples ?? 0,
         part: unit === "%" ? PART[key]?.(p.mech, p.aim) ?? null : null,
-        small: !count && (m?.samples ?? 0) < SMALL_SAMPLE,
-        pos: value != null && pro ? scalePos(value, pro, dir) : null,
+        small: unit !== "" && (m?.samples ?? 0) < SMALL_SAMPLE,
+        best: false,
       };
     });
-    // Missed first bullets have no moments of their own: a standing miss is not a "shot while moving".
-    const cause = key === "first_bullet" ? null : causeOf(metric.type);
+    const known = cells.filter((c): c is MechanicsCell & { value: number } => c.value != null && !c.small);
+    const values = known.map((c) => c.value);
+    const top = dir === "lower" ? Math.min(...values) : Math.max(...values);
+    if (dir && known.length >= MIN_TEAM && new Set(values).size > 1) for (const c of known) c.best = c.value === top;
+
+    const row = mine ? numberRow(mine, others, { proOf: normOf }) : null;
+    const peers = peersOf(key, others);
+    const pro = unit === "" ? null : measuredNorm(normOf(key));
+    const [me, ...mates] = cells;
     return {
       metric: { key, unit, label: metric.label, hint: metric.hint },
       me,
       mates,
-      pro: pro && { ...pro, measured: norm!.source === "pro", p50Pos: scalePos(pro.p50, pro, dir) },
-      verdict: norm?.source === "pro" && judged(key) && !me.small ? verdictVs(me.value, pro!, dir) : null,
-      cause,
-      situations: cause && LINKS_CAUSE.has(key) ? costly.filter((s) => s.causes.includes(cause)) : [],
-      gap: pro && me.value != null && !me.small ? -gapOf(me.value, pro, dir).t : 0,
+      axis: row?.axis ?? (dir && peers.length >= MIN_PEERS ? buildAxis(null, peers, dir, pro?.p50 ?? null) : null),
+      standing: row?.standing ?? null,
+      out: row?.out ?? null,
+      verdict: pro && judged(key) && !me.small ? verdictVs(me.value, pro, dir) : null,
+      // Missed first bullets have no moments of their own: a standing miss is not a "shot while moving".
+      cause: key === "first_bullet" ? null : causeOf(metric.type),
+      ...situationsOf(metric, situations),
+      score: row?.score ?? 0,
+      type: metric.type,
     };
   });
   const shown = rows.filter((r) => [r.me, ...r.mates].some((c) => c.value != null));
   const main = MAIN.flatMap((key) => shown.filter((r) => r.metric.key === key));
-  const worst = main.reduce<(typeof rows)[number] | null>((a, r) => (r.gap > (a?.gap ?? 0) ? r : a), null);
-  if (worst) {
-    main.splice(main.indexOf(worst), 1);
-    main.unshift(worst);
-    // The singled-out row always leads to its moments, even when another row usually carries them.
-    if (worst.cause) {
-      const cause = worst.cause;
-      for (const r of main) if (r.cause === cause) r.situations = [];
-      worst.situations = costly.filter((s) => s.causes.includes(cause));
-    }
-  }
+  const outside = (side: "best" | "worst") => shown.filter((r) => r.out === side).sort((a, b) => Math.abs(b.score) - Math.abs(a.score))[0];
+  const highest = shown
+    .filter((r) => r.standing && r.metric.unit !== "" && !UNJUDGED_METRICS.has(r.metric.key))
+    .sort((a, b) => b.standing!.beats - a.standing!.beats)[0];
+  const lead = outside("worst") ?? outside("best") ?? highest ?? null;
   return {
     main,
     other: shown.filter((r) => !MAIN.includes(r.metric.key)),
-    farthest: worst?.metric.key ?? null,
-    allSmall: main.length > 0 && main.every((r) => r.me.small),
+    // The singled-out number always leads to its moments, also when a neighbour usually carries them.
+    spotlight: lead && { ...lead, ...(lead.out === "worst" ? situationsOf({ key: lead.metric.key, type: lead.type }, situations, true) : { situations: [], costly: false }) },
   };
 }
+
+// ─── Weapons ─────────────────────────────────────────────
+
+/** Under this many bullets an accuracy is grey and never compared. */
+export const MIN_SHOTS = 20;
+/** Bullets and players the others need with a weapon to be its yardstick; with fewer, its whole class is. */
+const MIN_REST_SHOTS = 60;
+const MIN_REST_PLAYERS = 3;
+
+export interface WeaponRow extends WeaponMechanics {
+  /** Share of bullets that hit, 0–100. */
+  accuracy: number;
+  small: boolean;
+  /** The other players of the match with the same weapon, or with the same class of weapons. */
+  rest: { accuracy: number; shots: number; by: "weapon" | "class" } | null;
+  out: "best" | "worst" | null;
+}
+
+/** The player's weapons, most used first, each next to everyone else's bullets from the same weapon. */
+export function weaponRows(mine: WeaponMechanics[], others: WeaponMechanics[][]): WeaponRow[] {
+  const restOf = (same: (w: WeaponMechanics) => boolean) => {
+    const rows = others.map((ws) => ws.filter(same)).filter((ws) => ws.length > 0);
+    const shots = rows.flat().reduce((s, w) => s + w.shots, 0);
+    const hits = rows.flat().reduce((s, w) => s + w.hits, 0);
+    return rows.length >= MIN_REST_PLAYERS && shots >= MIN_REST_SHOTS ? { accuracy: (hits / shots) * 100, shots } : null;
+  };
+  return [...mine]
+    .filter((w) => w.shots > 0)
+    .sort((a, b) => b.shots - a.shots)
+    .map((w): WeaponRow => {
+      const accuracy = (w.hits / w.shots) * 100;
+      const cls = weaponClass(w.weapon);
+      const same = restOf((x) => x.weapon === w.weapon);
+      const like = same ?? (cls ? restOf((x) => weaponClass(x.weapon) === cls) : null);
+      const rest = like && { ...like, by: same ? ("weapon" as const) : ("class" as const) };
+      const small = w.shots < MIN_SHOTS;
+      const z = rest && !small ? shareGap(accuracy / 100, w.shots, rest.accuracy / 100, rest.shots, BULLET_SPREAD) : 0;
+      return { ...w, accuracy, small, rest, out: z >= Z_STANDS_OUT ? "best" : z <= -Z_STANDS_OUT ? "worst" : null };
+    });
+}
+
+// ─── Moments ─────────────────────────────────────────────
 
 export interface MechanicsMoment {
   situation: Situation;

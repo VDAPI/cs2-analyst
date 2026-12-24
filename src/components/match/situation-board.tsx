@@ -17,6 +17,7 @@ import { SituationDialog } from "./situation-dialog";
 import { InsightItem, RoundChips } from "./situation-list";
 import { SituationStage } from "./situation-stage";
 import type { DeathView, InsightView, SituationView } from "./situation-view";
+import { SituationWatch } from "./situation-watch";
 
 /** Where a situation's 2D data comes from. */
 export interface ClipSource {
@@ -105,6 +106,7 @@ export function SituationBoard({
     setWatching({ key, cause, keys });
     writeUrl(key);
   }, []);
+  const watchAll = useCallback((keys: string[], cause: Cause | null) => watch(keys[0], cause, keys), [watch]);
   const close = useCallback(() => {
     setWatching(null);
     writeUrl(null);
@@ -183,7 +185,7 @@ export function SituationBoard({
   }
   const numbersPanel = (
     <Panel id={NUMBERS} title={t("raport.gora.numbers.title")} summary={numbers.summary}>
-      {numbers.content}
+      <SituationWatch.Provider value={watchAll}>{numbers.content}</SituationWatch.Provider>
     </Panel>
   );
 

@@ -56,6 +56,7 @@ test("mecz bez kosztownych błędów: liczby, lista śmierci i klip każdej z ni
   await expect(page.getByRole("heading", { level: 2, name: "Bez kosztownych błędów" })).toBeVisible();
   // Something true to watch even then: the best round or what the deaths have in common.
   await expectCanvasPainted(page, PREVIEW);
+  await expect(page.getByRole("heading", { name: "Liczby", exact: true })).toBeVisible();
   await page.getByRole("button", { name: /^Otwórz klip śmierci: runda \d+/ }).first().click();
   const clip = page.getByRole("dialog");
   await expectCanvasPainted(page, "[role=dialog] canvas");
