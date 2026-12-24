@@ -16,8 +16,8 @@ const duel = (s: number, ours: boolean, over: Partial<RoundDuel> = {}): RoundDue
 });
 
 const round = (n: number, over: Partial<RoundBreakdown> = {}): RoundBreakdown => ({
-  matchId: "m1", round: n, side: "T", buy: "full", won: false, tick: 10_000, positions: [], utility: [], thrown: [], paths: [], awp: null, awpKills: [], aim: null, aliveAtPlant: null,
-  site: null, pace: null, hitS: null, planted: false, plantS: null, plantAt: null, plantSite: null, playersOnSite: 0, lurkers: [],
+  matchId: "m1", round: n, side: "T", buy: "full", theirBuy: "full", won: false, tick: 10_000, positions: [], utility: [], thrown: [], paths: [], awp: null, awpKills: [], aim: null, aliveAtPlant: null,
+  site: null, pace: null, hitS: null, planted: false, plantS: null, plantAt: null, plantSite: null, playersOnSite: 0, lurkers: [], theirsOnSite: null,
   endS: 90, endReason: "ELIMINATION", duels: [], score: [0, n], setup: null, aggression: [], retake: null, ...over,
 });
 

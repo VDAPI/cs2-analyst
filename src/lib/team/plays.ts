@@ -152,9 +152,14 @@ function floorAt(map: string, p: { x?: number; y?: number }): "upper" | "lower" 
 /** The CT position somebody of a report stood on: Vents on Nuke is A at the top and B at the bottom. */
 export const ctSpotAt = (map: string, p: { place: string; x?: number; y?: number }) => ctSpotOf(map, p.place, floorAt(map, p));
 
-/** A CT smoke by the position it closes ("Ramp", not "Trophy"), as some of its landings tell; else by its callout. */
+/** A CT smoke by the position it closes ("Ramp", also when it lands on Trophy), as some of its landings tell; else by its callout. */
 export function coverName(map: string, places: Array<{ place: string; x?: number; y?: number }>): string {
-  const spot = topOf(places.flatMap((p) => ctSpotAt(map, p) ?? []))?.key;
+  const own = new Set(mapLanes(map)?.ctSpots.map((s) => s.name));
+  const covers = (p: (typeof places)[number]) => {
+    const zone = ctZoneOf(map, p.place, floorAt(map, p))?.name;
+    return ctSpotAt(map, p) ?? (zone && own.has(zone) ? zone : []);
+  };
+  const spot = topOf(places.flatMap(covers))?.key;
   return spot && spot !== "A" && spot !== "B" ? spot : shortPlace(map, topOf(places.map((p) => p.place))?.key ?? "");
 }
 
@@ -233,6 +238,10 @@ function perRound<T extends { r: RoundBreakdown }>(xs: T[], key: (x: T) => strin
   return [...seen].map(([k, e]) => ({ key: k, n: e.rounds.size, one: e.one })).sort((a, b) => b.n - a.n);
 }
 
+/** Throw spots by callout, in most rounds first. */
+const originsOf = (map: string, hits: Array<{ g: Thrown; r: RoundBreakdown }>): NadeSpot["origins"] =>
+  perRound(hits, (h) => (h.g.from && h.g.fx != null && h.g.fy != null ? shortPlace(map, h.g.from) : null)).map((x) => ({ place: x.key, n: x.n, x: x.one.g.fx!, y: x.one.g.fy! }));
+
 /** Grenades of `rounds` grouped by type and landing point, in most rounds first. `keep` filters throws (a time window, a side …). */
 export function nadeSpots(map: string, rounds: RoundBreakdown[], keep: (g: Thrown, r: RoundBreakdown) => boolean = () => true): NadeSpot[] {
   const groups: Array<{ type: string; x: number; y: number; hits: Array<{ g: Thrown; r: RoundBreakdown }> }> = [];
@@ -263,7 +272,7 @@ export function nadeSpots(map: string, rounds: RoundBreakdown[], keep: (g: Throw
     .map((c) => {
       const used = [...new Set(c.hits.map((h) => h.r))];
       const throwers = perRound(c.hits, (h) => h.g.by).map((x) => ({ steamId: x.key, n: x.n }));
-      const origins = perRound(c.hits, (h) => (h.g.from && h.g.fx != null && h.g.fy != null ? shortPlace(map, h.g.from) : null)).map((x) => ({ place: x.key, n: x.n, x: x.one.g.fx!, y: x.one.g.fy! }));
+      const origins = originsOf(map, c.hits);
       return {
         type: c.type,
         x: Math.round(c.x),
@@ -278,6 +287,78 @@ export function nadeSpots(map: string, rounds: RoundBreakdown[], keep: (g: Throw
         from: origins[0] ?? null,
         rounds: used,
         hits: c.hits,
+      };
+    })
+    .sort((a, b) => b.n - a.n || a.s - b.s);
+}
+
+// ─── Grenades by place: one number on every screen ───────
+
+/** Throws of the same grenade this soon after the first one belong together: "2× smoke Outside". */
+export const AT_ONCE_S = 10;
+
+/**
+ * One grenade of the team: a type and a place, however many exact spots it
+ * lands on. Counted in rounds, by the first throw of each: `throwers`,
+ * `origins`, `s` and `by` are about that one, so none of them adds up to more
+ * than `n`. `x`, `y` = the landing most rounds have.
+ */
+export interface NadeUse extends NadeSpot {
+  /** The spots it lands on, in most rounds first. */
+  landings: Array<{ x: number; y: number; n: number }>;
+  /** How many of them they usually throw at once (`AT_ONCE_S`). */
+  perRound: number;
+  /** The first throw of each round. */
+  first: Array<{ r: RoundBreakdown; g: Thrown }>;
+}
+
+/** What a team calls the place a grenade goes to; null where the map has no name. A CT smoke is called by the position it closes. */
+export function nadePlace(map: string, side: RoundBreakdown["side"], g: Pick<Thrown, "type" | "place" | "x" | "y">): string | null {
+  if (g.place === "?") return null;
+  return g.type === "SMOKE" && side === "CT" ? coverName(map, [g]) : shortPlace(map, g.place);
+}
+
+/**
+ * The grenades of `rounds` by type and place, in most rounds first. This is
+ * the only count screens may show: "Smoke CT 7/7" is the same everywhere for
+ * the same rounds. `keep` leaves throws out (a type, one player), it is not
+ * for a window around the hit.
+ */
+export function nadeUse(map: string, rounds: RoundBreakdown[], keep: (g: Thrown, r: RoundBreakdown) => boolean = () => true): NadeUse[] {
+  const groups = new Map<string, { type: string; place: string; hits: Array<{ r: RoundBreakdown; g: Thrown }> }>();
+  for (const r of rounds)
+    for (const g of r.thrown) {
+      const place = g.type === "DECOY" || !keep(g, r) ? null : nadePlace(map, r.side, g);
+      if (!place) continue;
+      const key = `${g.type}|${place}`;
+      const group = groups.get(key) ?? { type: g.type, place, hits: [] };
+      groups.set(key, group);
+      group.hits.push({ r, g });
+    }
+  return [...groups.values()]
+    .map(({ type, place, hits }): NadeUse => {
+      const used = [...new Set(hits.map((h) => h.r))];
+      const first = used.map((r) => hits.filter((h) => h.r === r).reduce((a, b) => (b.g.s < a.g.s ? b : a)));
+      const throwers = perRound(first, (h) => h.g.by).map((x) => ({ steamId: x.key, n: x.n }));
+      const origins = originsOf(map, first);
+      const landings = nadeSpots(map, used, (g, r) => hits.some((h) => h.r === r && h.g === g)).map(({ x, y, n }) => ({ x, y, n }));
+      return {
+        type,
+        place,
+        x: landings[0]?.x ?? 0,
+        y: landings[0]?.y ?? 0,
+        n: used.length,
+        of: rounds.length,
+        s: mid(first.map((h) => h.g.s)),
+        throwers,
+        by: throwers[0],
+        origins,
+        from: origins[0] ?? null,
+        rounds: used,
+        hits,
+        first,
+        landings,
+        perRound: mid(first.map((f) => hits.filter((h) => h.r === f.r && h.g.s <= f.g.s + AT_ONCE_S).length)),
       };
     })
     .sort((a, b) => b.n - a.n || a.s - b.s);
