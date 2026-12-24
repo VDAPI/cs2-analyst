@@ -10,7 +10,7 @@ import type { AxisRound, BuyType, Insight, InsightTone, Side } from "@/lib/studi
 import type { AntiStratReport, BuyKind, RoundBreakdown, RoundDuel } from "./antistrat";
 import { DEFAULT_PROBE_S, EARLY_UTILITY_S, EXECUTE_UTILITY_S, SETUP_PROBE_S } from "./antistrat";
 import { namesFromReport, reportLanes, roundClock, utilName } from "./breakdown-text";
-import { aliveAt, bestLead, keyMoment, lossGroups, lossReason, untradedOpening, type LossGroup, type LossReason } from "./loss-reason";
+import { aliveAt, bestLead, keyMoment, lossGroups, lossReason, plantAlive, untradedOpening, type LossGroup, type LossReason } from "./loss-reason";
 import { ctSpotOf, laneOf, shortPlace } from "./map-lanes";
 import { laneRoutes, type LaneRoute } from "./play-map";
 import { nadeSpots, playLanes, playName, playOf, setupSpots } from "./plays";
@@ -150,7 +150,7 @@ export function roundView(
     steps.push({ s: r.hitS, ...at(r.hitS), text: t("teamMatch.hit", { site: play.site }), detail: lanes });
   }
   if (r.plantS != null && r.plantS <= r.endS) {
-    const alive = aliveAt(r, r.plantS);
+    const alive = plantAlive(r) ?? aliveAt(r, r.plantS);
     steps.push({
       s: r.plantS,
       ...at(r.plantS),
@@ -320,12 +320,12 @@ const MAX_FACTS = 2;
 
 /**
  * What the lost rounds of one reason have in common, most repeated first:
- * the numbers, the place, who died, who killed. With several rounds only what
+ * the place, who died, who killed, the numbers. With several rounds only what
  * came back at least twice; a single round just says what happened.
  */
 export function sharedFacts(t: TFunction, { reason, rounds }: LossGroup, nameOf: (id: string) => string, place: (p: string) => string): string[] {
   const after = reason === "postPlant" || reason === "retake";
-  const states = rounds.flatMap((r) => (reason === "advantage" ? (bestLead(r) ?? []) : after ? aliveAt(r, r.plantS!) : [])).map(versus);
+  const states = rounds.flatMap((r) => (reason === "advantage" ? (bestLead(r) ?? []) : after ? (plantAlive(r) ?? []) : [])).map(versus);
   const deaths = rounds.flatMap((r) => {
     const d = reason === "opening" ? untradedOpening(r) : keyMoment(r, reason).duel;
     return d?.ours ? [d] : [];
@@ -337,11 +337,12 @@ export function sharedFacts(t: TFunction, { reason, rounds }: LossGroup, nameOf:
     return [...states, ...(after ? sites : d ? [place(d.vPlace)] : []), story].filter(Boolean).slice(0, MAX_FACTS + 1);
   }
   const times = (keys: string[], text = (k: string) => k) => counted(keys).slice(0, 1).flatMap(([k, n]) => (n > 1 ? [{ n, text: `${text(k)}\u00a0×${n}` }] : []));
+  // On a tie who and where before the numbers.
   const facts = [
-    ...times(states),
     ...times(after ? sites : deaths.map((d) => place(d.vPlace)).filter(Boolean)),
     ...times(deaths.map((d) => nameOf(d.victim)), (name) => t("teamMatch.dies", { name })),
     ...times(deaths.flatMap((d) => (d.killer ? [nameOf(d.killer)] : [])), (name) => t("teamMatch.killsMost", { name })),
+    ...times(states),
   ].sort((a, b) => b.n - a.n);
   if (facts.length) return facts.slice(0, MAX_FACTS).map((f) => f.text);
   // Nothing came back: say the different numbers or victims rather than pick one of them.
