@@ -3,12 +3,12 @@
  * callouts: which bombsite a round was about, what the play was, who had the
  * AWP. Run by `npm run test:team`.
  */
-import { analyzeRival, type AntiStratGrenade, type AntiStratMatch, type AntiStratMapContext, type RoundBreakdown } from "../../src/lib/team/antistrat";
+import { analyzeRival, versusFull, type AntiStratGrenade, type AntiStratMatch, type AntiStratMapContext, type RoundBreakdown } from "../../src/lib/team/antistrat";
 import { ctSpotOf, ctZoneOf, ctZoneOrder, mapLanes, placeKey, registerMapLanes, shortPlace, sideOfPlace } from "../../src/lib/team/map-lanes";
 import { deriveLanes } from "../../src/lib/team/map-lanes-derive";
 import { landingPlace } from "../../src/lib/team/landing";
 import { evenAtPlant, lossReason } from "../../src/lib/team/loss-reason";
-import { commonPlay, playKey, playName, playOf, setupSpots, setupZones } from "../../src/lib/team/plays";
+import { commonPlay, nadeUse, playKey, playName, playOf, setupSpots, setupZones } from "../../src/lib/team/plays";
 import { zoneProposals } from "../../src/lib/team/zone-proposals";
 import { createT } from "../../src/lib/i18n/translate";
 import { humanizePlace, placeLookup, PLACE_CELL, type PlaceCell } from "../../src/lib/analysis/places";
@@ -36,6 +36,9 @@ interface Scene {
   theirDeaths?: number[];
   grenades?: Array<[s: number, type: string, place: string]>;
   equip?: number[];
+  /** Where theirs stand all round, and what each of them has on. */
+  theirs?: string[];
+  theirEquip?: number;
   awpUse?: AntiStratMatch["awpUse"];
   round?: number;
 }
@@ -62,6 +65,7 @@ export function play(scene: Scene): RoundBreakdown {
           const here = where(route, s);
           return { steamId: US[k], team: side, x: here === "†" ? 0 : at(here), y: k * 40, z: 0, velX: s >= 0 ? 200 : 0, velY: 0, isAlive: here !== "†" };
         }),
+        ...(scene.theirs ?? []).map((here, k) => ({ steamId: THEM[k], team: side === "T" ? ("CT" as const) : ("T" as const), x: at(here), y: k * 40, z: 0, velX: 0, velY: 0, isAlive: !(scene.theirDeaths ?? []).some((d, i) => THEM[4 - i] === THEM[k] && d <= s) })),
       ],
     };
   });
@@ -82,7 +86,7 @@ export function play(scene: Scene): RoundBreakdown {
     kills: [...deaths, ...(scene.theirDeaths ?? []).map((s, i) => kill(s, THEM[4 - i], "a"))].sort((x, y) => x.tick - y.tick),
     bombs: scene.plant ? [{ tick: tick(scene.plant.s), roundNumber: scene.round ?? 5, type: "PLANTED", playerSteamId: "a", posX: at(`Bombsite ${scene.plant.site}`), posY: 0, posZ: 0, site: scene.plant.site }] : [],
     grenades,
-    economy: US.map((steamId, i) => ({ roundNumber: scene.round ?? 5, steamId, equipValue: scene.equip?.[i] ?? 5000, money: 0 })),
+    economy: [...US.map((steamId, i) => ({ steamId, equipValue: scene.equip?.[i] ?? 5000 })), ...THEM.map((steamId) => ({ steamId, equipValue: scene.theirEquip ?? 5000 }))].map((e) => ({ ...e, roundNumber: scene.round ?? 5, money: 0 })),
     players: [...US.map((steamId) => ({ steamId, team: side })), ...THEM.map((steamId) => ({ steamId, team: side === "T" ? ("CT" as const) : ("T" as const) }))].map((p) => ({ ...p, name: p.steamId, kills: 0, deaths: 0, adr: 0, hltvRating: 1, firstKills: 0, firstDeaths: 0 })),
     ...(scene.awpUse ? { awpUse: scene.awpUse } : {}),
   };
@@ -127,6 +131,31 @@ export function run(check: (label: string, ok: boolean) => void) {
     check("AWP: who used it most this round, never an opponent", play({ map: "de_nuke", side: "CT", routes: five, awpUse: shots }).awp === "c");
     check("AWP: never fired, but nothing else costs that much", play({ map: "de_nuke", side: "CT", routes: five, equip: [5000, 5700, 6600, 5000, 5000] }).awp === "c");
     check("AWP: rifles and full utility are no AWP", play({ map: "de_nuke", side: "CT", routes: five, equip: [5000, 5700, 6000, 5000, 5000] }).awp === null);
+  }
+
+  // ── The other team: what they bought and who waited on the bombsite.
+  {
+    const go = ["0 Banana", "0 Banana", "0 Banana", "0 Banana", "0 Mid"];
+    const theirs = ["Bombsite B", "Bombsite B", "Bombsite B", "Arch", "Bombsite A"];
+    const r = inferno(go, { theirs, end: 90 });
+    check("their buy by the same rules as ours", r.theirBuy === "full" && versusFull(r) && inferno(go, { theirEquip: 1000 }).theirBuy === "eco" && !versusFull(inferno(go, { theirEquip: 3000 })) && inferno(go, { round: 1 }).theirBuy === "pistol");
+    check("three on B at 1:15, the dead don't count", r.theirsOnSite?.B === 3 && r.theirsOnSite.A === 1 && inferno(go, { theirs: ["Bombsite A", "Arch", "Bombsite B", "Bombsite B", "Bombsite B"], theirDeaths: [20], end: 90 }).theirsOnSite?.B === 2);
+    check("over or planted before 1:15: nothing to count", inferno(go, { theirs, end: 35 }).theirsOnSite === null && inferno(go, { theirs, plant: { s: 30, site: "B" } }).theirsOnSite === null);
+    const save = play({ map: "de_inferno", side: "CT", routes: ["0 Banana", "0 Bombsite B", "0 Arch", "0 Pit, 50 †", "0 Apartments, 52 †"], plant: { s: 60, site: "A" }, end: 100, theirDeaths: [103] });
+    check("a frag after the bomb went off is no retake", save.retake?.result === "saved" && save.duels.length === 2);
+    const fought = play({ map: "de_inferno", side: "CT", routes: ["0 Banana", "0 Bombsite B", "0 Arch", "0 Pit, 50 †", "0 Apartments, 52 †"], plant: { s: 60, site: "A" }, end: 100, theirDeaths: [90] });
+    check("one before it is", fought.retake?.result === "lost");
+  }
+
+  // ── A grenade has one name and one count.
+  {
+    const throws = (side: "T" | "CT", list: Array<[number, string, string]>) => play({ map: "de_nuke", side, routes: ["0 Ramp", "0 Ramp", "0 Ramp", "0 Ramp", "0 Ramp"], grenades: list });
+    const rounds = [throws("CT", [[12, "SMOKE", "Trophy"], [70, "SMOKE", "Ramp"]]), throws("CT", [[14, "SMOKE", "Ramp"], [18, "SMOKE", "Trophy"], [20, "DECOY", "Ramp"]]), throws("CT", [[10, "HE", "Lobby"]])];
+    const [ramp, he] = nadeUse("de_nuke", rounds);
+    check("Smoke Ramp: Trophy and Ramp close the same position, counted by round", ramp.type === "SMOKE" && ramp.place === "Ramp" && ramp.n === 2 && ramp.of === 3 && ramp.hits.length === 4 && he.place === "Lobby");
+    check("the hour is the first throw's", ramp.s === 14 && ramp.first.map((f) => f.g.s).join() === "12,14" && ramp.by.n === 2);
+    check("two at once only when thrown together", nadeUse("de_nuke", [rounds[1]])[0].perRound === 2 && nadeUse("de_nuke", [rounds[0]])[0].perRound === 1);
+    check("a T smoke goes by its callout", nadeUse("de_nuke", [throws("T", [[12, "SMOKE", "Trophy"]])])[0].place === "Trophy");
   }
 
   // ── What the play was: Nuke, where five rounds had five wrong names.
