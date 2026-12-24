@@ -5,6 +5,7 @@
  */
 import type { PrismaClient } from "@prisma/client";
 import { findTeamMatches, uniqueDemos, type TeamContext } from "./load";
+import { parsePlan, type PlanLine } from "./plan";
 import { rivalSideInMatch, teamSideInMatch, type FinalSide } from "./roster";
 import { findSameRival, type DemoHead } from "./rival-demos";
 
@@ -18,6 +19,7 @@ export interface RivalSource {
   folderId: string | null;
   /** Demos of this rival still on their way. */
   busy: number;
+  plan?: PlanLine[];
 }
 
 export interface RivalRow {
@@ -25,7 +27,8 @@ export interface RivalRow {
   name: string;
   folderId: string | null;
   players: string[];
-  maps: Array<{ map: string; demos: number }>;
+  /** `plan`: lines of the match plan written for that map. */
+  maps: Array<{ map: string; demos: number; plan?: number }>;
   demos: number;
   lastDemo: string | null;
   /** Our last match against them, our score first. */
@@ -36,11 +39,13 @@ export interface RivalRow {
 export interface RivalListRow extends RivalRow {
   /** All our matches against them, as many as the library has. */
   record: { won: number; lost: number; drawn: number };
+  /** Lines of the whole plan, maps without demos included. */
+  plan: number;
 }
 
 /** `matches` newest first and one per demo. Rivals with something new come first. */
 export function rivalRows(rivals: RivalSource[], matches: DemoHead[], ourRoster: string[]): RivalListRow[] {
-  const rows = rivals.map(({ steamIds, ...r }): RivalListRow => {
+  const rows = rivals.map(({ steamIds, plan = [], ...r }): RivalListRow => {
     const ids = new Set(steamIds);
     const names = new Map<string, string>();
     const maps = new Map<string, number>();
@@ -64,11 +69,12 @@ export function rivalRows(rivals: RivalSource[], matches: DemoHead[], ourRoster:
     return {
       ...r,
       players: steamIds.flatMap((id) => names.get(id) ?? []),
-      maps: [...maps].map(([map, demos]) => ({ map, demos })).sort((a, b) => b.demos - a.demos || a.map.localeCompare(b.map)),
+      maps: [...maps].map(([map, demos]) => ({ map, demos, plan: plan.filter((l) => l.map === map).length })).sort((a, b) => b.demos - a.demos || a.map.localeCompare(b.map)),
       demos: [...maps.values()].reduce((a, b) => a + b, 0),
       lastDemo,
       lastMeeting,
       record,
+      plan: plan.length,
     };
   });
   return rows.sort(
@@ -139,6 +145,7 @@ export async function loadRivalList(prisma: PrismaClient, ctx: TeamContext): Pro
         name: true,
         steamIds: true,
         folderId: true,
+        plan: true,
         uploads: { where: { deletedAt: null }, select: { status: true, updatedAt: true } },
       },
     }),
@@ -176,7 +183,7 @@ export async function loadRivalList(prisma: PrismaClient, ctx: TeamContext): Pro
   const listed = rivals.filter((r) => r.steamIds.length > 0 || r.uploads.length === 0);
   return {
     rows: rivalRows(
-      listed.map((r) => ({ id: r.id, name: r.name, steamIds: r.steamIds, folderId: r.folderId, busy: r.uploads.filter((u) => inFlight(u.status)).length })),
+      listed.map((r) => ({ id: r.id, name: r.name, steamIds: r.steamIds, folderId: r.folderId, busy: r.uploads.filter((u) => inFlight(u.status)).length, plan: parsePlan(r.plan) })),
       uniqueDemos(matches),
       ctx.roster
     ),
