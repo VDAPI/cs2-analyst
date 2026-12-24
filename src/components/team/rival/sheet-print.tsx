@@ -29,7 +29,7 @@ export function SheetPrint({ ctx, cells, habits, buy, sample }: { ctx: SheetCont
               <li key={h.kind} className="grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-baseline gap-3 border-t border-current/20 py-1">
                 <b className="font-mono text-sm">{v.value}</b>
                 <span>
-                  <b>{v.title}</b> {v.facts.join(" · ")}
+                  <b>{v.title}</b> {[...v.facts, ...(v.scope ? [v.scope] : [])].join(" · ")}
                 </span>
                 {v.answer && <b>→ {v.answer}</b>}
               </li>

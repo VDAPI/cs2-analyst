@@ -98,9 +98,9 @@ export function PlanCount({ map }: { map: string }) {
 }
 
 /** Both halves of the plan, under the rival's half they answer: they attack → we defend. */
-export function PlanBoard({ map }: { map: string }) {
+export function PlanBoard({ map, stacked = false }: { map: string; /** In a narrow column: one under the other. */ stacked?: boolean }) {
   return (
-    <div className="grid divide-[var(--border)] max-[59.99rem]:divide-y @[60rem]/studio:grid-cols-2 @[60rem]/studio:divide-x">
+    <div className={cn("grid divide-[var(--border)]", stacked ? "divide-y" : "max-[59.99rem]:divide-y @[60rem]/studio:grid-cols-2 @[60rem]/studio:divide-x")}>
       <PlanSide map={map} side="CT" />
       <PlanSide map={map} side="T" />
     </div>

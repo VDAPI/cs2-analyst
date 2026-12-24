@@ -49,8 +49,8 @@ export function cellView(t: TFunction, names: Record<string, string>, c: PrepCel
     facts,
     nades: c.nades.map((n) => ({
       type: n.type,
-      name: `${utilName(t, n.type)} ${n.place}`,
-      who: names[n.by.steamId] ?? "",
+      name: `${n.times > 1 ? `${n.times}× ` : ""}${utilName(t, n.type)} ${n.place}`,
+      who: names[n.by] ?? "",
       clock: roundClock(n.s),
       share: n.of > 1 ? `${n.n}/${n.of}` : null,
     })),

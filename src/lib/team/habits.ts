@@ -15,7 +15,7 @@
 import type { AntiStratReport, BuyKind, RoundBreakdown } from "./antistrat";
 import { SETUP_PROBE_S } from "./antistrat";
 import { ctSpotOf, placeKey, shortPlace } from "./map-lanes";
-import { biggest, groupBy, laneNames, median, moments, spotName, typicalSetup } from "./prep";
+import { biggest, coverName, groupBy, laneNames, median, moments, spotName } from "./prep";
 import { setupSpots } from "./plays";
 import { wilsonLow } from "./wilson";
 
@@ -120,7 +120,8 @@ const FAST_SHARE = 0.5;
 const AWP_ROUNDS = 6;
 const AWP_SHARE = 0.6;
 const NO_AWP_ROUNDS = 10;
-const NO_AWP_SHARE = 0.2;
+const NO_AWP_SHARE = 0.15;
+const ONLY_CT_SHARE = 0.2;
 
 /** Smokes this close cover the same way; twice as far when they land at the same callout ("Banana"). */
 const SAME_SMOKE_U = 450;
@@ -171,7 +172,7 @@ function aimHabit(lanes: string, report: AntiStratReport): AimHabit | null {
     n: rounds.length,
     of: full.length,
     won,
-    lanes: laneNames(lanes, site, rounds),
+    lanes: laneNames(lanes, rounds),
     other: rest.length > 0 ? { n: rest.length, of: full.length, won: wonOf(rest) } : null,
     answer: theirs ? { key: "stack", site } : wrong ? { key: "stack", site: otherSite } : null,
     // The hit we have to stop: a won one on the site the answer is about.
@@ -186,7 +187,7 @@ export type SignId = "nukeSecret" | "infernoB";
  * Signs worth shouting, by hand: grenades tried one by one on a single demo
  * find a "sign" by luck. `when` returns the throws that are the sign.
  */
-const SIGNS: Array<{ id: SignId; map: string; when: (smokes: Thrown[], r: RoundBreakdown) => Thrown[] | null; means: (r: RoundBreakdown) => boolean }> = [
+const SIGNS: Array<{ id: SignId; map: string; when: (smokes: Thrown[]) => Thrown[] | null; means: (r: RoundBreakdown) => boolean }> = [
   {
     // Two smokes across Outside in the first 15 s (1:40) cover the way down to Secret.
     id: "nukeSecret",
@@ -198,11 +199,11 @@ const SIGNS: Array<{ id: SignId; map: string; when: (smokes: Thrown[], r: RoundB
     means: (r) => r.paths.some((p) => p.path.some((x) => placeKey(x) === "secret")),
   },
   {
-    // The smoke that cuts CT off from B, before anyone is in: thrown after the hit it announces nothing.
+    // The smoke that cuts CT off from B. Thrown from the site itself it only guards a plant.
     id: "infernoB",
     map: "de_inferno",
-    when: (smokes, r) => {
-      const ct = smokes.filter((g) => ["ruins", "ct"].includes(placeKey(g.place)) && g.s <= (r.hitS ?? Infinity));
+    when: (smokes) => {
+      const ct = smokes.filter((g) => ["ruins", "ct"].includes(placeKey(g.place)) && placeKey(g.from ?? "") === "banana");
       return ct.length > 0 ? ct : null;
     },
     means: (r) => r.aim === "B",
@@ -214,7 +215,7 @@ function signHabit(map: string, report: AntiStratReport): SignHabit | null {
   if (!sign) return null;
   const t = report.rounds.filter((r) => r.side === "T" && r.paths.length > 0 && r.buy !== "pistol");
   const shown = t.flatMap((r) => {
-    const throws = sign.when(r.thrown.filter((g) => g.type === "SMOKE" && g.x != null), r);
+    const throws = sign.when(r.thrown.filter((g) => g.type === "SMOKE" && g.x != null));
     return throws ? [{ r, throws }] : [];
   });
   const hits = shown.filter((s) => sign.means(s.r));
@@ -269,19 +270,20 @@ function firstSmokes(rounds: RoundBreakdown[]): SmokeGroup[] {
 }
 
 function windowHabit(lanes: string, report: AntiStratReport): WindowHabit | null {
-  const full = report.rounds.filter((r) => r.side === "CT" && isFull(r));
   const moment = moments(report.rounds);
-  const setups = report.rounds.filter((r) => r.side === "CT" && moment.get(r) === "full" && r.positions.length > 0).map((r) => setupSpots(lanes, r));
+  // The rounds of the full-buy cell: the same smoke never has two counts on one sheet.
+  const full = report.rounds.filter((r) => r.side === "CT" && moment.get(r) === "full");
+  const setups = full.filter((r) => r.positions.length > 0).map((r) => setupSpots(lanes, r));
   const found = firstSmokes(full).flatMap((c): WindowHabit[] => {
     const n = c.hits.length;
     if (n < 2) return [];
     const again = c.hits.filter(({ r, g }) =>
       r.thrown.some((o) => o.type === "SMOKE" && o !== g && o.s >= g.s && o.s < g.s + SMOKE_S + GAP_S && covers(c, o) != null)
     ).length;
-    // Named after the position it closes ("Ramp"), else after where it lands.
     const spot = biggest(groupBy(c.hits, (h) => ctSpotOf(lanes, h.g.place)))?.[0] ?? null;
+    // One man can only be alone on a position of its own, never on a site.
     const between = spot && spot !== "A" && spot !== "B" ? spot : null;
-    const place = between ?? shortPlace(lanes, biggest(groupBy(c.hits, (h) => h.g.place))![0]);
+    const place = coverName(lanes, c.hits.map((h) => h.g.place));
     const one = { n: setups.filter((s) => (s.find((x) => x.spot === between)?.ids.length ?? 0) === 1).length, of: setups.length };
     const clearS = median(c.hits.map((h) => h.g.s)) + SMOKE_S;
     const solid = full.length >= MIN_PROOF_OF && n >= full.length * WINDOW_SHARE;
@@ -368,7 +370,7 @@ function awpHabit(all: AntiStratReport[], lanes: string | null, report: AntiStra
   if (!top || top[1].length < 2) return null;
   const [steamId, rounds] = top;
   const attack = { n: t.filter((r) => r.awp).length, of: t.length };
-  const onlyCt = t.length >= NO_AWP_ROUNDS && share(attack) <= NO_AWP_SHARE;
+  const onlyCt = t.length >= NO_AWP_ROUNDS && share(attack) <= ONLY_CT_SHARE;
   const solid = ct.length >= AWP_ROUNDS && rounds.length >= ct.length * AWP_SHARE;
   const here = lanes && report ? report.rounds.filter((r) => r.side === "CT" && isFull(r) && r.awp === steamId && r.positions.some((p) => p.steamId === steamId)) : [];
   const spot = lanes && here.length >= MIN_PROOF_OF ? biggest(groupBy(here, (r) => spotName(lanes, r.positions.find((p) => p.steamId === steamId)!.place))) : null;
@@ -457,6 +459,3 @@ export function buildHabits({ all, open }: HabitInput): Habits {
   const last = top.length === 0 ? pistolHabit(all) : null;
   return { top: last ? [last] : top, buy };
 }
-
-/** The setup that shows a lone defender best, for the picture. */
-export const habitRound = (h: Habit): RoundBreakdown => (h.kind === "window" && h.alone ? (typicalSetup(h.rounds) ?? h.rounds[0]) : h.rounds[0]);

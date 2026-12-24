@@ -9,6 +9,8 @@ export interface HabitView {
   unit: string;
   title: string;
   facts: string[];
+  /** "z 2 map" when it is counted over more than the open one. */
+  scope: string | null;
   /** What we do about it; only when their own rounds back it. */
   answer: string | null;
   /** Our side the line belongs to in the plan. */
@@ -61,7 +63,7 @@ function words(t: TFunction, names: Record<string, string>, h: Habit): { title: 
     case "sign":
       return {
         title: t(`teamRival.habit.${SIGN[h.sign]}`),
-        facts: [t("teamRival.without", { ...h.without })],
+        facts: [...(h.sign === "nukeSecret" ? [t("teamRival.by", { clock: "1:40" })] : []), t("teamRival.without", { ...h.without })],
         answer: h.answer && t(`teamRival.answer.${SIGN[h.answer.key]}`),
       };
     case "push":
@@ -79,7 +81,8 @@ export function habitView(t: TFunction, names: Record<string, string>, h: Habit,
     value: `${h.n}/${h.of}`,
     unit: t(UNIT[h.kind]),
     title,
-    facts: h.everywhere && maps > 1 ? [...facts, t("teamRival.overMaps", { n: maps })] : facts,
+    facts,
+    scope: h.everywhere && maps > 1 ? t("teamRival.overMaps", { n: maps }) : null,
     answer,
     // Long angles without an AWP against us are held while they attack.
     ours: h.kind === "awp" && h.answer ? "CT" : h.side === "CT" ? "T" : "CT",

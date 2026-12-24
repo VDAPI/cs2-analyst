@@ -13,8 +13,8 @@
  */
 import type { AntiStratReport, BuyKind, RoundBreakdown } from "./antistrat";
 import { EXECUTE_UTILITY_S, SETUP_PROBE_S } from "./antistrat";
-import { ctSpotOf, laneOf, shortPlace, sideOfPlace } from "./map-lanes";
-import { nadeSpots, setupSpots, type NadeSpot } from "./plays";
+import { ctSpotOf, shortPlace, sideOfPlace } from "./map-lanes";
+import { nadeSpots, playOf, setupZones, type NadeSpot } from "./plays";
 
 export type PrepMoment = "pistol" | "afterLoss" | "afterWin" | "full";
 export const PREP_MOMENTS: PrepMoment[] = ["pistol", "afterLoss", "afterWin", "full"];
@@ -29,6 +29,21 @@ export type PrepLine = { n: number; won: number } & (
   | { kind: "site"; site: "A" | "B"; /** Ways in used in most of the rounds, busiest first. */ lanes: string[]; /** Median seconds of the entry. */ hitS: number | null }
   | { kind: "setup"; spots: Array<{ spot: string; n: number }> }
 );
+
+/** Every grenade of a type at one callout, thrown from wherever: what a player calls "the Banana smoke". */
+export interface PrepNade {
+  type: string;
+  place: string;
+  /** Rounds it was thrown in, and how many a round. */
+  n: number;
+  of: number;
+  times: number;
+  /** Median seconds of the first one. */
+  s: number;
+  by: string;
+  /** The exact spots that came back, for the map and the tactic board. */
+  marks: NadeSpot[];
+}
 
 export interface PrepCell {
   moment: PrepMoment;
@@ -46,7 +61,7 @@ export interface PrepCell {
   /** The most typical round: its routes / positions are what the small map draws. */
   sample: RoundBreakdown | null;
   /** Grenades in at least half of the rounds behind the statement (and ≥ 2); of a single round, that round's own. Smokes first. */
-  nades: NadeSpot[];
+  nades: PrepNade[];
   /** Rounds to watch, the typical one first. */
   rounds: RoundBreakdown[];
 }
@@ -124,22 +139,22 @@ const first = <T>(x: T | null, xs: T[]): T[] => (x == null ? xs : [x, ...xs.filt
 /** What a team calls the place a defender stands at. */
 export const spotName = (map: string, place: string) => ctSpotOf(map, place) ?? shortPlace(map, place);
 
-/** Ways into `site` taken in at least half of `rounds`, the most walked first, two at most. */
-export function laneNames(map: string, site: "A" | "B", rounds: RoundBreakdown[]): string[] {
+/** A CT smoke by the position it closes ("Ramp", not "Trophy"), as some of its landings tell; else by its callout. */
+export function coverName(map: string, places: string[]): string {
+  const spot = biggest(groupBy(places, (p) => ctSpotOf(map, p)))?.[0];
+  return spot && spot !== "A" && spot !== "B" ? spot : shortPlace(map, biggest(groupBy(places, (p) => p))?.[0] ?? "");
+}
+
+/** Ways in taken in at least half of `rounds`, the most walked first, two at most. */
+export function laneNames(map: string, rounds: RoundBreakdown[]): string[] {
   const seen = new Map<string, { rounds: number; players: number }>();
-  for (const r of rounds) {
-    const here = groupBy(r.paths, (p) => laneOf(map, site, p.path));
-    for (const [lane, players] of here) {
-      // Mid is on the way to both sites.
-      if (lane === "Mid") continue;
+  for (const r of rounds)
+    for (const { lane, ids } of playOf(map, r).lanes) {
       const e = seen.get(lane) ?? { rounds: 0, players: 0 };
-      e.rounds++;
-      e.players += players.length;
-      seen.set(lane, e);
+      seen.set(lane, { rounds: e.rounds + 1, players: e.players + ids.length });
     }
-  }
   return [...seen]
-    .filter(([, e]) => e.rounds * 2 >= rounds.length && e.players >= rounds.length)
+    .filter(([, e]) => e.rounds * 2 >= rounds.length)
     .sort((a, b) => b[1].players - a[1].players)
     .slice(0, 2)
     .map(([lane]) => lane);
@@ -164,7 +179,7 @@ function tCell(map: string, rounds: RoundBreakdown[]): Statement {
   return {
     lines: groups.map(([to, rs]) => {
       const hits = rs.flatMap((r) => (r.site === to && r.hitS != null ? [r.hitS] : []));
-      return { kind: "site", site: to, lanes: laneNames(map, to, rs), n: rs.length, won: wonOf(rs), hitS: hits.length > 0 ? median(hits) : null };
+      return { kind: "site", site: to, lanes: laneNames(map, rs), n: rs.length, won: wonOf(rs), hitS: hits.length > 0 ? median(hits) : null };
     }),
     steady: null,
     sample,
@@ -179,7 +194,7 @@ const STEADY_SHARE = 0.75;
 
 function ctCell(map: string, rounds: RoundBreakdown[]): Statement {
   const seen = rounds.filter((r) => r.positions.length > 0);
-  const spots = new Map(seen.map((r) => [r, setupSpots(map, r).map((s) => ({ spot: s.spot, n: s.ids.length }))]));
+  const spots = new Map(seen.map((r) => [r, setupZones(map, r).map((z) => ({ spot: z.zone, n: z.ids.length }))]));
   // One round in five is not "how they stand": then they change it every round.
   const groups = linesOf(groupBy(seen, (r) => spots.get(r)!.map((s) => `${s.spot}:${s.n}`).join("|")), seen.length).filter(([, rs]) => rs.length * 4 >= seen.length);
   const shown = groups[0]?.[1] ?? seen;
@@ -188,7 +203,7 @@ function ctCell(map: string, rounds: RoundBreakdown[]): Statement {
     .filter((same) => seen.length >= STEADY_OF && same.length >= seen.length * STEADY_SHARE && same.length > shown.length && !/^[AB]$/.test(same[0].spot))
     .sort((a, b) => b.length - a.length)[0];
   // What they throw at the start doesn't depend on who stands where: every round counts.
-  const nades = nadeSpots(map, seen, (g) => g.s <= SETUP_PROBE_S + 5);
+  const nades = nadeSpots(map, seen, (g) => g.s <= SETUP_PROBE_S + 5).map((n) => (n.type === "SMOKE" ? { ...n, place: coverName(map, n.hits.map((h) => h.g.place)) } : n));
   return {
     lines: groups.map(([, rs]) => ({ kind: "setup", spots: spots.get(rs[0])!, n: rs.length, won: wonOf(rs) })),
     steady: held ? { spot: held[0].spot, players: held[0].n, n: held.length, of: seen.length } : null,
@@ -203,9 +218,23 @@ const NADE_ORDER = ["SMOKE", "MOLOTOV", "HE", "FLASH"];
 const NADES_SHOWN = 4;
 
 /** Grenades that come back; a single round shows its own. A smoke is never the one left out. */
-function repeated(nades: NadeSpot[], of: number): NadeSpot[] {
-  const rank = (n: NadeSpot) => NADE_ORDER.indexOf(n.type);
-  return nades
+function repeated(spots: NadeSpot[], of: number): PrepNade[] {
+  const rank = (n: PrepNade) => NADE_ORDER.indexOf(n.type);
+  return [...groupBy(spots, (n) => `${n.type}|${n.place}`).values()]
+    .map((same): PrepNade => {
+      const hits = same.flatMap((n) => n.hits);
+      const byRound = [...groupBy(hits, (h) => h.r).values()];
+      return {
+        type: same[0].type,
+        place: same[0].place,
+        n: byRound.length,
+        of,
+        times: Math.max(1, median(byRound.map((h) => h.length))),
+        s: median(byRound.map((h) => Math.min(...h.map((x) => x.g.s)))),
+        by: biggest(groupBy(hits, (h) => h.g.by))![0],
+        marks: same.filter((n) => of === 1 || n.n >= 2),
+      };
+    })
     .filter((n) => of === 1 || (n.n >= 2 && n.n * 2 >= of))
     .sort((a, b) => rank(a) - rank(b) || b.n - a.n || a.s - b.s)
     .filter((n, i) => i < NADES_SHOWN || n.type === "SMOKE")
