@@ -1342,6 +1342,8 @@ export const pl = {
     tacticHit: "Wejście {site}",
     tacticLate: "Default → {name}",
     tacticNoHit: "Default bez wejścia",
+    groupVia: "{site} przez {lanes}",
+    pace: { early: "bez defaultu", late: "po defaulcie", none: "nie weszli" },
     tacticCt: "Obrona",
     group: "{n} {lane} ({names})",
     groupRest: "{place}: {names}",

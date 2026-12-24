@@ -131,7 +131,7 @@ const INFERNO: MapLanes = {
     ],
     B: [
       { name: "Banana", places: ["banana"] },
-      { name: "CT", places: ["ruins"] },
+      { name: "CT", places: ["ruins", "ctspawn"] },
     ],
   },
   lastLane: true,
@@ -376,7 +376,7 @@ export function shortPlace(map: string, place: string): string {
  * the rest of the table doesn't say it: a CT position between the sites, a
  * name without a role.
  */
-const SIDES: Record<string, Record<Site, string[]>> = {
+const SIDES: Record<string, Record<Site, string[]> & { open?: string[] }> = {
   de_mirage: {
     A: ["tramp", "palacealley", "palace", "palaceinterior", "scaffolding", "connector", "con", "jungle", "stairs"],
     B: ["catwalk", "short", "underpass"],
@@ -385,6 +385,8 @@ const SIDES: Record<string, Record<Site, string[]>> = {
     A: ["squeaky", "hut", "hutroof", "mini"],
     B: ["trophy", "secret", "tunnels", "observation", "decon", "backvents"],
   },
+  // From Arch a T can still turn into either bombsite there.
+  de_inferno: { A: [], B: [], open: ["ctspawn"] },
   de_dust2: { A: [], B: ["uppertunnel", "uppertunnels"] },
 };
 
@@ -394,6 +396,7 @@ export function sideOfPlace(map: string, place: string, level?: string): Site | 
   if (SITES[key]) return SITES[key] as Site;
   const listed = (["A", "B"] as const).find((site) => SIDES[map.split("@")[0]]?.[site].includes(key));
   if (listed) return listed;
+  if (SIDES[map.split("@")[0]]?.open?.includes(key)) return null;
   // Rooms everybody walks through say nothing yet (Lobby on Nuke).
   const lanes = mapLanes(map);
   if (lanes?.pass?.includes(key)) return null;
