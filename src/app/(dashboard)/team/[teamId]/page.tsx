@@ -148,7 +148,7 @@ export default async function TeamOverviewPage({ params }: Props) {
       }
       stripSummary={leak ? shareText(leak.us) : trainings.map((x) => <span key={x.key}>{shareText(x.us)}</span>)}
       actions={
-        <span className="ml-auto flex items-center gap-3">
+        <span key="actions" className="ml-auto flex items-center gap-3">
           {(leak || trainings.length > 0) && <MarkLegend>{t("teamOverview.rivals")}</MarkLegend>}
           <InfoPopover label={t("teamOverview.howLabel")}>
             <p>{t("teamOverview.how", { n: MIN_TRIES })}</p>
@@ -210,6 +210,7 @@ export default async function TeamOverviewPage({ params }: Props) {
                 summary={matchRecord(d.recent)}
                 actions={
                   <Link
+                    key="actions"
                     href={`/team/${teamId}/matches`}
                     className="ml-auto inline-flex min-h-9 items-center rounded text-sm font-semibold text-[var(--accent-hover)] hover:underline focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:min-h-11"
                   >
@@ -228,7 +229,7 @@ export default async function TeamOverviewPage({ params }: Props) {
                   title={t("teamOverview.maps")}
                   summary={d.maps.length}
                   actions={
-                    <span className="ml-auto flex">
+                    <span key="actions" className="ml-auto flex">
                       <MarkLegend>{t("teamOverview.average")}</MarkLegend>
                     </span>
                   }

@@ -30,13 +30,15 @@ export function Form({ t, d, opponents, sides, bars }: { t: TFunction; d: TeamDa
       <div className="flex items-start justify-between gap-x-6">
         <div>
           <p className="whitespace-nowrap font-mono text-[40px] font-semibold leading-none tracking-[-0.05em] tabular-nums">{matchRecord(d.recent)}</p>
-          <p className="mt-1.5 text-[13px] text-[var(--text-secondary)]">
-            {t("teamOverview.roundsScore")}{" "}
-            <span className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">
-              {d.rounds.won}:{d.rounds.played - d.rounds.won}
+          <p className="mt-1.5 flex flex-wrap gap-x-4 text-[13px] text-[var(--text-secondary)]">
+            <span className="whitespace-nowrap">
+              {t("teamOverview.roundsScore")}{" "}
+              <span className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">
+                {d.rounds.won}:{d.rounds.played - d.rounds.won}
+              </span>
             </span>
             {bars && (
-              <span className="ml-4">
+              <span className="whitespace-nowrap">
                 {t("teamOverview.lastFive")} <span className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">{matchRecord(d.recent.slice(0, 5))}</span>
               </span>
             )}
