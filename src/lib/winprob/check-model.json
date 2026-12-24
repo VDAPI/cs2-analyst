@@ -17,119 +17,119 @@
     "time_left",
     "time_pressure"
   ],
-  "intercept": 0.26227,
+  "intercept": 0.2669,
   "terms": [
     {
       "f": [
         "alive_log_ratio"
       ],
-      "w": 3.6096
+      "w": 3.58673
     },
     {
       "f": [
         "alive_diff"
       ],
-      "w": -0.04203
+      "w": -0.04448
     },
     {
       "f": [
         "t_hp"
       ],
-      "w": 0.00404
+      "w": 0.00405
     },
     {
       "f": [
         "ct_hp"
       ],
-      "w": -0.0052
+      "w": -0.00528
     },
     {
       "f": [
         "t_alive"
       ],
-      "w": 0.00493
+      "w": 0.00718
     },
     {
       "f": [
         "ct_alive"
       ],
-      "w": 0.04703
+      "w": 0.05192
     },
     {
       "f": [
         "equip_avg_diff"
       ],
-      "w": 0.11209
+      "w": 0.11023
     },
     {
       "f": [
         "equip_avg_diff",
         "time_left"
       ],
-      "w": 0.00314
+      "w": 0.00316
     },
     {
       "f": [
         "planted"
       ],
-      "w": 2.7684
+      "w": 2.78588
     },
     {
       "f": [
         "planted",
         "alive_log_ratio"
       ],
-      "w": 0.22305
+      "w": 0.2415
     },
     {
       "f": [
         "defuse_margin"
       ],
-      "w": -0.17138
+      "w": -0.17388
     },
     {
       "f": [
         "defuse_short"
       ],
-      "w": 0.46902
+      "w": 0.48004
     },
     {
       "f": [
         "defusing"
       ],
-      "w": -1.1958
+      "w": -1.22423
     },
     {
       "f": [
         "time_pressure"
       ],
-      "w": 0.52673
+      "w": 0.49305
     },
     {
       "f": [
         "time_pressure",
         "time_pressure"
       ],
-      "w": -3.16725
+      "w": -3.11952
     },
     {
       "f": [
         "time_pressure",
         "alive_log_ratio"
       ],
-      "w": 0.32189
+      "w": 0.43303
     },
     {
       "f": [
         "t_fresh_loss"
       ],
-      "w": 0.23257
+      "w": 0.22307
     },
     {
       "f": [
         "ct_fresh_loss"
       ],
-      "w": -0.09321
+      "w": -0.09146
     }
   ],
   "fill": {
@@ -137,7 +137,7 @@
   },
   "sources": [
     "Fitted on ESTA (Esports Trajectories and Actions): 1558 pro CS:GO matches, 41016 rounds, 2021-22 (P. Xenopoulos, C. Silva et al., github.com/pnxenopoulos/esta, CC BY-SA 4.0); same round rules as CS2",
-    "Held-out check (308 matches): log loss 0.43726, AUC 0.86908, calibration error 0.01124; 1v1 calibration error 0.10929",
+    "Held-out check (308 matches): log loss 0.43729, AUC 0.86907, calibration error 0.01143; 1v1 calibration error 0.10965; change of chance at a kill confirmed by results: 0.894",
     "Replaced by a model trained on CS2 pro demos once one beats it on them",
     "Model form and validation: Xenopoulos, Doraiswamy, Silva, 'Valuing Player Actions in CS:GO' (arXiv 2011.01324)"
   ]

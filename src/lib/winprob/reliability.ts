@@ -10,6 +10,10 @@
  *   situation that failed, or has too few rounds, gets no number,
  * - kills: a finding's cost is a difference of two states, so the chance must
  *   also move by the right amount when a player dies (at most MAX_KILL_ERROR off).
+ *   That covers deaths and trades; nothing checks a dropped rifle, so a "drop"
+ *   cost is never shown (persist.ts).
+ *
+ * A check that has passed closes again only KEEP_FACTOR above its limit.
  *
  * Pro and player matches are checked apart: a model can fit one and not the other.
  *
@@ -23,9 +27,11 @@ export const MIN_TEST_MATCHES = 50;
 export const MAX_ECE = 0.03;
 export const MIN_SLICE_ROUNDS = 200;
 export const MAX_SLICE_ERROR = 0.05;
-/** The results must confirm a kill's change of chance to within this share of it. */
+/** The results must confirm a kill's change of chance to within this share of it (the whole 90% interval). */
 export const MAX_KILL_ERROR = 0.15;
 export const MIN_KILLS = 2000;
+/** From this many kills made in one situation, that situation must pass on its own too (fewer say little). */
+export const MIN_SLICE_KILLS = 500;
 /** A situation that has passed stays passed up to this much above its limit, so numbers do not flicker. */
 const KEEP_FACTOR = 1.3;
 /** Two models disagreeing by more than this on a cost: no number. */
@@ -54,6 +60,9 @@ export function slicesOf(f: Partial<WpFeatures> | Record<string, number>): Slice
   return out;
 }
 
+const rowFeatures = (set: StoredSnapshots, row: StoredSnapshots["rows"][number]): Record<string, number> =>
+  Object.fromEntries(set.features.map((name, j) => [name, row[j + 3] ?? NaN]));
+
 export type Verdict = "ok" | "off" | "few";
 
 export interface SliceCheck {
@@ -67,7 +76,7 @@ export interface PoolCheck {
   matches: number;
   overall: SliceCheck;
   slices: Record<Slice, SliceCheck>;
-  /** Change of chance at a kill: `rounds` counts kills, `error` is the share it is off by. */
+  /** Change of chance at a kill: `rounds` counts kills, `error` is the most it may be off by, as a share. */
   kills: SliceCheck;
 }
 
@@ -107,27 +116,49 @@ interface ScoredSet {
   points: CalibrationPoint[];
 }
 
+export interface KillCheck {
+  kills: number;
+  /** Null without kills. */
+  slope: number | null;
+  /** 90% interval of the slope, matches drawn with replacement. */
+  low: number;
+  high: number;
+}
+
 /**
  * How much of the model's change of chance at each kill the results confirm:
- * 1 = all of it, 0.8 = kills are overstated by a quarter. Null without kills.
+ * 1 = all of it, 0.8 = kills are overstated by a quarter. `slice` keeps the
+ * kills made from that situation. Kills that end the round are not snapshots.
  */
-export function killSlope(scored: ScoredSet[]): { kills: number; slope: number | null } {
+export function killSlope(scored: ScoredSet[], slice?: Slice): KillCheck {
   let kills = 0;
-  let confirmed = 0;
-  let total = 0;
+  const matches: Array<[confirmed: number, total: number]> = [];
   for (const { set, points } of scored) {
     const [t, ct] = [set.features.indexOf("t_alive") + 3, set.features.indexOf("ct_alive") + 3];
+    let confirmed = 0;
+    let total = 0;
     for (let i = 1; i < set.rows.length; i++) {
       const [a, b] = [set.rows[i - 1], set.rows[i]];
       if (a[0] !== b[0] || (a[t] === b[t] && a[ct] === b[ct])) continue;
+      if (slice && !slicesOf(rowFeatures(set, a)).includes(slice)) continue;
       const jump = points[i].p - points[i - 1].p;
       kills++;
       confirmed += jump * (points[i].y - points[i - 1].p);
       total += jump * jump;
     }
+    if (total > 0) matches.push([confirmed, total]);
   }
-  return { kills, slope: total > 0 ? confirmed / total : null };
+  if (matches.length === 0) return { kills, slope: null, low: NaN, high: NaN };
+  const ratio = (list: typeof matches) => list.reduce((a, m) => a + m[0], 0) / list.reduce((a, m) => a + m[1], 0);
+  // A fixed generator: the same matches always give the same verdict.
+  let seed = 1;
+  const pick = () => matches[Math.floor(((seed = (seed * 48271) % 2147483647) / 2147483647) * matches.length)];
+  const draws = Array.from({ length: 400 }, () => ratio(matches.map(pick))).sort((a, b) => a - b);
+  return { kills, slope: ratio(matches), low: draws[20], high: draws[379] };
 }
+
+/** The worst the change of chance may be off by, with its uncertainty counted in. */
+const killError = (c: KillCheck) => (c.slope == null ? null : Math.max(Math.abs(1 - c.low), Math.abs(1 - c.high)));
 
 const emptyCheck = (): SliceCheck => ({ rounds: 0, error: null, verdict: "few" });
 
@@ -153,8 +184,7 @@ export function checkPool(sets: StoredSnapshots[], model: WinProbModelSpec, befo
     set.rows.forEach((row, i) => {
       const point = scored.points[i];
       all.push(point);
-      const f = Object.fromEntries(set.features.map((name, j) => [name, row[j + 3] ?? NaN]));
-      for (const s of slicesOf(f)) bySlice.get(s)!.push({ ...point, round: `${match}:${row[0]}` });
+      for (const s of slicesOf(rowFeatures(set, row))) bySlice.get(s)!.push({ ...point, round: `${match}:${row[0]}` });
     });
   });
   const { ece } = calibrationReport(all, rounds);
@@ -169,8 +199,15 @@ export function checkPool(sets: StoredSnapshots[], model: WinProbModelSpec, befo
     };
   }
   const overall = { rounds, error: ece, verdict: verdict(ece, MAX_ECE, before?.overall) };
-  const { kills: n, slope } = killSlope(perMatch);
-  const error = slope == null ? null : Math.abs(1 - slope);
+  for (const s of SLICES) {
+    const c = killSlope(perMatch, s);
+    if (slices[s].verdict !== "ok" || c.kills < MIN_SLICE_KILLS || c.slope == null) continue;
+    // The point estimate here: one situation has too few kills for a narrow interval.
+    slices[s].verdict = verdict(Math.abs(1 - c.slope), MAX_KILL_ERROR, before?.slices[s]);
+  }
+  const everyKill = killSlope(perMatch);
+  const n = everyKill.kills;
+  const error = killError(everyKill);
   const kills: SliceCheck = {
     rounds: n,
     error,

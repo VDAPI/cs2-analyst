@@ -16,6 +16,7 @@ import {
   MAX_ECE,
   MAX_KILL_ERROR,
   MAX_SLICE_ERROR,
+  MIN_KILLS,
   MIN_SLICE_ROUNDS,
   MIN_TEST_MATCHES,
   openSlices,
@@ -232,6 +233,7 @@ export default async function AdminMlPage() {
             sliceMax: MAX_SLICE_ERROR * 100,
             sliceMin: MIN_SLICE_ROUNDS,
             killMax: MAX_KILL_ERROR * 100,
+            killMin: MIN_KILLS,
           })}
         </p>
       </section>

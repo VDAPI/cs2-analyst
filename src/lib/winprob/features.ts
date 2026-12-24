@@ -156,6 +156,8 @@ export interface Counterfactual {
   revive?: string[];
   /** Players counted dead (a trade that did not happen). */
   kill?: string[];
+  /** When those players died; the measured tick when absent. */
+  killedAt?: number;
   /** Extra equipment value per player (a drop that did not happen). */
   addEquip?: Record<string, number>;
   /** Players counted as carrying a rifle. */
@@ -176,6 +178,8 @@ export interface RoundContext {
   sideOf: Map<string, Side>;
   /** steamId → tick of death. */
   deathTick: Map<string, number>;
+  /** Players whose death was a kill by the other side (not a fall, the bomb or a teammate). */
+  killedByEnemy: Set<string>;
   plant: WpBomb | null;
   frames: WpFrame[];
   /** Per frame: steamId → that player's row. */
@@ -242,8 +246,12 @@ export function buildRoundContext(round: WpRound, tickRate: number, sites: SiteC
   const sideOf = new Map<string, Side>();
   for (const f of frames) for (const p of f.players) if (!sideOf.has(p.steamId)) sideOf.set(p.steamId, p.team);
   const deathTick = new Map<string, number>();
+  const killedByEnemy = new Set<string>();
   for (const k of [...round.kills].sort((a, b) => a.tick - b.tick)) {
-    if (!deathTick.has(k.victimSteamId)) deathTick.set(k.victimSteamId, k.tick);
+    if (deathTick.has(k.victimSteamId)) continue;
+    deathTick.set(k.victimSteamId, k.tick);
+    const killer = k.attackerSteamId ? sideOf.get(k.attackerSteamId) : undefined;
+    if (killer && killer !== sideOf.get(k.victimSteamId)) killedByEnemy.add(k.victimSteamId);
   }
   const plant = round.bombs.filter((b) => b.type === "PLANTED").sort((a, b) => a.tick - b.tick)[0] ?? null;
   const freezeEnd = freezeEndOf({ ...round, frames }, tickRate);
@@ -283,6 +291,7 @@ export function buildRoundContext(round: WpRound, tickRate: number, sites: SiteC
     decided: decidedTick(round, plant, tickRate, freezeEnd),
     sideOf,
     deathTick,
+    killedByEnemy,
     plant,
     frames,
     rows,
@@ -397,14 +406,17 @@ export function stateAt(ctx: RoundContext, tick: number, cf: Counterfactual = {}
     ctx.round.grenades.filter((g) => g.tick <= tick && ctx.sideOf.get(g.throwerSteamId) === side).length;
 
   // Right after a death its answer is still open: without this the model takes every
-  // kill at full value and overstates what one death cost.
+  // kill at full value and overstates what one death cost. Only a death to an enemy
+  // can be traded, and only by a teammate still alive.
   const freshLoss = (side: Side) => {
+    if (!players.some((p) => p.side === side && p.alive)) return 0;
     let last = -Infinity;
     for (const p of players) {
       if (p.side !== side || p.alive) continue;
       const death = ctx.deathTick.get(p.steamId);
-      if (cf.kill?.includes(p.steamId)) last = tick;
-      else if (death != null && death <= tick) last = Math.max(last, death);
+      if (death != null && death <= tick) {
+        if (ctx.killedByEnemy.has(p.steamId)) last = Math.max(last, death);
+      } else if (cf.kill?.includes(p.steamId)) last = Math.max(last, cf.killedAt ?? tick);
     }
     return r2(Math.max(0, 1 - secs(tick - last) / FRESH_LOSS_S));
   };

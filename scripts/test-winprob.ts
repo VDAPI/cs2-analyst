@@ -172,7 +172,14 @@ const revived = stateAt(ctx, S(31), { revive: [T2] });
 check("counterfactual: revive", revived.t_alive === 2 && revived.t_hp === 140);
 check("counterfactual: kill", stateAt(ctx, S(30), { kill: [C1] }).ct_alive === 1);
 check("fresh loss: 1 at the death, gone after 5 s, only for that side", atKill.t_fresh_loss === 1 && atKill.ct_fresh_loss === 0 && beforeKill.t_fresh_loss === 0 && near(stateAt(ctx, S(22)).t_fresh_loss, 0.6, 0.02) && stateAt(ctx, S(26)).t_fresh_loss === 0);
-check("fresh loss: a revived player leaves none, a traded killer does", revived.t_fresh_loss === 0 && stateAt(ctx, S(30), { kill: [C1] }).ct_fresh_loss === 1);
+check("fresh loss: a revived player leaves none", revived.t_fresh_loss === 0 && stateAt(ctx, S(20), { revive: [T2] }).t_fresh_loss === 0);
+check("fresh loss: a player counted dead died when told to", stateAt(ctx, S(30), { kill: [C1] }).ct_fresh_loss === 1 && near(stateAt(ctx, S(30), { kill: [C1], killedAt: S(27.5) }).ct_fresh_loss, 0.5, 0.02));
+check("fresh loss: nobody left to trade the last T", stateAt(ctx, S(45)).t_alive === 0 && stateAt(ctx, S(45)).t_fresh_loss === 0);
+{
+  const killedBy = (attackerSteamId: string) =>
+    stateAt(buildRoundContext({ ...round1, kills: [{ tick: S(20), attackerSteamId, victimSteamId: T2 }] }, TR, SITES), S(20));
+  check("fresh loss: a suicide or a teammate's kill can't be traded", [T1, T2, ""].every((id) => killedBy(id).t_alive === 1 && killedBy(id).t_fresh_loss === 0));
+}
 // Knife out from the spawn, the rifle drawn only at 8 s: carried into the round, counted from freeze end.
 const knifeFirst = buildRoundContext(
   {
@@ -242,11 +249,45 @@ const withAlive = (t: number, c: number) => ({
   alive_diff: t - c,
   alive_log_ratio: Math.log((t + 0.5) / (c + 0.5)),
 });
+/** Only what withAlive sets, to lay over another base state. */
+const pick = ({ equip_avg_diff, t_alive, ct_alive, t_hp, ct_hp, alive_diff, alive_log_ratio }: ReturnType<typeof withAlive>) => ({
+  equip_avg_diff,
+  t_alive,
+  ct_alive,
+  t_hp,
+  ct_hp,
+  alive_diff,
+  alive_log_ratio,
+});
 const pAlive = [1, 2, 3, 4, 5].map((t) => predictT(PRIOR_MODEL, withAlive(t, 3)));
 check("prior: more T alive → higher", pAlive.every((p, i) => i === 0 || p > pAlive[i - 1]));
 const pCt = [1, 2, 3, 4, 5].map((c) => predictT(PRIOR_MODEL, withAlive(3, c)));
 check("prior: more CT alive → lower", pCt.every((p, i) => i === 0 || p < pCt[i - 1]));
 const even = predictT(PRIOR_MODEL, withAlive(5, 5));
+{
+  // A death takes a player and leaves a fresh loss: together they must still hurt his team, in every state
+  // (up to 1 pp of noise: on ESTA 0.05% of kills are further off, and impact.ts cuts those to 0).
+  const wrong: string[] = [];
+  for (const [name, model] of [["trees", PRIOR_MODEL], ["logistic", CHECK_MODEL]] as const)
+    for (const planted of [0, 1])
+      for (let t = 1; t <= 5; t++)
+        for (let c = 1; c <= 5; c++) {
+          const state = (a: number, b: number) => ({
+            ...(planted ? fPlant : base),
+            ...pick(withAlive(a, b)),
+            t_equip: 4 * a,
+            ct_equip: 5 * b,
+            t_armor: a,
+            ct_armor: b,
+            t_fresh_loss: 0,
+            ct_fresh_loss: 0,
+          });
+          const now = predictT(model, state(t, c));
+          if (t > 1 && predictT(model, { ...state(t - 1, c), t_fresh_loss: 1 }) > now + 0.01) wrong.push(`${name} ${planted} T ${t}v${c}`);
+          if (c > 1 && predictT(model, { ...state(t, c - 1), ct_fresh_loss: 1 }) < now - 0.01) wrong.push(`${name} ${planted} CT ${t}v${c}`);
+        }
+  check(`shipped models: a death never helps its team (${wrong.join(", ") || "160 deaths"})`, wrong.length === 0);
+}
 check("prior: 5v5 at the start ≈ 50%", even > 0.4 && even < 0.6);
 const p54 = predictT(PRIOR_MODEL, withAlive(5, 4));
 check("prior: 5v4 ≈ 70%", p54 > 0.62 && p54 < 0.8);
@@ -302,6 +343,13 @@ check(
 );
 const trade = findingImpact({ type: "missed_trade", steamId: T1, roundNumber: 1, tick: S(20), targetSteamId: C1 }, ctx, PRIOR_MODEL);
 check("missed trade: actual worse than traded", trade?.kind === "trade" && trade.after < trade.before);
+check("missed trade: the trade is placed in the middle of its window", near(trade!.states[0].ct_fresh_loss, 0.7, 0.02) && trade!.states[1].ct_fresh_loss === 0);
+{
+  // The killer died 1 s after his kill anyway (to someone else): his real death counts, not the made-up one.
+  const died = buildRoundContext({ ...round1, kills: [...round1.kills, { tick: S(21), attackerSteamId: T1, victimSteamId: C1 }] }, TR, SITES);
+  const f = findingImpact({ type: "missed_trade", steamId: T1, roundNumber: 1, tick: S(20), targetSteamId: C1 }, died, PRIOR_MODEL);
+  check("missed trade: a killer who died anyway costs nothing", f != null && f.before === f.after && near(f.states[0].ct_fresh_loss, 0.6, 0.02));
+}
 {
   // T1 already dead, no bomb down: T2's death at 20 s ends the round.
   const lastCtx = buildRoundContext(
@@ -484,8 +532,19 @@ let failed = 0;
   check("kill slope: null without kills", killSlope(sets(1).map((set) => ({ set, points: snapshotPoints([set], constant(0)).points }))).slope == null && good.kills.verdict === "few");
   const killPool = (wins: number) => checkPool(Array.from({ length: 200 }, () => killSets(wins)[0]), killModel).kills.verdict;
   check("check: kills pass only when the change is right", killPool(3) === "ok" && killPool(4) === "off");
+  check("check: a change that is too small fails too", killPool(1) === "off");
+  const pool = (n: number, wins: number, before?: ReturnType<typeof checkPool>) => checkPool(Array.from({ length: n }, () => killSets(wins)[0]), killModel, before);
+  check("check: 2000 kills needed", pool(199, 3).kills.verdict === "few" && pool(200, 3).kills.verdict === "ok");
+  // Right in four matches of five, half as much in the fifth.
+  const mixed = Array.from({ length: 200 }, (_, i) => killSets(i % 5 === 0 ? 4 : 3)[0]);
+  const kc = killSlope(scored(mixed));
+  check("kill slope: the interval holds the value", kc.low < kc.slope! && kc.slope! < kc.high && near(kc.slope!, 0.9, 0.01));
+  check("check: the whole interval must fit", near(checkPool(mixed, killModel).kills.error!, 1 - kc.low));
+  check("check: a situation with the right level but wrong kills closes", pool(200, 5).slices["5v5"].verdict === "off");
 
   check("gate: closed while kills are not confirmed", openSlices({ modelId: "m1", pools: { player: good, pro: few } }, "player", "m1") == null);
+  const old = Object.fromEntries(Object.entries(good).filter(([k]) => k !== "kills")) as unknown as typeof good;
+  check("gate: closed for a check stored before kills were checked", openSlices({ modelId: "m1", pools: { player: old, pro: few } }, "player", "m1") == null);
   const rel: Reliability = { modelId: "m1", pools: { player: { ...good, kills: { rounds: 5000, error: 0.05, verdict: "ok" } }, pro: few } };
   const open = openSlices(rel, "player", "m1");
   check("gate: only passed situations open", open?.has("1v1") === true && open.size === 1);

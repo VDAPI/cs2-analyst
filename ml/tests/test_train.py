@@ -1,6 +1,7 @@
 """Trainer tests on synthetic matches (no DB, no demos). Run: cd ml && python -m pytest -q"""
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
 from pathlib import Path
@@ -132,3 +133,18 @@ def test_ts_fixture_is_current():
     X = np.array([[math.nan if v is None else v for v in row] for row in data["probes"]], float)
     ours = predict(data["model"], X, data["model"]["features"])
     assert np.allclose(ours, data["expected"], atol=1e-9)
+
+
+def test_kill_slope_is_the_confirmed_share_of_the_jump(ds):
+    """Same rule as killSlope in src/lib/winprob/reliability.ts."""
+    from fit_prior_esta import kill_slope
+
+    X = np.zeros((20, len(FEATURES)))
+    X[:, FEATURES.index("t_alive")] = np.tile([5, 4], 10)
+    X[:, FEATURES.index("ct_alive")] = 5
+    p = np.tile([0.5, 0.3], 10)
+    rounds = np.repeat(np.arange(10), 2)
+    for wins, slope in ((3, 1.0), (4, 0.5)):
+        y = (rounds < wins).astype(float)
+        got = kill_slope(dataclasses.replace(ds, X=X, y=y, rounds=rounds), p)
+        assert got == pytest.approx(slope)

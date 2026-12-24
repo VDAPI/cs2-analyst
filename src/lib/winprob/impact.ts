@@ -5,7 +5,8 @@
  * The cost is measured on what actually followed the mistake, never guessed:
  * - "death": the player died in the moments after it (the duel the mistake
  *   lost) → WP right after the death vs. the same moment with the player
- *   still alive (so a kill on the same tick is not counted in).
+ *   still alive (so a kill on the same tick is not counted in). At that moment
+ *   nobody knows yet whether he will be traded, and the model counts on it.
  * - "mate_death": a team flash whose blinded player was then hit → same, on
  *   the first kill by that enemy on the thrower's team in the next seconds.
  * - "trade": a missed trade → WP when the trade window closed vs. the same
@@ -152,7 +153,8 @@ export function findingImpact(
       const laterVictims = ctx.round.kills
         .filter((k) => k.attackerSteamId === killer && k.tick > f.tick && k.tick <= at)
         .map((k) => k.victimSteamId);
-      return against(kind, at, { kill: [killer], revive: laterVictims });
+      // A trade lands somewhere in the window: take its middle.
+      return against(kind, at, { kill: [killer], killedAt: (f.tick + at) / 2, revive: laterVictims });
     }
     case "drop": {
       const mates = [...ctx.sideOf.entries()]

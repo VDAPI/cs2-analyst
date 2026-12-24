@@ -1,0 +1,11 @@
+Wybór okna świeżej straty (s), liczby liści i min. stanów w liściu. Uczenie na 1000, ocena na 250 meczach z części do nauki (308 odłożonych nietkniętych). None = bez cechy, czyli wersja 1.
+Cechy w tej próbie nie pomijały jeszcze samobójstw i śmierci ostatniego gracza.
+okno liście min | log loss | 1v1 log loss/ECE pp | eco log loss/ECE pp | nachylenie zabójstw | czas
+None 15 200 ll 0.4187 1v1 0.6284/7.3 eco 0.2487/0.9 slope 0.805 22s
+3 15 200 ll 0.4182 1v1 0.6221/7.1 eco 0.2487/0.9 slope 0.907 33s
+5 15 200 ll 0.4181 1v1 0.6210/7.4 eco 0.2487/0.9 slope 0.905 116s
+8 15 200 ll 0.4182 1v1 0.6219/7.3 eco 0.2487/0.9 slope 0.904 27s
+5 31 1000 ll 0.4175 1v1 0.6161/6.9 eco 0.2477/0.9 slope 0.919 28s
+5 7 200 ll 0.4197 1v1 0.6389/8.0 eco 0.2508/1.0 slope 0.869 23s
+5 31 3000 ll 0.4176 1v1 0.6165/6.9 eco 0.2477/0.9 slope 0.918 33s
+5 63 2000 ll 0.4175 1v1 0.6168/7.1 eco 0.2474/1.0 slope 0.921 83s

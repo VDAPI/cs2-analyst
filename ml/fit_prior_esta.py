@@ -23,7 +23,7 @@ money in equipment, clock, bomb, how fresh the last death is, and how far the pl
 (the last only in the trees). Weapon and utility counts changed in CS2, so they are
 left out; on held-out matches they add next to nothing. TEST_MATCHES matches are held out; the trees ship only when they beat the
 logistic model overall and in 1v1, and are nowhere worse calibrated by more than
-MAX_WORSE. The final fits use every match.
+MAX_WORSE, and the results confirm what a kill does to the chance. The final fits use every match.
 """
 from __future__ import annotations
 
@@ -42,6 +42,8 @@ from cs2ml.export import predict, term_matrix  # noqa: E402
 
 TEST_MATCHES = 308
 MAX_WORSE = 0.01
+# A kill's change of chance is what a mistake costs in the app: the results must confirm it to within 10%.
+MAX_KILL_ERROR = 0.1
 
 # The logistic model's terms: a feature, or a product of features. Kept monotone where a
 # revived player must help their side (checked by npm run test:winprob).
@@ -79,7 +81,7 @@ FEATURES = [
 SOURCES = [
     "Fitted on ESTA (Esports Trajectories and Actions): {matches} pro CS:GO matches, {rounds} rounds, 2021-22 "
     "(P. Xenopoulos, C. Silva et al., github.com/pnxenopoulos/esta, CC BY-SA 4.0); same round rules as CS2",
-    "Held-out check ({test} matches): log loss {logloss}, AUC {auc}, calibration error {ece}; 1v1 calibration error {duel}",
+    "Held-out check ({test} matches): log loss {logloss}, AUC {auc}, calibration error {ece}; 1v1 calibration error {duel}; change of chance at a kill confirmed by results: {kills}",
     "Replaced by a model trained on CS2 pro demos once one beats it on them",
     "Model form and validation: Xenopoulos, Doraiswamy, Silva, 'Valuing Player Actions in CS:GO' (arXiv 2011.01324)",
 ]
@@ -163,7 +165,8 @@ def check(test: Dataset, specs: dict[str, dict]) -> dict[str, dict]:
     for name, spec in specs.items():
         p = predict(spec, test.X, test.features)
         out[name] = {s: T.metrics(test.y[m], p[m], test.weight[m]) for s, m in masks.items()}
-        print(f"{name}: kill slope {kill_slope(test, p):.3f}")
+        out[name]["kills"] = {"slope": round(kill_slope(test, p), 3)}
+        print(f"{name}: kill slope {out[name]['kills']['slope']}")
     for s, m in masks.items():
         cells = "  ".join(f"{n}: ll {r[s]['logloss']:.4f} ece {100 * r[s]['ece']:.1f}pp" for n, r in out.items())
         print(f"{s:<15}{len(np.unique(test.rounds[m])):>6} rounds  {cells}")
@@ -174,7 +177,9 @@ def trees_ship(r: dict[str, dict]) -> bool:
     a, b = r["trees"], r["logistic"]
     # Log loss decides "better": on this many matches a few tenths of a pp of calibration error are noise.
     better = all(a[s]["logloss"] < b[s]["logloss"] for s in ("all", "1v1")) and a["1v1"]["ece"] < b["1v1"]["ece"]
-    return better and all(a[s]["ece"] <= b[s]["ece"] + MAX_WORSE for s in a)
+    if abs(1 - a["kills"]["slope"]) > MAX_KILL_ERROR:
+        return False
+    return better and all(a[s]["ece"] <= b[s]["ece"] + MAX_WORSE for s in a if s != "kills")
 
 
 def main() -> None:
@@ -203,6 +208,7 @@ def main() -> None:
             s.format(
                 matches=full.n_matches, rounds=full.n_rounds, test=test.n_matches,
                 logloss=held["logloss"], auc=held["auc"], ece=held["ece"], duel=report[name]["1v1"]["ece"],
+                kills=report[name]["kills"]["slope"],
             )
             for s in SOURCES
         ]
