@@ -9,6 +9,7 @@ import { newShareToken } from "@/lib/sharing/token";
 import { rateLimit } from "@/lib/security/rate-limit-http";
 import { sameClip } from "@/lib/clips/clip";
 import { clipShareSchema, parseClipShare } from "@/lib/clips/clip-schema";
+import { withOwnDrawings } from "@/lib/clips/own-drawings";
 import { isFindingType } from "@/lib/findings/catalog";
 
 const schema = z.discriminatedUnion("kind", [
@@ -82,7 +83,8 @@ export async function POST(req: Request) {
   }
 
   if (data.kind === "clip") {
-    const c = data.clip;
+    // Whatever the browser sent, a teammate's note doesn't get out.
+    const c = await withOwnDrawings(prisma, data.clip, { matchId: match.id, round: data.round, authorId: userId });
     if (c.from < round.startTick - CLIP_SLACK_TICKS || c.to > round.endTick + CLIP_SLACK_TICKS) {
       return NextResponse.json({ error: "Clip outside round" }, { status: 400 });
     }

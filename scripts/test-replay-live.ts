@@ -8,6 +8,7 @@ import {
   clockSample,
   correction,
   isNewer,
+  leaderClock,
   leaderTick,
   nextSeq,
   SOFT_LIMIT_S,
@@ -26,6 +27,7 @@ import {
 } from "../src/lib/live/rules";
 import { LEADER_BEAT_MS, type LiveState } from "../src/lib/replay/live";
 import { livePresencePostSchema, liveStatePostSchema } from "../src/lib/replay/live-schema";
+import { CURSOR_FADE_MS, CURSOR_REST_MS, CursorTrail } from "../src/lib/replay/live-cursor";
 import { TICK_RATE } from "../src/lib/replay/types";
 import { RATE_RULES } from "../src/lib/security/rate-limit";
 
@@ -59,6 +61,37 @@ check("numbers grow across a reload of the leader", nextSeq(0, 1_798_000_000_123
   check("playing 4×", leaderTick({ tick: 2_000, playing: true, speed: 4 }, at, at + 1_500, round) === 2_384);
   check("never past the end of the round", leaderTick({ tick: 8_990, playing: true, speed: 4 }, at, at + 60_000, round) === 9_000);
   check("a state from the future doesn't go back", leaderTick({ tick: 2_000, playing: true, speed: 1 }, at, at - 300, round) === 2_000);
+}
+
+// ─── Where the team is, for somebody in another round ────
+{
+  const s = { clock: 75, playing: true, speed: 2, loading: undefined };
+  check("the leader's clock runs with the speed and stops at 0", leaderClock(s, 0, 5_000) === 65 && leaderClock(s, 0, 90_000) === 0);
+  check("paused it stands; loading or unknown has none", leaderClock({ ...s, playing: false }, 0, 5_000) === 75 && leaderClock({ ...s, loading: true }, 0, 0) === null && leaderClock({ ...s, clock: undefined }, 0, 0) === null);
+}
+
+// ─── The leader's pointer ────────────────────────────────
+{
+  const trail = new CursorTrail();
+  check("nothing before the first point", trail.at(0) === null);
+  trail.push({ x: 0, y: 0 }, 1_000);
+  check("appears at once where it points", trail.at(1_000)?.x === 0 && trail.at(1_000)?.alpha === 1);
+  for (let i = 1; i <= 5; i++) trail.push({ x: i * 100, y: 0 }, 1_000 + i * 100);
+  let last = -1;
+  let biggest = 0;
+  for (let t = 1_500; t <= 1_600; t += 10) {
+    const { x } = trail.at(t)!;
+    if (last >= 0) biggest = Math.max(biggest, x - last);
+    if (x < last) biggest = Infinity;
+    last = x;
+  }
+  check("ten points a second are one even way", near(last, 500) && biggest <= 10.001);
+  const rest = 1_500 + CURSOR_REST_MS;
+  check("stands still, asks for no frames until the fade", trail.at(1_700)?.still === rest - 1_700 && trail.at(rest)?.alpha === 1);
+  check("fades and is gone after a rest", (trail.at(rest + CURSOR_FADE_MS / 2)?.alpha ?? 0) === 0.5 && trail.at(rest + CURSOR_FADE_MS) === null);
+  trail.push({ x: 0, y: 0, z: 1 }, 10_000);
+  trail.push({ x: 900, y: 0, z: -1 }, 10_100);
+  check("onto the other floor it jumps, never slides across the picture", trail.at(10_100)?.x === 900);
 }
 
 /** Plays `seconds` at 60 fps against a leader who started `gapS` ahead. */
@@ -127,6 +160,12 @@ check("owner and coach lead, a player doesn't", canLead("OWNER") && canLead("COA
   check("a state without a drawing is fine", post(state));
   check("round 0, infinite tick, 100× are refused", !post({ ...state, round: 0 }) && !post({ ...state, tick: Infinity }) && !post({ ...state, speed: 100 }));
   check("41 shapes are refused", !post({ ...state, shapes: Array.from({ length: 41 }, () => ({ type: "pin", color: "lime", at: [0, 0] })) }));
+  const key = "0123456789";
+  const cursor = { x: -1200, y: 340.5, z: -500 };
+  const parsed = liveStatePostSchema.safeParse({ key, cursor });
+  check("the pointer goes by itself or with a state", parsed.success && !("state" in parsed.data) && liveStatePostSchema.safeParse({ key, at: 1, seq: 1, state, cursor }).success);
+  check("a broken state is not taken for a pointer", !liveStatePostSchema.safeParse({ key, at: 1, seq: 1, state: { ...state, round: 0 }, cursor }).success);
+  check("a pointer off the world is refused", !liveStatePostSchema.safeParse({ key, cursor: { x: 1e9, y: 0 } }).success && !liveStatePostSchema.safeParse({ key, cursor: { x: NaN, y: 0 } }).success);
   check("clock check needs nothing else", livePresencePostSchema.safeParse({}).success && !livePresencePostSchema.safeParse({ mode: "kick" }).success);
   const perMinute = (60_000 / 1_000) * 10 + 60_000 / LEADER_BEAT_MS;
   check("the rate limit fits ten states a second", RATE_RULES.replayLive.max * (60_000 / RATE_RULES.replayLive.windowMs) > perMinute * 1.2);

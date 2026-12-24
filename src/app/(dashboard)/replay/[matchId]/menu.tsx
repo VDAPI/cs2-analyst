@@ -85,9 +85,9 @@ export function MenuItem({ icon, hint, disabled, onClick, children }: { icon: Re
   );
 }
 
-export function MenuCheck({ checked, onChange, children }: { checked: boolean; onChange: (on: boolean) => void; children: ReactNode }) {
+export function MenuCheck({ checked, disabled, onChange, children }: { checked: boolean; disabled?: boolean; onChange: (on: boolean) => void; children: ReactNode }) {
   return (
-    <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className={cn(item, !checked && "text-[var(--text-tertiary)]")}>
+    <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)} className={cn(item, !checked && "text-[var(--text-tertiary)]")}>
       <span
         className={cn(
           "flex h-5 w-5 items-center justify-center rounded-md border-[1.5px]",

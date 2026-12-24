@@ -9,9 +9,11 @@ import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 import { useReplayPlayer } from "@/stores/replay-player";
 import { LayerItems } from "./layer-items";
-import { LinkItems } from "./link-items";
+import { LiveStartItem } from "./live-start";
 import { Menu, MenuItem } from "./menu";
+import { LinkItems } from "./on-demand";
 import { useReplayScreen } from "./replay-context";
+import { BuyLabel } from "./roster";
 import { RoundGrid, RoundStrip } from "./round-strip";
 import { focusRing, iconButton, sideText } from "./styles";
 import { toggleFullscreen, useFullscreen } from "./use-fullscreen";
@@ -55,8 +57,9 @@ function WideBar() {
 
 function PhoneBar() {
   const t = useT();
-  const { mapName, score, roundScore, rounds, stepRound } = useReplayScreen();
+  const { mapName, score, roundScore, rounds, stepRound, buys } = useReplayScreen();
   const round = useReplayPlayer((s) => s.roundNumber);
+  const bought = buys[round];
   const fullscreen = useFullscreen();
   const [picking, setPicking] = useState(false);
   return (
@@ -97,14 +100,25 @@ function PhoneBar() {
         </button>
       </div>
       <div className="flex items-center">
-        <span className="px-1 font-mono text-lg font-bold" title={t("replay2d.player.scoreBefore")}>
-          <span className={sideText.CT}>{roundScore.CT}</span>
-          <span className="font-normal text-[var(--text-tertiary)]">:</span>
-          <span className={sideText.T}>{roundScore.T}</span>
-        </span>
+        {/* One width whatever they bought: the arrows stay put from round to round. */}
+        <div className={cn("flex flex-col items-center", Object.keys(buys).length > 0 && "w-[68px]")}>
+          <span className="font-mono text-lg font-bold leading-5" title={t("replay2d.player.scoreBefore")}>
+            <span className={sideText.CT}>{roundScore.CT}</span>
+            <span className="font-normal text-[var(--text-tertiary)]">:</span>
+            <span className={sideText.T}>{roundScore.T}</span>
+          </span>
+          {bought && (
+            <span className="flex gap-1.5 leading-4">
+              <BuyLabel side="CT" className={sideText.CT} />
+              {/* A pistol round is one for both. */}
+              {bought.CT.buy !== "PISTOL" && <BuyLabel side="T" className={sideText.T} />}
+            </span>
+          )}
+        </div>
         <Menu icon={<Ellipsis className="h-5 w-5" aria-hidden />} label={t("replay2d.player.more")}>
           {(close) => (
             <>
+              <LiveStartItem onDone={close} />
               <LinkItems onDone={close} />
               {fullscreen !== null && (
                 <MenuItem

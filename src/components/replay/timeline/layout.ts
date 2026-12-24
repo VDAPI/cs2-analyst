@@ -3,13 +3,17 @@
  * scripts/test-round-state.ts.
  */
 import { BOMB_S, ROUND_S, fmtClock } from "@/lib/replay/clock";
-import type { RoundKill, RoundState } from "@/lib/replay/round-state";
+import type { FindingView } from "@/lib/findings/view";
+import type { Moment, RoundKill, RoundState } from "@/lib/replay/round-state";
 import { TICK_RATE, type Side } from "@/lib/replay/types";
 
 /** Radius of a death marker. */
 export const DOT_R = 9;
-/** Room for the "!" above the top marker. */
-const TOP = DOT_R + 5;
+/** Middle of the row above the lines: mistakes and notes. */
+export const ROW_Y = 6;
+const ROW = 13;
+/** Below that row, with room for the "!" on the top marker. */
+const TOP = ROW + DOT_R + 2;
 /** Height of one side's five lines, however many players it has. */
 const BUNDLE = 25;
 const GAP = 4;
@@ -103,28 +107,103 @@ export function deathGroups(state: RoundState, scale: TimeScale): DeathGroup[] {
   return out;
 }
 
+// ─── The row above the lines ─────────────────────────────
+
+/** Closest two marks of the row may stand. */
+export const MARK_GAP = 13;
+
+export interface RowMark<T> {
+  x: number;
+  /** Everything the mark stands for; the first one gave it its place. */
+  items: T[];
+}
+
+/** One mark per item, except that items closer than `gap` join the one placed before them. */
+export function thin<T>(items: T[], xOf: (item: T) => number, gap: number): RowMark<T>[] {
+  const out: RowMark<T>[] = [];
+  for (const item of items) {
+    const x = xOf(item);
+    let near: RowMark<T> | null = null;
+    for (const m of out) if (Math.abs(m.x - x) < gap && (!near || Math.abs(m.x - x) < Math.abs(near.x - x))) near = m;
+    if (near) near.items.push(item);
+    else out.push({ x, items: [item] });
+  }
+  return out;
+}
+
+const SEVERITY = { high: 0, medium: 1, low: 2 } as const;
+/** Narrowest timeline room per mark before the row starts leaving things out. */
+const ROOM_PER_MARK = 45;
+const MAX_MARKS = 14;
+
 /**
- * The death under the pointer. A finger gets 24 px to each side and its
- * bundle's full height; a mouse has to be on the marker.
+ * The mistakes list on the row. A mistake with a "!" at the death isn't
+ * repeated. Too many for a calm row: only serious ones, then neighbours merge.
  */
-export function hitDeath(groups: DeathGroup[], x: number, y: number, touch: boolean): DeathMark | null {
-  let best: DeathMark | null = null;
-  let bestD = touch ? 24 : DOT_R + 2;
-  for (const g of groups) {
-    const inRow = touch ? y <= LINES_HEIGHT + 4 && (g.side === "CT") === y < MIDDLE : Math.abs(y - g.y) <= DOT_R + 2;
-    if (!inRow) continue;
-    for (const m of g.marks) {
-      const d = Math.abs(m.x - x);
-      if (d <= bestD) [best, bestD] = [m, d];
-    }
+export function mistakeMarks(listed: Moment[], critical: Map<string, FindingView>, scale: TimeScale): RowMark<Moment>[] {
+  const marked = new Set([...critical.values()].map((f) => f.id));
+  const limit = Math.max(4, Math.min(MAX_MARKS, Math.floor(scale.width / ROOM_PER_MARK)));
+  let shown = listed.filter((m) => !m.items.some((f) => marked.has(f.id)));
+  if (shown.length > limit) {
+    const serious = shown.filter((m) => m.top.severity === "high");
+    if (serious.length > 0) shown = serious;
+  }
+  shown = [...shown].sort((a, b) => SEVERITY[a.top.severity] - SEVERITY[b.top.severity] || a.top.tick - b.top.tick);
+  const x = (m: Moment) => rowX(scale.tickToX(m.top.tick), scale.width);
+  let marks = thin(shown, x, MARK_GAP);
+  for (let gap = MARK_GAP * 1.5; marks.length > limit; gap *= 1.5) marks = thin(shown, x, gap);
+  return marks.sort((a, b) => a.x - b.x);
+}
+
+/** Whole mark inside the timeline. */
+export const rowX = (x: number, width: number): number => Math.max(5, Math.min(width - 5, x));
+
+/** The free place nearest to `x`, at most a few marks away; `x` itself when there is none. */
+export function freeX(x: number, taken: number[], width: number): number {
+  const from = rowX(x, width);
+  let best = from;
+  let bestD = Infinity;
+  for (const c of [from, ...taken.flatMap((v) => [v + MARK_GAP, v - MARK_GAP])]) {
+    const d = Math.abs(c - from);
+    if (d < bestD && d <= 3 * MARK_GAP && c >= 5 && c <= width - 5 && taken.every((v) => Math.abs(v - c) > MARK_GAP - 0.01)) [best, bestD] = [c, d];
   }
   return best;
 }
 
+// ─── Under the pointer ───────────────────────────────────
+
+export interface Target<T> {
+  x: number;
+  y: number;
+  /** What a mouse has to be within, px each way. */
+  r: number;
+  value: T;
+}
+
+/** A finger gets this far around a mark: 48 px when nothing else is near. */
+const FINGER = 24;
+
+/** The nearest mark under the pointer. */
+export function hitTarget<T>(targets: Target<T>[], x: number, y: number, touch: boolean): T | null {
+  let best: T | null = null;
+  let bestD = Infinity;
+  for (const t of targets) {
+    const [dx, dy] = [Math.abs(t.x - x), Math.abs(t.y - y)];
+    const d = Math.hypot(dx, dy);
+    if ((touch ? d <= FINGER : dx <= t.r && dy <= t.r) && d < bestD) [best, bestD] = [t.value, d];
+  }
+  return best;
+}
+
+export const deathTargets = (groups: DeathGroup[]): Target<DeathMark>[] =>
+  groups.flatMap((g) => g.marks.map((m) => ({ x: m.x, y: g.y, r: DOT_R + 2, value: m })));
+export const rowTargets = <T extends { x: number }>(marks: readonly T[]): Target<T>[] => marks.map((m) => ({ x: m.x, y: ROW_Y, r: 8, value: m }));
+
 export interface RulerMark {
   x: number;
   label: string;
-  kind: "start" | "time" | "plant";
+  /** `bomb` = seconds left after the plant. */
+  kind: "start" | "time" | "plant" | "bomb";
 }
 
 /** Game clock under the lines: 1:55 counting down, 0:40 from the plant. */
@@ -133,24 +212,26 @@ export function rulerMarks(state: RoundState, scale: TimeScale, minGap: number):
   const pxPerS = (scale.width / Math.max(1, end - start)) * TICK_RATE;
   const step = [5, 10, 15, 30].find((s) => s * pxPerS >= minGap) ?? 60;
   const out: RulerMark[] = [{ x: 0, label: fmtClock(ROUND_S), kind: "start" }];
-  const room = 42;
+  const room = 50;
+  /** The first label after 1:55 leaves a gap like the ones that follow. */
+  const first = 76;
   // The plant's label stays clear of the result icon at the end.
   const plantX = plant ? Math.max(20, Math.min(scale.width - 40, scale.tickToX(plant.tick))) : null;
 
-  const add = (from: number, seconds: number, until: number) => {
+  const add = (kind: "time" | "bomb", from: number, seconds: number, until: number) => {
     for (let s = (Math.ceil(seconds / step) - 1) * step; s > 0; s -= step) {
       const tick = from + (seconds - s) * TICK_RATE;
       if (tick >= until) break;
       const x = scale.tickToX(tick);
-      if (x < room + 8 || x > scale.width - 34 || (plantX != null && Math.abs(x - plantX) < room)) continue;
-      out.push({ x, label: fmtClock(s), kind: "time" });
+      if (x < first || x > scale.width - 34 || (plantX != null && Math.abs(x - plantX) < room)) continue;
+      out.push({ x, label: fmtClock(s), kind });
     }
   };
-  add(start, ROUND_S, plant?.tick ?? end);
+  add("time", start, ROUND_S, plant?.tick ?? end);
   if (plant && plantX != null) {
-    if (plantX < room + 10) out.shift();
+    if (plantX < room + 8) out.shift();
     out.push({ x: plantX, label: `${plant.site ? `${plant.site} ` : ""}${fmtClock(BOMB_S)}`, kind: "plant" });
-    add(plant.tick, BOMB_S, end);
+    add("bomb", plant.tick, BOMB_S, end);
   }
   return out;
 }

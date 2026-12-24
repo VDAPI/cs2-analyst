@@ -2,11 +2,15 @@
 
 import { memo } from "react";
 import { Bomb, ShieldCheck, Skull, Timer } from "lucide-react";
+import { severityFill } from "@/app/(dashboard)/replay/[matchId]/styles";
 import { useT } from "@/lib/i18n/client";
-import type { EndReason, RoundState } from "@/lib/replay/round-state";
+import type { EndReason, Moment, RoundState } from "@/lib/replay/round-state";
 import type { Side } from "@/lib/replay/types";
+import { cn } from "@/lib/utils/cn";
 import { AlertBadge } from "./alert-badge";
-import { DOT_R, LINES_HEIGHT, lane, rulerMarks, type DeathGroup, type DeathMark, type TimeScale } from "./layout";
+import {
+  DOT_R, LINES_HEIGHT, lane, ROW_Y, rulerMarks, type DeathGroup, type DeathMark, type RowMark, type TimeScale,
+} from "./layout";
 
 const sideVar = (side: Side) => (side === "CT" ? "var(--ct-blue)" : "var(--t-gold)");
 
@@ -88,7 +92,7 @@ export const Deaths = memo(function Deaths({ state, groups, shown }: { state: Ro
           if (!state.critical.has(m.kill.victimSteamId)) return null;
           // Single: on the marker's shoulder. Shared: over its own number.
           const left = m.x - g.x + g.width / 2 + (many ? 0 : 11);
-          const up = many ? -3 : 0;
+          const up = many ? -1 : 3;
           return (
             <span
               key={`!${m.index}`}
@@ -100,6 +104,20 @@ export const Deaths = memo(function Deaths({ state, groups, shown }: { state: Ro
           );
         })}
       </div>
+    );
+  });
+});
+
+/** The mistakes list as diamonds in one row, in the list's colours. `activeId` = the finding to ring. */
+export const Mistakes = memo(function Mistakes({ marks, activeId }: { marks: RowMark<Moment>[]; activeId: string | null }) {
+  return marks.map((m) => {
+    const on = m.items.some((i) => i.items.some((f) => f.id === activeId));
+    return (
+      <span
+        key={m.items[0].top.id}
+        className={cn("absolute size-2 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[2px]", severityFill[m.items[0].top.severity])}
+        style={{ left: m.x, top: ROW_Y, boxShadow: `0 0 0 2px var(--surface-1)${on ? ", 0 0 0 3.5px var(--text-primary)" : ""}` }}
+      />
     );
   });
 });
@@ -116,7 +134,7 @@ export const Ruler = memo(function Ruler({ state, scale, compact }: { state: Rou
         <span
           key={`${m.kind}${m.label}`}
           className={`absolute whitespace-nowrap font-mono text-xs leading-[14px] ${m.kind === "start" ? "" : "-translate-x-1/2"} ${
-            m.kind === "plant" ? "font-semibold text-[var(--t-gold)]" : "text-[var(--text-tertiary)]"
+            m.kind === "plant" ? "font-semibold text-[var(--t-gold)]" : m.kind === "bomb" ? "text-[var(--t-gold)]" : "text-[var(--text-tertiary)]"
           }`}
           style={{ left: m.x }}
         >

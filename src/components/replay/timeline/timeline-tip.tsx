@@ -19,7 +19,7 @@ export function TimelineTip({ x, children }: { x: number; children: ReactNode })
     <div
       ref={ref}
       aria-hidden
-      className="pointer-events-none absolute bottom-[calc(100%+4px)] z-30 w-max rounded-lg border border-[var(--border-hover)] bg-[var(--surface-3)] px-3 py-2 shadow-[var(--shadow-lg)] [transform:translateX(calc(-50%+var(--shift)))]"
+      className="pointer-events-none absolute bottom-[calc(100%+4px)] z-30 w-max rounded-lg border border-[var(--border-hover)] bg-[var(--surface-3)] px-3 py-2 [transform:translateX(calc(-50%+var(--shift)))]"
       style={{ left: x }}
     >
       {children}

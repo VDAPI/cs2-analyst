@@ -32,11 +32,25 @@ function summary(all: ClipHighlight[]): string {
 const OTHER: Record<string, string> = { hegrenade: "HE", inferno: "Molotov", knife: "Knife" };
 const weapons = (h: ClipHighlight) => [...new Set(h.weapons.map((w) => (w.startsWith("knife") ? OTHER.knife : OTHER[w] ?? weaponLabel(w))))].join(", ");
 
-/** Matches, newest first, each folding out its highlights. The first is open. */
+/** Matches open at first until about this many rows are on the screen. */
+const OPEN_ROWS = 8;
+
+function openAtFirst(matches: ClipMatch[]): Set<string> {
+  const open = new Set<string>();
+  let rows = 0;
+  for (const m of matches) {
+    if (rows > 0 && rows + m.highlights.length > OPEN_ROWS) break;
+    open.add(m.id);
+    rows += m.highlights.length;
+  }
+  return open;
+}
+
+/** Matches, newest first, each folding out its highlights. */
 export function ClipList({ matches, selected, onSelect }: { matches: ClipMatch[]; selected: string; onSelect: (m: ClipMatch, h: ClipHighlight) => void }) {
   const t = useT();
   const locale = useLocale();
-  const [open, setOpen] = useState(() => new Set(matches.slice(0, 1).map((m) => m.id)));
+  const [open, setOpen] = useState(() => openAtFirst(matches));
   const toggle = (id: string) =>
     setOpen((prev) => {
       const next = new Set(prev);
@@ -45,7 +59,7 @@ export function ClipList({ matches, selected, onSelect }: { matches: ClipMatch[]
     });
 
   return (
-    <div className="min-w-0">
+    <div className="@container min-w-0">
       {matches.map((m) => {
         const isOpen = open.has(m.id);
         const n = m.highlights.length;
@@ -86,7 +100,7 @@ export function ClipList({ matches, selected, onSelect }: { matches: ClipMatch[]
                         aria-pressed={on}
                         onClick={() => onSelect(m, h)}
                         className={cn(
-                          "grid h-[46px] w-full grid-cols-[94px_minmax(0,1fr)_auto_30px] items-center gap-2.5 px-3 text-left outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] md:px-3.5",
+                          "grid min-h-12 w-full grid-cols-[92px_minmax(0,1fr)_auto] items-center gap-2.5 px-3 py-1 text-left outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] md:px-3.5",
                           on ? "bg-[var(--accent-muted)] shadow-[inset_3px_0_var(--accent)]" : "hover:bg-[var(--surface-2)]"
                         )}
                       >
@@ -97,12 +111,15 @@ export function ClipList({ matches, selected, onSelect }: { matches: ClipMatch[]
                             aria-label={h.side}
                             className={cn("h-2 w-2 shrink-0 rounded-full", h.side === "CT" ? "bg-[var(--ct-blue)]" : "bg-[var(--t-gold)]")}
                           />
-                          <span className="truncate text-sm text-[var(--text-primary)]">{h.names.join(", ")}</span>
+                          {/* A phone has no room for the weapon beside the nick. */}
+                          <span className="min-w-0 flex-1 @[26rem]:flex @[26rem]:items-center @[26rem]:gap-2.5">
+                            <span className="block truncate text-sm text-[var(--text-primary)] @[26rem]:flex-1">{h.names.join(", ")}</span>
+                            <span className="block truncate text-xs text-[var(--text-tertiary)] @[26rem]:max-w-32">{weapons(h)}</span>
+                          </span>
                         </span>
-                        <span className="max-w-28 truncate text-xs text-[var(--text-tertiary)]">
-                          {weapons(h)}
+                        <span className="whitespace-nowrap font-mono text-[13px] tabular-nums text-[var(--text-secondary)]">
+                          R{h.round} <span className="inline-block w-9 text-right text-[var(--text-tertiary)]">{h.clock}</span>
                         </span>
-                        <span className="text-right font-mono text-[13px] tabular-nums text-[var(--text-tertiary)]">R{h.round}</span>
                       </button>
                     </li>
                   );

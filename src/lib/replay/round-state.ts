@@ -57,6 +57,15 @@ export function moments(findings: FindingView[], kills: KillEvent[]): Moment[] {
   }));
 }
 
+/**
+ * What the mistakes list shows with nothing filtered out: everything the
+ * selected player did, else our players' mistakes, else (foreign match) everyone's.
+ */
+export function listedMoments(findings: FindingView[], kills: KillEvent[], ownSteamIds: string[], selected: string | null): Moment[] {
+  const mine = (id: string) => (selected ? id === selected : ownSteamIds.length === 0 || ownSteamIds.includes(id));
+  return moments(findings.filter((f) => mine(f.steamId)), kills);
+}
+
 // ─── Kills and numbers ───────────────────────────────────
 
 export interface RoundKill extends KillEvent {
@@ -223,4 +232,45 @@ export function lastKillIndex(kills: RoundKill[], tick: number): number {
 export function aliveAt(state: RoundState, tick: number): Alive {
   const count = (s: Side) => state.lines[s].filter((l) => tick < l.until || (l.until === state.end && !l.kill)).length;
   return { CT: count("CT"), T: count("T") };
+}
+
+// ─── Stepping from event to event ────────────────────────
+
+/** Something worth stopping at: a death, the plant or a serious mistake. */
+export interface RoundEvent {
+  tick: number;
+  /** Names it within the round, also when two happen on one tick. */
+  key: string;
+  /** The mistake to light up on the list and the map. */
+  finding: FindingView | null;
+}
+
+export const deathKey = (victimSteamId: string): string => `d:${victimSteamId}`;
+export const mistakeKey = (id: string): string => `f:${id}`;
+
+/** Oldest first. A serious mistake that ended in a death is one event with it. */
+export function roundEvents(state: RoundState, listed: Moment[]): RoundEvent[] {
+  const serious = listed.filter((m) => m.top.severity === "high");
+  const died = new Map(serious.flatMap((m) => (m.death ? [[m.death.victimSteamId, m.top] as const] : [])));
+  const out: RoundEvent[] = state.kills.map((k) => ({ tick: k.tick, key: deathKey(k.victimSteamId), finding: died.get(k.victimSteamId) ?? null }));
+  const dead = new Set(state.kills.map((k) => k.victimSteamId));
+  for (const m of serious) {
+    if (!m.death || !dead.has(m.death.victimSteamId)) out.push({ tick: m.top.tick, key: mistakeKey(m.top.id), finding: m.top });
+  }
+  if (state.plant) out.push({ tick: state.plant.tick, key: "plant", finding: null });
+  return out.sort((a, b) => a.tick - b.tick);
+}
+
+/** Playing this long after a jump still counts as standing at its event, so quick presses move on. */
+const STEP_GRACE = 1.5 * TICK_RATE;
+
+/**
+ * The next (+1) or previous (-1) event from `at`. Every event is opened `lead`
+ * ticks before it happens; `aim` = the event jumped to last.
+ */
+export function stepEvent(events: RoundEvent[], at: number, dir: 1 | -1, lead: number, aim: string | null): RoundEvent | null {
+  const i = events.findIndex((e) => e.key === aim);
+  const since = i < 0 ? Infinity : at - (events[i].tick - lead);
+  if (since >= -1 && since < STEP_GRACE) return events[i + dir] ?? null;
+  return (dir > 0 ? events.find((e) => e.tick - lead > at + 1) : events.findLast((e) => e.tick - lead < at - 1)) ?? null;
 }

@@ -11,6 +11,8 @@
  *    made before segments), finding/highlight share forms, export frame plan
  *    (fps, cuts, hold), file names, titles; the replay's "Klip": last 10 s,
  *    handles, kills and top fragger, drawings on the film, GIF steps,
+ *    a teammate's note never on a clip (browser and server), the team play's
+ *    camera, the picture of a link, an encoder that breaks halfway,
  * 3. friends ranking: direction, ties, too few matches, window,
  * 4. weekly challenges: deterministic, three groups, same week = same set,
  *    progress counts only this week's matches, by direction,
@@ -47,8 +49,12 @@ import {
 import { MIN_RANKING_MATCHES, RANKING_METRICS, RANKING_WINDOW, MIN_RANKING_TRIES, axisPositions, axisSpan, buildBoard, isRankingMetric, myPlace, rankPlayers, rankingTries } from "@/lib/friends/ranking";
 import { CHALLENGE_POOL, CHALLENGES_PER_WEEK, challengeDaysLeft, challengeWeek, challengesForWeek, evaluateChallenge, weekReadFrom } from "@/lib/friends/challenges";
 import { clipShareSchema, parseClipShare } from "@/lib/clips/clip-schema";
-import { CLIP_SECONDS, drawingsIn, edgeLimits, killsIn, lastSeconds, moveEdge, replayClipShare, topFragger } from "@/lib/clips/range";
-import { NOTE_WINDOW_S } from "@/lib/replay/notes";
+import { CLIP_SECONDS, drawingsIn, edgeLimits, killsIn, lastSeconds, moveEdge, ownClipDrawings, replayClipShare, topFragger } from "@/lib/clips/range";
+import { ownDrawings, type StoredNote } from "@/lib/clips/own-drawings";
+import { posterOf } from "@/lib/clips/poster";
+import { firstWorking, type ExportJob, type ExportResult } from "@/lib/clips/export";
+import { FOLLOW_ZOOM, GROUP_ZOOM_MIN, groupCamera } from "@/lib/canvas/clip-render";
+import { NOTE_WINDOW_S, type NoteShape, type ReplayNote } from "@/lib/replay/notes";
 import type { RoundData } from "@/lib/replay/types";
 import { progressMetric, type MatchInput } from "@/lib/progress/metrics";
 import { isFriendCode, newFriendCode, friendPath } from "@/lib/friends/load";
@@ -378,6 +384,59 @@ for (const seconds of [1, 10, 15, 16, 30]) {
 }
 check("a short GIF starts at full quality", gifSettings(10)[0].size === EXPORT_SETTINGS.gif.size && gifSettings(30)[0].size < EXPORT_SETTINGS.gif.size);
 
+// Whose drawings leave the team.
+const arrow: NoteShape = { type: "arrow", color: "lime", points: [[0, 0], [100, 100]] };
+const pin: NoteShape = { type: "pin", color: "red", at: [5, 5] };
+const noteOf = (id: string, tick: number, text: string, shape: NoteShape): ReplayNote => ({
+  id: `${id}-${tick}`, roundNumber: 3, tick, x: 0, y: 0, text, drawing: { v: 1, shapes: [shape] }, clock: 0, shared: true,
+  author: { id, name: id }, createdAt: "", canDelete: false, seen: true,
+});
+const film = ownClipDrawings(3, { from: 1000, to: 1640 }, {
+  viewerId: "me",
+  sketch: { round: 3, tick: 1200, shapes: [pin] },
+  notes: [noteOf("coach", 1100, "coach's words", arrow), noteOf("me", 1300, "mine", arrow), { ...noteOf("me", 1300, "round 4", arrow), roundNumber: 4 }],
+});
+check("clip: my sketch and my notes, never a teammate's", film.length === 2 && film[0].shapes[0].type === "pin" && film[1].text === "mine");
+const storedNote = (userId: string, tick: number, text: string, shape: NoteShape): StoredNote => ({ userId, tick, x: 0, y: 0, text, drawing: { v: 1, shapes: [shape] } });
+const stored = [storedNote("coach", 1100, "coach's words", arrow), storedNote("me", 1300, "mine", arrow), storedNote("coach", 1300, "same drawing", arrow)];
+check("link: a teammate's note is dropped, with and without its words", ownDrawings([{ tick: 1100, shapes: [arrow], text: "coach's words" }, { tick: 1100, shapes: [arrow] }], stored, "me").length === 0);
+check("link: words that are nobody's note of mine are dropped (a deleted note, made-up text)", ownDrawings([{ tick: 1200, shapes: [pin], text: "coach's words" }], stored, "me").length === 0);
+check("link: my note keeps its stored words, my sketch stays", isDeepStrictEqual(ownDrawings([{ tick: 1300, shapes: [arrow], text: "coach's words" }, { tick: 1200, shapes: [pin] }], stored, "me"), [{ tick: 1300, shapes: [arrow], text: "mine" }, { tick: 1200, shapes: [pin] }]));
+
+// The camera of a team play.
+const stageAt = (x: number, y: number) => ({ x, y });
+const mateAt = (steamId: string, x: number, isAlive: boolean) => ({ steamId, name: steamId, team: "CT" as const, x, y: 500, z: 0, yaw: 0, health: 100, isAlive, weapon: "" });
+const teamFrames = Array.from({ length: 200 }, (_, i) => ({ tick: i * 4, players: [mateAt("a", 250, true), mateAt("b", 750, i < 100)] }));
+const groupAt = groupCamera({ data: { frames: teamFrames, kills: [], grenadeEvents: [], bombEvents: [], startTick: 0, endTick: 800 }, worldToCanvas: stageAt }, ["a", "b"]);
+const inFrame = (c: { cx: number; zoom: number }, x: number) => Math.abs(x - c.cx) < 512 / c.zoom;
+check("team camera: two far apart are both on the picture", inFrame(groupAt(100), 250) && inFrame(groupAt(100), 750) && groupAt(100).zoom >= GROUP_ZOOM_MIN && groupAt(100).zoom < FOLLOW_ZOOM);
+check("team camera: closes in on the one left alive", Math.abs(groupAt(790).cx - 250) < 1 && groupAt(790).zoom === FOLLOW_ZOOM);
+const steps = Array.from({ length: 796 }, (_, i) => Math.hypot(groupAt(i + 1).cx - groupAt(i).cx, (groupAt(i + 1).zoom - groupAt(i).zoom) * 100));
+check("team camera: a death moves it smoothly", Math.max(...steps) < 5);
+check("team camera: nobody known gives the whole map", groupCamera({ data: { frames: [], kills: [], grenadeEvents: [], bombEvents: [], startTick: 0, endTick: 0 }, worldToCanvas: stageAt }, ["a"])(0).zoom === 1);
+
+// The frame that stands for a clip under a link.
+const cutClip = { from: 1000, to: 3000, segments: [{ from: 1000, to: 1400 }, { from: 2600, to: 3000 }], focus: 1000, kind: "replay" as const };
+const posterKills = [900, 1100, 1200, 2000, 2700].map((tick) => ({ tick, attackerSteamId: "a" }));
+check("picture: the moment with the most kills, only from what plays", isDeepStrictEqual(posterOf(cutClip, posterKills, null), { tick: 1200, kills: [1100, 1200] }));
+check("picture: only the clip's players count", posterOf(cutClip, [...posterKills, { tick: 2800, attackerSteamId: "z" }], ["z"]).tick === 2800);
+check("picture: a drawing comes first, inside the clip", posterOf({ ...cutClip, drawings: [{ tick: 950, shapes: [pin] }] }, posterKills, null).tick === 1000);
+check("picture: a mistake is its own moment; without anything, the middle", posterOf({ ...cutClip, focus: 1300, kind: "finding" }, posterKills, null).tick === 1300 && posterOf(cutClip, [], null).tick === 2600);
+
+// Recording.
+const job = (signal?: AbortSignal): ExportJob => ({ format: "mp4", segments: [{ from: 0, to: 64 }], render: () => undefined, signal });
+const file: ExportResult = { blob: new Blob(["x"]), ext: "webm" };
+const broken = async () => { throw new Error("encoder"); };
+async function recording() {
+  check("recording: a broken or missing encoder hands over to the next", (await firstWorking(job(), [broken, async () => file])) === file && (await firstWorking(job(), [async () => null, async () => file])) === file);
+  const failed = await firstWorking(job(), [async () => null, broken]).catch((e: Error) => e.message);
+  check("recording: when none works, the reason comes out", failed === "encoder");
+  const ctrl = new AbortController();
+  let tried = 0;
+  const stopped = await firstWorking(job(ctrl.signal), [async () => { ctrl.abort(); throw new Error("closed"); }, async () => { tried++; return file; }]).catch((e: Error) => e.name);
+  check("recording: a cancel ends it, nothing else is tried", stopped === "AbortError" && tried === 0);
+}
+
 // ─── 3. Ranking ────────────────────────────────────────────
 
 let seq = 0;
@@ -608,10 +667,12 @@ check("replay clip title: kills say more than a clock", replayClipText(tpl, { ..
 check("replay clip keys PL/EN", isDeepStrictEqual(keys(pl.replay2d.clips).sort(), keys(en.replay2d.clips).sort()));
 
 // ─── Report ────────────────────────────────────────────────
-let failed = 0;
-for (const [label, ok] of checks) {
-  if (!ok) failed++;
-  console.log(`${ok ? "✓" : "✗"} ${label}`);
-}
-console.log(`\n${checks.length - failed}/${checks.length} checks passed`);
-if (failed) process.exit(1);
+void recording().then(() => {
+  let failed = 0;
+  for (const [label, ok] of checks) {
+    if (!ok) failed++;
+    console.log(`${ok ? "✓" : "✗"} ${label}`);
+  }
+  console.log(`\n${checks.length - failed}/${checks.length} checks passed`);
+  if (failed) process.exit(1);
+});

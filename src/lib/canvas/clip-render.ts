@@ -100,7 +100,65 @@ export function followCamera(scene: ClipScene, at: number): ClipCamera {
   return clampCamera(sx / n, sy / n, FOLLOW_ZOOM);
 }
 
-/** From this width (CSS px) a clip has room for the weapon and HP of everybody. */
+/** The widest view of a team play: two players at the far ends of the map don't get smaller than this. */
+export const GROUP_ZOOM_MIN = 1.2;
+/** Part of the free width and height (title and bottom line left out) the group may take; the rest is for their labels. */
+const GROUP_FIT = 0.72;
+
+/**
+ * Team plays: keeps the living ones of `steamIds` on the picture, closer when
+ * they are together. Position and zoom are averaged over the frames around, the
+ * nearer the heavier, so somebody's death or a turn moves the camera smoothly.
+ * When all are dead it stays over the last of them.
+ */
+export function groupCamera(scene: Pick<ClipScene, "data" | "worldToCanvas">, steamIds: readonly string[]): (at: number) => ClipCamera {
+  const { top, bottom } = EXPORT_INSET;
+  // Once per film: what it takes to show the group on every frame.
+  const track: Array<ClipCamera & { tick: number }> = [];
+  for (const f of scene.data.frames) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of f.players) {
+      if (!p.isAlive || !steamIds.includes(p.steamId)) continue;
+      const c = scene.worldToCanvas(p.x, p.y, p.z);
+      x0 = Math.min(x0, c.x);
+      x1 = Math.max(x1, c.x);
+      y0 = Math.min(y0, c.y);
+      y1 = Math.max(y1, c.y);
+    }
+    const prev = track[track.length - 1];
+    if (x0 > x1) {
+      if (prev) track.push({ ...prev, tick: f.tick });
+      continue;
+    }
+    const room = STAGE_SIZE * GROUP_FIT;
+    const fit = Math.min(room / Math.max(1, x1 - x0), (room * (1 - (top + bottom) / 360)) / Math.max(1, y1 - y0));
+    const zoom = Math.min(FOLLOW_ZOOM, Math.max(GROUP_ZOOM_MIN, fit));
+    track.push({
+      tick: f.tick,
+      cx: (x0 + x1) / 2,
+      // The middle of what the title and the bottom line leave free.
+      cy: (y0 + y1) / 2 - ((top - bottom) / 2 / 360) * (STAGE_SIZE / zoom),
+      zoom,
+    });
+  }
+  const span = FOLLOW_SMOOTH_S * TICK_RATE;
+  return (at) => {
+    if (track.length === 0) return { cx: STAGE_SIZE / 2, cy: STAGE_SIZE / 2, zoom: 1 };
+    const t = Math.min(track[track.length - 1].tick, Math.max(track[0].tick, at));
+    let cx = 0, cy = 0, zoom = 0, sum = 0;
+    for (const f of track) {
+      const w = span - Math.abs(f.tick - t);
+      if (w <= 0) continue;
+      cx += f.cx * w;
+      cy += f.cy * w;
+      zoom += f.zoom * w;
+      sum += w;
+    }
+    return clampCamera(cx / sum, cy / sum, zoom / sum);
+  };
+}
+
+/** From this width (CSS px) a clip has room for the full-size labels. */
 const FULL_LABELS_PX = 460;
 
 export interface ClipFrame {

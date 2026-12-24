@@ -2,7 +2,8 @@
 
 import { memo, useMemo } from "react";
 import { ChevronDown } from "lucide-react";
-import { useT } from "@/lib/i18n/client";
+import { shortMoney } from "@/app/(dashboard)/economy/[matchId]/money";
+import { useLocale, useT } from "@/lib/i18n/client";
 import { frameIndexAt } from "@/lib/replay/frames";
 import type { Side } from "@/lib/replay/types";
 import { cn } from "@/lib/utils/cn";
@@ -41,17 +42,39 @@ export function Roster({ side }: { side: Side }) {
         <span className={cn("font-display text-[15px] font-semibold", sideText[side])}>{side}</span>
         {ownSide && viewer.team && <span className="min-w-0 truncate text-[13px] text-[var(--text-tertiary)]">{ownSide === side ? viewer.team.name : t("replay2d.player.rivals")}</span>}
         <ChevronDown className={cn("h-4 w-4 shrink-0 text-[var(--text-tertiary)] opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100", !open && "-rotate-90 opacity-100")} aria-hidden />
-        {!open && (
-          <span className="flex gap-1">
+        {open ? (
+          <span className="ml-auto shrink-0 pl-1">
+            <BuyLabel side={side} amount />
+          </span>
+        ) : (
+          <span className="mr-auto flex gap-1">
             {rows.map((p) => (
               <PlayerToken key={p.steamId} slot={p.slot} side={side} dead={p.dead} />
             ))}
           </span>
         )}
-        <span className={cn("ml-auto font-mono text-[26px] font-bold leading-none", sideText[side])}>{roundScore[side]}</span>
+        <span className={cn("shrink-0 font-mono text-[26px] font-bold leading-none", sideText[side])}>{roundScore[side]}</span>
       </button>
       {open && <Rows rows={rows} />}
     </section>
+  );
+}
+
+/** "Full · $26,7k": what the side bought for the round. Nothing when the match has no trustworthy amounts. */
+export function BuyLabel({ side, amount, className }: { side: Side; amount?: boolean; className?: string }) {
+  const t = useT();
+  const locale = useLocale();
+  const { buys } = useReplayScreen();
+  const round = useReplayPlayer((s) => s.roundNumber);
+  const bought = buys[round]?.[side];
+  if (!bought) return null;
+  const { buy, gear } = bought;
+  return (
+    <span className={cn("whitespace-nowrap text-xs text-[var(--text-secondary)]", className)}>
+      {t(`raport.ekonomia.buy.${buy}`)}
+      {/* Everybody has the same on a pistol round. */}
+      {amount && buy !== "PISTOL" && <span className="font-mono text-[var(--text-tertiary)]"> ${shortMoney(gear, locale)}</span>}
+    </span>
   );
 }
 
@@ -112,7 +135,7 @@ const PlayerRow = memo(function PlayerRow({
       title={name}
       className={cn(
         "relative flex w-full items-center gap-1.5 rounded-lg px-1.5 text-left transition-colors",
-        stacked ? "h-11" : "h-10",
+        stacked ? "h-11" : "h-10 [@media(min-height:960px)]:h-12",
         focusRing,
         selected ? "bg-[var(--accent-muted)] shadow-[inset_0_0_0_1px_var(--border-active)]" : "hover:bg-[var(--surface-2)]"
       )}

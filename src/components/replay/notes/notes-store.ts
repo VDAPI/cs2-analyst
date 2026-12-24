@@ -7,22 +7,31 @@
 import { createContext, useContext } from "react";
 import { createStore, useStore, type StoreApi } from "zustand";
 import { canWriteNotes, notesAudience } from "@/lib/replay/note-access";
-import { MAX_NOTE_TEXT, type NewNote, type NoteColor, type NoteShape, type ReplayNote } from "@/lib/replay/notes";
+import { MAX_NOTE_TEXT, noteShapes, type NewNote, type NoteColor, type NoteShape, type ReplayNote } from "@/lib/replay/notes";
+import { clockAt, fmtClock } from "@/lib/replay/clock";
 import type { DrawTool } from "@/lib/replay/sketch";
 import type { ReplayViewer } from "@/lib/replay/types";
 import { playhead, useReplayPlayer } from "@/stores/replay-player";
+import { useClipStore } from "../clip/clip-store";
 import { orderNotes } from "./order";
 
 export interface Sketch {
+  id: string;
+  /** The saved note it changes; null = a new one. */
+  noteId: string | null;
   round: number;
   tick: number;
+  clock: string;
   shapes: NoteShape[];
   text: string;
   /** Earlier drawings, for undo. */
   past: NoteShape[][];
 }
 
-export const sketchEmpty = (s: Sketch | null): boolean => !s || (s.shapes.length === 0 && s.text.trim() === "");
+const hasText = (s: Sketch): boolean => s.text.trim() !== "";
+export const sketchEmpty = (s: Sketch | null): boolean => !s || (s.shapes.length === 0 && !hasText(s));
+/** Worth a place on the list: new words nobody saved yet. */
+const keeps = (s: Sketch): boolean => s.noteId === null && hasText(s);
 
 export interface NotesState {
   viewerId: string;
@@ -37,28 +46,34 @@ export interface NotesState {
   drawing: boolean;
   tool: DrawTool;
   color: NoteColor;
+  /** The one being drawn, or drawn last. */
   sketch: Sketch | null;
+  /** Older ones with words, waiting on the list. */
+  drafts: Sketch[];
   /** The line under the finger right now, for the live session. */
   stroke: NoteShape | null;
   saving: boolean;
-  /** Grows with every note this viewer saves, shares or deletes. */
-  revision: number;
   /** The list is on the screen, so the map needn't repeat the sentence. */
   listOpen: boolean;
 
   reloadNotes: () => Promise<void>;
-  replaceNotes: (notes: ReplayNote[]) => void;
-  /** Pauses here and draws; an unsaved sketch from another moment comes first. */
+  /** Pauses and draws, always here and now. A sketch with words from before waits on the list, one without is gone. */
   startDrawing: () => void;
-  /** Leaves the tools; whatever was drawn waits. */
+  /** Goes back to a waiting sketch, at its moment. */
+  openDraft: (id: string) => void;
+  /** Changes the words and the drawing of the viewer's own saved note. */
+  editNote: (note: ReplayNote) => void;
+  /** Leaves the tools. Words stay on the list; a drawing without any stays only for the clip opened from here. */
   stopDrawing: () => void;
+  /** The clip was closed: a drawing without words goes with it. */
+  dropSpent: () => void;
   setTool: (tool: DrawTool) => void;
   setColor: (color: NoteColor) => void;
   setText: (text: string) => void;
   addShape: (shape: NoteShape) => void;
   undo: () => void;
   clear: () => void;
-  dropSketch: () => void;
+  dropSketch: (id: string) => void;
   /** Playback moved while the tools were out. */
   followPlayback: () => void;
   save: () => Promise<boolean>;
@@ -74,6 +89,7 @@ export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreAp
   const audience = notesAudience(viewer);
   /** Latest answer wins; a write makes older reads stale. */
   let request = 0;
+  let sketches = 0;
 
   async function send<T>(path: string, method: string, body?: unknown): Promise<T | null> {
     try {
@@ -95,7 +111,21 @@ export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreAp
     };
     const written = (notes: ReplayNote[]) => {
       request++;
-      set((s) => ({ notes: orderNotes(notes), status: "ready", revision: s.revision + 1 }));
+      set({ notes: orderNotes(notes), status: "ready" });
+    };
+    /** Drafts with the last sketch among them when it is worth keeping. */
+    const putAside = (): Sketch[] => {
+      const { sketch, drafts } = get();
+      return sketch && keeps(sketch) ? [...drafts, sketch] : drafts;
+    };
+    /** Takes the pencil to the sketch's own moment. */
+    const drawAt = (sketch: Sketch, drafts: Sketch[]) => {
+      const player = useReplayPlayer.getState();
+      player.pause();
+      set({ drawing: true, activeId: null, stroke: null, sketch, drafts });
+      if (player.roundNumber !== sketch.round || Math.abs(playhead() - sketch.tick) > 1) {
+        void player.loadRound(matchId, sketch.round, { at: sketch.tick, play: false });
+      }
     };
 
     return {
@@ -109,9 +139,9 @@ export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreAp
       tool: "arrow",
       color: "lime",
       sketch: null,
+      drafts: [],
       stroke: null,
       saving: false,
-      revision: 0,
       listOpen: false,
 
       reloadNotes: async () => {
@@ -122,34 +152,49 @@ export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreAp
         if (data) set({ notes: orderNotes(data.notes), status: "ready" });
         else if (get().status !== "ready") set({ status: "error" });
       },
-      replaceNotes: (notes) => {
-        request++;
-        set({ notes: orderNotes(notes), status: "ready" });
-      },
 
       startDrawing: () => {
         const player = useReplayPlayer.getState();
-        const { sketch, canWrite } = get();
-        if (!canWrite || !player.round || player.status !== "ready") return;
-        player.pause();
-        if (sketch && !sketchEmpty(sketch)) {
-          set({ drawing: true, activeId: null });
-          if (player.round.number !== sketch.round || Math.abs(playhead() - sketch.tick) > 1) {
-            void player.loadRound(matchId, sketch.round, { at: sketch.tick, play: false });
-          }
-          return;
-        }
+        const { drawing, canWrite, sketch } = get();
+        if (drawing || !canWrite || !player.round || player.status !== "ready") return;
+        const round = player.round.number;
         const tick = Math.round(playhead());
-        set({ drawing: true, activeId: null, sketch: { round: player.round.number, tick, shapes: [], text: "", past: [] } });
+        // Put away a moment ago, right here: go on with it.
+        if (sketch && sketch.noteId === null && sketch.round === round && Math.abs(sketch.tick - tick) <= 1) return drawAt(sketch, get().drafts);
+        const fresh: Sketch = { id: `s${++sketches}`, noteId: null, round, tick, clock: clockAt(player.round, tick), shapes: [], text: "", past: [] };
+        drawAt(fresh, putAside());
       },
-      stopDrawing: () => set((s) => ({ drawing: false, sketch: sketchEmpty(s.sketch) ? null : s.sketch })),
+      openDraft: (id) => {
+        const { sketch, drawing } = get();
+        if (sketch?.id === id) return drawing ? undefined : drawAt(sketch, get().drafts);
+        const all = putAside();
+        const draft = all.find((d) => d.id === id);
+        if (draft) drawAt(draft, all.filter((d) => d !== draft));
+      },
+      editNote: (note) => {
+        const { id, roundNumber: round, tick, text } = note;
+        drawAt({ id, noteId: id, round, tick, clock: fmtClock(note.clock), shapes: noteShapes(note), text, past: [] }, putAside());
+      },
+      stopDrawing: () => {
+        set({ drawing: false, stroke: null });
+        const { sketch } = get();
+        if (!sketch || keeps(sketch)) return;
+        if (sketch.noteId || sketchEmpty(sketch)) return set({ sketch: null });
+        // The scissors put the pencil away and open the clip at once.
+        queueMicrotask(() => get().dropSpent());
+      },
+      dropSpent: () => {
+        const { sketch, drawing } = get();
+        if (sketch && !drawing && !keeps(sketch) && !useClipStore.getState().range) set({ sketch: null });
+      },
       setTool: (tool) => set({ tool }),
       setColor: (color) => set({ color }),
       setText: (text) => editSketch(() => ({ text: text.slice(0, MAX_NOTE_TEXT) })),
       addShape: (shape) => editSketch((s) => ({ shapes: [...s.shapes, shape], past: [...s.past, s.shapes] })),
       undo: () => editSketch((s) => (s.past.length ? { shapes: s.past[s.past.length - 1], past: s.past.slice(0, -1) } : {})),
       clear: () => editSketch((s) => (s.shapes.length ? { shapes: [], past: [...s.past, s.shapes] } : {})),
-      dropSketch: () => set({ sketch: null, drawing: false }),
+      dropSketch: (id) =>
+        set((s) => (s.sketch?.id === id ? { sketch: null, stroke: null, drawing: false } : { drafts: s.drafts.filter((d) => d.id !== id) })),
 
       followPlayback: () => {
         const { drawing, sketch, stopDrawing } = get();
@@ -158,7 +203,8 @@ export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreAp
         if (p.playing || p.roundNumber !== sketch.round) return stopDrawing();
         if (p.status !== "ready" || p.round?.number !== sketch.round || Math.abs(p.tick - sketch.tick) <= 1) return;
         // Nothing drawn yet: the note is about wherever playback stands now.
-        if (sketchEmpty(sketch)) editSketch(() => ({ tick: Math.round(p.tick) }));
+        const { round } = p;
+        if (sketchEmpty(sketch) && !sketch.noteId) editSketch(() => ({ tick: Math.round(p.tick), clock: clockAt(round, p.tick) }));
         else stopDrawing();
       },
 
@@ -167,11 +213,14 @@ export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreAp
         if (!sketch || sketchEmpty(sketch) || saving) return false;
         set({ saving: true });
         const body: NewNote = { round: sketch.round, tick: sketch.tick, text: sketch.text, drawing: { v: 1, shapes: sketch.shapes } };
-        const data = await send<{ note: ReplayNote }>("", "POST", body);
+        const { noteId } = sketch;
+        const data = await send<{ note: ReplayNote }>(noteId ? `/${noteId}` : "", noteId ? "PATCH" : "POST", body);
         set({ saving: false });
         if (!data) return false;
-        written([...get().notes, data.note]);
-        set({ sketch: null, drawing: false, activeId: data.note.id });
+        written([...get().notes.filter((n) => n.id !== noteId), data.note]);
+        // Unless they have started another one meanwhile.
+        if (get().sketch?.id === sketch.id) set({ sketch: null, stroke: null, drawing: false, activeId: data.note.id });
+        else set((s) => ({ drafts: s.drafts.filter((d) => d.id !== sketch.id) }));
         return true;
       },
       remove: async (id) => {

@@ -19,6 +19,7 @@ function useInvite(path: string) {
   return async () => {
     const url = new URL(path, window.location.origin).toString();
     const ok = await shareOrCopy(url, t("friends.inviteSheet"));
+    if (ok === "sheet") return;
     toast(ok ? { title: t("friends.inviteCopied"), variant: "success" } : { title: url, variant: "info", duration: 15000 });
   };
 }

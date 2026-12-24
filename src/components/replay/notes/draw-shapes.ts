@@ -1,5 +1,6 @@
 /** Arrows, pen strokes and pins of a note on the map. Used by the player and live sessions alike. */
 import { CANVAS_COLORS } from "@/lib/canvas/palette";
+import type { Circle } from "@/lib/canvas/spread";
 import type { NoteColor, NoteShape } from "@/lib/replay/notes";
 import { curveThrough, type Pt } from "@/lib/replay/sketch";
 import type { Project } from "../stage/stage-context";
@@ -96,6 +97,63 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: NoteShape, project: Pro
   ctx.closePath();
   ctx.fillStyle = color;
   ctx.fill();
+}
+
+/** Room a line takes, and how far apart the circles along it stand (CSS pixels). */
+const COVER_R = 7;
+const COVER_STEP = 14;
+/** Circles of one shape: a long scribble gets them farther apart. */
+const MAX_COVERS = 60;
+
+/** The last answer per drawing: it changes with the zoom, not with the frame. */
+const known = new WeakMap<readonly NoteShape[], { project: Project; ui: number; covers: Circle[] }>();
+
+/** Where the shapes lie, in stage units: player labels keep off these spots. */
+export function shapeCovers(shapes: readonly NoteShape[], project: Project, ui: number): Circle[] {
+  const last = known.get(shapes);
+  if (last && last.ui === ui && last.project === project) return last.covers;
+  const covers = findCovers(shapes, project, ui);
+  known.set(shapes, { project, ui, covers });
+  return covers;
+}
+
+function findCovers(shapes: readonly NoteShape[], project: Project, ui: number): Circle[] {
+  const out: Circle[] = [];
+  const r = COVER_R * ui;
+  for (const shape of shapes) {
+    if (shape.type === "pin") {
+      const p = project(shape.at[0], shape.at[1], shape.z);
+      out.push({ x: p.x, y: p.y - PIN * 1.4 * ui, r: PIN * 1.6 * ui });
+      continue;
+    }
+    const pts = shape.points.map(([x, y]): Pt => {
+      const p = project(x, y, shape.z);
+      return [p.x, p.y];
+    });
+    const length = pts.reduce((sum, p, i) => (i ? sum + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
+    const step = Math.max(COVER_STEP * ui, length / MAX_COVERS);
+    out.push({ x: pts[0][0], y: pts[0][1], r });
+    let from = pts[0];
+    let left = step;
+    for (const { c1, c2, to } of curveThrough(pts)) {
+      const n = Math.max(1, Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / (step / 2)));
+      let last = from;
+      for (let i = 1; i <= n; i++) {
+        const t = i / n;
+        const u = 1 - t;
+        const at = (k: 0 | 1) => u * u * u * from[k] + 3 * u * u * t * c1[k] + 3 * u * t * t * c2[k] + t * t * t * to[k];
+        const p: Pt = [at(0), at(1)];
+        left -= Math.hypot(p[0] - last[0], p[1] - last[1]);
+        last = p;
+        if (left > 0) continue;
+        out.push({ x: p[0], y: p[1], r });
+        left = step;
+      }
+      from = to;
+    }
+    if (shape.type === "arrow") out.push({ x: from[0], y: from[1], r: (HEAD / 2) * ui });
+  }
+  return out;
 }
 
 /** `project` and `ui` as the stage's layers get them; `alpha` 0–1 fades the whole drawing. */

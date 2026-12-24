@@ -11,81 +11,33 @@ import { reportClipContext } from "@/lib/findings/player-report";
 import { noteShapes } from "@/lib/replay/notes";
 import { fmtClock } from "@/lib/replay/clock";
 import { clockByNote, loadPublicNotes } from "@/lib/replay/notes-load";
-import { shareStands } from "@/lib/sharing/access";
-import { MOMENT_CLIP, isShareToken } from "@/lib/sharing/share";
-import { mapDisplayName } from "@/lib/utils/mapNames";
+import { MOMENT_CLIP } from "@/lib/sharing/share";
 import { formatDate } from "@/lib/utils/formatters";
 import { ReportBody } from "@/app/(dashboard)/report/[matchId]/report-body";
-import { REPORT_MATCH_SELECT, asReportTab, loadReport } from "@/app/(dashboard)/report/[matchId]/report-data";
-import { highlightTitle, replayClipText, type ClipShare } from "@/lib/clips/clip";
-import { parseClipShare } from "@/lib/clips/clip-schema";
-import { findingDef, isFindingType } from "@/lib/findings/catalog";
-import { FINDING_TYPES_EN } from "@/lib/coach/catalog-en";
-import type { Locale } from "@/lib/i18n/config";
-import type { TFunction } from "@/lib/i18n/translate";
+import { asReportTab, loadReport } from "@/app/(dashboard)/report/[matchId]/report-data";
+import { resolveLocale } from "@/lib/i18n/config";
+import { createT } from "@/lib/i18n/translate";
+import { clipText, linkText, loadShare, shareClock } from "./share-data";
 
 interface Props {
   params: Promise<{ token: string }>;
   searchParams: Promise<{ tab?: string; s?: string }>;
 }
 
-/** Title of a shared clip: the highlight ("Clutch 1v3") or the mistake's name. */
-function clipTitle(t: TFunction, locale: Locale, clip: ClipShare): string {
-  if (clip.kind === "finding" && clip.findingType && isFindingType(clip.findingType)) {
-    return locale === "en" ? FINDING_TYPES_EN[clip.findingType].label : findingDef(clip.findingType).label;
-  }
-  return highlightTitle(t, clip);
-}
-
-/** Title and second line of a clip cut out of the replay, as in its file. */
-async function replayText(t: TFunction, share: NonNullable<Awaited<ReturnType<typeof loadShare>>>, clip: ClipShare) {
-  const round = share.roundNumber ?? 1;
-  const clocks = await clockByNote(prisma, share.match.id, [{ id: "clip", roundNumber: round, tick: clip.from }]);
-  return replayClipText(t, {
-    round,
-    clock: fmtClock(clocks.get("clip") ?? 0),
-    map: mapDisplayName(share.match.map),
-    player: share.match.players.find((p) => p.steamId === share.steamId)?.name ?? null,
-    kills: clip.kills ?? 0,
-  });
-}
-
-async function loadShare(token: string) {
-  if (!isShareToken(token)) return null;
-  const share = await prisma.share.findUnique({
-    where: { token },
-    include: {
-      user: { select: { name: true, publicProfile: true, publicSlug: true } },
-      match: {
-        select: {
-          ...REPORT_MATCH_SELECT,
-          date: true,
-          upload: { select: { deletedAt: true, userId: true } },
-        },
-      },
-    },
-  });
-  if (!share || share.revokedAt || !share.match.upload || share.match.upload.deletedAt) return null;
-  if (!(await shareStands(share, share.match.upload.userId))) return null;
-  return share;
-}
-
+/** The page is in the visitor's language, the words a chat shows under the link in its author's (a bot has none). */
 export async function generateMetadata({ params }: Pick<Props, "params">): Promise<Metadata> {
-  const { token } = await params;
-  const share = await loadShare(token);
+  const share = await loadShare((await params).token);
   if (!share) return { title: "CS2 Analyst", robots: { index: false } };
   const { t, locale } = await getT();
-  const map = mapDisplayName(share.match.map);
-  const clip = share.kind === "clip" ? parseClipShare(share.clip) : null;
-  if (clip?.kind === "replay") {
-    return { title: `${(await replayText(t, share, clip)).title} · ${map} — CS2 Analyst`, robots: { index: false, follow: false } };
-  }
-  const title = clip
-    ? `${clipTitle(t, locale, clip)} · ${t("shared.momentTitle", { map, round: share.roundNumber ?? 1 })} — CS2 Analyst`
-    : share.kind === "moment"
-      ? `${t("shared.momentTitle", { map, round: share.roundNumber ?? 1 })} — CS2 Analyst`
-      : `${t("shared.reportEyebrow")}: ${map} ${share.match.scoreCT}:${share.match.scoreT} — CS2 Analyst`;
-  return { title, robots: { index: false, follow: false } };
+  const spoken = resolveLocale(share.user.locale, null);
+  const [page, link] = await Promise.all([linkText(t, locale, share), linkText(createT(spoken), spoken, share)]);
+  return {
+    title: `${page.title} — CS2 Analyst`,
+    description: page.description,
+    robots: { index: false, follow: false },
+    openGraph: { type: "website", siteName: "CS2 Analyst", ...link },
+    twitter: { card: "summary_large_image", ...link },
+  };
 }
 
 /** A public link (S16): one player's report of a match, one replay moment, or a 2D clip (S25). Read-only, no login. */
@@ -108,32 +60,38 @@ export default async function SharedPage({ params, searchParams }: Props) {
     </span>
   );
 
-  const clip = share.kind === "clip" ? parseClipShare(share.clip) : null;
+  const { clip } = share;
   if (share.kind === "clip") {
     if (!clip || share.roundNumber == null) notFound();
     const round = share.roundNumber;
-    const cut = clip.kind === "replay" ? await replayText(t, share, clip) : null;
-    const title = cut?.title ?? clipTitle(t, locale, clip);
-    const clocks = await clockByNote(prisma, match.id, [{ id: "clip", roundNumber: round, tick: clip.focus }]);
-    const at = fmtClock(clocks.get("clip") ?? 0);
+    const text = await clipText(t, locale, share, clip);
+    const mistake = clip.kind === "finding";
     const where = t("shared.momentTitle", { map: ctx.mapName, round });
-    // A team play names everyone in it.
-    const names = clip.players?.map((id) => nameOf.get(id) ?? id).join(", ") || player;
     return (
       <PublicShell>
-        <PageHeader
-          eyebrow={<>{t("clips.sharedEyebrow")}</>}
-          title={title}
-          description={
-            <>
-              {cut ? ctx.mapName : where} · {scoreline}
-              {names && <> · {names}</>} · {sharedBy}
-            </>
-          }
-        />
-        {/* The picture and its buttons fit the window together. */}
-        <div className="mx-auto w-full max-w-[min(640px,max(320px,calc(100dvh-310px)))] space-y-2">
-          {clip.kind === "finding" ? (
+        {/* Header, picture and its buttons fit the window together. */}
+        <div className="mx-auto w-full max-w-[min(720px,max(320px,calc(100dvh-240px)))] space-y-4">
+          {/* The film says what it is about; a mistake's clip has no words on it. */}
+          <PageHeader
+            title={
+              <>
+                <span className="sr-only">{t("clips.sharedEyebrow")}: </span>
+                {mistake ? text.title : <>{ctx.mapName} {scoreline}</>}
+              </>
+            }
+            description={
+              <>
+                {mistake && (
+                  <>
+                    {where} · {scoreline}
+                    {player && <> · {player}</>} ·{" "}
+                  </>
+                )}
+                {sharedBy}
+              </>
+            }
+          />
+          {mistake ? (
             <>
               <LazyFindingClip
                 matchId={match.id}
@@ -148,10 +106,10 @@ export default async function SharedPage({ params, searchParams }: Props) {
                 range={{ from: clip.from, to: clip.to }}
                 share={share.token}
                 autoLoad
-                label={`${title}, ${where}, ${at}`}
+                label={`${text.title}, ${where}, ${await shareClock(share, clip.focus)}`}
                 exportInfo={{
-                  title,
-                  subtitle: [player, `${ctx.mapName} · R${round}`].filter(Boolean).join(" · "),
+                  title: text.title,
+                  subtitle: text.subtitle,
                   map: ctx.mapName,
                   round,
                 }}
@@ -165,10 +123,10 @@ export default async function SharedPage({ params, searchParams }: Props) {
                 mapName: ctx.mapName,
                 mapConfig: ctx.mapConfig,
                 round,
-                title,
-                subtitle: cut?.subtitle ?? [names, ctx.mapName, `R${round}`].filter(Boolean).join(" · "),
+                title: text.title,
+                subtitle: text.subtitle,
                 steamId: share.steamId,
-                fileLabel: cut?.file,
+                fileLabel: text.file,
                 clip,
                 share: share.token,
               }}

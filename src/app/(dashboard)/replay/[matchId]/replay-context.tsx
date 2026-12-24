@@ -8,6 +8,7 @@ import { TICK_RATE, type ReplayRoundInfo, type ReplayViewer, type Side } from "@
 import { createSideResolver } from "@/lib/utils/sideSplit";
 import { useReplayPlayer } from "@/stores/replay-player";
 import type { ReplayPlaylist } from "./playlist-bar";
+import type { RoundBuys } from "./round-economy";
 
 /** Seconds shown before a moment when jumping to it. */
 export const LEAD_S = 2;
@@ -17,6 +18,8 @@ export interface ReplayMatch {
   mapName: string;
   mapConfig: RadarConfig | null;
   rounds: ReplayRoundInfo[];
+  /** What each side bought; rounds without trustworthy amounts are missing. */
+  buys: RoundBuys;
   /** `team` = the side they finished the match on. */
   players: { steamId: string; name: string; team: Side }[];
   /** Final score of the players who finished on CT / on T. */
@@ -33,6 +36,8 @@ interface ReplayScreen extends ReplayMatch {
   roundScore: Record<Side, number>;
   /** The side our players are on in the current round, null for a foreign match. */
   ownSide: Side | null;
+  /** Did our players win this round? Null for a foreign match. */
+  ownWon: (round: ReplayRoundInfo) => boolean | null;
   /** The loaded round; null while the first one loads. */
   state: RoundState | null;
   /** Everyone in the round, by SteamID, numbered as on the map. */
@@ -121,6 +126,7 @@ export function ReplayScreenProvider({ match, children }: { match: ReplayMatch; 
     score: ownFinal === "T" ? `${scoreT}:${scoreCT}` : `${scoreCT}:${scoreT}`,
     roundScore,
     ownSide: ownFinal ? sideOf(ownFinal, roundNumber) : null,
+    ownWon: (r) => (ownFinal ? sideOf(ownFinal, r.number) === r.winner : null),
     state,
     roster,
     roundFindings,

@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Check, EyeOff, Lock, Trash2, Users } from "lucide-react";
+import { Check, EyeOff, Lock, Pencil, Trash2, Users } from "lucide-react";
 import { useToast } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
-import { clockAt, fmtClock } from "@/lib/replay/clock";
+import { fmtClock } from "@/lib/replay/clock";
 import type { ReplayNote } from "@/lib/replay/notes";
 import { cn } from "@/lib/utils/cn";
-import { useReplayPlayer } from "@/stores/replay-player";
 import { useNotesApi, type Sketch } from "./notes-store";
+import { preloadDrawTools, usePencil } from "./use-pencil";
 
 const focusRing = "focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none";
 
@@ -70,12 +70,33 @@ function RemoveButton({ onRemove }: { onRemove: () => void }) {
       aria-label={t(asking ? "replay2d.draw.removeSure" : "replay2d.draw.remove")}
       title={t("replay2d.draw.remove")}
       className={cn(
-        "m-1 flex h-10 min-w-10 shrink-0 items-center justify-center rounded-lg text-xs font-semibold transition-colors",
+        "my-1 mr-1 flex h-10 min-w-10 pointer-coarse:h-11 pointer-coarse:min-w-11 shrink-0 items-center justify-center rounded-lg text-xs font-semibold transition-colors",
         focusRing,
         asking ? "bg-[var(--mistake-muted)] px-2.5 text-[var(--mistake)]" : "text-[var(--text-tertiary)] hover:bg-[var(--surface-3)] hover:text-[var(--mistake)]"
       )}
     >
       {asking ? t("replay2d.draw.removeSure") : <Trash2 className="h-4 w-4" aria-hidden />}
+    </button>
+  );
+}
+
+function EditButton({ note }: { note: ReplayNote }) {
+  const t = useT();
+  const store = useNotesApi();
+  const pencil = usePencil();
+  return (
+    <button
+      type="button"
+      onClick={() => pencil(() => store.getState().editNote(note))}
+      onPointerEnter={preloadDrawTools}
+      aria-label={t("replay2d.draw.edit")}
+      title={t("replay2d.draw.edit")}
+      className={cn(
+        "my-1 flex h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11 shrink-0 items-center justify-center rounded-lg text-[var(--text-tertiary)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--text-primary)]",
+        focusRing
+      )}
+    >
+      <Pencil className="h-4 w-4" aria-hidden />
     </button>
   );
 }
@@ -90,8 +111,8 @@ export function NoteRow({ note, current }: { note: ReplayNote; current: boolean 
   const t = useT();
   const toast = useToast();
   const store = useNotesApi();
-  const inTeam = store.getState().forTeam;
-  const mine = store.getState().viewerId === note.author.id;
+  const { forTeam: inTeam, canWrite, viewerId } = store.getState();
+  const mine = viewerId === note.author.id;
 
   /** The list shows what worked; only a failure needs words. */
   const run = async (work: Promise<boolean>) => {
@@ -110,7 +131,10 @@ export function NoteRow({ note, current }: { note: ReplayNote; current: boolean 
       onOpen={() => store.getState().open(note)}
       side={
         current && note.canDelete ? (
-          <RemoveButton onRemove={() => void run(store.getState().remove(note.id))} />
+          <>
+            {mine && canWrite && <EditButton note={note} />}
+            <RemoveButton onRemove={() => void run(store.getState().remove(note.id))} />
+          </>
         ) : watched ? (
           <span role="img" aria-label={watched} title={watched} className="mr-3 mt-3 shrink-0 text-[var(--good)]">
             <Check className="h-4 w-4" aria-hidden />
@@ -122,7 +146,7 @@ export function NoteRow({ note, current }: { note: ReplayNote; current: boolean 
           <button
             type="button"
             onClick={() => void run(store.getState().share(note.id))}
-            className={cn("mb-2 ml-[52px] flex h-10 items-center gap-2 rounded-lg border border-[var(--border-hover)] px-3 text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]", focusRing)}
+            className={cn("mb-2 ml-[52px] flex h-10 pointer-coarse:h-11 items-center gap-2 rounded-lg border border-[var(--border-hover)] px-3 text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]", focusRing)}
           >
             <Users className="h-4 w-4" aria-hidden />
             {t("replay2d.draw.share")}
@@ -162,21 +186,19 @@ export function NoteRow({ note, current }: { note: ReplayNote; current: boolean 
   );
 }
 
-/** The unsaved sketch, in its place on the list. */
-export function SketchRow({ sketch }: { sketch: Sketch }) {
+/** An unsaved sketch, in its place on the list. */
+export function SketchRow({ sketch, current }: { sketch: Sketch; current: boolean }) {
   const t = useT();
   const store = useNotesApi();
-  const clock = useReplayPlayer((s) => (s.round?.number === sketch.round ? clockAt(s.round, sketch.tick) : null));
-  const [known, setKnown] = useState(clock);
-  if (clock && clock !== known) setKnown(clock);
+  const pencil = usePencil();
   return (
     <Row
-      id="sketch"
-      clock={clock ?? known ?? "–:––"}
+      id={sketch.id}
+      clock={sketch.clock}
       round={sketch.round}
-      current
-      onOpen={() => store.getState().startDrawing()}
-      side={<RemoveButton onRemove={() => store.getState().dropSketch()} />}
+      current={current}
+      onOpen={() => pencil(() => store.getState().openDraft(sketch.id))}
+      side={<RemoveButton onRemove={() => store.getState().dropSketch(sketch.id)} />}
     >
       {sketch.text && <span className="block break-words text-[var(--text-primary)]">{sketch.text}</span>}
       <span className="text-[13px] text-[var(--accent-2)]">{t("replay2d.draw.sketch")}</span>

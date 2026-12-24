@@ -52,6 +52,11 @@ export function canShareNote(note: NoteOwner, a: NotesAudience): boolean {
   return a.kind === "team" && note.teamId == null && note.userId === a.userId;
 }
 
+/** The words and the drawing are the author's: a coach deletes a teammate's note but never puts words in their mouth. */
+export function canEditNote(note: NoteOwner, a: NotesAudience): boolean {
+  return a.kind !== "none" && note.userId === a.userId && canSeeNote(note, a);
+}
+
 /** The coach sees who hasn't watched a moment yet. */
 export const seesUnseenBy = (a: NotesAudience): boolean => a.kind === "team" && canManageContent(a.role);
 

@@ -3,7 +3,7 @@ import { TICK_RATE, type PlayerSnapshot, type ReplayGrenadeEvent } from "@/lib/r
 import { CANVAS_COLORS as C, alpha, grenadeStyle, mix, sideColor } from "./palette";
 import { castCone, type ConeSmoke, type FloorMask } from "./floor-mask";
 import { cloudTicks, type RoundFacts } from "./scene-round";
-import { circle, casedLine, dial, grenadeIcon, levelsDiffer, monoText, pill, type Paint } from "./scene-shapes";
+import { circle, casedLine, cloudSprite, dial, grenadeIcon, levelsDiffer, monoText, pill, type Paint } from "./scene-shapes";
 import type { Circle, TimerLayout } from "./spread";
 
 /** Radii in game units. */
@@ -12,7 +12,9 @@ const FIRE_U = 130;
 /** How far the drawn cone reaches, in game units. */
 const CONE_U = 1400;
 const BLAST_TICKS = TICK_RATE / 2;
-const SMOKE_FILL = mix(grenadeStyle("SMOKE").line, 0.7, C.textPrimary);
+/** A smoke thins out and a fire dies down in their last moments. */
+const FADE_S = 0.8;
+const FIRE = grenadeStyle("MOLOTOV").line;
 
 /** A cloud opens to its full size in about half a second. */
 const grown = (elapsed: number) => Math.min(1, 0.35 + elapsed / 40);
@@ -22,6 +24,8 @@ export interface Cloud extends Circle {
   type: ReplayGrenadeEvent["type"];
   seconds: number;
   left: number;
+  /** 1, falling to 0 at the very end. */
+  strength: number;
   thrower: string;
 }
 
@@ -38,6 +42,7 @@ export function cloudsAt(p: Paint, grenades: ReplayGrenadeEvent[]): Cloud[] {
       type: g.type,
       seconds: Math.ceil((total - elapsed) / TICK_RATE),
       left: 1 - elapsed / total,
+      strength: Math.min(1, (total - elapsed) / (FADE_S * TICK_RATE)),
       thrower: g.throwerSteamId,
     });
   }
@@ -47,31 +52,37 @@ export function cloudsAt(p: Paint, grenades: ReplayGrenadeEvent[]): Cloud[] {
 export function drawClouds(p: Paint, clouds: Cloud[], facts: RoundFacts) {
   const { ctx } = p;
   for (const c of clouds) {
+    const smoke = c.type === "SMOKE";
+    const body = smoke
+      ? cloudSprite("smoke", mix(grenadeStyle("SMOKE").line, 0.8, C.textPrimary), [C.textPrimary, C.textSecondary, grenadeStyle("SMOKE").line], 22)
+      : cloudSprite("fire", FIRE, [C.t, FIRE, C.t, C.mistake, FIRE], 26);
+    ctx.globalAlpha = c.strength * (smoke ? 0.8 : p.pulse ? 0.66 + 0.08 * Math.sin(p.tick * 0.35 + c.x) : 0.66);
+    ctx.drawImage(body, c.x - c.r, c.y - c.r, 2 * c.r, 2 * c.r);
+    ctx.globalAlpha = c.strength;
     circle(ctx, c.x, c.y, c.r);
-    ctx.globalAlpha = c.type === "SMOKE" ? 0.72 : 0.5;
-    ctx.fillStyle = c.type === "SMOKE" ? SMOKE_FILL : grenadeStyle(c.type).line;
-    ctx.fill();
-    ctx.globalAlpha = 1;
     ctx.lineWidth = 2;
     ctx.strokeStyle = alpha(C.canvas, 0.55);
     ctx.stroke();
     dial(ctx, c.x, c.y, c.r, c.left);
     ctx.strokeStyle = sideColor(facts.sideOf.get(c.thrower));
     ctx.stroke();
+    ctx.globalAlpha = 1;
   }
 }
 
 /** Seconds left on every cloud; adds the badges to `taken`. */
 export function drawTimers(p: Paint, clouds: Cloud[], taken: Circle[], layout: TimerLayout, dt: number) {
-  const size = p.small ? 11 : 12;
+  const size = p.small ? 10.5 : 12;
   for (const c of clouds) {
     // With the unit: a bare number would read as a player's.
     const label = `${c.seconds}s`;
     const w = size * 0.62 * label.length + 6;
     const h = size + 3;
     const at = layout.place(c.id, c, w, h, taken, dt);
-    pill(p.ctx, at.x - w / 2, at.y - h / 2, w, h, alpha(C.canvas, 0.72));
-    monoText(p, label, at.x, at.y + 0.5, size, c.type === "SMOKE" ? C.textPrimary : grenadeStyle(c.type).line);
+    // Straight on the cloud where it fits, on a plate where it had to move off somebody.
+    const inside = Math.abs(at.x - c.x) + w / 2 <= c.r + 3 && Math.abs(at.y - c.y) + h / 2 <= c.r;
+    if (!inside) pill(p.ctx, at.x - w / 2, at.y - h / 2, w, h, alpha(C.canvas, 0.86));
+    monoText(p, label, at.x, at.y + 0.5, size, inside && c.strength > 0.6 ? C.canvas : c.type === "SMOKE" ? C.textPrimary : FIRE);
     taken.push({ ...at, r: w / 2 });
   }
 }
@@ -106,7 +117,11 @@ export function drawFlights(p: Paint, grenades: ReplayGrenadeEvent[], facts: Rou
       ctx.stroke();
       ctx.setLineDash([]);
     }
-    casedLine(ctx, from, now, 2.5, color, alpha(C.canvas, 0.6));
+    // The trail fades towards the hand; the dot is the grenade.
+    const trail = ctx.createLinearGradient(from.x, from.y, now.x, now.y);
+    trail.addColorStop(0, alpha(color, 0.15));
+    trail.addColorStop(1, color);
+    casedLine(ctx, from, now, 2.5, trail, alpha(C.canvas, 0.45));
 
     if (g.type === "SMOKE") {
       circle(ctx, land.x, land.y, SMOKE_U * p.perUnit);
@@ -127,11 +142,19 @@ export function drawFlights(p: Paint, grenades: ReplayGrenadeEvent[], facts: Rou
     ctx.strokeStyle = side;
     ctx.stroke();
     grenadeIcon(ctx, g.type, land.x, land.y, r / 2, color);
+    if (split ? k < 0.5 : Math.hypot(now.x - land.x, now.y - land.y) > r) {
+      circle(ctx, now.x, now.y, p.small ? 3 : 3.5);
+      ctx.fillStyle = C.textPrimary;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = C.canvas;
+      ctx.stroke();
+    }
     taken.push({ ...land, r: r + 1 });
   }
 }
 
-/** HE and flash: a ring that opens for half a second. */
+/** HE and flash: a burst of light for half a second. */
 export function drawBlasts(p: Paint, grenades: ReplayGrenadeEvent[]) {
   const { ctx } = p;
   for (const g of grenades) {
@@ -140,11 +163,18 @@ export function drawBlasts(p: Paint, grenades: ReplayGrenadeEvent[]) {
     if (e < 0 || e >= 1) continue;
     const at = p.at(g.landX, g.landY, g.landZ);
     const color = grenadeStyle(g.type).line;
-    circle(ctx, at.x, at.y, p.pulse ? 8 + 18 * e : 16);
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = alpha(color, 1 - e);
+    const r = (p.small ? 20 : 30) * (p.pulse ? 0.4 + 0.6 * (1 - (1 - e) ** 3) : 1);
+    const glow = ctx.createRadialGradient(at.x, at.y, 0, at.x, at.y, r);
+    glow.addColorStop(0, alpha(C.textPrimary, 0.85 * (1 - e)));
+    glow.addColorStop(0.4, alpha(color, 0.6 * (1 - e)));
+    glow.addColorStop(1, alpha(color, 0));
+    circle(ctx, at.x, at.y, r);
+    ctx.fillStyle = glow;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = alpha(color, 0.9 * (1 - e));
     ctx.stroke();
-    grenadeIcon(ctx, g.type, at.x, at.y, 7, alpha(color, 1 - e * 0.5));
+    grenadeIcon(ctx, g.type, at.x, at.y, p.small ? 7 : 8, alpha(color, 1 - e * 0.5));
   }
 }
 
@@ -164,8 +194,13 @@ export function drawCone(p: Paint, player: PlayerSnapshot, clouds: Cloud[], mask
   for (let i = 0; i < edge.length; i += 2) ctx.lineTo(edge[i] / stagePerPx, edge[i + 1] / stagePerPx);
   ctx.closePath();
   const g = ctx.createRadialGradient(o.x, o.y, 0, o.x, o.y, length);
-  g.addColorStop(0, alpha(color, 0.36));
-  g.addColorStop(1, alpha(color, 0.07));
+  g.addColorStop(0, alpha(color, 0.44));
+  g.addColorStop(1, alpha(color, 0.12));
   ctx.fillStyle = g;
   ctx.fill();
+  // The outline keeps the far, thin end visible.
+  ctx.lineWidth = 1;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = alpha(color, 0.5);
+  ctx.stroke();
 }

@@ -26,11 +26,12 @@ export interface Camera {
 
 export const MAX_ZOOM = 6;
 export const FULL_MAP: Box = { x: 0, y: 0, w: STAGE_SIZE, h: STAGE_SIZE };
-/** Free space around the whole map, CSS pixels. */
-const MARGIN = 14;
+/** Free space around the whole map, CSS pixels: less on a phone, where the map needs the width. */
+export const MAP_MARGIN = { wide: 14, phone: 8 };
+const marginOf = (size: Size) => (size.w < 560 ? MAP_MARGIN.phone : MAP_MARGIN.wide);
 
 const scaleOf = (zoom: number, size: Size, content: Box) =>
-  zoom * Math.max(0.01, Math.min((size.w - 2 * MARGIN) / content.w, (size.h - 2 * MARGIN) / content.h));
+  zoom * Math.max(0.01, Math.min((size.w - 2 * marginOf(size)) / content.w, (size.h - 2 * marginOf(size)) / content.h));
 
 export const wholeMap = (content: Box): StageView => ({ cx: content.x + content.w / 2, cy: content.y + content.h / 2, zoom: 1 });
 
@@ -44,8 +45,8 @@ export function clampView(view: StageView, size: Size, content: Box): StageView 
   const zoom = Math.min(MAX_ZOOM, Math.max(1, view.zoom));
   const scale = scaleOf(zoom, size, content);
   const axis = (c: number, from: number, length: number, visible: number) => {
-    const lo = from + (visible / 2 - MARGIN) / scale;
-    const hi = from + length - (visible / 2 - MARGIN) / scale;
+    const lo = from + (visible / 2 - marginOf(size)) / scale;
+    const hi = from + length - (visible / 2 - marginOf(size)) / scale;
     return lo > hi ? from + length / 2 : Math.min(hi, Math.max(lo, c));
   };
   return { cx: axis(view.cx, content.x, content.w, size.w), cy: axis(view.cy, content.y, content.h, size.h), zoom };

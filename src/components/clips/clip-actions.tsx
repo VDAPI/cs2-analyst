@@ -22,11 +22,16 @@ export function FormatMenu({ children, formats, onPick }: { children: ReactNode;
   const t = useT();
   return (
     <Menu.Root modal={false}>
-      <Menu.Trigger asChild>{children}</Menu.Trigger>
+      {/* No generated id: the server and the browser can count it differently. The menu gets its name directly instead. */}
+      <Menu.Trigger asChild id={undefined}>
+        {children}
+      </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content
           align="end"
           sideOffset={6}
+          aria-labelledby={undefined}
+          aria-label={t("replay2d.moments.more")}
           className="z-50 min-w-40 rounded-xl border border-[var(--border-hover)] bg-[var(--surface-2)] p-1 shadow-[var(--shadow-md)]"
         >
           {formats.map((f) => (
@@ -120,9 +125,10 @@ export function useClipLink(c: PlayableClip) {
     setLinking(true);
     try {
       const url = await createShareLink({ kind: "clip", matchId: c.matchId, steamId: c.steamId, round: c.round, clip: c.clip });
-      const ok = await shareOrCopy(url, c.title);
+      const result = await shareOrCopy(url, c.title);
+      if (result === "sheet") return;
       toast(
-        ok
+        result
           ? { title: t("replay2d.moments.linkCopied"), description: t("replay2d.moments.linkBody"), variant: "success" }
           : { title: url, variant: "info", duration: 15000 }
       );

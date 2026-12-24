@@ -33,6 +33,16 @@ const INTERVAL = 4;
 /** Clips kept in memory while going through the list. */
 const CACHE_SIZE = 12;
 
+/** The round has no stored 2D data: trying again can't help. */
+class NoReplayData extends Error {}
+
+/** Why the round didn't load: the loader itself doesn't tell a missing round from a broken connection. */
+async function isMissing(c: PlayableClip): Promise<boolean> {
+  const q = new URLSearchParams({ round: String(c.round), from: "0", to: "0", ...(c.share && { share: c.share }) });
+  const res = await fetch(`/api/matches/${c.matchId}/ticks?${q}`).catch(() => null);
+  return res?.status === 404;
+}
+
 const cache = new Map<string, Promise<RoundData>>();
 
 function loadClipData(c: PlayableClip): Promise<RoundData> {
@@ -40,10 +50,15 @@ function loadClipData(c: PlayableClip): Promise<RoundData> {
   const key = [c.matchId, c.round, from, to].join();
   const hit = cache.get(key);
   if (hit) return hit;
-  const data = fetchRoundData(c.matchId, c.round, { interval: INTERVAL, from: from - INTERVAL, to: to + INTERVAL, share: c.share }).then((d) => {
-    if (d.frames.length === 0) throw new Error("no frames");
-    return d;
-  });
+  const data = fetchRoundData(c.matchId, c.round, { interval: INTERVAL, from: from - INTERVAL, to: to + INTERVAL, share: c.share }).then(
+    (d) => {
+      if (d.frames.length === 0) throw new NoReplayData();
+      return d;
+    },
+    async (err) => {
+      throw (await isMissing(c)) ? new NoReplayData() : err;
+    }
+  );
   cache.set(key, data);
   data.catch(() => cache.delete(key));
   if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value!);
@@ -56,7 +71,7 @@ function loadClipData(c: PlayableClip): Promise<RoundData> {
  */
 export function useClipScene(c: PlayableClip) {
   const t = useT();
-  const [loaded, setLoaded] = useState<{ clip: PlayableClip; data: RoundData | null } | null>(null);
+  const [loaded, setLoaded] = useState<{ clip: PlayableClip; data: RoundData | "error" | "missing" } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const radar = useRadarImage(c.mapConfig?.radarImage);
   const worldToCanvas = useMemo(() => makeWorldToCanvas(c.mapConfig), [c.mapConfig]);
@@ -65,7 +80,7 @@ export function useClipScene(c: PlayableClip) {
     let current = true;
     loadClipData(c).then(
       (data) => current && setLoaded({ clip: c, data }),
-      () => current && setLoaded({ clip: c, data: null })
+      (err) => current && setLoaded({ clip: c, data: err instanceof NoReplayData ? "missing" : "error" })
     );
     return () => {
       current = false;
@@ -77,8 +92,9 @@ export function useClipScene(c: PlayableClip) {
     setAttempt((n) => n + 1);
   }, []);
 
-  const data = loaded?.clip === c ? loaded.data : null;
-  const status: "loading" | "ready" | "error" = data ? "ready" : loaded?.clip === c ? "error" : "loading";
+  const answer = loaded?.clip === c ? loaded.data : null;
+  const data = typeof answer === "object" ? answer : null;
+  const status = answer == null ? "loading" : typeof answer === "string" ? answer : "ready";
 
   const film = useMemo(() => (data ? createClipFilm(c, data, { radar, worldToCanvas, weapon: (key) => weaponName(key, t) }) : null), [data, c, radar, worldToCanvas, t]);
   const makeRender: (() => RenderClip) | null = film?.makeRender ?? null;

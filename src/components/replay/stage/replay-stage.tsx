@@ -60,14 +60,16 @@ function ZoomButtons({ controller }: { controller: StageController }) {
   const zoomed = useSyncExternalStore(controller.onZoom, controller.isZoomed, () => false);
   const btn =
     "flex h-10 w-10 items-center justify-center max-lg:h-11 max-lg:w-11 rounded-lg border border-[var(--border)] bg-[var(--glass-bg)] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none";
+  // Fingers pinch: on touch only the way back to the whole map, and only once it's needed.
+  const mouseOnly = cn(btn, "pointer-coarse:hidden");
   return (
     <div className="absolute right-2 top-2 flex flex-col gap-1">
-      <button type="button" className={btn} aria-label={t("replay2d.player.zoomIn")} title={t("replay2d.player.zoomIn")} onClick={() => controller.zoomBy(1.6)}>
+      <button type="button" className={mouseOnly} aria-label={t("replay2d.player.zoomIn")} title={t("replay2d.player.zoomIn")} onClick={() => controller.zoomBy(1.6)}>
         <Plus className="h-4 w-4" aria-hidden />
       </button>
       {zoomed && (
         <>
-          <button type="button" className={btn} aria-label={t("replay2d.player.zoomOut")} title={t("replay2d.player.zoomOut")} onClick={() => controller.zoomBy(1 / 1.6)}>
+          <button type="button" className={mouseOnly} aria-label={t("replay2d.player.zoomOut")} title={t("replay2d.player.zoomOut")} onClick={() => controller.zoomBy(1 / 1.6)}>
             <Minus className="h-4 w-4" aria-hidden />
           </button>
           <button type="button" className={btn} aria-label={t("replay2d.player.wholeMap")} title={t("replay2d.player.wholeMap")} onClick={controller.showWholeMap}>

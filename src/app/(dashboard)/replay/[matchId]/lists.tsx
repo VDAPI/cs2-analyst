@@ -3,11 +3,12 @@
 import { useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
-import { NotesList, useNotesCount } from "@/components/replay/notes/notes";
+import { useNotesCount } from "@/components/replay/notes/notes-provider";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 import { KillList, useVisibleKills } from "./kill-list";
 import { MistakeList, ReportLink, useMistakeRows } from "./mistake-list";
+import { NotesList } from "./on-demand";
 import { RosterPair } from "./roster";
 import { focusRing, iconButton } from "./styles";
 import { usePanel } from "./use-panels";
@@ -40,7 +41,7 @@ function NotesTab() {
 
 function MistakesTab() {
   const t = useT();
-  const { rows } = useMistakeRows(true);
+  const rows = useMistakeRows(true);
   return (
     <Tab value="mistakes" count={rows.length}>
       {t("replay2d.player.mistakes")}

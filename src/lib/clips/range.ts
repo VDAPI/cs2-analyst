@@ -3,7 +3,7 @@
  * before now, then whatever its two handles say. Pure, covered by
  * `npm run test:social`.
  */
-import { NOTE_WINDOW_S } from "@/lib/replay/notes";
+import { NOTE_WINDOW_S, noteShapes, type NoteShape, type ReplayNote } from "@/lib/replay/notes";
 import { TICK_RATE, type RoundData } from "@/lib/replay/types";
 import { drawingsFit, MAX_CLIP_SECONDS, type ClipDrawing, type ClipSegment, type ClipShare } from "./clip";
 
@@ -68,6 +68,23 @@ export function drawingsIn(all: readonly ClipDrawing[], range: ClipRange): ClipD
     if (drawingsFit([...out, d])) out.push(d);
   }
   return out;
+}
+
+/**
+ * What this person drew around the range: the unsaved sketch, then their own
+ * saved notes. Teammates' notes stay on the team's map: a clip leaves the team.
+ */
+export function ownClipDrawings(
+  round: number,
+  range: ClipRange,
+  from: { viewerId: string; sketch: { round: number; tick: number; shapes: NoteShape[] } | null; notes: readonly ReplayNote[] }
+): ClipDrawing[] {
+  const { sketch, notes, viewerId } = from;
+  const saved = notes
+    .filter((n) => n.roundNumber === round && n.author.id === viewerId)
+    .map((n) => ({ tick: n.tick, shapes: noteShapes(n), ...(n.text && { text: n.text }) }));
+  const now = sketch?.round === round ? [{ tick: sketch.tick, shapes: sketch.shapes }] : [];
+  return drawingsIn([...now, ...saved], range);
 }
 
 /** The clip as a link stores it. `steamId` null: the whole map. */

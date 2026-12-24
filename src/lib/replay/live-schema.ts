@@ -11,21 +11,41 @@ export const liveStateSchema = z.object({
   view: z.object({ cx: z.number().finite(), cy: z.number().finite(), zoom: z.number().min(1).max(12) }),
   /** The leader's round is still loading: `tick` means nothing yet. */
   loading: z.boolean().optional(),
+  /** Seconds on the game clock at `tick`, for somebody looking at another round. */
+  clock: z.number().min(0).max(200).optional(),
   /** The leader's unsaved drawing. Absent = unchanged, so a camera move doesn't resend it. */
   shapes: z.array(noteShapeSchema).max(40).optional(),
 });
 export type LiveState = z.infer<typeof liveStateSchema>;
 
-/** POST …/live/state. `key`: the secret the leader got when starting. */
-export const liveStatePostSchema = z.object({
-  key: z.string().min(8).max(64),
+const coord = z.number().finite().min(-20_000).max(20_000);
+/** What the leader points at, in world units. `z` picks the floor on two-level maps. */
+export const liveCursorSchema = z.object({ x: coord, y: coord, z: coord.optional() });
+export type LiveCursor = z.infer<typeof liveCursorSchema>;
+
+/** The secret the leader got when starting. */
+const key = z.string().min(8).max(64);
+
+const statePost = z.object({
+  key,
   /** Server clock, see `at` above. */
   at: z.number().finite(),
   /** Grows with every message of the leader; an older one is dropped. */
   seq: z.number().int().min(1),
   state: liveStateSchema,
+  cursor: liveCursorSchema.optional(),
 });
-export type LiveStatePost = z.infer<typeof liveStatePostSchema>;
+export type LiveStatePost = z.infer<typeof statePost>;
+
+/** Only the pointer moved: sent on, never stored. */
+const cursorPost = z.strictObject({ key, cursor: liveCursorSchema });
+export type LiveCursorPost = z.infer<typeof cursorPost>;
+
+/** POST …/live/state. */
+export const liveStatePostSchema = z.union([statePost, cursorPost]);
+
+/** POST …/live. `take`: lead instead of whoever leads now. */
+export const liveStartSchema = z.object({ take: z.boolean().optional() });
 
 /** POST …/live/presence. Without `mode` it only measures the clock. */
 export const livePresencePostSchema = z.object({

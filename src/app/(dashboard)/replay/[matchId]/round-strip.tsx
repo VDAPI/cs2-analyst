@@ -12,7 +12,23 @@ import { focusRing, sideFill, sideText } from "./styles";
 
 function useRoundLabel() {
   const t = useT();
-  return (r: ReplayRoundInfo) => t("replay2d.player.roundLabel", { n: r.number, side: r.winner, reason: t(reasonOf(r.winReason).label) });
+  const { ownWon } = useReplayScreen();
+  return (r: ReplayRoundInfo) => {
+    const won = ownWon(r);
+    const key = won === null ? "roundLabel" : won ? "roundWon" : "roundLost";
+    return t(`replay2d.player.${key}`, { n: r.number, side: r.winner, reason: t(reasonOf(r.winReason).label) });
+  };
+}
+
+/** A round we lost steps back; every round of a foreign match looks the same. */
+function tone(won: boolean | null, on: boolean) {
+  const text =
+    won === null ? (on ? "font-bold text-[var(--text-primary)]" : "text-[var(--text-secondary)]")
+    : won ? "font-bold text-[var(--text-primary)]"
+    : on ? "text-[var(--text-secondary)]"
+    : "text-[var(--text-tertiary)]";
+  if (on) return cn(text, "bg-[var(--surface-4)] shadow-[inset_0_0_0_2px_var(--text-primary)]");
+  return cn(text, won === null ? "bg-[var(--surface-2)]" : won ? "bg-[var(--surface-3)]" : "bg-[var(--surface-1)]");
 }
 
 const startsHalf = (rounds: ReplayRoundInfo[], i: number) => i > 0 && halfIndex(rounds[i].number) !== halfIndex(rounds[i - 1].number);
@@ -20,7 +36,7 @@ const startsHalf = (rounds: ReplayRoundInfo[], i: number) => i > 0 && halfIndex(
 /** One row for the top bar: number, how it was won and by which side, a gap at every half. */
 export function RoundStrip() {
   const t = useT();
-  const { rounds, goToRound } = useReplayScreen();
+  const { rounds, goToRound, ownWon } = useReplayScreen();
   const label = useRoundLabel();
   const current = useReplayPlayer((s) => s.roundNumber);
   const strip = useRef<HTMLElement>(null);
@@ -49,7 +65,8 @@ export function RoundStrip() {
               className={cn(
                 "relative flex h-11 min-w-6 w-9 shrink flex-col items-center justify-center gap-[3px] overflow-hidden rounded-md pb-[3px] font-mono text-[13px] leading-none transition-colors",
                 focusRing,
-                on ? "bg-[var(--surface-4)] font-bold text-[var(--text-primary)] shadow-[inset_0_0_0_2px_var(--text-primary)]" : "bg-[var(--surface-2)] text-[var(--text-secondary)] hover:bg-[var(--surface-3)]"
+                tone(ownWon(r), on),
+                !on && "hover:bg-[var(--surface-4)]"
               )}
             >
               {r.number}
@@ -66,7 +83,7 @@ export function RoundStrip() {
 /** Phone: every round as a tile, with what the icons mean. */
 export function RoundGrid({ onPick }: { onPick: () => void }) {
   const t = useT();
-  const { rounds, goToRound } = useReplayScreen();
+  const { rounds, goToRound, ownWon } = useReplayScreen();
   const label = useRoundLabel();
   const current = useReplayPlayer((s) => s.roundNumber);
   return (
@@ -89,7 +106,7 @@ export function RoundGrid({ onPick }: { onPick: () => void }) {
                 className={cn(
                   "relative flex h-12 items-center justify-center gap-1 overflow-hidden rounded-lg pb-[3px] font-mono text-[15px]",
                   focusRing,
-                  on ? "bg-[var(--surface-4)] font-bold text-[var(--text-primary)] shadow-[inset_0_0_0_2px_var(--text-primary)]" : "bg-[var(--surface-3)]"
+                  tone(ownWon(r), on)
                 )}
               >
                 {r.number}

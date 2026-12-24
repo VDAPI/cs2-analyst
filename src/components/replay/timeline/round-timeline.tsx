@@ -7,19 +7,25 @@ import {
 import type { FindingView } from "@/lib/findings/view";
 import { useT } from "@/lib/i18n/client";
 import { clockAt } from "@/lib/replay/clock";
-import { aliveAt, buildRoundState, lastKillIndex, type RoundState } from "@/lib/replay/round-state";
+import {
+  aliveAt, buildRoundState, deathKey, lastKillIndex, listedMoments, mistakeKey, type Moment, type RoundState,
+} from "@/lib/replay/round-state";
 import { TICK_RATE } from "@/lib/replay/types";
 import { playhead, useReplayPlayer, type LoadedRound } from "@/stores/replay-player";
-import { KillSummary } from "./kill-text";
-import { deathGroups, hitDeath, LINES_HEIGHT, TIMELINE_HEIGHT, timeScale, type DeathMark, type TimeScale } from "./layout";
-import { TimeScaleContext } from "./scale-context";
-import { Deaths, KillLink, Lines, Ruler } from "./timeline-picture";
+import { goBefore, isAhead, LEAD, useAim } from "./aim";
+import { KillSummary, MistakeSummary } from "./kill-text";
+import {
+  deathGroups, deathTargets, hitTarget, LINES_HEIGHT, mistakeMarks, rowTargets, TIMELINE_HEIGHT, timeScale,
+  type DeathMark, type RowMark, type TimeScale,
+} from "./layout";
+import { EventRowContext, TimeScaleContext, type EventRow, type ExtraMark } from "./scale-context";
+import { Deaths, KillLink, Lines, Mistakes, Ruler } from "./timeline-picture";
 import { TimelineTip } from "./timeline-tip";
 
 export interface RoundTimelineProps {
-  /** Our players: only their mistakes get a "!". Empty = no marks. */
+  /** Our players: only their mistakes are marked. Empty = everybody's diamonds, no "!". */
   ownSteamIds: string[];
-  /** A "!" was clicked. The timeline doesn't seek by itself then. */
+  /** A mistake was clicked: light it up and jump to it, like the list does. */
   onFinding: (f: FindingView) => void;
   /** Phone layout: fewer clock labels, the last kill always linked to its killer. */
   compact?: boolean;
@@ -39,13 +45,18 @@ export function RoundTimeline({ ownSteamIds, onFinding, compact = false, childre
   const round = useReplayPlayer((s) => s.round);
   const loading = useReplayPlayer((s) => s.status === "loading");
   const findings = useReplayPlayer((s) => s.findings);
+  const selected = useReplayPlayer((s) => s.selected);
   const [ref, width] = useWidth();
+  const extras = useRef<ExtraMark[]>([]);
 
-  const state = useMemo(
-    () => round && buildRoundState(round, findings.filter((f) => f.roundNumber === round.number), ownSteamIds),
-    [round, findings, ownSteamIds]
-  );
+  const inRound = useMemo(() => findings.filter((f) => f.roundNumber === round?.number), [findings, round?.number]);
+  const state = useMemo(() => round && buildRoundState(round, inRound, ownSteamIds), [round, inRound, ownSteamIds]);
   const scale = useMemo(() => (state ? timeScale(state.start, state.end, width) : null), [state, width]);
+  const mistakes = useMemo(
+    () => (state && scale ? mistakeMarks(listedMoments(inRound, state.kills, ownSteamIds, selected), state.critical, scale) : []),
+    [state, scale, inRound, ownSteamIds, selected]
+  );
+  const row = useMemo<EventRow>(() => ({ taken: mistakes.map((m) => m.x), extras }), [mistakes]);
 
   return (
     <div
@@ -55,8 +66,12 @@ export function RoundTimeline({ ownSteamIds, onFinding, compact = false, childre
     >
       {round && state && scale && width > 0 && (
         <TimeScaleContext.Provider value={scale}>
-          <Track round={round} state={state} scale={scale} compact={compact} onFinding={onFinding} />
-          {children && <div className="pointer-events-none absolute inset-0 z-20">{children}</div>}
+          <Track round={round} state={state} scale={scale} mistakes={mistakes} extras={extras} compact={compact} onFinding={onFinding} />
+          {children && (
+            <EventRowContext.Provider value={row}>
+              <div className="pointer-events-none absolute inset-0 z-20">{children}</div>
+            </EventRowContext.Provider>
+          )}
         </TimeScaleContext.Provider>
       )}
     </div>
@@ -67,11 +82,16 @@ interface TrackProps {
   round: LoadedRound;
   state: RoundState;
   scale: TimeScale;
+  mistakes: RowMark<Moment>[];
+  extras: EventRow["extras"];
   compact: boolean;
   onFinding: (f: FindingView) => void;
 }
 
-function Track({ round, state, scale, compact, onFinding }: TrackProps) {
+/** What is under the pointer. */
+type Hit = { death: DeathMark } | { mistake: RowMark<Moment> } | { extra: ExtraMark };
+
+function Track({ round, state, scale, mistakes, extras, compact, onFinding }: TrackProps) {
   const t = useT();
   const groups = useMemo(() => deathGroups(state, scale), [state, scale]);
   const marks = useMemo(() => groups.flatMap((g) => g.marks), [groups]);
@@ -81,18 +101,49 @@ function Track({ round, state, scale, compact, onFinding }: TrackProps) {
   const now = useReplayPlayer.getState().tick;
   const alive = aliveAt(state, now);
 
+  // A jump lands before its event: until that happens, it is the one to show.
+  const aim = useAim();
+  const aimed = useReplayPlayer((s) => isAhead(aim, s.tick));
+  const current = aimed ? state.kills.findIndex((k) => k.tick === aim.tick && deathKey(k.victimSteamId) === aim.key) : last;
   // Phones have no hover: the kill's line shows by itself, but only while it's news.
   const fresh = useReplayPlayer((s) => compact && last >= 0 && s.tick - (state.kills[last]?.tick ?? -Infinity) < FRESH_KILL_S * TICK_RATE);
+  const activeId = useReplayPlayer((s) => {
+    const m = mistakes.flatMap((x) => x.items).find((x) => x.items.some((f) => f.id === s.activeFindingId));
+    return m && Math.abs(m.top.tick - s.tick) <= LEAD + 1 ? s.activeFindingId : null;
+  });
+  const players = useMemo(() => new Map([...state.lines.CT, ...state.lines.T].map((p) => [p.steamId, p])), [state]);
 
-  const [hover, setHover] = useState<{ x: number; mark: DeathMark | null } | null>(null);
-  const hot = hover?.mark ?? (fresh ? (marks.find((m) => m.index === last) ?? null) : null);
+  const targets = useMemo(
+    () => [
+      ...deathTargets(groups).map((t) => ({ ...t, value: { death: t.value } as Hit })),
+      ...rowTargets(mistakes).map((t) => ({ ...t, value: { mistake: t.value } as Hit })),
+    ],
+    [groups, mistakes]
+  );
+  const [hover, setHover] = useState<{ x: number; hit: Hit | null } | null>(null);
+  const over = hover?.hit ?? null;
+  const overDeath = over && "death" in over ? over.death : null;
+  const hot = overDeath ?? (fresh || aimed ? (marks.find((m) => m.index === current) ?? null) : null);
   const pointer = usePointer(scale, {
-    hit: useCallback((x, y, touch) => hitDeath(groups, x, y, touch), [groups]),
+    hit: useCallback(
+      (x, y, touch) => hitTarget([...targets, ...rowTargets(extras.current).map((t) => ({ ...t, value: { extra: t.value } }))], x, y, touch),
+      [targets, extras]
+    ),
     pick: useCallback(
-      (m: DeathMark) => {
-        const finding = state.critical.get(m.kill.victimSteamId);
+      (h: Hit) => {
+        // What the bubble said is on the map now.
+        setHover(null);
+        if ("extra" in h) return h.extra.open();
+        if ("mistake" in h) {
+          const { top } = h.mistake.items[0];
+          onFinding(top);
+          return goBefore({ tick: top.tick, key: mistakeKey(top.id) });
+        }
+        const { kill } = h.death;
+        const finding = state.critical.get(kill.victimSteamId);
         if (finding) onFinding(finding);
-        else useReplayPlayer.getState().seek(m.kill.tick);
+        // The same moment as in the kill list, also for a mistake made a little earlier.
+        goBefore({ tick: kill.tick, key: deathKey(kill.victimSteamId) });
       },
       [state, onFinding]
     ),
@@ -111,25 +162,31 @@ function Track({ round, state, scale, compact, onFinding }: TrackProps) {
         aria-valuetext={`${clock}, CT ${alive.CT}, T ${alive.T}`}
         onKeyDown={onKeyDown}
         {...pointer}
-        className="absolute inset-0 cursor-pointer touch-pan-y rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--surface-1)]"
+        // ::before = the padding around it, so the edges and the top row are easier to hit.
+        className="absolute inset-0 cursor-pointer touch-pan-y before:absolute before:-inset-x-2 before:-top-1.5 before:bottom-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--surface-1)]"
       >
         <Playhead scale={scale} state={state} hot={hot} />
         {state.plant && (
           <div className="absolute top-0 w-0.5 -translate-x-1/2 bg-[var(--t-gold)]" style={{ left: scale.tickToX(state.plant.tick), height: LINES_HEIGHT }} />
         )}
-        {hover && !hover.mark && (
+        {hover && !over && (
           <div className="absolute top-0 w-px bg-[var(--text-secondary)] opacity-60" style={{ left: hover.x, height: LINES_HEIGHT }} />
         )}
         {hot && <KillLink state={state} scale={scale} groups={groups} hot={hot} />}
         <div className="absolute inset-0 z-[4]">
-          <Deaths state={state} groups={groups} shown={hover?.mark?.index ?? last} />
+          <Mistakes marks={mistakes} activeId={activeId} />
+          <Deaths state={state} groups={groups} shown={overDeath?.index ?? current} />
         </div>
         <Ruler state={state} scale={scale} compact={compact} />
       </div>
       {hover && (
-        <TimelineTip x={hover.mark?.x ?? hover.x}>
-          {hover.mark ? (
-            <KillSummary kill={hover.mark.kill} finding={state.critical.get(hover.mark.kill.victimSteamId)} round={round} />
+        <TimelineTip x={overDeath?.x ?? (over && "mistake" in over ? over.mistake.x : over && "extra" in over ? over.extra.x : hover.x)}>
+          {overDeath ? (
+            <KillSummary kill={overDeath.kill} finding={state.critical.get(overDeath.kill.victimSteamId)} round={round} />
+          ) : over && "mistake" in over ? (
+            <MistakeSummary moments={over.mistake.items} players={players} round={round} />
+          ) : over && "extra" in over ? (
+            <span className="line-clamp-2 max-w-72 text-[13px]">{over.extra.label}</span>
           ) : (
             <span className="font-mono text-[13px]">{clockAt(round, scale.xToTick(hover.x))}</span>
           )}
@@ -188,10 +245,9 @@ function onKeyDown(e: KeyboardEvent) {
   const { round, seek, seekBy } = useReplayPlayer.getState();
   if (!round) return;
   const keys: Record<string, () => void> = {
+    // Up and down step through the events, see use-replay-keys.ts.
     ArrowLeft: () => seekBy(-STEP_S),
-    ArrowDown: () => seekBy(-STEP_S),
     ArrowRight: () => seekBy(STEP_S),
-    ArrowUp: () => seekBy(STEP_S),
     PageDown: () => seekBy(-PAGE_S),
     PageUp: () => seekBy(PAGE_S),
     Home: () => seek(round.freezeEnd),
@@ -205,9 +261,9 @@ function onKeyDown(e: KeyboardEvent) {
 }
 
 interface PointerActions {
-  hit: (x: number, y: number, touch: boolean) => DeathMark | null;
-  pick: (mark: DeathMark) => void;
-  setHover: (hover: { x: number; mark: DeathMark | null } | null) => void;
+  hit: (x: number, y: number, touch: boolean) => Hit | null;
+  pick: (hit: Hit) => void;
+  setHover: (hover: { x: number; hit: Hit | null } | null) => void;
 }
 
 /**
@@ -252,7 +308,7 @@ function usePointer(scale: TimeScale, { hit, pick, setHover }: PointerActions) {
       const p = at(e);
       const down = press.current;
       if (!down) {
-        if (!p.touch) setHover({ x: p.x, mark: hit(p.x, p.y, false) });
+        if (!p.touch) setHover({ x: p.x, hit: hit(p.x, p.y, false) });
         return;
       }
       if (!down.scrubbing && Math.abs(p.x - down.x) > DRAG_PX) startScrub(down);

@@ -3,12 +3,13 @@
 import { useEffect, useRef } from "react";
 import { Layers } from "lucide-react";
 import { ClipButton, ClipRange } from "@/components/replay/clip/clip-editor";
-import { DrawButton, NoteMarks } from "@/components/replay/notes/notes";
+import { DrawButton } from "@/components/replay/notes/draw-button";
+import { NoteMarks } from "@/components/replay/notes/note-marks";
 import { RoundTimeline } from "@/components/replay/timeline/round-timeline";
-import { WinProbStrip } from "@/components/winprob/winprob-strip";
 import { useT } from "@/lib/i18n/client";
 import { LayerItems } from "./layer-items";
 import { Menu } from "./menu";
+import { WinProbStrip } from "./on-demand";
 import { useReplayScreen } from "./replay-context";
 import { RoundClock, SpeedControl, Transport } from "./transport";
 
@@ -45,7 +46,7 @@ export function BottomBar({ wide }: { wide: boolean }) {
     </RoundTimeline>
   );
   const strip = chance && (
-    <div className="border-b border-[var(--border)] px-3 py-2">
+    <div className="border-b border-[var(--border)] px-3 py-2 empty:hidden">
       <WinProbStrip matchId={matchId} />
     </div>
   );
@@ -56,7 +57,7 @@ export function BottomBar({ wide }: { wide: boolean }) {
       <div ref={bar} className={shell}>
         {strip}
         {/* Portrait phone: timeline on top. Wider: everything in one row. */}
-        <div className="flex flex-wrap items-center justify-between gap-1 px-2 pb-2 pt-1.5 sm:flex-nowrap sm:gap-3 sm:pb-1">
+        <div className="flex flex-wrap items-center justify-between gap-1 px-2 pb-1 pt-1 sm:flex-nowrap sm:gap-3 sm:pb-1">
           <div className="w-full min-w-0 px-1 sm:order-3 sm:w-auto sm:flex-1">
             {timeline}
           </div>

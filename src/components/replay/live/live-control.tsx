@@ -1,25 +1,27 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { Radio } from "lucide-react";
 import { Button } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { canLead } from "@/lib/live/rules";
+import { LeaderPlace } from "./leader-place";
 import { LiveDot } from "./live-dot";
-import { LivePeople } from "./live-people";
 import { useLive } from "./live-provider";
+
+const LivePeople = dynamic(() => import("./live-people").then((m) => m.LivePeople), { ssr: false });
 
 /**
  * Phones: the session gets its own row over the map. Without one there is only
- * the start button (on the map); somebody watching along has the strip at the
- * bottom, so no row either.
+ * "start" in the menu; somebody watching along has the strip at the bottom, so
+ * no row either.
  */
-export function useLiveRow(): "start" | "row" | null {
+export function useLiveRow(): "row" | null {
   const live = useLive();
-  if (!live) return null;
-  const { session, role } = live.view;
-  if (!session) return "start";
-  // Their own session led from another device: the way to take over is in the row.
-  return role === "following" && session.leader.userId !== live.viewer.userId ? null : "row";
+  if (!live?.view.session) return null;
+  const { role } = live.view;
+  // For somebody who may lead: the way to take over is in the row.
+  return role === "following" && !canLead(live.viewer.team?.role) ? null : "row";
 }
 
 /** Top bar: start (owner, coach) / join / the session's people. */
@@ -58,7 +60,7 @@ export function LiveControl() {
   }
 
   return (
-    <div className="flex shrink-0 items-center gap-2">
+    <div className="flex shrink-0 items-center gap-2 max-lg:relative max-lg:max-w-full max-lg:shrink">
       {view.role === "leading" && (
         <span className="flex h-8 items-center gap-2.5 whitespace-nowrap rounded-full bg-[var(--accent-muted)] pl-3.5 pr-3 text-[13px] font-semibold text-[var(--accent-hover)] max-lg:bg-[var(--surface-3)]">
           <LiveDot />
@@ -71,6 +73,15 @@ export function LiveControl() {
           <span className="max-w-40 truncate">{t("replay2d.live.leads", { name: view.session.leader.name })}</span>
           <Button variant="secondary" className="-my-px -mr-px h-10 px-3.5" onClick={() => controller.alone()}>
             {t("replay2d.live.watchAlone")}
+          </Button>
+        </span>
+      )}
+      {view.role === "solo" && (
+        // In the same place, so one press goes there and back.
+        <span className="flex h-10 min-w-0 items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] pl-3.5 text-sm max-lg:h-11">
+          <LeaderPlace controller={controller} name={view.session.leader.name} />
+          <Button variant="cta" className="-my-px -mr-px h-10 px-4 max-lg:h-11" title={t("replay2d.live.backTo")} aria-label={t("replay2d.live.backTo")} onClick={() => controller.follow()}>
+            {t("replay2d.live.back")}
           </Button>
         </span>
       )}

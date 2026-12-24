@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { NOTE_WINDOW_S, type NoteShape, type ReplayNote } from "@/lib/replay/notes";
+import { NOTE_WINDOW_S, type ReplayNote } from "@/lib/replay/notes";
 import { TICK_RATE, type ReplayViewer } from "@/lib/replay/types";
 import { useReplayPlayer } from "@/stores/replay-player";
+import { useClipStore } from "../clip/clip-store";
 import { createNotesStore, NotesContext, sketchEmpty, useNotes, useNotesApi } from "./notes-store";
 
 export interface NotesProviderProps {
@@ -17,7 +18,6 @@ const SEEN_AFTER_MS = 1000;
 /** Coming back to the tab reads what teammates did, at most this often. */
 const REFRESH_MS = 20_000;
 const WINDOW = NOTE_WINDOW_S * TICK_RATE;
-const NONE: NoteShape[] = [];
 
 /** Loads the match's notes and holds the sketch being drawn. Wraps the whole player, inside the stage context. */
 export function NotesProvider({ matchId, viewer, children }: NotesProviderProps) {
@@ -33,9 +33,11 @@ export function NotesProvider({ matchId, viewer, children }: NotesProviderProps)
     };
     document.addEventListener("visibilitychange", refresh);
     const unsubscribe = useReplayPlayer.subscribe(() => store.getState().followPlayback());
+    const unsubscribeClip = useClipStore.subscribe((s, prev) => !s.range && prev.range && store.getState().dropSpent());
     return () => {
       document.removeEventListener("visibilitychange", refresh);
       unsubscribe();
+      unsubscribeClip();
     };
   }, [store]);
 
@@ -97,14 +99,14 @@ export function useNotesCount(): { total: number; unseen: number } {
 export interface NoteMark {
   id: string;
   tick: number;
-  /** The unsaved sketch. */
+  /** The one being drawn now. */
   draft: boolean;
 }
 
 /** This round's moments, for dots on the timeline. */
 export function useNoteMarks(): NoteMark[] {
   const notes = useNotes((s) => s.notes);
-  const sketch = useNotes((s) => s.sketch);
+  const sketch = useNotes((s) => (s.drawing && !s.sketch?.noteId ? s.sketch : null));
   const round = useReplayPlayer((s) => s.roundNumber);
   return useMemo(
     () => [
@@ -113,20 +115,4 @@ export function useNoteMarks(): NoteMark[] {
     ],
     [notes, sketch, round]
   );
-}
-
-/**
- * For the live session: what the leader is drawing right now, the line under the
- * finger included (empty once the tools are put away), and the list. `revision` changes when this viewer
- * saved, shared or deleted a note, so others should reload theirs.
- */
-export function useSketch() {
-  const done = useNotes((s) => (s.drawing && s.sketch ? s.sketch.shapes : NONE));
-  const stroke = useNotes((s) => (s.drawing ? s.stroke : null));
-  const shapes = useMemo(() => (stroke ? [...done, stroke] : done), [done, stroke]);
-  const drawing = useNotes((s) => s.drawing);
-  const revision = useNotes((s) => s.revision);
-  const replaceNotes = useNotes((s) => s.replaceNotes);
-  const reloadNotes = useNotes((s) => s.reloadNotes);
-  return { shapes, drawing, revision, replaceNotes, reloadNotes };
 }

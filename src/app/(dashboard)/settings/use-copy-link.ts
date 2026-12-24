@@ -10,8 +10,10 @@ export function useCopyLink() {
   const toast = useToast();
   return async (path: string, title: string) => {
     const url = new URL(path, window.location.origin).toString();
+    const ok = await shareOrCopy(url, title);
+    if (ok === "sheet") return;
     toast(
-      (await shareOrCopy(url, title))
+      ok
         ? { title: t("share.copied"), variant: "success" }
         : { title: t("share.copyFailed", { url }), variant: "info", duration: 15000 }
     );

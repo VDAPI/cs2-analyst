@@ -16,6 +16,13 @@ export interface Rect {
   h: number;
 }
 
+export interface Line {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
 export interface LabelItem extends Point {
   id: string;
   /** Radius of the token at (x, y). */
@@ -23,6 +30,10 @@ export interface LabelItem extends Point {
   /** Label size. */
   w: number;
   h: number;
+  /** Direction of a drawn view cone (radians, y down): the label rather stays out of it. */
+  look?: number;
+  /** A line that ends at this token and must stay in sight (the shot that killed them). */
+  clear?: Line | null;
 }
 
 export interface LabelInput {
@@ -43,8 +54,8 @@ interface Slot {
   ring: number;
   /** Seconds since it was taken. */
   age: number;
-  /** The spot left for this one: going straight back would read as a flicker. */
-  left: { dir: number; ring: number } | null;
+  /** Spots left within the last second: going straight back would read as a flicker. */
+  left: Array<{ dir: number; ring: number }>;
   /** Seconds a clearly better spot has been free. */
   better: number;
   /** Seconds to the next look for a better spot. */
@@ -66,16 +77,62 @@ const RING_PX = 9;
 const GAP = 2;
 /** Extra room around a token when picking a spot, given up before the label moves away. */
 const TOKEN_MARGIN = 3;
+/** Average cost of a label below which a new layout needs no second try. */
+const GOOD_ENOUGH = 8;
+const LAYOUT_TRIES = 8;
+const FAR_COST = 40;
 const CHECK_S = 0.25;
 const BETTER_FOR_S = 1;
 /** A better spot must be this much cheaper to be worth a move. */
-const BETTER_BY = 25;
+const BETTER_BY = 40;
+const IN_VIEW_CONE = 12;
+/** Going back to a spot left less than a second ago reads as a flicker. */
+const STRAIGHT_BACK = 100;
 /** A label nearer to somebody else reads as theirs. */
 const WRONG_OWNER = 30;
+/** A line to a player running through somebody else's label, a token, a body or the bomb, over another line. */
+const LINE_ON_LABEL = 80;
+const LINE_ON_TOKEN = 30;
+const LINE_ON_BLOCK = 10;
+const LINES_CROSS = 20;
+/** Room between a token and its label before a line joins them. */
+const LINE_FROM = 6;
 
 export function overlaps(a: Rect, b: Rect, slack = 0): boolean {
   return a.x < b.x + b.w - slack && a.x + a.w > b.x + slack && a.y < b.y + b.h - slack && a.y + a.h > b.y + slack;
 }
+
+/** The line from a token's edge to its label; null when the label is close enough to do without. */
+export function leaderOf(p: Circle, b: Rect): Line | null {
+  const x2 = Math.max(b.x, Math.min(p.x, b.x + b.w));
+  const y2 = Math.max(b.y, Math.min(p.y, b.y + b.h));
+  const d = Math.hypot(x2 - p.x, y2 - p.y);
+  if (d <= p.r + LINE_FROM) return null;
+  return { x1: p.x + ((x2 - p.x) / d) * p.r, y1: p.y + ((y2 - p.y) / d) * p.r, x2, y2 };
+}
+
+/** Whether a line runs through a box. */
+export function lineHits(l: Line, b: Rect): boolean {
+  let from = 0;
+  let to = 1;
+  const dx = l.x2 - l.x1;
+  const dy = l.y2 - l.y1;
+  const clip = (d: number, lo: number, hi: number): boolean => {
+    if (Math.abs(d) < 1e-9) return lo < 0 && hi > 0;
+    from = Math.max(from, Math.min(lo / d, hi / d));
+    to = Math.min(to, Math.max(lo / d, hi / d));
+    return from < to;
+  };
+  return clip(dx, b.x - l.x1, b.x + b.w - l.x1) && clip(dy, b.y - l.y1, b.y + b.h - l.y1);
+}
+
+function linesCross(a: Line, b: Line): boolean {
+  const side = (l: Line, x: number, y: number) => (l.x2 - l.x1) * (y - l.y1) - (l.y2 - l.y1) * (x - l.x1);
+  return side(a, b.x1, b.y1) * side(a, b.x2, b.y2) < 0 && side(b, a.x1, a.y1) * side(b, a.x2, a.y2) < 0;
+}
+
+/** Steps between two directions. */
+const turn = (a: number, b: number) => Math.min(Math.abs(a - b), DIRS.length - Math.abs(a - b));
 
 const boxOf = (p: Point, r: number): Rect => ({ x: p.x - r, y: p.y - r, w: 2 * r, h: 2 * r });
 
@@ -108,6 +165,7 @@ export class LabelLayout {
     const walls = blocks.map((b) => boxOf(b, b.r));
     const fog = soft.map((b) => boxOf(b, b.r));
     const byId = new Map(items.map((i) => [i.id, i]));
+    const fresh = this.slots.size === 0;
     /** Spots taken in this call, by player. */
     const taken = new Map<string, Rect>();
     let future: Array<{ at: Map<string, Point>; boxes: Array<Rect & { id: string }> }> | null = null;
@@ -127,19 +185,53 @@ export class LabelLayout {
       const edge = tokenSlack > 0 ? 0 : GAP;
       if (q.x < view.x + edge || q.y < view.y + edge || q.x + q.w > view.x + view.w - edge || q.y + q.h > view.y + view.h - edge) return false;
       const wide = tokenSlack > 0 ? q : { x: q.x - GAP, y: q.y - GAP, w: q.w + 2 * GAP, h: q.h + 2 * GAP };
+      const line = byId.get(id)?.clear;
+      if (line && lineHits(line, q)) return false;
       for (const [other, r] of taken) if (other !== id && overlaps(wide, r)) return false;
       return !tokens.some((t) => overlaps(q, t, tokenSlack)) && !walls.some((t) => overlaps(q, t, Math.min(tokenSlack, TOKEN_MARGIN)));
     };
 
-    const costOf = (q: Rect, dir: number, ring: number, i: LabelItem): number => {
+    /** Lines of the labels placed so far, worked out once per spot. */
+    const lines = new Map<string, { of: Rect; line: Line | null }>();
+    const lineTo = (id: string, r: Rect): Line | null => {
+      let known = lines.get(id);
+      const owner = byId.get(id);
+      if (!known || known.of !== r) lines.set(id, (known = { of: r, line: owner ? leaderOf(owner, r) : null }));
+      return known.line;
+    };
+
+    /** What the lines between players and labels cost with this label at `q`. */
+    const lineCost = (q: Rect, i: LabelItem): number => {
+      const mine = leaderOf(i, q);
+      let cost = 0;
+      for (const [id, r] of taken) {
+        if (id === i.id) continue;
+        const theirs = lineTo(id, r);
+        if (mine && lineHits(mine, r)) cost += LINE_ON_LABEL;
+        if (theirs && lineHits(theirs, q)) cost += LINE_ON_LABEL;
+        if (mine && theirs && linesCross(mine, theirs)) cost += LINES_CROSS;
+      }
+      if (mine) {
+        for (const o of items) if (o !== i && lineHits(mine, boxOf(o, o.r * 0.7))) cost += LINE_ON_TOKEN;
+        for (const w of walls) if (lineHits(mine, w)) cost += LINE_ON_BLOCK;
+      }
+      return cost;
+    };
+
+    /** Stops counting at `enough`. */
+    const costOf = (q: Rect, dir: number, ring: number, i: LabelItem, enough = Infinity): number => {
       let cost = ring * RING_PX + DIR_COST[dir];
+      if (i.look !== undefined && DIRS[dir].dx * Math.cos(i.look) + DIRS[dir].dy * Math.sin(i.look) > 0.5) cost += IN_VIEW_CONE;
       if (fog.some((f) => overlaps(q, f))) cost += 10;
       const own = distance(i, q) - i.r;
       if (items.some((o) => o !== i && distance(o, q) - o.r < own - 1)) cost += WRONG_OWNER;
+      if (cost < enough) cost += lineCost(q, i);
+      if (cost >= enough) return cost;
       ahead().forEach((f, n) => {
         const p = f.at.get(i.id);
         if (!p) return;
-        const weight = 12 - n;
+        // A new layout is mostly looked at standing still, so there the present counts more.
+        const weight = (12 - n) * (fresh ? 0.25 : 1);
         const z = { x: q.x + p.x - i.x, y: q.y + p.y - i.y, w: q.w, h: q.h };
         if (f.boxes.some((b) => b.id !== i.id && overlaps(z, b)) || walls.some((b) => overlaps(z, b))) cost += weight;
         for (const [id, r] of taken) {
@@ -163,8 +255,8 @@ export class LabelLayout {
           const q = rectAt(i, dir, ring);
           if (!free(q, i.id, 0)) continue;
           // A short move beats a long one across the map.
-          let cost = costOf(q, dir, ring, i) + (was ? Math.hypot(q.x - was.x, q.y - was.y) * 0.12 : 0);
-          if (slot?.left && slot.age < 1 && Math.abs(slot.left.ring - ring) <= 1 && slot.left.dir === dir) cost += BETTER_BY;
+          let cost: number = costOf(q, dir, ring, i, found?.cost) + (was ? Math.hypot(q.x - was.x, q.y - was.y) * 0.12 : 0);
+          if (slot && slot.age < 1 && slot.left.some((l) => Math.abs(l.ring - ring) <= 1 && turn(l.dir, dir) <= 1)) cost += STRAIGHT_BACK;
           if (!found || cost < found.cost) found = { ...q, dir, ring, cost };
         }
       }
@@ -175,7 +267,7 @@ export class LabelLayout {
       const left = this.slots.get(i.id) ?? null;
       if (left) this.moves++;
       taken.set(i.id, q);
-      this.slots.set(i.id, { dir: q.dir, ring: q.ring, left: left && { dir: left.dir, ring: left.ring }, age: 0, better: 0, check: CHECK_S });
+      this.slots.set(i.id, { dir: q.dir, ring: q.ring, left: left ? [{ dir: left.dir, ring: left.ring }, ...(left.age < 1 ? left.left : [])].slice(0, 3) : [], age: 0, better: 0, check: CHECK_S });
     };
 
     for (const id of this.slots.keys()) if (!byId.has(id)) this.slots.delete(id);
@@ -196,12 +288,17 @@ export class LabelLayout {
       } else open.push(i);
     }
     // 2. The rest pick the cheapest free spot, the most crowded first.
-    open.sort((a, b) => Number(b.id === input.first) - Number(a.id === input.first) || crowd(b) - crowd(a) || (a.id < b.id ? -1 : 1));
-    for (const i of open) {
-      const q = best(i);
-      if (q) take(i, q);
-      else this.slots.delete(i.id);
-    }
+    const firstUp = (a: LabelItem, b: LabelItem) => Number(b.id === input.first) - Number(a.id === input.first);
+    open.sort((a, b) => firstUp(a, b) || crowd(b) - crowd(a) || (a.id < b.id ? -1 : 1));
+    const settle = (list: LabelItem[]) => {
+      for (const i of list) {
+        const q = best(i);
+        if (q) take(i, q);
+        else this.slots.delete(i.id);
+      }
+    };
+    if (fresh) this.layOut(open, firstUp, { taken, best, costOf, settle });
+    else settle(open);
     // 3. A label pushed far away comes back once a better spot has stayed free for a while.
     if (dt > 0) {
       for (const i of order) {
@@ -216,6 +313,68 @@ export class LabelLayout {
       }
     }
     return this.glide(items, taken, tokens, dt);
+  }
+
+  /**
+   * A new layout (another round, a jump): a still picture is looked at longest,
+   * so when labels end up far away or lines run over nicks, other orders are tried and the best kept.
+   */
+  private layOut(
+    open: LabelItem[],
+    firstUp: (a: LabelItem, b: LabelItem) => number,
+    by: {
+      taken: Map<string, Rect>;
+      best: (i: LabelItem) => Candidate | null;
+      costOf: (q: Rect, dir: number, ring: number, i: LabelItem) => number;
+      settle: (list: LabelItem[]) => void;
+    }
+  ) {
+    if (open.length === 0) return;
+    const { taken, best, costOf, settle } = by;
+    const orders = [
+      open,
+      ...[(i: LabelItem) => -i.w, (i: LabelItem) => i.x, (i: LabelItem) => -i.x].map((key) =>
+        [...open].sort((a, b) => firstUp(a, b) || key(a) - key(b) || (a.id < b.id ? -1 : 1))
+      ),
+    ];
+    let least = Infinity;
+    let kept: { slots: Map<string, Slot>; taken: Map<string, Rect> } | null = null;
+    for (let n = 0; n < orders.length && n < LAYOUT_TRIES; n++) {
+      const order = orders[n];
+      this.slots.clear();
+      taken.clear();
+      settle(order);
+      // Everybody looks once more, now that all the others are known.
+      for (const i of order) {
+        const slot = this.slots.get(i.id);
+        const now = taken.get(i.id);
+        const q = slot && now && best(i);
+        if (!slot || !now || !q || q.cost + 1 >= costOf(now, slot.dir, slot.ring, i)) continue;
+        taken.set(i.id, q);
+        this.slots.set(i.id, { ...slot, dir: q.dir, ring: q.ring });
+      }
+      let total = 0;
+      let worst = { cost: 0, i: order[0] };
+      for (const i of order) {
+        const slot = this.slots.get(i.id);
+        const now = taken.get(i.id);
+        const cost = slot && now ? costOf(now, slot.dir, slot.ring, i) : 1000;
+        // One label far away looks worse than two a little off.
+        total += cost + Math.max(0, cost - FAR_COST);
+        if (cost > worst.cost) worst = { cost, i };
+      }
+      if (total < least) {
+        least = total;
+        kept = { slots: new Map(this.slots), taken: new Map(taken) };
+        // Next, the same order with the worst placed label picking first.
+        orders.splice(n + 1, 0, [worst.i, ...order.filter((i) => i !== worst.i)].sort(firstUp));
+      }
+      if (total < open.length * GOOD_ENOUGH) break;
+    }
+    if (!kept) return;
+    this.slots = kept.slots;
+    taken.clear();
+    kept.taken.forEach((r, id) => taken.set(id, r));
   }
 
   /**
@@ -250,11 +409,12 @@ export class LabelLayout {
       if (!at) {
         for (const j of items) {
           const r = targets.get(j.id);
-          if (r) this.springs.set(j.id, r.x + r.w / 2 - j.x, r.y + r.h / 2 - j.y);
+          if (r) this.springs.to(j.id, r.x + r.w / 2 - j.x, r.y + r.h / 2 - j.y, 0);
         }
         return targets;
       }
-      this.springs.set(i.id, at.x + at.w / 2 - i.x, at.y + at.h / 2 - i.y);
+      // From rest: with the speed it had, a label that hopped ahead would shoot past its spot and swing back.
+      if (at.x !== from.x || at.y !== from.y) this.springs.to(i.id, at.x + at.w / 2 - i.x, at.y + at.h / 2 - i.y, 0);
       out.set(i.id, at);
     }
     return out;

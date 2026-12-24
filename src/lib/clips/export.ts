@@ -5,7 +5,8 @@
  *
  * - MP4: WebCodecs through Mediabunny, H.264 first (plays everywhere), then
  *   VP9 / AV1 / HEVC in MP4. Browsers without WebCodecs fall back to
- *   MediaRecorder in real time (MP4 where supported, else WebM).
+ *   MediaRecorder in real time (MP4 where supported, else WebM), and so does
+ *   an encoder that throws halfway.
  * - GIF: gifenc, a palette per frame, smaller settings until it fits a chat.
  *
  * The encoders are imported on demand, so they never weigh on page loads.
@@ -161,7 +162,23 @@ async function exportRecorder(job: ExportJob): Promise<ExportResult> {
  */
 export async function exportClip(job: ExportJob): Promise<ExportResult> {
   if (job.format === "gif") return exportGif(job);
-  return (await exportWebCodecs(job)) ?? exportRecorder(job);
+  return firstWorking(job, [exportWebCodecs, exportRecorder]);
+}
+
+/** An encoder can also break halfway (a driver, a tab put to sleep): then the next one starts over. A cancel ends it all. */
+export async function firstWorking(job: ExportJob, encoders: Array<(job: ExportJob) => Promise<ExportResult | null>>): Promise<ExportResult> {
+  let failure: unknown = new Error("Video export unsupported");
+  for (const encode of encoders) {
+    try {
+      const done = await encode(job);
+      if (job.signal?.aborted) throw abortError();
+      if (done) return done;
+    } catch (err) {
+      if (job.signal?.aborted) throw abortError();
+      failure = err;
+    }
+  }
+  throw failure;
 }
 
 /** Saves a blob as a file (the browser's download, or the share sheet's "save" on phones). */

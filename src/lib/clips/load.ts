@@ -7,6 +7,8 @@
  */
 import type { PrismaClient } from "@prisma/client";
 import { ownScore } from "@/lib/match-score";
+import { clockAt, fmtClock } from "@/lib/replay/clock";
+import { clockByNote } from "@/lib/replay/notes-load";
 import { resolvePlayer } from "@/lib/progress/identity";
 import { getReplayViewer } from "@/lib/replay/viewer-context";
 import { findTeamMatches, getTeamContext, listUserTeams } from "@/lib/team/load";
@@ -24,6 +26,8 @@ export type ClipScope = (typeof CLIP_SCOPES)[number];
 export interface ClipHighlight extends Highlight {
   /** Names of `players`. */
   names: string[];
+  /** Game clock at its first kill (or where a quiet clutch starts): tells two 2Ks of a player apart. */
+  clock: string;
 }
 
 export interface ClipMatch {
@@ -132,6 +136,31 @@ async function loadHead(prisma: PrismaClient, userId: string, matchId: string): 
   };
 }
 
+/** `Round.liveTick` is the sample after the last one everybody stood on, the clock's zero: `freezeEndTick`. */
+const LIVE_TICK_LAG = 8;
+
+const startOf = (h: Highlight) => h.marks[0] ?? h.focus;
+
+/** The game clock where each highlight starts, by key. Rounds whose start isn't stored are read from their frames, once per process. */
+async function clocksOf(
+  prisma: PrismaClient,
+  matchId: string,
+  rounds: Array<{ number: number; liveTick: number | null; bombs: Array<{ tick: number; type: string }> }>,
+  highlights: Highlight[]
+): Promise<Map<string, string>> {
+  const byNumber = new Map(rounds.map((r) => [r.number, r]));
+  const known = highlights.flatMap((h) => {
+    const r = byNumber.get(h.round);
+    if (r?.liveTick == null) return [];
+    const bombEvents = r.bombs.filter((b) => b.type === "PLANTED").map((b) => ({ tick: b.tick, type: "PLANTED" as const, x: 0, y: 0, z: 0, site: null }));
+    return [[h.key, clockAt({ bombEvents, freezeEnd: r.liveTick - LIVE_TICK_LAG }, startOf(h))] as const];
+  });
+  const out = new Map(known);
+  const rest = highlights.filter((h) => !out.has(h.key)).map((h) => ({ id: h.key, roundNumber: h.round, tick: startOf(h) }));
+  for (const [key, seconds] of await clockByNote(prisma, matchId, rest)) out.set(key, fmtClock(seconds));
+  return out;
+}
+
 async function loadMatches(prisma: PrismaClient, heads: Head[], scope: ClipScope, me: string[]): Promise<ClipMatch[]> {
   const rows = await prisma.match.findMany({
     where: { id: { in: heads.map((h) => h.id) } },
@@ -149,27 +178,31 @@ async function loadMatches(prisma: PrismaClient, heads: Head[], scope: ClipScope
           number: true,
           startTick: true,
           endTick: true,
+          liveTick: true,
           winner: true,
           ctScore: true,
           tScore: true,
           kills: { select: { tick: true, attackerSteamId: true, victimSteamId: true, weapon: true, headshot: true } },
           bombs: { orderBy: { tick: "asc" }, select: { tick: true, type: true, playerSteamId: true } },
+          ticks: { select: { id: true } },
         },
       },
     },
   });
   const byId = new Map(rows.map((r) => [r.id, r]));
-  return heads.flatMap((head) => {
+  const read = async (head: Head): Promise<ClipMatch | null> => {
     const m = byId.get(head.id);
-    if (!m) return [];
+    if (!m) return null;
     const finalTeamBySteamId = new Map<string, Side>(m.players.map((p) => [p.steamId, p.team === "T" ? "T" : "CT"]));
     const nameOf = new Map(m.players.map((p) => [p.steamId, p.name]));
+    // A round without stored positions has no film to show.
+    const in2D = new Set(m.rounds.flatMap((r) => (r.ticks ? [r.number] : [])));
     const all = detectHighlights({
       rounds: m.rounds.map((r) => ({ ...r, winner: r.winner === "T" ? "T" : "CT" })),
       finalTeamBySteamId,
       sideAt: createSideResolver(m.rounds),
       tickRate: m.tickRate || 64,
-    });
+    }).filter((h) => in2D.has(h.round));
     const shown = pickHighlights(
       scope === "all"
         ? all
@@ -178,17 +211,17 @@ async function loadMatches(prisma: PrismaClient, heads: Head[], scope: ClipScope
           )
     );
     const side = (scope === "me" ? head.mySide : head.teamSide ?? head.mySide) ?? "CT";
-    return [
-      {
-        id: m.id,
-        map: m.map,
-        date: m.date.toISOString(),
-        uploaded: head.uploaded,
-        score: ownScore(side, m.scoreCT, m.scoreT),
-        highlights: shown.map((h) => ({ ...h, names: h.players.map((id) => nameOf.get(id) || id) })),
-      },
-    ];
-  });
+    const clocks = await clocksOf(prisma, m.id, m.rounds, shown);
+    return {
+      id: m.id,
+      map: m.map,
+      date: m.date.toISOString(),
+      uploaded: head.uploaded,
+      score: ownScore(side, m.scoreCT, m.scoreT),
+      highlights: shown.map((h) => ({ ...h, names: h.players.map((id) => nameOf.get(id) || id), clock: clocks.get(h.key) ?? "" })),
+    };
+  };
+  return (await Promise.all(heads.map(read))).filter((m) => m !== null);
 }
 
 /**

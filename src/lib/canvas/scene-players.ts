@@ -1,12 +1,12 @@
 /** Player tokens and their labels. */
 import type { PlayerSnapshot } from "@/lib/replay/types";
 import { CANVAS_COLORS as C, alpha, grenadeStyle, sideColor } from "./palette";
-import { ellipsize, type Rect } from "./labels";
-import { NOSE, c4Icon, circle, dial, dropPath, grenadeIcon, pill, type Paint } from "./scene-shapes";
+import { ellipsize, leaderOf, type Rect } from "./labels";
+import { NOSE, c4Icon, circle, dial, dropPath, monoText, pill, type Paint } from "./scene-shapes";
 import type { Point } from "./spread";
 
-/** Token radius. */
-export const tokenRadius = (small: boolean) => (small ? 7 : 9);
+/** Token radius: the smallest that holds the player's number. */
+export const tokenRadius = (small: boolean) => (small ? 7.5 : 9.5);
 
 export interface Token extends Point {
   p: PlayerSnapshot;
@@ -16,7 +16,8 @@ export interface Token extends Point {
   r: number;
 }
 
-export function drawToken(paint: Paint, t: Token, selected: boolean, blind: number) {
+/** `slot`: the player's number, the same as in the rosters and on the timeline; it stays upright. */
+export function drawToken(paint: Paint, t: Token, slot: string, selected: boolean, blind: number) {
   const { ctx } = paint;
   const { x, y, r, p } = t;
   const color = sideColor(p.team);
@@ -55,23 +56,22 @@ export function drawToken(paint: Paint, t: Token, selected: boolean, blind: numb
   ctx.stroke();
   ctx.fillStyle = color;
   ctx.fill();
-  if (p.weapon === "C4 Explosive") c4Icon(ctx, x - Math.cos(angle) * r * 1.1, y - Math.sin(angle) * r * 1.1, 6, C.textPrimary);
+  if (p.weapon === "C4 Explosive") c4Icon(ctx, x - Math.cos(angle) * r * 1.35, y - Math.sin(angle) * r * 1.35, 5.5, C.textPrimary);
   if (blind > 0) {
-    circle(ctx, x, y, r * 0.78);
+    // White like the player's screen.
+    circle(ctx, x, y, r * 0.8);
     ctx.fillStyle = C.textPrimary;
     ctx.fill();
-    grenadeIcon(ctx, "FLASH", x, y, r * 0.66, C.canvas);
   }
+  if (slot) monoText(paint, slot, x, y + 0.5, paint.small ? 10 : 12, C.canvas);
 }
 
+/** "full" (the selected player): nick, weapon, HP. "small": nick and an HP bar. "nick": somebody who just died. */
 export type LabelMode = "full" | "small" | "nick";
 
 /** A label's text and size. */
 export interface LabelText {
   mode: LabelMode;
-  /** The player's number, and the room it takes. */
-  slot: string;
-  slotW: number;
   name: string;
   weapon: string;
   /** Empty when the number isn't shown. */
@@ -81,7 +81,9 @@ export interface LabelText {
   h: number;
 }
 
-const MAX_NICK_PX = { full: 104, small: 72, nick: 92 };
+const MAX_NICK_PX = { small: 94, normal: 128 };
+/** A nick this little over the limit is shown whole: "Tele…" for "Telefon" helps nobody. */
+const NICK_SLACK = 1.15;
 
 /** Measures label texts; widths are cached, because measuring is the slow part. */
 export class LabelType {
@@ -111,19 +113,19 @@ export class LabelType {
   hpFont = (size: number) => `700 ${size}px ${this.fonts.mono}`;
   weaponFont = (size: number) => `500 ${size}px ${this.fonts.mono}`;
 
-  layout(ctx: CanvasRenderingContext2D, player: { slot: string; name: string; health: number; weapon: string }, mode: LabelMode, small: boolean): LabelText {
-    const { slot, name, health, weapon } = player;
+  layout(ctx: CanvasRenderingContext2D, player: { name: string; health: number; weapon: string }, mode: LabelMode, small: boolean): LabelText {
+    const { name, health, weapon } = player;
     const size = 12;
     const nick = this.nickFont(size);
-    const key = `${mode}|${small}|${name}`;
+    const key = `${small}|${name}`;
     let cut = this.names.get(key);
     if (cut === undefined) {
-      cut = ellipsize(name, small ? MAX_NICK_PX.small : MAX_NICK_PX[mode], (s) => this.width(ctx, nick, s));
+      const max = small ? MAX_NICK_PX.small : MAX_NICK_PX.normal;
+      cut = this.width(ctx, nick, name) <= max * NICK_SLACK ? name : ellipsize(name, max, (s) => this.width(ctx, nick, s));
       this.names.set(key, cut);
     }
-    const slotW = slot ? this.width(ctx, this.hpFont(size), slot) + 5 : 0;
-    const nameW = slotW + this.width(ctx, nick, cut);
-    const base = { mode, slot, slotW, name: cut, size };
+    const nameW = this.width(ctx, nick, cut);
+    const base = { mode, name: cut, size };
     if (mode === "nick") return { ...base, weapon: "", hp: "", w: nameW + 10, h: size + 8 };
     const hpW = this.width(ctx, this.hpFont(size), "100");
     if (mode === "full") {
@@ -144,35 +146,34 @@ export interface LabelLook {
   selected: boolean;
 }
 
+/** Joins a player to a label that had to move away. Draw every line before the first label, so none runs over a nick. */
+export function drawLeader({ ctx }: Paint, box: Rect, look: LabelLook) {
+  const line = leaderOf(look.anchor, box);
+  if (!line) return;
+  ctx.beginPath();
+  ctx.moveTo(line.x1, line.y1);
+  ctx.lineTo(line.x2, line.y2);
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = alpha(C.canvas, 0.5);
+  ctx.stroke();
+  ctx.lineWidth = 1.25;
+  ctx.strokeStyle = look.color;
+  ctx.stroke();
+}
+
 export function drawLabel(paint: Paint, type: LabelType, text: LabelText, box: Rect, look: LabelLook) {
   const { ctx } = paint;
   const { x, y, w, h } = box;
-  const { selected, color, anchor, health } = look;
-  const px = Math.max(x, Math.min(anchor.x, x + w));
-  const py = Math.max(y, Math.min(anchor.y, y + h));
-  const far = Math.hypot(px - anchor.x, py - anchor.y);
-  if (far > anchor.r + 8) {
-    ctx.beginPath();
-    ctx.moveTo(anchor.x + ((px - anchor.x) / far) * anchor.r, anchor.y + ((py - anchor.y) / far) * anchor.r);
-    ctx.lineTo(px, py);
-    ctx.lineWidth = 1.2;
-    ctx.strokeStyle = alpha(color, 0.8);
-    ctx.stroke();
-  }
+  const { selected, color, health } = look;
   pill(ctx, x, y, w, h, selected ? C.accent : alpha(C.canvas, 0.84));
   const { size, mode } = text;
   const ink = selected ? C.canvas : C.textPrimary;
   const line1 = mode === "nick" ? y + h / 2 : y + 3 + size / 2;
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
-  if (text.slot) {
-    ctx.font = type.hpFont(size);
-    ctx.fillStyle = selected ? C.canvas : color;
-    ctx.fillText(text.slot, x + 5, line1 + 0.5);
-  }
   ctx.font = type.nickFont(size);
   ctx.fillStyle = mode === "nick" && !selected ? C.textSecondary : ink;
-  ctx.fillText(text.name, x + 5 + text.slotW, line1 + 0.5);
+  ctx.fillText(text.name, x + 5, line1 + 0.5);
   if (mode === "nick") return;
 
   if (text.weapon) {

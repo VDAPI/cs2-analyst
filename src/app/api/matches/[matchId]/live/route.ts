@@ -7,6 +7,7 @@ import { getLiveAccess } from "@/lib/live/access";
 import { liveAnswer, liveNotFound } from "@/lib/live/http";
 import { canLead, liveKeys } from "@/lib/live/rules";
 import { claimStream, endSession, startSession } from "@/lib/live/session";
+import { liveStartSchema } from "@/lib/replay/live-schema";
 import { SSE_HEADERS, liveStream } from "@/lib/live/stream";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +29,11 @@ export async function GET(req: NextRequest, { params }: Props) {
   return new Response(liveStream({ prisma, matchId, access, conn, signal: req.signal }), { headers: SSE_HEADERS });
 }
 
-/** POST: start leading (owner, coach), or go on from another device. 409 when somebody else leads. */
+/**
+ * POST { take? }: start leading (owner, coach), or go on from another device.
+ * 409 when somebody else leads, unless `take`: then the session goes on under
+ * the new leader and nobody has to join again.
+ */
 export async function POST(req: NextRequest, { params }: Props) {
   const { matchId } = await params;
   const userId = await sessionUserId(req);
@@ -37,13 +42,16 @@ export async function POST(req: NextRequest, { params }: Props) {
   if (!canLead(access.team.role)) return NextResponse.json({ error: "Only the owner and the coach lead" }, { status: 403 });
   const limited = await rateLimit("write", access.userId);
   if (limited) return limited;
+  const body = liveStartSchema.safeParse(await req.json().catch(() => null));
+  if (!body.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   return liveAnswer(async () => {
-    const key = await startSession({
+    const session = {
       matchId,
       teamId: access.team.id,
       leader: { userId: access.userId, name: access.name },
       startedAt: Date.now(),
-    });
+    };
+    const key = await startSession(session, body.data.take);
     return key ? NextResponse.json({ key }) : NextResponse.json({ error: "taken" }, { status: 409 });
   });
 }

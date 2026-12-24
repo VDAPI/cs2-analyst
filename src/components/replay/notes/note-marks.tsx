@@ -1,44 +1,66 @@
 "use client";
 
-import { useContext } from "react";
+import { useContext, useLayoutEffect, useMemo } from "react";
+import { Pencil } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
-import { cn } from "@/lib/utils/cn";
-import { TimeScaleContext } from "../timeline/scale-context";
+import { freeX, MARK_GAP, ROW_Y, thin } from "../timeline/layout";
+import { EventRowContext, TimeScaleContext } from "../timeline/scale-context";
 import { useNoteMarks } from "./notes-provider";
 import { useNotes, useNotesApi } from "./notes-store";
 
-/** Moments of the round as dots on the timeline (its `children`); a ring is the unsaved sketch. */
+/**
+ * Moments of the round as pencils on the timeline's row of mistakes (its
+ * `children`); an outlined one is the unsaved sketch. The timeline does the
+ * clicks and hints; keyboards have the notes list.
+ */
 export function NoteMarks() {
   const t = useT();
   const scale = useContext(TimeScaleContext);
+  const row = useContext(EventRowContext);
   const store = useNotesApi();
   const notes = useNotes((s) => s.notes);
-  const marks = useNoteMarks();
-  if (!scale) return null;
+  const all = useNoteMarks();
 
-  const open = (id: string) => {
-    const note = notes.find((n) => n.id === id);
-    if (note) store.getState().open(note);
-    else store.getState().startDrawing();
-  };
+  const marks = useMemo(() => {
+    if (!scale || !row) return [];
+    const taken = [...row.taken];
+    return thin(all, (m) => scale.tickToX(m.tick), MARK_GAP).map((m) => {
+      const x = freeX(m.x, taken, scale.width);
+      taken.push(x);
+      return { ...m, x };
+    });
+  }, [all, scale, row]);
+
+  useLayoutEffect(() => {
+    if (!row) return;
+    const text = (id: string) =>
+      id === "sketch" ? t("replay2d.draw.sketch") : notes.find((n) => n.id === id)?.text || t("replay2d.draw.drawing");
+    row.extras.current = marks.map(({ x, items }) => ({
+      x,
+      label: text(items[0].id) + (items.length > 1 ? ` +${items.length - 1}` : ""),
+      // Several notes on one mark: every click opens the next one.
+      open: () => {
+        const { activeId, open, startDrawing } = store.getState();
+        const next = items[(items.findIndex((m) => m.id === activeId) + 1) % items.length];
+        const note = notes.find((n) => n.id === next.id);
+        if (note) open(note);
+        else startDrawing();
+      },
+    }));
+    return () => {
+      row.extras.current = [];
+    };
+  }, [row, marks, notes, store, t]);
+
   return marks.map((m) => (
-    <button
-      key={m.id}
-      type="button"
-      // The list does the same for keyboards; on touch the dot would take the scrub.
-      tabIndex={-1}
+    <Pencil
+      key={m.items[0].id}
       aria-hidden
-      title={m.draft ? t("replay2d.draw.sketch") : notes.find((n) => n.id === m.id)?.text || t("replay2d.draw.drawing")}
-      onClick={() => open(m.id)}
-      style={{ left: scale.tickToX(m.tick) }}
-      className="absolute -top-2 flex h-4 w-4 -translate-x-1/2 items-center justify-center [@media(pointer:fine)]:pointer-events-auto"
-    >
-      <span
-        className={cn(
-          "h-2.5 w-2.5 rounded-full shadow-[0_0_0_2px_var(--surface-1)]",
-          m.draft ? "border-2 border-[var(--accent-2)] bg-[var(--surface-1)]" : "bg-[var(--accent-2)]"
-        )}
-      />
-    </button>
+      size={14}
+      strokeWidth={2.25}
+      className="absolute -translate-x-1/2 -translate-y-1/2 fill-[var(--accent-2)] text-[var(--accent-2)] [filter:drop-shadow(0_0_1px_var(--surface-1))_drop-shadow(0_0_1px_var(--surface-1))] data-[draft=true]:fill-none"
+      data-draft={m.items[0].draft}
+      style={{ left: m.x, top: ROW_Y }}
+    />
   ));
 }

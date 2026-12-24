@@ -37,6 +37,8 @@ export function ClipsView({ matches, maps }: { matches: ClipMatch[]; maps: Recor
   const [picked, setPicked] = useState({ match: matches[0], highlight: matches[0].highlights[0] });
   const [place, past] = useScrolledPast<HTMLDivElement>();
   const [height, setHeight] = useState<number>();
+  /** Another play would end the file being recorded. */
+  const [recording, setRecording] = useState(false);
 
   const { match, highlight } = picked;
   const clip = useMemo<PlayableClip>(() => {
@@ -63,18 +65,21 @@ export function ClipsView({ matches, maps }: { matches: ClipMatch[]; maps: Recor
   }, [place, past]);
 
   return (
-    <div className="grid md:grid-cols-[minmax(0,min(592px,calc(100dvh-240px)))_minmax(320px,1fr)]">
+    <div className="grid grow max-md:content-start md:grid-cols-[minmax(0,min(760px,calc(100dvh-184px)))_minmax(320px,1fr)]">
       <div ref={place} style={past ? { height } : undefined} className="min-w-0 border-b border-[var(--border)] md:!h-auto md:border-b-0 md:border-r">
         <div className={cn("md:sticky md:top-0", past && "max-md:fixed max-md:inset-x-0 max-md:top-[var(--topbar-height)] max-md:z-30")}>
           <ClipPlayer
             clip={clip}
             flat
             mini={past}
+            onRecording={setRecording}
             replayHref={momentReplayPath(match.id, { round: highlight.round, tick: highlight.from, player: highlight.steamId })}
           />
         </div>
       </div>
-      <ClipList matches={matches} selected={clipKey(match, highlight)} onSelect={(m, h) => setPicked({ match: m, highlight: h })} />
+      <div inert={recording} className={cn("min-w-0 transition-opacity", recording && "opacity-40")}>
+        <ClipList matches={matches} selected={clipKey(match, highlight)} onSelect={(m, h) => setPicked({ match: m, highlight: h })} />
+      </div>
     </div>
   );
 }

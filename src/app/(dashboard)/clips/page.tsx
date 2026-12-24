@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
-import { ChevronRight, Clapperboard, Upload } from "lucide-react";
+import { Clapperboard, Upload, X } from "lucide-react";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
@@ -43,6 +43,12 @@ export default async function ClipsPage({ searchParams }: Props) {
   // A match that isn't theirs, or is gone: everything instead of an error.
   if (query.match && !data) data = await loadClips(prisma, { userId: session.user.id, scope });
 
+  const addMatches = (
+    <Link href="/upload" className={buttonVariants({ variant: "cta" })}>
+      <Upload className="h-4 w-4" aria-hidden />
+      {t("progress.upload")}
+    </Link>
+  );
   if (!data) {
     return (
       <div className="space-y-4">
@@ -51,12 +57,7 @@ export default async function ClipsPage({ searchParams }: Props) {
           icon={Clapperboard}
           title={t("replay2d.moments.empty")}
           description={t("replay2d.moments.emptyBody")}
-          action={
-            <Link href="/upload" className={buttonVariants({ variant: "cta" })}>
-              <Upload className="h-4 w-4" aria-hidden />
-              {t("progress.upload")}
-            </Link>
-          }
+          action={addMatches}
         />
       </div>
     );
@@ -65,20 +66,43 @@ export default async function ClipsPage({ searchParams }: Props) {
   const matches = data.matches.filter((m) => m.highlights.length > 0);
   const maps = Object.fromEntries(matches.map((m) => [m.map, reportClipContext(m.id, m.map).mapConfig]));
   const one = inMatch ? data.matches[0] : null;
+  const everything = clipsHref(query.scope ? data.scope : null, undefined);
+  const oneName = one && (
+    <>
+      {mapDisplayName(one.map)} <span className="ml-1.5 font-mono tabular-nums">{one.score.join(":")}</span>
+    </>
+  );
+  /** "Mirage 13:8 ×": the list is about one match, and the way out of it. */
+  const filter = one && (
+    <span className="flex h-9 w-fit items-center rounded-lg border border-[var(--border-active)] bg-[var(--accent-muted)] text-sm text-[var(--text-primary)] pointer-coarse:h-11">
+      {one.uploaded ? (
+        <Link href={`/matches/${one.id}`} className="flex h-full items-center pl-3 pr-2 hover:underline">
+          {oneName}
+        </Link>
+      ) : (
+        <span className="pl-3 pr-2">{oneName}</span>
+      )}
+      <Link
+        href={everything}
+        aria-label={t("replay2d.moments.allMatches")}
+        title={t("replay2d.moments.allMatches")}
+        className="flex h-full w-9 items-center justify-center border-l border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] pointer-coarse:w-11"
+      >
+        <X className="h-4 w-4" aria-hidden />
+      </Link>
+    </span>
+  );
+  /** Nothing here: the one thing that can change it. Without a picked scope every one of them was tried. */
+  const wayOn = one ? { href: everything, label: t("replay2d.moments.allMatches") } : query.scope && data.scope !== "all" ? { href: clipsHref("all", undefined), label: t("replay2d.moments.everyone") } : null;
 
   return (
     // The strip of the scrolled-away player is `fixed`; a size container would hold it in.
-    <Studio className="[container-type:normal]!">
+    <Studio className="flex flex-col [container-type:normal]! md:-mb-6 md:min-h-[calc(100dvh-var(--topbar-height))] lg:min-h-dvh">
       <StudioHeader
         title={t("replay2d.moments.title")}
         meta={
           <>
-            {one?.uploaded && (
-              <Link href={`/matches/${one.id}`} className="hidden min-h-10 items-center sm:flex hover:text-[var(--text-primary)]">
-                {mapDisplayName(one.map)} <span className="ml-1.5 font-mono">{one.score.join(":")}</span>
-                <ChevronRight className="h-4 w-4" aria-hidden />
-              </Link>
-            )}
+            {filter && <div className="max-sm:hidden">{filter}</div>}
             {data.scopes.length > 1 && (
               <nav aria-label={t("replay2d.moments.scopeLabel")} className="flex">
                 {data.scopes.map((s) => (
@@ -101,8 +125,24 @@ export default async function ClipsPage({ searchParams }: Props) {
           </>
         }
       />
+      {filter && <div className="border-b border-[var(--border)] px-3 py-1.5 sm:hidden">{filter}</div>}
       {matches.length === 0 ? (
-        <EmptyState icon={Clapperboard} title={t("replay2d.moments.none")} description={t("replay2d.moments.noneBody")} />
+        <div className="p-4 sm:p-5">
+          <EmptyState
+            icon={Clapperboard}
+            title={t("replay2d.moments.none")}
+            description={t("replay2d.moments.noneBody")}
+            action={
+              wayOn ? (
+                <Link href={wayOn.href} className={buttonVariants({ variant: "primary" })}>
+                  {wayOn.label}
+                </Link>
+              ) : (
+                addMatches
+              )
+            }
+          />
+        </div>
       ) : (
         <ClipsView key={`${data.scope}-${one?.id ?? ""}`} matches={matches} maps={maps} />
       )}

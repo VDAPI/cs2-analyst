@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState, type ComponentType, type RefObject } from "react";
-import { Eraser, Loader2, MapPin, MoveUpRight, Undo2 } from "lucide-react";
+import { Loader2, MapPin, MoveUpRight, Trash2, Undo2 } from "lucide-react";
 import { Button, useToast } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { MAX_NOTE_TEXT, NOTE_COLORS, type NoteColor } from "@/lib/replay/notes";
@@ -9,6 +9,7 @@ import type { DrawTool } from "@/lib/replay/sketch";
 import { cn } from "@/lib/utils/cn";
 import { useStage } from "../stage/stage-context";
 import { sketchEmpty, useNotes, useNotesApi } from "./notes-store";
+import { useDrawLayer } from "./use-draw-layer";
 
 /** A scribble: the pencil already means "draw" in the bottom bar. */
 function Squiggle({ className }: { className?: string }) {
@@ -32,7 +33,7 @@ const SWATCH: Record<NoteColor, string> = {
 };
 
 const button =
-  "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-transparent text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--text-primary)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none disabled:pointer-events-none disabled:opacity-35";
+  "flex h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11 shrink-0 items-center justify-center rounded-lg border border-transparent text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--text-primary)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none disabled:pointer-events-none disabled:opacity-35";
 const pressed = "border-[var(--border-active)] bg-[var(--accent-muted)] text-[var(--text-primary)]";
 
 /** Side panels fit next to the map from here (same line as the player's layout). */
@@ -112,15 +113,15 @@ export function DrawTools({ frame }: { frame: RefObject<HTMLDivElement | null> }
   /** On a phone the field gets the whole row while the keyboard is up. */
   const onlyField = docked && typing;
   const { setTool, setColor, setText, undo, clear } = store.getState();
+  useDrawLayer();
 
   /** Says who will read it. */
   const noteFor = t(forTeam ? "replay2d.draw.noteForTeam" : "replay2d.draw.noteForYou");
 
   async function save() {
     const ok = await store.getState().save();
+    // A saved note is on the map, the timeline and the list: only a failure needs words.
     if (!ok) toast({ title: t("replay2d.draw.saveFailed"), variant: "error" });
-    // With the list on the screen the new row says it.
-    else if (!store.getState().listOpen) toast({ title: t("replay2d.draw.saved"), variant: "success", duration: 2500 });
   }
 
   return (
@@ -184,7 +185,7 @@ export function DrawTools({ frame }: { frame: RefObject<HTMLDivElement | null> }
             <Undo2 className="h-5 w-5" aria-hidden />
           </button>
           <button type="button" className={button} onClick={clear} disabled={!hasShapes} aria-label={t("replay2d.draw.clear")} title={t("replay2d.draw.clear")}>
-            <Eraser className="h-5 w-5" aria-hidden />
+            <Trash2 className="h-5 w-5" aria-hidden />
           </button>
         </div>
         <input
@@ -197,9 +198,9 @@ export function DrawTools({ frame }: { frame: RefObject<HTMLDivElement | null> }
           aria-label={noteFor}
           enterKeyHint="done"
           autoComplete="off"
-          className="h-10 min-w-0 flex-1 rounded-lg border border-[var(--border-hover)] bg-[var(--surface-3)] px-3 text-base text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent)] focus:outline-none lg:text-[15px]"
+          className="h-10 min-w-0 flex-1 pointer-coarse:h-11 rounded-lg border border-[var(--border-hover)] bg-[var(--surface-3)] px-3 text-base text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent)] focus:outline-none lg:text-[15px]"
         />
-        <Button type="submit" variant="cta" className="ml-1 h-10 shrink-0" disabled={empty || saving} onPointerDown={(e) => e.preventDefault()}>
+        <Button type="submit" variant="cta" className="ml-1 h-10 shrink-0 pointer-coarse:h-11" disabled={empty || saving} onPointerDown={(e) => e.preventDefault()}>
           {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
           {t("replay2d.draw.save")}
         </Button>

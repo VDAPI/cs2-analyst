@@ -4,9 +4,11 @@
  *   npx tsx --tsconfig tsconfig.json scripts/test-scene.ts
  */
 import assert from "node:assert/strict";
-import { LabelLayout, ellipsize, overlaps, type LabelItem, type Rect } from "@/lib/canvas/labels";
+import { LabelLayout, ellipsize, leaderOf, lineHits, overlaps, type LabelItem, type Rect } from "@/lib/canvas/labels";
 import { Springs, TimerLayout, spreadTokens, type Circle, type Point } from "@/lib/canvas/spread";
 import { buildFloorMask, castCone } from "@/lib/canvas/floor-mask";
+import { BombClock } from "@/lib/canvas/scene-events";
+import type { Paint } from "@/lib/canvas/scene-shapes";
 import { blindLeft, bombAt, cloudTicks, roundFacts, shortWeapon } from "@/lib/canvas/scene-round";
 import type { KillEvent, PlayerSnapshot, ReplayGrenadeEvent, RoundData } from "@/lib/replay/types";
 
@@ -133,7 +135,7 @@ test("ten players walking for a minute: no overlap in any frame, no flicker", ()
     console.log(`   seed ${seed}: ${layout.moves} moves, ${jumps} hops, ${bounces} bounces, ${hidden} hidden in ${shown} labels`);
     assert.ok(hidden / shown < 0.002, `hidden ${hidden}`);
     assert.ok(jumps / shown < 0.01, `hops ${jumps}`);
-    assert.ok(bounces <= 2, `bounces ${bounces}`);
+    assert.ok(bounces <= 1, `bounces ${bounces}`);
     assert.ok(layout.moves / (SECONDS * 10) < 0.7, `moves ${layout.moves}`);
   }
 });
@@ -160,6 +162,69 @@ test("after a jump the layout doesn't depend on what was before", () => {
 test("a view too small for any label hides them instead of stacking", () => {
   const spots = new LabelLayout().place({ items: [item(0, 20, 20), item(1, 25, 25)], blocks: [], soft: [], view: { x: 0, y: 0, w: 40, h: 40 } }, 0);
   assert.equal(spots.size, 0);
+  // Before the round loads there is nobody to label.
+  assert.equal(new LabelLayout().place({ items: [], blocks: [], soft: [], view: VIEW }, 0).size, 0);
+});
+
+/** Labels run over by the line of another player. */
+function lineOverLabel(rects: Map<string, Rect>, items: LabelItem[]): number {
+  return items.reduce((n, i) => {
+    const own = rects.get(i.id);
+    const line = own && leaderOf(i, own);
+    return n + (line ? [...rects].filter(([id, r]) => id !== i.id && lineHits(line, r)).length : 0);
+  }, 0);
+}
+
+test("a line to a player: from the token's edge, none when the label is close", () => {
+  const token = { x: 100, y: 100, r: 9 };
+  assert.equal(leaderOf(token, { x: 80, y: 113, w: 40, h: 20 }), null);
+  const line = leaderOf(token, { x: 160, y: 90, w: 40, h: 20 });
+  assert.deepEqual(line, { x1: 109, y1: 100, x2: 160, y2: 100 });
+  assert.ok(line && lineHits(line, { x: 120, y: 95, w: 10, h: 10 }));
+  assert.ok(line && !lineHits(line, { x: 120, y: 101, w: 10, h: 10 }) && !lineHits(line, { x: 170, y: 95, w: 10, h: 10 }));
+});
+
+test("five players in a spawn corner: no line runs over somebody's nick", () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const rnd = random(seed);
+    // The view's edge leaves room on one side only, as at T spawn on Mirage.
+    const points = Array.from({ length: 5 }, () => ({ x: 850 + rnd() * 35, y: 300 + rnd() * 35 }));
+    spreadTokens(points, R, []);
+    const items = points.map((p, i) => ({ ...item(i, p.x, p.y), h: 20 }));
+    const spots = new LabelLayout().place({ items, blocks: [], soft: [], view: VIEW }, 0);
+    assert.equal(spots.size, 5, `seed ${seed}`);
+    assert.equal(lineOverLabel(spots, items), 0, `seed ${seed}`);
+  }
+});
+
+test("the shot that killed somebody stays clear of their nick", () => {
+  const clear = { x1: 450, y1: 100, x2: 450, y2: 350 };
+  const layout = new LabelLayout();
+  const alive = { ...item(0, 450, 350), h: 20 };
+  const other = { x: 450, y: 385, r: 20 };
+  const input = { blocks: [other], soft: [], view: VIEW };
+  layout.place({ items: [alive], ...input }, 0);
+  let box: Rect | undefined;
+  for (let f = 0; f < 30; f++) box = layout.place({ items: [{ ...alive, clear }], ...input }, 1 / 60).get("p0");
+  assert.ok(box && !lineHits(clear, box));
+});
+
+test("bomb: seconds inside the ring, beside it while somebody stands there", () => {
+  const drawn: Point[] = [];
+  const ctx = new Proxy({}, { get: (_, key) => (key === "fillText" ? (_text: string, x: number, y: number) => drawn.push({ x, y }) : () => undefined), set: () => true });
+  const paint = { ctx, tick: 0, small: false, pulse: true, fonts: { sans: "", mono: "" } } as unknown as Paint;
+  const bomb = { x: 100, y: 100, r: 17, seconds: 30, color: "#FFC23D" };
+  const clock = new BombClock();
+  assert.equal(clock.draw(paint, bomb, [], 0), null);
+  assert.ok(Math.hypot(drawn[0].x - 100, drawn[0].y - 100) < 10);
+  const defuser = { x: 103, y: 102, r: 9.5 };
+  const body = { x: 100, y: 128, r: 8 };
+  const box = clock.draw(paint, bomb, [defuser, body], 0);
+  assert.ok(box);
+  for (const t of [defuser, body]) assert.ok(Math.hypot(box.x - t.x, box.y - t.y) > t.r + 8);
+  // Stays put while they shuffle about.
+  const again = clock.draw(paint, bomb, [{ ...defuser, x: 97 }, body], 0);
+  assert.deepEqual(again, box);
 });
 
 test("springs arrive without overshoot; dt 0 lands at once", () => {

@@ -5,6 +5,7 @@
  */
 import {
   canDeleteNote,
+  canEditNote,
   canSeeNote,
   canShareNote,
   canWriteNotes,
@@ -22,9 +23,12 @@ import {
   type NoteShape,
 } from "@/lib/replay/notes";
 import { newNoteSchema, parseDrawing } from "@/lib/replay/note-schema";
-import { curveThrough, finishArrow, finishShape, finishStroke, noteAlpha, simplify, type Pt } from "@/lib/replay/sketch";
+import { curveThrough, noteAlpha, type Pt } from "@/lib/replay/sketch";
+import { finishArrow, finishShape, finishStroke, simplify } from "@/lib/replay/stroke";
 import { bodyLimitFor } from "@/lib/security/body-limit";
-import { nextStep, orderNotes } from "@/components/replay/notes/order";
+import { shapeCovers } from "@/components/replay/notes/draw-shapes";
+import { quietSide } from "@/components/replay/notes/quiet-side";
+import { nextStep, orderNotes, withSketches } from "@/components/replay/notes/order";
 
 const checks: [string, boolean][] = [];
 const check = (label: string, ok: boolean) => checks.push([label, ok]);
@@ -55,6 +59,10 @@ check("the coach and the owner delete", canDeleteNote(teamNote, "kuba", "COACH")
 check("another player does not", !canDeleteNote(teamNote, "bob", "PLAYER"));
 check("someone outside the team does not", !canDeleteNote(teamNote, "x", null));
 check("a coach never deletes a private note", !canDeleteNote(oldNote, "kuba", "COACH") && !canDeleteNote(oldNote, "kuba", null));
+
+check("only the author changes the words, a coach doesn't", canEditNote(teamNote, player) && !canEditNote(teamNote, coach) && !canEditNote(teamNote, owner));
+check("an old private note is changed by its author", canEditNote(oldNote, owner) && canEditNote(oldNote, alone));
+check("an author outside the team, or of another team's note, can't", !canEditNote({ userId: "x", teamId: "T1" }, stranger) && !canEditNote({ userId: "ann", teamId: "T2" }, player));
 
 check("only the author shares an old note", canShareNote(oldNote, owner) && !canShareNote(oldNote, coach));
 check("nothing to share twice or without a team", !canShareNote({ userId: "pov", teamId: "T1" }, owner) && !canShareNote(oldNote, alone));
@@ -131,6 +139,25 @@ check("curve with a doubled point is finite", curve.length === 3 && curve.every(
 check("on the map for 3 s either side", noteAlpha(1000, 1000) === 1 && noteAlpha(1000, 1000 + 150) === 1 && noteAlpha(1000, 1000 + 192) === 0 && noteAlpha(1000, 700) === 0);
 check("fades at the ends", noteAlpha(1000, 1000 + 185) > 0 && noteAlpha(1000, 1000 + 185) < 1);
 
+{
+  const flat = (x: number, y: number) => ({ x, y });
+  const way: Pt[] = [[0, 0], [300, 0], [300, 300]];
+  const covers = shapeCovers([{ type: "arrow", color: "ct", points: way }], flat, 1);
+  const gap = Math.max(...covers.slice(1).map((c, i) => Math.hypot(c.x - covers[i].x, c.y - covers[i].y)));
+  check("labels keep off the whole arrow, both ends included", covers[0].x === 0 && covers.at(-1)?.y === 300 && gap < 24);
+  check("a scribble stays cheap", shapeCovers([{ type: "pen", color: "ct", points: packed ?? [] }], flat, 1).length < 140);
+}
+
+// ─── The sentence over the map ─────────────────────────────
+{
+  const box = { y: 564, w: 300, h: 30 };
+  const side = (...xs: number[]) => quietSide(xs.map((x) => ({ x, y: 580 })), 800, box);
+  check("the sentence stays in the middle when nobody stands there", side() === "center" && side(60, 740) === "center");
+  check("it steps aside from a player at the bottom", side(400) === "left" && side(400, 100) === "right");
+  check("no better corner: the middle", side(400, 100, 700) === "center");
+  check("players higher up don't count", quietSide([{ x: 400, y: 300 }], 800, box) === "center");
+}
+
 // ─── Order: one after another ──────────────────────────────
 const n = (id: string, roundNumber: number, tick: number, seen = true) => ({ id, roundNumber, tick, seen, createdAt: id });
 const list = orderNotes([n("c", 3, 900), n("a", 2, 100), n("b", 3, 800, false)]);
@@ -139,6 +166,9 @@ check("starts at the first unseen", nextStep(list, null, 1)?.id === "b");
 check("starts at the first when all are seen", nextStep([n("a", 1, 1), n("b", 1, 2)], null, 1)?.id === "a");
 check("goes on and back", nextStep(list, "b", 1)?.id === "c" && nextStep(list, "b", -1)?.id === "a");
 check("stops at the ends", nextStep(list, "c", 1) === null && nextStep(list, "a", -1) === null && nextStep([], null, 1) === null);
+
+const rowIds = withSketches(list, [{ round: 9, tick: 1, id: "z" }, { round: 3, tick: 850, id: "y" }, { round: 1, tick: 5, id: "x" }]).map((r) => r.note?.id ?? r.sketch?.id);
+check("unsaved sketches stand at their moments", rowIds.join("") === "xabycz");
 
 let failed = 0;
 for (const [label, ok] of checks) {

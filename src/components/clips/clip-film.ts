@@ -4,7 +4,7 @@
  * through this. Browser-only, no React.
  */
 import { pageFont } from "@/lib/canvas/page-font";
-import { EXPORT_INSET, clipClock, drawClipFrame, drawExportOverlay, followCamera, type ClipCamera, type ClipScene } from "@/lib/canvas/clip-render";
+import { EXPORT_INSET, clipClock, drawClipFrame, drawExportOverlay, followCamera, groupCamera, type ClipCamera, type ClipScene } from "@/lib/canvas/clip-render";
 import { STAGE_SIZE, createScene, type Scene } from "@/lib/canvas/scene";
 import { noteAlpha } from "@/lib/replay/sketch";
 import type { RoundData } from "@/lib/replay/types";
@@ -13,10 +13,12 @@ import { drawNoteShapes } from "@/components/replay/notes/draw-shapes";
 import type { PlayableClip } from "./use-clip-scene";
 
 export interface RenderOptions {
-  /** Width the picture is laid out for, CSS px: smaller makes players and names larger. */
-  layout?: number;
-  /** Leaves the title, the kills and the clock out. */
-  bare?: boolean;
+  /**
+   * Leaves the title, the kills and the clock out, for a picture this many CSS
+   * px wide: players and names keep their size on the screen. Without it the
+   * frame is the file's, scaled.
+   */
+  bare?: number;
   /** Off for prefers-reduced-motion. */
   pulse?: boolean;
 }
@@ -113,28 +115,24 @@ export function createClipFilm(
   const said = clip.drawings?.some((d) => d.text);
   const inset = said ? { ...EXPORT_INSET, bottom: EXPORT_INSET.bottom + CAPTION_ROOM } : EXPORT_INSET;
   const map = heroes ? null : wholeMapCamera(radar, inset);
-  // A team play: halfway between everyone in it.
-  const camera = (tick: number): ClipCamera => {
-    if (map || !heroes) return map ?? wholeMapCamera(radar, inset);
-    const cams = heroes.map((steamId) => followCamera({ ...scene, steamId }, tick));
-    const mean = (f: "cx" | "cy" | "zoom") => cams.reduce((s, x) => s + x[f], 0) / cams.length;
-    return onMap({ cx: mean("cx"), cy: mean("cy"), zoom: mean("zoom") }, radar);
-  };
+  // A team play keeps everyone in it who is alive on the picture.
+  const follow = heroes && (heroes.length > 1 ? groupCamera(scene, heroes) : (tick: number) => followCamera({ ...scene, steamId: heroes[0] }, tick));
+  const camera = (tick: number): ClipCamera => map ?? (follow ? onMap(follow(tick), radar) : wholeMapCamera(radar, inset));
   return {
     camera,
     makeRender: (painter = clipPainter(c, radar)) =>
-      (ctx, size, tick, { layout = LAYOUT, bare = false, pulse } = {}) => {
+      (ctx, size, tick, { bare, pulse } = {}) => {
         drawClipFrame(ctx, size, painter, scene, {
           at: tick,
           camera: camera(tick),
-          px: size / Math.min(LAYOUT, layout),
+          px: size / Math.min(LAYOUT, bare ?? LAYOUT),
           pulse,
-          inset: bare ? undefined : inset,
+          inset: bare == null ? inset : undefined,
           under: (on, ui) => {
             for (const d of clip.drawings ?? []) drawNoteShapes(on, d.shapes, worldToCanvas, ui, noteAlpha(d.tick, tick));
           },
         });
-        if (bare) return;
+        if (bare != null) return;
         // Two notes close together: the nearer one speaks.
         const said = (clip.drawings ?? []).filter((d) => d.text).sort((a, b) => Math.abs(a.tick - tick) - Math.abs(b.tick - tick))[0];
         const caption = said?.text ? { text: said.text, alpha: noteAlpha(said.tick, tick) } : null;

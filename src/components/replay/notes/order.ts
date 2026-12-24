@@ -17,3 +17,18 @@ export function nextStep<T extends Ordered>(ordered: T[], activeId: string | nul
   if (i < 0) return ordered.find((n) => !n.seen) ?? ordered[0] ?? null;
   return ordered[i + dir] ?? null;
 }
+
+type Row<T, S> = { note: T; sketch?: undefined } | { note?: undefined; sketch: S };
+
+/** The list with the unsaved sketches, each before the first later note. */
+export function withSketches<T extends Ordered, S extends { round: number; tick: number }>(notes: T[], sketches: S[]): Row<T, S>[] {
+  const waiting = [...sketches].sort((a, b) => a.round - b.round || a.tick - b.tick);
+  const rows: Row<T, S>[] = [];
+  for (const note of notes) {
+    while (waiting[0] && (waiting[0].round < note.roundNumber || (waiting[0].round === note.roundNumber && waiting[0].tick < note.tick))) {
+      rows.push({ sketch: waiting.shift() as S });
+    }
+    rows.push({ note });
+  }
+  return [...rows, ...waiting.map((sketch) => ({ sketch }))];
+}

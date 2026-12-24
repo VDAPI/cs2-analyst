@@ -83,19 +83,21 @@ export function LivePeople() {
 
   if (!live?.view.session) return null;
   const { view, controller, matchId, viewer } = live;
+  const mayLead = !leading && canLead(viewer.team?.role);
   const people = peopleOf(view);
   const here = people.filter((p) => p.presence !== "away").length;
   const label = t("replay2d.live.watchingCount", { n: here, total: people.length });
-  const ownSession = view.session?.leader.userId === viewer.userId;
 
   async function copy() {
     const url = `${window.location.origin}/replay/${matchId}?live=1`;
     const ok = await shareOrCopy(url, t("replay2d.live.title"));
+    if (ok === "sheet") return;
     toast(ok ? { title: t("replay2d.live.copied"), variant: "success" } : { title: t("replay2d.live.copyFailed", { url }), variant: "info", duration: 15000 });
   }
 
   return (
-    <div ref={root} className="relative flex">
+    // On a phone the list hangs from the whole row, in the middle of the screen.
+    <div ref={root} className="flex lg:relative">
       <button
         ref={button}
         type="button"
@@ -108,9 +110,9 @@ export function LivePeople() {
           open && "border-[var(--border-active)]"
         )}
       >
-        <span className="hidden items-center -space-x-2 xl:flex">
+        <span className="hidden items-center gap-1 xl:flex">
           {people.slice(0, 5).map((p) => (
-            <Avatar key={p.userId} person={p} className="h-7 w-7 text-[11px] ring-2 ring-[var(--surface-2)]" />
+            <Avatar key={p.userId} person={p} className="h-7 w-7" />
           ))}
         </span>
         <Users className="h-[18px] w-[18px] text-[var(--text-secondary)] xl:hidden" aria-hidden />
@@ -122,7 +124,7 @@ export function LivePeople() {
         <div
           role="group"
           aria-label={t("replay2d.live.watching")}
-          className="absolute left-0 top-full z-40 mt-1 w-64 max-w-[calc(100vw-16px)] rounded-xl border border-[var(--border-hover)] bg-[var(--surface-2)] p-3 shadow-[var(--shadow-lg)] lg:left-auto lg:right-0"
+          className="absolute left-1/2 top-full z-40 mt-1 w-[min(20rem,calc(100vw-16px))] -translate-x-1/2 rounded-xl border border-[var(--border-hover)] bg-[var(--surface-2)] p-3 shadow-[var(--shadow-lg)] lg:left-auto lg:right-0 lg:w-64 lg:translate-x-0"
         >
           <p className="label-overline text-[var(--text-secondary)]">{t("replay2d.live.watching")}</p>
           <ul className="mt-2 max-h-56 space-y-1 overflow-y-auto">
@@ -142,7 +144,7 @@ export function LivePeople() {
             <Link2 className="h-4 w-4" aria-hidden />
             {t("replay2d.live.copyLink")}
           </Button>
-          {!leading && ownSession && canLead(viewer.team?.role) && (
+          {mayLead && (
             <Button variant="secondary" className="mt-2 w-full" disabled={view.busy} onClick={() => void controller.lead()}>
               <Radio className="h-4 w-4" aria-hidden />
               {t("replay2d.live.leadHere")}
