@@ -22,7 +22,22 @@ Właściciel 2026-12-23: budować polecane warianty bez czekania na oceny kart. 
 - 1 na 1 nadal najsłabsze: poprawa mniejsza niż w próbie z audytu (4,8 pp na 150 meczach). Dlatego 1 na 1 ma osobną bramkę.
 - Pierwszy zapis reguły w skrypcie wymagał też niższego ECE ogółem i odrzucił drzewa (1,2 wobec 1,1 pp). Zostawiliśmy regułę z karty: lepszy log loss ogółem i w 1 na 1, nigdzie ECE gorsze o > 1 pp.
 - Zestaw cech wybrany z trzech prób na tych samych 308 meczach. Liczba karabinów i AWP prawie nic nie dodaje (0,4277 wobec 0,4284), a w CS2 znaczy co innego, więc jej nie ma.
-- Na CS2 model nadal niezmierzony.
+
+## Wynik na CS2 (2026-12-24, tylko test)
+60 map pro (IEM Cologne Major 2026, CAC 2026), 1286 rund. Dema z publicznego zbioru cs2povarchive/cs2-demos (oznaczony Apache-2.0, ale pliki najpewniej z HLTV), za zgodą właściciela **tylko do testów**: nie uczyły modelu, pliki i baza testowa skasowane. Bramka w aplikacji nadal zamknięta, bo te mecze nie są w jej bazie.
+
+| | błąd | rundy | próg | |
+|---|---|---|---|---|
+| wszystkie | 1,6 pp | 1286 | 3 pp | zdane |
+| 5 na 5 | 0,0 pp | 1286 | 5 pp | zdane |
+| po plancie | 2,4 pp | 642 | 5 pp | zdane |
+| 1 na 1 | 4,8 pp | 140 | 5 pp | za mało rund (trzeba 200) |
+| eco | 5,2 pp | 308 | 5 pp | niezdane, daje T za dużo szans (+2,4 pp) |
+
+- Drzewa lepsze od starego wzoru także na CS2: log loss 0,434 wobec 0,442, w 1 na 1 0,607 wobec 0,713.
+- Skoki po zabójstwach są za duże: wynik rundy zmienia się o 0,84 tego, co mówi model (90%: 0,82-0,86). Koszt błędu byłby więc zawyżony o ok. 1/6. Poprawić, zanim bramka się otworzy.
+- Mapy: Anubis -6,6 pp i Inferno -6,3 pp dla T, Mirage +4,3, Overpass +4,0. Model nie zna mapy; po ok. 170-200 rund na mapę to wskazówka, nie dowód.
+- Mecze graczy (FACEIT, Premier) nadal niezmierzone.
 
 ## Sprawdzian na CS2
 ≥ 50 meczów spoza nauki, ECE ≤ 3 pp; osobno 1v1 / 5v5 / eco / po plancie: ≥ 200 rund i błąd po odjęciu szumu ≤ 5 pp; pro i gracze osobno. Liczy się sam po analizach i przy starcie workera. Dodatkowo koszt znika, gdy oba modele różnią się o > 5 pp.
@@ -33,7 +48,7 @@ Właściciel 2026-12-23: budować polecane warianty bez czekania na oceny kart. 
 - Replay: podepnie `WinProbStrip` pod nowy store (`useReplayAxis` to jedyne miejsce, które go czyta) i zdecyduje, czy jest domyślnie włączony (dziś widać go zawsze).
 
 ## Do zrobienia, zanim bramka się otworzy
-- Sprawdzian mierzy poziom szansy, a karta pokazuje różnicę dwóch stanów. Porównać skoki po zabójstwach z wynikami rund.
+- Sprawdzian mierzy poziom szansy, a karta pokazuje różnicę dwóch stanów. Dodać do bramki test skoków po zabójstwach (skrypt w `sprawdzian-cs2/`) i zmniejszyć koszt o zmierzone zawyżenie.
 - Po treningu na demach pro pula pro liczy się od nowa (tylko dema nowsze niż model). Dać stały zestaw odłożony.
 
 - Cecha `defusing` trwa 10 s od każdego dotknięcia bomby, także porzuconego, więc „Przełom” może wskazać dotknięcie zamiast właściwego rozbrajania.

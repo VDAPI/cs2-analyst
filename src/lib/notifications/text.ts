@@ -7,7 +7,7 @@ import { failureReason, isFailureReason, type FailureReason } from "@/lib/upload
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import type { TFunction } from "@/lib/i18n/translate";
 
-export type NotificationKind = "ANALYSIS_DONE" | "ANALYSIS_FAILED" | "FRIEND_REQUEST" | "FRIEND_ACCEPTED";
+export type NotificationKind = "ANALYSIS_DONE" | "ANALYSIS_FAILED" | "FRIEND_REQUEST" | "FRIEND_ACCEPTED" | "HELP_CODE_ISSUED";
 
 export interface NotificationData {
   map?: string | null;
@@ -36,6 +36,9 @@ export function notificationView(
   t: TFunction,
   n: { type: NotificationKind; matchId: string | null; data: NotificationData }
 ): NotificationView {
+  if (n.type === "HELP_CODE_ISSUED") {
+    return { title: t("notifications.helpCodeTitle"), body: t("notifications.helpCodeBody"), url: "/settings" };
+  }
   if (n.type === "FRIEND_REQUEST" || n.type === "FRIEND_ACCEPTED") {
     const name = n.data.name || t("notifications.someone");
     return n.type === "FRIEND_REQUEST"

@@ -33,6 +33,7 @@ test("rejestracja", async ({ page }) => {
 test("odzyskanie hasła i zły link zaproszenia", async ({ page }) => {
   await page.goto("/recover");
   await expectScreen(page, "Nie pamiętam hasła");
+  await expect(page.getByRole("link", { name: "pomoc@example.com" })).toHaveAttribute("href", "mailto:pomoc@example.com");
   await settle(page);
   await expectNoHorizontalScroll(page);
   await page.goto("/team/join/AAAAAAAAAAAA");

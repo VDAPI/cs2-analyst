@@ -95,6 +95,9 @@ model User {
   recoveryCodeAt     DateTime?
   // Sessions signed in before this moment are refused (set by a password reset).
   sessionsValidFrom  DateTime?
+  // When an admin last took the admin role from this account: for a day after
+  // that no help code can be issued for it (src/lib/account/recovery.ts).
+  adminRemovedAt     DateTime?
   // Discord (S26): the linked Discord account (set by the bot's /polacz with
   // a one-time code from Settings), a pending code (sha256, short-lived),
   // and an optional channel webhook for "analysis ready" messages.
@@ -132,6 +135,28 @@ model User {
   invoices          BillingInvoice[]
   roleOverrides     RoleOverride[]
   teamFolders       TeamFolder[]
+  helpCodes         AccountHelpCode[]     @relation("HelpCodePlayer")
+  helpCodesIssued   AccountHelpCode[]     @relation("HelpCodeAdmin")
+}
+
+// A backup code an admin gave a player who lost their password and their own
+// code (src/lib/account/recovery.ts). Works once and only until expiresAt;
+// the player's own code is untouched. The rows are also the log of who
+// issued what: they are never deleted or reused, only used or expired.
+model AccountHelpCode {
+  id        String    @id @default(cuid())
+  userId    String
+  adminId   String? // null = that admin's account is gone
+  codeHash  String // sha256
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  usedAt    DateTime?
+
+  user  User  @relation("HelpCodePlayer", fields: [userId], references: [id], onDelete: Cascade)
+  admin User? @relation("HelpCodeAdmin", fields: [adminId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([adminId])
 }
 
 // Friends (S25): one row per pair. An invite link adds the friend at once
@@ -387,20 +412,20 @@ model MatchPlayer {
   team    Team_Side
 
   // Aggregate stats
-  kills          Int   @default(0)
-  deaths         Int   @default(0)
-  assists        Int   @default(0)
-  adr            Float @default(0)
+  kills          Int    @default(0)
+  deaths         Int    @default(0)
+  assists        Int    @default(0)
+  adr            Float  @default(0)
   /// % of rounds with a kill, an assist, survived or traded.
   kast           Float?
-  hltvRating     Float @default(0)
-  hsPercent      Float @default(0)
-  utilityDamage  Int   @default(0)
-  flashAssists   Int   @default(0)
-  firstKills     Int   @default(0)
-  firstDeaths    Int   @default(0)
-  clutchWins     Int   @default(0)
-  clutchAttempts Int   @default(0)
+  hltvRating     Float  @default(0)
+  hsPercent      Float  @default(0)
+  utilityDamage  Int    @default(0)
+  flashAssists   Int    @default(0)
+  firstKills     Int    @default(0)
+  firstDeaths    Int    @default(0)
+  clutchWins     Int    @default(0)
+  clutchAttempts Int    @default(0)
 
   // Rank in this match (S13): "faceit" (level 1-10, from the FACEIT match
   // room), "premier" (CS Rating from the demo) or "competitive" (skill group
@@ -608,19 +633,19 @@ model RoundTicks {
 // Every weapon_fire, with the shooter's exact state on that tick (movement
 // accuracy, counter-strafe, first-bullet analysis).
 model ShotEvent {
-  id      String @id @default(cuid())
-  roundId String
-  tick    Int
-  steamId String
-  weapon  String
-  x       Float
-  y       Float
-  z       Float
-  pitch   Float
-  yaw     Float
-  velX    Float
-  velY    Float
-  velZ    Float
+  id         String   @id @default(cuid())
+  roundId    String
+  tick       Int
+  steamId    String
+  weapon     String
+  x          Float
+  y          Float
+  z          Float
+  pitch      Float
+  yaw        Float
+  velX       Float
+  velY       Float
+  velZ       Float
   // The game's own numbers for this shot (radians, from fire_bullets) and
   // whether the shooter was in the air. Null for knives, grenades and matches
   // parsed before 2026-12-23.
@@ -785,7 +810,7 @@ model LineupMastery {
   groupId   String?
   createdAt DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user  User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   group LineupGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
 
   @@unique([userId, map, key])
@@ -999,7 +1024,7 @@ model TeamMapZone {
   laneA          String   @default("")
   laneB          String   @default("")
   /// "" = every floor, "upper" / "lower" on a map with two (MapConfig.lower).
-  level     String   @default("")
+  level          String   @default("")
   replacesZoneId String?
   hidden         Boolean  @default(false)
   createdAt      DateTime @default(now())
@@ -1121,6 +1146,7 @@ enum NotificationType {
   ANALYSIS_FAILED
   FRIEND_REQUEST
   FRIEND_ACCEPTED
+  HELP_CODE_ISSUED
 }
 
 // In-app notification (bell in the top bar). Text is rendered at display time
@@ -1171,23 +1197,23 @@ model AppSetting {
 /// players without one. A match counts as the team's when enough of the
 /// roster played it on the same side (src/lib/team/roster.ts).
 model Team {
-  id            String   @id @default(cuid())
-  name          String
-  tag           String? // short tag, e.g. "C2A"
-  logo          String?
+  id                String   @id @default(cuid())
+  name              String
+  tag               String? // short tag, e.g. "C2A"
+  logo              String?
   /// Join link token (/team/join/<code>); regenerated by the owner. Null on
   /// teams created before S17 until the settings page sets one.
-  inviteCode    String?  @unique
+  inviteCode        String?  @unique
   /// In-game players of the team without an app account (SteamID64).
-  extraSteamIds String[] @default([])
+  extraSteamIds     String[] @default([])
   /// The team's Discord channel (webhook, carries a token): one message per
   /// team match. Set by the owner or coach, never exported.
   discordWebhookUrl String?
   /// Hashes of the demos already announced there, newest last (several
   /// members can upload the same demo).
   discordDemoKeys   String[] @default([])
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
   members TeamMember[]
   rivals  TeamRival[]
@@ -1426,7 +1452,6 @@ model MapNote {
   views MapNoteView[]
 
   @@index([teamId])
-
   @@index([matchId, roundNumber])
   @@index([userId])
 }

@@ -1,0 +1,42 @@
+{
+ "id": "konto-R03",
+ "tytul": "Konto: pomoc graczowi bez kodu",
+ "obszar": "konto",
+ "data": "2026-12-24",
+ "opis": "Gracz, który zgubił hasło i kod zapasowy, ma teraz drogę do konta. Zrzuty są z lokalnej kopii, adresy są przykładowe.",
+ "karty": [
+  {
+   "id": "konto.kod_admina",
+   "dzial": "Konto",
+   "tytul": "Kod dla gracza od administratora",
+   "autor": "Specjalista: wejście",
+   "etap": "W aplikacji",
+   "wersja": "v2",
+   "opis": "Gracz pisze na twój adres, a ty jednym przyciskiem wydajesz mu kod do nowego hasła. Wiadomość do niego jest już gotowa.",
+   "gdzie": "/admin/users → ołówek → Zapomniane hasło, oraz /recover",
+   "sekcje": [
+    {
+     "tytul": "Jak działa",
+     "punkty": [
+      "Kod działa raz, przez 24 godziny, i widać go tylko w chwili wydania",
+      "Wysyłasz go wyłącznie na adres konta, bo ktoś obcy może udawać gracza",
+      "Panel pamięta, kto i kiedy wydał kod oraz czy gracz go użył",
+      "Nie da się wydać kodu do konta administratora"
+     ]
+    },
+    {
+     "tytul": "Do zrobienia na głównym komputerze",
+     "punkty": [
+      "Wpisz CONTACT_EMAIL w pliku .env, wtedy adres pokaże się graczom"
+     ]
+    }
+   ],
+   "obrazy": [
+    "img/kod-1280.jpg",
+    "img/potwierdzenie-360.jpg",
+    "img/kod-360.jpg",
+    "img/haslo-360.jpg"
+   ]
+  }
+ ]
+}

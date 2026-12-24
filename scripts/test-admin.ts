@@ -245,7 +245,7 @@ const env = {
 };
 const conf = serverConfig(env, true);
 const isOn = (key: string, c = conf) => [...c.required, ...c.optional].find((x) => x.key === key)?.on;
-check("9 optional settings", conf.optional.length === 9);
+check("10 optional settings", conf.optional.length === 10);
 check("required all fine", conf.required.every((x) => x.on) && conf.storage === "disk");
 check("Redis down shows", isOn("redis", serverConfig(env, false)) === false);
 check("no secret shows", isOn("secret", serverConfig({}, true)) === false && isOn("address", serverConfig({}, true)) === false);
@@ -254,6 +254,7 @@ check("blank and half-set ones are off", isOn("steam") === false && isOn("faceit
 check("a live Stripe key is off until allowed", isOn("stripe", serverConfig({ STRIPE_SECRET_KEY: "sk_live_x" }, true)) === false);
 check("…and on with STRIPE_ALLOW_LIVE", isOn("stripe", serverConfig({ STRIPE_SECRET_KEY: "sk_live_x", STRIPE_ALLOW_LIVE: "1" }, true)) === true);
 check("R2 storage", serverConfig({ R2_ACCOUNT_ID: "a", R2_ACCESS_KEY_ID: "b", R2_SECRET_ACCESS_KEY: "c", R2_BUCKET: "d" }, true).storage === "r2");
+check("contact: an address or nothing", isOn("contact") === false && isOn("contact", serverConfig({ CONTACT_EMAIL: "nie adres" }, true)) === false && isOn("contact", serverConfig({ CONTACT_EMAIL: " pomoc@example.com " }, true)) === true);
 check("no value leaks", !JSON.stringify(conf).includes(SECRET));
 
 // ─── 10. Worker heartbeat ────────────────────────────────

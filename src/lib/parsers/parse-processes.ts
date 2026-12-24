@@ -2,9 +2,9 @@ const MAX_DEFAULT_PROCESSES = 3;
 const GB = 1024 ** 3;
 
 /**
- * How many parse processes the parse worker runs (S28). demoparser2 blocks
- * its process for a whole native parse, so only separate processes analyse
- * demos side by side; each one needs up to ~2.4 GB for a long match.
+ * How many demos the parse worker analyses side by side (S28), each in a
+ * process of its own (analysis-process.ts) that needs up to ~3 GB for a long
+ * match (measured on a 640 MB demo).
  *
  * PARSE_WORKERS=N asks for N (capped at the core count). Unset: up to 3, one
  * per two cores and per 3 GB beyond the 6 GB left for the app, the database

@@ -203,6 +203,8 @@ export const pl = {
     minutesAgo: "{n} min temu",
     hoursAgo: "{n} godz. temu",
     someone: "Gracz",
+    helpCodeTitle: "Wydaliśmy kod do twojego hasła",
+    helpCodeBody: "To nie ty? Zrób nowy kod zapasowy w Ustawieniach, tamten przestanie działać.",
     friendRequestTitle: "Zaproszenie do znajomych",
     friendRequestBody: "{name} chce dodać cię do znajomych.",
     friendAcceptedTitle: "Nowy znajomy",

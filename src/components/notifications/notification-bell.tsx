@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { Bell, CheckCircle, AlertCircle, UserRound, type LucideIcon } from "lucide-react";
+import { Bell, CheckCircle, AlertCircle, KeyRound, UserRound, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { useT } from "@/lib/i18n/client";
 import type { TFunction } from "@/lib/i18n/translate";
@@ -31,6 +31,7 @@ const LOOK: Record<string, { icon: LucideIcon; color: string }> = {
   ANALYSIS_FAILED: { icon: AlertCircle, color: "text-[var(--mistake)]" },
   FRIEND_REQUEST: { icon: UserRound, color: "text-[var(--accent-hover)]" },
   FRIEND_ACCEPTED: { icon: UserRound, color: "text-[var(--accent-hover)]" },
+  HELP_CODE_ISSUED: { icon: KeyRound, color: "text-[var(--warning)]" },
 };
 
 function timeAgo(t: TFunction, iso: string): string {

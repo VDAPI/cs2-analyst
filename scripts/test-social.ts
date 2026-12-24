@@ -536,6 +536,7 @@ const survives = Array.from({ length: 30 }, (_, i) => `2026-01-${String(i + 1).p
   });
 });
 check("a metric that disappears changes only its own challenge", survives);
+check("a challenge asks for the same number as the metric's goal", CHALLENGE_POOL.every((c) => { const d = progressMetric(c.metric); return c.target > 0 && c.target === (d?.goal ?? d?.good); }));
 check("pool metrics are progress metrics", CHALLENGE_POOL.every((c) => !!progressMetric(c.metric) && c.matches >= 1));
 
 const adrChallenge = CHALLENGE_POOL.find((c) => c.id === "adr-80")!;
