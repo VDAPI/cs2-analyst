@@ -8,9 +8,9 @@ Zostaje po scaleniu: dział Konto usuwa historię FACEIT z `/matches` (`faceit-h
 `faceit-sync-trigger`) i przebudowuje zakładkę Plik; dział UI zmienia menu („Dodaj mecze”, bez „Premier”).
 Nie sprawdzone na żywym API FACEIT: pola `Match Id` i `Sniper Kill Rate` (bez nich wiersz się nie pokazuje).
 
-**Runda R02 (24.12.2026, próg krytyka 4,5): Scouting v16.** Plan na przypisaną mapę (do 5 rad, każda z liczbą), mapa Waszych
-pojedynków i pozycji rywali na CT, porównanie K/D obu składów, gdy nie ma dem. Krytyk: v1 3,6, v5-v15 od 4,1 do 4,3 (ostatnia ocena
-na karcie `integracje-R02`). Do sprawdzenia na żywym lobby (ok. 29.12): skala `Entry Rate` i `Sniper Kill Rate` (`share()` w
+**Runda R03 (24.12.2026, próg krytyka 4,5): Scouting v16.** Plan na przypisaną mapę (do 5 rad, każda z liczbą), mapa Waszych
+pojedynków i pozycji rywali na CT, porównanie K/D obu składów, gdy nie ma dem. Krytyk: v1 3,6, v5-v15 od 4,1 do 4,3, v16 4,3
+(próg nieosiągnięty; po ocenie v16 jeszcze poprawki, karta `integracje-R03`). Do sprawdzenia na żywym lobby (ok. 29.12): skala `Entry Rate` i `Sniper Kill Rate` (`share()` w
 `analysis.ts`), nazwy stanów pokoju, czy premium podaje mapę w `voting.map.pick`. Pomysł na później: gdzie rywale grają na T.
 
 Runda R01 (audyt, faza 0) gotowa i na stronie ocen (`docs/zespol/STRONA.md`). 

@@ -1,0 +1,34 @@
+{
+ "id": "integracje-R03",
+ "tytul": "Scouting: druga runda szlifu",
+ "obszar": "integracje",
+ "data": "2026-12-24",
+ "opis": "Zrzuty z działającej aplikacji. Gracze i liczby są przykładowe.",
+ "karty": [
+  {
+   "id": "integracje.scouting",
+   "dzial": "Integracje",
+   "tytul": "Scouting bieżącego lobby",
+   "autor": "integracje",
+   "etap": "W aplikacji",
+   "wersja": "v16",
+   "opis": "Wklejasz lobby i dostajesz do pięciu rad na przypisaną mapę: przez co grać, kogo szukać, z kim nie walczyć solo, kto bierze pierwszy pojedynek. Klik w radę pokazuje ją na mapie.",
+   "gdzie": "/scouting",
+   "obrazy": ["img/scouting-plan-1280.jpg", "img/scouting-plan-360.jpg", "img/scouting-rywale-1280.jpg", "img/scouting-bez-dem-1280.jpg", "img/scouting-bez-dem-360.jpg", "img/scouting-veto-1280.jpg", "img/scouting-rowne-1280.jpg"],
+   "sekcje": [
+    {"tytul": "Co jest nowe", "punkty": [
+      "Mapa Waszych pojedynków i pozycji rywali na CT, z dem, które już macie w aplikacji.",
+      "Bez dem: rady ze statystyk FACEIT i porównanie K/D obu składów.",
+      "Rada pojawia się tylko przy wyraźnej różnicy. W równym lobby zostają głównie fakty."
+    ]},
+    {"tytul": "Ocena krytyka i czego brakuje do 4,5", "punkty": [
+      "Krytyk: 4,3 (na starcie 3,6). Próg 4,5 nie jest osiągnięty.",
+      "Brakuje próby na prawdziwym lobby. Bez niej nie wiadomo, czy FACEIT podaje pierwsze pojedynki i AWP jako ułamek, czy procent.",
+      "W równym lobby bez dem plan mówi mało (ostatni obrazek).",
+      "O rywalach na T nie mówi jeszcze nic.",
+      "Kilka błędów z ostatniej oceny poprawiliśmy już po niej, bez ponownej oceny."
+    ]}
+   ]
+  }
+ ]
+}
