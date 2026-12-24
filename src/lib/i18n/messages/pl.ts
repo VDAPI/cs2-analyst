@@ -1325,7 +1325,7 @@ export const pl = {
       stands: "na CT najczęściej {place}, {rounds}/{of} rund",
       site: "{won} wygranych z {n} pojedynków, średnio {mean}",
       openSwap: "{name} wygrywa {won} z {n}, {other} {otherWon} z {otherN}",
-      opener: "otwiera {rate} rund, wygrywa {won}",
+      opener: "zaczyna {rate} rund, wygrywa {won} pierwszych pojedynków",
       hot: "w formie, K/D {kd}, zwykle {usual}",
     },
   },

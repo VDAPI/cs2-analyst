@@ -260,7 +260,9 @@ check("plan: nothing about sites that don't stand out", matchPlan(flat, flat, { 
 const spotOf = (i: number, place: string, rounds = 8, of = 13) => ({ steamId: enemy.players[i - 1].steamId!, map: "de_mirage", matches: 2, matchId: "m", round: 1, ctSpot: { place, rounds, of, at: null } });
 const weakTeam = lobby({ 5: { lifetime: { ...base.lifetime, kd: 0.7 }, recent: { ...base.recent, kd: 0.7 } }, 2: { style: style({ sniper: 0.4 }) } }, { 5: [4, 1, 0.2] });
 const against = (demos: ReturnType<typeof spotOf>[], duels: OwnDuels | null = null) => matchPlan(flat, playersOnMap(weakTeam, "de_mirage", elo, demos), duels).filter((p) => p.kind === "target" || p.kind === "spot" || (p.kind === "awp" && p.spot !== null));
-const [goThere] = against([spotOf(5, "Palace")]);
+const noSite: OwnDuels = { ...own, sides: { T: { mean: 0.5, regions: [] }, CT: { mean: 0.5, regions: [] } } };
+const [goThere] = against([spotOf(5, "Palace"), spotOf(2, "Market")], noSite).filter((p) => p.kind === "target");
+check("plan: not when their AWP was never seen on CT", !against([spotOf(5, "Palace")], noSite).some((p) => p.kind === "target"));
 check("plan: go for their weakest player, the K/D marked as from every map", goThere?.kind === "target" && goThere.place === "Palace" && goThere.kd === 0.7 && goThere.overall);
 check("plan: not where their AWP stands too", !against([spotOf(5, "Palace"), spotOf(2, "Palace")]).some((p) => p.kind === "target"));
 const withAwp = matchPlan(flat, playersOnMap(weakTeam, "de_mirage", elo, [spotOf(5, "Palace"), spotOf(2, "Ramp")]), own);
@@ -275,13 +277,15 @@ check("plan: not on a habit under half of the rounds", against([spotOf(5, "Palac
 check("plan: not away from our own best site", against([spotOf(5, "Market")], own).length === 0 && against([spotOf(5, "Palace")], own).length === 0);
 const joined = matchPlan(flat, playersOnMap(weakTeam, "de_mirage", elo, [spotOf(5, "Palace")]), own)[0];
 check("plan: our best site and their weakest player there are one line", joined.kind === "site" && joined.weak === "p5" && joined.holder?.rounds === 8);
-const even = playersOnMap(lobby({ 2: { recent: { ...base.recent, games: party } }, 3: { recent: { ...base.recent, games: party } } }, { 1: [80, 40, 1.05], 4: [20, 10, 1] }), "de_mirage", elo);
+const even = playersOnMap(lobby({ 2: { recent: { ...base.recent, games: party } }, 3: { recent: { ...base.recent, games: party } } }, { 1: [80, 40, 1.08], 4: [20, 10, 1] }), "de_mirage", elo);
 const comeback = lobby({ 5: { lifetime: { ...base.lifetime, kd: 0.65 }, recent: { ...base.recent, kd: 0.9 } } }, { 5: [80, 30, 0.65] });
 const back = matchPlan(flat, playersOnMap(comeback, "de_mirage", elo));
 check("plan: better than usual but still weak is nobody to fear", back.some((p) => p.kind === "weak" && p.name === "p5") && !back.some((p) => p.kind === "pairs"));
 const lowElo = playersOnMap(lobby({ 5: { elo: 1500, lifetime: { ...base.lifetime, kd: 0.98 }, recent: { ...base.recent, kd: 0.98 } } }, { 5: [80, 40, 0.98] }), "de_mirage", elo);
 check("a low ELO with the same K/D as the others isn't the weakest", lowElo.every((p) => !p.tags.includes("weak")));
 check("plan: an even lobby plays around our best player", matchPlan(playersOnMap(lobby({}, { 1: [160, 90, 1.2] }), "de_mirage", elo), even).some((p) => p.kind === "ours" && p.name === "p1"));
+const lucky = playersOnMap(lobby({}, { 1: [700, 380, 1.36], 2: [11, 8, 1.6] }), "de_mirage", elo);
+check("plan: 1.60 from 11 matches isn't our best player", matchPlan(lucky, even).some((p) => p.kind === "ours" && p.name === "p1"));
 check("plan: an even lobby still gets facts", matchPlan(flat, even).map((p) => p.kind).join() === "best,party,rare");
 const three = matchPlan(flat, playersOnMap(weakTeam, "de_mirage", elo, [spotOf(5, "Palace", 12), spotOf(4, "Ramp", 11), spotOf(2, "Ramp", 8)]), own)[0];
 check("plan: the AWP is named even as the third one there", three.kind === "site" && three.strong === "p2" && three.holder?.name === "p2");

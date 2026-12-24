@@ -7,7 +7,7 @@ import { replayHref } from "@/components/studio/replay-link";
 import { pluralForm } from "@/lib/i18n/format";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
-import type { Party, PlayerOnMap, PlayerTag } from "@/lib/scouting/insights";
+import { NEW_TO_MAP, type Party, type PlayerOnMap, type PlayerTag } from "@/lib/scouting/insights";
 
 const fixed = (x: number | null) => (x === null ? "–" : x.toFixed(2));
 
@@ -82,7 +82,8 @@ export function Roster({ players, parties, own }: { players: PlayerOnMap[]; part
                   </div>
                 </td>
                 <td className="py-2.5 text-right font-mono text-[var(--text-primary)]">
-                  {matches ? fixed(kd) : "–"}
+                  {/* From a few matches it would contradict the plan, which then goes by all maps. */}
+                  {matches && matches >= NEW_TO_MAP ? fixed(kd) : "–"}
                   <span className="block font-sans text-xs tabular-nums text-[var(--text-tertiary)]">
                     {matches ? t(`scouting.matchesShort.${pluralForm(locale, matches)}`, { n: matches }) : matches === 0 && t("scouting.never")}
                   </span>

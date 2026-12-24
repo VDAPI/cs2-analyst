@@ -1320,7 +1320,7 @@ export const en: Messages = {
       stands: "on CT mostly {place}, {rounds}/{of} rounds",
       site: "{won} of {n} duels won, {mean} on average",
       openSwap: "{name} wins {won} of {n}, {other} {otherWon} of {otherN}",
-      opener: "opens {rate} of rounds, wins {won}",
+      opener: "opens {rate} of rounds, wins {won} of first duels",
       hot: "in form, K/D {kd}, usually {usual}",
     },
   },

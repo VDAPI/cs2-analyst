@@ -85,7 +85,7 @@ export function MatchPlan({ plan, known, onShow }: { plan: PlanItem[]; known: bo
       case "awp":
         return (
           t("scouting.fact.awp", { share: pct(item.share) }) +
-          (item.spot ? ` · ${t("scouting.fact.holds", { place: item.spot.place, rounds: item.spot.rounds, of: item.spot.of })}` : "")
+          (item.spot ? ` · ${t("scouting.fact.stands", { place: item.spot.place, rounds: item.spot.rounds, of: item.spot.of })}` : "")
         );
       case "party":
         return t("scouting.fact.party", { n: item.matches, of: item.of });

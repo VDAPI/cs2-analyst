@@ -353,8 +353,10 @@ function facts(us: PlayerOnMap[], them: PlayerOnMap[], plan: readonly PlanItem[]
   const known = them.filter((p) => p.matches !== null && !said.has(p.player.nickname));
   const out: PlanItem[] = [];
   const ahead = (kind: "ours" | "best", list: PlayerOnMap[], by: number) => {
-    const [a, b] = list.map((p) => ({ p, ...quotedKd(p) })).sort((x, y) => y.kd - x.kd);
-    if (a && b && a.kd > b.kd && a.kd - b.kd >= by) out.push({ kind, name: a.p.player.nickname, kd: a.kd, matches: a.p.matches!, overall: a.overall });
+    // Ranked by the K/D that few matches can't inflate; the quoted one is what the player sees.
+    const rank = (p: PlayerOnMap) => steadyKd(p.kd, p.matches ?? 0, p.player.lifetime.kd ?? quotedKd(p).kd);
+    const [a, b] = list.map((p) => ({ p, rank: rank(p), ...quotedKd(p) })).sort((x, y) => y.rank - x.rank);
+    if (a && b && a.rank - b.rank >= by) out.push({ kind, name: a.p.player.nickname, kd: a.kd, matches: a.p.matches!, overall: a.overall });
   };
   ahead("ours", us.filter((p) => p.matches !== null), THREAT_GAP);
   ahead("best", known, FACT_GAP);
@@ -412,17 +414,21 @@ export function matchPlan(us: PlayerOnMap[], them: PlayerOnMap[], own: OwnDuels 
   // Their weakest player: "go there" with nobody strong in the same part of the map
   // and not away from where our duels go best; else just who it is.
   const weakest = tagged("weak");
+  const threat = opener(them);
+  const dangerous = (p: PlayerOnMap) => strongTag(p) !== null || p === threat?.p;
+  // Someone strong we have never seen on CT may be standing right there.
+  const unseen = them.some((p) => dangerous(p) && !standing.some((s) => s.p === p));
   let who: Extract<PlanItem, { kind: "weak" }> | null = null;
   if (weakest) {
     const at = standing.find((s) => s.p === weakest);
-    const alone = at && sure(at) && !standing.some((o) => strongTag(o.p) && together(o, at));
+    const alone = at && sure(at) && !standing.some((o) => o !== at && dangerous(o.p) && together(o, at));
     const first = plan[0];
     const named = first?.kind === "site" && first.holder?.name === weakest.player.nickname;
     if (alone && first?.kind === "site" && at.region === first.site && by?.length !== 1) {
       first.weak = weakest.player.nickname;
       // The numbers under the title are about the player it names.
       first.holder = { name: weakest.player.nickname, place: at.place, rounds: at.rounds, of: at.of, tag: "weak" };
-    } else if (alone && (!site || at.region === null || at.region === "rest")) {
+    } else if (alone && !unseen && (!site || at.region === null || at.region === "rest")) {
       plan.push(spotLine(at, "target"));
     }
     // The line about the site already says who and where.
@@ -441,7 +447,6 @@ export function matchPlan(us: PlayerOnMap[], them: PlayerOnMap[], own: OwnDuels 
 
   // One line for everyone not to meet alone, each player once.
   const strong: Strong[] = [];
-  const threat = opener(them);
   if (threat && wilsonLow(threat.won, threat.n) > 0.5)
     strong.push({ why: "opener", name: threat.p.player.nickname, rate: openRate(threat)!, won: threat.won / threat.n, overall: threat.overall });
   const danger = tagged("danger");
