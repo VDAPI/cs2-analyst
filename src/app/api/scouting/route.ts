@@ -47,11 +47,11 @@ export async function POST(req: Request) {
 
   const user = await prisma.user.findUnique({
     where: { id: session.user.id },
-    select: { faceitId: true },
+    select: { faceitId: true, steamId: true },
   });
 
   try {
-    const report = await scoutRoom(prisma, matchId, { userId: session.user.id, faceitId: user?.faceitId ?? null });
+    const report = await scoutRoom(prisma, matchId, { userId: session.user.id, faceitId: user?.faceitId ?? null, steamId: user?.steamId ?? null });
     return NextResponse.json(report);
   } catch (err) {
     if (err instanceof RoomNotFoundError) {
