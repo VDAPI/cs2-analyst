@@ -1,20 +1,23 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { ChevronRight, Play } from "lucide-react";
+import { Play } from "lucide-react";
 import { Panel, Studio, StudioColumns } from "@/components/studio";
 import { Button } from "@/components/ui";
 import type { RadarConfig } from "@/lib/canvas/radar";
 import type { RadarCrop } from "@/lib/studio/radar-crop";
 import type { Cause } from "@/lib/findings/causes";
+import type { LineHalf, LineRound } from "@/lib/findings/round-line";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 import { DeathMap } from "./death-map";
 import { DeathList } from "./death-list";
-import { SituationCard, type InsightView } from "./situation-card";
+import { RoundLine, RoundLineLegend } from "./round-line";
 import { SituationDialog } from "./situation-dialog";
-import { DeathMark, Nums } from "./situation-parts";
-import type { DeathView, SituationView } from "./situation-view";
+import { InsightItem, RoundChips } from "./situation-list";
+import { Nums } from "./situation-parts";
+import { SituationStage } from "./situation-stage";
+import type { DeathView, InsightView, SituationView } from "./situation-view";
 
 /** Where a situation's 2D data comes from. */
 export interface ClipSource {
@@ -28,8 +31,10 @@ export interface ClipSource {
   readOnly?: boolean;
 }
 
-/** Situations outside the three cards shown before "Pokaż resztę". */
-const REST_SHOWN = 4;
+/** Id of the costly situations none of the causes covers. */
+const REST = "rest";
+/** With this few lines beside the clip there is room for the numbers of the moment. */
+const ROOM_FOR_MOMENT = 2;
 
 interface Watching {
   keys: string[];
@@ -50,29 +55,28 @@ const NUMBERS = "raport.liczby";
 const PLACES = "raport.miejsca";
 
 /**
- * The first tab of a report: costly situations as at most three conclusions,
- * every death of the match with its clip, and the numbers next to the pros.
- * Most matches hold few certain mistakes, so the deaths and the numbers carry
- * the tab when there are none.
+ * The first tab of a report: the whole match as one line of rounds, what cost
+ * the player beside one big clip that plays by itself, and under them every
+ * death and the numbers. The line, the list and the clip share one pick.
  */
 export function SituationBoard({
+  halves,
   situations,
   insights,
   title,
-  deaths,
   deathList,
   crop,
   numbers,
   source,
   initialKey = null,
 }: {
+  /** Every round of the match, by half. */
+  halves: LineHalf[];
   /** Every situation, and a clip for each death without one; what cost nothing opens from a link or the death list. */
   situations: SituationView[];
   insights: InsightView[];
   /** "kosztownych sytuacji" in the right form, for the count in front of it. */
   title: string;
-  /** Deaths among the costly situations. */
-  deaths: { n: number; label: string };
   /** Every death of the player. */
   deathList: { items: DeathView[]; traded: number; mainKiller: { name: string; n: number } | null };
   /** Drawn part of the radar. */
@@ -93,9 +97,12 @@ export function SituationBoard({
       ? { key: initialKey, cause: null, keys: listOf(initialKey) }
       : null
   );
-  const [openCard, setOpenCard] = useState(0);
   const [pointed, setPointed] = useState<string | null>(null);
-  const [allRest, setAllRest] = useState(false);
+  /** The line beside the clip and the situation on it. */
+  const [pick, setPick] = useState(() => ({ id: insights[0]?.id ?? REST, key: insights[0]?.shown ?? "" }));
+  /** Pointed at on the round line, and in the list. */
+  const [round, setRound] = useState<LineRound | null>(null);
+  const [hover, setHover] = useState<string | null>(null);
 
   const watch = useCallback((key: string, cause: Cause | null, keys: string[]) => {
     setWatching({ key, cause, keys });
@@ -107,24 +114,80 @@ export function SituationBoard({
   }, []);
 
   const covered = new Set(insights.flatMap((i) => i.keys));
-  const rest = costly.filter((k) => !covered.has(k)).map((k) => byKey.get(k) as SituationView);
-  const shownRest = allRest ? rest : rest.slice(0, REST_SHOWN);
-  const proCard = insights.findIndex((i) => i.number?.beside?.label === t("raport.gora.metric.pro"));
+  const rest = costly.filter((k) => !covered.has(k));
+  const keysOf = (id: string) => insights.find((i) => i.id === id)?.keys ?? (id === REST ? rest : []);
+  const choose = (id: string, key?: string) =>
+    setPick((p) => ({ id, key: key ?? (keysOf(id).includes(p.key) ? p.key : (insights.find((i) => i.id === id)?.shown ?? rest[0])) }));
+  const shown = byKey.get(pick.key);
+  const picked = insights.find((i) => i.id === pick.id);
+  const proItem = insights.findIndex((i) => i.number?.beside?.label === t("raport.gora.metric.pro"));
+  const marked = new Set(keysOf(hover ?? pick.id).map((k) => (byKey.get(k) as SituationView).round));
+  const moment = insights.length <= ROOM_FOR_MOMENT && rest.length === 0 && shown?.death != null;
+  const rows = insights.length + (rest.length > 0 ? 1 : 0) + (moment ? 1 : 0);
+
+  const openRound = (r: LineRound) => {
+    if (!r.clip) return;
+    const id = keysOf(pick.id).includes(r.clip) ? pick.id : (insights.find((i) => i.keys.includes(r.clip as string))?.id ?? (rest.includes(r.clip) ? REST : null));
+    if (id) choose(id, r.clip);
+    watch(r.clip, null, r.costly ? costly : deathKeys);
+  };
+  const pointAt = (r: LineRound | null) => {
+    setRound(r);
+    setPointed(r?.death ?? null);
+  };
 
   const dialog = watching && (
     <SituationDialog
       situation={byKey.get(watching.key) as SituationView}
       cause={watching.cause}
-      index={watching.keys.indexOf(watching.key)}
-      total={watching.keys.length}
+      list={watching.keys.map((k) => byKey.get(k) as SituationView)}
       source={source}
-      onStep={(by) => {
-        const { keys, key, cause } = watching;
-        watch(keys[(keys.indexOf(key) + by + keys.length) % keys.length], cause, keys);
-      }}
+      onPick={(key) => watch(key, watching.cause, watching.keys)}
       onClose={close}
     />
   );
+  const watchable = costly.length > 0 ? costly : deathKeys;
+  // Right of the list on a wide screen, under the picked line elsewhere; the same element, so it never reloads.
+  const stage = shown && (
+    <div
+      key="stage"
+      style={{ "--rows": rows } as React.CSSProperties}
+      className="min-w-0 border-b border-[var(--border)] @[60rem]/studio:col-start-2 @[60rem]/studio:[grid-row:1/span_var(--rows)] @[60rem]/studio:border-b-0"
+    >
+      <SituationStage situation={shown} cause={picked?.cause ?? null} source={source} held={watching != null} onOpen={() => watch(shown.key, picked?.cause ?? null, picked?.keys ?? rest)} />
+    </div>
+  );
+  // One flat list: moving the clip under another line keeps it mounted.
+  const column = insights.flatMap((insight, i) => [
+    <InsightItem
+      key={insight.id}
+      insight={insight}
+      situations={byKey}
+      picked={pick.id === insight.id}
+      shown={pick.key}
+      pointed={round != null && [...round.situations, round.death ?? ""].some((k) => insight.keys.includes(k))}
+      tour={i === 0}
+      proTour={i === proItem}
+      onPick={(key) => choose(insight.id, key)}
+      onPoint={(on) => setHover(on ? insight.id : null)}
+    />,
+    pick.id === insight.id && stage,
+  ]);
+  if (rest.length > 0) {
+    column.push(
+      <div
+        key={REST}
+        className={cn(
+          "flex min-w-0 items-center gap-3 border-b border-[var(--border)] px-3 py-2 sm:px-5 @[60rem]/studio:border-r",
+          pick.id === REST && "bg-[var(--surface-2)] shadow-[inset_3px_0_0_var(--accent)]"
+        )}
+      >
+        <span className="shrink-0 text-sm text-[var(--text-secondary)]">{t("raport.gora.rest")}</span>
+        <RoundChips keys={rest} situations={byKey} shown={pick.id === REST ? pick.key : null} onPick={(key) => choose(REST, key)} />
+      </div>,
+      pick.id === REST && stage
+    );
+  }
   // Without a costly mistake the numbers are the first thing to work on.
   const deathsPanel = (
     <Panel
@@ -163,97 +226,63 @@ export function SituationBoard({
 
   return (
     <div className="space-y-3">
-      <div data-tour="summary" className="flex min-h-11 items-center gap-x-3 gap-y-1">
-        <h2 className="min-w-0 font-display text-lg font-semibold leading-tight sm:text-[22px]">
-          {costly.length > 0 ? (
-            <>
-              <span className="font-mono font-bold">{costly.length}</span> {title}
-            </>
-          ) : (
-            t("raport.gora.fix.noCostly")
-          )}
-        </h2>
-        {deaths.n > 0 && (
-          <span className="hidden items-center gap-2 text-sm text-[var(--text-secondary)] sm:flex">
-            <DeathMark label={t("raport.gora.death")} />
-            <span>
-              <span className="font-mono">{deaths.n}</span> {deaths.label}
-            </span>
-          </span>
-        )}
-        {costly.length > 0 ? (
-          <Button variant="cta" className="ml-auto h-11 shrink-0 px-3.5 sm:h-10" onClick={() => watch(costly[0], null, costly)}>
-            <Play className="h-3.5 w-3.5 fill-current" aria-hidden />
-            <span>
-              {t("raport.gora.watch")}
-              {costly.length > 1 && <span className="hidden sm:inline"> {t("raport.gora.watchAll", { n: costly.length })}</span>}
-            </span>
-          </Button>
-        ) : (
-          deathKeys.length > 0 && (
-            <Button variant="cta" className="ml-auto h-11 shrink-0 px-3.5 sm:h-10" onClick={() => watch(deathKeys[0], null, deathKeys)}>
-              <Play className="h-3.5 w-3.5 fill-current" aria-hidden />
-              {t("raport.gora.fix.watchDeaths")}
-            </Button>
-          )
-        )}
-      </div>
-
-      {insights.length > 0 && <div data-tour="top" className={cn("grid grid-cols-1 gap-2 lg:gap-4", insights.length === 2 && "lg:grid-cols-2", insights.length >= 3 && "lg:grid-cols-3")}>
-        {insights.map((insight, i) => (
-          <SituationCard
-            key={insight.cause}
-            insight={insight}
-            situations={byKey}
-            total={costly.length}
-            source={source}
-            open={openCard === i}
-            wide={insights.length === 1}
-            tour={i === 0}
-            proTour={i === proCard}
-            onToggle={() => setOpenCard((o) => (o === i ? -1 : i))}
-            onWatch={(key) => watch(key, insight.cause, insight.keys)}
+      <Studio inset>
+        <div data-tour="summary" className="border-b border-[var(--border)]">
+          <div className="flex min-h-14 items-center gap-x-2 px-3 sm:gap-x-4 sm:px-5">
+            <h2 className="min-w-0 font-display text-base font-semibold leading-tight tracking-tight sm:text-[22px] sm:tracking-normal">
+              {costly.length > 0 ? (
+                <>
+                  <span className="font-mono text-[1.15em] font-bold text-[var(--mistake)]">{costly.length}</span> {title}
+                </>
+              ) : (
+                t("raport.gora.fix.noCostly")
+              )}
+            </h2>
+            <RoundLineLegend costly={costly.length > 0} className="ml-auto hidden @[52rem]/studio:flex" />
+            {watchable.length > 0 && (
+              <Button variant="cta" className="ml-auto h-11 shrink-0 px-3.5 sm:h-10 @[52rem]/studio:ml-0" onClick={() => watch(watchable[0], null, watchable)}>
+                <Play className="h-3.5 w-3.5 fill-current" aria-hidden />
+                <span>
+                  {t(costly.length > 0 ? "raport.gora.watch" : "raport.gora.fix.watchDeaths")}
+                  {costly.length > 1 && <span className="hidden sm:inline"> {t("raport.gora.watchAll", { n: costly.length })}</span>}
+                </span>
+              </Button>
+            )}
+          </div>
+          <RoundLine
+            halves={halves}
+            marked={marked}
+            markTone={costly.length > 0 && insights.find((i) => i.id === (hover ?? pick.id))?.tone !== "good" ? "mistake" : "accent"}
+            current={shown?.round ?? null}
+            onOpen={openRound}
+            onPoint={pointAt}
+            replayOf={source.readOnly ? null : (nr) => `/replay/${source.matchId}?round=${nr}&player=${source.steamId}`}
           />
-        ))}
-      </div>}
+          <RoundLineLegend costly={costly.length > 0} className="px-3 pb-3 sm:px-5 @[52rem]/studio:hidden" />
+        </div>
 
-      {rest.length > 0 && (
-        <section
-          aria-label={t("raport.gora.rest")}
-          className={cn("grid gap-px overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--border)]", rest.length > 1 && "lg:grid-cols-2")}
-        >
-          {shownRest.map((s) => (
-            <button
-              key={s.key}
-              type="button"
-              onClick={() => watch(s.key, null, costly)}
-              className="group flex h-12 min-w-0 items-center gap-2.5 bg-[var(--surface-1)] px-3.5 text-left text-sm transition-colors duration-150 last:odd:lg:col-span-full hover:bg-[var(--surface-2)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none"
-            >
-              <span className="shrink-0 font-mono font-bold">
-                R{s.round} {s.time}
-              </span>
-              <span className="shrink-0 font-semibold">{s.rows[0].name}</span>
-              <span className="min-w-0 truncate text-[var(--text-secondary)]">
-                <Nums>{s.rows[0].fact}</Nums>
-              </span>
-              {s.death && <DeathMark label={t("raport.gora.death")} className="ml-auto lg:ml-0" />}
-              <ChevronRight
-                className={cn("h-4 w-4 shrink-0 text-[var(--text-tertiary)] transition-transform duration-150 group-hover:translate-x-0.5 lg:ml-auto", s.death ? "hidden lg:block" : "ml-auto")}
-                aria-hidden
-              />
-            </button>
-          ))}
-          {shownRest.length < rest.length && (
-            <button
-              type="button"
-              onClick={() => setAllRest(true)}
-              className="h-11 bg-[var(--surface-1)] text-sm text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none lg:col-span-full"
-            >
-              {t("raport.gora.restMore")} <span className="font-mono">{rest.length - shownRest.length}</span>
-            </button>
-          )}
-        </section>
-      )}
+        {shown && (
+          <div
+            data-tour="top"
+            className="-mb-px grid grid-cols-[minmax(0,1fr)] @[60rem]/studio:min-h-[clamp(390px,calc(100dvh-354px),620px)] @[60rem]/studio:grid-cols-[minmax(0,0.6fr)_minmax(0,1fr)]"
+          >
+            {column}
+            {moment && (
+              <dl className="hidden min-w-0 grid-cols-2 content-center gap-x-6 gap-y-3 border-b border-r border-[var(--border)] px-5 py-3 @[60rem]/studio:grid">
+                <p className="col-span-2 text-sm font-semibold">
+                  {t("raport.gora.dead.inRound")} <span className="font-mono">R{shown.round}</span>
+                </p>
+                {shown.numbers.map((x) => (
+                  <div key={x.label}>
+                    <dt className="text-[13px] text-[var(--text-secondary)]">{x.label}</dt>
+                    <dd className="font-mono text-lg font-semibold tabular-nums">{x.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </div>
+        )}
+      </Studio>
 
       <Studio inset>
         <StudioColumns

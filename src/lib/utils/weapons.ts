@@ -1,4 +1,4 @@
-/** Display names for normalizeWeapon() keys (src/lib/analysis/movement.ts). */
+/** Display names for normalizeWeapon() keys (src/lib/analysis/movement.ts). Guns only: the replay tells a gun by this table. */
 export const WEAPON_LABEL: Record<string, string> = {
   glock: "Glock-18", hkp2000: "P2000", usp_silencer: "USP-S", p250: "P250",
   elite: "Dual Berettas", fiveseven: "Five-SeveN", tec9: "Tec-9", cz75a: "CZ75-Auto",
@@ -10,4 +10,11 @@ export const WEAPON_LABEL: Record<string, string> = {
   mag7: "MAG-7", sawedoff: "Sawed-Off", m249: "M249", negev: "Negev",
 };
 
-export const weaponLabel = (w: string) => WEAPON_LABEL[w] ?? w;
+/** Kills without a gun, by their kill feed key (short forms: `shortWeapon`). */
+const OTHER_LABEL: Record<string, string> = {
+  hegrenade: "HE", molotov: "Molotov", incgrenade: "Molotov", inferno: "Molotov",
+  flashbang: "Flashbang", smokegrenade: "Smoke Grenade", decoy: "Decoy Grenade",
+  taser: "Zeus x27", c4: "C4", planted_c4: "C4",
+};
+
+export const weaponLabel = (w: string) => WEAPON_LABEL[w] ?? OTHER_LABEL[w] ?? w;

@@ -12,6 +12,7 @@ import type { Cause } from "@/lib/findings/causes";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 import type { ClipSource } from "./situation-board";
+import { SituationNav } from "./situation-nav";
 import { DeathMark, Nums } from "./situation-parts";
 import type { SituationView } from "./situation-view";
 
@@ -22,36 +23,38 @@ const STEP = "flex h-11 w-11 items-center justify-center rounded-lg text-[var(--
 
 /**
  * One costly situation: its 2D clip, the mistakes one by one until the death,
- * who killed the player with what, one piece of advice and the way into the
- * full replay. Arrow keys and the footer step through the list it came from.
+ * who killed the player with what, one piece of advice, the list it came from
+ * and the way into the full replay. Arrow keys step through that list.
  */
 export function SituationDialog({
   situation: s,
   cause,
-  index,
-  total,
+  list,
   source,
-  onStep,
+  onPick,
   onClose,
 }: {
   situation: SituationView;
   /** The card it was opened from: its advice comes first. */
   cause: Cause | null;
-  index: number;
-  total: number;
+  /** Everything the arrows go through, this one included. */
+  list: SituationView[];
   source: ClipSource;
-  onStep: (by: 1 | -1) => void;
+  onPick: (key: string) => void;
   onClose: () => void;
 }) {
   const t = useT();
   const [picked, setPicked] = useState<number | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   useEffect(() => setPicked(null), [s.key]);
+  const index = list.indexOf(s);
+  const total = list.length;
+  const onStep = (by: 1 | -1) => onPick(list[(index + by + total) % total].key);
 
   const point = s.points.find((p) => p.tick === picked) ?? null;
   const lead = s.rows.find((r) => r.cause === cause) ?? s.rows.at(0);
   const rows = lead ? [lead, ...s.rows.filter((r) => r !== lead)] : [];
-  const name = lead?.name ?? t("raport.gora.dead.name");
+  const name = lead?.name ?? s.good?.name ?? t("raport.gora.dead.name");
   const range = point ? { from: point.tick - FROM_POINT_S * CLIP_TICK_RATE, to: s.clip.to } : { from: s.clip.from, to: s.clip.to };
   const where = `R${s.round} ${s.time}`;
 
@@ -104,37 +107,26 @@ export function SituationDialog({
               />
             </div>
 
-            <div className="flex min-w-0 flex-col gap-4 p-4 lg:p-5">
+            <div className="min-w-0 lg:relative">
+            <div className="flex min-w-0 flex-col gap-3.5 p-4 lg:absolute lg:inset-0 lg:overflow-y-auto lg:p-5">
               <div className="flex min-h-8 items-center gap-2.5 pr-10 text-sm text-[var(--text-secondary)] lg:pr-9">
                 <span className="shrink-0 font-mono text-xl font-bold leading-none text-[var(--text-primary)]">{where}</span>
                 {s.death ? (
                   <>
                     <DeathMark label={t("raport.gora.death")} neutral={rows.length === 0} />
                     <span className="min-w-0 truncate">
-                      {s.death.name} · {s.death.weapon}
-                      {s.death.headshot && ` · ${t("raport.gora.headshot")}`}
+                      {[s.death.name, s.death.weapon, s.death.headshot && t("raport.gora.headshot"), s.place].filter(Boolean).join(" · ")}
                     </span>
                   </>
                 ) : (
-                  <span>{t("raport.gora.noDeath")}</span>
+                  <span className="min-w-0 truncate">{s.good ? s.good.name : t("raport.gora.noDeath")}</span>
                 )}
               </div>
 
-              <Dialog.Title className="font-display text-xl font-semibold leading-snug text-[var(--text-primary)]">{lead?.advice ?? t("raport.gora.dead.noMistake")}</Dialog.Title>
-
-              {rows.length === 0 && s.numbers.length > 0 && (
-                <dl className="divide-y divide-[var(--border)] border-y border-[var(--border)] text-sm">
-                  {s.numbers.map((x) => (
-                    <div key={x.label} className="flex min-h-10 items-center justify-between gap-3">
-                      <dt className="text-[var(--text-secondary)]">{x.label}</dt>
-                      <dd className="text-right font-mono font-semibold tabular-nums">{x.value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
+              <Dialog.Title className="font-display text-xl font-semibold leading-snug text-[var(--text-primary)]">{lead?.advice ?? s.good?.text ?? t("raport.gora.dead.noMistake")}</Dialog.Title>
 
               {s.facts.length > 0 && (
-                <p className="-mt-2 text-sm text-[var(--text-secondary)] first-letter:uppercase">
+                <p className="-mt-1.5 text-sm text-[var(--text-secondary)] first-letter:uppercase">
                   <Nums>{s.facts.join(" · ")}</Nums>
                 </p>
               )}
@@ -163,7 +155,7 @@ export function SituationDialog({
                           <span
                             className={cn(
                               "flex items-center justify-center rounded-full ring-offset-2 ring-offset-[var(--surface-1)] transition-shadow duration-150 group-hover:ring-2 group-hover:ring-[var(--accent)] group-aria-pressed:ring-2 group-aria-pressed:ring-[var(--text-primary)]",
-                              p.death ? "h-5 w-5 bg-[var(--mistake)] text-[var(--on-accent)]" : "h-3.5 w-3.5 border-[3px] border-[var(--mistake)] bg-[var(--surface-1)]"
+                              p.death ? "h-5 w-5 bg-[var(--mistake)] text-[var(--on-accent)]" : p.kill ? "h-3.5 w-3.5 bg-[var(--accent-2)]" : "h-3.5 w-3.5 border-[3px] border-[var(--mistake)] bg-[var(--surface-1)]"
                             )}
                           >
                             {p.death && <X className="h-3 w-3" strokeWidth={3} aria-hidden />}
@@ -176,7 +168,7 @@ export function SituationDialog({
                 </ol>
               )}
 
-              <ul className="space-y-0.5 text-sm">
+              {rows.length > 0 && <ul className="space-y-0.5 text-sm">
                 {rows.map((r) => (
                   <li
                     key={r.cause}
@@ -194,10 +186,23 @@ export function SituationDialog({
                     </span>
                   </li>
                 ))}
-              </ul>
+              </ul>}
+
+              {s.numbers.length > 0 && (
+                <dl className="grid shrink-0 grid-cols-2 gap-x-5 gap-y-2.5 border-t border-[var(--border)] pt-3.5">
+                  {s.numbers.map((x) => (
+                    <div key={x.label} className="min-w-0">
+                      <dt className="truncate text-[13px] text-[var(--text-secondary)]">{x.label}</dt>
+                      <dd className="font-mono text-base font-semibold tabular-nums">{x.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+
+              {total > 1 && <SituationNav list={list} current={s.key} onPick={onPick} />}
 
               {!source.readOnly && (
-                <div className="mt-auto flex flex-wrap gap-2 pt-1 [&>button]:h-11 lg:[&>button]:h-10">
+                <div className="mt-auto flex shrink-0 flex-wrap gap-2 pt-1 [&>button]:h-11 lg:[&>button]:h-10">
                   <Link href={s.replayHref} className={cn(buttonVariants({ variant: "primary" }), "h-10 max-lg:hidden")}>
                     <Play className="h-4 w-4 fill-current" aria-hidden />
                     {t("raport.gora.clip.inReplay")}
@@ -211,6 +216,7 @@ export function SituationDialog({
                   )}
                 </div>
               )}
+            </div>
             </div>
           </div>
 
