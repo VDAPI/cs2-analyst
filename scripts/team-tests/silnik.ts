@@ -6,10 +6,13 @@
 import { analyzeRival, versusFull, type AntiStratGrenade, type AntiStratMatch, type AntiStratMapContext, type RoundBreakdown } from "../../src/lib/team/antistrat";
 import { ctSpotOf, ctZoneOf, ctZoneOrder, mapLanes, placeKey, registerMapLanes, shortPlace, sideOfPlace } from "../../src/lib/team/map-lanes";
 import { deriveLanes } from "../../src/lib/team/map-lanes-derive";
+import { cellAreas, undrawnAreas } from "../../src/lib/team/board-places";
 import { landingPlace } from "../../src/lib/team/landing";
 import { evenAtPlant, lossReason } from "../../src/lib/team/loss-reason";
-import { commonPlay, nadeUse, playKey, playName, playOf, setupSpots, setupZones } from "../../src/lib/team/plays";
+import { commonPlay, groupName, groupPaces, nadeUse, playGroups, playKey, playName, playOf, setupSpots, setupZones } from "../../src/lib/team/plays";
 import { zoneProposals } from "../../src/lib/team/zone-proposals";
+import { insidePolygon } from "../../src/lib/team/zones";
+import { MAP_CONFIGS } from "../../src/lib/utils/maps";
 import { createT } from "../../src/lib/i18n/translate";
 import { humanizePlace, placeLookup, PLACE_CELL, type PlaceCell } from "../../src/lib/analysis/places";
 import cellData from "../fixtures/callout-cells.json";
@@ -163,6 +166,10 @@ export function run(check: (label: string, ok: boolean) => void) {
     const same = (label: string, got: string, want: string) => check(got === want ? label : `${label} (got "${got}")`, got === want);
     const ramp = ["0 Lobby, 16 Trophy, 19 Control, 22 Ramp, 29 Bombsite B", "0 Lobby, 21 Trophy, 22 Control, 24 Ramp, 29 Bombsite B", "0 Lobby, 14 Trophy, 18 Control, 20 Ramp, 30 Bombsite B", "0 Lobby, 19 Control, 21 Ramp, 30 Bombsite B", "0 Lobby, 18 Trophy, 22 Ramp, 34 Bombsite B"];
     same("Ramp: five through Lobby and Control are one way in", told("de_nuke", nuke(ramp, { plant: { s: 42, site: "B" } })), "Wejście B: Ramp 5");
+    const fake = (grenades: Scene["grenades"], routes = ramp) => playOf("de_nuke", nuke(routes, { plant: { s: 42, site: "B" }, grenades })).fake;
+    check("a fake: two grenades on A right before four go in on B", fake([[18, "HE", "Squeaky"], [19, "MOLOTOV", "Bombsite A"]]) === "A");
+    check("one grenade, or the ones thrown at the start of a default, are no fake", fake([[18, "HE", "Squeaky"]]) === null && fake([[3, "HE", "Squeaky"], [4, "MOLOTOV", "Bombsite A"]]) === null);
+    check("two men over there is no fake but a split team", fake([[18, "HE", "Squeaky"], [19, "MOLOTOV", "Bombsite A"]], [...ramp.slice(0, 3), "0 Lobby, 15 Squeaky", "0 Lobby, 15 Hut"]) === null);
     const vents = nuke(["0 Outside, 34 †", "0 Lobby, 15 Squeaky, 27 Bombsite A, 30 †", "0 Lobby, 19 Outside, 38 Secret, 41 Tunnels, 53 Vents, 72 Bombsite A", "0 Outside, 37 Secret, 41 Tunnels, 74 Vents, 79 Bombsite A", "0 Lobby, 16 Outside, 60 Mini, 71 Bombsite A"], { plant: { s: 85, site: "A" }, end: 116 });
     same("who died in the first fight 40 s earlier is no part of the hit", told("de_nuke", vents), "Default → Split A: Vents 2, Mini 1");
     const lone = nuke(["0 Outside, 12 Silo, 39 †", "0 Outside, 53 Roof, 62 Lobby, 67 Hut, 68 Bombsite A, 73 †", "0 Lobby, 33 Trophy, 42 Control, 44 Ramp, 45 †", "0 Lobby, 41 Trophy, 43 Control, 46 Ramp, 56 Control, 61 †", "0 Lobby, 15 Trophy, 42 Control, 54 Trophy, 55 †"], { plant: { s: 71, site: "A" }, end: 97 });
@@ -171,7 +178,7 @@ export function run(check: (label: string, ok: boolean) => void) {
     const lobby = nuke(["0 Outside, 33 Lobby, 54 Hut, 55 Bombsite A", "0 Lobby, 10 Trophy, 21 Lobby, 40 Roof, 52 Lobby, 55 Hut, 57 Bombsite A", "0 Lobby, 14 Trophy, 20 Lobby, 51 Hut, 55 Bombsite A", "0 Outside, 57 Lobby, 60 Hut, 62 Bombsite A", "0 Lobby, 53 Squeaky"], { plant: { s: 69, site: "A" } });
     same("Hut and Squeaky are two doors of Lobby", told("de_nuke", lobby), "Wejście A: Lobby 5");
     const failed = nuke(["0 Outside, 28 Secret, 42 Tunnels, 61 Decon, 63 †", "0 Lobby, 46 Trophy, 61 Control, 65 †", "0 Outside, 40 Secret, 45 Tunnels, 62 Decon, 64 †", "0 Lobby, 28 Trophy, 55 Control, 68 †", "0 Lobby, 30 Trophy, 49 Control, 57 †"], { end: 68 });
-    same("nobody reached the bombsite: still the way they went", told("de_nuke", failed), "B: bez wejścia: Ramp 3, Secret 2");
+    same("nobody reached the bombsite: still the way they went", told("de_nuke", failed), "Split B: bez wejścia: Ramp 3, Secret 2");
     const reached = nuke(["0 Outside, 28 Secret, 42 Tunnels, 61 Decon, 63 Bombsite B", "0 Lobby, 46 Trophy, 58 Control, 60 Ramp, 63 Bombsite B", "0 Outside, 40 Secret, 45 Tunnels, 62 Bombsite B", "0 Lobby, 28 Trophy, 55 Control, 60 Ramp, 64 Bombsite B", "0 Lobby, 30 Trophy, 49 Control, 57 †"], { plant: { s: 66, site: "B" }, end: 90 });
     check("the same play with and without the hit has one key", playKey(playOf("de_nuke", reached)) === playKey(playOf("de_nuke", failed)));
     const both = [playOf("de_nuke", failed), playOf("de_nuke", reached), playOf("de_nuke", reached)];
@@ -185,6 +192,12 @@ export function run(check: (label: string, ok: boolean) => void) {
     const early = playOf("de_inferno", banana(20, 42));
     const late = playOf("de_inferno", banana(40, 94, 140));
     check("Banana early and late is one play", early.lanes.map((l) => l.lane).join() === "Banana" && playKey(early) === playKey(late));
+    const groups = playGroups("de_inferno", [banana(20, 42), banana(40, 94, 140), banana(41, 95, 141), inferno(["0 Banana, 70 †", "0 Banana, 72 †", "0 Banana, 74 †", "0 Middle", "0 Middle"], { end: 80 })]);
+    check("a group is called by its way in, how each round went is counted beside it", groups.length === 1 && groupName(t, groups[0]) === "B przez Banana" && groupPaces(t, groups[0]) === "bez defaultu 1 · po defaulcie 2 · nie weszli 1" && groups[0].paces.map((p) => p.rounds.length).join() === "1,2,1");
+    // Two on Banana, two through Arch and CT, no plant, time ran out.
+    const round10 = inferno(["0 Middle, 75 Top of Mid, 88 Arch, 96 CT Spawn", "0 Banana, 59 Middle, 75 Top of Mid, 84 Arch, 90 CT Spawn, 105 Ruins, 112 Bombsite B", "0 Middle, 74 Top of Mid, 82 †", "0 T Ramp, 24 Banana, 88 Bombsite B, 97 †", "0 T Ramp, 33 Banana, 58 Middle, 77 Banana, 103 Bombsite B, 107 †"], { end: 115 });
+    same("coming round through Arch and CT Spawn is a way into B", told("de_inferno", round10), "Split B: bez wejścia: CT 2, Banana 2");
+    check("CT Spawn itself says nothing about the bombsite", sideOfPlace("de_inferno", "CT Spawn") === null);
     same("two through Apps, two through mid: a real split", told("de_inferno", inferno(["0 Second Mid, 15 Apartments, 41 Balcony, 60 Bombsite A", "0 Middle, 24 Top of Mid, 30 †", "0 Second Mid, 15 Apartments, 27 Top of Mid, 28 †", "0 Middle, 40 Top of Mid, 55 Arch, 62 Bombsite A", "0 Middle, 33 Top of Mid, 49 Second Mid, 51 Apartments, 58 Balcony, 61 Bombsite A"], { plant: { s: 67, site: "A" } })), "Split A: Apps 2, Mid 1");
     same("Short and Arch both come from mid", told("de_inferno", inferno(["0 Middle, 77 Top of Mid, 91 Bombsite A", "0 Middle, 59 Top of Mid, 79 Arch, 95 Bombsite A", "0 Middle, 72 Top of Mid, 75 †", "0 Middle, 68 Top of Mid, 84 Quad, 90 Bombsite A", "0 Middle, 77 Top of Mid, 93 Quad, 95 Bombsite A"], { end: 113 })), "Default → Wejście A: Mid 4");
     same("CT: three on A, two on B", setup("de_inferno", ["Top of Mid", "Bombsite B", "Balcony", "Bombsite B", "Quad"]), "3 A · 2 B");
@@ -228,6 +241,16 @@ export function run(check: (label: string, ok: boolean) => void) {
         return a !== "" && b !== "" && a !== b;
       });
       check(`${map}: positions worked out from the proposals agree with the table (${wrong.join()})`, wrong.length === 0 && own.ctSpots.some((s) => s.places.length > 1));
+    }
+    // The tactic board names a spot like the reports do, also where the proposals are coarse or silent.
+    {
+      const cells = flat(packed.de_nuke);
+      const areas = undrawnAreas(zoneProposals("de_nuke"), cellAreas("de_nuke", cells, MAP_CONFIGS.de_nuke.lower!.below));
+      const named = (c: PlaceCell) => areas.find((a) => a.level === (c.cz < -4 ? "lower" : "upper") && insidePolygon((c.cx + 0.5) * PLACE_CELL, (c.cy + 0.5) * PLACE_CELL, a.points))?.name;
+      const rooms = cells.filter((c) => ["Lobby", "Squeaky"].includes(c.place) && c.count >= 20);
+      const right = rooms.filter((c) => named(c) === c.place).length;
+      check(`board: Lobby and Squeaky on Nuke, not "T Outside" (${right}/${rooms.length})`, rooms.length > 0 && right >= rooms.length * 0.8);
+      check("board: no cell a player stood on is nameless, small drawn spots stay", cells.every((c) => named(c)) && ["Big Box", "Headshot", "Tetris"].every((n) => areas.findIndex((a) => a.name === n) < areas.findIndex((a) => a.name === "Lobby")));
     }
     check("no proposals or no demo of the map yet: no table", deriveLanes("de_train", inferno3d, []) === null && deriveLanes("de_dust2", [], zoneProposals("de_dust2")) === null);
 
