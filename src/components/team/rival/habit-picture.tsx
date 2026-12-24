@@ -38,13 +38,13 @@ function mapMarks(ctx: SheetContext, h: Habit): Marks | null {
       const from = h.rounds.flatMap((r) => r.thrown).find((g) => g.type === "SMOKE" && g.x != null && g.fx != null && Math.hypot(g.x - h.x, g.y! - h.y) < 200);
       return {
         nades: [{ type: "SMOKE", x: h.x, y: h.y, from: from ? { x: from.fx!, y: from.fy! } : null }],
-        players: h.alone ? h.rounds.slice(0, 1).flatMap((r) => standing(r, (p) => spotName(ctx.lanes, p.place) === h.alone!.spot)) : [],
+        players: h.alone ? h.rounds.slice(0, 1).flatMap((r) => standing(r, (p) => spotName(ctx.lanes, p) === h.alone!.spot)) : [],
       };
     }
     case "sign":
       return { nades: h.points.map((p) => ({ type: "SMOKE", ...p })) };
     case "awp":
-      return h.spot ? { players: h.rounds.flatMap((r) => (ctx.rounds.includes(r) ? standing(r, (p) => p.steamId === h.steamId && spotName(ctx.lanes, p.place) === h.spot!.place) : [])) } : null;
+      return h.spot ? { players: h.rounds.flatMap((r) => (ctx.rounds.includes(r) ? standing(r, (p) => p.steamId === h.steamId && spotName(ctx.lanes, p) === h.spot!.place) : [])) } : null;
     case "push": {
       const kills = h.rounds.flatMap((r) => r.duels.filter((d) => d.k && !d.ours && d.killer && d.s <= EARLY_DUEL_S && shortPlace(ctx.lanes, d.kPlace ?? "") === h.place)).slice(0, MAX_DUELS);
       return kills.length > 0 ? { players: kills.map((d) => ({ x: d.k![0], y: d.k![1], side: "CT" as const })), lines: kills.map((d) => ({ from: d.k!, to: d.v, cross: "T" as const })) } : null;

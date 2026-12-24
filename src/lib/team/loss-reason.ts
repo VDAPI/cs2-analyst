@@ -119,7 +119,10 @@ export function keyMoment(r: RoundBreakdown, reason: LossReason | null): { s: nu
   if ((reason === "postPlant" || reason === "retake") && r.plantS != null) return { s: r.plantS, duel: ownDeath(r.plantS) };
   if (reason === "advantage") {
     const lead = bestLead(r);
-    const d = lead && r.duels.find((x) => x.ours && x.s > lead.s);
+    // The death that evened it out, not the first one of a lead that still held (4v3 after 5v3).
+    const line = aliveTimeline(r);
+    const after = lead ? r.duels.map((x, i) => ({ x, even: line[i].us <= line[i].them })).filter(({ x }) => x.ours && x.s > lead.s) : [];
+    const d = (after.find((a) => a.even) ?? after[0])?.x;
     if (d) return { s: d.s, duel: d };
   }
   // The last time the count of players tipped to the side that won the round.

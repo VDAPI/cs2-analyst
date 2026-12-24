@@ -11,9 +11,9 @@ import type { AntiStratReport, BuyKind, RoundBreakdown, RoundDuel } from "./anti
 import { DEFAULT_PROBE_S, EARLY_UTILITY_S, EXECUTE_UTILITY_S, SETUP_PROBE_S } from "./antistrat";
 import { namesFromReport, reportLanes, roundClock, utilName } from "./breakdown-text";
 import { aliveAt, bestLead, keyMoment, lossGroups, lossReason, plantAlive, untradedOpening, type LossGroup, type LossReason } from "./loss-reason";
-import { ctSpotOf, laneOf, shortPlace } from "./map-lanes";
+import { laneOf, shortPlace } from "./map-lanes";
 import { laneRoutes, type LaneRoute } from "./play-map";
-import { nadeSpots, playLanes, playName, playOf, setupSpots } from "./plays";
+import { ctSpotAt, nadeSpots, playLanes, playName, playOf, setupSpots, setupZones } from "./plays";
 
 // ─── One round ───────────────────────────────────────────
 
@@ -97,16 +97,14 @@ const counted = (keys: string[]): Array<[string, number]> => {
 
 const versus = (a: { us: number; them: number }) => `${a.us}v${a.them}`;
 
-function setupName(t: TFunction, map: string, r: RoundBreakdown): string {
-  const zones: Array<[string, number]> = r.setup
-    ? [["A", r.setup.A], [t("teamMatch.mid"), r.setup.mid], ["B", r.setup.B]]
-    : setupSpots(map, r).map((s) => [s.spot, s.ids.length]);
-  // Only where somebody stands: "A 4 · B 1".
-  return zones.flatMap(([name, n]) => (n > 0 ? [`${name} ${n}`] : [])).join(" · ");
-}
+/** Only where somebody stands, as the map analysis writes it: "2 A · 2 Outside · 1 Ramp". */
+const setupName = (map: string, r: RoundBreakdown): string =>
+  setupZones(map, r)
+    .map((z) => `${z.ids.length} ${z.zone}`)
+    .join(" · ");
 
 export function roundName(t: TFunction, map: string, r: RoundBreakdown): string {
-  if (r.side === "CT") return setupName(t, map, r);
+  if (r.side === "CT") return setupName(map, r);
   // Without stored positions there is no route to name the play by.
   return r.paths.length || r.site ? playName(t, playOf(map, r)) : "";
 }
@@ -280,7 +278,7 @@ export function usualSpot(report: AntiStratReport, steamId: string, side: Side):
   const seen = report.rounds.flatMap((r) => {
     if (r.side !== side) return [];
     if (side === "T") return r.paths.filter((p) => p.steamId === steamId).flatMap((p) => wayOf(map, r, p) ?? []);
-    return r.positions.filter((p) => p.steamId === steamId).map((p) => ctSpotOf(map, p.place) ?? shortPlace(map, p.place));
+    return r.positions.filter((p) => p.steamId === steamId).map((p) => ctSpotAt(map, p) ?? shortPlace(map, p.place));
   });
   const [top] = counted(seen);
   return top ? { place: top[1] * 2 >= seen.length ? top[0] : null, n: top[1], of: seen.length } : null;

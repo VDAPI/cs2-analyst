@@ -97,16 +97,22 @@ export function run(check: (label: string, ok: boolean) => void): void {
   check("why: no advice about strangers", whyInsights(t, report(lost), "other").every((r) => !r.advice));
   check("why: nothing lost, no rows", whyInsights(t, report([round(1, { won: true })]), "ours").length === 0);
 
+  // A lead given away is the death that evened it out, not the first one of a lead that still held.
+  const given = round(1, { side: "CT", duels: [duel(10, false), duel(12, false), duel(30, true), duel(40, true), duel(50, true)] });
+  check("why: the moment a lead was gone", bestLead(given)?.us === 5 && keyMoment(given, "advantage").s === 40);
+
   // ── Plays.
   const path = (steamId: string, places: string[], onSite: boolean) => ({ steamId, path: places, onSite, points: [[0, 0, 0], [300, 0, 10], [600, 0, 20]] as Array<[number, number, number]> });
   const split = (n: number, won: boolean) =>
     round(n, { won, site: "A", hitS: 60, paths: [path("u1", ["T Ramp", "Bombsite A"], true), path("u2", ["T Ramp", "Bombsite A"], true), path("u3", ["Connector", "Bombsite A"], true)] });
-  const ct = (n: number, won: boolean, a: number) => round(n, { side: "CT", won, setup: { A: a, mid: 1, B: 4 - a }, positions: [{ steamId: "u1", place: "Connector", x: 0, y: 0 }] });
+  const stand = (a: number, mid: number, b: number) =>
+    [...Array(a).fill("Bombsite A"), ...Array(mid).fill("Connector"), ...Array(b).fill("Bombsite B")].map((place: string, i) => ({ steamId: `u${i}`, place, x: 0, y: 0 }));
+  const ct = (n: number, won: boolean, a: number) => round(n, { side: "CT", won, setup: { A: a, mid: 1, B: 4 - a }, positions: stand(a, 1, 4 - a) });
   const played = playInsights(t, report([split(1, true), split(2, false), ct(13, true, 2), ct(14, true, 1), ct(15, false, 3), ct(16, false, 2)]));
   check("plays: name, won of played, usual lanes", played[0].title === "Split A" && played[0].value === "1/2" && played[0].who === "Con + Rampa 2");
   check("plays: CT setups after, one-offs in one row", played[1].side === "CT" && played[1].value === "1/2" && played[2].title === teamMatchPl.once && played[2].rounds.join() === "14,15");
 
-  check("plays: a setup names only where somebody stands", played[1].title === "A 2 · mid 1 · B 2" && playInsights(t, report([1, 2].map((n) => round(n, { side: "CT", setup: { A: 4, mid: 0, B: 1 } }))))[0].title === "A 4 · B 1");
+  check("plays: a setup names only where somebody stands", played[1].title === "2 A · 1 Mid · 2 B" && playInsights(t, report([1, 2].map((n) => round(n, { side: "CT", setup: { A: 4, mid: 0, B: 1 }, positions: stand(4, 0, 1) }))))[0].title === "4 A · 1 B");
 
   // ── Grenades: rounds, not throws.
   const nade = (s: number, x: number, by = "u1") => ({ type: "SMOKE", place: "Top of Mid", s, by, from: null, x, y: 0 });

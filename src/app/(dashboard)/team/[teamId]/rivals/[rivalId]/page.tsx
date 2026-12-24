@@ -20,6 +20,7 @@ import { buildHabits, type BuyHabit } from "@/lib/team/habits";
 import { PLAN_ANY, parsePlan } from "@/lib/team/plan";
 import { nadeSpots, playKey, playOf } from "@/lib/team/plays";
 import { buildPrep, typicalRounds, type PrepCell } from "@/lib/team/prep";
+import { setupTitle } from "@/lib/team/map-view";
 import { canManageRivals } from "@/lib/team/roster";
 import { cn } from "@/lib/utils/cn";
 import { mapDisplayName } from "@/lib/utils/mapNames";
@@ -51,10 +52,10 @@ interface Props {
 
 /** How much there is behind each door of the full analysis. */
 function analysisCounts(report: AntiStratReport, lanes: string) {
-  const ct = report.rounds.filter((r) => r.setup);
+  const ct = report.rounds.filter((r) => r.positions.length > 0 && r.side === "CT");
   const hits = report.rounds.filter((r) => r.site);
   return {
-    setups: new Set(ct.map((r) => `${r.setup!.A}|${r.setup!.mid}|${r.setup!.B}`)).size,
+    setups: new Set(ct.map((r) => setupTitle(lanes, r))).size,
     plays: new Set(hits.map((r) => playKey(playOf(lanes, r)))).size,
     utility: nadeSpots(lanes, report.rounds).filter((n) => n.n >= 2).length,
     duels: report.rounds.reduce((n, r) => n + r.duels.length, 0),

@@ -14,9 +14,9 @@
  */
 import type { AntiStratReport, BuyKind, RoundBreakdown } from "./antistrat";
 import { SETUP_PROBE_S } from "./antistrat";
-import { ctSpotOf, placeKey, shortPlace } from "./map-lanes";
+import { placeKey, shortPlace } from "./map-lanes";
 import { biggest, coverName, groupBy, laneNames, median, moments, spotName } from "./prep";
-import { setupSpots } from "./plays";
+import { ctSpotAt, setupSpots } from "./plays";
 import { wilsonLow } from "./wilson";
 
 type Site = "A" | "B";
@@ -280,10 +280,10 @@ function windowHabit(lanes: string, report: AntiStratReport): WindowHabit | null
     const again = c.hits.filter(({ r, g }) =>
       r.thrown.some((o) => o.type === "SMOKE" && o !== g && o.s >= g.s && o.s < g.s + SMOKE_S + GAP_S && covers(c, o) != null)
     ).length;
-    const spot = biggest(groupBy(c.hits, (h) => ctSpotOf(lanes, h.g.place)))?.[0] ?? null;
+    const spot = biggest(groupBy(c.hits, (h) => ctSpotAt(lanes, h.g)))?.[0] ?? null;
     // One man can only be alone on a position of its own, never on a site.
     const between = spot && spot !== "A" && spot !== "B" ? spot : null;
-    const place = coverName(lanes, c.hits.map((h) => h.g.place));
+    const place = coverName(lanes, c.hits.map((h) => h.g));
     const one = { n: setups.filter((s) => (s.find((x) => x.spot === between)?.ids.length ?? 0) === 1).length, of: setups.length };
     const clearS = median(c.hits.map((h) => h.g.s)) + SMOKE_S;
     const solid = full.length >= MIN_PROOF_OF && n >= full.length * WINDOW_SHARE;
@@ -373,7 +373,7 @@ function awpHabit(all: AntiStratReport[], lanes: string | null, report: AntiStra
   const onlyCt = t.length >= NO_AWP_ROUNDS && share(attack) <= ONLY_CT_SHARE;
   const solid = ct.length >= AWP_ROUNDS && rounds.length >= ct.length * AWP_SHARE;
   const here = lanes && report ? report.rounds.filter((r) => r.side === "CT" && isFull(r) && r.awp === steamId && r.positions.some((p) => p.steamId === steamId)) : [];
-  const spot = lanes && here.length >= MIN_PROOF_OF ? biggest(groupBy(here, (r) => spotName(lanes, r.positions.find((p) => p.steamId === steamId)!.place))) : null;
+  const spot = lanes && here.length >= MIN_PROOF_OF ? biggest(groupBy(here, (r) => spotName(lanes, r.positions.find((p) => p.steamId === steamId)!))) : null;
   return {
     kind: "awp",
     side: "CT",
