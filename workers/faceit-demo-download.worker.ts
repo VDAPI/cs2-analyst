@@ -21,7 +21,8 @@ import {
   DemoNotReadyError,
 } from "../src/lib/faceit/downloads";
 import { refreshDemoResource } from "../src/lib/faceit/sync";
-import { failUploadIfInFlight, parseAndPersistDemo } from "../src/lib/parsers/persist-demo";
+import { analyseInOwnProcess, createAnalysisRunner } from "../src/lib/parsers/analysis-process";
+import { failUploadIfInFlight, followUpAnalysis } from "../src/lib/parsers/persist-demo";
 import {
   demoRetention,
   shouldDeleteDemo,
@@ -39,6 +40,7 @@ import { checkDemoFile } from "../src/lib/security/demo-file";
 initWorkerSentry("worker-faceit");
 
 const prisma = new PrismaClient();
+const analyses = createAnalysisRunner();
 
 const REDIS_URL = process.env.REDIS_URL ?? "redis://localhost:6379";
 const JOB_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes
@@ -119,8 +121,9 @@ async function downloadAndAnalyse(job: Job<FaceitDemoDownloadJobData>) {
     });
 
     // 3. Parse + persist inline (drives the DemoUpload status machine).
-    const result = await parseAndPersistDemo(
+    const result = await analyseInOwnProcess(
       prisma,
+      analyses,
       { uploadId, filePath: destPath },
       (pct) => job.updateProgress(pct)
     );
@@ -235,6 +238,7 @@ worker.on("completed", (job) => {
   void notifyUploadFinished(prisma, job.data.uploadId);
   // The uploader's weekly training plan (S15) is rebuilt from the new match.
   void refreshPlanAfterAnalysis(prisma, job.data.uploadId);
+  void followUpAnalysis(prisma);
   console.log(
     `FACEIT demo downloaded: ${job.id} -> match ${job.returnvalue?.matchId}`
   );

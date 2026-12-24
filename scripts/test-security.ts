@@ -35,6 +35,7 @@ import { inviteCodeIn, invitedPlayerIn, safeCallbackPath, withCallback } from "@
 import {
   findUserByEmail,
   hashRecoveryCode,
+  changeRole, issueHelpCode,
   issueRecoveryCode,
   newRecoveryCode,
   recoveryCodeMatches,
@@ -58,12 +59,48 @@ interface FakeUser {
   recoveryCodeHash: string | null;
   recoveryCodeAt?: Date;
   sessionsValidFrom?: Date;
+  role?: "USER" | "ADMIN";
+  adminRemovedAt?: Date | null;
 }
 
-/** Just the User calls recovery.ts makes, over an array: reads are snapshots, updateMany is atomic (as in Postgres). */
-function fakePrisma(users: FakeUser[]): PrismaClient {
+interface FakeHelpCode {
+  id: string;
+  userId: string;
+  adminId: string;
+  codeHash: string;
+  createdAt: Date;
+  expiresAt: Date;
+  usedAt: Date | null;
+}
+
+/** Just the calls recovery.ts makes, over an array: reads are snapshots, updateMany is atomic (as in Postgres). */
+function fakePrisma(users: FakeUser[], help: FakeHelpCode[] = []): PrismaClient {
   const tick = () => new Promise((r) => setTimeout(r, 1));
-  return {
+  type HelpWhere = { id?: string; userId?: string; usedAt?: null; expiresAt?: { gt: Date } };
+  const helpHit = (w: HelpWhere) => (h: FakeHelpCode) =>
+    (w.id === undefined || h.id === w.id) &&
+    (w.userId === undefined || h.userId === w.userId) &&
+    (w.usedAt === undefined || h.usedAt === null) &&
+    (w.expiresAt === undefined || h.expiresAt > w.expiresAt.gt);
+  const db = {
+    $transaction: (run: (tx: unknown) => Promise<unknown>) => run(db),
+    accountHelpCode: {
+      async findFirst({ where }: { where: HelpWhere }) {
+        await tick();
+        const hit = help.filter(helpHit(where)).at(-1);
+        return hit ? { ...hit } : null;
+      },
+      async updateMany({ where, data }: { where: HelpWhere; data: Partial<FakeHelpCode> }) {
+        await tick();
+        const hit = help.filter(helpHit(where));
+        for (const h of hit) Object.assign(h, data);
+        return { count: hit.length };
+      },
+      async create({ data }: { data: Omit<FakeHelpCode, "id" | "usedAt"> }) {
+        await tick();
+        help.push({ ...data, id: `h${help.length}`, usedAt: null });
+      },
+    },
     user: {
       async findUnique({ where }: { where: { id?: string; email?: string } }) {
         await tick();
@@ -83,7 +120,8 @@ function fakePrisma(users: FakeUser[]): PrismaClient {
         return { count: hit.length };
       },
     },
-  } as unknown as PrismaClient;
+  };
+  return db as unknown as PrismaClient;
 }
 
 const bytes = (s: string) => new Uint8Array(Buffer.from(s, "latin1"));
@@ -288,7 +326,67 @@ async function main() {
   const issued = await Promise.all([issue("x", "stare-haslo-1"), issue("x", "stare-haslo-1")]);
   const good = issued.flatMap((r) => ("code" in r ? [r.code] : []));
   check("new code: of two parallel ones only the stored one is shown", good.length === 1 && recoveryCodeMatches(good[0], users[1].recoveryCodeHash));
+
+  // ─── 5e. Help code from an admin ─────────────────────────
+  const ownCode = newRecoveryCode();
+  const people: FakeUser[] = [
+    { id: "p", name: null, email: "gracz@example.com", password: oldPassword, recoveryCodeHash: hashRecoveryCode(ownCode), role: "USER" },
+    { id: "a", name: null, email: "admin@example.com", password: oldPassword, recoveryCodeHash: null, role: "ADMIN" },
+    { id: "s", name: null, email: "7656@steamcommunity.com", password: null, recoveryCodeHash: null, role: "USER" },
+  ];
+  const log: FakeHelpCode[] = [];
+  const hdb = fakePrisma(people, log);
+  const give = async (id = "p") => {
+    const r = await issueHelpCode(hdb, id, "a");
+    return "code" in r ? r.code : r.error;
+  };
+  const spend = (c: string, email = "gracz@example.com") => resetPassword(hdb, { email, code: c, password: "nowe-haslo-1" });
+  check("help code: refused for an admin, a Steam account and a missing one",
+    (await give("a")) === "is_admin" && (await give("s")) === "no_password" && (await give("nikt")) === "not_found" && log.length === 0);
+  const h1 = await give();
+  check("help code: who, for whom, only a hash, one day",
+    log[0].adminId === "a" && log[0].userId === "p" && log[0].codeHash === hashRecoveryCode(h1) && log[0].expiresAt.getTime() - log[0].createdAt.getTime() === 86_400_000);
+  check("help code: the player's own code is untouched", recoveryCodeMatches(ownCode, people[0].recoveryCodeHash));
+  const h2 = await give();
+  check("help code: a newer one replaces it", (await spend(h1)) === null && log.length === 2);
+  check("help code: only for its own account", (await spend(h2, "admin@example.com")) === null);
+  const race = await Promise.all([spend(h2), spend(h2)]);
+  const next = race.find(Boolean) ?? "";
+  check("help code: two parallel requests, one uses it", race.filter(Boolean).length === 1 && log[1].usedAt !== null);
+  check("help code: works once, gives the player a new own code, ends old sessions",
+    (await spend(h2)) === null && recoveryCodeMatches(next, people[0].recoveryCodeHash) && (await spend(ownCode)) === null && people[0].sessionsValidFrom !== undefined);
+  const h3 = await give();
+  log[2].expiresAt = new Date(Date.now() - 1);
+  check("help code: dead after its day", (await spend(h3)) === null);
+  const h4 = await give();
+  await issueRecoveryCode(hdb, "p", "nowe-haslo-1");
+  check("help code: a new code made in Settings cancels it", (await spend(h4)) === null && log[3].usedAt === null);
+  const h5 = await give();
+  const mine = await issueRecoveryCode(hdb, "p", "zle-haslo");
+  check("help code: …but not with a wrong password", "error" in mine && (await spend(h5)) !== null);
+  const h6 = await give();
+  const own2 = await spend(h6);
+  const h7 = await give();
+  const own3 = (await spend(own2 ?? "")) ?? "";
+  check("help code: resetting with the own code cancels it", own2 !== null && own3 !== "" && (await spend(h7)) === null);
+
+  const h8 = await give();
+  await changeRole(hdb, "p", "ADMIN");
+  check("help code: dead once the player becomes an admin", (await spend(h8)) === null && (await give()) === "is_admin");
+  people[0].role = "USER";
+  const h9 = await give();
+  people[0].role = "ADMIN"; // e.g. `npm run admin:grant`, which leaves codes alone
+  check("help code: never opens an admin account, the own code does", (await spend(h9)) === null && (await spend(own3)) !== null);
+  await changeRole(hdb, "a", "USER");
+  check("help code: not for a day after the admin role was taken", (await give("a")) === "was_admin");
+  await changeRole(hdb, "a", "USER");
+  people[1].adminRemovedAt = new Date(Date.now() - 86_400_001);
+  check("help code: possible after that day", (await give("a")).length > 20);
+
   const lib = (f: string) => readFileSync(join(process.cwd(), "src/lib", f), "utf8");
+  const helpRoute = readFileSync(join(process.cwd(), "src/app/api/admin/users/[id]/help-code/route.ts"), "utf8");
+  check("help code route: limited, never cached, never logs the code",
+    /rateLimit\("helpCode"/.test(helpRoute) && /no-store/.test(helpRoute) && !/console\.\w+\([^\n]*(result|helpCode|\.code)/.test(helpRoute));
   check("export: never the code's hash", !/recoveryCodeHash/.test(lib("account/export.ts")));
   check("sessions: the cut-off is checked in the session callback", /sessionStillValid\(token\.signedInAt, dbUser\.sessionsValidFrom\)/.test(lib("auth.ts")));
   check("sessions: a Steam sign-in never attaches to a cookie from before a reset", /jwt: \{ decode: decodeLiveSession \}/.test(readFileSync(join(process.cwd(), "src/app/api/auth/[...nextauth]/route.ts"), "utf8")));
