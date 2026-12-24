@@ -70,6 +70,7 @@ export const auth = {
   recoverMetaTitle: "Zmiana hasła — CS2 Analyst",
   recoverNoCode: "Kod pokazaliśmy przy zakładaniu konta.",
   recoverNewCode: "Nowy zrobisz w Ustawieniach na zalogowanym urządzeniu.",
+  recoverContact: "Nie masz kodu? Napisz z e-maila konta:",
   newPassword: "Nowe hasło (min. 8 znaków)",
   changePassword: "Zmień hasło",
   invalidCode: "Zły lub zużyty kod.",

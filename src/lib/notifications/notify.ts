@@ -96,3 +96,15 @@ export async function notifyFriend(
     console.error(`[notify] friend notification failed userId=${n.userId}`, err);
   }
 }
+
+/** "Support gave out a code for your account": a player who didn't ask can cancel it. Never throws. */
+export async function notifyHelpCode(prisma: PrismaClient, user: { id: string; locale: string }): Promise<void> {
+  try {
+    await prisma.notification.create({ data: { userId: user.id, type: "HELP_CODE_ISSUED", data: {} } });
+    const locale = isLocale(user.locale) ? user.locale : DEFAULT_LOCALE;
+    const view = notificationView(createT(locale), { type: "HELP_CODE_ISSUED", matchId: null, data: {} });
+    await sendPushToUser(prisma, user.id, { ...view, tag: "help-code" });
+  } catch (err) {
+    console.error(`[notify] help code notification failed userId=${user.id}`, err);
+  }
+}

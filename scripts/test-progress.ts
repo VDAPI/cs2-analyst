@@ -283,8 +283,9 @@ check("improver: about half the mistakes, but inside the usual ups and downs →
 check("no matches → nothing earned", computeBadges([]).every((x) => !x.earned));
 
 // Goals never ask for more than a pro does in a normal match.
-check("goal: a default stricter than the pro median is eased", longTermGoal({ key: "hs", direction: "higher", decimals: 0, goal: 40 }) === 24);
-check("goal: lower-is-better the same way", longTermGoal({ key: "unused_utility", direction: "lower", decimals: 0, goal: 150 }) === 210);
+check("goal: a default stricter than the pro median is eased", longTermGoal({ key: "hs", direction: "higher", decimals: 0, goal: 40 }, null, { hs: 24 }) === 24);
+check("goal: lower-is-better the same way", longTermGoal({ key: "unused_utility", direction: "lower", decimals: 0, goal: 150 }, null, { unused_utility: 210 }) === 210);
+check("goal: no measured pro median → the default, never an estimate", longTermGoal({ key: "hs", direction: "higher", decimals: 0, goal: 40 }) === 40 && longTermGoal({ key: "hs", direction: "higher", decimals: 0, goal: 40 }, null, {}) === 40);
 check("goal: an easier default stays", longTermGoal({ key: "crosshair", direction: "lower", decimals: 1, goal: 8 }) === 8);
 check("goal: eased to the pro median the screens show", longTermGoal({ key: "crosshair", direction: "lower", decimals: 1, goal: 8 }, null, { crosshair: 12 }) === 12);
 check("goal: the player's own goal wins", longTermGoal({ key: "hs", direction: "higher", decimals: 0, goal: 40 }, 33) === 33);
