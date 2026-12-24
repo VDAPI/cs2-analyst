@@ -51,9 +51,12 @@ MONOTONE = {
     "t_hp": 1, "ct_hp": -1, "t_armor": 1, "ct_armor": -1,
     "t_equip": 1, "ct_equip": -1, "equip_avg_diff": 1, "t_rifles": 1, "ct_rifles": -1,
     "planted": 1, "defusing": -1, "defuse_margin": -1, "defuse_short": 1, "time_pressure": -1,
+    # A side that has just lost a player may still trade him, so it is better off than later.
+    "t_fresh_loss": 1, "ct_fresh_loss": -1,
 }
 # Always constrained, also in the plain "lgbm" candidate: the finding costs and WPA
-# revive or remove players, so a kill must never lower the killer's side's chance.
+# revive or remove players, so a player alive must never lower his side's chance (all else equal:
+# *_fresh_loss moves with a death and pulls the other way).
 ALWAYS_MONOTONE = (
     "t_alive", "ct_alive", "alive_diff", "alive_log_ratio", "t_hp", "ct_hp",
     "t_armor", "ct_armor", "t_equip", "ct_equip", "equip_avg_diff", "t_rifles", "ct_rifles",

@@ -33,13 +33,12 @@ export function CodeHeading({ title, as: Tag = "h1" }: { title: string; as?: "h1
   );
 }
 
-/** The backup code, shown once: "Done" unlocks after "I saved the code". */
-export function RecoveryCode({ code, onDone, doneLabel }: { code: string; onDone: () => void; doneLabel: string }) {
+/** A code with its copy button (none where a whole message is copied instead). */
+export function CodeBox({ code, copyable = true }: { code: string; copyable?: boolean }) {
   const t = useT();
-  const [saved, setSaved] = useState(false);
   const { state, copy, ref } = useCopy();
   return (
-    <div className="space-y-3">
+    <>
       <div className="flex min-h-14 items-center justify-between gap-2 rounded-xl border border-[var(--border-active)] bg-[var(--surface-2)] py-1 pl-3 pr-1">
         <code
           ref={ref}
@@ -48,15 +47,28 @@ export function RecoveryCode({ code, onDone, doneLabel }: { code: string; onDone
         >
           {code}
         </code>
-        <button
-          type="button"
-          onClick={() => copy(code)}
-          className="min-h-11 shrink-0 rounded-lg bg-[var(--accent-muted)] px-2.5 text-[13px] font-semibold text-[var(--accent)] hover:text-[var(--accent-hover)]"
-        >
-          {state === "copied" ? t("auth.copied") : t("auth.copy")}
-        </button>
+        {copyable && (
+          <button
+            type="button"
+            onClick={() => copy(code)}
+            className="min-h-11 shrink-0 rounded-lg bg-[var(--accent-muted)] px-2.5 text-[13px] font-semibold text-[var(--accent)] hover:text-[var(--accent-hover)]"
+          >
+            {state === "copied" ? t("auth.copied") : t("auth.copy")}
+          </button>
+        )}
       </div>
       {state === "failed" && <FormError>{t("auth.copyFailed")}</FormError>}
+    </>
+  );
+}
+
+/** The backup code, shown once: "Done" unlocks after "I saved the code". */
+export function RecoveryCode({ code, onDone, doneLabel }: { code: string; onDone: () => void; doneLabel: string }) {
+  const t = useT();
+  const [saved, setSaved] = useState(false);
+  return (
+    <div className="space-y-3">
+      <CodeBox code={code} />
       <Checkbox
         label={t("auth.codeSaved")}
         checked={saved}

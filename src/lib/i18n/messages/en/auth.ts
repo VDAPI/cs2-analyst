@@ -71,6 +71,7 @@ export const auth: Messages["auth"] = {
   recoverMetaTitle: "Change password — CS2 Analyst",
   recoverNoCode: "We showed the code when you signed up.",
   recoverNewCode: "Make a new one in Settings on a signed-in device.",
+  recoverContact: "No code? Write from your account e-mail:",
   newPassword: "New password (8+ characters)",
   changePassword: "Change password",
   invalidCode: "Wrong or used code.",

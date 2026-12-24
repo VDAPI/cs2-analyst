@@ -3,6 +3,7 @@ import { Button, Input } from "@/components/ui";
 import { Studio, StudioHeader } from "@/components/studio";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { AdminUsersList } from "@/components/admin/admin-users-list";
+import { HELP_CODE_HOURS } from "@/lib/account/recovery";
 import { countAdminUploads, getAdminUsers, planLimitLabels } from "@/lib/admin/data";
 import { requireAdminPage } from "@/lib/admin/session";
 import { getT } from "@/lib/i18n/server";
@@ -48,7 +49,7 @@ export default async function AdminUsersPage({
         </Button>
       </form>
 
-      <AdminUsersList users={rows} selfId={admin.id} planLimits={planLimitLabels()} />
+      <AdminUsersList users={rows} selfId={admin.id} planLimits={planLimitLabels()} helpHours={HELP_CODE_HOURS} />
       {total > rows.length && (
         <p className="border-t border-[var(--divider)] px-3 py-3 text-xs text-[var(--text-tertiary)] sm:px-5">{t("admin.users.shown")}</p>
       )}

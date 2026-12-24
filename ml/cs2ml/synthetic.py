@@ -16,6 +16,7 @@ FEATURES = [
     "t_equip", "ct_equip", "equip_avg_diff", "t_rifles", "ct_rifles", "t_awps", "ct_awps", "time_left",
     "planted", "time_pressure", "defuse_margin", "defuse_short", "defusing", "ct_bomb_dist", "t_bomb_dist", "t_site_dist",
     "ct_site_dist", "t_util_used", "ct_util_used",
+    "t_fresh_loss", "ct_fresh_loss",
 ]
 
 
@@ -53,6 +54,8 @@ def _state(rng: np.random.Generator, t_alive: int, ct_alive: int, t_buy: float, 
         "ct_site_dist": math.nan if planted else rng.uniform(0.3, 2.5),
         "t_util_used": int(rng.integers(0, 8)),
         "ct_util_used": int(rng.integers(0, 8)),
+        "t_fresh_loss": float(rng.random()) if t_alive < 5 else 0.0,
+        "ct_fresh_loss": float(rng.random()) if ct_alive < 5 else 0.0,
     }
 
 

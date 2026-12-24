@@ -24,3 +24,7 @@ Właściciel kazał budować polecane warianty. Wszystkie 7 kart z audytu R01 je
 - PR 94 dodaje `Round.liveTick` (może być puste), zapisywane przez parser: zegar rundy w raporcie liczy od niego. Pilnować przy zmianach rund.
 - Zapisać tick odczytu ekonomii rundy, żeby stary zapis sprzed końca zakupów rozpoznawać po nim, a nie po czasie (`recordedBeforeBuyEnd`).
 - Próg pełnego zakupu brać z `FULL_BUY_CASH` w `src/lib/match/economy.ts` (po scaleniu PR 94).
+
+## Pamięć (zgłoszenie działu ML, 2026-12-23): zrobione
+- Jeden proces po kilku dużych demach dochodził do 5,4 GB: glibc nie oddaje pamięci zwolnionej przez demoparser2 (żywych danych było kilka MB).
+- Demo liczy osobny proces (`analysis-process.ts`), zastępowany świeżym powyżej 1 GB. Zmierzone: najwyżej 3,0 GB na demo i nie rośnie; 5 dem naraz 53 s (było 51 s).
