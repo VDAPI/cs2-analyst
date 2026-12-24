@@ -9,7 +9,7 @@
 import type { TFunction } from "@/lib/i18n/translate";
 import { getMapConfig } from "@/lib/utils/maps";
 import { EXECUTE_UTILITY_S, HIT_PLAYERS, LATE_HIT_S, type RoundBreakdown } from "./antistrat";
-import { ctSpotOf, ctZoneOf, ctZoneOrder, entryOf, mapLanes, shortPlace, sideOfPlace } from "./map-lanes";
+import { ctSpotOf, ctZoneOf, ctZoneOrder, entryOf, mapLanes, placeKey, placeRole, shortPlace, sideOfPlace } from "./map-lanes";
 import { radarPoint } from "./play-map";
 
 /** A hit this fast is a rush. */
@@ -30,6 +30,8 @@ export interface Play {
   lanes: Array<{ lane: string; ids: string[] }>;
   /** Everyone else by the last place of their route. */
   rest: Array<{ place: string; ids: string[]; lurk: boolean }>;
+  /** The other bombsite, when grenades flew there right before the hit and at most one player was there to follow them. */
+  fake: "A" | "B" | null;
 }
 
 /** Whoever fell this long before the hit was not part of it any more. */
@@ -45,12 +47,20 @@ function groupIds(entries: Array<[string, string]>): Array<[string, string[]]> {
 
 type Path = RoundBreakdown["paths"][number];
 
+/** On the way into `site`: on its side, or on ground open to both that is one of its ways in (CT Spawn on Inferno). */
+function heads(map: string, place: string, site: "A" | "B"): boolean {
+  const side = sideOfPlace(map, place);
+  if (side) return side === site;
+  const lane = placeRole(map, place)[site === "A" ? "laneA" : "laneB"];
+  return lane !== "" && lane !== "Mid" && !mapLanes(map)?.pass?.some((p) => p === placeKey(place) || p === placeKey(lane));
+}
+
 /** Seconds at which he first came onto `site`'s side to stay off the other one's; null when he ended elsewhere. */
 function arrival(map: string, p: Path, site: "A" | "B"): number | null {
-  const sides = p.path.map((place) => sideOfPlace(map, place));
-  if (sides[sides.length - 1] !== site) return null;
-  const other = sides.findLastIndex((side) => side != null && side !== site);
-  return p.times?.[sides.indexOf(site, other + 1)] ?? 0;
+  const on = p.path.map((place) => heads(map, place, site));
+  if (!on[on.length - 1]) return null;
+  const other = p.path.findLastIndex((place, i) => !on[i] && sideOfPlace(map, place) != null);
+  return p.times?.[on.indexOf(true, other + 1)] ?? 0;
 }
 
 /** Who went at `site` together: not the ones who fell on the way long before, not the one who came round later. */
@@ -67,10 +77,25 @@ function together(map: string, r: RoundBreakdown, site: "A" | "B"): Path[] {
     const from = arrival(map, p, site);
     return from == null ? [] : [{ p, from, to: Math.min(fell.get(p.steamId) ?? Infinity, over) }];
   });
-  const ends = went.map((w) => w.to).sort((a, b) => a - b);
-  const main = went.filter((w) => w.to >= ends[ends.length >> 1] - DIED_BEFORE_S);
+  // Without a plant, whoever lived to the end says nothing about when the attack fell.
+  const falls = went.map((w) => w.to).filter((to) => r.plantS != null || to < over).sort((a, b) => a - b);
+  const main = went.filter((w) => w.to >= (falls[falls.length >> 1] ?? over) - DIED_BEFORE_S);
   const contact = Math.min(...main.map((w) => w.to));
   return main.filter((w) => w.from <= contact + LATE_ARRIVAL_S).map((w) => w.p);
+}
+
+/** Grenades on one side of the map that make it a fake. */
+const FAKE_UTILITY = 2;
+
+/** Where they threw as if they were coming: `FAKE_UTILITY` grenades on the other site's side in the seconds before the hit, and nobody but one man over there. */
+function fakeOf(map: string, r: RoundBreakdown): Play["fake"] {
+  if (!r.site || r.hitS == null) return null;
+  const other = r.site === "A" ? "B" : "A";
+  const [from, to] = [r.hitS - EXECUTE_UTILITY_S, r.hitS];
+  const thrown = r.thrown.filter((g) => g.s >= from && g.s <= to && sideOfPlace(map, g.place, floorAt(map, g)) === other);
+  if (thrown.length < FAKE_UTILITY) return null;
+  const there = r.paths.filter((p) => !p.onSite && sideOfPlace(map, p.path[p.path.length - 1] ?? "") === other);
+  return there.length <= 1 ? other : null;
 }
 
 /** The play of a T round; `map` is the lanes key (`reportLanes`). */
@@ -92,17 +117,17 @@ export function playOf(map: string, r: RoundBreakdown): Play {
     ...groupIds(rest).map(([place, ids]) => ({ place, ids, lurk: false })),
   ];
   const hitS = r.hitS;
-  if (!r.site || hitS == null) return { kind: "none", late: false, site, lanes: byLane, rest: others };
+  if (!r.site || hitS == null) return { kind: "none", late: false, site, lanes: byLane, rest: others, fake: null };
   const utility = r.thrown.filter((g) => g.s >= hitS - EXECUTE_UTILITY_S && g.s <= hitS + 3).length;
   const kind: PlayKind = hitS <= RUSH_S ? "rush" : byLane.length >= 2 ? "split" : utility >= EXEC_UTILITY ? "exec" : "hit";
-  return { kind, late: hitS > LATE_HIT_S, site, lanes: byLane, rest: others };
+  return { kind, late: hitS > LATE_HIT_S, site, lanes: byLane, rest: others, fake: fakeOf(map, r) };
 }
 
-/** "Split A", "Rush B", "Default → Exec A", "B: bez wejścia", "Default bez wejścia". */
-export function playName(t: TFunction, p: Pick<Play, "kind" | "late" | "site">): string {
+/** "Split A", "Rush B", "Default → Exec A", "B: bez wejścia", "Split B: bez wejścia", "Default bez wejścia". */
+export function playName(t: TFunction, p: Pick<Play, "kind" | "late" | "site"> & { lanes?: Play["lanes"] }): string {
   if (!p.site) return t("teamDemo.tacticNoHit");
-  if (p.kind === "none") return `${p.site}: ${t("teamMap.noHit").toLowerCase()}`;
   const site = p.site;
+  if (p.kind === "none") return `${(p.lanes?.length ?? 0) >= 2 ? t("teamDemo.tacticSplit", { site }) : site}: ${t("teamMap.noHit").toLowerCase()}`;
   const name =
     p.kind === "rush"
       ? t("teamDemo.tacticRush", { site })
@@ -128,9 +153,61 @@ export const playLanes = (p: Play): string =>
  */
 export const playKey = (p: Play): string => `${p.kind === "rush" ? "rush" : ""}|${p.site ?? ""}|${playLanes(p)}`;
 
-/** Rounds of one `playKey` as one play: the ways in of the round where most of them went, under the name most of the rounds have. */
+const size = (p: Play) => p.lanes.reduce((n, l) => n + l.ids.length, 0);
+
+/**
+ * How one round of a group went: in before `LATE_HIT_S` ("bez defaultu"),
+ * in after it ("po defaulcie", the rounds called "Default → …"), or never in.
+ */
+export type PlayPace = "early" | "late" | "none";
+export const paceOfPlay = (p: Pick<Play, "kind" | "late">): PlayPace => (p.kind === "none" ? "none" : p.late ? "late" : "early");
+
+/** The rounds of one `playKey`: what they share is the way in, so that is the group's name; how each went is in `paces`. */
+export interface PlayGroup {
+  key: string;
+  /** Ways in of the round where most of them went; for its lanes and site, not for a name (`groupName`). */
+  play: Play;
+  rounds: RoundBreakdown[];
+  /** Early, late, none, in this order; only the ones that happened. They add up to `rounds`. */
+  paces: Array<{ pace: PlayPace; rounds: RoundBreakdown[] }>;
+}
+
+/** The T rounds of `rounds` by play, most rounds first. */
+export function playGroups(map: string, rounds: RoundBreakdown[]): PlayGroup[] {
+  const groups = new Map<string, Array<{ r: RoundBreakdown; play: Play }>>();
+  for (const r of rounds) {
+    if (r.side !== "T") continue;
+    const play = playOf(map, r);
+    const key = playKey(play);
+    groups.set(key, [...(groups.get(key) ?? []), { r, play }]);
+  }
+  return [...groups]
+    .map(([key, xs]): PlayGroup => ({
+      key,
+      play: commonPlay(xs.map((x) => x.play)),
+      rounds: xs.map((x) => x.r),
+      paces: (["early", "late", "none"] as const)
+        .map((pace) => ({ pace, rounds: xs.filter((x) => paceOfPlay(x.play) === pace).map((x) => x.r) }))
+        .filter((p) => p.rounds.length > 0),
+    }))
+    .sort((a, b) => b.rounds.length - a.rounds.length);
+}
+
+/** "B przez Banana", "A przez Lobby + Mini", "Rush B": true of every round of the group, whatever its pace. */
+export function groupName(t: TFunction, g: Pick<PlayGroup, "play">): string {
+  const { play } = g;
+  const lanes = playLanes(play);
+  if (!play.site || (!lanes && play.kind === "none")) return playName(t, play);
+  const site = play.kind === "rush" ? t("teamDemo.tacticRush", { site: play.site }) : play.site;
+  return lanes ? t("teamDemo.groupVia", { site, lanes }) : site;
+}
+
+/** "bez defaultu 3 · po defaulcie 4 · nie weszli 2"; one kind only and more rounds: just its word. */
+export const groupPaces = (t: TFunction, g: Pick<PlayGroup, "paces">): string =>
+  g.paces.map((p) => (g.paces.length === 1 ? t(`teamDemo.pace.${p.pace}`) : `${t(`teamDemo.pace.${p.pace}`)} ${p.rounds.length}`)).join(" · ");
+
+/** Rounds of one `playKey` as one play: the ways in of the round where most of them went, with the kind most of the rounds have. Don't call the group by it: `groupName`. */
 export function commonPlay(plays: Play[]): Play {
-  const size = (p: Play) => p.lanes.reduce((n, l) => n + l.ids.length, 0);
   const full = [...plays].sort((a, b) => size(b) - size(a))[0];
   const got = plays.filter((p) => p.kind !== "none");
   const usual = topOf(got.map((p) => p.kind))?.key ?? "none";
