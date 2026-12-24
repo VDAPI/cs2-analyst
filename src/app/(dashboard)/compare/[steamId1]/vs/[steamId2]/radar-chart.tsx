@@ -65,8 +65,8 @@ export function RadarComparisonChart({
   data,
 }: RadarComparisonChartProps) {
   return (
-    <div>
-      <div className="mb-2 flex flex-wrap items-center justify-center gap-x-6 gap-y-1">
+    <div className="grid grid-cols-1 items-center gap-x-10 lg:grid-cols-2">
+      <div className="mb-2 flex flex-wrap items-center justify-center lg:col-span-2 gap-x-6 gap-y-1">
         <div className="flex min-w-0 items-center gap-2 text-xs">
           <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: PLAYER_COLORS.p1 }} />
           <span className="max-w-[10rem] truncate text-[var(--text-secondary)]">{player1Name}</span>
@@ -108,11 +108,11 @@ export function RadarComparisonChart({
       </div>
 
       {/* Raw values, readable without hovering or tapping the chart */}
-      <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <dl className="mt-3 grid grid-cols-2 gap-x-8 sm:grid-cols-3 lg:mt-0 lg:grid-cols-2">
         {data.map((d) => (
-          <div key={d.stat} className="rounded-lg bg-[var(--surface-2)] px-2.5 py-1.5">
+          <div key={d.stat} className="border-b border-[var(--divider)] py-2.5">
             <dt className="label-overline text-[var(--text-tertiary)]">{d.stat}</dt>
-            <dd className="flex items-baseline justify-between gap-2 font-mono text-sm tabular-nums">
+            <dd className="flex items-baseline justify-between gap-2 font-mono text-lg font-semibold tabular-nums">
               <span style={{ color: PLAYER_COLORS.p1 }}>{d.raw1}</span>
               <span style={{ color: PLAYER_COLORS.p2 }}>{d.raw2}</span>
             </dd>

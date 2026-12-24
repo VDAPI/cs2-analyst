@@ -6,9 +6,14 @@ import { fmtRoundTime } from "@/lib/findings/clock";
 import { buildSituations } from "@/lib/findings/situations";
 import { resolvePlayer } from "@/lib/progress/identity";
 import type { CompareMatch, SharedMatch } from "@/lib/match/compare";
+import { buildDuo, type DuoHalf } from "@/lib/match/duo";
+import { TRADE_WINDOW_S } from "@/lib/analysis/tactics";
+import { createSideResolver } from "@/lib/utils/sideSplit";
 
-/** Shared matches shown with their duels or rounds; older ones are one line each. */
+/** Shared matches read round by round; older ones are one line each. */
 const DETAILED_MATCHES = 5;
+/** Latest matches of each player whose other players stand on the axes. */
+const CROWD_MATCHES = 10;
 
 const ownUploads = (userId: string) => ({ upload: { kind: "PLAYER" as const, userId } });
 
@@ -92,39 +97,55 @@ export async function loadPair(userId: string, a: string, b: string): Promise<{ 
   return { a: rows.filter((r) => r.steamId === a), b: rows.filter((r) => r.steamId === b) };
 }
 
-/** Adds the stored analyses to the scoreboard rows; stored numbers are read as they are. */
+/** Everyone else in the latest matches of either player, one list of matches per player. */
+export async function loadCrowd(a: PlayerRow[], b: PlayerRow[]): Promise<CompareMatch[][]> {
+  const matchIds = new Set([a, b].flatMap((rows) => rows.slice(0, CROWD_MATCHES).map((r) => r.match.id)));
+  const rows = await prisma.matchPlayer.findMany({
+    where: { matchId: { in: [...matchIds] }, steamId: { notIn: [a[0].steamId, b[0].steamId] } },
+    select: rowSelect,
+  });
+  const matches = await loadCompareMatches(rows);
+  const of = new Map<string, CompareMatch[]>();
+  rows.forEach((r, i) => of.set(r.steamId, [...(of.get(r.steamId) ?? []), matches[i]]));
+  return [...of.values()];
+}
+
+/** Adds the stored analyses to the scoreboard rows of any players; stored numbers are read as they are. */
 export async function loadCompareMatches(rows: PlayerRow[]): Promise<CompareMatch[]> {
   if (rows.length === 0) return [];
-  const steamId = rows[0].steamId;
-  const where = { steamId, matchId: { in: rows.map((r) => r.match.id) } };
+  const where = {
+    steamId: { in: [...new Set(rows.map((r) => r.steamId))] },
+    matchId: { in: [...new Set(rows.map((r) => r.match.id))] },
+  };
+  const keyOf = (r: { matchId: string; steamId: string }) => `${r.matchId}:${r.steamId}`;
   const [mech, aim, tactics, findings] = await Promise.all([
     prisma.mechanicsStats.findMany({
       where,
-      select: { matchId: true, firstShots: true, firstShotsMoving: true, firstShotHits: true, hits: true, headHits: true },
+      select: { matchId: true, steamId: true, firstShots: true, firstShotsMoving: true, firstShotHits: true, hits: true, headHits: true },
     }),
     prisma.aimStats.findMany({
       where,
-      select: { matchId: true, crosshairSamples: true, crosshairMedianDeg: true, peeks: true, peeksWon: true },
+      select: { matchId: true, steamId: true, crosshairSamples: true, crosshairMedianDeg: true, peeks: true, peeksWon: true },
     }),
     prisma.tacticsStats.findMany({
       where,
-      select: { matchId: true, deaths: true, tradedDeaths: true, tradeChances: true, tradesMade: true },
+      select: { matchId: true, steamId: true, deaths: true, tradedDeaths: true, tradeChances: true, tradesMade: true },
     }),
     prisma.finding.findMany({
       where,
       select: { id: true, matchId: true, type: true, steamId: true, roundNumber: true, tick: true, roundTime: true, costly: true },
     }),
   ]);
-  const byMatch = <T extends { matchId: string }>(list: T[]) => new Map(list.map((x) => [x.matchId, x]));
-  const [mechOf, aimOf, tacticsOf] = [byMatch(mech), byMatch(aim), byMatch(tactics)];
+  const byKey = <T extends { matchId: string; steamId: string }>(list: T[]) => new Map(list.map((x) => [keyOf(x), x]));
+  const [mechOf, aimOf, tacticsOf] = [byKey(mech), byKey(aim), byKey(tactics)];
   const findingsOf = new Map<string, typeof findings>();
-  for (const f of findings) findingsOf.set(f.matchId, [...(findingsOf.get(f.matchId) ?? []), f]);
+  for (const f of findings) findingsOf.set(keyOf(f), [...(findingsOf.get(keyOf(f)) ?? []), f]);
 
   return rows.map((r): CompareMatch => {
-    const id = r.match.id;
+    const id = keyOf({ matchId: r.match.id, steamId: r.steamId });
     // Which situations were costly doesn't depend on the kills or plants.
     const situations = () =>
-      buildSituations(findingsOf.get(id) ?? [], { tickRate: r.match.tickRate, kills: [], plants: new Map() }, steamId);
+      buildSituations(findingsOf.get(id) ?? [], { tickRate: r.match.tickRate, kills: [], plants: new Map() }, r.steamId);
     return {
       rounds: r.match._count.rounds,
       kills: r.kills, deaths: r.deaths, adr: r.adr, utilityDamage: r.utilityDamage, flashAssists: r.flashAssists,
@@ -147,20 +168,14 @@ export interface Duel {
   winner: "a" | "b";
 }
 
-export interface SharedRound {
-  round: number;
-  a: { kills: number; died: boolean };
-  b: { kills: number; died: boolean };
-}
-
 export interface SharedMatchView extends SharedMatch {
   id: string;
   map: string;
   date: Date;
   /** Final score from the first player's side. */
   score: { own: number; opp: number };
-  /** Latest matches only: duels of opponents, rounds of teammates. */
-  detail: { duels: Duel[]; rounds: SharedRound[] } | null;
+  /** Latest matches only: every round of both, and the duels when they were opponents. */
+  detail: { halves: DuoHalf[]; duels: Duel[] } | null;
 }
 
 /** Matches both played, latest first. */
@@ -176,7 +191,7 @@ export async function loadShared(a: PlayerRow[], b: PlayerRow[]): Promise<Shared
   const recent = pairs.slice(0, DETAILED_MATCHES).map((p) => p.a.match.id);
   const both = [idA, idB];
 
-  const [duelKills, rounds, clocks] = await Promise.all([
+  const [duelKills, rounds, teams, clocks] = await Promise.all([
     prisma.kill.findMany({
       where: {
         attackerSteamId: { in: both },
@@ -189,15 +204,16 @@ export async function loadShared(a: PlayerRow[], b: PlayerRow[]): Promise<Shared
       where: { matchId: { in: recent } },
       orderBy: { number: "asc" },
       select: {
-        matchId: true, number: true,
+        matchId: true, number: true, winner: true, ctScore: true, tScore: true,
         kills: {
           where: { OR: [{ attackerSteamId: { in: both } }, { victimSteamId: { in: both } }] },
           orderBy: { tick: "asc" },
-          select: { tick: true, attackerSteamId: true, victimSteamId: true, weapon: true, headshot: true },
+          select: { tick: true, attackerSteamId: true, victimSteamId: true, weapon: true, headshot: true, isFirstKill: true },
         },
         bombs: { where: { type: "PLANTED" }, select: { tick: true } },
       },
     }),
+    prisma.matchPlayer.findMany({ where: { matchId: { in: recent } }, select: { matchId: true, steamId: true, team: true } }),
     Promise.all(
       pairs.slice(0, DETAILED_MATCHES).filter(against).map(async (p) => {
         const { id } = p.a.match;
@@ -240,12 +256,10 @@ export async function loadShared(a: PlayerRow[], b: PlayerRow[]): Promise<Shared
                   };
                 })
             ),
-            rounds: mine.map((r) => {
-              const of = (steamId: string) => ({
-                kills: r.kills.filter((k) => k.attackerSteamId === steamId && k.victimSteamId !== steamId).length,
-                died: r.kills.some((k) => k.victimSteamId === steamId),
-              });
-              return { round: r.number, a: of(idA), b: of(idB) };
+            halves: buildDuo({
+              tickRate, a: idA, b: idB, tradeWindow: TRADE_WINDOW_S, rounds: mine,
+              teamOf: new Map(teams.filter((p) => p.matchId === id).map((p) => [p.steamId, p.team])),
+              sideAt: createSideResolver(mine),
             }),
           },
     };

@@ -36,7 +36,8 @@ import { CAUSES, causeAdvice, causeName, causeOf } from "@/lib/findings/causes";
 import { buildMechanicsView, mechanicsMoments, weaponRows } from "@/lib/findings/mechanics-view";
 import { buildEconomy, type Economy, type EconomyInput } from "@/lib/match/economy";
 import { economyBreaks, fisher, gearVerdict, roundsLabel } from "@/lib/match/economy-story";
-import { compareStats, COMPARE_STATS, summarizeShared, Z_CERTAIN, type CompareMatch, type SharedMatch } from "@/lib/match/compare";
+import { bestRound, buildDuo, duoFacts, duoTraits, openingFact, type DuoKill } from "@/lib/match/duo";
+import { compareAxis, compareStats, COMPARE_STATS, fromAxis, summarizeShared, Z_CERTAIN, type CompareMatch, type SharedMatch } from "@/lib/match/compare";
 import {
   buildPlayerHistory, form, mapShares, MIN_RATE_SAMPLES, RATE_PARTS, rateRows,
   type HistoryMatchInput, type RateInput,
@@ -367,6 +368,53 @@ check("teammates: no duels; better in 1 of 3 matches is not a winner, 2 of 3 is"
   const once = summarizeShared([shared({ opponents: false }), even, even]);
   const twice = summarizeShared([shared({ opponents: false }), shared({ opponents: false }), even]);
   return !once.opponents && once.duels.a === 0 && once.winner === null && once.better.b === 1 && twice.winner === "b";
+})());
+const others = [6, 8, 10, 12, 14, 16].map((kills) => [game({ kills })]);
+const pairAxis = compareAxis(statOf([game({ kills: 18 })], [game({ kills: 7 })], "kills"), others)!;
+check("axis: both players among the others, better to the right, the middle is of the others alone",
+  pairAxis.me === 96 && pairAxis.rival > 4 && pairAxis.rival < pairAxis.median.pos && pairAxis.others.length === 6 && fromAxis({ unit: "rate", digits: 2 }, pairAxis.median.value) === 0.55);
+check("axis: fewer deaths stand to the right", (() => {
+  const axis = compareAxis(statOf([game({ deaths: 16 })], [game({ deaths: 8 })], "deaths"), [9, 10, 11, 12, 13].map((deaths) => [game({ deaths })]))!;
+  return axis.me === 4 && axis.rival === 96;
+})());
+check("axis: no axis with a handful of tries or too few others",
+  compareAxis(statOf(peeky(3, 5), peeky(9, 12), "peeks"), others) === null && compareAxis(statOf([game()], [game()], "kills"), others.slice(0, 4)) === null);
+
+// Two players round by round: M and N, enemies X and Y, 64 ticks a second.
+const duoKill = (attackerSteamId: string, victimSteamId: string, second: number, isFirstKill = false): DuoKill => ({ tick: second * 64, attackerSteamId, victimSteamId, isFirstKill });
+const duoRounds = [
+  { number: 1, winner: "CT", kills: [duoKill("M", "X", 10, true), duoKill("M", "Y", 12), duoKill("M", "Z", 14)] },
+  { number: 2, winner: "T", kills: [duoKill("X", "M", 10, true), duoKill("N", "X", 12)] },
+  { number: 3, winner: "T", kills: [duoKill("X", "M", 10, true), duoKill("N", "X", 14)] },
+  { number: 13, winner: "T", kills: [duoKill("M", "N", 20, true), duoKill("Y", "M", 25)] },
+];
+const duoOf = (n: "CT" | "T") => buildDuo({
+  tickRate: 64, a: "M", b: "N", tradeWindow: 3, rounds: duoRounds,
+  teamOf: new Map([["M", "CT"], ["N", n], ["X", "T"], ["Y", "T"], ["Z", "T"]]),
+  sideAt: (team, round) => (round <= 12 ? team : team === "CT" ? "T" : "CT"),
+});
+const mates = duoOf("CT");
+const [duo1, duo2, duo3, duo13] = mates.flatMap((h) => h.rounds);
+check("duo: halves carry the first player's side and score", mates.map((h) => `${h.side} ${h.won}:${h.lost}`).join() === "CT 1:2,T 1:0" && duo13.won);
+check("duo: a won round with two kills more is carried, it opens at the first kill", duo1.a.facts.carry === 640 && duo1.a.facts.opened === 640 && duo1.b.facts.survived === null && !duo1.b.died);
+check("duo: killing the partner's killer counts within 3 s only", duo2.b.facts.trade === 768 && duo2.a.facts.firstDeath === 640 && duo3.b.facts.trade === undefined);
+check("duo: a team kill is no kill, no opening and no first death", duo13.a.kills === 0 && duo13.a.facts.opened === undefined && duo13.b.died && duo13.b.facts.firstDeath === undefined);
+const rivals = duoOf("T");
+check("duo: opponents have duels, never trades or carried rounds", (() => {
+  const last = rivals[1].rounds[0];
+  return last.a.facts.duel === 1280 && last.b.facts.firstDeath === 1280 && rivals.every((h) => h.rounds.every((r) => [r.a, r.b].every((l) => l.facts.trade === undefined && l.facts.carry === undefined)));
+})());
+const mateFacts = duoFacts([{ opponents: false, halves: mates }]);
+check("duo: facts count rounds in a fixed order, one that never happened is left out", mateFacts.map((f) => `${f.key} ${f.a}:${f.b}`).join() === "carry 1:0,opened 1:0,firstDeath 2:0,trade 0:1,survived 1:3");
+check("duo: opponents start on their duels, teammates on the most lopsided fact", openingFact(duoFacts([{ opponents: true, halves: rivals }])) === "duel" && openingFact(mateFacts) === "firstDeath" && openingFact([]) === null);
+check("duo: a trait needs three rounds more and a quarter more; opening duels count won and lost ones", (() => {
+  const traits = duoTraits(mateFacts);
+  const close = duoTraits([{ key: "survived", a: 20, b: 23, lead: null }]);
+  return traits.a?.key === "contact" && traits.a.a === 3 && traits.b === null && close.a === null && close.b === null;
+})());
+check("duo: best round is the one with most kills, null without two", (() => {
+  const best = bestRound([{ opponents: false, halves: mates }], "a");
+  return best?.nr === 1 && best.kills === 3 && best.match === 0 && bestRound([{ opponents: false, halves: mates }], "b") === null;
 })());
 // ─── 10. A player over several matches ────────────────────
 
