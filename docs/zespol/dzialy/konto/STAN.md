@@ -11,7 +11,7 @@ Karty: runda `konto-R02` na stronie ocen, zrzuty w `R02/img/`. Krytyk: ustawieni
 
 ## Następny krok
 1. Oceny z kolekcji `oceny` (runda `konto-R02`) → poprawki.
-2. Adres kontaktowy dla gracza bez kodu to `CONTACT_EMAIL` w `.env` właściciela (repo jest publiczne, więc nie w kodzie). Nowy kod wydajesz w panelu admina: Konta → ołówek → Zapomniane hasło (działa raz, 24 godziny, wysyłasz go tylko na adres konta). Krytyk: 4,6.
+2. Adres kontaktowy dla gracza bez kodu to `CONTACT_EMAIL` w `.env` właściciela (repo jest publiczne, więc nie w kodzie). Nowy kod wydajesz w panelu admina: Konta → ołówek → Zapomniane hasło (działa raz, 24 godziny, wysyłasz go tylko na adres konta). Krytyk: 4,6, karta w rundzie `konto-R03`.
    Możliwe wzmocnienie: hasło admina przed wydaniem kodu.
 3. Drobiazg od krytyka: na `/admin/users` plan w stałej kolumnie na 1280 px.
 
