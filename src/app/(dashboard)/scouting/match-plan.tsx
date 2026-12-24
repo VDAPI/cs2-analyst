@@ -61,7 +61,7 @@ export function MatchPlan({ plan, known, onShow }: { plan: PlanItem[]; known: bo
       case "spot":
         return t(`scouting.do.${item.kind}`, { name: item.name, place: item.place });
       case "awp":
-        return item.spot?.sure ? t("scouting.do.awpSpot", { name: item.name, place: item.spot.place }) : t(item.spot ? "scouting.do.awpAt" : "scouting.do.awp", { name: item.name, place: item.spot?.place ?? "" });
+        return item.spot?.sure ? t("scouting.do.awpSpot", { name: item.name, place: item.spot.place }) : t("scouting.do.awp", { name: item.name });
       case "open":
         return item.insteadOf
           ? t("scouting.do.openSwap", { name: item.name, other: item.insteadOf.name })
@@ -85,7 +85,7 @@ export function MatchPlan({ plan, known, onShow }: { plan: PlanItem[]; known: bo
       case "awp":
         return (
           t("scouting.fact.awp", { share: pct(item.share) }) +
-          (item.spot ? ` · ${t("scouting.fact.awpSpot", { rounds: item.spot.rounds, of: item.spot.of })}` : "")
+          (item.spot ? ` · ${t("scouting.fact.holds", { place: item.spot.place, rounds: item.spot.rounds, of: item.spot.of })}` : "")
         );
       case "party":
         return t("scouting.fact.party", { n: item.matches, of: item.of });
@@ -103,7 +103,7 @@ export function MatchPlan({ plan, known, onShow }: { plan: PlanItem[]; known: bo
         return item.players.map((p) => (item.players.length > 1 ? `${p.name} ${why(p)}` : why(p))).join(" · ");
       default:
         return (
-          t("scouting.fact.site", { won: pct(item.won), n: item.n }) +
+          t("scouting.fact.site", { won: pct(item.won), n: item.n, mean: pct(item.mean) }) +
           (item.holder ? ` · ${holder(item.holder)}` : "")
         );
     }

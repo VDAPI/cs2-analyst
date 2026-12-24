@@ -65,7 +65,7 @@ test("wklejone lobby daje plan na przypisaną mapę", async ({ page }) => {
   await expect(page.getByText("Pierwszy pojedynek dla Ala")).toBeVisible();
   await expect(page.getByText("Nie walczcie solo z rival1")).toBeVisible();
   await expect(page.getByText("Ich AWP to rival2", { exact: false })).toBeVisible();
-  await expect(page.getByText("Najsłabszy rywal: rival5", { exact: false })).toBeVisible();
+  await expect(page.getByText("Szukajcie walk z najsłabszym: rival5", { exact: false })).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`room=${ROOM}`));
   await expectNoHorizontalScroll(page);
 

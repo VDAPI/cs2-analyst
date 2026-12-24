@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AlertCircle, ExternalLink, Loader2, RefreshCw, Search, Upload } from "lucide-react";
-import { Panel, Studio, StudioColumns, StudioHeader } from "@/components/studio";
+import { Panel, Studio, StudioColumns, StudioHeader, usePanel } from "@/components/studio";
 import { Badge, Button, InfoPopover, Input } from "@/components/ui";
 import { MapThumb } from "@/components/match";
 import { Segmented } from "@/components/tools/segmented";
@@ -15,6 +15,7 @@ import { mapDisplayName } from "@/lib/utils/mapNames";
 import { mapIsOpen, type Faction, type ScoutReport, type ScoutTeam } from "@/lib/scouting/analysis";
 import type { Ground } from "@/lib/scouting/ground";
 import { chooseMaps, findParties, lobbyElo, matchPlan, playersOnMap } from "@/lib/scouting/insights";
+import { FaceOff } from "./face-off";
 import { MapChoiceList } from "./map-choice";
 import { MatchPlan, type MapView } from "./match-plan";
 import { Roster } from "./roster";
@@ -225,7 +226,8 @@ function RoomFacts({ report, refreshing, onRefresh, onOther, asking }: { report:
 /** Both teams (tap yours) and the picked map. */
 function Sides({ report, mine, onMine }: { report: ScoutReport; mine: Faction | null; onMine: (f: Faction) => void }) {
   const t = useT();
-  const status = STATUSES.find((s) => s === report.status);
+  // The map can be known a moment before FACEIT moves the room on.
+  const status = STATUSES.find((s) => s === report.status && !(s === "VOTING" && report.pickedMap));
   const players = report.teams.flatMap((x) => x.players);
   const failed = players.filter((p) => p.failed);
   const missing = players.filter((p) => !p.hasStats && !p.failed);
@@ -310,8 +312,10 @@ function SideReport({ report, mine }: { report: ScoutReport; mine: Faction }) {
   // A line of the plan shows its picture; on a phone the map is further down.
   const [view, setView] = useState<MapView | null>(null);
   const mapBox = useRef<HTMLDivElement>(null);
+  const mapPanel = usePanel("scouting.map");
   const show = (next: MapView) => {
     setView(next);
+    mapPanel.show();
     mapBox.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   };
   const [roster, setRoster] = useState<"them" | "us">("them");
@@ -370,7 +374,7 @@ function SideReport({ report, mine }: { report: ScoutReport; mine: Faction }) {
       // One column on a phone: the map comes right after the plan, the players below it.
       className="@max-[60rem]/studio:[&>div]:contents"
       left={{
-        panels: [...(maps ? ["scouting.maps"] : []), "scouting.plan", ...(layout.beside ? ["scouting.players"] : [])],
+        panels: [...(maps ? ["scouting.maps"] : []), "scouting.plan", layout.beside ? "scouting.players" : "scouting.kd"],
         content: (
           <>
             {maps}
@@ -383,7 +387,13 @@ function SideReport({ report, mine }: { report: ScoutReport; mine: Faction }) {
                 </Link>
               )}
             </Panel>
-            {layout.beside && playersPanel}
+            {layout.beside ? (
+              playersPanel
+            ) : (
+              <Panel id="scouting.kd" title={t("scouting.faceOff", { map: name })} className="grow-0">
+                <FaceOff ours={ours} theirs={theirs} />
+              </Panel>
+            )}
           </>
         ),
       }}

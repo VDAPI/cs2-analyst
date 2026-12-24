@@ -143,6 +143,8 @@ check("a map nobody of them played lately shows 0", choice.rows[2].played === 0)
 check("one ban, the worst gap", choice.ban === "de_nuke");
 check("a player without data is said, not 'too few matches'", choice.known);
 check("a small gap bans nothing", chooseMaps(us, us).ban === null);
+const oneVeteran = buildTeam("faction1", "v", null, [980, 5, 5, 5, 5].map((n, i) => player(`v${i + 1}`, { de_nuke: [n, Math.round(n * 0.4), 1] })), pool);
+check("one veteran's winrate bans nothing for the other four", chooseMaps(oneVeteran, them).ban === null);
 const rookies = squad("r", { de_nuke: [5, 5, 1] }, {});
 check("few matches ban nothing and say so", chooseMaps(us, rookies).ban === null && !chooseMaps(us, rookies).compared && choice.compared);
 check("a winrate from 25 matches isn't shown", choice.rows[2].ours === null && choice.rows[2].theirs === 0.5);
@@ -277,6 +279,8 @@ const even = playersOnMap(lobby({ 2: { recent: { ...base.recent, games: party } 
 const comeback = lobby({ 5: { lifetime: { ...base.lifetime, kd: 0.65 }, recent: { ...base.recent, kd: 0.9 } } }, { 5: [80, 30, 0.65] });
 const back = matchPlan(flat, playersOnMap(comeback, "de_mirage", elo));
 check("plan: better than usual but still weak is nobody to fear", back.some((p) => p.kind === "weak" && p.name === "p5") && !back.some((p) => p.kind === "pairs"));
+const lowElo = playersOnMap(lobby({ 5: { elo: 1500, lifetime: { ...base.lifetime, kd: 0.98 }, recent: { ...base.recent, kd: 0.98 } } }, { 5: [80, 40, 0.98] }), "de_mirage", elo);
+check("a low ELO with the same K/D as the others isn't the weakest", lowElo.every((p) => !p.tags.includes("weak")));
 check("plan: an even lobby plays around our best player", matchPlan(playersOnMap(lobby({}, { 1: [160, 90, 1.2] }), "de_mirage", elo), even).some((p) => p.kind === "ours" && p.name === "p1"));
 check("plan: an even lobby still gets facts", matchPlan(flat, even).map((p) => p.kind).join() === "best,party,rare");
 const three = matchPlan(flat, playersOnMap(weakTeam, "de_mirage", elo, [spotOf(5, "Palace", 12), spotOf(4, "Ramp", 11), spotOf(2, "Ramp", 8)]), own)[0];

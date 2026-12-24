@@ -103,7 +103,7 @@ function Duels({ ground, side }: { ground: Ground; side: Side }) {
     <>
       {/* What stands out is already in the plan, with its numbers. */}
       <p className="border-b border-[var(--border)] px-3 py-3 text-sm text-[var(--text-secondary)] sm:px-5">
-        <b className="font-semibold text-[var(--text-primary)]">{t("scouting.duelsTitle", { side, mean: `${Math.round(balance.mean * 100)}%` })}</b>
+        <b className="font-semibold text-[var(--text-primary)]">{t(ground.by.length === 1 ? "scouting.duelsOne" : "scouting.duelsTitle", { name: ground.by[0], side, mean: `${Math.round(balance.mean * 100)}%` })}</b>
         {!standout({ mean: balance.mean, regions }, side) && ` ${t("scouting.groundEven")}`}
       </p>
       {radar.mode === "switch" && (

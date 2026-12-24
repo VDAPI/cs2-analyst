@@ -14,6 +14,8 @@ import type { DemoScout, PlayStyle, ScoutPlayer, ScoutTeam, Tally } from "./anal
 export const BAN_GAP = 0.05;
 /** …and this many matches of each team on the map, where 5 pp is about two standard errors. */
 export const BAN_MIN_MATCHES = 800;
+/** …played by this many of its players: one veteran's winrate says nothing about the other four. */
+const BAN_MIN_PLAYERS = 3;
 /** Below this a winrate isn't shown at all. */
 const SHOWN_MIN_MATCHES = 50;
 /** Matches of the player's overall K/D mixed into a map's K/D. */
@@ -22,6 +24,8 @@ const KD_PRIOR_MATCHES = 20;
 const ELO_WEIGHT = 0.03;
 /** Distance from the team's middle player that makes someone the one to watch or pick on. */
 const THREAT_GAP = 0.1;
+/** A best or worst K/D closer than this to the next one is nothing to say. */
+const FACT_GAP = 0.05;
 /** The K/D quoted next to the advice has to back it up. */
 const DANGER_KD = 1.1;
 const WEAK_KD = 1;
@@ -71,10 +75,13 @@ export interface MapChoice {
 
 export function chooseMaps(us: ScoutTeam, them: ScoutTeam): MapChoice {
   const ours = new Map(us.maps.map((m) => [m.map, m]));
+  const regulars = (team: ScoutTeam, map: string) =>
+    team.players.filter((p) => p.maps.some((m) => m.map === map && m.matches >= SHOWN_MIN_MATCHES)).length;
   const rows = them.maps
     .map((t): MapRow => {
       const o = ours.get(t.map);
-      const enough = (o?.matches ?? 0) >= BAN_MIN_MATCHES && t.matches >= BAN_MIN_MATCHES;
+      const enough =
+        (o?.matches ?? 0) >= BAN_MIN_MATCHES && t.matches >= BAN_MIN_MATCHES && [us, them].every((team) => regulars(team, t.map) >= BAN_MIN_PLAYERS);
       return {
         map: t.map,
         played: t.recentMatches,
@@ -134,7 +141,7 @@ function threatOf(p: ScoutPlayer, map: string, lobbyElo: number | null): number 
 }
 
 /** The K/D shown for a player: too few matches on the map say less than the overall one. */
-function quotedKd(p: PlayerOnMap): { kd: number; overall: boolean } {
+export function quotedKd(p: PlayerOnMap): { kd: number; overall: boolean } {
   const onMap = (p.matches ?? 0) >= NEW_TO_MAP ? p.kd : null;
   return { kd: onMap ?? p.player.lifetime.kd ?? p.player.recent.kd ?? 0, overall: onMap === null };
 }
@@ -171,7 +178,10 @@ export function playersOnMap(team: ScoutTeam, map: string, lobbyElo: number | nu
   if (known.length >= 3) {
     const middle = known[Math.floor(known.length / 2)].threat!;
     if (known[0].threat! - middle >= THREAT_GAP && quotedKd(known[0]).kd >= DANGER_KD) known[0].tags.unshift("danger");
-    if (middle - known.at(-1)!.threat! >= THREAT_GAP && quotedKd(known.at(-1)!).kd < WEAK_KD) known.at(-1)!.tags.unshift("weak");
+    // ELO alone doesn't make anyone the weakest: their own K/D has to be the lowest too.
+    const last = known.at(-1)!;
+    const others = Math.min(...known.slice(0, -1).map((p) => quotedKd(p).kd));
+    if (middle - last.threat! >= THREAT_GAP && quotedKd(last).kd < WEAK_KD && others - quotedKd(last).kd >= FACT_GAP) last.tags.unshift("weak");
   }
   return out;
 }
@@ -319,8 +329,6 @@ export type Strong =
 const PLAN_LENGTH = 5;
 /** Fewer lines than this are filled up with facts. */
 const PLAN_MIN = 3;
-/** A best K/D ahead of the next one by less isn't worth a line. */
-const FACT_GAP = 0.05;
 const SITES: readonly Region[] = ["A", "B", "mid"];
 
 /** On T the part of the map to go for, on CT the one that needs help: only what stands out from our own average. */
