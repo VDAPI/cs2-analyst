@@ -1,7 +1,8 @@
 import { NADE_VAR } from "@/components/team/play-map";
 import { SIDE_VAR } from "@/components/studio/tones";
 import { actionPoints } from "@/lib/canvas/board-draw";
-import type { BoardColor, BoardSide, BoardStep, XY } from "@/lib/team/board";
+import { tellingStep, type BoardColor, type BoardSide, type BoardStep, type XY } from "@/lib/team/board";
+import { floorCut, layWays } from "@/lib/team/board-ways";
 import { focusCrop } from "@/lib/team/play-map";
 import { getMapConfig } from "@/lib/utils/maps";
 
@@ -15,25 +16,26 @@ const COLOR_VAR: Record<BoardColor, string> = {
 };
 const ASPECT = 16 / 10;
 
-/** The step that says the most about the tactic: the one with the most ways and grenades, the later one on a tie. */
-export function tellingStep(steps: BoardStep[]): BoardStep {
-  const weight = (s: BoardStep) => s.items.reduce((n, i) => n + (i.kind === "player" ? 0 : i.kind === "util" ? (i.by || i.from ? 2 : 1) : 2), 0);
-  return steps.reduce((best, s) => (weight(s) >= weight(best) ? s : best));
-}
-
 /** A tactic as a small map, zoomed to where it happens. Plain SVG from the server. */
-export function BoardThumb({ map, steps, side }: { map: string; steps: BoardStep[]; side: BoardSide | null }) {
-  const step = tellingStep(steps);
+export function BoardThumb({ map, steps, side, sites }: { map: string; steps: BoardStep[]; side: BoardSide | null; /** "A" and "B" in radar pixels. */ sites: Array<{ text: string; at: XY }> }) {
+  const at = tellingStep(steps);
+  const step = steps[at];
   const px = ([x, y]: XY): XY => [Math.round(x * 1024), Math.round(y * 1024)];
-  const crop = focusCrop(map, actionPoints(step).map(px), ASPECT);
+  const crop = focusCrop(map, actionPoints(steps, at).map(px), ASPECT);
   const config = getMapConfig(map);
   // Marks keep their size on the card whatever the zoom.
   const u = crop.w / 260;
+  const ways = layWays(step.items, { size: 1024, ui: u, cut: floorCut(config ?? null) });
   const line = { fill: "none", strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
 
   return (
     <svg viewBox={`${crop.x} ${crop.y} ${crop.w} ${crop.h}`} preserveAspectRatio="xMidYMid slice" className="block w-full bg-[var(--canvas)]" style={{ aspectRatio: ASPECT }} aria-hidden>
       {config && <image href={config.radarImage} width={1024} height={1024} />}
+      {sites.map(({ text, at: [x, y] }) => (
+        <text key={text} x={x} y={y} textAnchor="middle" dominantBaseline="central" fontSize={26 * u} className="fill-[var(--text-primary)] font-display font-bold" opacity={0.4}>
+          {text}
+        </text>
+      ))}
       {step.items.map((i) => {
         if (i.kind !== "util") return null;
         const [x, y] = px([i.x, i.y]);
@@ -42,10 +44,11 @@ export function BoardThumb({ map, steps, side }: { map: string; steps: BoardStep
       })}
       {step.items.map((i) => {
         if (!("points" in i)) return null;
-        const pts = i.points.map(px);
+        const way = i.kind === "arrow" && i.by ? ways.get(i.by) : undefined;
+        const pts = (way?.points ?? i.points).map(px);
         const [x2, y2] = pts[pts.length - 1];
         const [x1, y1] = [...pts].reverse().find(([x, y]) => Math.hypot(x - x2, y - y2) > 6 * u) ?? pts[0];
-        const d = `M${pts.join("L")}`;
+        const d = pts.map((p, k) => `${k === 0 || way?.cuts.has(k) ? "M" : "L"}${p}`).join("");
         const color = COLOR_VAR[i.color];
         return (
           <g key={i.id}>

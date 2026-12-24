@@ -5,7 +5,7 @@ import { Loader2, Plus } from "lucide-react";
 import { Button, Input } from "@/components/ui";
 import { SIDE_VAR } from "@/components/studio/tones";
 import { BOARD_NAME_MAX, type BoardSide } from "@/lib/team/board";
-import type { BoardSources } from "@/lib/team/board-sources";
+import type { BoardSources, SourceMatch } from "@/lib/team/board-sources";
 import { ACTIVE_DUTY_MAPS, mapThumbUrl } from "@/lib/utils/maps";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { formatShortDate } from "@/lib/utils/formatters";
@@ -45,6 +45,9 @@ function NewTacticDialog({ teamId, maps, played, onClose }: { teamId: string; ma
   const [name, setName] = useState("");
   const [sources, setSources] = useState<BoardSources | null | "failed">(null);
   const [rivalId, setRivalId] = useState<string | null>(null);
+  /** Whose rounds: ours (null) or a rival's, read when asked for. */
+  const [whose, setWhose] = useState<string | null>(null);
+  const [theirs, setTheirs] = useState<Record<string, SourceMatch[] | "failed">>({});
 
   // Read while the dialog is open, so the other two tabs are there at once.
   useEffect(() => {
@@ -58,10 +61,21 @@ function NewTacticDialog({ teamId, maps, played, onClose }: { teamId: string; ma
     };
   }, [teamId]);
 
+  const pickWhose = (id: string | null) => {
+    setWhose(id);
+    if (!id || Array.isArray(theirs[id])) return;
+    fetch(`/api/teams/${teamId}/boards/sources?rival=${encodeURIComponent(id)}`)
+      .then((r) => (r.ok ? (r.json() as Promise<{ matches: SourceMatch[] }>) : Promise.reject(new Error(String(r.status)))))
+      .then(({ matches }) => setTheirs((had) => ({ ...had, [id]: matches })))
+      .catch(() => setTheirs((had) => ({ ...had, [id]: "failed" })));
+  };
+
   const make = (body: Record<string, unknown>) => void create({ ...body, ...(name.trim() ? { name: name.trim() } : {}) });
   const extra = maps.filter((m) => !ACTIVE_DUTY_MAPS.includes(m));
   const loaded = sources && sources !== "failed" ? sources : null;
   const rival = loaded?.rivals.find((r) => r.id === rivalId) ?? loaded?.rivals[0];
+  // A team without matches of its own still has the rivals' rounds.
+  const matches = whose ? theirs[whose] : loaded?.matches;
 
   return (
     <Dialog title={t("teamTactics.new")} onClose={onClose} wide>
@@ -115,41 +129,67 @@ function NewTacticDialog({ teamId, maps, played, onClose }: { teamId: string; ma
         ) : (
           <p className="py-8 text-center text-sm text-[var(--text-secondary)]">{t("teamTactics.noRivals")}</p>
         ))}
-        {start === "round" && loaded && (loaded.matches.length > 0 ? (
-          <ul className="divide-y divide-[var(--border)]">
-            {loaded.matches.map((m) => (
-              <li key={m.id} className="grid gap-2 py-3 first:pt-0">
-                <p className="flex min-w-0 items-baseline gap-2 text-sm">
-                  <b className="font-semibold">{mapDisplayName(m.map)}</b>
-                  <span className={cn("font-mono tabular-nums", m.score[0] > m.score[1] && "text-[var(--accent-2)]")}>{m.score.join(":")}</span>
-                  {m.rival && <span className="truncate text-[var(--text-secondary)]">{t("teamTactics.vs", { name: m.rival })}</span>}
-                  <span className="ml-auto shrink-0 text-[13px] text-[var(--text-tertiary)]">{formatShortDate(m.date)}</span>
-                </p>
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(38px,1fr))] gap-1 pointer-coarse:grid-cols-[repeat(auto-fill,minmax(44px,1fr))]">
-                  {m.rounds.map((r) => (
-                    <button
-                      key={r.n}
-                      type="button"
-                      onClick={() => make({ fromRound: { matchId: m.id, round: r.n } })}
-                      aria-label={t("teamTactics.roundLabel", { n: r.n, side: r.side, result: t(r.won ? "teamTactics.won" : "teamTactics.lost") })}
-                      style={{ borderBottomColor: SIDE_VAR[r.side] }}
-                      className={cn(
-                        "h-9 rounded-md border-b-[3px] font-mono text-sm font-semibold tabular-nums focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11",
-                        r.won ? "bg-[var(--accent-2)] text-[var(--on-accent)] hover:bg-[var(--accent-2-hover)]" : "bg-[var(--surface-2)] text-[var(--text-secondary)] hover:bg-[var(--surface-4)] hover:text-[var(--text-primary)]"
-                      )}
-                    >
-                      {r.n}
-                    </button>
-                  ))}
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="py-8 text-center text-sm text-[var(--text-secondary)]">{t("teamTactics.noMatches")}</p>
-        ))}
+        {start === "round" && loaded && (
+          <>
+            {loaded.rivals.length > 0 && (
+              <div role="group" aria-label={t("teamTactics.startRound")} className="flex flex-wrap gap-2">
+                {[{ id: null, name: t("teamTactics.ourMatches") }, ...loaded.rivals].map((r) => (
+                  <button key={r.id ?? "own"} type="button" aria-pressed={r.id === whose} onClick={() => pickWhose(r.id)} className={cn(chip, r.id === whose ? chipOn : chipOff)}>
+                    {r.name}
+                  </button>
+                ))}
+              </div>
+            )}
+            {!matches || matches === "failed" ? (
+              <p className="flex min-h-24 items-center justify-center gap-2 text-sm text-[var(--text-secondary)]">
+                {matches === "failed" ? t("common.error") : <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> {t("teamTactics.loading")}</>}
+              </p>
+            ) : matches.length > 0 ? (
+              <ul className="divide-y divide-[var(--border)]">
+                {matches.map((m) => (
+                  <RoundPicker key={m.id} match={m} onPick={(round) => make({ fromRound: { matchId: m.id, round, ...(whose ? { rivalId: whose } : {}) } })} />
+                ))}
+              </ul>
+            ) : (
+              <p className="py-8 text-center text-sm text-[var(--text-secondary)]">{t("teamTactics.noMatches")}</p>
+            )}
+          </>
+        )}
       </div>
     </Dialog>
+  );
+}
+
+/** A match with every round as a button: the side's colour under it, lime when won, the letter of the site when a bomb went down. */
+function RoundPicker({ match: m, onPick }: { match: SourceMatch; onPick: (round: number) => void }) {
+  const t = useT();
+  return (
+    <li className="grid gap-2 py-3 first:pt-0">
+      <p className="flex min-w-0 items-baseline gap-2 text-sm">
+        <b className="font-semibold">{mapDisplayName(m.map)}</b>
+        <span className={cn("font-mono tabular-nums", m.score[0] > m.score[1] && "text-[var(--accent-2)]")}>{m.score.join(":")}</span>
+        {m.rival && <span className="truncate text-[var(--text-secondary)]">{t("teamTactics.vs", { name: m.rival })}</span>}
+        <span className="ml-auto shrink-0 text-[13px] text-[var(--text-tertiary)]">{formatShortDate(m.date)}</span>
+      </p>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(38px,1fr))] gap-1 pointer-coarse:grid-cols-[repeat(auto-fill,minmax(44px,1fr))]">
+        {m.rounds.map((r) => (
+          <button
+            key={r.n}
+            type="button"
+            onClick={() => onPick(r.n)}
+            aria-label={[t("teamTactics.roundLabel", { n: r.n, side: r.side, result: t(r.won ? "teamTactics.won" : "teamTactics.lost") }), r.site && t("teamTactics.plantOn", { site: r.site })].filter(Boolean).join(", ")}
+            style={{ borderBottomColor: SIDE_VAR[r.side] }}
+            className={cn(
+              "h-10 rounded-md border-b-[3px] font-mono text-sm font-semibold leading-[17px] tabular-nums focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11",
+              r.won ? "bg-[var(--accent-2)] text-[var(--on-accent)] hover:bg-[var(--accent-2-hover)]" : "bg-[var(--surface-2)] text-[var(--text-secondary)] hover:bg-[var(--surface-4)] hover:text-[var(--text-primary)]"
+            )}
+          >
+            {r.n}
+            {r.site && <span className="block text-xs font-normal leading-[14px]">{r.site}</span>}
+          </button>
+        ))}
+      </div>
+    </li>
   );
 }
 

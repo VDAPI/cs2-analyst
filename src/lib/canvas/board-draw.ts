@@ -6,7 +6,9 @@
  * tokens via CANVAS_COLORS / GRENADE_STYLE.
  */
 import { pageFont } from "./page-font";
-import { endOf, type BoardColor, type BoardItem, type BoardNade, type BoardPlayer, type BoardSide, type BoardStep, type XY } from "@/lib/team/board";
+import { endOf, wayOf, type BoardColor, type BoardItem, type BoardNade, type BoardPlayer, type BoardSide, type BoardStep, type XY } from "@/lib/team/board";
+import { NADE_LIFE_S, flights, nadeLeft, playClock, stepMs, thrownIn } from "@/lib/team/board-time";
+import { onWay, shareAt, type LaidWay } from "@/lib/team/board-ways";
 import { CANVAS_COLORS, grenadeStyle } from "./palette";
 
 export const BOARD_PLAYER_RADIUS = 11;
@@ -26,23 +28,8 @@ const sideColor = (side: BoardSide) => (side === "CT" ? CANVAS_COLORS.ct : CANVA
 /** Radius on the map of a smoke / molotov, in world units (CS2). */
 const SMOKE_UNITS = 144;
 const MOLOTOV_UNITS = 120;
-/** How long they last, seconds; the others are over at once. */
-const NADE_LIFE_S: Partial<Record<BoardNade["type"], number>> = { SMOKE: 18, MOLOTOV: 7 };
 
 // ─── What to draw ────────────────────────────────────────
-
-/** A grenade is thrown in the step that has it first; later steps only show what is left of it. */
-export const thrownIn = (steps: BoardStep[], at: number, id: string) => !steps[at - 1]?.items.some((i) => i.kind === "util" && i.id === id);
-
-/** Seconds a smoke or fire has left in this step, from the steps' clocks; null when it was just thrown or a clock is missing. */
-export function nadeLeft(steps: BoardStep[], at: number, nade: BoardNade): number | null {
-  const life = NADE_LIFE_S[nade.type];
-  let born = at;
-  while (born > 0 && !thrownIn(steps, born, nade.id)) born--;
-  const [from, now] = [steps[born].clock, steps[at].clock];
-  if (!life || born === at || from == null || now == null) return null;
-  return Math.max(0, life - (from - now));
-}
 
 /** Where a grenade is thrown from: its own spot, else its thrower. */
 export function throwSpot(items: BoardItem[], nade: BoardNade): XY | null {
@@ -60,77 +47,71 @@ function alongArc(a: XY, b: XY, t: number): XY {
   return [at(0), at(1)];
 }
 
-/** Point at share `t` of a polyline's length. */
-function alongPath(points: XY[], t: number): XY {
-  const parts = points.slice(1).map((p, i) => Math.hypot(p[0] - points[i][0], p[1] - points[i][1]));
-  let left = parts.reduce((a, b) => a + b, 0) * t;
-  for (let i = 0; i < parts.length; i++) {
-    if (left <= parts[i] && parts[i] > 0) {
-      const k = left / parts[i];
-      return [points[i][0] + (points[i + 1][0] - points[i][0]) * k, points[i][1] + (points[i + 1][1] - points[i][1]) * k];
-    }
-    left -= parts[i];
-  }
-  return points[points.length - 1];
-}
-
-/**
- * A step part-way to the next: players follow their arrow and then go to where
- * the next step has them; somebody the next step doesn't have stays until it.
- */
-export function interpolateItems(from: BoardItem[], to: BoardItem[] | null, t: number): BoardItem[] {
-  const k = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2; // ease in-out
-  return from.map((item) => {
-    if (item.kind !== "player") return item;
-    const way = from.find((i) => i.kind === "arrow" && i.by === item.id);
-    const next = to?.find((i): i is BoardPlayer => i.kind === "player" && i.id === item.id);
-    const path: XY[] = [...(way && "points" in way ? way.points : [[item.x, item.y] as XY]), ...(next ? [[next.x, next.y] as XY] : [])];
-    const [x, y] = path.length > 1 ? alongPath(path, k) : path[0];
-    return { ...item, x, y };
-  });
-}
-
-/** Share of a step's playback a grenade is in the air. */
-const FLIGHT = 0.35;
+/** Where a grenade is in its life while a step is played. */
+export type NadeState = { phase: "wait" } | { phase: "fly"; k: number } | { phase: "live"; ms: number } | { phase: "over" };
 
 export interface PlayFrame {
   items: BoardItem[];
-  /** Grenades in the air. */
-  flying: Set<string>;
+  nades: Map<string, NadeState>;
+  /** Share of his way each player has behind him. */
+  walked: Map<string, number>;
 }
 
-/** One moment of a played step: everyone on the way, this step's grenades flying and then landing. */
-export function playFrame(steps: BoardStep[], at: number, t: number): PlayFrame {
+/** Share of the playback at which a player turns to where the next step has him. */
+const TO_NEXT = 0.88;
+const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+const mix = (a: XY, b: XY, k: number): XY => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+
+/**
+ * One moment of a played step: everyone where he was on the clock (or evenly
+ * along his arrow when it has none), this step's grenades leaving the hand,
+ * flying and going off one after another. `ways` are the step's laid out ways.
+ */
+export function playFrame(steps: BoardStep[], at: number, t: number, ways: Map<string, LaidWay>): PlayFrame {
   const step = steps[at];
-  const flying = new Set<string>();
-  const items = interpolateItems(step.items, steps[at + 1]?.items ?? null, t).map((item) => {
-    if (item.kind !== "util" || t >= FLIGHT || !thrownIn(steps, at, item.id)) return item;
-    const spot = throwSpot(step.items, item);
-    if (!spot) return item;
-    flying.add(item.id);
-    const [x, y] = alongArc(spot, [item.x, item.y], t / FLIGHT);
-    return { ...item, x, y };
+  const clock = playClock(steps, at, t);
+  const ms = stepMs(steps, at);
+  const air = flights(steps, at);
+  const nades: PlayFrame["nades"] = new Map();
+  const walked: PlayFrame["walked"] = new Map();
+  const items = step.items.map((item) => {
+    if (item.kind === "player") {
+      const arrow = wayOf(step, item.id);
+      const way = arrow && ways.get(item.id);
+      const next = steps[at + 1] && playerOf(steps[at + 1].items, item.id);
+      let spot: XY = [item.x, item.y];
+      if (way) {
+        const share = (clock == null ? null : shareAt(arrow, way, clock)) ?? ease(t);
+        walked.set(item.id, share);
+        spot = onWay(way, share);
+        if (next) spot = mix(spot, [next.x, next.y], Math.max(0, (t - TO_NEXT) / (1 - TO_NEXT)));
+      } else if (next) spot = mix(spot, [next.x, next.y], ease(t));
+      return { ...item, x: spot[0], y: spot[1] };
+    }
+    if (item.kind !== "util") return item;
+    const flight = air.get(item.id);
+    if (!flight) {
+      const left = nadeLeft(steps, at, item);
+      const now = steps[at].clock;
+      nades.set(item.id, left != null && clock != null && now != null && left - (now - clock) <= 0 ? { phase: "over" } : { phase: "live", ms: Infinity });
+      return item;
+    }
+    if (t < flight.start) nades.set(item.id, { phase: "wait" });
+    else if (t < flight.end) nades.set(item.id, { phase: "fly", k: (t - flight.start) / (flight.end - flight.start) });
+    else {
+      const life = NADE_LIFE_S[item.type];
+      const landed = playClock(steps, at, flight.end);
+      nades.set(item.id, life && clock != null && landed != null && landed - clock > life ? { phase: "over" } : { phase: "live", ms: (t - flight.end) * ms });
+    }
+    return item;
   });
-  return { items, flying };
+  return { items, nades, walked };
 }
+const playerOf = (items: BoardItem[], id: string) => items.find((i): i is BoardPlayer => i.kind === "player" && i.id === id);
 
 /** Does the last step have anything to play? */
 export const hasAction = (steps: BoardStep[], at: number) =>
   steps[at].items.some((i) => (i.kind === "arrow" && i.by) || (i.kind === "util" && thrownIn(steps, at, i.id) && throwSpot(steps[at].items, i)));
-
-/** Playback time of a step: shorter gaps on the round clock play faster, 5 s ≈ 1.2 s, 40 s ≈ 3.2 s. */
-export function stepMs(steps: BoardStep[], at: number): number {
-  const [a, b] = [steps[at]?.clock, steps[at + 1]?.clock];
-  if (a == null || b == null || a <= b) return 1700;
-  return Math.round(Math.min(3600, Math.max(1100, 900 + (a - b) * 57)));
-}
-
-/** The round clock while a step is played, when both of its ends have one. */
-export function playClock(steps: BoardStep[], at: number, t: number): number | null {
-  const [a, b] = [steps[at]?.clock, steps[at + 1]?.clock];
-  if (a == null) return null;
-  return b == null || a <= b ? a : Math.round(a + (b - a) * t);
-}
 
 /**
  * Number inside a token: its own short label, or its place among its side's
@@ -241,8 +222,8 @@ export const nadeCallouts = (nades: BoardNade[], places: Map<string, string>, le
     })
   );
 
-/** Where names and callouts go so they can be read: off other tokens, off each other and off the arrows. Worked out per step, so they don't jump while it is played. */
-export function planLabels(items: BoardItem[], texts: Map<string, string>, o: { size: number; ui: number; unitPx: number; visible: Box }): BoardLabels {
+/** Where callouts and names go so they can be read: off other tokens, off each other and off the arrows. Places come first, a name only takes what is left. Worked out per step, so they don't jump while it is played. */
+export function planLabels(items: BoardItem[], texts: Map<string, string>, o: { size: number; ui: number; unitPx: number; visible: Box; /** False when a list next to the map has the names: tokens only carry numbers. */ names?: boolean; ways?: Map<string, LaidWay> }): BoardLabels {
   const { size, ui, unitPx, visible } = o;
   const r = (BOARD_PLAYER_RADIUS + 2) * ui;
   const px = ([x, y]: XY): XY => [x * size, y * size];
@@ -267,7 +248,9 @@ export function planLabels(items: BoardItem[], texts: Map<string, string>, o: { 
   // Everything a label should not cover: arrows by their length, thrown arcs hardly.
   const lines: Array<{ a: XY; b: XY; weight: number }> = [];
   for (const i of items) {
-    if ("points" in i) i.points.slice(1).forEach((p, k) => lines.push({ a: px(i.points[k]), b: px(p), weight: 9 * ui }));
+    const way = i.kind === "arrow" && i.by ? o.ways?.get(i.by) : undefined;
+    if (way) way.points.slice(1).forEach((p, k) => way.cuts.has(k + 1) || lines.push({ a: px(way.points[k]), b: px(p), weight: 9 * ui }));
+    else if ("points" in i) i.points.slice(1).forEach((p, k) => lines.push({ a: px(i.points[k]), b: px(p), weight: 9 * ui }));
     else if (i.kind === "util") {
       const spot = throwSpot(items, i);
       const at = (k: number) => px(alongArc(spot!, [i.x, i.y], k / 8));
@@ -275,7 +258,8 @@ export function planLabels(items: BoardItem[], texts: Map<string, string>, o: { 
     }
   }
   const letters = nades.map((n) => ({ id: n.id, at: marks.get(n.id)?.at ?? of(n) }));
-  const discs = players.map((p) => ({ id: p.id, at: of(p) }));
+  const tips = [...(o.ways ?? [])].flatMap(([, w]) => (w.far ? [{ id: "", at: px(w.points[w.points.length - 1]) }] : []));
+  const discs = [...players.map((p) => ({ id: p.id, at: of(p) })), ...tips];
   const onLines = (b: Box) => lines.reduce((sum, l) => sum + lengthIn(b, l.a, l.b) * l.weight, 0);
   const onDiscs = (b: Box, id?: string) => discs.some((d) => d.id !== id && boxDist(b, d.at) < r - 3 * ui);
 
@@ -286,8 +270,29 @@ export function planLabels(items: BoardItem[], texts: Map<string, string>, o: { 
     const w = textWidth(i.text, 15 * ui);
     taken.set(i.id, { x: of(i)[0] - w / 2, y: of(i)[1] - 9 * ui, w, h: 18 * ui });
   }
+  // A callout never lies on a grenade, a token or an arrow, or a second time next to itself: three smokes on Stairs say it once.
+  const callouts = new Set<string>();
+  const said: Array<{ text: string; at: XY }> = [];
+  for (const n of nades) {
+    const [x, y] = of(n);
+    const text = texts.get(n.id);
+    if (!text) continue;
+    if (said.some((s) => s.text === text && Math.hypot(s.at[0] - x, s.at[1] - y) < 90 * ui)) continue;
+    const w = textWidth(text, 12 * ui);
+    const box = { x: x - w / 2, y: y + nadeRadius(n.type, ui, unitPx) + 2 * ui, w, h: 13 * ui };
+    const free =
+      overlapOf(box, visible) >= w * box.h - 1 &&
+      [...taken.values()].every((t) => overlapOf(box, t) === 0) &&
+      !onDiscs(box) &&
+      letters.every((l) => l.id === n.id || boxDist(box, l.at) >= 9 * ui) &&
+      lines.every((l) => l.weight < 9 * ui || lengthIn(box, l.a, l.b) < 6 * ui);
+    if (!free) continue;
+    callouts.add(n.id);
+    said.push({ text, at: [x, y] });
+    taken.set(n.id, box);
+  }
   const crowded = visible.w < CROWDED_W * ui;
-  const seen = players.filter((p) => p.label.length > 2 && boxDist(visible, of(p)) === 0);
+  const seen = o.names === false ? [] : players.filter((p) => p.label.length > 2 && boxDist(visible, of(p)) === 0);
   // Twice: the first one placed did not know about the rest yet.
   for (const last of [false, true]) {
     for (const p of seen) {
@@ -320,27 +325,6 @@ export function planLabels(items: BoardItem[], texts: Map<string, string>, o: { 
     }
   }
 
-  // A callout never lies on a grenade, a token or an arrow, or a second time next to itself: three smokes on Stairs say it once.
-  const callouts = new Set<string>();
-  const said: Array<{ text: string; at: XY }> = [];
-  for (const n of nades) {
-    const [x, y] = of(n);
-    const text = texts.get(n.id);
-    if (!text) continue;
-    if (said.some((s) => s.text === text && Math.hypot(s.at[0] - x, s.at[1] - y) < 90 * ui)) continue;
-    const w = textWidth(text, 12 * ui);
-    const box = { x: x - w / 2, y: y + nadeRadius(n.type, ui, unitPx) + 2 * ui, w, h: 13 * ui };
-    const free =
-      overlapOf(box, visible) >= w * box.h - 1 &&
-      [...taken.values()].every((t) => overlapOf(box, t) === 0) &&
-      !onDiscs(box) &&
-      letters.every((l) => l.id === n.id || boxDist(box, l.at) >= 9 * ui) &&
-      lines.every((l) => l.weight < 9 * ui || lengthIn(box, l.a, l.b) < 6 * ui);
-    if (!free) continue;
-    callouts.add(n.id);
-    said.push({ text, at: [x, y] });
-    taken.set(n.id, box);
-  }
   return { names, callouts, marks };
 }
 
@@ -360,14 +344,17 @@ export interface BoardDrawOpts {
   numbers: Map<string, string>;
   /** Who throws from where is drawn for these; the rest only stand there. */
   thrown?: Set<string>;
-  flying?: Set<string>;
+  /** The step is being played: grenades as they are at this moment, arrows step back behind their players. */
+  frame?: Pick<PlayFrame, "nades" | "walked"> | null;
+  /** The ways as laid out next to each other. */
+  ways?: Map<string, LaidWay>;
+  /** This player's way and grenades stay, everything else steps back. */
+  focus?: string | null;
   /** Seconds left of older smokes and fires; 0 = gone, drawn as a trace. */
   left?: Map<string, number>;
   /** What is written under the grenades, from `nadeCallouts`. */
   callouts?: Map<string, string>;
   labels?: BoardLabels;
-  /** Arrows step back while the players walk them. */
-  playing?: boolean;
 }
 
 function polyline(ctx: CanvasRenderingContext2D, pts: XY[], size: number) {
@@ -404,15 +391,13 @@ function outlinedText(ctx: CanvasRenderingContext2D, text: string, x: number, y:
   ctx.fillText(text, x, y);
 }
 
-function drawStroke(ctx: CanvasRenderingContext2D, item: Extract<BoardItem, { points: XY[] }>, o: BoardDrawOpts, selected: boolean) {
+function strokeLine(ctx: CanvasRenderingContext2D, item: Extract<BoardItem, { points: XY[] }>, o: BoardDrawOpts, selected: boolean) {
   const { size, ui } = o;
   const color = COLOR[item.color];
-  const way = item.kind === "arrow" && !!item.by;
-  if (way && o.playing) ctx.globalAlpha = 0.35;
   if (selected) {
     ctx.save();
     ctx.strokeStyle = CANVAS_COLORS.textPrimary;
-    ctx.globalAlpha = 0.35;
+    ctx.globalAlpha *= 0.35;
     ctx.lineWidth = 11 * ui;
     polyline(ctx, item.points, size);
     ctx.stroke();
@@ -433,74 +418,207 @@ function drawStroke(ctx: CanvasRenderingContext2D, item: Extract<BoardItem, { po
   if (item.kind === "arrow") arrowHead(ctx, item.points, size, 12 * ui);
 }
 
+const TIP_R = 7.5;
+
+/** A stretch of a laid way, the pen lifted where it changes floors. */
+function wayPath(ctx: CanvasRenderingContext2D, way: LaidWay, size: number, from: number, to: number) {
+  const last = way.points.length - 1;
+  const [a, b] = [from * last, to * last];
+  const [x, y] = onWay(way, from);
+  ctx.beginPath();
+  ctx.moveTo(x * size, y * size);
+  for (let i = Math.floor(a) + 1; i <= b; i++) {
+    const [px, py] = way.points[i];
+    if (way.cuts.has(i)) ctx.moveTo(px * size, py * size);
+    else ctx.lineTo(px * size, py * size);
+  }
+  const [ex, ey] = onWay(way, to);
+  ctx.lineTo(ex * size, ey * size);
+}
+
+/** A player's way: its line, and at the tip a small ring with his number, so five ways into one corridor stay five. */
+function drawWay(ctx: CanvasRenderingContext2D, item: Extract<BoardItem, { kind: "arrow" }>, way: LaidWay, o: BoardDrawOpts, selected: boolean) {
+  const { size, ui } = o;
+  const color = COLOR[item.color];
+  const walked = o.frame ? (o.frame.walked.get(item.by!) ?? 0) : 0;
+  const line = (from: number, to: number, alpha: number) => {
+    if (to <= from) return;
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    wayPath(ctx, way, size, from, to);
+    if (selected) {
+      ctx.strokeStyle = CANVAS_COLORS.textPrimary;
+      ctx.lineWidth = 7 * ui;
+    } else {
+      ctx.strokeStyle = CANVAS_COLORS.canvas;
+      ctx.lineWidth = 5 * ui;
+    }
+    ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.5 * ui;
+    if (item.dashed) ctx.setLineDash([8 * ui, 7 * ui]);
+    ctx.stroke();
+    ctx.restore();
+  };
+  line(0, walked, 0.3);
+  line(walked, 1, 1);
+}
+
+/** Its head and the player's number: after every line, or another way would cross the number out. */
+function drawTip(ctx: CanvasRenderingContext2D, item: Extract<BoardItem, { kind: "arrow" }>, way: LaidWay, o: BoardDrawOpts, selected: boolean) {
+  if ((o.frame?.walked.get(item.by!) ?? 0) > 0.97) return;
+  const { size, ui } = o;
+  const color = COLOR[item.color];
+  const pts = way.points;
+  if (!way.far) {
+    ctx.fillStyle = color;
+    arrowHead(ctx, pts, size, 11 * ui);
+    return;
+  }
+  // The head comes to rest at the ring.
+  const tip = pts[pts.length - 1];
+  const back = Math.max(1, pts.length - 1 - Math.ceil(TIP_R / 6));
+  ctx.fillStyle = color;
+  arrowHead(ctx, pts.slice(0, back + 1), size, 11 * ui);
+  const [x, y] = [tip[0] * size, tip[1] * size];
+  ctx.beginPath();
+  ctx.arc(x, y, TIP_R * ui, 0, Math.PI * 2);
+  ctx.fillStyle = CANVAS_COLORS.canvas;
+  ctx.fill();
+  ctx.strokeStyle = selected ? CANVAS_COLORS.textPrimary : color;
+  ctx.lineWidth = 1.5 * ui;
+  ctx.stroke();
+  ctx.font = `700 ${11 * ui}px ${pageFont("mono")}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = color;
+  ctx.fillText(o.numbers.get(item.by!) ?? "", x, y + 0.5 * ui);
+}
+
+const disc = (ctx: CanvasRenderingContext2D, x: number, y: number, r: number) => {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+};
+
+/** A grenade in the air: the arc it has flown and its letter at the front. */
+function drawFlight(ctx: CanvasRenderingContext2D, item: BoardNade, spot: XY | null, k: number, o: BoardDrawOpts) {
+  const { size, ui } = o;
+  const style = grenadeStyle(item.type);
+  const to: XY = [item.x, item.y];
+  const [x, y] = spot ? alongArc(spot, to, k) : to;
+  if (spot) {
+    ctx.beginPath();
+    for (let i = 0; i <= 16; i++) {
+      const [px, py] = alongArc(spot, to, (k * i) / 16);
+      if (i === 0) ctx.moveTo(px * size, py * size);
+      else ctx.lineTo(px * size, py * size);
+    }
+    ctx.strokeStyle = style.line;
+    ctx.lineWidth = 2.5 * ui;
+    ctx.stroke();
+  }
+  disc(ctx, x * size, y * size, 9 * ui);
+  ctx.fillStyle = CANVAS_COLORS.canvas;
+  ctx.fill();
+  ctx.strokeStyle = style.line;
+  ctx.lineWidth = 2 * ui;
+  ctx.stroke();
+  outlinedText(ctx, nadeLetter(item.type), x * size, y * size + 0.5 * ui, style.line, 11 * ui);
+}
+
+/** How long a smoke or fire takes to spread, and a flash or HE to go off, ms of the playback. */
+const SPREAD_MS = 260;
+const BURST_MS = 650;
+
 function drawNade(ctx: CanvasRenderingContext2D, item: BoardNade, items: BoardItem[], o: BoardDrawOpts, selected: boolean) {
   const { size, ui } = o;
   const x = item.x * size;
   const y = item.y * size;
   const style = grenadeStyle(item.type);
-  if (o.flying?.has(item.id)) {
-    ctx.beginPath();
-    ctx.arc(x, y, 5 * ui, 0, Math.PI * 2);
-    ctx.fillStyle = style.line;
-    ctx.fill();
-    ctx.strokeStyle = CANVAS_COLORS.canvas;
-    ctx.lineWidth = 2 * ui;
+  const spot = o.thrown?.has(item.id) ? throwSpot(items, item) : null;
+  const state = o.frame?.nades.get(item.id);
+  const full = nadeRadius(item.type, ui, o.unitPx);
+  if (state?.phase === "wait" || state?.phase === "fly") {
+    // Where it will land, before it does.
+    ctx.save();
+    ctx.globalAlpha *= state.phase === "fly" ? 0.7 : 0.3;
+    disc(ctx, x, y, full);
+    ctx.strokeStyle = style.line;
+    ctx.lineWidth = 1.5 * ui;
+    ctx.setLineDash([3 * ui, 4 * ui]);
     ctx.stroke();
+    ctx.restore();
     return;
   }
-  const spot = o.thrown?.has(item.id) && !o.playing ? throwSpot(items, item) : null;
-  if (spot) {
+  if (spot && !o.frame) {
     const [cx, cy] = arcMid(spot, [item.x, item.y]);
+    ctx.save();
+    // The ways lead; the arcs of one chosen player come forward.
+    if (!o.focus && !selected) ctx.globalAlpha *= 0.55;
     ctx.beginPath();
     ctx.moveTo(spot[0] * size, spot[1] * size);
     ctx.quadraticCurveTo(cx * size, cy * size, x, y);
     ctx.strokeStyle = style.line;
-    ctx.lineWidth = 1.75 * ui;
-    ctx.setLineDash([5 * ui, 5 * ui]);
+    ctx.lineWidth = 1.5 * ui;
+    ctx.setLineDash([4 * ui, 5 * ui]);
     ctx.stroke();
     ctx.setLineDash([]);
     if (item.from) {
-      ctx.beginPath();
-      ctx.arc(spot[0] * size, spot[1] * size, 3 * ui, 0, Math.PI * 2);
+      disc(ctx, spot[0] * size, spot[1] * size, 2.5 * ui);
       ctx.fillStyle = style.line;
       ctx.fill();
     }
+    ctx.restore();
   }
-  const left = o.left?.get(item.id);
-  if (left === 0) ctx.globalAlpha = 0.25;
-  const r = nadeRadius(item.type, ui, o.unitPx);
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fillStyle = CANVAS_COLORS.canvas;
+  const quick = !NADE_LIFE_S[item.type];
+  let r = full;
+  if (state?.phase === "live") {
+    if (quick && state.ms < BURST_MS) {
+      const k = state.ms / BURST_MS;
+      ctx.save();
+      ctx.globalAlpha *= 1 - k;
+      disc(ctx, x, y, full + 26 * ui * k);
+      ctx.fillStyle = style.line;
+      ctx.fill();
+      ctx.restore();
+    } else if (quick) ctx.globalAlpha *= 0.4;
+    else r = full * (0.35 + 0.65 * Math.min(1, state.ms / SPREAD_MS));
+  }
+  if (state?.phase === "over" || (!state && o.left?.get(item.id) === 0)) ctx.globalAlpha *= 0.25;
+  ctx.save();
   ctx.globalAlpha *= 0.4;
+  disc(ctx, x, y, r);
+  ctx.fillStyle = CANVAS_COLORS.canvas;
   ctx.fill();
-  ctx.globalAlpha /= 0.4;
+  ctx.restore();
+  disc(ctx, x, y, r);
   ctx.fillStyle = style.fill;
   ctx.fill();
   ctx.strokeStyle = style.line;
   ctx.lineWidth = 1.75 * ui;
   ctx.stroke();
   if (selected) {
-    ctx.beginPath();
-    ctx.arc(x, y, r + 4 * ui, 0, Math.PI * 2);
+    disc(ctx, x, y, r + 4 * ui);
     ctx.strokeStyle = CANVAS_COLORS.textPrimary;
     ctx.lineWidth = 2 * ui;
     ctx.stroke();
   }
 }
 
-function nadeMark(ctx: CanvasRenderingContext2D, item: BoardNade, o: BoardDrawOpts) {
-  // In the air it is a dot, and a pile is one only when all of it has landed.
-  if (o.flying?.has(item.id)) return;
-  const mark = o.flying?.size ? undefined : o.labels?.marks.get(item.id);
-  if (o.left?.get(item.id) === 0) ctx.globalAlpha = 0.25;
+function nadeMark(ctx: CanvasRenderingContext2D, item: BoardNade, items: BoardItem[], o: BoardDrawOpts) {
+  const state = o.frame?.nades.get(item.id);
+  if (state?.phase === "fly") return drawFlight(ctx, item, throwSpot(items, item), state.k, o);
+  if (state?.phase === "wait") ctx.globalAlpha *= 0.4;
+  // A pile is one mark; while it goes off one by one every grenade has its own.
+  const mark = o.frame ? undefined : o.labels?.marks.get(item.id);
+  if (state?.phase === "over" || (!state && o.left?.get(item.id) === 0)) ctx.globalAlpha *= 0.25;
   if (!mark) outlinedText(ctx, nadeLetter(item.type), item.x * o.size, item.y * o.size, grenadeStyle(item.type).line, 12 * o.ui);
   else if (mark.text) outlinedText(ctx, mark.text, ...mark.at, CANVAS_COLORS.textPrimary, 12 * o.ui);
 }
 
 function nadeCallout(ctx: CanvasRenderingContext2D, item: BoardNade, o: BoardDrawOpts) {
   const text = o.callouts?.get(item.id);
-  if (!text || o.flying?.has(item.id) || (o.labels && !o.labels.callouts.has(item.id))) return;
+  if (!text || (o.frame && o.frame.nades.get(item.id)?.phase !== "live") || (o.labels && !o.labels.callouts.has(item.id))) return;
   outlinedText(ctx, text, item.x * o.size, item.y * o.size + nadeRadius(item.type, o.ui, o.unitPx) + 9 * o.ui, CANVAS_COLORS.textSecondary, 12 * o.ui);
 }
 
@@ -511,19 +629,16 @@ function drawPlayer(ctx: CanvasRenderingContext2D, item: BoardPlayer, number: st
   const r = BOARD_PLAYER_RADIUS * ui;
   const color = sideColor(item.side);
   const rival = !!o.ours && item.side !== o.ours;
-  if (selected) {
-    ctx.beginPath();
-    ctx.arc(x, y, r + 5 * ui, 0, Math.PI * 2);
+  if (selected || o.focus === item.id) {
+    disc(ctx, x, y, r + 5 * ui);
     ctx.strokeStyle = CANVAS_COLORS.textPrimary;
     ctx.lineWidth = 2.5 * ui;
     ctx.stroke();
   }
-  ctx.beginPath();
-  ctx.arc(x, y, r + 2 * ui, 0, Math.PI * 2);
+  disc(ctx, x, y, r + 2 * ui);
   ctx.fillStyle = CANVAS_COLORS.canvas;
   ctx.fill();
-  ctx.beginPath();
-  ctx.arc(x, y, rival ? r - ui : r, 0, Math.PI * 2);
+  disc(ctx, x, y, rival ? r - ui : r);
   if (rival) {
     ctx.strokeStyle = color;
     ctx.lineWidth = 2.5 * ui;
@@ -551,6 +666,15 @@ function playerName(ctx: CanvasRenderingContext2D, item: BoardPlayer, o: BoardDr
 /** Draw order: utility and drawings under the players; names and callouts on top of all of them. */
 const LAYER: Record<BoardItem["kind"], number> = { util: 0, line: 1, arrow: 2, player: 3, text: 4 };
 
+/** What a chosen player has to do with an item: his own stays, what is left on the map half, the others' work steps back. */
+function focusAlpha(item: BoardItem, o: BoardDrawOpts): number {
+  if (!o.focus) return 1;
+  if (item.kind === "player") return item.id === o.focus ? 1 : 0.35;
+  if (item.kind === "arrow" && item.by) return item.by === o.focus ? 1 : 0.18;
+  if (item.kind === "util") return item.by === o.focus ? 1 : o.thrown?.has(item.id) ? 0.2 : 0.4;
+  return 0.5;
+}
+
 export function drawBoardItems(ctx: CanvasRenderingContext2D, items: BoardItem[], o: BoardDrawOpts) {
   const { numbers } = o;
   const sorted = [...items].sort((a, b) => LAYER[a.kind] - LAYER[b.kind]);
@@ -559,16 +683,24 @@ export function drawBoardItems(ctx: CanvasRenderingContext2D, items: BoardItem[]
       ctx.save();
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
+      ctx.globalAlpha = focusAlpha(item, o);
       draw(item, o.selectedId === item.id);
       ctx.restore();
     }
   };
+  const wayOfItem = (item: BoardItem) => (item.kind === "arrow" && item.by ? o.ways?.get(item.by) : undefined);
   each((item, selected) => {
-    if (item.kind === "line" || item.kind === "arrow") drawStroke(ctx, item, o, selected);
+    const way = wayOfItem(item);
+    if (way && item.kind === "arrow") drawWay(ctx, item, way, o, selected);
+    else if (item.kind === "line" || item.kind === "arrow") strokeLine(ctx, item, o, selected);
     else if (item.kind === "util") drawNade(ctx, item, items, o, selected);
   });
   each((item, selected) => {
-    if (item.kind === "util") nadeMark(ctx, item, o);
+    const way = wayOfItem(item);
+    if (way && item.kind === "arrow") drawTip(ctx, item, way, o, selected);
+  });
+  each((item, selected) => {
+    if (item.kind === "util") nadeMark(ctx, item, items, o);
     else if (item.kind === "player") drawPlayer(ctx, item, numbers.get(item.id) ?? "", o, selected);
   });
   each((item, selected) => {
@@ -634,9 +766,11 @@ export function moveBoardItem(item: BoardItem, dx: number, dy: number): BoardIte
 }
 
 /** Marks worth a close-up: what the step does, else everyone on it. */
-export function actionPoints(step: BoardStep): XY[] {
+export function actionPoints(steps: BoardStep[], at: number): XY[] {
+  const step = steps[at];
   const points = step.items.flatMap((i): XY[] => {
     if (i.kind === "player") return step.items.some((a) => (a.kind === "arrow" || a.kind === "util") && a.by === i.id) ? [[i.x, i.y], endOf(step, i.id)!] : [];
+    if (i.kind === "util" && !thrownIn(steps, at, i.id)) return [];
     return "points" in i ? i.points : [[i.x, i.y]];
   });
   return points.length > 0 ? points : step.items.flatMap((i): XY[] => (i.kind === "player" ? [[i.x, i.y]] : []));
