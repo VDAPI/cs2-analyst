@@ -19,6 +19,8 @@ export interface RivalSource {
   folderId: string | null;
   /** Demos of this rival still on their way. */
   busy: number;
+  /** The captain's pick: the one to get ready for. */
+  pinned?: boolean;
   plan?: PlanLine[];
 }
 
@@ -34,13 +36,14 @@ export interface RivalRow {
   /** Our last match against them, our score first. */
   lastMeeting: { date: string; us: number; them: number } | null;
   busy: number;
+  pinned?: boolean;
 }
 
 export interface RivalListRow extends RivalRow {
   /** All our matches against them, as many as the library has. */
   record: { won: number; lost: number; drawn: number };
-  /** Lines of the whole plan, maps without demos included. */
-  plan: number;
+  /** The players the demos are found by. */
+  steamIds: string[];
 }
 
 /** `matches` newest first and one per demo. Rivals with something new come first. */
@@ -74,7 +77,7 @@ export function rivalRows(rivals: RivalSource[], matches: DemoHead[], ourRoster:
       lastDemo,
       lastMeeting,
       record,
-      plan: plan.length,
+      steamIds,
     };
   });
   return rows.sort(
@@ -146,6 +149,7 @@ export async function loadRivalList(prisma: PrismaClient, ctx: TeamContext): Pro
         steamIds: true,
         folderId: true,
         plan: true,
+        pinnedAt: true,
         uploads: { where: { deletedAt: null }, select: { status: true, updatedAt: true } },
       },
     }),
@@ -183,7 +187,7 @@ export async function loadRivalList(prisma: PrismaClient, ctx: TeamContext): Pro
   const listed = rivals.filter((r) => r.steamIds.length > 0 || r.uploads.length === 0);
   return {
     rows: rivalRows(
-      listed.map((r) => ({ id: r.id, name: r.name, steamIds: r.steamIds, folderId: r.folderId, busy: r.uploads.filter((u) => inFlight(u.status)).length, plan: parsePlan(r.plan) })),
+      listed.map((r) => ({ id: r.id, name: r.name, steamIds: r.steamIds, folderId: r.folderId, busy: r.uploads.filter((u) => inFlight(u.status)).length, pinned: r.pinnedAt != null, plan: parsePlan(r.plan) })),
       uniqueDemos(matches),
       ctx.roster
     ),

@@ -3,27 +3,17 @@ import { ArrowRight } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import type { TFunction } from "@/lib/i18n/translate";
 import type { TeamContext } from "@/lib/team/load";
-import { getRivalMapReport } from "@/lib/team/map-report";
-import { rivalHeadline } from "@/lib/team/overview-rival";
+import { loadRivalHeadline } from "@/lib/team/overview-rival";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { SIDE_VAR } from "@/components/studio/tones";
 import { habitView } from "@/components/team/rival/habit-view";
 
-/** Maps whose sheets are read for one line on the overview. */
-const MAX_MAPS = 4;
-
 /** The one thing to know about the next rival, as their prep sheet says it; opens the sheet it is on. */
 export async function RivalInsight({ t, ctx, rivalId, steamIds, maps }: { t: TFunction; ctx: TeamContext; rivalId: string; steamIds: string[]; maps: string[] }) {
-  // One at a time: a report that isn't cached yet decodes its matches' whole replay.
-  const sheets = [];
-  for (const map of maps.slice(0, MAX_MAPS)) {
-    const { report } = await getRivalMapReport(prisma, ctx, { steamIds }, map);
-    if (report) sheets.push({ map, report });
-  }
-  const head = rivalHeadline(sheets);
+  const head = await loadRivalHeadline(prisma, ctx, steamIds, maps);
   if (!head) return null;
   const { habit, map } = head;
-  const v = habitView(t, head.names, habit, sheets.length);
+  const v = habitView(t, head.names, habit, head.sheets);
   return (
     <Link
       href={`/team/${ctx.team.id}/rivals/${rivalId}?map=${map}`}

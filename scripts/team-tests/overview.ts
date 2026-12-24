@@ -10,7 +10,7 @@ import {
   flip,
   isStrength,
   leakLeads,
-  newestMissed,
+  mistakeMoments,
   openingsBySide,
   oldScreenTarget,
   opponentOf,
@@ -28,6 +28,7 @@ import type { RivalRow } from "@/lib/team/rival-list";
 import { bestLead } from "@/lib/team/loss-reason";
 import type { AntiStratReport, RoundBreakdown } from "@/lib/team/antistrat";
 import { rivalHeadline } from "@/lib/team/overview-rival";
+import { leakStage, leakWhy } from "@/lib/team/overview-why";
 import { buildTeamDashboard, type TeamMatchInput } from "@/lib/team/stats";
 
 const US = ["u1", "u2", "u3", "u4", "u5"];
@@ -141,7 +142,7 @@ export function run(check: (label: string, ok: boolean) => void) {
   ]);
   const trade = topics.find((x) => x.key === "trade")!;
   check("tries of both teams, per map, weakest first", trade.us.played === 4 && trade.us.won === 1 && trade.them.won === 0 && trade.them.played === 2 && trade.maps[0].map === "de_nuke");
-  check("a round is watched once, newest match first, a few seconds early", newestMissed(trade).map((m) => `${m.matchId}.${m.round}`).join() === "m2.3,m1.5" && trade.missed[0].tick === at(6));
+  check("a round is watched once, newest match first, a few seconds early", trade.missed.map((m) => `${m.matchId}.${m.round}`).join() === "m2.3,m1.5" && trade.missed[0].tick === at(6));
 
   // ─── What goes to training ───
   check("a clear gap is worse, the same gap over few tries can't be told", verdict(topic("retake", [10, 45], [30, 57])) === -1 && verdict(topic("retake", [2, 9], [5, 10])) === 0);
@@ -187,6 +188,8 @@ export function run(check: (label: string, ok: boolean) => void) {
   check("their number on it is what they won on it against us", leak?.them.won === 6 && leak.them.played === 30);
   check("step by step: first kill, plant, after it", leak?.steps.map((s) => `${s.key}${s.us.won}/${s.us.played}`).join() === "firstKill8/30,plant8/30,postPlant8/8");
   check("rounds to watch are the lost ones we had money for", leak?.missed.length === 21);
+  check("lost before the bomb went down or after it", leak?.lostAt.before === 22 && leak.lostAt.after === 0);
+  check("a step is behind only when that is certain", leak?.steps.map((s) => s.worse).join() === "true,false,false" || leak?.steps.every((s) => !s.worse) === true);
   check("alike sides, a decent weaker side or a few rounds are no leak", !sideLeak(played2([12, 30], [8, 30])) && !sideLeak(played2([27, 30], [15, 30])) && !sideLeak(played2([10, 12], [2, 12])));
   const onNuke = (won: number) => [
     { matchId: "m2", map: "de_nuke", rounds: [...half("m2", "CT", won, 30), ...half("m2", "T", 15, 30)] },
@@ -196,6 +199,25 @@ export function run(check: (label: string, ok: boolean) => void) {
   check("one map's side, next to the same side on our other maps", oneMap?.map === "de_nuke" && oneMap.side === "CT" && oneMap.us.won === 6 && oneMap.other.won === 20 && oneMap.them.won === 15 && oneMap.missed.every((x) => x.matchId === "m2"));
   check("a map that only looks bad among many is not one", sideLeak(onNuke(11)) === null);
   check("it leads unless a training costs more rounds", leakLeads(leak, []) && leakLeads(leak, [topic("retake", [10, 20], [14, 20])]) && !leakLeads(leak, [topic("force", [5, 60], [30, 60])]) && !leakLeads(null, []));
+
+  // ─── Why it loses ───
+  type Duel = RoundBreakdown["duels"][number];
+  const ourDeath = (over: Partial<Duel> = {}): Duel => ({ s: 8, killer: "t1", victim: "u1", ours: true, weapon: "awp", k: [-1150, -720], v: [380, -250], kPlace: "Snipers Nest", vPlace: "Top of Mid", traded: false, ...over });
+  const lostT = (n: number, duels: Duel[], smokeS?: number): RoundBreakdown =>
+    ({
+      matchId: "m1", round: n, side: "T", buy: "full", won: false, tick: 5000, hitS: null, plantS: null, endS: 60, endReason: "ELIMINATION", aliveAtPlant: null, retake: null, duels,
+      thrown: smokeS == null ? [] : [{ type: "SMOKE", place: "Snipers Nest", s: smokeS, by: "u2", from: null, x: -1150, y: -700 }],
+    }) as unknown as RoundBreakdown;
+  const why = (rounds: RoundBreakdown[]) =>
+    leakWhy({ side: "T", map: null, lostAt: { before: rounds.length, after: 0 } }, [{ map: "de_mirage", report: { matches: [{ map: "de_mirage" }], rounds } as unknown as AntiStratReport }], [{ matchId: "m1", tickRate: 64 }]);
+  const fromWindow = [3, 4, 5, 6].map((n) => lostT(n, [ourDeath()], 8));
+  const found = why([...fromWindow, lostT(7, [ourDeath({ vPlace: "Palace Interior", kPlace: "Stairs" })])]);
+  check("the shared reason with its place and where they shoot from", found?.reason === "opening" && found.n === 5 && found.of === 5 && found.at?.place === "Top Mid" && found.at.n === 4 && found.from?.place === "Window" && found.from.awp === 4);
+  check("walking out while our smoke is still landing: wait for it", found?.answer === "smokeFirst");
+  check("shot through a standing smoke, or at arm's length: no such advice", why(fromWindow.map((r) => ({ ...r, thrown: r.thrown.map((g) => ({ ...g, s: 4 })) })))?.answer === null && why(fromWindow.map((r) => ({ ...r, duels: [ourDeath({ k: [300, -250] })] })))?.answer === null);
+  check("two rounds share nothing yet, and money rounds are no way to play", why(fromWindow.slice(0, 2)) === null && why(fromWindow.map((r) => ({ ...r, buy: "eco" as const }))) === null);
+  check("the moments open in the replay just before it", found?.moments.length === 5 && found.moments[0].round === 3 && found.moments[0].tick < 5000);
+  check("the stage most rounds are lost at", leakStage({ lostAt: { before: 3, after: 9 } }) === "after");
 
   // ─── Rival ───
   const rival = (name: string, lastDemo: string | null, met: string | null, busy = 0): RivalRow => ({
@@ -211,6 +233,7 @@ export function run(check: (label: string, ok: boolean) => void) {
   });
   const played = rival("played", "2026-12-20", "2026-12-20");
   check("the rival scouted since we last met goes first", rivalToPrepare([played, rival("next", "2026-12-18", null)])?.rival.name === "next");
+  check("the captain's pick wins, even one we have just played", rivalToPrepare([rival("next", "2026-12-18", null), { ...played, pinned: true }])?.rival.name === "played");
   const old = rivalToPrepare([played, rival("empty", null, null)]);
   check("only teams we have played: the last one, not called the next", old?.rival.name === "played" && old.next === false);
   check("demos on their way count, no rivals at all is nobody", rivalToPrepare([rival("new", null, null, 2)])?.next === true && rivalToPrepare([]) === null);
@@ -258,5 +281,11 @@ export function run(check: (label: string, ok: boolean) => void) {
   const mistakes = buildTeamDashboard([input], US).findings;
   const force = mistakes.find((f) => f.type === "bad_force")!;
   check("one bad force of the team is one mistake, not five", force.count === 1 && force.high === 1 && force.players.length === 5);
+  const watch = mistakeMoments(
+    [{ matchId: "m", map: "de_mirage", rounds: [round({ matchId: "m" })] }],
+    new Map([["m", [...input.findings, { steamId: "stranger", type: "noise", category: "sound", severity: "low", roundNumber: 9 }].map((f, i) => ({ ...f, roundNumber: f.roundNumber!, tick: 9000 - i }))]]),
+    US
+  );
+  check("a mistake plays exactly the moments it counts, in order", mistakes.every((f) => watch.get(f.type)?.length === f.count) && watch.get("noise")!.every((m, i, a) => i === 0 || m.tick >= a[i - 1].tick));
   check("the team's mistakes come before each player's own", rankMistakes(mistakes).map((f) => f.type).join() === "bad_force,noise");
 }

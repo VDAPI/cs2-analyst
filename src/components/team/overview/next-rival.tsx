@@ -28,6 +28,7 @@ export function NextRival({ t, teamId, found, canManage, insight }: { t: TFuncti
   const { won, lost, drawn } = rival.record;
   const met = rival.lastMeeting;
   const sheet = `/team/${teamId}/rivals/${rival.id}`;
+  const noDemos = rival.demos === 0 && rival.busy === 0;
   return (
     <section aria-label={t(next ? "teamOverview.prepare" : "teamOverview.lastRival")} className={LINE}>
       <div className="min-w-0 max-sm:flex max-sm:w-full max-sm:items-end max-sm:justify-between max-sm:gap-3">
@@ -65,7 +66,7 @@ export function NextRival({ t, teamId, found, canManage, insight }: { t: TFuncti
         </p>
       )}
       <Link href={sheet} className={CTA}>
-        {t("teamOverview.openSheet")}
+        {t(noDemos && canManage ? "teamOverview.dropRival" : "teamOverview.openSheet")}
         <ArrowRight className="h-4 w-4" aria-hidden />
       </Link>
     </section>

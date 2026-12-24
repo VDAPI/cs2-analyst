@@ -20,6 +20,7 @@ import { InfoPopover, buttonVariants } from "@/components/ui";
 import { Cost, leakTitle } from "@/components/team/overview/cost";
 import { FirstSteps } from "@/components/team/overview/first-steps";
 import { Form, matchRecord } from "@/components/team/overview/form";
+import { LeakReason } from "@/components/team/overview/leak-reason";
 import { MapPool, OnlyMap } from "@/components/team/overview/map-pool";
 import { MatchList } from "@/components/team/overview/match-list";
 import { Mistakes, TopMistake, loadMistakes } from "@/components/team/overview/mistakes";
@@ -116,16 +117,16 @@ export default async function TeamOverviewPage({ params }: Props) {
   const { train, rest } = splitTopics(buildTopics(played));
   const weakSide = sideLeak(played);
   const leak = leakLeads(weakSide, train) ? weakSide : null;
-  // A step of the weak side is not said again among the other numbers.
-  const said = (key: string) => leak?.map === null && leak.steps.some((s) => s.key === key);
+  // A step the weak side is behind in is not said again among the other numbers.
+  const said = (key: string) => leak?.map === null && leak.steps.some((s) => s.worse && s.key === key);
   const numbers = rest.filter((x) => !said(x.key));
   const trainings = train.filter((x) => !said(x.key));
   const opponents = new Map(matches.map((m) => [m.input.matchId, opponentOf(m.others, rivals)]));
   // Not awaited here: outdated matches are analysed again first, the rest of the screen doesn't wait.
-  const mistakes = loadMistakes(inputs, ctx.roster);
+  const mistakes = loadMistakes(inputs, played, ctx.roster);
   const rival = rivalToPrepare(rivalList.rows);
   const insight = rival && rival.rival.demos > 0 && (
-    <RivalInsight t={t} ctx={ctx} rivalId={rival.rival.id} steamIds={rivals.find((r) => r.id === rival.rival.id)?.steamIds ?? []} maps={rival.rival.maps.map((m) => m.map)} />
+    <RivalInsight t={t} ctx={ctx} rivalId={rival.rival.id} steamIds={rival.rival.steamIds} maps={rival.rival.maps.map((m) => m.map)} />
   );
   const cost = (
     <Panel
@@ -149,7 +150,7 @@ export default async function TeamOverviewPage({ params }: Props) {
       stripSummary={leak ? shareText(leak.us) : trainings.map((x) => <span key={x.key}>{shareText(x.us)}</span>)}
       actions={
         <span key="actions" className="ml-auto flex items-center gap-3">
-          {(leak || trainings.length > 0) && <MarkLegend>{t("teamOverview.rivals")}</MarkLegend>}
+          {(trainings.length > 0 || leak?.steps.some((s) => s.worse)) && <MarkLegend>{t("teamOverview.rivals")}</MarkLegend>}
           <InfoPopover label={t("teamOverview.howLabel")}>
             <p>{t("teamOverview.how", { n: MIN_TRIES })}</p>
             <dl className="mt-2 space-y-1">
@@ -164,10 +165,23 @@ export default async function TeamOverviewPage({ params }: Props) {
         </span>
       }
     >
-      <Cost t={t} locale={locale} leak={leak} train={trainings} rest={numbers} />
+      <Cost
+        t={t}
+        locale={locale}
+        leak={leak}
+        train={trainings}
+        rest={numbers}
+        why={
+          leak && (
+            <Suspense fallback={<div aria-hidden className="mt-4 h-[177px] border-t border-[var(--border)] pt-4"><div className="h-full rounded-md bg-[var(--surface-2)]" /></div>}>
+              <LeakReason t={t} locale={locale} ctx={ctx} leak={leak} matches={played} limit={access.paid ? undefined : access.limits.matches} />
+            </Suspense>
+          )
+        }
+      />
     </Panel>
   );
-  // Under the shorter column: with several maps the right one is long already.
+  // Before the results on a phone; with several maps the right column is long already.
   const faults = (
     <Panel
       id="druzyna.bledy"
@@ -200,9 +214,10 @@ export default async function TeamOverviewPage({ params }: Props) {
           ),
         }}
         right={{
-          panels: ["druzyna.mecze", d.maps.length > 1 ? "druzyna.mapy" : "druzyna.bledy"],
+          panels: d.maps.length > 1 ? ["druzyna.mecze", "druzyna.mapy"] : ["druzyna.bledy", "druzyna.mecze"],
           content: (
             <>
+              {d.maps.length === 1 && faults}
               <Panel
                 id="druzyna.mecze"
                 className="grow-0"
@@ -237,7 +252,6 @@ export default async function TeamOverviewPage({ params }: Props) {
                   <MapPool t={t} teamId={teamId} d={d} />
                 </Panel>
               )}
-              {d.maps.length === 1 && faults}
             </>
           ),
         }}

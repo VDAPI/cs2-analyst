@@ -8,14 +8,14 @@
  * scripts/team-tests/overview.ts.
  */
 import type { PrismaClient } from "@prisma/client";
-import { TRADE_WINDOW_S } from "@/lib/analysis/tactics";
 import { findingDef } from "@/lib/findings/catalog";
 import { findingsStamp, getFindings } from "@/lib/findings/persist";
 import { createSideResolver, otherSide, type Side } from "@/lib/utils/sideSplit";
 import { TRADE_S, buyKind, type BuyKind } from "./antistrat";
 import { canManageRivals, rivalSideInMatch, type FinalSide, type TeamRoleName } from "./roster";
 import type { RivalRow } from "./rival-list";
-import { afterPlant, isPistolRound, type Record2, type TeamFindingRow, type TeamFindingSummary, type TeamMatchInput } from "./stats";
+import { PERCENT_FROM } from "./prep";
+import { TEAM_DECISIONS, afterPlant, isPistolRound, type Record2, type TeamFindingRow, type TeamFindingSummary, type TeamMatchInput } from "./stats";
 import { wilsonLow } from "./wilson";
 
 /** Newest matches the overview and the roster read: about a month of a team's play. */
@@ -88,7 +88,7 @@ export function bigLeadTick(r: PlayedRound): number | null {
  * Deaths to the enemy, and whether a teammate killed the killer in time; exit
  * frags after the round don't count. Five seconds, as KAST, the loss reasons
  * and HLTV count a trade: pros come out near 20%, the number a coach knows.
- * A player's report counts the stricter `TRADE_WINDOW_S`.
+ * A player's report counts the stricter `TRADE_WINDOW_S` (3 s).
  */
 export function deathsOf(r: PlayedRound, windowS = TRADE_S): Array<{ steamId: string; tick: number; traded: boolean }> {
   const kills = r.kills.filter((k) => k.tick <= r.endTick);
@@ -250,8 +250,10 @@ export interface SideLeak {
   other: Record2;
   /** Rounds we lost on it, of all we lost. */
   lost: { here: number; all: number };
-  /** The round step by step: where it breaks. */
-  steps: Array<{ key: StepKey; us: Record2; them: Record2 }>;
+  /** Lost rounds by when they were lost: before a bomb went down, or after it. */
+  lostAt: { before: number; after: number };
+  /** The round step by step; `worse` = surely behind our opponents in it. */
+  steps: Array<{ key: StepKey; us: Record2; them: Record2; worse: boolean }>;
   maps: Array<Record2 & { map: string }>;
   /** Lost rounds we had money for, newest match first. */
   missed: Moment[];
@@ -307,20 +309,25 @@ export function sideLeak(matches: PlayedMatch[]): SideLeak | null {
   const { side, map, us } = worst;
   const ours = on(side, map);
   const theirs = on(otherSide(side), map).map(flip);
-  const step = (key: StepKey, of: (rounds: PlayedRound[]) => Record2) => ({ key, us: of(ours), them: of(theirs) });
+  const step = (key: StepKey, of: (rounds: PlayedRound[]) => Record2) => {
+    const [mine, his] = [of(ours), of(theirs)];
+    return { key, us: mine, them: his, worse: mine.played >= PERCENT_FROM && his.played >= PERCENT_FROM && beats(his, mine) };
+  };
   const planted = (r: PlayedRound) => r.plantTick != null;
+  const lostRounds = ours.filter((r) => !r.won);
   return {
     ...worst,
     them: count(theirs, won),
     lost: { here: us.played - us.won, all: all.filter((x) => !x.r.won).length },
+    lostAt: { before: lostRounds.filter((r) => !planted(r)).length, after: lostRounds.filter(planted).length },
     steps: [
       step("firstKill", (rs) => triesIn(rs, "firstKill")),
       side === "T" ? step("plant", (rs) => count(rs, planted)) : step("noPlant", (rs) => count(rs, (r) => !planted(r))),
       side === "T" ? step("postPlant", (rs) => triesIn(rs, "postPlant")) : step("retake", (rs) => triesIn(rs, "retake")),
     ],
     maps: map ? [] : maps.map((m) => ({ map: m, ...count(on(side, m), won) })).sort((a, b) => share(a) - share(b) || b.played - a.played),
-    missed: ours
-      .filter((r) => !r.won && r.buy !== "eco")
+    missed: lostRounds
+      .filter((r) => r.buy !== "eco")
       .map((r) => ({ matchId: r.matchId, round: r.number, tick: Math.max(r.startTick, slipTick(r) - LEAD_S * r.tickRate) })),
   };
 }
@@ -332,18 +339,18 @@ const topicCost = (t: Topic) => gap(t) * t.us.played * (t.key === "trade" ? 0.25
 export const leakLeads = (leak: SideLeak | null, train: Topic[]): boolean =>
   leak != null && (train.length === 0 || sideCost(leak.us) >= Math.max(...train.map(topicCost)));
 
-/** Rounds to watch now: the misses of the newest matches that have any, up to `max`. */
-export const newestMissed = (t: Pick<Topic, "missed">, max = 8) => t.missed.slice(0, max);
-
 /** Clearly below the team's own average on that side, not just two unlucky rounds. */
 export const clearlyBelow = (r: Record2, average: Record2) =>
   r.played > 0 && average.played > r.played && 1 - wilsonLow(r.played - r.won, r.played, Z) < share(average);
 
 /**
- * The rival to get ready for: the newest demos of a team we haven't met since.
- * With nobody new, the last rival we have demos of.
+ * The rival to get ready for: the one the captain picked; without a pick the
+ * newest demos of a team we haven't met since. With nobody new, the last rival
+ * we have demos of.
  */
 export function rivalToPrepare<T extends RivalRow>(rows: T[]): { rival: T; next: boolean } | null {
+  const pinned = rows.find((r) => r.pinned);
+  if (pinned) return { rival: pinned, next: true };
   const withDemos = rows.filter((r) => r.demos > 0 || r.busy > 0).sort((a, b) => (b.lastDemo ?? "").localeCompare(a.lastDemo ?? ""));
   const next = withDemos.find((r) => r.busy > 0 || !r.lastMeeting || (r.lastDemo ?? "") > r.lastMeeting.date);
   const rival = next ?? withDemos[0];
@@ -360,6 +367,34 @@ export function oldScreenTarget(teams: Array<{ id: string; role: TeamRoleName }>
   if (own) return `/team/${own.id}/rivals`;
   if (hasOld) return null;
   return teams.length > 0 ? `/team/${teams[0].id}/rivals` : "/team";
+}
+
+/** A finding with the moment it happened at. */
+export type TeamMoment = TeamFindingRow & { roundNumber: number; tick: number };
+
+/**
+ * The moments behind each line of the mistakes, newest match first: exactly
+ * the ones `buildTeamDashboard` counts, so a decision of the whole team is
+ * watched once. `matches` newest first.
+ */
+export function mistakeMoments(matches: PlayedMatch[], findings: ReadonlyMap<string, TeamMoment[]>, roster: string[]): Map<string, Moment[]> {
+  const out = new Map<string, Moment[]>();
+  const inRoster = new Set(roster);
+  for (const m of matches) {
+    const tickRate = m.rounds[0]?.tickRate ?? 64;
+    const ours = m.rounds[0]?.us;
+    const decided = new Set<string>();
+    for (const f of [...(findings.get(m.matchId) ?? [])].sort((a, b) => a.tick - b.tick)) {
+      if (!inRoster.has(f.steamId) || !ours?.has(f.steamId)) continue;
+      if (TEAM_DECISIONS.has(f.type)) {
+        const key = `${f.type}|${f.roundNumber}`;
+        if (decided.has(key)) continue;
+        decided.add(key);
+      }
+      out.set(f.type, [...(out.get(f.type) ?? []), { matchId: m.matchId, round: f.roundNumber, tick: Math.max(0, f.tick - LEAD_S * tickRate) }]);
+    }
+  }
+  return out;
 }
 
 const TEAM_CATEGORIES = new Set(["teamplay", "utility", "economy", "positioning"]);
@@ -464,8 +499,8 @@ export async function loadOverviewMatches(prisma: PrismaClient, heads: Array<{ i
         kills: r.kills,
       });
     }
-    // The roster screen names the same window as the players' reports.
-    const deaths = rounds.flatMap((r) => deathsOf(r, TRADE_WINDOW_S));
+    // One rule for the team's screens: the roster shows the same trades as the overview.
+    const deaths = rounds.flatMap((r) => deathsOf(r));
     return {
       others: others.map(({ steamId, name }) => ({ steamId, name })),
       played: { matchId: m.id, map: m.map, rounds },
@@ -515,7 +550,7 @@ async function rebuild(prisma: PrismaClient, id: string): Promise<void> {
  * are rebuilt first, as every report does; what doesn't fit in the time is
  * left out rather than shown with old numbers.
  */
-export async function loadCurrentFindings(prisma: PrismaClient, matchIds: string[]): Promise<Map<string, TeamFindingRow[]>> {
+export async function loadCurrentFindings(prisma: PrismaClient, matchIds: string[]): Promise<Map<string, TeamMoment[]>> {
   const isCurrent = { id: { in: matchIds }, findingsVersion: findingsStamp() };
   const current = new Set((await prisma.match.findMany({ where: isCurrent, select: { id: true } })).map((m) => m.id));
   const until = Date.now() + REFRESH_MS;
@@ -526,7 +561,7 @@ export async function loadCurrentFindings(prisma: PrismaClient, matchIds: string
   }
   const fresh = await prisma.match.findMany({
     where: isCurrent,
-    select: { id: true, findings: { select: { steamId: true, type: true, category: true, severity: true, roundNumber: true } } },
+    select: { id: true, findings: { select: { steamId: true, type: true, category: true, severity: true, roundNumber: true, tick: true } } },
   });
   return new Map(fresh.map((m) => [m.id, m.findings]));
 }

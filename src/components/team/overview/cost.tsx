@@ -1,15 +1,15 @@
-import Link from "next/link";
-import { Play } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import type { Locale } from "@/lib/i18n/config";
-import { pluralForm, type TFunction } from "@/lib/i18n/translate";
-import { playlistHref } from "@/lib/replay/playlist";
-import { enoughRounds, isStrength, newestMissed, testable, type SideLeak, type Topic } from "@/lib/team/overview";
+import type { TFunction } from "@/lib/i18n/translate";
+import { enoughRounds, isStrength, testable, type SideLeak, type Topic } from "@/lib/team/overview";
+import { leakStage } from "@/lib/team/overview-why";
 import { PERCENT_FROM } from "@/lib/team/prep";
 import type { Record2 } from "@/lib/team/stats";
 import { cn } from "@/lib/utils/cn";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { SIDE_VAR } from "@/components/studio/tones";
 import { ShareBar, shareText } from "./share";
+import { Watch } from "./watch";
 
 interface Copy {
   t: TFunction;
@@ -23,17 +23,19 @@ interface Props extends Copy {
   train: Topic[];
   /** Every other number. */
   rest: Topic[];
+  /** Why the weak side loses, with its rounds to watch; loads on its own. */
+  why?: React.ReactNode;
 }
 
 /** What costs us rounds: one certain thing in large with its rounds to watch, the next ones smaller, then every number next to our opponents'. */
-export function Cost({ t, locale, leak, train, rest }: Props) {
+export function Cost({ t, locale, leak, train, rest, why }: Props) {
   const rows = leak ? train : train.slice(1);
   const certain = rest.filter(testable);
   const few = rest.filter((x) => !testable(x));
   return (
     <>
       {leak ? (
-        <LeakLead t={t} locale={locale} leak={leak} />
+        <LeakLead t={t} leak={leak} why={why} />
       ) : train.length > 0 ? (
         <TopicLead t={t} locale={locale} topic={train[0]} />
       ) : (
@@ -55,10 +57,25 @@ export function Cost({ t, locale, leak, train, rest }: Props) {
           </div>
           <Numbers t={t} topics={certain} />
           {few.length > 0 && (
-            <>
-              <h3 className="border-y border-[var(--border)] bg-[var(--surface-2)] px-3 py-1 text-xs text-[var(--text-secondary)] sm:px-5">{t("teamOverview.small")}</h3>
-              <Numbers t={t} topics={few} dim />
-            </>
+            <details className="group/few border-t border-[var(--border)]">
+              <summary className="flex min-h-9 cursor-pointer list-none flex-wrap items-center gap-x-4 px-3 py-1.5 text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none sm:px-5 pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+                <span className="inline-flex items-center gap-1.5 text-[var(--text-tertiary)]">
+                  <ChevronDown aria-hidden className="h-3.5 w-3.5 -rotate-90 transition-transform group-open/few:rotate-0" />
+                  {t("teamOverview.small")}
+                </span>
+                {few.map((x) => (
+                  <span key={x.key} className="whitespace-nowrap group-open/few:hidden">
+                    {t(`teamOverview.topic.${x.key}`)}{" "}
+                    <span className="font-mono tabular-nums">
+                      {x.us.won}/{x.us.played}
+                    </span>
+                  </span>
+                ))}
+              </summary>
+              <div className="border-t border-[var(--border)]">
+                <Numbers t={t} topics={few} dim />
+              </div>
+            </details>
           )}
         </>
       )}
@@ -86,56 +103,83 @@ function Numbers({ t, topics, dim }: { t: TFunction; topics: Topic[]; dim?: bool
   );
 }
 
-/** The one big number of the screen. `color` marks the side; without it the number is a mistake. */
-function LeadHead({ t, title, us, them, color, watch }: { t: TFunction; title: string; us: Record2; them: Record2; color?: string; watch: React.ReactNode }) {
-  return (
-    <div className="flex items-start gap-x-4">
-      <b className="font-mono text-[56px] font-semibold leading-[0.9] tracking-[-0.07em] tabular-nums" style={{ color: color ?? "var(--mistake)" }}>
-        {shareText(us)}
-      </b>
-      <div className="min-w-0 flex-1">
-        <h3 className="font-display text-[22px] font-semibold leading-tight">{title}</h3>
-        <p className="mt-0.5 whitespace-nowrap text-sm text-[var(--text-secondary)]">
-          {t("teamOverview.rivals")} <Num>{shareText(them)}</Num>
-        </p>
-      </div>
-      {watch}
-    </div>
-  );
-}
-
 const LEAD = "border-b border-[var(--border)] px-3 py-4 sm:px-5";
-const FACTS = "mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-[var(--text-secondary)]";
 
 /** "Atak", or "Nuke: obrona" when it is one map. */
 export const leakTitle = (t: TFunction, { side, map }: SideLeak) => (map ? t(`teamOverview.sideOn.${side}`, { map: mapDisplayName(map) }) : t(`teamOverview.side.${side}`));
 
-function LeakLead({ t, locale, leak }: Copy & { leak: SideLeak }) {
+/** Our weak side next to our good one, when its rounds are lost, and why. */
+function LeakLead({ t, leak, why }: { t: TFunction; leak: SideLeak; why: React.ReactNode }) {
   const color = SIDE_VAR[leak.side];
-  const title = leakTitle(t, leak);
+  const good = leak.side === "T" ? "CT" : "T";
   const worst = weakestMap(leak.maps);
+  const stage = leakStage(leak);
+  const behind = leak.steps.filter((s) => s.worse);
+  const parts = [
+    { key: "won", n: leak.us.won, fill: color },
+    ...(["after", "before"] as const).map((key) => ({ key, n: leak.lostAt[key], fill: key === stage ? "var(--text-secondary)" : "var(--surface-3)" })),
+  ].filter((x) => x.n > 0);
+  const label = (key: string) => (key === "won" ? t("teamOverview.stage.won") : t(`teamOverview.stage.${leak.side}.${key as "before" | "after"}`));
   return (
     <div className={LEAD}>
-      <LeadHead t={t} title={title} us={leak.us} them={leak.them} color={color} watch={<Watch t={t} locale={locale} title={title} topic={leak} />} />
-      <p className={FACTS}>
-        <span className="whitespace-nowrap">
-          <Num>{leak.lost.here}</Num> {t("teamOverview.ofLost", { n: leak.lost.all })}
-        </span>
-        <span className="whitespace-nowrap">
-          {t(leak.map ? "teamOverview.otherMaps" : `teamOverview.onSide.${leak.side === "T" ? "CT" : "T"}`)} <Num>{shareText(leak.other)}</Num>
-        </span>
-        {worst && <Fact label={`${t("teamOverview.weakest")} ${mapDisplayName(worst.map)}`} value={worst} />}
-      </p>
-      <ol className="mt-3.5 grid gap-2">
-        {leak.steps.map((s) => (
-          <li key={s.key} className="grid grid-cols-[92px_minmax(0,1fr)_42px_44px] items-center gap-x-3 text-sm">
-            <span className="truncate">{t(`teamOverview.step.${s.key}`)}</span>
-            <ShareBar value={s.us} mark={s.them} color={color} className="h-2" />
-            <span className="text-right font-mono text-base font-semibold tabular-nums">{shareText(s.us)}</span>
-            <span className="font-mono text-xs tabular-nums text-[var(--text-tertiary)]">{s.us.played >= PERCENT_FROM && `${s.us.won}/${s.us.played}`}</span>
+      <div className="grid grid-cols-2 gap-x-4">
+        <BigShare title={leakTitle(t, leak)} value={leak.us} color={color} note={`${t("teamOverview.rivals")} ${shareText(leak.them)}`} />
+        <BigShare
+          title={leak.map ? t("teamOverview.otherMaps") : t(`teamOverview.side.${good}`)}
+          value={leak.other}
+          color={SIDE_VAR[leak.map ? leak.side : good]}
+          // Our good side is their weak one: what they won on the other one says it already.
+          note={worst ? `${t("teamOverview.weakest")} ${mapDisplayName(worst.map)} ${shareText(worst)}` : null}
+        />
+      </div>
+      <div className="mt-4 flex h-6 gap-px overflow-hidden rounded" role="img" aria-label={parts.map((x) => `${label(x.key)} ${x.n}`).join(", ")}>
+        {parts.map((x) => (
+          <span key={x.key} style={{ flexGrow: x.n, background: x.fill }} className="min-w-0 basis-0" />
+        ))}
+      </div>
+      <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+        {parts.map((x) => (
+          <li key={x.key} className={cn("inline-flex items-center gap-1.5 whitespace-nowrap", x.key === stage ? "font-semibold" : "text-[var(--text-secondary)]")}>
+            <span aria-hidden className="h-2.5 w-2.5 rounded-sm" style={{ background: x.fill }} />
+            <span className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">{x.n}</span>
+            {label(x.key)}
           </li>
         ))}
-      </ol>
+      </ul>
+      {behind.length > 0 && (
+        <ul className="mt-3 grid gap-2">
+          {behind.map((s) => (
+            <li key={s.key} className="grid grid-cols-[92px_minmax(0,1fr)_42px_auto] items-center gap-x-3 text-sm">
+              <span className="truncate">{t(`teamOverview.step.${s.key}`)}</span>
+              <ShareBar value={s.us} mark={s.them} color={color} className="h-2" />
+              <span className="text-right font-mono text-base font-semibold tabular-nums">{shareText(s.us)}</span>
+              <span className="whitespace-nowrap text-xs text-[var(--text-secondary)]">
+                {t("teamOverview.rivals")} <span className="font-mono tabular-nums">{shareText(s.them)}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {why}
+    </div>
+  );
+}
+
+function BigShare({ title, value, color, note }: { title: string; value: Record2; color: string; note: string | null }) {
+  return (
+    <div className="min-w-0">
+      <h3 className="font-display text-base font-semibold leading-tight first-letter:uppercase">{title}</h3>
+      <p className="mt-1 flex items-end gap-x-2.5">
+        <b className="font-mono text-[48px] font-semibold leading-[0.9] tracking-[-0.07em] tabular-nums" style={{ color }}>
+          {shareText(value)}
+        </b>
+        {value.played >= PERCENT_FROM && (
+          <span className="font-mono text-sm tabular-nums text-[var(--text-secondary)]">
+            {value.won}/{value.played}
+          </span>
+        )}
+      </p>
+      {note && <p className="mt-1.5 text-xs text-[var(--text-secondary)]">{note}</p>}
     </div>
   );
 }
@@ -144,9 +188,18 @@ function TopicLead({ t, locale, topic }: Copy & { topic: Topic }) {
   const title = t(`teamOverview.topic.${topic.key}`);
   return (
     <div className={LEAD}>
-      <LeadHead t={t} title={title} us={topic.us} them={topic.them} watch={<Watch t={t} locale={locale} title={title} topic={topic} />} />
+      <div className="flex items-start gap-x-4">
+        <b className="font-mono text-[56px] font-semibold leading-[0.9] tracking-[-0.07em] tabular-nums text-[var(--mistake)]">{shareText(topic.us)}</b>
+        <div className="min-w-0 flex-1">
+          <h3 className="font-display text-[22px] font-semibold leading-tight">{title}</h3>
+          <p className="mt-0.5 whitespace-nowrap text-sm text-[var(--text-secondary)]">
+            {t("teamOverview.rivals")} <Num>{shareText(topic.them)}</Num>
+          </p>
+        </div>
+        <Watch t={t} locale={locale} title={title} moments={topic.missed} />
+      </div>
       <ShareBar value={topic.us} mark={topic.them} color="var(--mistake)" className="mt-3.5 h-2" />
-      <TopicFacts t={t} topic={topic} className={FACTS} />
+      <TopicFacts t={t} topic={topic} className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-[var(--text-secondary)]" />
     </div>
   );
 }
@@ -165,7 +218,7 @@ function TopicRow({ t, locale, topic }: Copy & { topic: Topic }) {
         <h3 className="font-display text-base font-semibold leading-tight">{title}</h3>
         <TopicFacts t={t} topic={topic} className="mt-1 flex flex-wrap gap-x-4 text-[13px] text-[var(--text-secondary)]" />
       </span>
-      <Watch t={t} locale={locale} title={title} topic={topic} />
+      <Watch t={t} locale={locale} title={title} moments={topic.missed} />
     </li>
   );
 }
@@ -195,19 +248,3 @@ const Fact = ({ label, value }: { label: string; value: Record2 }) => (
   </span>
 );
 
-/** The rounds themselves, one after another in the 2D replay. */
-function Watch({ t, locale, title, topic }: Copy & { title: string; topic: Pick<Topic, "missed"> }) {
-  const moments = newestMissed(topic);
-  if (moments.length === 0) return null;
-  const rounds = t(`teamOverview.watch.${pluralForm(locale, moments.length)}`, { n: moments.length });
-  return (
-    <Link
-      href={playlistHref(moments, 0, true)}
-      aria-label={t("teamOverview.watchLabel", { title, rounds })}
-      className="inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-md bg-[var(--accent)] px-3 font-display text-sm font-semibold text-[var(--on-accent)] transition-colors hover:bg-[var(--accent-hover)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11"
-    >
-      <Play className="h-3.5 w-3.5 fill-current" aria-hidden />
-      {rounds}
-    </Link>
-  );
-}
