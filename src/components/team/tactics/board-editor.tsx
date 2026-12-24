@@ -321,7 +321,7 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
                 <SelectionBar
                   item={selected}
                   view={view}
-                  raised={tools.tool !== "select" ? 60 : focus ? 44 : 0}
+                  raised={tools.tool !== "select" ? 60 : 0}
                   nicks={nicks}
                   onClock={selected.kind === "util" && thrownIn(steps, step, selected.id) ? (at) => setSteps(steps.map((s, i) => (i === step ? setNadeClock(s, selected.id, at) : s))) : null}
                   throwers={

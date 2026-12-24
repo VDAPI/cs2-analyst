@@ -139,8 +139,19 @@ export default async function TacticsPage({ params, searchParams }: Props) {
                     <ul className="grid grid-cols-2 gap-x-3 gap-y-4 sm:gap-x-4 sm:grid-cols-[repeat(auto-fill,minmax(260px,1fr))]">
                       {own.map((b) => (
                         <li key={b.id} className="group/card relative min-w-0">
-                          <div className="overflow-hidden rounded-md border border-[var(--border)] transition-colors group-hover/card:border-[var(--accent)]">
+                          <div className="relative overflow-hidden rounded-md border border-[var(--border)] transition-colors group-hover/card:border-[var(--accent)]">
                             <BoardThumb map={b.map} steps={b.steps} side={b.side} sites={sites.get(b.map) ?? []} />
+                            {/* Straight to the show, over the link that covers the card. */}
+                            <Link
+                              href={`/team/${teamId}/boards/${b.id}?present=1`}
+                              aria-label={`${t("teamTactics.present")}: ${b.name}`}
+                              title={t("teamTactics.present")}
+                              className="absolute bottom-1 right-1 z-[1] grid h-11 w-11 place-items-center rounded-full text-[var(--text-primary)] outline-none [&:focus-visible>span]:shadow-[0_0_0_3px_var(--accent-glow)] [&:hover>span]:border-[var(--accent)] [&:hover>span]:bg-[var(--accent)] [&:hover>span]:text-[var(--on-accent)]"
+                            >
+                              <span className="grid h-9 w-9 place-items-center rounded-full border border-[var(--border-hover)] bg-[var(--surface-1)] transition-colors">
+                                <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden />
+                              </span>
+                            </Link>
                           </div>
                           <div className="mt-1.5 flex min-w-0 items-start gap-1">
                             <div className="min-w-0 flex-1">
@@ -157,14 +168,6 @@ export default async function TacticsPage({ params, searchParams }: Props) {
                               </p>
                             </div>
                             <span className="relative -mr-1.5 -mt-1 flex">
-                              <Link
-                                href={`/team/${teamId}/boards/${b.id}?present=1`}
-                                aria-label={`${t("teamTactics.present")}: ${b.name}`}
-                                title={t("teamTactics.present")}
-                                className="grid h-9 w-9 place-items-center rounded-md text-[var(--accent-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11 pointer-coarse:w-11"
-                              >
-                                <Play className="h-4 w-4 fill-current" aria-hidden />
-                              </Link>
                               <TacticMenu teamId={teamId} board={{ id: b.id, name: b.name }} canEdit={b.canEdit} canCopy={!full} />
                             </span>
                           </div>

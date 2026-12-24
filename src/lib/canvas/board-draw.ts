@@ -755,9 +755,11 @@ export function moveBoardItem(item: BoardItem, dx: number, dy: number): BoardIte
 }
 
 /** Marks worth a close-up: what the step does, else everyone on it. */
-export function actionPoints(step: BoardStep): XY[] {
+export function actionPoints(steps: BoardStep[], at: number): XY[] {
+  const step = steps[at];
   const points = step.items.flatMap((i): XY[] => {
     if (i.kind === "player") return step.items.some((a) => (a.kind === "arrow" || a.kind === "util") && a.by === i.id) ? [[i.x, i.y], endOf(step, i.id)!] : [];
+    if (i.kind === "util" && !thrownIn(steps, at, i.id)) return [];
     return "points" in i ? i.points : [[i.x, i.y]];
   });
   return points.length > 0 ? points : step.items.flatMap((i): XY[] => (i.kind === "player" ? [[i.x, i.y]] : []));

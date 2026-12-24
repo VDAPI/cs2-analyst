@@ -385,10 +385,15 @@ export function setStepClock(step: BoardStep, clock: number | undefined): BoardS
 export const renamePlayer = (steps: BoardStep[], id: string, label: string): BoardStep[] =>
   steps.map((s) => ({ ...s, items: s.items.map((i) => (i.kind === "player" && i.id === id ? { ...i, label: label.slice(0, 16) } : i)) }));
 
-/** The step that says the most about the tactic: the one with the most ways and grenades, the later one on a tie. Running out of the spawn never is. */
+/** "Wejście", "Exec B", "Split A": what a tactic is about, whatever else it has. */
+const HIT = /^(wejście|wejscie|hit|execute|exec|split|rush)(?![\p{L}])/iu;
+
+/** The step that says the most about the tactic: the one named as the hit, else the one with the most ways and grenades, the later one on a tie. */
 export function tellingStep(steps: BoardStep[]): number {
-  const weight = (s: BoardStep) => s.items.reduce((n, i) => n + (i.kind === "player" ? 0 : i.kind === "util" ? (i.by || i.from ? 2 : 1) : 2), 0);
-  return steps.reduce((best, s, i) => (weight(s) >= weight(steps[best]) ? i : best), steps.length > 2 ? 1 : 0);
+  const hit = steps.findIndex((s) => HIT.test(s.name.trim()));
+  if (hit >= 0) return hit;
+  const weight = (s: BoardStep) => s.items.reduce((n, i) => n + (i.kind === "player" ? 0 : i.kind === "util" && !i.by && !i.from ? 1 : 2), 0);
+  return steps.reduce((best, s, i) => (weight(s) >= weight(steps[best]) ? i : best), 0);
 }
 
 /** A step's own name; older boards numbered their steps instead of leaving the name out. */

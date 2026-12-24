@@ -126,7 +126,9 @@ function playback(check: Check) {
   // 78 = 8% of the step, 66 = 56%, 62 = 72%.
   check("tactics: each grenade flies at its own time", ["s", "m", "f"].map((id) => phase(exec, 0, 0.12, id)).join() === "fly,wait,wait" && ["s", "m", "f"].map((id) => phase(exec, 0, 0.6, id)).join() === "live,fly,wait" && phase(exec, 0, 0.75, "f") === "fly" && phase(exec, 0, 0.9, "f") === "live");
   check("tactics: another clock for the step takes its throws along, a throw's own clock can go", throwsOf([setStepClock(exec[0], 70)], 0).map((n) => n.clock).join() === "68,56,52" && setNadeClock(exec[0], "f", undefined).items.every((i) => i.kind !== "util" || i.id !== "f" || !("clock" in i)));
-  check("tactics: the most telling step is the one with the action, never the run out", tellingStep([{ ...exec[0] }, { name: "", items: [player("a", 0, 0)] }, exec[0]]) === 2 && tellingStep([exec[1], exec[0]]) === 1 && tellingStep([exec[1]]) === 0);
+  const busy = { ...exec[0], name: "" };
+  check("tactics: the hit is what a tactic is about", tellingStep([busy, exec[0]]) === 1 && tellingStep([busy, exec[1], { ...exec[1], name: "Exec B" }]) === 2 && tellingStep([{ ...exec[1], name: "Hitbox" }, busy]) === 1);
+  check("tactics: the most telling step is the one with the most action, the later one on a tie", tellingStep([busy, exec[1], busy]) === 2 && tellingStep([exec[1], busy]) === 1 && tellingStep([busy, exec[1]]) === 0);
 
   const smoke = steps[1].items.find((i) => i.kind === "util")!;
   check("tactics: a smoke has 18 s from the clocks, then it is gone", smoke.kind === "util" && nadeLeft(steps, 0, smoke) === null && nadeLeft(steps, 1, smoke) === 8 && nadeLeft(steps, 2, smoke) === 0);

@@ -13,7 +13,7 @@ import { nadeLeft, playClock, stepMs, thrownIn } from "@/lib/team/board-time";
 import { floorCut, layWays, type LaidWay } from "@/lib/team/board-ways";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
-import { SMALL_MAP, WHOLE, between, closeUp, fitSize, placeMap, type View } from "./board-camera";
+import { WHOLE, between, closeUp, fitSize, placeMap, type View } from "./board-camera";
 
 /** What the pointer does on the map; positions are board coordinates, `tol` is a fingertip in them. */
 export interface StageInput {
@@ -189,7 +189,7 @@ export function BoardStage({ config, mapName, steps, step, ours, places, label, 
   const [rect, setRect] = useState({ w: 0, h: 0 });
   /** Where the viewer moved the map to; null = the step's own view. */
   const [held, setHeld] = useState<View | null>(null);
-  /** On a small map: all of it instead of the close-ups. */
+  /** All of the map instead of the close-ups. */
   const [whole, setWhole] = useState(false);
   const radar = useRadarImage(config?.radarImage);
   const [fonts, setFonts] = useState(0);
@@ -210,16 +210,16 @@ export function BoardStage({ config, mapName, steps, step, ours, places, label, 
     return () => document.fonts.removeEventListener("loadingdone", onFonts);
   }, []);
 
-  const live = useRef({ steps, step, onStep, onEnd, onFrame });
-  live.current = { steps, step, onStep, onEnd, onFrame };
   const busy = !!run;
+  const live = useRef({ steps, step, busy, onStep, onEnd, onFrame });
+  live.current = { steps, step, busy, onStep, onEnd, onFrame };
   const fit = fitSize(config, rect.w, rect.h);
-  const small = fit > 0 && fit < SMALL_MAP;
   // Worked out when a step opens and then left alone: the map must not move under the finger that edits it.
-  const own = useMemo(() => (small ? closeUp(live.current.steps, step, ours, fit, rect.w, rect.h) : WHOLE), [step, fit, ours, rect, small]);
+  const own = useMemo(() => (fit > 0 ? closeUp(live.current.steps, step, ours, fit, rect.w, rect.h) : WHOLE), [step, fit, ours, rect]);
   useEffect(() => {
-    if (small) setHeld(null);
-  }, [small, step]);
+    // Not in the middle of a playback: the picture would jump.
+    if (!live.current.busy) setHeld(null);
+  }, [step]);
   const { zoom, cx, cy } = held ?? (whole ? WHOLE : own);
 
   const place = useCallback((v: View) => placeMap(config, fit, rect, v), [config, fit, rect]);
@@ -256,7 +256,7 @@ export function BoardStage({ config, mapName, steps, step, ours, places, label, 
   }, [busy, draft, fonts, ox, oy, paint, selectedId, size, step, still]);
 
   // ─── Playback: draws by itself, React only hears about the next step ───
-  const show = { held, whole, small, place, plan, paint };
+  const show = { held, whole, place, plan, paint };
   const latest = useRef(show);
   latest.current = show;
   const clockLabel = useRef<HTMLSpanElement>(null);
@@ -269,11 +269,11 @@ export function BoardStage({ config, mapName, steps, step, ours, places, label, 
     let plans: { of: typeof plan; at: Map<number, { view: View; plan: StepPlan }> } | null = null;
     /** The plan of a step at its own view; anew when the map changed its size. */
     const planOf = (n: number) => {
-      const { plan: make, place: put, small: close, whole: wholeMap, held: by } = latest.current;
+      const { plan: make, place: put, whole: wholeMap, held: by } = latest.current;
       if (plans?.of !== make) plans = { of: make, at: new Map() };
       let had = plans.at.get(n);
       if (!had) {
-        const view = by ?? (close && !wholeMap ? closeUp(all, n, ours, fit, rect.w, rect.h) : WHOLE);
+        const view = by ?? (wholeMap ? WHOLE : closeUp(all, n, ours, fit, rect.w, rect.h));
         had = { view, plan: make(n, put(view)) };
         // Moving names run into each other: the numbers are enough until the next stop.
         had.plan.labels.names.clear();
