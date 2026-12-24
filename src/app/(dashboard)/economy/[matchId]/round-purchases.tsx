@@ -1,13 +1,14 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Lightbulb, Play } from "lucide-react";
-import Link from "next/link";
+import { ChevronLeft, ChevronRight, Lightbulb } from "lucide-react";
 import { useState } from "react";
 import { BuyChip } from "@/components/charts/buy-coordination-grid";
+import { ReplayLink } from "@/components/studio";
 import { Segmented } from "@/components/tools/segmented";
-import { Button, InfoPopover, buttonVariants } from "@/components/ui";
+import { Button, InfoPopover } from "@/components/ui";
 import { useLocale, useT } from "@/lib/i18n/client";
 import type { EconomyRound, EconomyTeam } from "@/lib/match/economy";
+import { roundsLabel, type EconomyBreak } from "@/lib/match/economy-story";
 import { cn } from "@/lib/utils/cn";
 import { shortMoney } from "./money";
 
@@ -15,15 +16,14 @@ import { shortMoney } from "./money";
 const BAR_MAX = 7000;
 const SIDE_TEXT = { CT: "text-[var(--ct-blue)]", T: "text-[var(--t-gold)]" } as const;
 
-/** One round: the advice, then both teams' players with gear and cash left. */
+/** One round: what the recorded money says about it, then both teams' players with gear and cash left. */
 export function RoundPurchases({
   matchId,
   round,
   names,
   me,
   early,
-  advised,
-  onPick,
+  item,
   onPrev,
   onNext,
 }: {
@@ -32,9 +32,8 @@ export function RoundPurchases({
   names: [string, string];
   me: string | null;
   early: boolean;
-  /** Rounds with advice, for the shortcuts. */
-  advised: EconomyRound[];
-  onPick: (round: number) => void;
+  /** The break this round belongs to; its title and advice are in the list on top. */
+  item: EconomyBreak | null;
   onPrev?: () => void;
   onNext?: () => void;
 }) {
@@ -45,19 +44,33 @@ export function RoundPurchases({
   const money = (v: number) => shortMoney(v, locale);
   const { us, them, advice, number: n } = round;
   const nameOf = (steamId: string | undefined) => us?.players.find((p) => p.steamId === steamId)?.name ?? "";
-  const vars = advice && {
-    name: nameOf(advice.steamId),
-    mate: nameOf(advice.mate),
-    amount: money(advice.amount),
-    left: money(advice.left),
-    bonus: money(advice.bonus ?? 0),
-    price: money(advice.price ?? 0),
-    rifle: round.side === "CT" ? "M4" : "AK",
-    next: n + 1,
-  };
+
+  let tip: string | null = null;
+  let proof: string | null = null;
+  if (item && item.kind !== "player") {
+    proof =
+      item.kind === "upset"
+        ? t("raport.ekonomia.breakWhy.upset", { ours: money(item.ours), theirs: money(item.theirs), lost: item.rounds.length })
+        : t(`raport.ekonomia.breakWhy.${item.kind}`, { money: money(item.money), need: money(item.need), next: item.rounds[0] + 1 });
+    proof = `R${roundsLabel(item.rounds)}: ${proof}`;
+  } else if (advice) {
+    const vars = {
+      name: nameOf(advice.steamId),
+      mate: nameOf(advice.mate),
+      amount: money(advice.amount),
+      left: money(advice.left),
+      bonus: money(advice.bonus ?? 0),
+      price: money(advice.price ?? 0),
+      rifle: round.side === "CT" ? "M4" : "AK",
+      next: n + 1,
+    };
+    // Advice that didn't make the short list on top is said here.
+    if (!item) tip = t(`raport.ekonomia.advice.${advice.kind}`, vars);
+    proof = t(`raport.ekonomia.why.${advice.kind}`, vars);
+  }
 
   return (
-    <section aria-label={t("raport.ekonomia.round")} className="border-b border-[var(--border)] px-3 py-3 sm:px-5">
+    <section aria-label={t("raport.ekonomia.round")} className="scroll-mt-20 border-b border-[var(--border)] px-3 py-2.5 sm:px-5">
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="secondary" size="icon" aria-label={t("raport.ekonomia.prev")} disabled={!onPrev} onClick={onPrev}>
           <ChevronLeft className="h-4 w-4" aria-hidden />
@@ -68,44 +81,34 @@ export function RoundPurchases({
         <Button variant="secondary" size="icon" aria-label={t("raport.ekonomia.next")} disabled={!onNext} onClick={onNext}>
           <ChevronRight className="h-4 w-4" aria-hidden />
         </Button>
-        {advised.length > 0 && (
-          <div className="flex min-w-0 items-center gap-1.5 max-md:order-last max-md:grow max-md:basis-3/5 max-md:flex-wrap md:overflow-x-auto md:[scrollbar-width:none] md:ml-4 md:flex-1">
-            <span className="shrink-0 text-[13px] text-[var(--text-secondary)]">{t("raport.ekonomia.advices")}</span>
-            {advised.map((r) => (
-              <button
-                key={r.number}
-                type="button"
-                aria-pressed={r.number === n}
-                onClick={() => onPick(r.number)}
-                className="inline-flex h-8 max-w-full shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] px-2.5 text-[13px] text-[var(--text-secondary)] transition-colors duration-150 hover:border-[var(--border-hover)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)] aria-pressed:border-[var(--border-active)] aria-pressed:bg-[var(--accent-muted)] aria-pressed:text-[var(--text-primary)] max-md:h-11"
-              >
-                <span className="font-mono font-semibold text-[var(--warning)]">R{r.number}</span>
-                {r.number !== n && t(`raport.ekonomia.chip.${r.advice!.kind}`, { amount: money(r.advice!.amount) })}
-              </button>
-            ))}
-          </div>
-        )}
+        <span className={cn("ml-1 text-sm font-semibold max-md:hidden", round.won ? "text-[var(--accent-2)]" : "text-[var(--text-secondary)]")}>
+          {t(round.won ? "raport.ekonomia.won" : "raport.ekonomia.lost")}
+        </span>
+        {/* The chart has no amounts on a phone. */}
         {us && them && (
-          <span className="order-last ml-auto flex gap-1.5 font-mono text-sm font-semibold tabular-nums md:hidden">
-            <span className={SIDE_TEXT[us.side]}>{money(us.gear)}</span>:<span className={SIDE_TEXT[them.side]}>{money(them.gear)}</span>
-          </span>
-        )}
-        <Link href={`/replay/${matchId}?round=${n}`} aria-label={t("raport.ekonomia.replay", { n })} className={cn(buttonVariants({ size: "sm" }), "ml-auto text-[13px]")}>
-          <Play className="h-3.5 w-3.5" aria-hidden />
-          <span className="max-md:hidden">{t("raport.ekonomia.replay", { n })}</span>
-          <span className="md:hidden">Replay</span>
-        </Link>
-      </div>
-
-      {advice && vars ? (
-        <div className="mt-2 flex items-center gap-2.5 rounded-lg bg-[var(--surface-2)] px-3 py-1.5">
-          <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-[var(--warning)]" aria-hidden />
-          <p className="text-[13px] leading-5 text-[var(--text-secondary)]">
-            <strong className="text-sm font-semibold text-[var(--text-primary)]">{t(`raport.ekonomia.advice.${advice.kind}`, vars)}</strong>
+          <p className="order-last flex basis-full items-center gap-2 text-sm font-semibold md:hidden">
+            <span className={round.won ? "text-[var(--accent-2)]" : "text-[var(--text-secondary)]"}>{t(round.won ? "raport.ekonomia.won" : "raport.ekonomia.lost")}</span>
+            <span className="ml-auto font-mono tabular-nums">
+              {[us, them].map((team, i) => (
+                <span key={i}>
+                  {i > 0 && " : "}
+                  <span className={SIDE_TEXT[team.side]}>{t(`raport.ekonomia.buy.${team.buy}`)} {money(team.gear)}</span>
+                </span>
+              ))}
+            </span>
           </p>
-          <InfoPopover label={t("raport.wspolne.info")}>{t(`raport.ekonomia.why.${advice.kind}`, vars)}</InfoPopover>
-        </div>
-      ) : null}
+        )}
+        {proof && (
+          <p className="flex min-w-0 items-start gap-2 text-sm leading-5 text-[var(--text-secondary)] max-lg:order-last max-lg:basis-full lg:ml-3 lg:flex-1">
+            <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-[var(--warning)]" aria-hidden />
+            <span className="min-w-0">
+              {tip && <strong className="font-semibold text-[var(--text-primary)]">{tip}. </strong>}
+              {proof}
+            </span>
+          </p>
+        )}
+        <ReplayLink target={{ matchId, round: n }} className="ml-auto" />
+      </div>
 
       {us && them ? (
         <>
@@ -142,13 +145,13 @@ function TeamTable({ team, name, me, early, flagged, className }: { team: Econom
       <colgroup>
         <col />
         <col className="w-[62px]" />
-        <col className="w-[104px] md:w-[192px]" />
+        <col className="w-[104px] @[52rem]/studio:w-[192px]" />
         <col className="w-[64px]" />
       </colgroup>
       <thead>
         <tr className="h-8 text-[13px]">
           <th scope="col" className="truncate text-left font-semibold text-[var(--text-primary)]">
-            {name} <span className={cn("font-mono", ct ? "text-[var(--ct-blue)]" : "text-[var(--t-gold)]")}>{team.side}</span>
+            {name} <span className={cn("font-mono", SIDE_TEXT[team.side])}>{team.side}</span>
           </th>
           <th scope="col">
             <span className="sr-only">{t("raport.ekonomia.type")}</span>
@@ -181,7 +184,7 @@ function TeamTable({ team, name, me, early, flagged, className }: { team: Econom
                     {signed(p.off)}
                   </span>
                 )}
-                <span className="h-1.5 w-[72px] overflow-hidden rounded-full bg-[var(--surface-3)] max-md:hidden">
+                <span className="h-1.5 w-[72px] overflow-hidden rounded-full bg-[var(--surface-3)] @max-[52rem]/studio:hidden">
                   <span
                     style={{ width: `${Math.min(100, (p.gear / BAR_MAX) * 100)}%` }}
                     className={cn("block h-full rounded-full", ct ? "bg-[var(--ct-blue)]" : "bg-[var(--t-gold)]")}

@@ -15,7 +15,8 @@
  * 9. comparing two players: the 99% test, the three groups, who won the matches they shared,
  * 10. a player over several matches: causes per match, map choice, positions, rates against pros, form,
  * 11. the report's cards and clip window: clip range, facts, timeline, the one number,
- * 12. the death list and its map, numbers next to the pros.
+ * 12. the death list and its map, numbers next to the pros,
+ * 13. the match economy: the sentence about gear, where the money went wrong.
  *
  * No demo file or database required — everything here is pure.
  */
@@ -33,6 +34,8 @@ import { isHiddenMetric } from "@/lib/findings/hidden";
 import { fmtRoundTime } from "@/lib/findings/clock";
 import { CAUSES, causeAdvice, causeName, causeOf } from "@/lib/findings/causes";
 import { buildMechanicsView, mechanicsMoments, PRO_BAND, scalePos } from "@/lib/findings/mechanics-view";
+import { buildEconomy, type Economy, type EconomyInput } from "@/lib/match/economy";
+import { economyBreaks, fisher, gearVerdict, roundsLabel } from "@/lib/match/economy-story";
 import { compareStats, COMPARE_STATS, summarizeShared, Z_CERTAIN, type CompareMatch, type SharedMatch } from "@/lib/match/compare";
 import {
   buildPlayerHistory, form, mapShares, MIN_RATE_SAMPLES, positionRows, RATE_PARTS, rateRows,
@@ -489,6 +492,65 @@ check("numbers: far ones first, near-pro ones apart, small samples and counts le
   ranked.far.map((r) => r.metric.key).join() === "moving_first" && ranked.near.map((r) => r.metric.key).join() === "first_bullet,hs");
 
 // ─── Report ──────────────────────────────────────────────
+
+// ─── 13. Match economy: the sentence about gear and the breaks ───
+{
+  const groups = (cheaper: [number, number], similar: [number, number], pricier: [number, number]): Economy => {
+    const of = ([won, total]: [number, number]) => ({ won, total });
+    const all = [cheaper, similar, pricier];
+    const won = all.reduce((s, g) => s + g[0], 0);
+    const total = all.reduce((s, g) => s + g[1], 0);
+    // Two pistol rounds more than the groups hold, one of them won.
+    const rounds = Array.from({ length: total + 2 }, (_, i) => ({ won: i <= won }) as Economy["rounds"][number]);
+    return { rounds, groups: { cheaper: of(cheaper), similar: of(similar), pricier: of(pricier) } };
+  };
+  const says = (e: Economy) => ((v) => `${v.kind} ${v.n}/${v.total}`)(gearVerdict(e));
+  check("gear: under 10 rounds only the match result, pistols included", says(groups([2, 6], [0, 1], [0, 1])) === "few 3/10");
+  check("gear: one side richer nearly all the time", says(groups([0, 0], [0, 0], [11, 11])) === "richer 11/11" && says(groups([0, 11], [0, 0], [0, 0])) === "poorer 11/11");
+  check("gear decided only past a Fisher test", says(groups([2, 11], [4, 4], [6, 7])) === "decided 2/11" && says(groups([1, 5], [4, 5], [7, 11])) === "helpless 1/5");
+  check("gear: 7 of 12 against 5 of 12 is no difference", says(groups([5, 12], [3, 4], [7, 12])) === "even 5/12");
+  check("gear: wins on cheaper gear, losses on pricier gear", says(groups([6, 6], [3, 3], [4, 10])) === "stolen 6/6" && says(groups([2, 4], [2, 2], [1, 7])) === "wasted 6/7");
+  check("Fisher: 3 of 4 against 1 of 4 is 0.486", Math.abs(fisher(3, 4, 1, 4) - 0.4857) < 0.001 && fisher(2, 4, 2, 4) > 0.999);
+
+  // We are CT; [our gear, our cash left, their gear] per player, everyone dies every round.
+  type Buy = [gear: number, left: number, theirs: number];
+  const FULL: Buy = [4500, 500, 4500];
+  const match = (seq: string, buys: Record<number, Buy>, opts: { early?: boolean; alive?: number; hoarder?: number[] } = {}) => {
+    let a = 0;
+    const ids = [0, 1, 2, 3, 4];
+    const rounds: EconomyInput["rounds"] = [...seq].map((w, i) => {
+      if (w === "C") a++;
+      const [gear, left, theirs] = buys[i + 1] ?? FULL;
+      return {
+        number: i + 1, winner: w === "C" ? "CT" : "T", ctScore: a, tScore: i + 1 - a,
+        ctEquipVal: gear * 5, tEquipVal: theirs * 5, ctMoney: left * 5, tMoney: 0, buyType_CT: i === 0 ? "PISTOL" : "FULL_BUY",
+        players: ids.flatMap((j) => [j === 0 && opts.hoarder?.includes(i + 1) ? { steamId: "a0", equipValue: 200, money: 5000 } : { steamId: `a${j}`, equipValue: gear, money: left }, { steamId: `b${j}`, equipValue: theirs, money: 0 }]),
+        died: opts.alive === i + 1 ? [] : ids.map((j) => `a${j}`),
+      };
+    });
+    const roster = ids.flatMap((j) => [{ steamId: `a${j}`, name: `a${j}`, team: "CT" }, { steamId: `b${j}`, name: `b${j}`, team: "T" }]);
+    const e = buildEconomy({ rounds, roster, team: "CT", early: opts.early ?? false });
+    return economyBreaks(e.rounds, new Map(rounds.map((r) => [r.number, r.died])), opts.early ?? false);
+  };
+  const list = (b: ReturnType<typeof match>) => b.map((x) => `${x.kind} ${roundsLabel(x.rounds)}`).join(", ");
+
+  // R4 force ($2,800 spent, $100 left) after a lost R3: with the $2,400 bonus an eco pays for a rifle and a vest in R5.
+  const force: Record<number, Buy> = { 4: [3000, 100, 4500], 5: [800, 1500, 4500] };
+  const eco = match("CCTTTC", force);
+  check("break: a force instead of an eco, with the money as proof", list(eco) === "eco 4–5" && eco[0].kind === "eco" && eco[0].money === 5 * 4800 && eco[0].need === 5 * 3550);
+  check("no break when the next round is a full buy or a win", list(match("CCTTTC", { 4: force[4] })) === "" && list(match("CCTTCC", force)) === "");
+  check("no break when saving wouldn't have paid for a full buy", list(match("CCTTTC", { ...force, 4: [1200, 0, 4500] })) === "");
+  check("no break from gear that may have been carried over", list(match("CCTTTC", force, { alive: 3 })) === "");
+  check("no break in an early record", list(match("CCTTTC", force, { early: true })) === "");
+  check("no break when the rivals are on match point", list(match("CTTTTTTTTTTTTTTT", { 14: [3000, 100, 4500], 15: [800, 1500, 4500] })) === "");
+  check("break: a weak buy with cash for a full one", list(match("CCTTTC", { ...force, 4: [1500, 5000, 4500] })) === "unspent 4–5");
+  check("break after a lost pistol is marked", ((b) => b[0]?.kind === "eco" && b[0].afterPistol)(match("TTTC", { 1: [800, 0, 800], 2: [2400, 0, 4500], 3: [2400, 0, 4500] })));
+  check("break: a full buy lost to a half buy counts the whole streak", list(match("CCTTTC", { 3: [4500, 500, 2000] })) === "upset 3–5" && list(match("CCTCCC", { 3: [4500, 500, 2000] })) === "");
+  check("the same player keeping his cash twice is one row", list(match("CTCTCC", {}, { hoarder: [2, 4] })) === "player 2, 4");
+  check("rounds of a break: a streak, single rounds, many of them", roundsLabel([20, 21, 22]) === "20–22" && roundsLabel([7]) === "7" && roundsLabel([4, 6]) === "4, 6" && roundsLabel([4, 6, 9]) === "4 +2");
+  const many = Object.fromEntries([2, 5, 8, 10].map((n) => [n, [4500, 500, 2000] as Buy]));
+  check("at most three breaks, the costliest, in match order", list(match("CTTCTTCTTTTT", many)) === "upset 2–3, upset 5–6, upset 8–12");
+}
 
 let failed = 0;
 for (const [label, ok] of checks) {

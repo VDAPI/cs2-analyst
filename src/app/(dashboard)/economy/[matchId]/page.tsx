@@ -8,6 +8,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import { buildEconomy, economyTotals, recordedBeforeBuyEnd, WEAPON_PRICE } from "@/lib/match/economy";
+import { economyBreaks } from "@/lib/match/economy-story";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import type { Side } from "@/lib/utils/sideSplit";
 import { EconomyView } from "./economy-view";
@@ -120,6 +121,7 @@ export default async function EconomyPage({ params, searchParams }: Props) {
           key={team}
           matchId={matchId}
           economy={economy}
+          breaks={economyBreaks(economy.rounds, new Map(match.rounds.map((r) => [r.number, r.kills.map((k) => k.victimSteamId)])), early)}
           totals={economyTotals(economy.rounds)}
           early={early}
           me={me?.steamId ?? null}
@@ -130,7 +132,6 @@ export default async function EconomyPage({ params, searchParams }: Props) {
                 ? [t("raport.ekonomia.they"), t("raport.ekonomia.we")]
                 : [nameOf(team), nameOf(team === "CT" ? "T" : "CT")]
           }
-          own={own}
         />
       ) : (
         <EmptyState icon={DollarSign} title={t("raport.ekonomia.noData")} description={t("raport.ekonomia.noDataText")} />

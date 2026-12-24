@@ -472,7 +472,6 @@ check("playerSideAtRound defaults to a 24-round match", playerSideAtRound("CT", 
       JSON.stringify(econ.groups) ===
         JSON.stringify({ cheaper: { won: 2, total: 6 }, similar: { won: 0, total: 1 }, pricier: { won: 0, total: 1 } })
   );
-  check("verdict: 4 of 6 lost rounds on cheaper gear is partly", econ.verdict === "partly");
   check(
     "loss bonus: lost pistol pays 1900, after a win 1400 / 1900 / 2400",
     [1, 3, 4, 6, 7, 8].map((n) => lossBonusAt(econ.rounds, n)).join(",") === "1900,1400,1900,1400,1900,2400"
@@ -506,7 +505,9 @@ check("playerSideAtRound defaults to a 24-round match", playerSideAtRound("CT", 
     "the rivals' view mirrors the groups",
     ((e) => e.groups.pricier.total === 1 && e.groups.pricier.won === 1)(make({ 4: { us: flat(500, 0) } }, { team: "T" }))
   );
-  check("no rounds: unknown verdict, zero totals", make({}, { seq: "" }).verdict === "unknown" && economyTotals([]).ct === 0);
+  check("no rounds: zero totals", make({}, { seq: "" }).rounds.length === 0 && economyTotals([]).ct === 0);
+  const awps: Money[] = [[7000, 0], [7000, 0], [7000, 0], [4500, 4000], [4500, 0]];
+  check("a full buy next to AWPs gets no advice", adviceAt(make({ 7: { us: awps } }), 7) === null);
 
   // 12:12, then overtime: sides swap after R12, R27; score and side per round stay ours.
   const ot = make({}, { seq: "CCCCCCCCCCCC" + "CCCCCCCCCCCC" + "CCC" + "TTT" });
