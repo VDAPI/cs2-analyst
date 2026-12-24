@@ -24,7 +24,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { detectClutchesBySide } from "@/lib/utils/clutches";
 import { createSideResolver, type Side } from "@/lib/utils/sideSplit";
-import { cutSegments, detectHighlights, highlightScore, multiKind, pickHighlights, type HighlightRound } from "@/lib/clips/highlights";
+import { DOUBLE_KILL_S, cutSegments, detectHighlights, highlightScore, multiKind, pickHighlights, type HighlightRound } from "@/lib/clips/highlights";
 import {
   EXPORT_HOLD_S,
   EXPORT_SETTINGS,
@@ -49,11 +49,12 @@ import {
 import { MIN_RANKING_MATCHES, RANKING_METRICS, RANKING_WINDOW, MIN_RANKING_TRIES, axisPositions, axisSpan, buildBoard, isRankingMetric, myPlace, rankPlayers, rankingTries } from "@/lib/friends/ranking";
 import { CHALLENGE_POOL, CHALLENGES_PER_WEEK, challengeDaysLeft, challengeWeek, challengesForWeek, evaluateChallenge, weekReadFrom } from "@/lib/friends/challenges";
 import { clipShareSchema, parseClipShare } from "@/lib/clips/clip-schema";
-import { CLIP_SECONDS, drawingsIn, edgeLimits, killsIn, lastSeconds, moveEdge, ownClipDrawings, replayClipShare, topFragger } from "@/lib/clips/range";
+import { CLIP_SECONDS, drawingsIn, edgeLimits, filmMarks, killsIn, lastSeconds, moveEdge, ownClipDrawings, replayClipShare, topFragger } from "@/lib/clips/range";
 import { ownDrawings, type StoredNote } from "@/lib/clips/own-drawings";
+import { drawnNick, drawnText, fitNick, nickWidth } from "@/app/s/[token]/og-nick";
 import { posterOf } from "@/lib/clips/poster";
 import { firstWorking, type ExportJob, type ExportResult } from "@/lib/clips/export";
-import { FOLLOW_ZOOM, GROUP_ZOOM_MIN, groupCamera } from "@/lib/canvas/clip-render";
+import { FOLLOW_ZOOM, GROUP_ZOOM_MIN, groupCamera, shareWidth } from "@/lib/canvas/clip-render";
 import { NOTE_WINDOW_S, type NoteShape, type ReplayNote } from "@/lib/replay/notes";
 import type { RoundData } from "@/lib/replay/types";
 import { progressMetric, type MatchInput } from "@/lib/progress/metrics";
@@ -401,7 +402,28 @@ const storedNote = (userId: string, tick: number, text: string, shape: NoteShape
 const stored = [storedNote("coach", 1100, "coach's words", arrow), storedNote("me", 1300, "mine", arrow), storedNote("coach", 1300, "same drawing", arrow)];
 check("link: a teammate's note is dropped, with and without its words", ownDrawings([{ tick: 1100, shapes: [arrow], text: "coach's words" }, { tick: 1100, shapes: [arrow] }], stored, "me").length === 0);
 check("link: words that are nobody's note of mine are dropped (a deleted note, made-up text)", ownDrawings([{ tick: 1200, shapes: [pin], text: "coach's words" }], stored, "me").length === 0);
-check("link: my note keeps its stored words, my sketch stays", isDeepStrictEqual(ownDrawings([{ tick: 1300, shapes: [arrow], text: "coach's words" }, { tick: 1200, shapes: [pin] }], stored, "me"), [{ tick: 1300, shapes: [arrow], text: "mine" }, { tick: 1200, shapes: [pin] }]));
+const mineAndSketch: ClipDrawing[] = [{ tick: 1300, shapes: [arrow], text: "mine" }, { tick: 1200, shapes: [pin] }];
+check("link: my note with its words and my sketch stay", isDeepStrictEqual(ownDrawings(mineAndSketch, stored, "me"), mineAndSketch));
+check(
+  "link: a sentence changed since the link was made isn't shown, neither the old nor the new one",
+  isDeepStrictEqual(ownDrawings([mineAndSketch[0]], [storedNote("me", 1300, "changed later", arrow)], "me"), [{ tick: 1300, shapes: [arrow] }]) &&
+    isDeepStrictEqual(ownDrawings([{ tick: 1300, shapes: [arrow] }], stored, "me"), [{ tick: 1300, shapes: [arrow] }])
+);
+check("old link: only drawings that are surely the author's note", isDeepStrictEqual(ownDrawings([...mineAndSketch, { tick: 1100, shapes: [arrow] }], stored.slice(1), "me", { sketches: false }), [mineAndSketch[0]]));
+
+// The kills on a film's timeline.
+const wide = { segments: [{ from: 4400, to: 5000 }, { from: 8900, to: 9100 }], marks: [] };
+check("timeline of the whole map: everybody's kills in the killer's colour, no suicides or team kills, also on old links", isDeepStrictEqual(
+  filmMarks(played, wide, null).sort((a, b) => a.tick - b.tick),
+  [{ tick: 4500, side: "CT" }, { tick: 4800, side: "CT" }, { tick: 9000, side: "T" }]
+));
+check("timeline of a player: the stored marks, the defuse apart", isDeepStrictEqual(filmMarks(played, { ...wide, marks: [4500, 4900], defuse: 4900 }, "b2"), [{ tick: 4500, side: "T" }]));
+
+// Nicks on pictures and films.
+check("picture: a nick is whole or not there", drawnNick("-Ex\u2126tiC-") === "-Ex\u03a9tiC-" && drawnNick("Подсосник blick'a") === "Подсосник blick'a" && drawnNick("Dog ★") === "Dog" && drawnNick("ナイト") === null && drawnNick("D✪g") === null && drawnNick("★") === null);
+check("picture: a note keeps what can be drawn", drawnText("-ExΩtiC- cofnij się 🔥 teraz") === "-ExΩtiC- cofnij się teraz");
+check("picture: a long nick is cut to its room", fitNick("Dog", 21, 230) === "Dog" && nickWidth(fitNick("W".repeat(40), 21, 230), 21) <= 230);
+check("kill feed: nicks are cut only when the row is full, the longer one first", isDeepStrictEqual([shareWidth(200, 60, 300), shareWidth(400, 60, 300), shareWidth(60, 400, 300), shareWidth(400, 400, 300)], [[200, 60], [240, 60], [60, 240], [150, 150]]));
 
 // The camera of a team play.
 const stageAt = (x: number, y: number) => ({ x, y });
@@ -653,6 +675,7 @@ for (const ns of ["clips", "friends"] as const) {
   check(`PL/EN ${ns}: same keys`, JSON.stringify(a) === JSON.stringify(b) && a.length > 15);
 }
 check("invite: a link that no longer works has copy, PL and EN", !!pl.friends.inviteGone && !!en.friends.inviteGone);
+check("empty Akcje names the same rule for 2Ks", pl.replay2d.moments.noneBody.includes(`${DOUBLE_KILL_S} s`) && en.replay2d.moments.noneBody.includes(`${DOUBLE_KILL_S} s`));
 check("nav labels", !!pl.nav.clips && !!en.nav.clips && !!pl.nav.friends && !!en.nav.friends);
 check("shares label for clips", pl.shares.clip.includes("{round}") && en.shares.clip.includes("{round}"));
 

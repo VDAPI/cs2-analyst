@@ -59,7 +59,7 @@ export function Menu({
           role="group"
           aria-label={label}
           className={cn(
-            "absolute right-0 z-40 min-w-44 rounded-xl border border-[var(--border-hover)] bg-[var(--surface-2)] p-1.5 shadow-[var(--shadow-lg)]",
+            "absolute right-0 z-40 max-h-[calc(100dvh-64px)] min-w-44 overflow-y-auto rounded-xl border border-[var(--border-hover)] bg-[var(--surface-2)] p-1.5 shadow-[var(--shadow-lg)]",
             up ? "bottom-full mb-2" : "top-full mt-1"
           )}
         >

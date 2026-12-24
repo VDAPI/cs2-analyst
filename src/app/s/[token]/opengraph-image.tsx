@@ -8,8 +8,9 @@ import { createT } from "@/lib/i18n/translate";
 import { clientIp } from "@/lib/security/rate-limit";
 import { rateLimit } from "@/lib/security/rate-limit-http";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import { cachedImage, geistFont, keepImage, ogText } from "@/app/u/[slug]/og-assets";
-import { MAP_X, OG_SIZE, ogScene, type OgMoment } from "./og-scene";
+import { cachedImage, geistFont, keepImage } from "@/app/u/[slug]/og-assets";
+import { drawnNick, drawnText } from "./og-nick";
+import { LABEL, MAP_X, OG_SIZE, ogScene, type OgMoment } from "./og-scene";
 import { clipText, loadShare, shareClock, type LoadedShare } from "./share-data";
 
 export const alt = "CS2 Analyst";
@@ -38,14 +39,14 @@ async function cardOf(share: LoadedShare): Promise<Card> {
   const locale = resolveLocale(share.user.locale, null);
   const t = createT(locale);
   const { match, clip } = share;
-  const player = match.players.find((p) => p.steamId === share.steamId)?.name ?? "";
+  const player = drawnNick(match.players.find((p) => p.steamId === share.steamId)?.name ?? "") ?? "";
   const base = { map: mapDisplayName(match.map), score: `${match.scoreCT}:${match.scoreT}`, note: null, seconds: null };
   if (clip) {
     const text = await clipText(t, locale, share, clip);
     return {
       ...base,
       title: text.title,
-      names: text.names,
+      names: text.people.map(drawnNick).filter(Boolean).join(", "),
       note: clip.drawings?.[0]?.text ?? null,
       round: text.saysRound ? "" : `R${share.roundNumber ?? 1}`,
       seconds: Math.max(1, Math.round(clipDuration(clip.segments))),
@@ -86,11 +87,11 @@ async function draw(card: Card, moment: OgMoment | { map: string }): Promise<Ima
     geistFont("geist-sans/Geist-Regular.ttf"),
     geistFont("geist-sans/Geist-Bold.ttf"),
     geistFont("geist-mono/GeistMono-Bold.ttf"),
-    ogScene(moment, ogText),
+    ogScene(moment),
   ]);
-  const title = cut(ogText(card.title), 44) || card.map;
-  const names = cut(ogText(card.names), 40);
-  const note = card.note && cut(ogText(card.note), 90);
+  const title = cut(drawnText(card.title), 44) || card.map;
+  const names = cut(card.names, 40);
+  const note = card.note && cut(drawnText(card.note), 90);
 
   return new ImageResponse(
     (
@@ -107,19 +108,28 @@ async function draw(card: Card, moment: OgMoment | { map: string }): Promise<Ima
               left: l.x,
               top: l.y,
               width: l.w,
-              height: 34,
+              height: LABEL.height,
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
               borderRadius: 7,
               borderBottom: `4px solid ${l.color}`,
-              background: "rgba(8,7,13,0.85)",
-              fontSize: 21,
+              background: l.hero ? C.accent : "rgba(8,7,13,0.85)",
+              color: l.hero ? C.canvas : C.textPrimary,
+              fontSize: LABEL.size,
               fontWeight: 700,
               whiteSpace: "nowrap",
             }}
           >
             {l.name}
+          </div>
+        ))}
+        {scene?.numbers.map((p, i) => (
+          <div
+            key={i}
+            style={{ position: "absolute", left: p.x - 20, top: p.y - 20, width: 40, height: 40, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "Geist Mono", fontSize: 24, lineHeight: 1, color: C.canvas }}
+          >
+            {p.text}
           </div>
         ))}
         <div style={{ position: "absolute", left: 0, top: 0, width: 12, height: OG_SIZE.height, background: C.accent2, display: "flex" }} />

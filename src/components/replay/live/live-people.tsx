@@ -83,6 +83,7 @@ export function LivePeople() {
 
   if (!live?.view.session) return null;
   const { view, controller, matchId, viewer } = live;
+  const leader = view.session?.leader.userId;
   const mayLead = !leading && canLead(viewer.team?.role);
   const people = peopleOf(view);
   const here = people.filter((p) => p.presence !== "away").length;
@@ -147,7 +148,7 @@ export function LivePeople() {
           {mayLead && (
             <Button variant="secondary" className="mt-2 w-full" disabled={view.busy} onClick={() => void controller.lead()}>
               <Radio className="h-4 w-4" aria-hidden />
-              {t("replay2d.live.leadHere")}
+              {t(viewer.userId === leader ? "replay2d.live.leadHere" : "replay2d.live.takeOver")}
             </Button>
           )}
         </div>

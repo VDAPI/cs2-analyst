@@ -89,6 +89,8 @@ export function LeaderCursor({ controller, name }: { controller: LiveController;
 const FAR = 20_000;
 /** Ring around a held finger, which covers the spot itself. */
 const RING = 34;
+/** A lifted finger leaves its mark this long: a short press is meant to be noticed. */
+const LINGER_MS = 1_000;
 
 /**
  * Sends where the leader points: the mouse over the map, or a finger held
@@ -105,6 +107,15 @@ export function OwnPointer({ controller }: { controller: LiveController }) {
     /** Canvas pixels → stage units, as last drawn. */
     let m: DOMMatrix | null = null;
     let finger: LiveCursor | null = null;
+    /** What the team sees now. */
+    let told: LiveCursor | null = null;
+    let lingering: ReturnType<typeof setTimeout> | null = null;
+    const off = () => {
+      if (lingering) clearTimeout(lingering);
+      lingering = null;
+      if (told) controller.setCursor({ ...told, off: true });
+      told = null;
+    };
 
     const worldAt = (px: number, py: number): LiveCursor | null => {
       if (!m) return null;
@@ -129,15 +140,22 @@ export function OwnPointer({ controller }: { controller: LiveController }) {
               busy: () => notes.getState().drawing,
               move: (px, py, held) => {
                 const at = worldAt(px, py);
-                if (at) controller.setCursor(at);
+                if (at) {
+                  if (lingering) clearTimeout(lingering);
+                  lingering = null;
+                  told = at;
+                  controller.setCursor(at);
+                }
                 if (!held) return;
                 finger = at;
                 stage.invalidate();
               },
               release: () => {
                 finger = null;
+                lingering = setTimeout(off, LINGER_MS);
                 stage.invalidate();
               },
+              leave: off,
             }),
           };
         }
@@ -152,7 +170,13 @@ export function OwnPointer({ controller }: { controller: LiveController }) {
         ctx.fill();
       },
     };
-    return { layer: drawing, stop: detach };
+    return {
+      layer: drawing,
+      stop: () => {
+        detach();
+        off();
+      },
+    };
   }, [controller, mapConfig, notes, stage]);
   useStageLayer("live-pointer", layer);
   useEffect(() => stop, [stop]);

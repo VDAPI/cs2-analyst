@@ -8,15 +8,20 @@ import { join } from "node:path";
 import { prisma } from "@/lib/db/prisma";
 import { MOMENT_CLIP } from "@/lib/sharing/share";
 import { CANVAS_COLORS as C, sideColor } from "@/lib/canvas/palette";
+import { LabelLayout, leaderOf, type LabelItem } from "@/lib/canvas/labels";
+import { spreadTokens, type Circle } from "@/lib/canvas/spread";
 import { TOOL_CANVAS_SIZE, makeWorldToCanvas, type RadarConfig } from "@/lib/canvas/radar";
 import type { ClipDrawing, ClipShare } from "@/lib/clips/clip";
 import { posterOf } from "@/lib/clips/poster";
 import { playersAt } from "@/lib/replay/frames";
 import type { NoteColor, NoteShape } from "@/lib/replay/notes";
+import { roundPlayers } from "@/lib/replay/round-state";
 import { decodeRoundTicks } from "@/lib/replay/round-ticks";
 import { curveThrough, type Pt } from "@/lib/replay/sketch";
 import { TICK_RATE, type PlayerSnapshot, type Side } from "@/lib/replay/types";
 import { radarConfigFor } from "@/lib/utils/maps";
+import { shapeCovers } from "@/components/replay/notes/draw-shapes";
+import { drawnNick, fitNick, nickWidth } from "./og-nick";
 
 export const OG_SIZE = { width: 1200, height: 630 };
 /** The map is a square on the right. */
@@ -24,17 +29,17 @@ export const MAP_X = OG_SIZE.width - OG_SIZE.height;
 const MAP_PX = OG_SIZE.height;
 const FADE_PX = 110;
 
-/** Token radius, px of the picture. */
-const TOKEN = 15;
+/** Token radius, px of the picture: a phone still shows its number. */
+const TOKEN = 17;
 const NOSE = 1.7;
-/** Room a token takes with its tip and ring. */
-const REACH = TOKEN + 9;
+/** Labels are laid out like in the film, whose tokens have a radius of 9.5 px. */
+const UNIT = TOKEN / 9.5;
 const SMOKE_U = 144;
 const SMOKE_S = 18;
 /** Closest look at a player's clip, and the widest before it is the whole map. */
 const ZOOM = { max: 2.3, min: 1.15 };
-const LABEL_H = 34;
-const LABEL_CHARS = 13;
+export const LABEL = { height: 34, size: 21 };
+const LABEL_MAX_W = 230;
 
 export interface OgLabel {
   x: number;
@@ -42,6 +47,15 @@ export interface OgLabel {
   w: number;
   name: string;
   color: string;
+  /** Whom the clip is about. */
+  hero: boolean;
+}
+
+/** A player's number, the same as in the film; centred on (x, y). */
+export interface OgNumber {
+  x: number;
+  y: number;
+  text: string;
 }
 
 /** What to show; null `clip`: a moment link. */
@@ -58,9 +72,11 @@ interface Drawn {
   view: { x: number; y: number; side: number };
   marks: string;
   labels: OgLabel[];
+  numbers: OgNumber[];
 }
 
 const n = (v: number) => v.toFixed(1);
+const circleAt = ([x, y]: Pt, r: number): Circle => ({ x, y, r });
 
 const NOTE_COLOR: Record<NoteColor, string> = { lime: C.accent2, ct: C.ct, t: C.t, red: C.mistake };
 
@@ -97,25 +113,35 @@ function tokenSvg(p: PlayerSnapshot, [x, y]: Pt, hero: boolean): string {
 const bodySvg = ([x, y]: Pt, side: Side | undefined) =>
   `<g transform="translate(${n(x)} ${n(y)})"><circle r="${TOKEN}" fill="${C.mistake}" stroke="${C.canvas}" stroke-width="12"/><circle r="${TOKEN}" fill="${C.mistake}" stroke="${sideColor(side)}" stroke-width="5"/><path d="M-6 -6L6 6M6 -6L-6 6" stroke="${C.canvas}" stroke-width="5" stroke-linecap="round"/></g>`;
 
-/** Names under their players; beside or above when somebody is there, or not at all. */
-function placeLabels(wanted: Array<{ at: Pt; name: string; side: Side }>, taken: Pt[]): OgLabel[] {
-  const out: OgLabel[] = [];
-  const boxes: Array<[number, number, number, number]> = taken.map(([x, y]) => [x - REACH, y - REACH, x + REACH, y + REACH]);
-  for (const { at: [px, py], name, side } of wanted) {
-    if (!name) continue;
-    const text = name.length > LABEL_CHARS ? `${name.slice(0, LABEL_CHARS - 1)}…` : name;
-    const w = Math.round(text.length * 12.6 + 20);
-    const gap = TOKEN + 12;
-    const spots: Pt[] = [[px - w / 2, py + gap], [px - w / 2, py - gap - LABEL_H], [px + gap + 6, py - LABEL_H / 2], [px - gap - 6 - w, py - LABEL_H / 2]];
-    const free = spots.find(([x, y]) => {
-      const box = [x, y, x + w, y + LABEL_H];
-      return x >= MAP_X + 30 && x + w <= OG_SIZE.width - 10 && y >= 10 && y + LABEL_H <= OG_SIZE.height - 10 && boxes.every((b) => box[2] <= b[0] || box[0] >= b[2] || box[3] <= b[1] || box[1] >= b[3]);
-    });
-    if (!free) continue;
-    boxes.push([free[0], free[1], free[0] + w, free[1] + LABEL_H]);
-    out.push({ x: Math.round(free[0]), y: Math.round(free[1]), w, name: text, color: sideColor(side) });
+interface Named extends LabelItem {
+  name: string;
+  side: Side;
+  hero: boolean;
+}
+
+/** Nicks where the film would put them, with the lines to players they had to move away from. Without a free spot the number has to do. */
+function placeLabels(named: Named[], blocks: Circle[], soft: Circle[]): { labels: OgLabel[]; lines: string } {
+  const small = (c: Circle): Circle => ({ x: c.x / UNIT, y: c.y / UNIT, r: c.r / UNIT });
+  const items = named.map((i) => ({
+    ...i,
+    ...small(i),
+    w: i.w / UNIT,
+    h: i.h / UNIT,
+    clear: i.clear && { x1: i.clear.x1 / UNIT, y1: i.clear.y1 / UNIT, x2: i.clear.x2 / UNIT, y2: i.clear.y2 / UNIT },
+  }));
+  const view = { x: (MAP_X + 30) / UNIT, y: 10 / UNIT, w: (MAP_PX - 40) / UNIT, h: (MAP_PX - 20) / UNIT };
+  const spots = new LabelLayout().place({ items, first: named.find((i) => i.hero)?.id, blocks: blocks.map(small), soft: soft.map(small), view }, 0);
+  const labels: OgLabel[] = [];
+  let lines = "";
+  for (const i of items) {
+    const box = spots.get(i.id);
+    if (!box) continue;
+    const color = sideColor(i.side);
+    labels.push({ x: Math.round(box.x * UNIT), y: Math.round(box.y * UNIT), w: Math.round(box.w * UNIT), name: i.name, color, hero: i.hero });
+    const l = leaderOf(i, box);
+    if (l) lines += `<path d="M${n(l.x1 * UNIT)} ${n(l.y1 * UNIT)}L${n(l.x2 * UNIT)} ${n(l.y2 * UNIT)}" stroke="${color}" stroke-width="3"/>`;
   }
-  return out;
+  return { labels, lines };
 }
 
 const wholeMap = (config: RadarConfig): Drawn["view"] => {
@@ -136,7 +162,7 @@ function viewOf(points: Pt[], config: RadarConfig): Drawn["view"] {
   return { x: inside((x0 + x1) / 2, whole.x), y: inside((y0 + y1) / 2, whole.y), side };
 }
 
-async function draw(m: OgMoment, config: RadarConfig, clean: (s: string) => string): Promise<Drawn | null> {
+async function draw(m: OgMoment, config: RadarConfig): Promise<Drawn | null> {
   const around = MOMENT_CLIP.before * TICK_RATE;
   const [from, to] = m.clip ? [m.clip.from, m.clip.to] : [m.tick - around, m.tick + around];
   const round = await prisma.round.findUnique({
@@ -176,40 +202,81 @@ async function draw(m: OgMoment, config: RadarConfig, clean: (s: string) => stri
   const unitPx = (TOOL_CANVAS_SIZE / config.width / config.scale) * k;
   const plant = round.bombs.find((b) => b.type === "PLANTED" && b.tick <= poster.tick);
 
+  const isHero = (id: string) => !!heroes?.includes(id);
+  const smokes = round.grenades
+    .filter((g) => g.tick <= poster.tick && poster.tick - g.tick < (g.duration ? g.duration / 1000 : SMOKE_S) * TICK_RATE)
+    .map((g) => circleAt(at(g.landPosX, g.landPosY, g.landPosZ), SMOKE_U * unitPx));
+  const fallen = [...bodies.values()].map((e) => ({ kill: e, ...circleAt(at(e.victimPosX, e.victimPosY, e.victimPosZ), TOKEN) }));
+  const bomb = plant && circleAt(at(plant.posX, plant.posY, plant.posZ), 22);
+
+  // Pushed off each other like in the film, so every number can be read.
+  const onMap = (c: Circle) => c.x > MAP_X + c.r && c.x < OG_SIZE.width - c.r && c.y > c.r && c.y < OG_SIZE.height - c.r;
+  const tokens = alive
+    .map((p) => ({ p, ...circleAt(at(p.x, p.y, p.z), TOKEN) }))
+    .filter(onMap)
+    .map((t) => ({ ...t, x0: t.x, y0: t.y }));
+  spreadTokens(tokens, TOKEN * 1.15, fallen);
+  tokens.sort((a, b) => Number(isHero(a.p.steamId)) - Number(isHero(b.p.steamId)));
+
+  const named: Named[] = [];
+  const blocks: Circle[] = bomb ? [bomb] : [];
+  const name = (p: PlayerSnapshot, c: Circle, more?: Pick<LabelItem, "look" | "clear">) => {
+    const hero = isHero(p.steamId);
+    const room = { x: c.x, y: c.y, r: c.r + (hero ? 9 : 0) };
+    const nick = drawnNick(p.name);
+    if (!nick) return void blocks.push(room);
+    const text = fitNick(nick, LABEL.size, LABEL_MAX_W);
+    named.push({ id: p.steamId, ...room, w: Math.round(nickWidth(text, LABEL.size) + 20), h: LABEL.height, name: text, side: p.team, hero, ...more });
+  };
+  for (const { kill: e, ...c } of fallen) {
+    const p = players.find((q) => q.steamId === e.victimSteamId);
+    const [x1, y1] = at(e.attackerPosX, e.attackerPosY, e.attackerPosZ);
+    if (p && onMap(c)) name(p, c, { clear: { x1, y1, x2: c.x, y2: c.y } });
+  }
+  for (const { p, ...c } of tokens) name(p, c, isHero(p.steamId) ? { look: (-p.yaw * Math.PI) / 180 } : undefined);
+  for (const d of drawings) {
+    const inPicture = (x: number, y: number, z?: number | null) => {
+      const [a, b] = at(x, y, z);
+      return { x: a, y: b };
+    };
+    blocks.push(...shapeCovers(d.shapes, inPicture, UNIT));
+  }
+  const { labels, lines } = placeLabels(named, blocks, smokes);
+
+  const slot = new Map(roundPlayers(frames).map((p) => [p.steamId, String(p.slot)]));
   const marks = [
-    ...round.grenades
-      .filter((g) => g.tick <= poster.tick && poster.tick - g.tick < (g.duration ? g.duration / 1000 : SMOKE_S) * TICK_RATE)
-      .map((g) => {
-        const [x, y] = at(g.landPosX, g.landPosY, g.landPosZ);
-        return `<circle cx="${n(x)}" cy="${n(y)}" r="${n(SMOKE_U * unitPx)}" fill="${C.textSecondary}" fill-opacity="0.5" stroke="${C.textSecondary}" stroke-opacity="0.8" stroke-width="2"/>`;
-      }),
+    ...smokes.map((c) => `<circle cx="${n(c.x)}" cy="${n(c.y)}" r="${n(c.r)}" fill="${C.textSecondary}" fill-opacity="0.5" stroke="${C.textSecondary}" stroke-opacity="0.8" stroke-width="2"/>`),
     ...drawings.flatMap((d) => d.shapes.map((s) => shapeSvg(s, ([x, y], z) => at(x, y, z)))),
-    ...(plant ? [at(plant.posX, plant.posY, plant.posZ)].map(([x, y]) => `<circle cx="${n(x)}" cy="${n(y)}" r="20" fill="none" stroke="${C.t}" stroke-width="4"/><rect x="${n(x - 10)}" y="${n(y - 7)}" width="20" height="14" rx="3" fill="${C.t}"/>`) : []),
+    ...(bomb ? [`<circle cx="${n(bomb.x)}" cy="${n(bomb.y)}" r="20" fill="none" stroke="${C.t}" stroke-width="4"/><rect x="${n(bomb.x - 10)}" y="${n(bomb.y - 7)}" width="20" height="14" rx="3" fill="${C.t}"/>`] : []),
     ...kills.map((e) => {
       const a = at(e.attackerPosX, e.attackerPosY, e.attackerPosZ);
       const b = at(e.victimPosX, e.victimPosY, e.victimPosZ);
       return `<path d="M${a.map(n)}L${b.map(n)}" stroke="${sideColor(sideOf.get(e.attackerSteamId))}" stroke-width="4" stroke-opacity="0.85"/>`;
     }),
-    ...[...bodies.values()].map((e) => bodySvg(at(e.victimPosX, e.victimPosY, e.victimPosZ), sideOf.get(e.victimSteamId))),
-    ...[...alive].sort((a, b) => Number(!!heroes?.includes(a.steamId)) - Number(!!heroes?.includes(b.steamId))).map((p) => tokenSvg(p, at(p.x, p.y, p.z), !!heroes?.includes(p.steamId))),
+    lines,
+    ...fallen.map((b) => bodySvg([b.x, b.y], sideOf.get(b.kill.victimSteamId))),
+    // Where a token really is, when it had to make room.
+    ...tokens
+      .filter((t) => Math.hypot(t.x - t.x0, t.y - t.y0) > 6)
+      .map((t) => `<path d="M${n(t.x)} ${n(t.y)}L${n(t.x0)} ${n(t.y0)}" stroke="${sideColor(t.p.team)}" stroke-width="3.5"/><circle cx="${n(t.x0)}" cy="${n(t.y0)}" r="4.5" fill="${sideColor(t.p.team)}"/>`),
+    ...tokens.map((t) => tokenSvg(t.p, [t.x, t.y], isHero(t.p.steamId))),
   ].join("");
-
-  const spot = new Map<string, Pt>(alive.map((p) => [p.steamId, at(p.x, p.y, p.z)]));
-  for (const e of bodies.values()) spot.set(e.victimSteamId, at(e.victimPosX, e.victimPosY, e.victimPosZ));
-  const rank = (p: PlayerSnapshot) => (heroes?.includes(p.steamId) ? 0 : bodies.has(p.steamId) ? 1 : 2);
-  const named = players.filter((p) => spot.has(p.steamId)).sort((a, b) => rank(a) - rank(b));
   return {
     view,
     marks,
-    labels: placeLabels(named.map((p) => ({ at: spot.get(p.steamId)!, name: clean(p.name), side: p.team })), [...spot.values()]),
+    labels,
+    numbers: tokens.flatMap((t) => {
+      const text = slot.get(t.p.steamId);
+      return text ? [{ x: Math.round(t.x), y: Math.round(t.y), text }] : [];
+    }),
   };
 }
 
-/** The whole background with the map on the right, and the names to write over it. Without a picture (no sharp, unknown map) null. */
-export async function ogScene(m: OgMoment | { map: string }, clean: (s: string) => string): Promise<{ image: string; labels: OgLabel[] } | null> {
+/** The whole background with the map on the right, and the nicks and numbers to write over it. Without a picture (no sharp, unknown map) null. */
+export async function ogScene(m: OgMoment | { map: string }): Promise<{ image: string; labels: OgLabel[]; numbers: OgNumber[] } | null> {
   const config = radarConfigFor(m.map);
   if (!config?.radarImage) return null;
-  const drawn = "matchId" in m ? await draw(m, config, clean) : null;
+  const drawn = "matchId" in m ? await draw(m, config) : null;
   const { x, y, side } = drawn?.view ?? wholeMap(config);
   try {
     const { default: sharp } = await import("sharp");
@@ -235,7 +302,7 @@ export async function ogScene(m: OgMoment | { map: string }, clean: (s: string) 
       ])
       .jpeg({ quality: 92, chromaSubsampling: "4:4:4" })
       .toBuffer();
-    return { image: `data:image/jpeg;base64,${jpeg.toString("base64")}`, labels: drawn?.labels ?? [] };
+    return { image: `data:image/jpeg;base64,${jpeg.toString("base64")}`, labels: drawn?.labels ?? [], numbers: drawn?.numbers ?? [] };
   } catch (err) {
     console.warn("[share image]", err);
     return null;

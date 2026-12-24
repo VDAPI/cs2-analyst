@@ -45,6 +45,9 @@ interface ReplayScreen extends ReplayMatch {
   roundFindings: FindingView[];
   chance: boolean;
   setChance: (on: boolean) => void;
+  /** Phone: the tab under the map. */
+  phoneTab: string;
+  setPhoneTab: (tab: string) => void;
   goToRound: (round: number) => void;
   /** Next (+1) or previous (-1) round of the match. */
   stepRound: (dir: 1 | -1) => void;
@@ -63,6 +66,7 @@ export function useReplayScreen(): ReplayScreen {
 export function ReplayScreenProvider({ match, children }: { match: ReplayMatch; children: ReactNode }) {
   const { matchId, rounds, players, scoreCT, scoreT, viewer } = match;
   const [chance, setChance] = useState(false);
+  const [phoneTab, setPhoneTab] = useState("players");
   const round = useReplayPlayer((s) => s.round);
   const roundNumber = useReplayPlayer((s) => s.roundNumber);
   const findings = useReplayPlayer((s) => s.findings);
@@ -132,6 +136,8 @@ export function ReplayScreenProvider({ match, children }: { match: ReplayMatch; 
     roundFindings,
     chance,
     setChance,
+    phoneTab,
+    setPhoneTab,
     goToRound,
     stepRound,
     goToFinding,

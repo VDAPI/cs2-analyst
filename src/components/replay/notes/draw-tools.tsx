@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState, type ComponentType, type RefObject }
 import { Loader2, MapPin, MoveUpRight, Trash2, Undo2 } from "lucide-react";
 import { Button, useToast } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
-import { MAX_NOTE_TEXT, NOTE_COLORS, type NoteColor } from "@/lib/replay/notes";
+import { MAX_NEW_TEXT, NOTE_COLORS, type NoteColor } from "@/lib/replay/notes";
 import type { DrawTool } from "@/lib/replay/sketch";
 import { cn } from "@/lib/utils/cn";
 import { useStage } from "../stage/stage-context";
@@ -102,18 +102,30 @@ export function DrawTools({ frame }: { frame: RefObject<HTMLDivElement | null> }
   const color = useNotes((s) => s.color);
   const forTeam = useNotes((s) => s.forTeam);
   const text = useNotes((s) => s.sketch?.text ?? "");
+  const maxText = useNotes((s) => s.sketch?.maxText ?? MAX_NEW_TEXT);
   const canUndo = useNotes((s) => (s.sketch?.past.length ?? 0) > 0);
   const hasShapes = useNotes((s) => (s.sketch?.shapes.length ?? 0) > 0);
   const empty = useNotes((s) => sketchEmpty(s.sketch));
   const saving = useNotes((s) => s.saving);
   const [typing, setTyping] = useState(false);
   const dock = useRef<HTMLDivElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
   const top = useDock(frame, dock);
   const docked = top != null;
   /** On a phone the field gets the whole row while the keyboard is up. */
   const onlyField = docked && typing;
   const { setTool, setColor, setText, undo, clear } = store.getState();
   useDrawLayer();
+
+  // One line that grows with the sentence, up to three (four short ones next to the tools), then it scrolls.
+  useLayoutEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    el.style.height = "";
+    const more = el.scrollHeight - el.clientHeight;
+    if (more > 0) el.style.height = `${el.offsetHeight + more}px`;
+  }, [text, onlyField, docked]);
 
   /** Says who will read it. */
   const noteFor = t(forTeam ? "replay2d.draw.noteForTeam" : "replay2d.draw.noteForYou");
@@ -131,7 +143,7 @@ export function DrawTools({ frame }: { frame: RefObject<HTMLDivElement | null> }
       aria-label={t("replay2d.draw.tools")}
       style={docked ? { top } : undefined}
       className={cn(
-        "pointer-events-auto flex flex-wrap items-center gap-x-2 gap-y-1 border-[var(--border-hover)] bg-[var(--surface-2)] p-1.5",
+        "pointer-events-auto flex flex-wrap items-end gap-x-2 gap-y-1 border-[var(--border-hover)] bg-[var(--surface-2)] p-1.5",
         docked ? "fixed inset-x-0 z-50 border-y px-2" : "absolute inset-x-2 bottom-2 rounded-xl border"
       )}
     >
@@ -174,7 +186,8 @@ export function DrawTools({ frame }: { frame: RefObject<HTMLDivElement | null> }
       </div>
 
       <form
-        className="flex min-w-0 flex-[1_1_320px] items-center gap-1"
+        ref={form}
+        className="flex min-w-0 flex-[1_1_320px] items-end gap-1"
         onSubmit={(e) => {
           e.preventDefault();
           if (!empty && !saving) void save();
@@ -188,17 +201,25 @@ export function DrawTools({ frame }: { frame: RefObject<HTMLDivElement | null> }
             <Trash2 className="h-5 w-5" aria-hidden />
           </button>
         </div>
-        <input
+        <textarea
+          ref={field}
+          rows={1}
           value={text}
           onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            // A note is one sentence: Enter saves it.
+            if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            form.current?.requestSubmit();
+          }}
           onFocus={() => setTyping(true)}
           onBlur={() => setTyping(false)}
-          maxLength={MAX_NOTE_TEXT}
+          maxLength={maxText}
           placeholder={docked && !typing ? t("replay2d.draw.note") : noteFor}
           aria-label={noteFor}
           enterKeyHint="done"
           autoComplete="off"
-          className="h-10 min-w-0 flex-1 pointer-coarse:h-11 rounded-lg border border-[var(--border-hover)] bg-[var(--surface-3)] px-3 text-base text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent)] focus:outline-none lg:text-[15px]"
+          className="h-10 max-h-[90px] lg:max-h-[98px] min-w-0 flex-1 resize-none pointer-coarse:h-11 rounded-lg border border-[var(--border-hover)] bg-[var(--surface-3)] px-3 py-[7px] text-base leading-6 pointer-coarse:py-[9px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent)] focus:outline-none lg:py-[9px] lg:text-sm lg:leading-5"
         />
         <Button type="submit" variant="cta" className="ml-1 h-10 shrink-0 pointer-coarse:h-11" disabled={empty || saving} onPointerDown={(e) => e.preventDefault()}>
           {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}

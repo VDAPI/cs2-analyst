@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
+import { weaponName } from "@/app/(dashboard)/replay/[matchId]/weapon-name";
 import { MapThumb } from "@/components/match/map-thumb";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { pluralForm } from "@/lib/i18n/format";
+import { pluralForm, type TFunction } from "@/lib/i18n/format";
 import type { ClipHighlight, ClipMatch } from "@/lib/clips/load";
 import { formatShortDate } from "@/lib/utils/formatters";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import { weaponLabel } from "@/lib/utils/weapons";
 import { cn } from "@/lib/utils/cn";
 
 /** Identifies a highlight across matches. */
@@ -28,9 +28,8 @@ function summary(all: ClipHighlight[]): string {
   return [...count].map(([label, n]) => (n > 1 ? `${n}× ${label}` : label)).join(" · ");
 }
 
-/** Kills without a gun have no entry among the weapons. */
-const OTHER: Record<string, string> = { hegrenade: "HE", inferno: "Molotov", knife: "Knife" };
-const weapons = (h: ClipHighlight) => [...new Set(h.weapons.map((w) => (w.startsWith("knife") ? OTHER.knife : OTHER[w] ?? weaponLabel(w))))].join(", ");
+/** Named as in the film's kill feed. */
+const weapons = (h: ClipHighlight, t: TFunction) => [...new Set(h.weapons.map((w) => weaponName(w, t)))].filter(Boolean).join(", ");
 
 /** Matches open at first until about this many rows are on the screen. */
 const OPEN_ROWS = 8;
@@ -114,7 +113,7 @@ export function ClipList({ matches, selected, onSelect }: { matches: ClipMatch[]
                           {/* A phone has no room for the weapon beside the nick. */}
                           <span className="min-w-0 flex-1 @[26rem]:flex @[26rem]:items-center @[26rem]:gap-2.5">
                             <span className="block truncate text-sm text-[var(--text-primary)] @[26rem]:flex-1">{h.names.join(", ")}</span>
-                            <span className="block truncate text-xs text-[var(--text-tertiary)] @[26rem]:max-w-32">{weapons(h)}</span>
+                            <span className="block truncate text-xs text-[var(--text-tertiary)] first-letter:uppercase @[26rem]:max-w-32">{weapons(h, t)}</span>
                           </span>
                         </span>
                         <span className="whitespace-nowrap font-mono text-[13px] tabular-nums text-[var(--text-secondary)]">

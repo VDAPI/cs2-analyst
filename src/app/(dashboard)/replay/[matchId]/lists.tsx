@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 import { useNotesCount } from "@/components/replay/notes/notes-provider";
@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils/cn";
 import { KillList, useVisibleKills } from "./kill-list";
 import { MistakeList, ReportLink, useMistakeRows } from "./mistake-list";
 import { NotesList } from "./on-demand";
+import { useReplayScreen } from "./replay-context";
 import { RosterPair } from "./roster";
 import { focusRing, iconButton } from "./styles";
 import { usePanel } from "./use-panels";
@@ -77,7 +78,7 @@ export function SideLists() {
 export function PhoneLists() {
   const t = useT();
   const [open, toggle] = usePanel("lists");
-  const [tab, setTab] = useState("players");
+  const { phoneTab: tab, setPhoneTab: setTab } = useReplayScreen();
   const kills = useVisibleKills();
   return (
     <TabsPrimitive.Root

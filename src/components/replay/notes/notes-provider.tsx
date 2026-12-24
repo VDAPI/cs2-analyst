@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { NOTE_WINDOW_S, type ReplayNote } from "@/lib/replay/notes";
-import { TICK_RATE, type ReplayViewer } from "@/lib/replay/types";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import type { ReplayNote } from "@/lib/replay/notes";
+import type { ReplayViewer } from "@/lib/replay/types";
 import { useReplayPlayer } from "@/stores/replay-player";
 import { useClipStore } from "../clip/clip-store";
-import { createNotesStore, NotesContext, sketchEmpty, useNotes, useNotesApi } from "./notes-store";
+import { createNotesStore, focusNow, NotesContext, sketchEmpty, useNotes, useNotesApi } from "./notes-store";
 
 export interface NotesProviderProps {
   matchId: string;
@@ -13,11 +13,10 @@ export interface NotesProviderProps {
   children: ReactNode;
 }
 
-/** On the map this long = watched. */
+/** On the screen this long = watched. */
 const SEEN_AFTER_MS = 1000;
 /** Coming back to the tab reads what teammates did, at most this often. */
 const REFRESH_MS = 20_000;
-const WINDOW = NOTE_WINDOW_S * TICK_RATE;
 
 /** Loads the match's notes and holds the sketch being drawn. Wraps the whole player, inside the stage context. */
 export function NotesProvider({ matchId, viewer, children }: NotesProviderProps) {
@@ -33,11 +32,9 @@ export function NotesProvider({ matchId, viewer, children }: NotesProviderProps)
     };
     document.addEventListener("visibilitychange", refresh);
     const unsubscribe = useReplayPlayer.subscribe(() => store.getState().followPlayback());
-    const unsubscribeClip = useClipStore.subscribe((s, prev) => !s.range && prev.range && store.getState().dropSpent());
     return () => {
       document.removeEventListener("visibilitychange", refresh);
       unsubscribe();
-      unsubscribeClip();
     };
   }, [store]);
 
@@ -49,44 +46,44 @@ export function NotesProvider({ matchId, viewer, children }: NotesProviderProps)
   );
 }
 
-const near = (n: { tick: number }, tick: number) => Math.abs(n.tick - tick) < WINDOW;
-
+/** Watched = the note stood out on the screen for a moment: its sentence, or its drawing when it has none. */
 function SeenTracker() {
-  const notes = useNotes((s) => s.notes);
   const api = useNotesApi();
-  const unseen = useMemo(() => notes.filter((n) => !n.seen), [notes]);
-  // A string, so the ten updates a second change nothing here.
-  const showing = useReplayPlayer((s) =>
-    unseen.length === 0 || s.status !== "ready"
-      ? ""
-      : unseen
-          .filter((n) => n.roundNumber === s.round?.number && near(n, s.tick))
-          .map((n) => n.id)
-          .join(",")
-  );
+  const note = useCurrentNote();
+  const unseen = note && !note.seen ? note.id : null;
   useEffect(() => {
-    if (!showing) return;
-    const timer = setTimeout(() => api.getState().markSeen(showing.split(",")), SEEN_AFTER_MS);
-    return () => clearTimeout(timer);
-  }, [showing, api]);
+    if (!unseen) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const start = () => {
+      clearTimeout(timer);
+      if (!document.hidden) timer = setTimeout(() => api.getState().markSeen([unseen]), SEEN_AFTER_MS);
+    };
+    start();
+    document.addEventListener("visibilitychange", start);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", start);
+    };
+  }, [unseen, api]);
   return null;
 }
 
-/** The note on the map right now: the one opened last, else the closest. */
+/** The note that stands out right now: the leader's while watching along, else the one opened last, else the closest. */
 export function useCurrentNote(): ReplayNote | null {
-  const notes = useNotes((s) => s.notes);
-  const activeId = useNotes((s) => s.activeId);
-  const id = useReplayPlayer((s) => {
-    if (!s.round || s.status !== "ready") return null;
-    let best: ReplayNote | null = null;
-    for (const n of notes) {
-      if (n.roundNumber !== s.round.number || !near(n, s.tick)) continue;
-      if (n.id === activeId) return n.id;
-      if (!best || Math.abs(n.tick - s.tick) < Math.abs(best.tick - s.tick)) best = n;
-    }
-    return best?.id ?? null;
-  });
-  return notes.find((n) => n.id === id) ?? null;
+  const api = useNotesApi();
+  const subscribe = useCallback(
+    (cb: () => void) => {
+      const stops = [api.subscribe(cb), useReplayPlayer.subscribe(cb), useClipStore.subscribe(cb)];
+      return () => stops.forEach((stop) => stop());
+    },
+    [api]
+  );
+  const id = useSyncExternalStore(
+    subscribe,
+    () => focusNow(api.getState()).noteId,
+    () => null
+  );
+  return useNotes((s) => s.notes.find((n) => n.id === id) ?? null);
 }
 
 /** Number shown on the "Notatki" tab; unseen team moments when there are any. */

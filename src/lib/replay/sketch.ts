@@ -10,12 +10,13 @@ export type DrawTool = NoteShape["type"];
 
 export const dist = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
-const WINDOW = NOTE_WINDOW_S * TICK_RATE;
+/** `NOTE_WINDOW_S` in ticks. */
+export const NOTE_WINDOW = NOTE_WINDOW_S * TICK_RATE;
 const FADE = 0.4 * TICK_RATE;
 
 /** A drawing's opacity at `tick`: there for ±3 s around its moment, with soft ends. */
 export function noteAlpha(noteTick: number, tick: number): number {
-  const left = WINDOW - Math.abs(tick - noteTick);
+  const left = NOTE_WINDOW - Math.abs(tick - noteTick);
   return Math.max(0, Math.min(1, left / FADE));
 }
 

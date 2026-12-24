@@ -84,7 +84,7 @@ export async function POST(req: Request) {
 
   if (data.kind === "clip") {
     // Whatever the browser sent, a teammate's note doesn't get out.
-    const c = await withOwnDrawings(prisma, data.clip, { matchId: match.id, round: data.round, authorId: userId });
+    const c = await withOwnDrawings(prisma, data.clip, { matchId: match.id, round: data.round, authorId: userId, making: true });
     if (c.from < round.startTick - CLIP_SLACK_TICKS || c.to > round.endTick + CLIP_SLACK_TICKS) {
       return NextResponse.json({ error: "Clip outside round" }, { status: 400 });
     }
@@ -102,7 +102,7 @@ export async function POST(req: Request) {
     });
     const live = made.find((s) => {
       const clip = parseClipShare(s.clip);
-      return clip && sameClip(clip, c);
+      return clip && clip.checked === c.checked && sameClip(clip, c);
     });
     if (live) return NextResponse.json({ token: live.token, path: sharePath(live.token) });
     const share = await prisma.share.create({

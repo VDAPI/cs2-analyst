@@ -8,7 +8,7 @@ export const replayMomentsEn = {
   empty: "No matches yet",
   emptyBody: "Upload a demo and the best plays show up here.",
   none: "No plays",
-  noneBody: "We look for clutches, retakes and rounds with 2 or more kills.",
+  noneBody: "We look for clutches, retakes, 3K+ and quick 2Ks (within 5 s).",
   replay: "Replay",
   play: "Play",
   pause: "Pause",

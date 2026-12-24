@@ -9,6 +9,7 @@ import { Springs, TimerLayout, spreadTokens, type Circle, type Point } from "@/l
 import { buildFloorMask, castCone } from "@/lib/canvas/floor-mask";
 import { BombClock } from "@/lib/canvas/scene-events";
 import type { Paint } from "@/lib/canvas/scene-shapes";
+import { drawTimers } from "@/lib/canvas/scene-utility";
 import { blindLeft, bombAt, cloudTicks, roundFacts, shortWeapon } from "@/lib/canvas/scene-round";
 import type { KillEvent, PlayerSnapshot, ReplayGrenadeEvent, RoundData } from "@/lib/replay/types";
 
@@ -195,6 +196,34 @@ test("five players in a spawn corner: no line runs over somebody's nick", () => 
     assert.equal(spots.size, 5, `seed ${seed}`);
     assert.equal(lineOverLabel(spots, items), 0, `seed ${seed}`);
   }
+});
+
+test("a nick pushed onto a line comes back to its player soon after the way is free", () => {
+  const layout = new LabelLayout();
+  const me = { ...item(0, 450, 350), h: 20 };
+  const far = (blocks: Circle[], dt = 1 / 30) => {
+    const box = layout.place({ items: [me], blocks, soft: [], view: VIEW }, dt).get("p0");
+    return !box || leaderOf(me, box) !== null;
+  };
+  assert.ok(far([{ x: 450, y: 350, r: 45 }], 0));
+  let frames = 0;
+  while (far([]) && frames < 300) frames++;
+  assert.ok(frames > 10 && frames < 75, `back after ${frames / 30} s`);
+});
+
+test("smoke seconds: bare only when the whole text lies on the smoke, none over a player's number", () => {
+  let texts = 0;
+  let plates = 0;
+  const ctx = new Proxy({}, { get: (_, key) => (key === "fillText" ? () => texts++ : key === "roundRect" ? () => plates++ : () => undefined), set: () => true });
+  const paint = { ctx, small: true, tick: 0, pulse: true, fonts: { sans: "", mono: "" } } as unknown as Paint;
+  const cloud = (r: number) => ({ id: "s", type: "SMOKE" as const, x: 100, y: 100, r, seconds: 12, left: 0.6, strength: 1, thrower: "a" });
+  drawTimers(paint, [cloud(12)], [], new TimerLayout(), 0, VIEW);
+  assert.deepEqual([texts, plates], [1, 1]);
+  drawTimers(paint, [cloud(30)], [], new TimerLayout(), 0, VIEW);
+  assert.deepEqual([texts, plates], [2, 1]);
+  const crowd = Array.from({ length: 49 }, (_, i) => ({ x: 64 + (i % 7) * 12, y: 64 + Math.floor(i / 7) * 12, r: 8 }));
+  drawTimers(paint, [cloud(12)], crowd, new TimerLayout(), 0, VIEW);
+  assert.equal(texts, 2);
 });
 
 test("the shot that killed somebody stays clear of their nick", () => {

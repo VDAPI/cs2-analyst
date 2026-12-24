@@ -143,6 +143,11 @@ export function criticalMoments(findings: FindingView[], kills: RoundKill[], own
   return out;
 }
 
+/** The "!" that show: with a player selected only theirs, like the diamonds and the list. */
+export function shownCritical(critical: Map<string, FindingView>, selected: string | null): Map<string, FindingView> {
+  return selected ? new Map([...critical].filter(([victim]) => victim === selected)) : critical;
+}
+
 // ─── The whole round ─────────────────────────────────────
 
 /** One player's life in the round. */

@@ -23,12 +23,16 @@ const SIDE_TOOL = cn(
   TOOL,
   "max-md:flex-col max-md:gap-1 max-md:text-xs max-md:text-[var(--text-secondary)] md:mb-2.5 md:h-10 md:rounded-lg md:border md:border-[var(--border-hover)] md:bg-[var(--surface-2)] md:px-3.5 md:hover:bg-[var(--surface-3)]"
 );
+const SHARED_TOOL = "h-11 rounded-lg border border-[var(--border-hover)] bg-[var(--surface-2)] px-3.5 hover:bg-[var(--surface-3)]";
 const MINI_TOOL = "max-md:border-0 max-md:[&_.label]:sr-only";
 
 /** Behind a public link there is little to do, so the picture takes the whole width and the file waits right under it. */
 const SHARED_GRID = "grid-cols-[minmax(0,1fr)_auto] max-md:[grid-template-areas:'scr_scr'_'ctl_ctl'_'snd_dl']";
 /** A narrow column on the profile (`flat`) has no room for the file beside the timeline. */
 const SHARED_ROWS = { page: "md:[grid-template-areas:'scr_scr'_'ctl_dl']", flat: "md:[grid-template-areas:'scr_scr'_'ctl_ctl'_'._dl']" };
+/** Somebody who may open the match has the way to its replay there too. */
+const SHARED_REPLAY_GRID =
+  "grid-cols-[minmax(0,1fr)_auto_auto] max-md:[grid-template-areas:'scr_scr_scr'_'ctl_ctl_ctl'_'snd_rp_dl'] md:[grid-template-areas:'scr_scr_scr'_'ctl_rp_dl']";
 const OWN_GRID =
   "md:w-auto md:grid-cols-[auto_1fr_auto_auto] md:grid-rows-none md:gap-x-2 md:[grid-template-areas:'scr_scr_scr_scr'_'ctl_ctl_ctl_ctl'_'rp_._dl_ln']";
 
@@ -37,7 +41,7 @@ const OWN_GRID =
  * GIF under the arrow), send it from a phone, copy a public link, open the
  * moment in the replay. `mini` (phones) is the strip under the top bar while
  * the list is scrolled. Behind a public link (`clip.share`) there is no link
- * to make and no replay to open. `flat`: a part of a studio screen, no frame of
+ * to make, and a replay only for who may open the match. `flat`: a part of a studio screen, no frame of
  * its own; the list beside it already says the title. While a file is recorded
  * the preview stands still, and `onRecording` lets the screen hold the rest.
  */
@@ -60,7 +64,7 @@ export function ClipPlayer({
   const track = useRef<ClipTrackHandle>(null);
   const [width, setWidth] = useState(0);
   const { linking, copyLink } = useClipLink(c);
-  const { status, makeRender, side, retry } = useClipScene(c);
+  const { status, makeRender, marks, retry } = useClipScene(c);
   const render = useMemo(() => makeRender?.() ?? null, [makeRender]);
   const file = useClipFile(c, makeRender);
   const reducedMotion = useReducedMotion();
@@ -92,6 +96,8 @@ export function ClipPlayer({
   const { duration, playing, toggle, seek } = useClipPlayback(segments, { ready, autoPlay: !reducedMotion, hold: recording }, show);
   useEffect(() => onRecording?.(recording), [recording, onRecording]);
 
+  /** A round without stored positions has no replay either. */
+  const noReplay = recording || status === "missing";
   const LinkIcon = linking ? Loader2 : Link2;
 
   return (
@@ -100,7 +106,7 @@ export function ClipPlayer({
       className={cn(
         "grid overflow-hidden border-[var(--border)] bg-[var(--surface-1)]",
         !flat && "md:rounded-xl md:border",
-        shared ? cn(SHARED_GRID, SHARED_ROWS[flat ? "flat" : "page"]) : OWN_GRID,
+        shared ? (replayHref ? SHARED_REPLAY_GRID : cn(SHARED_GRID, SHARED_ROWS[flat ? "flat" : "page"])) : OWN_GRID,
         shared
           ? null
           : mini
@@ -153,20 +159,28 @@ export function ClipPlayer({
         >
           {playing ? <Pause className="h-[18px] w-[18px] fill-current" /> : <Play className="ml-0.5 h-[18px] w-[18px] fill-current" />}
         </button>
-        <ClipTrack ref={track} clip={c.clip} side={side} onSeek={seek} />
+        <ClipTrack ref={track} clip={c.clip} marks={marks} onSeek={seek} />
         <span className="whitespace-nowrap font-mono text-[13px] tabular-nums text-[var(--text-secondary)]">{clipSeconds(duration, locale)} s</span>
       </div>
 
-      {replayHref && (
-        <Link
-          href={replayHref}
-          inert={recording}
-          className={cn(SIDE_TOOL, "[grid-area:rp] md:ml-2.5", recording && "opacity-40", mini && cn(MINI_TOOL, "max-md:border-t max-md:border-[var(--border)]"))}
-        >
-          <SquarePlay className="h-5 w-5 md:h-[18px] md:w-[18px]" aria-hidden />
-          <span className="label">{t("replay2d.moments.replay")}</span>
-        </Link>
-      )}
+      {replayHref &&
+        (shared ? (
+          <div className="flex items-center border-[var(--border)] pr-2 [grid-area:rp] max-md:pb-2.5 md:border-t">
+            <Link href={replayHref} inert={noReplay} aria-label={t("replay2d.moments.replay")} className={cn(TOOL, SHARED_TOOL, "md:h-10", noReplay && "opacity-40")}>
+              <SquarePlay className="h-5 w-5 md:h-[18px] md:w-[18px]" aria-hidden />
+              <span className="max-md:hidden">{t("replay2d.moments.replay")}</span>
+            </Link>
+          </div>
+        ) : (
+          <Link
+            href={replayHref}
+            inert={noReplay}
+            className={cn(SIDE_TOOL, "[grid-area:rp] md:ml-2.5", noReplay && "opacity-40", mini && cn(MINI_TOOL, "max-md:border-t max-md:border-[var(--border)]"))}
+          >
+            <SquarePlay className="h-5 w-5 md:h-[18px] md:w-[18px]" aria-hidden />
+            <span className="label">{t("replay2d.moments.replay")}</span>
+          </Link>
+        ))}
 
       {/* Computer: save the file. */}
       <DownloadButton file={file} ready={ready} className={cn("[grid-area:dl] max-md:hidden", !shared ? "mb-2.5" : flat ? "mb-2.5 mr-2.5" : "items-center border-t border-[var(--border)] pr-2.5")} />
@@ -179,7 +193,7 @@ export function ClipPlayer({
           aria-label={mini ? t("replay2d.moments.download") : undefined}
           className={
             shared
-              ? cn(TOOL, "mb-2.5 mr-2.5 h-11 rounded-lg border border-[var(--border-hover)] bg-[var(--surface-2)] px-3.5 [grid-area:dl] md:hidden")
+              ? cn(TOOL, SHARED_TOOL, "mb-2.5 mr-2.5 [grid-area:dl] md:hidden")
               : cn(SIDE_TOOL, "[grid-area:dl] md:hidden", replayHref && "border-t border-[var(--border)]", mini && MINI_TOOL)
           }
         >

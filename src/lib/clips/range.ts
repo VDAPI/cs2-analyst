@@ -4,7 +4,7 @@
  * `npm run test:social`.
  */
 import { NOTE_WINDOW_S, noteShapes, type NoteShape, type ReplayNote } from "@/lib/replay/notes";
-import { TICK_RATE, type RoundData } from "@/lib/replay/types";
+import { TICK_RATE, type RoundData, type Side } from "@/lib/replay/types";
 import { drawingsFit, MAX_CLIP_SECONDS, type ClipDrawing, type ClipSegment, type ClipShare } from "./clip";
 
 /** Whole ticks. */
@@ -46,6 +46,26 @@ export function killsIn(round: Pick<RoundData, "frames" | "kills">, range: ClipR
     .filter((k) => k.attackerSteamId === steamId && k.tick >= range.from && k.tick <= range.to)
     .filter((k) => k.victimSteamId !== steamId && (!side.has(steamId) || side.get(k.victimSteamId) !== side.get(steamId)))
     .map((k) => k.tick);
+}
+
+export interface FilmMark {
+  tick: number;
+  /** The killer's side in this round. */
+  side: Side;
+}
+
+/**
+ * Kills on a film's timeline. A clip with players keeps their stored marks; on
+ * the whole map it is everybody's kills of enemies, read from the round, so
+ * links that stored none have them too.
+ */
+export function filmMarks(round: Pick<RoundData, "frames" | "kills">, clip: Pick<ClipShare, "segments" | "marks" | "defuse" | "players">, steamId: string | null): FilmMark[] {
+  const side = new Map(round.frames[0]?.players.map((p) => [p.steamId, p.team]));
+  if (steamId || clip.players?.length) {
+    const own = side.get(steamId ?? clip.players?.[0] ?? "") ?? "CT";
+    return clip.marks.filter((tick) => tick !== clip.defuse).map((tick) => ({ tick, side: own }));
+  }
+  return [...side].flatMap(([id, team]) => clip.segments.flatMap((s) => killsIn(round, s, id).map((tick) => ({ tick, side: team }))));
 }
 
 /** Who has the most kills in the range (the first of them on a tie), null when nobody. */

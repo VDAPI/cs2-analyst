@@ -158,14 +158,18 @@ export function mistakeMarks(listed: Moment[], critical: Map<string, FindingView
 /** Whole mark inside the timeline. */
 export const rowX = (x: number, width: number): number => Math.max(5, Math.min(width - 5, x));
 
-/** The free place nearest to `x`, at most a few marks away; `x` itself when there is none. */
-export function freeX(x: number, taken: number[], width: number): number {
-  const from = rowX(x, width);
+/**
+ * The free place nearest to `x`, at most a few marks away; `x` itself when there
+ * is none. `tail`: what the mark carries on its right (a number), px.
+ */
+export function freeX(x: number, taken: number[], width: number, tail = 0): number {
+  const from = rowX(x, width - tail);
   let best = from;
   let bestD = Infinity;
-  for (const c of [from, ...taken.flatMap((v) => [v + MARK_GAP, v - MARK_GAP])]) {
+  const free = (c: number) => c >= 5 && c <= width - tail - 5 && taken.every((v) => c - v > MARK_GAP - 0.01 || v - c > MARK_GAP + tail - 0.01);
+  for (const c of [from, ...taken.flatMap((v) => [v + MARK_GAP, v - MARK_GAP - tail])]) {
     const d = Math.abs(c - from);
-    if (d < bestD && d <= 3 * MARK_GAP && c >= 5 && c <= width - 5 && taken.every((v) => Math.abs(v - c) > MARK_GAP - 0.01)) [best, bestD] = [c, d];
+    if (d < bestD && d <= 3 * MARK_GAP && free(c)) [best, bestD] = [c, d];
   }
   return best;
 }

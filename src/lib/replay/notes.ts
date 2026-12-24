@@ -12,8 +12,12 @@ export const MAX_SHAPES = 40;
 export const MAX_POINTS = 200;
 /** Points of a whole drawing: keeps a note, and a live state carrying it, well under the 64 KB body limit. */
 export const MAX_DRAWING_POINTS = 1500;
-/** One sentence. */
+/** One sentence of a new note: three lines on a phone. */
+export const MAX_NEW_TEXT = 140;
+/** The longest a stored sentence may be; before 2026-12-24 a new one could be too. */
 export const MAX_NOTE_TEXT = 280;
+/** How long the sentence may be: a longer one from before keeps every letter while it is corrected. */
+export const textLimit = (stored = ""): number => Math.max(MAX_NEW_TEXT, stored.length);
 /** A saved drawing is on the map this long before and after its moment. */
 export const NOTE_WINDOW_S = 3;
 

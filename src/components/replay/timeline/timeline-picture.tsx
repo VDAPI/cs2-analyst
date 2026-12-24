@@ -14,12 +14,13 @@ import {
 
 const sideVar = (side: Side) => (side === "CT" ? "var(--ct-blue)" : "var(--t-gold)");
 
-/** Every player's line. `hot` = the kill being shown: its killer's line stands out. */
-export const Lines = memo(function Lines({ state, scale, hot }: { state: RoundState; scale: TimeScale; hot: DeathMark | null }) {
+/** Every player's line. `hot` = the kill being shown: its killer's line stands out. The selected player's is edged in violet, as on the map. */
+export const Lines = memo(function Lines({ state, scale, hot, selected }: { state: RoundState; scale: TimeScale; hot: DeathMark | null; selected: string | null }) {
   return (["CT", "T"] as const).map((side) =>
     state.lines[side].map((l, i) => {
       const { y, height } = lane(side, i, state.lines[side].length);
       const killer = hot?.kill.attackerSteamId === l.steamId && hot.kill.attackerSide !== null;
+      const picked = l.steamId === selected;
       return (
         <div
           key={l.steamId}
@@ -29,8 +30,8 @@ export const Lines = memo(function Lines({ state, scale, hot }: { state: RoundSt
             height,
             width: scale.tickToX(l.until),
             background: sideVar(side),
-            opacity: killer ? 1 : hot ? 0.55 : 0.9,
-            boxShadow: killer ? "0 0 0 1.5px var(--text-primary)" : undefined,
+            opacity: killer || picked ? 1 : hot ? 0.55 : 0.9,
+            boxShadow: picked ? "0 0 0 1.5px var(--accent)" : killer ? "0 0 0 1.5px var(--text-primary)" : undefined,
           }}
         />
       );
@@ -59,11 +60,38 @@ export function KillLink({ state, scale, groups, hot }: { state: RoundState; sca
   );
 }
 
-/** Deaths, numbered like the rosters and the map. `shown` = index of the kill to ring. */
-export const Deaths = memo(function Deaths({ state, groups, shown }: { state: RoundState; groups: DeathGroup[]; shown: number }) {
+/** Still ahead of the head: about half as bright, on an opaque ground so the lines don't show through. */
+const ahead = (color: string) => `color-mix(in srgb, ${color} 55%, var(--surface-1))`;
+
+/** Violet hugs the selected player's marker, white stands off the one being shown; both fit. */
+const ring = (picked: boolean, on: boolean) =>
+  picked
+    ? `0 0 0 2.5px var(--accent), 0 0 0 4px var(--${on ? "text-primary" : "surface-1"})`
+    : `0 0 0 2px var(--surface-1)${on ? ", 0 0 0 3.5px var(--text-primary)" : ""}`;
+
+/**
+ * Deaths, numbered like the rosters and the map. `shown` = index of the kill to
+ * ring, `last` = the latest one that has happened, `critical` = the "!" to show.
+ */
+export const Deaths = memo(function Deaths({
+  groups,
+  critical,
+  shown,
+  last,
+  selected,
+}: {
+  groups: DeathGroup[];
+  critical: RoundState["critical"];
+  shown: number;
+  last: number;
+  selected: string | null;
+}) {
   return groups.map((g) => {
     const on = g.marks.some((m) => m.index === shown);
     const many = g.marks.length > 1;
+    const future = (m: DeathMark) => m.index > last && m.index !== shown;
+    const dim = g.marks.every(future);
+    const picked = (m: DeathMark) => m.kill.victimSteamId === selected;
     return (
       <div
         key={g.marks[0].kill.victimSteamId}
@@ -74,32 +102,35 @@ export const Deaths = memo(function Deaths({ state, groups, shown }: { state: Ro
           width: g.width,
           height: DOT_R * 2,
           lineHeight: `${DOT_R * 2}px`,
-          background: sideVar(g.side),
-          boxShadow: `0 0 0 2px var(--surface-1)${on ? ", 0 0 0 3.5px var(--text-primary)" : ""}`,
+          background: dim ? ahead(sideVar(g.side)) : sideVar(g.side),
+          boxShadow: ring(!many && picked(g.marks[0]), on),
           zIndex: on ? 1 : undefined,
         }}
       >
         {g.marks.map((m) => (
           <span
             key={m.index}
-            className="absolute top-0 w-4 -translate-x-1/2 text-center"
-            style={{ left: m.x - g.x + g.width / 2, opacity: many && on && m.index !== shown ? 0.5 : 1 }}
+            // On a shared marker the violet goes round the player's own number.
+            className={cn("absolute top-0 w-4 -translate-x-1/2 text-center", many && picked(m) && "top-[2px] w-[13px] rounded-full bg-[var(--accent)] leading-[14px]")}
+            style={{ left: m.x - g.x + g.width / 2, opacity: many && !dim && (future(m) || (on && m.index !== shown)) ? 0.5 : 1 }}
           >
             {m.slot}
           </span>
         ))}
         {g.marks.map((m) => {
-          if (!state.critical.has(m.kill.victimSteamId)) return null;
+          if (!critical.has(m.kill.victimSteamId)) return null;
           // Single: on the marker's shoulder. Shared: over its own number.
           const left = m.x - g.x + g.width / 2 + (many ? 0 : 11);
           const up = many ? -1 : 3;
           return (
             <span
               key={`!${m.index}`}
-              className="absolute grid -translate-x-1/2 -translate-y-1/2 rounded-full shadow-[0_0_0_2px_var(--surface-1)]"
+              className="absolute grid -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--surface-1)] shadow-[0_0_0_2px_var(--surface-1)]"
               style={{ left, top: g.side === "CT" ? up : DOT_R * 2 - up }}
             >
-              <AlertBadge size={13} />
+              <span className={cn("grid", future(m) && "opacity-55")}>
+                <AlertBadge size={13} />
+              </span>
             </span>
           );
         })}

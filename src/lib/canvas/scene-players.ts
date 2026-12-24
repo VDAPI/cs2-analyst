@@ -16,8 +16,7 @@ export interface Token extends Point {
   r: number;
 }
 
-/** `slot`: the player's number, the same as in the rosters and on the timeline; it stays upright. */
-export function drawToken(paint: Paint, t: Token, slot: string, selected: boolean, blind: number) {
+export function drawToken(paint: Paint, t: Token, selected: boolean, blind: number) {
   const { ctx } = paint;
   const { x, y, r, p } = t;
   const color = sideColor(p.team);
@@ -63,6 +62,10 @@ export function drawToken(paint: Paint, t: Token, slot: string, selected: boolea
     ctx.fillStyle = C.textPrimary;
     ctx.fill();
   }
+}
+
+/** The player's number, the same as in the rosters and on the timeline; it stays upright. Draw after every token: a neighbour's tip can reach over it. */
+export function drawSlot(paint: Paint, { x, y }: Point, slot: string) {
   if (slot) monoText(paint, slot, x, y + 0.5, paint.small ? 10 : 12, C.canvas);
 }
 

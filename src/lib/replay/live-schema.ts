@@ -15,12 +15,19 @@ export const liveStateSchema = z.object({
   clock: z.number().min(0).max(200).optional(),
   /** The leader's unsaved drawing. Absent = unchanged, so a camera move doesn't resend it. */
   shapes: z.array(noteShapeSchema).max(40).optional(),
+  /**
+   * The note whose sentence is on the leader's screen; while they draw, the
+   * saved one they correct. A private note goes as null. Absent = an older page.
+   */
+  note: z.string().max(40).nullable().optional(),
+  /** A sketch is on the leader's map: the notes step back. */
+  drawing: z.boolean().optional(),
 });
 export type LiveState = z.infer<typeof liveStateSchema>;
 
 const coord = z.number().finite().min(-20_000).max(20_000);
-/** What the leader points at, in world units. `z` picks the floor on two-level maps. */
-export const liveCursorSchema = z.object({ x: coord, y: coord, z: coord.optional() });
+/** What the leader points at, in world units. `z` picks the floor on two-level maps. `off`: they stopped pointing. */
+export const liveCursorSchema = z.object({ x: coord, y: coord, z: coord.optional(), off: z.literal(true).optional() });
 export type LiveCursor = z.infer<typeof liveCursorSchema>;
 
 /** The secret the leader got when starting. */

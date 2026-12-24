@@ -61,10 +61,10 @@ export function canEditNote(note: NoteOwner, a: NotesAudience): boolean {
 export const seesUnseenBy = (a: NotesAudience): boolean => a.kind === "team" && canManageContent(a.role);
 
 /**
- * Reading without a seat at the match: a moment or clip link shows the notes
- * its author wrote on that round, never a teammate's. The report link and
- * /demo show none.
+ * Reading without a seat at the match: only a moment link lists notes, the ones
+ * its author wrote on that round, never a teammate's. A clip carries its own
+ * drawings (`Share.clip`); the report link and /demo show none.
  */
 export function publicNotesAllowed(r: { demo: boolean; shareKind: string | null }): boolean {
-  return !r.demo && (r.shareKind === "moment" || r.shareKind === "clip");
+  return !r.demo && r.shareKind === "moment";
 }

@@ -89,9 +89,16 @@ check("numbers grow across a reload of the leader", nextSeq(0, 1_798_000_000_123
   const rest = 1_500 + CURSOR_REST_MS;
   check("stands still, asks for no frames until the fade", trail.at(1_700)?.still === rest - 1_700 && trail.at(rest)?.alpha === 1);
   check("fades and is gone after a rest", (trail.at(rest + CURSOR_FADE_MS / 2)?.alpha ?? 0) === 0.5 && trail.at(rest + CURSOR_FADE_MS) === null);
-  trail.push({ x: 0, y: 0, z: 1 }, 10_000);
-  trail.push({ x: 900, y: 0, z: -1 }, 10_100);
-  check("onto the other floor it jumps, never slides across the picture", trail.at(10_100)?.x === 900);
+  trail.push({ x: 5, y: 5 }, 8_000);
+  for (let t = 9_000; t <= 20_000; t += 1_000) trail.push({ x: 5, y: 5 }, t);
+  check("a held finger that repeats its place stays", trail.at(20_900)?.alpha === 1);
+  trail.push({ x: 5, y: 5, off: true }, 21_000);
+  check("off the map it goes at once", trail.at(21_000 + CURSOR_FADE_MS / 2)?.alpha === 0.5 && trail.at(21_000 + CURSOR_FADE_MS) === null);
+  trail.push({ x: 5, y: 5, off: true }, 30_000);
+  check("gone twice is still gone", trail.at(30_000) === null);
+  trail.push({ x: 0, y: 0, z: 1 }, 40_000);
+  trail.push({ x: 900, y: 0, z: -1 }, 40_100);
+  check("onto the other floor it jumps, never slides across the picture", trail.at(40_100)?.x === 900);
 }
 
 /** Plays `seconds` at 60 fps against a leader who started `gapS` ahead. */
@@ -160,6 +167,7 @@ check("owner and coach lead, a player doesn't", canLead("OWNER") && canLead("COA
   check("a state without a drawing is fine", post(state));
   check("round 0, infinite tick, 100× are refused", !post({ ...state, round: 0 }) && !post({ ...state, tick: Infinity }) && !post({ ...state, speed: 100 }));
   check("41 shapes are refused", !post({ ...state, shapes: Array.from({ length: 41 }, () => ({ type: "pin", color: "lime", at: [0, 0] })) }));
+  check("the leader's open note goes along; without it, as from an older page, the state is still fine", post({ ...state, note: "cmy0", drawing: true }) && post({ ...state, note: null }) && !post({ ...state, note: "x".repeat(41) }));
   const key = "0123456789";
   const cursor = { x: -1200, y: 340.5, z: -500 };
   const parsed = liveStatePostSchema.safeParse({ key, cursor });

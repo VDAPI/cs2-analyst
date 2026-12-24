@@ -4,6 +4,7 @@ import { CANVAS_COLORS as C, alpha, grenadeStyle, mix, sideColor } from "./palet
 import { castCone, type ConeSmoke, type FloorMask } from "./floor-mask";
 import { cloudTicks, type RoundFacts } from "./scene-round";
 import { circle, casedLine, cloudSprite, dial, grenadeIcon, levelsDiffer, monoText, pill, type Paint } from "./scene-shapes";
+import type { Rect } from "./labels";
 import type { Circle, TimerLayout } from "./spread";
 
 /** Radii in game units. */
@@ -71,16 +72,20 @@ export function drawClouds(p: Paint, clouds: Cloud[], facts: RoundFacts) {
 }
 
 /** Seconds left on every cloud; adds the badges to `taken`. */
-export function drawTimers(p: Paint, clouds: Cloud[], taken: Circle[], layout: TimerLayout, dt: number) {
+export function drawTimers(p: Paint, clouds: Cloud[], taken: Circle[], layout: TimerLayout, dt: number, view: Rect) {
   const size = p.small ? 10.5 : 12;
   for (const c of clouds) {
     // With the unit: a bare number would read as a player's.
     const label = `${c.seconds}s`;
     const w = size * 0.62 * label.length + 6;
     const h = size + 3;
-    const at = layout.place(c.id, c, w, h, taken, dt);
+    // Around a cloud smaller than the plate there'd be nowhere to go: smokes side by side would hide each other's seconds.
+    const at = layout.place(c.id, { x: c.x, y: c.y, r: Math.max(c.r, w * 0.65) }, w, h, taken, dt);
+    if (at.x < view.x + w / 2 || at.x > view.x + view.w - w / 2 || at.y < view.y + h / 2 || at.y > view.y + view.h - h / 2) continue;
+    // No room in a crowd: the ring still runs down, a player's number under the plate would be lost.
+    if (taken.some((t) => Math.abs(t.x - at.x) < w / 2 + t.r * 0.4 && Math.abs(t.y - at.y) < h / 2 + t.r * 0.4)) continue;
     // Straight on the cloud where it fits, on a plate where it had to move off somebody.
-    const inside = Math.abs(at.x - c.x) + w / 2 <= c.r + 3 && Math.abs(at.y - c.y) + h / 2 <= c.r;
+    const inside = Math.hypot(Math.abs(at.x - c.x) + w / 2, Math.abs(at.y - c.y) + h / 2) <= c.r;
     if (!inside) pill(p.ctx, at.x - w / 2, at.y - h / 2, w, h, alpha(C.canvas, 0.86));
     monoText(p, label, at.x, at.y + 0.5, size, inside && c.strength > 0.6 ? C.canvas : c.type === "SMOKE" ? C.textPrimary : FIRE);
     taken.push({ ...at, r: w / 2 });

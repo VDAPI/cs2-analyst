@@ -2,8 +2,9 @@
 
 import { useImperativeHandle, useRef, type KeyboardEvent, type PointerEvent, type Ref } from "react";
 import { Bomb, Scissors } from "lucide-react";
-import { clipDuration, type ClipShare } from "@/lib/clips/clip";
-import { TICK_RATE, type Side } from "@/lib/replay/types";
+import { clipDuration, type ClipSegment, type ClipShare } from "@/lib/clips/clip";
+import type { FilmMark } from "@/lib/clips/range";
+import { TICK_RATE } from "@/lib/replay/types";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 
@@ -19,15 +20,18 @@ const KEY_STEP_S = 1;
 /** "9,0" ("9.0" in English). */
 export const clipSeconds = (s: number, locale: string) => (locale === "pl" ? s.toFixed(1).replace(".", ",") : s.toFixed(1));
 
+const leftOf = (tick: number, s: ClipSegment) => `${((tick - s.from) / (s.to - s.from)) * 100}%`;
+
 /** The clip's timeline: its segments with the seconds cut out between them, kills and the defuse. */
 export function ClipTrack({
   clip,
-  side,
+  marks,
   onSeek,
   ref,
 }: {
   clip: ClipShare;
-  side: Side;
+  /** Null while the round is loading. */
+  marks: FilmMark[] | null;
   onSeek: (seconds: number) => void;
   ref: Ref<ClipTrackHandle>;
 }) {
@@ -35,7 +39,7 @@ export function ClipTrack({
   const locale = useLocale();
   const root = useRef<HTMLDivElement>(null);
   const now = useRef(0);
-  const { segments, marks, defuse } = clip;
+  const { segments, defuse } = clip;
   const duration = clipDuration(segments);
   const cuts = segments.length - 1;
   const starts = segments.map((_, i) => clipDuration(segments.slice(0, i)));
@@ -112,7 +116,7 @@ export function ClipTrack({
               >
                 <span aria-hidden className="absolute inset-x-1 border-t-2 border-dotted border-[var(--text-disabled)]" />
                 <Scissors aria-hidden className="relative h-3.5 w-5 bg-[var(--surface-1)] px-0.5" />
-                <span className="absolute top-[31px] whitespace-nowrap font-mono text-[11px] leading-none">{cutS} s</span>
+                <span className="absolute top-[31px] whitespace-nowrap font-mono text-xs leading-none">{cutS} s</span>
               </span>
             )}
             <span data-segment style={{ flex: `${s.to - s.from} 0 0` }} className="relative h-1.5 rounded-full bg-[var(--surface-4)]">
@@ -121,19 +125,17 @@ export function ClipTrack({
                 style={{ width: `calc(clamp(0, (var(--t, 0) - ${starts[i]}) / ${length}, 1) * 100%)` }}
               />
               {marks
-                .filter((m) => m >= s.from && m <= s.to)
-                .map((m, k) => {
-                  const left = `${((m - s.from) / (s.to - s.from)) * 100}%`;
-                  return m === defuse ? (
-                    <Bomb key={k} aria-hidden style={{ left }} className="absolute -top-[19px] h-3.5 w-3.5 -translate-x-[11px] text-[var(--good)]" />
-                  ) : (
-                    <span
-                      key={k}
-                      style={{ left }}
-                      className={cn("absolute -top-4 h-3 w-[3px] -translate-x-1/2 rounded-sm", side === "CT" ? "bg-[var(--ct-blue)]" : "bg-[var(--t-gold)]")}
-                    />
-                  );
-                })}
+                ?.filter((m) => m.tick >= s.from && m.tick <= s.to)
+                .map((m, k) => (
+                  <span
+                    key={k}
+                    style={{ left: leftOf(m.tick, s) }}
+                    className={cn("absolute -top-4 h-3 w-[3px] -translate-x-1/2 rounded-sm", m.side === "CT" ? "bg-[var(--ct-blue)]" : "bg-[var(--t-gold)]")}
+                  />
+                ))}
+              {defuse != null && defuse >= s.from && defuse <= s.to && (
+                <Bomb aria-hidden style={{ left: leftOf(defuse, s) }} className="absolute -top-[19px] h-3.5 w-3.5 -translate-x-[11px] text-[var(--good)]" />
+              )}
             </span>
           </div>
         );

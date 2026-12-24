@@ -253,6 +253,15 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, max: number): stri
   return `${s}…`;
 }
 
+/** Most two texts side by side may take of `room`: all they need while both fit, else the longer one gives way first. */
+export function shareWidth(a: number, b: number, room: number): [number, number] {
+  if (a + b <= room) return [a, b];
+  const half = room / 2;
+  if (a <= half) return [a, room - a];
+  if (b <= half) return [room - b, b];
+  return [half, half];
+}
+
 /** Whole words on at most `max` lines; the last one is cut when there is more. */
 function wrapText(ctx: CanvasRenderingContext2D, text: string, width: number, max: number): string[] {
   const lines: string[] = [];
@@ -326,16 +335,18 @@ export function drawExportOverlay(
   const gap = 5 * u;
   let y = titleH + 6 * u;
   for (const k of feed) {
-    ctx.font = nameFont;
-    const killer = fitText(ctx, k.attackerName, size * 0.24);
-    const victim = fitText(ctx, k.victimName, size * 0.24);
-    const wKiller = ctx.measureText(killer).width;
-    const wVictim = ctx.measureText(victim).width;
     ctx.font = gunFont;
     const gun = overlay.weapon?.(k.weapon) || "›";
     const wGun = ctx.measureText(gun).width;
     const wHead = k.headshot ? 9 * u + gap : 0;
-    const w = 12 * u + wKiller + gap + wGun + gap + wHead + wVictim;
+    const rest = 12 * u + gap + wGun + gap + wHead;
+    ctx.font = nameFont;
+    const [maxKiller, maxVictim] = shareWidth(ctx.measureText(k.attackerName).width, ctx.measureText(k.victimName).width, size - 2 * pad - rest);
+    const killer = fitText(ctx, k.attackerName, maxKiller);
+    const victim = fitText(ctx, k.victimName, maxVictim);
+    const wKiller = ctx.measureText(killer).width;
+    const wVictim = ctx.measureText(victim).width;
+    const w = rest + wKiller + wVictim;
     let x = size - pad - w;
     plate(x, y, w, rowH, 4 * u);
     x += 6 * u;

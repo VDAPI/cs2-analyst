@@ -4,9 +4,8 @@
  * and a slow beat in between. No React.
  */
 import { clockSeconds } from "@/lib/replay/clock";
-import { LEADER_BEAT_MS, type LiveCursor, type LiveState } from "@/lib/replay/live";
+import { LEADER_BEAT_MS, type LeaderNotes, type LiveCursor, type LiveState } from "@/lib/replay/live";
 import { leaderTick, nextSeq } from "@/lib/replay/live-sync";
-import type { NoteShape } from "@/lib/replay/notes";
 import { TICK_RATE } from "@/lib/replay/types";
 import { playhead, useReplayPlayer } from "@/stores/replay-player";
 import type { Stage } from "../stage/stage-context";
@@ -21,6 +20,9 @@ const CURSOR_PAUSE_MS = 10_000;
 const JUMP_S = 0.08;
 
 export type Refusal = "taken" | "handed" | "ended";
+
+/** The leader's open note and sketch. */
+export type OwnNotes = Omit<LeaderNotes, "round" | "note"> & { note: string | null };
 
 export interface LeaderHandlers {
   /** `taken`: leads from another device now. `handed`: somebody else leads. */
@@ -37,7 +39,7 @@ export class Leader {
   private flying = 0;
   private flyingShapes = false;
   private again = false;
-  private shapes: NoteShape[] = [];
+  private notes: OwnNotes = { note: null, drawing: false, shapes: [] };
   private shapesDirty = true;
   private stops: (() => void)[] = [];
   private active = false;
@@ -56,10 +58,10 @@ export class Leader {
     private readonly handlers: LeaderHandlers
   ) {}
 
-  start(lastSeq: number, shapes: NoteShape[]) {
+  start(lastSeq: number, notes: OwnNotes) {
     this.active = true;
     this.seq = lastSeq;
-    this.shapes = shapes;
+    this.notes = notes;
     this.stops = [
       useReplayPlayer.subscribe((s, prev) => {
         if (this.held) return;
@@ -81,10 +83,12 @@ export class Leader {
     this.stops = [];
   }
 
-  setShapes(shapes: NoteShape[]) {
-    if (shapes === this.shapes || (shapes.length === 0 && this.shapes.length === 0)) return;
-    this.shapes = shapes;
-    this.shapesDirty = true;
+  setNotes(next: OwnNotes) {
+    const { note, drawing, shapes } = this.notes;
+    const redrawn = next.shapes !== shapes && next.shapes.length + shapes.length > 0;
+    if (!redrawn && next.note === note && next.drawing === drawing) return;
+    this.notes = next;
+    if (redrawn) this.shapesDirty = true;
     if (this.active) this.schedule(FAST_MS);
   }
 
@@ -177,6 +181,8 @@ export class Leader {
       speed: s.speed,
       selected: s.selected,
       view: this.stage.getView(),
+      note: this.notes.note,
+      drawing: this.notes.drawing,
       ...(loading || !s.round ? { loading: true } : { clock: Math.round(clockSeconds(s.round, playhead()) * 10) / 10 }),
     };
   }
@@ -198,7 +204,7 @@ export class Leader {
     this.seq = nextSeq(this.seq, at);
     // A drawing of another moment would lie on the held one.
     const withShapes = this.shapesDirty && !this.held;
-    const shapes = this.shapes;
+    const { shapes } = this.notes;
     if (withShapes) this.shapesDirty = false;
     this.sent = { state, at };
     this.lastSent = Date.now();

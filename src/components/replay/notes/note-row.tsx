@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Check, EyeOff, Lock, Pencil, Trash2, Users } from "lucide-react";
 import { useToast } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
@@ -8,6 +8,7 @@ import { fmtClock } from "@/lib/replay/clock";
 import type { ReplayNote } from "@/lib/replay/notes";
 import { cn } from "@/lib/utils/cn";
 import { useNotesApi, type Sketch } from "./notes-store";
+import { useAskTwice } from "./use-ask-twice";
 import { preloadDrawTools, usePencil } from "./use-pencil";
 
 const focusRing = "focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none";
@@ -57,16 +58,11 @@ function Row({
 /** Trash that asks once more in place. */
 function RemoveButton({ onRemove }: { onRemove: () => void }) {
   const t = useT();
-  const [asking, setAsking] = useState(false);
-  useEffect(() => {
-    if (!asking) return;
-    const timer = setTimeout(() => setAsking(false), 3000);
-    return () => clearTimeout(timer);
-  }, [asking]);
+  const { asking, press } = useAskTwice(onRemove);
   return (
     <button
       type="button"
-      onClick={() => (asking ? onRemove() : setAsking(true))}
+      onClick={press}
       aria-label={t(asking ? "replay2d.draw.removeSure" : "replay2d.draw.remove")}
       title={t("replay2d.draw.remove")}
       className={cn(
@@ -122,6 +118,31 @@ export function NoteRow({ note, current }: { note: ReplayNote; current: boolean 
   const { unseenBy } = note;
   /** A coach's check = the whole team watched it; a player's = they did. */
   const watched = !note.shared || !note.seen ? null : unseenBy ? (unseenBy.length === 0 ? t("replay2d.draw.allSeen") : null) : mine ? null : t("replay2d.draw.seen");
+  /** One line; the open note shows every name. */
+  const meta = (
+    <span className={cn("flex items-center gap-x-1.5 text-[13px] text-[var(--text-tertiary)]", current && "flex-wrap")}>
+      {inTeam && !note.shared ? (
+        <>
+          <Lock className="h-3 w-3 shrink-0" aria-hidden />
+          {t("replay2d.draw.onlyYou")}
+        </>
+      ) : (
+        inTeam && <span className="min-w-8 shrink-0 max-w-[45%] truncate">{note.author.name || t("replay2d.draw.member")}</span>
+      )}
+      {!note.seen && (
+        <span className="flex shrink-0 items-center gap-1 font-semibold text-[var(--accent-2)]">
+          <span aria-hidden className="ml-1 h-1.5 w-1.5 rounded-full bg-[var(--accent-2)]" />
+          {t("replay2d.draw.isNew")}
+        </span>
+      )}
+      {unseenBy && unseenBy.length > 0 && (
+        <span className={cn("ml-1 flex min-w-0 items-center gap-1", current && "break-words")} title={unseenBy.map((n) => n || t("replay2d.draw.member")).join(", ")}>
+          <EyeOff className="h-3 w-3 shrink-0" aria-hidden />
+          <span className={cn("min-w-0", !current && "truncate")}>{t("replay2d.draw.unseenBy", { names: shortNames(unseenBy, t("replay2d.draw.member")) })}</span>
+        </span>
+      )}
+    </span>
+  );
   return (
     <Row
       id={note.id}
@@ -142,46 +163,28 @@ export function NoteRow({ note, current }: { note: ReplayNote; current: boolean 
         ) : null
       }
       below={
-        current && inTeam && !note.shared ? (
-          <button
-            type="button"
-            onClick={() => void run(store.getState().share(note.id))}
-            className={cn("mb-2 ml-[52px] flex h-10 pointer-coarse:h-11 items-center gap-2 rounded-lg border border-[var(--border-hover)] px-3 text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]", focusRing)}
-          >
-            <Users className="h-4 w-4" aria-hidden />
-            {t("replay2d.draw.share")}
-          </button>
+        current ? (
+          // Under the buttons, so it has the whole width.
+          <>
+            <div className="-mt-2 pb-2.5 pl-16 pr-3 leading-5">{meta}</div>
+            {inTeam && !note.shared && (
+              <button
+                type="button"
+                onClick={() => void run(store.getState().share(note.id))}
+                className={cn("mb-2 ml-16 flex h-10 pointer-coarse:h-11 items-center gap-2 rounded-lg border border-[var(--border-hover)] px-3 text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]", focusRing)}
+              >
+                <Users className="h-4 w-4" aria-hidden />
+                {t("replay2d.draw.share")}
+              </button>
+            )}
+          </>
         ) : null
       }
     >
       <span className={cn("block break-words", note.text ? "text-[var(--text-primary)]" : "text-[var(--text-secondary)]")}>
         {note.text || t("replay2d.draw.drawing")}
       </span>
-      <span className="flex items-center gap-1.5 text-[13px] text-[var(--text-tertiary)]">
-        {inTeam && !note.shared ? (
-          <>
-            <Lock className="h-3 w-3 shrink-0" aria-hidden />
-            {t("replay2d.draw.onlyYou")}
-          </>
-        ) : (
-          inTeam && <span className="truncate">{note.author.name || t("replay2d.draw.member")}</span>
-        )}
-        {!note.seen && (
-          <span className="flex shrink-0 items-center gap-1 font-semibold text-[var(--accent-2)]">
-            <span aria-hidden className="ml-1 h-1.5 w-1.5 rounded-full bg-[var(--accent-2)]" />
-            {t("replay2d.draw.isNew")}
-          </span>
-        )}
-      </span>
-      {unseenBy && unseenBy.length > 0 && (
-        <span
-          className="flex items-start gap-1.5 text-[13px] text-[var(--text-tertiary)]"
-          title={unseenBy.map((n) => n || t("replay2d.draw.member")).join(", ")}
-        >
-          <EyeOff className="mt-1 h-3 w-3 shrink-0" aria-hidden />
-          <span className="min-w-0 break-words">{t("replay2d.draw.unseenBy", { names: shortNames(unseenBy, t("replay2d.draw.member")) })}</span>
-        </span>
-      )}
+      {!current && meta}
     </Row>
   );
 }

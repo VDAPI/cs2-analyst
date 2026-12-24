@@ -7,9 +7,9 @@ import { playhead, useReplayPlayer } from "@/stores/replay-player";
 import { useClipStore } from "../clip/clip-store";
 import { useStage, useStageLayer, type StageLayer } from "../stage/stage-context";
 import { drawNoteShapes, shapeCovers } from "./draw-shapes";
-import { useNotesApi } from "./notes-store";
+import { focusNow, useNotesApi } from "./notes-store";
 
-/** Drawings step back behind the opened one, or while a new one is made. */
+/** Drawings step back behind the one whose sentence is shown, or behind a sketch. */
 const OTHERS_ALPHA = 0.3;
 
 /** A clip carries only its author's drawings, so while one is cut the map shows just those. */
@@ -25,27 +25,32 @@ export function useNotesLayer() {
       under: true,
       draw: ({ ctx, tick, project, ui }) => {
         const { playing, round } = useReplayPlayer.getState();
-        const { notes, activeId, sketch, drafts, drawing, viewerId } = store.getState();
-        const shown = (n: (typeof notes)[number]) =>
-          inFilm(n.author.id, viewerId) &&
-          n.roundNumber === round?.number && !(drawing && n.id === sketch?.noteId) && noteAlpha(n.tick, tick) > 0;
-        const opened = notes.some((n) => n.id === activeId && shown(n));
+        const state = store.getState();
+        const { notes, sketch, drafts, drawing, leader, viewerId } = state;
+        const { noteId, sketching, hidden } = focusNow(state, tick);
+        // On the film every one of them is at full strength.
+        const cutting = useClipStore.getState().range !== null;
+        const others = !cutting && (sketching || noteId) ? OTHERS_ALPHA : 1;
         for (const n of notes) {
-          if (!shown(n)) continue;
-          const alpha = noteAlpha(n.tick, tick) * (drawing || (opened && n.id !== activeId) ? OTHERS_ALPHA : 1);
-          drawNoteShapes(ctx, noteShapes(n), project, ui, alpha);
+          if (n.roundNumber !== round?.number || n.id === hidden || !inFilm(n.author.id, viewerId)) continue;
+          drawNoteShapes(ctx, noteShapes(n), project, ui, noteAlpha(n.tick, tick) * (n.id === noteId ? 1 : others));
         }
-        if (drawing || playing) return;
-        for (const s of drafts) if (s.round === round?.number) drawNoteShapes(ctx, s.shapes, project, ui, noteAlpha(s.tick, tick));
-        if (sketch?.round === round?.number && sketch) drawNoteShapes(ctx, sketch.shapes, project, ui, noteAlpha(sketch.tick, tick));
+        // The leader's sketch is on the map of a viewer, not the viewer's own.
+        if (drawing || playing || leader) return;
+        const waiting = noteId ? others : 1;
+        for (const s of drafts) if (s.round === round?.number) drawNoteShapes(ctx, s.shapes, project, ui, noteAlpha(s.tick, tick) * waiting);
+        if (sketch?.round === round?.number && sketch) drawNoteShapes(ctx, sketch.shapes, project, ui, noteAlpha(sketch.tick, tick) * waiting);
       },
       covers: (project, ui) => {
         const { round } = useReplayPlayer.getState();
-        const { notes, sketch, drawing, viewerId } = store.getState();
+        const state = store.getState();
+        const { notes, sketch, drawing, viewerId } = state;
         const at = playhead();
-        if (drawing) return [];
+        const { sketching } = focusNow(state, at);
+        // The sketch has the map to itself. The tools and the live session bring its own spots.
+        if (sketching) return !drawing && !state.leader && sketch ? shapeCovers(sketch.shapes, project, ui) : [];
         return notes
-          .filter((n) => n.drawing && inFilm(n.author.id, viewerId) && n.roundNumber === round?.number && n.id !== sketch?.noteId && noteAlpha(n.tick, at) > 0)
+          .filter((n) => n.drawing && inFilm(n.author.id, viewerId) && n.roundNumber === round?.number && noteAlpha(n.tick, at) > 0)
           .flatMap((n) => shapeCovers(noteShapes(n), project, ui));
       },
     }),

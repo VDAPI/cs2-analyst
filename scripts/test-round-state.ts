@@ -13,7 +13,7 @@
 import type { FindingView } from "@/lib/findings/view";
 import {
   aliveAt, buildRoundState, criticalMoments, isGunKill, lastKillIndex, listedMoments, moments, roundEvents, roundKills,
-  roundPlayers, stepEvent,
+  roundPlayers, shownCritical, stepEvent,
 } from "@/lib/replay/round-state";
 import {
   deathGroups, deathTargets, freeX, hitTarget, lane, LINES_HEIGHT, MARK_GAP, MIDDLE, mistakeMarks, ROW_Y, rowTargets, rulerMarks,
@@ -257,6 +257,21 @@ const vs = (a: { CT: number; T: number }) => `${a.CT}v${a.T}`;
   check("no amounts recorded: nothing to show", buys[3] === undefined);
   const early = roundBuys(match.map((r) => ({ ...r, players: [{ steamId: "b", equipValue: 200, money: 0 }] })), roster, [{ roundId: "r2", steamId: "b", weapon: "weapon_ak47", tick: 100 }]);
   check("amounts read before the buying ended are not shown at all", Object.keys(early).length === 0);
+}
+
+// ─── selected player, several notes on one mark ──────────
+{
+  const critical = new Map([["c1", finding(5, "c1", "high")], ["c2", finding(9, "c2", "high")]]);
+  check('nobody selected: every "!" shows', shownCritical(critical, null).size === 2);
+  check('a selected player keeps only their "!"', [...shownCritical(critical, "c2").keys()].join() === "c2" && shownCritical(critical, "t1").size === 0);
+
+  const tail = 9;
+  check("a mark with a number keeps its place when nothing is near", freeX(100, [], 300, tail) === 100);
+  for (const other of [92, 100, 108, 115]) {
+    const x = freeX(100, [other], 300, tail);
+    check(`its number stays off a mark at ${other}`, x - other >= MARK_GAP || other - x >= MARK_GAP + tail);
+  }
+  check("its number stays on the timeline", freeX(300, [], 300, tail) + tail <= 295);
 }
 
 console.log();

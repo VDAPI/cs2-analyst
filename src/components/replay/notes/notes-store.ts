@@ -7,12 +7,14 @@
 import { createContext, useContext } from "react";
 import { createStore, useStore, type StoreApi } from "zustand";
 import { canWriteNotes, notesAudience } from "@/lib/replay/note-access";
-import { MAX_NOTE_TEXT, noteShapes, type NewNote, type NoteColor, type NoteShape, type ReplayNote } from "@/lib/replay/notes";
+import { noteShapes, textLimit, type NewNote, type NoteColor, type NoteShape, type ReplayNote } from "@/lib/replay/notes";
 import { clockAt, fmtClock } from "@/lib/replay/clock";
-import type { DrawTool } from "@/lib/replay/sketch";
+import type { LeaderNotes } from "@/lib/replay/live";
+import { noteAlpha, type DrawTool } from "@/lib/replay/sketch";
 import type { ReplayViewer } from "@/lib/replay/types";
 import { playhead, useReplayPlayer } from "@/stores/replay-player";
 import { useClipStore } from "../clip/clip-store";
+import { notesFocus, type NotesFocus } from "./focus";
 import { orderNotes } from "./order";
 
 export interface Sketch {
@@ -24,6 +26,8 @@ export interface Sketch {
   clock: string;
   shapes: NoteShape[];
   text: string;
+  /** Letters the sentence may have. */
+  maxText: number;
   /** Earlier drawings, for undo. */
   past: NoteShape[][];
 }
@@ -53,20 +57,24 @@ export interface NotesState {
   /** The line under the finger right now, for the live session. */
   stroke: NoteShape | null;
   saving: boolean;
+  /** What the leader of the live session has on the map, while watching along. */
+  leader: LeaderNotes | null;
   /** The list is on the screen, so the map needn't repeat the sentence. */
   listOpen: boolean;
 
   reloadNotes: () => Promise<void>;
-  /** Pauses and draws, always here and now. A sketch with words from before waits on the list, one without is gone. */
+  /**
+   * Draws here and now; the pencil never moves playback. A drawing without
+   * words that is on the map at this moment comes along and goes on, any other
+   * one gives way to the new one; a sketch with words waits on the list.
+   */
   startDrawing: () => void;
   /** Goes back to a waiting sketch, at its moment. */
   openDraft: (id: string) => void;
   /** Changes the words and the drawing of the viewer's own saved note. */
   editNote: (note: ReplayNote) => void;
-  /** Leaves the tools. Words stay on the list; a drawing without any stays only for the clip opened from here. */
+  /** Leaves the tools. The sketch stays at its moment until the next one, on the list only with words. */
   stopDrawing: () => void;
-  /** The clip was closed: a drawing without words goes with it. */
-  dropSpent: () => void;
   setTool: (tool: DrawTool) => void;
   setColor: (color: NoteColor) => void;
   setText: (text: string) => void;
@@ -82,6 +90,8 @@ export interface NotesState {
   open: (note: ReplayNote) => void;
   markSeen: (ids: string[]) => void;
   setListOpen: (open: boolean) => void;
+  /** Null = no longer watching along. */
+  followLeader: (leader: LeaderNotes | null) => void;
 }
 
 export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreApi<NotesState> {
@@ -142,6 +152,7 @@ export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreAp
       drafts: [],
       stroke: null,
       saving: false,
+      leader: null,
       listOpen: false,
 
       reloadNotes: async () => {
@@ -159,9 +170,13 @@ export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreAp
         if (drawing || !canWrite || !player.round || player.status !== "ready") return;
         const round = player.round.number;
         const tick = Math.round(playhead());
-        // Put away a moment ago, right here: go on with it.
-        if (sketch && sketch.noteId === null && sketch.round === round && Math.abs(sketch.tick - tick) <= 1) return drawAt(sketch, get().drafts);
-        const fresh: Sketch = { id: `s${++sketches}`, noteId: null, round, tick, clock: clockAt(player.round, tick), shapes: [], text: "", past: [] };
+        const now = { round, tick, clock: clockAt(player.round, tick) };
+        if (sketch && sketch.noteId === null && sketch.round === round) {
+          // Put away a moment ago, right here: go on with it.
+          if (Math.abs(sketch.tick - tick) <= 1) return drawAt(sketch, get().drafts);
+          if (!hasText(sketch) && noteAlpha(sketch.tick, tick) > 0) return drawAt({ ...sketch, ...now }, get().drafts);
+        }
+        const fresh: Sketch = { id: `s${++sketches}`, noteId: null, ...now, shapes: [], text: "", maxText: textLimit(), past: [] };
         drawAt(fresh, putAside());
       },
       openDraft: (id) => {
@@ -173,23 +188,16 @@ export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreAp
       },
       editNote: (note) => {
         const { id, roundNumber: round, tick, text } = note;
-        drawAt({ id, noteId: id, round, tick, clock: fmtClock(note.clock), shapes: noteShapes(note), text, past: [] }, putAside());
+        drawAt({ id, noteId: id, round, tick, clock: fmtClock(note.clock), shapes: noteShapes(note), text, maxText: textLimit(text), past: [] }, putAside());
       },
       stopDrawing: () => {
         set({ drawing: false, stroke: null });
         const { sketch } = get();
-        if (!sketch || keeps(sketch)) return;
-        if (sketch.noteId || sketchEmpty(sketch)) return set({ sketch: null });
-        // The scissors put the pencil away and open the clip at once.
-        queueMicrotask(() => get().dropSpent());
-      },
-      dropSpent: () => {
-        const { sketch, drawing } = get();
-        if (sketch && !drawing && !keeps(sketch) && !useClipStore.getState().range) set({ sketch: null });
+        if (sketch?.noteId || sketchEmpty(sketch)) set({ sketch: null });
       },
       setTool: (tool) => set({ tool }),
       setColor: (color) => set({ color }),
-      setText: (text) => editSketch(() => ({ text: text.slice(0, MAX_NOTE_TEXT) })),
+      setText: (text) => editSketch((s) => ({ text: text.replace(/\s*[\r\n]+\s*/g, " ").slice(0, s.maxText) })),
       addShape: (shape) => editSketch((s) => ({ shapes: [...s.shapes, shape], past: [...s.past, s.shapes] })),
       undo: () => editSketch((s) => (s.past.length ? { shapes: s.past[s.past.length - 1], past: s.past.slice(0, -1) } : {})),
       clear: () => editSketch((s) => (s.shapes.length ? { shapes: [], past: [...s.past, s.shapes] } : {})),
@@ -248,7 +256,25 @@ export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreAp
         void send("/seen", "POST", { ids: fresh });
       },
       setListOpen: (listOpen) => set({ listOpen }),
+      followLeader: (leader) => {
+        const { leader: was, activeId } = get();
+        if (was === leader) return;
+        if (was && leader && was.round === leader.round && was.note === leader.note && was.drawing === leader.drawing && was.shapes === leader.shapes) return;
+        // The one they opened stays open when the viewer goes on alone.
+        set({ leader, activeId: (!leader?.drawing && leader?.note) || activeId });
+      },
     };
+  });
+}
+
+/** The focus at the player's moment, or at `tick` for the canvas. */
+export function focusNow(s: NotesState, tick?: number): NotesFocus {
+  const p = useReplayPlayer.getState();
+  return notesFocus(s, {
+    round: p.status === "ready" ? (p.round?.number ?? null) : null,
+    tick: tick ?? p.tick,
+    playing: p.playing,
+    onlyBy: useClipStore.getState().range ? s.viewerId : null,
   });
 }
 

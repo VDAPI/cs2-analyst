@@ -37,6 +37,8 @@ export const clipShareSchema = z
       .array(z.object({ tick, shapes: z.array(noteShapeSchema).min(1).max(MAX_SHAPES), text: z.string().max(MAX_NOTE_TEXT).optional() }))
       .refine(drawingsFit, "Drawings too large")
       .optional(),
+    /** The server made sure `drawings` are the author's when the link was made; never taken from a request. */
+    checked: z.literal(true).optional(),
   })
   .transform((c) => ({ ...c, segments: c.segments ?? [{ from: c.from, to: c.to }] }))
   .refine(

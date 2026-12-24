@@ -5,6 +5,9 @@ import { Radio } from "lucide-react";
 import { Button } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { canLead } from "@/lib/live/rules";
+import { cn } from "@/lib/utils/cn";
+import { useAskTwice } from "../notes/use-ask-twice";
+import type { LiveController } from "./controller";
 import { LeaderPlace } from "./leader-place";
 import { LiveDot } from "./live-dot";
 import { useLive } from "./live-provider";
@@ -87,10 +90,24 @@ export function LiveControl() {
       )}
       <LivePeople key={view.role === "leading" ? "lead" : "watch"} />
       {view.role === "leading" && (
-        <Button variant="secondary" className="h-10 bg-[var(--surface-2)] px-3.5" onClick={() => void controller.end()}>
-          {t("replay2d.live.end")}
-        </Button>
+        <EndButton controller={controller} watched={view.members.length > 0} />
       )}
     </div>
+  );
+}
+
+/** Ends the session for everybody, so with somebody watching it asks once more in place. */
+function EndButton({ controller, watched }: { controller: LiveController; watched: boolean }) {
+  const t = useT();
+  const { asking, press } = useAskTwice(() => void controller.end());
+  const sure = asking && watched;
+  return (
+    <Button
+      variant="secondary"
+      className={cn("h-10 min-w-[6.5rem] bg-[var(--surface-2)] px-3.5", sure && "bg-[var(--mistake-muted)] text-[var(--mistake)] hover:text-[var(--mistake)]")}
+      onClick={watched ? press : () => void controller.end()}
+    >
+      {t(sure ? "replay2d.live.endSure" : "replay2d.live.end")}
+    </Button>
   );
 }

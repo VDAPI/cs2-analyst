@@ -4,7 +4,7 @@
  * read `getView()` through `subscribe`.
  */
 import { clockAt, fmtClock } from "@/lib/replay/clock";
-import type { LiveEvent, LiveMember, LiveSession, LiveState } from "@/lib/replay/live";
+import type { LeaderNotes, LiveCursor, LiveEvent, LiveMember, LiveSession, LiveState } from "@/lib/replay/live";
 import type { CursorTrail, CursorView } from "@/lib/replay/live-cursor";
 import { isNewer, leaderClock, leaderTick } from "@/lib/replay/live-sync";
 import type { NoteShape } from "@/lib/replay/notes";
@@ -12,7 +12,7 @@ import { useReplayPlayer } from "@/stores/replay-player";
 import type { Stage } from "../stage/stage-context";
 import { LiveConnection, type LinkStatus, type PostResult } from "./connection";
 import type { Follower } from "./follower";
-import type { Leader, Refusal } from "./leader";
+import type { Leader, OwnNotes, Refusal } from "./leader";
 import { forget, recall, remember } from "./memory";
 
 export type LiveRole = "none" | "leading" | "following" | "solo";
@@ -65,6 +65,7 @@ const EMPTY: LiveView = {
   fresh: false,
 };
 const NO_SHAPES: NoteShape[] = [];
+const NO_NOTES: OwnNotes = { note: null, drawing: false, shapes: NO_SHAPES };
 /** What the viewer touches when they want to look around alone. */
 const CONTROLS = ["seek", "seekBy", "play", "pause", "togglePlay", "setSpeed", "loadRound"] as const;
 
@@ -72,6 +73,7 @@ export class LiveController {
   private view: LiveView = EMPTY;
   private listeners = new Set<() => void>();
   private noteListeners = new Set<() => void>();
+  private leaderListeners = new Set<() => void>();
   private link: LiveConnection;
   private mounted = false;
   /** Null until the tools are here. */
@@ -84,8 +86,10 @@ export class LiveController {
   private at = 0;
   private autoJoin: boolean;
   private waited = false;
-  private sketch: NoteShape[] = NO_SHAPES;
+  private notes: OwnNotes = NO_NOTES;
   private held = false;
+  /** We ended it: no need to be told. */
+  private ending = false;
   private stops: (() => void)[] = [];
 
   constructor(private readonly options: ControllerOptions) {
@@ -108,6 +112,11 @@ export class LiveController {
   onNotes = (cb: () => void) => {
     this.noteListeners.add(cb);
     return () => void this.noteListeners.delete(cb);
+  };
+  /** The leader's place or notes changed. */
+  onLeader = (cb: () => void) => {
+    this.leaderListeners.add(cb);
+    return () => void this.leaderListeners.delete(cb);
   };
 
   mount(): () => void {
@@ -157,8 +166,11 @@ export class LiveController {
   }
 
   async end() {
+    this.ending = true;
     const res = await this.link.post("", null, "DELETE");
-    if (!res.ok) this.options.onNotice("failed");
+    if (res.ok) return;
+    this.ending = false;
+    this.options.onNotice("failed");
   }
 
   /** Join, or come back to the leader. */
@@ -187,14 +199,14 @@ export class LiveController {
     this.leader?.hold(on);
   }
 
-  /** Our drawing in progress (leader). */
-  setSketch(shapes: NoteShape[]) {
-    this.sketch = shapes;
-    this.leader?.setShapes(shapes);
+  /** Our open note and the drawing in progress (leader). */
+  setNotes(notes: OwnNotes) {
+    this.notes = notes;
+    this.leader?.setNotes(notes);
   }
 
   /** Where our pointer is (leader). */
-  setCursor(cursor: { x: number; y: number; z?: number }) {
+  setCursor(cursor: LiveCursor) {
     this.leader?.setCursor(cursor);
   }
 
@@ -214,10 +226,12 @@ export class LiveController {
     return { round: state.round, clock: seconds == null ? null : fmtClock(seconds) };
   }
 
-  /** The leader's drawing, for the map. */
-  leaderShapes(): NoteShape[] {
-    if (this.view.role !== "following" || !this.state) return NO_SHAPES;
-    return this.state.round === useReplayPlayer.getState().round?.number ? (this.state.shapes ?? NO_SHAPES) : NO_SHAPES;
+  /** The leader's open note and drawing, while we watch along. */
+  leaderNotes(): LeaderNotes | null {
+    const { state } = this;
+    if (this.view.role !== "following" || !state) return null;
+    const shapes = state.shapes ?? NO_SHAPES;
+    return { round: state.round, note: state.note, drawing: state.drawing ?? shapes.length > 0, shapes };
   }
 
   // ── Events ───────────────────────────────────────────────
@@ -262,6 +276,7 @@ export class LiveController {
       this.state = e.state;
       this.at = e.at;
       this.seq = e.seq;
+      this.leaderListeners.forEach((cb) => cb());
     }
     if (before && this.isMine(before) && !this.isMine(e.session)) {
       this.options.onNotice("leads", e.session.leader.name);
@@ -278,7 +293,7 @@ export class LiveController {
     }
   }
 
-  private onCursor(cursor: Parameters<CursorTrail["push"]>[0]) {
+  private onCursor(cursor: LiveCursor) {
     if (this.view.role !== "following" || !this.trail) return;
     this.trail.push(cursor, performance.now());
     this.options.stage.invalidate();
@@ -291,7 +306,7 @@ export class LiveController {
     this.state = { ...state, shapes: state.shapes ?? this.state?.shapes };
     if (this.view.role === "leading") return;
     this.follower?.update(this.state, at);
-    if (state.shapes) this.options.stage.invalidate();
+    this.leaderListeners.forEach((cb) => cb());
   }
 
   /** After a reload, or opened from an invitation. */
@@ -322,7 +337,7 @@ export class LiveController {
     this.leader = new kit.Leader(key, this.options.stage, this.link, { onRefused: this.refused });
     this.set({ role: "leading" });
     void this.announce();
-    this.leader.start(this.seq, this.sketch);
+    this.leader.start(this.seq, this.notes);
     this.leader.hold(this.held);
   }
 
@@ -350,7 +365,9 @@ export class LiveController {
     if (this.view.session) forget(this.options.matchId);
     if (this.view.session || was !== "none") this.set({ session: null, role: "none", members: [], leaderOnline: false, team: [] });
     this.options.stage.invalidate();
-    if (was !== "none" || notice === "gone") this.options.onNotice(notice);
+    const mine = this.ending;
+    this.ending = false;
+    if ((was !== "none" && !mine) || notice === "gone") this.options.onNotice(notice);
   }
 
   // ── Inside ───────────────────────────────────────────────

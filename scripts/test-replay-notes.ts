@@ -17,17 +17,19 @@ import {
   countPoints,
   drawingAnchor,
   MAX_DRAWING_POINTS,
-  MAX_NOTE_TEXT,
+  MAX_NEW_TEXT,
   MAX_POINTS,
   noteShapes,
+  textLimit,
   type NoteShape,
 } from "@/lib/replay/notes";
-import { newNoteSchema, parseDrawing } from "@/lib/replay/note-schema";
+import { newNoteSchema, noteSchema, parseDrawing } from "@/lib/replay/note-schema";
 import { curveThrough, noteAlpha, type Pt } from "@/lib/replay/sketch";
 import { finishArrow, finishShape, finishStroke, simplify } from "@/lib/replay/stroke";
 import { bodyLimitFor } from "@/lib/security/body-limit";
 import { shapeCovers } from "@/components/replay/notes/draw-shapes";
-import { quietSide } from "@/components/replay/notes/quiet-side";
+import { notesFocus, type FocusInput } from "@/components/replay/notes/focus";
+import { boxCovers, quietSide } from "@/components/replay/notes/quiet-side";
 import { nextStep, orderNotes, withSketches } from "@/components/replay/notes/order";
 
 const checks: [string, boolean][] = [];
@@ -69,8 +71,8 @@ check("nothing to share twice or without a team", !canShareNote({ userId: "pov",
 check("who hasn't watched: coach and owner only", seesUnseenBy(coach) && seesUnseenBy(owner) && !seesUnseenBy(player) && !seesUnseenBy(alone));
 
 const link = { demo: false, shareKind: "moment" };
-check("moment and clip links show their author's notes", publicNotesAllowed(link) && publicNotesAllowed({ ...link, shareKind: "clip" }));
-check("report links and /demo show none", !publicNotesAllowed({ ...link, shareKind: "report" }) && !publicNotesAllowed({ ...link, demo: true }));
+check("moment links show their author's notes", publicNotesAllowed(link));
+check("clip links, report links and /demo show none", !publicNotesAllowed({ ...link, shareKind: "clip" }) && !publicNotesAllowed({ ...link, shareKind: "report" }) && !publicNotesAllowed({ ...link, demo: true }));
 
 // ─── Schema ────────────────────────────────────────────────
 const arrow: NoteShape = { type: "arrow", color: "ct", points: [[0, 0], [100, 50]] };
@@ -81,7 +83,12 @@ const note = (text: string, shapes: NoteShape[]) => newNoteSchema.safeParse({ ro
 check("a sentence, a drawing or both", note("a", []).success && note("", [arrow]).success && note("a", [arrow]).success);
 check("nothing at all is refused", !note("", []).success && !note("  \n ", []).success);
 check("one line, no control characters", note(" a\u0000b\nc ", []).data?.text === "a b c");
-check(`text up to ${MAX_NOTE_TEXT}`, note("x".repeat(MAX_NOTE_TEXT), []).success && !note("x".repeat(MAX_NOTE_TEXT + 1), []).success);
+check(`text up to ${MAX_NEW_TEXT}`, note("x".repeat(MAX_NEW_TEXT), []).success && !note("x".repeat(MAX_NEW_TEXT + 1), []).success);
+{
+  const old = "x".repeat(270);
+  const edit = (text: string) => noteSchema(textLimit(old)).safeParse({ round: 5, tick: 100, text, drawing: drawing([]) });
+  check("a longer sentence from before is corrected without losing a letter, but doesn't grow", edit(old).data?.text === old && !edit(`${old}x`).success && textLimit("short") === MAX_NEW_TEXT);
+}
 check("a team id in the request is dropped", !("teamId" in (newNoteSchema.parse({ round: 1, tick: 1, text: "a", drawing: drawing([]), teamId: "T9" }) as object)));
 check("coordinates off the world are refused", !note("", [{ ...arrow, points: [[0, 0], [1e9, 0]] }]).success);
 check("not a number is refused", !note("", [{ type: "pin", color: "lime", at: [Number.NaN, 0] }]).success);
@@ -90,7 +97,7 @@ const long = (n: number): NoteShape => ({ type: "pen", color: "t", points: Array
 check("a stroke over the point limit is refused", !note("", [long(MAX_POINTS + 1)]).success);
 check("a drawing over the total is refused", !note("", Array.from({ length: 10 }, () => long(MAX_POINTS))).success);
 const full = Array.from({ length: Math.floor(MAX_DRAWING_POINTS / 40) }, () => long(40));
-const body = JSON.stringify({ round: 1, tick: 1, text: "ą".repeat(MAX_NOTE_TEXT), drawing: drawing(full) });
+const body = JSON.stringify({ round: 1, tick: 1, text: "ą".repeat(MAX_NEW_TEXT), drawing: drawing(full) });
 check("the fullest drawing fits the request limit", note("", full).success && Buffer.byteLength(body) < (bodyLimitFor("/api/matches/x/notes") ?? Infinity) / 2);
 
 check("anchor: pin, arrow tip, middle of a stroke, none", [
@@ -150,12 +157,37 @@ check("fades at the ends", noteAlpha(1000, 1000 + 185) > 0 && noteAlpha(1000, 10
 
 // ─── The sentence over the map ─────────────────────────────
 {
-  const box = { y: 564, w: 300, h: 30 };
-  const side = (...xs: number[]) => quietSide(xs.map((x) => ({ x, y: 580 })), 800, box);
+  const map = { w: 800, h: 600 };
+  const box = { w: 300, h: 30 };
+  const side = (...xs: number[]) => quietSide(xs.map((x) => ({ x, y: 580 })), map, box);
   check("the sentence stays in the middle when nobody stands there", side() === "center" && side(60, 740) === "center");
   check("it steps aside from a player at the bottom", side(400) === "left" && side(400, 100) === "right");
-  check("no better corner: the middle", side(400, 100, 700) === "center");
-  check("players higher up don't count", quietSide([{ x: 400, y: 300 }], 800, box) === "center");
+  check("somebody everywhere below: the top, unless buttons are there", side(400, 100, 700) === "top" && quietSide([100, 400, 700].map((x) => ({ x, y: 580 })), map, box, []) === "center");
+  check("no better place at the top either: the middle", quietSide([...[100, 400, 700].map((x) => ({ x, y: 580 })), { x: 400, y: 20 }], map, box) === "center");
+  check("a corner at the top when its middle is taken", quietSide([...[100, 400, 700].map((x) => ({ x, y: 580 })), { x: 270, y: 10 }], map, box, ["top", "top-right"]) === "top-right");
+  const row = boxCovers("left", map, box);
+  check("labels keep off the whole sentence", row[0].x - row[0].r === 0 && Math.abs(row[row.length - 1].x + 15 - 300) < 1e-6 && row.every((c, i) => c.y === 585 && (!i || c.x - row[i - 1].x <= 2 * c.r)));
+  check("players higher up don't count", quietSide([{ x: 400, y: 300 }], map, box) === "center");
+}
+
+// ─── Which note stands out ─────────────────────────────────
+{
+  const at = (id: string, tick: number, author = "kuba") => ({ id, roundNumber: 3, tick, author: { id: author } });
+  const notes = [at("a", 1000), at("b", 1000), at("c", 1100, "ann")];
+  const own: FocusInput = { notes, activeId: null, sketch: null, drawing: false, leader: null };
+  const now = { round: 3, tick: 1000, playing: false };
+  const id = (s: Partial<FocusInput>, m: Partial<typeof now> & { onlyBy?: string } = {}) => notesFocus({ ...own, ...s }, { ...now, ...m }).noteId;
+  check("one note stands out: the opened one, else the closest, none far away", id({ activeId: "b" }) === "b" && id({}) === "a" && id({}, { tick: 1080 }) === "c" && id({}, { tick: 5000 }) === null && id({}, { round: 4 }) === null);
+  check("cutting a clip only one's own notes count", id({}, { tick: 1100, onlyBy: "kuba" }) === "a");
+  const sketch = { noteId: null, round: 3, tick: 1010, shapes: [pin] };
+  const waits = notesFocus({ ...own, sketch }, now);
+  check("a drawing put away has the map while paused, not while playing or behind an opened note", waits.sketching && waits.noteId === null && id({ sketch }, { playing: true }) === "a" && id({ sketch, activeId: "b" }) === "b");
+  const leader = { round: 3, note: "b" as string | null | undefined, drawing: false, shapes: [] };
+  check("a viewer sees the leader's sentence, not their own nor the closest", id({ leader, activeId: "a" }) === "b");
+  check("a note only the leader has, or none: no other sentence in its place", id({ leader: { ...leader, note: "x" } }) === null && id({ leader: { ...leader, note: null } }) === null);
+  check("an older page of the leader says nothing: the closest one", id({ leader: { ...leader, note: undefined } }) === "a");
+  const fixing = notesFocus({ ...own, leader: { ...leader, drawing: true } }, now);
+  check("while the leader corrects a note its saved version is off the map", fixing.sketching && fixing.hidden === "b" && fixing.noteId === null);
 }
 
 // ─── Order: one after another ──────────────────────────────

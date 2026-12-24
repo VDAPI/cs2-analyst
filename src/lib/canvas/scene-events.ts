@@ -260,10 +260,10 @@ export function drawMistakeLine(p: Paint, m: Mistake, me: PlayerSnapshot, foe: P
   ctx.globalAlpha = 1;
 }
 
-/** Ring and "!" on the player who made the mistake. Returns the badge's space. */
-export function drawMistakeRing(p: Paint, m: Mistake, at: Point, tokenR: number): Circle | null {
+/** Ring around the player who made the mistake, under the tokens. */
+export function drawMistakeRing(p: Paint, m: Mistake, at: Point, tokenR: number) {
   const strength = mistakeStrength(m, p.tick);
-  if (strength <= 0) return null;
+  if (strength <= 0) return;
   const { ctx } = p;
   const color = severityColor(m);
   const r = (tokenR + 9) * (p.pulse ? 1 + Math.sin(p.tick * 0.25) * 0.07 : 1);
@@ -276,7 +276,23 @@ export function drawMistakeRing(p: Paint, m: Mistake, at: Point, tokenR: number)
   ctx.lineWidth = 2.5;
   ctx.strokeStyle = color;
   ctx.stroke();
-  const badge = { x: at.x + (tokenR + 9) * 0.75, y: at.y - (tokenR + 9) * 0.75, r: 8 };
+  ctx.globalAlpha = 1;
+}
+
+/** Shoulders of the ring for the "!", the usual one first. */
+const SHOULDERS = [[1, -1], [-1, -1], [1, 1], [-1, 1]] as const;
+
+/** The "!" on that ring, on a shoulder where it hides nobody's number. Returns its space. */
+export function drawMistakeBadge(p: Paint, m: Mistake, at: Point, tokenR: number, tokens: Point[]): Circle | null {
+  const strength = mistakeStrength(m, p.tick);
+  if (strength <= 0) return null;
+  const { ctx } = p;
+  const color = severityColor(m);
+  const d = (tokenR + 9) * 0.75;
+  const free = SHOULDERS.find(([x, y]) => tokens.every((t) => t === at || Math.hypot(t.x - at.x - x * d, t.y - at.y - y * d) > 8 + tokenR * 0.6));
+  const [sx, sy] = free ?? SHOULDERS[0];
+  const badge = { x: at.x + sx * d, y: at.y + sy * d, r: 8 };
+  ctx.globalAlpha = strength;
   circle(ctx, badge.x, badge.y, badge.r);
   ctx.fillStyle = color;
   ctx.fill();

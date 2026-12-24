@@ -4,8 +4,8 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { announceNotes } from "@/lib/live/session";
 import { canDeleteNote, canEditNote, canShareNote } from "@/lib/replay/note-access";
-import { newNoteSchema } from "@/lib/replay/note-schema";
-import { drawingAnchor } from "@/lib/replay/notes";
+import { noteSchema } from "@/lib/replay/note-schema";
+import { drawingAnchor, textLimit } from "@/lib/replay/notes";
 import { loadAudience, loadNotes, MAX_NOTES_PER_MATCH } from "@/lib/replay/notes-load";
 import { rateLimit } from "@/lib/security/rate-limit-http";
 
@@ -49,7 +49,7 @@ export async function PATCH(req: Request, { params }: Props) {
 
   const { matchId, noteId } = await params;
   const [note, audience, raw] = await Promise.all([
-    prisma.mapNote.findFirst({ where: { id: noteId, matchId }, select: { userId: true, teamId: true } }),
+    prisma.mapNote.findFirst({ where: { id: noteId, matchId }, select: { userId: true, teamId: true, text: true } }),
     loadAudience(prisma, userId, matchId),
     req.text(),
   ]);
@@ -57,7 +57,7 @@ export async function PATCH(req: Request, { params }: Props) {
 
   if (raw) {
     if (!canEditNote(note, audience)) return notFound();
-    const body = newNoteSchema.safeParse(parseJson(raw));
+    const body = noteSchema(textLimit(note.text)).safeParse(parseJson(raw));
     if (!body.success) return NextResponse.json({ error: "Invalid note" }, { status: 400 });
     const { text, drawing } = body.data;
     const at = drawingAnchor(drawing.shapes) ?? { x: 0, y: 0 };

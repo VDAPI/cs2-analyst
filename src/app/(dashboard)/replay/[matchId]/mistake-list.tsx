@@ -81,6 +81,13 @@ export function MistakeList({ withReport }: { withReport?: boolean }) {
   const activeId = useReplayPlayer((s) => s.activeFindingId);
   const [openId, setOpenId] = useState<string | null>(null);
 
+  // A mark on the timeline can stand for a mistake the filter leaves out.
+  const [picked, setPicked] = useState(activeId);
+  if (picked !== activeId) {
+    setPicked(activeId);
+    if (!all && !serious.some((m) => m.items.some((f) => f.id === activeId))) setAll(true);
+  }
+
   // The row at the playhead: the picked one while it's near, else the nearest.
   const nowId = useReplayPlayer((s) => {
     let best: MistakeRow | null = null;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { roundChance } from "@/app/(dashboard)/replay/[matchId]/round-chance";
 import { useReplayPlayer } from "@/stores/replay-player";
 import { clockAt } from "@/lib/replay/clock";
 import { useT } from "@/lib/i18n/client";
@@ -42,10 +43,7 @@ export function WinProbStrip({ matchId }: { matchId: string }) {
   useEffect(() => {
     if (round == null) return;
     let alive = true;
-    fetch(`/api/matches/${matchId}/winprob?round=${round}`)
-      .then((r) => (r.ok ? (r.json() as Promise<{ series: RoundSeries | null }>) : null))
-      .then((body) => alive && setData({ round, series: body?.series ?? null }))
-      .catch(() => alive && setData({ round, series: null }));
+    void roundChance(matchId, round).then((series) => alive && setData({ round, series }));
     return () => {
       alive = false;
     };
@@ -76,8 +74,9 @@ export function WinProbStrip({ matchId }: { matchId: string }) {
   const tickRate = 64;
   const turnSide = turn && (turn.after > turn.before ? "CT" : "T");
   return (
-    <div className="space-y-1">
-      <div className="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-tertiary)]">
+    <div>
+      {/* Phone on its side: the map needs the height more than the legend. */}
+      <div className="flex min-h-6 flex-wrap items-center gap-x-3 text-xs text-[var(--text-tertiary)] [@media(max-height:520px)]:hidden">
         <span title={t("winprob.stripHint")}>{t("winprob.strip")}</span>
         <span className="flex items-center gap-1">
           <span className="h-2 w-2 rounded-sm bg-[var(--ct-blue)]" aria-hidden />
@@ -100,7 +99,7 @@ export function WinProbStrip({ matchId }: { matchId: string }) {
       <svg
         viewBox={`0 0 ${W} ${H}`}
         preserveAspectRatio="none"
-        className="block h-12 w-full overflow-hidden rounded-md"
+        className="block h-9 w-full overflow-hidden rounded-md [@media(max-height:520px)]:h-6"
         role="img"
         aria-label={t("winprob.stripHint")}
       >

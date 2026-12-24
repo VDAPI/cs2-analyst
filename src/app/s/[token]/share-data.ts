@@ -48,7 +48,9 @@ export async function shareClock(share: LoadedShare, tick: number): Promise<stri
 
 export interface ShareText {
   title: string;
-  /** Who it is about; empty for the whole map. */
+  /** Nicks of who it is about; none for the whole map. */
+  people: string[];
+  /** The same in one line. */
   names: string;
   /** Burned into the film under the title. */
   subtitle: string;
@@ -63,11 +65,12 @@ export async function clipText(t: TFunction, locale: Locale, share: LoadedShare,
   const map = mapDisplayName(share.match.map);
   const round = share.roundNumber ?? 1;
   const nameOf = new Map(share.match.players.map((p) => [p.steamId, p.name]));
-  const names = (clip.players?.length ? clip.players : share.steamId ? [share.steamId] : []).map((id) => nameOf.get(id) ?? id).join(", ");
+  const people = (clip.players?.length ? clip.players : share.steamId ? [share.steamId] : []).map((id) => nameOf.get(id) ?? id);
+  const names = people.join(", ");
   if (clip.kind === "replay") {
     const kills = clip.kills ?? 0;
     const cut = replayClipText(t, { round, clock: await shareClock(share, clip.from), map, player: names || null, kills });
-    return { ...cut, names, saysRound: !names || kills < 2 };
+    return { ...cut, people, names, saysRound: !names || kills < 2 };
   }
   const title =
     clip.kind === "finding" && clip.findingType && isFindingType(clip.findingType)
@@ -75,7 +78,7 @@ export async function clipText(t: TFunction, locale: Locale, share: LoadedShare,
         ? FINDING_TYPES_EN[clip.findingType].label
         : findingDef(clip.findingType).label
       : highlightTitle(t, clip);
-  return { title, names, subtitle: [names, map, `R${round}`].filter(Boolean).join(" · "), saysRound: false };
+  return { title, people, names, subtitle: [names, map, `R${round}`].filter(Boolean).join(" · "), saysRound: false };
 }
 
 /** What a chat shows under the link: one line of title, one of facts. */

@@ -8,7 +8,7 @@ export const replayMomentsPl = {
   empty: "Brak meczów",
   emptyBody: "Wgraj demo, a najlepsze akcje pojawią się tutaj.",
   none: "Brak akcji",
-  noneBody: "Szukamy clutchy, retake'ów i rund z 2 lub więcej zabójstwami.",
+  noneBody: "Szukamy clutchy, retake'ów, 3K+ i szybkich 2K (do 5 s).",
   replay: "Replay",
   play: "Odtwórz",
   pause: "Pauza",

@@ -4,6 +4,7 @@
  * events. Shapes shared by the route handlers and the client.
  */
 import type { LiveCursor, LiveCursorPost, LivePresencePost, LiveState, LiveStatePost } from "./live-schema";
+import type { NoteShape } from "./note-schema";
 
 export type { LiveCursor, LiveCursorPost, LivePresencePost, LiveState, LiveStatePost };
 
@@ -12,6 +13,15 @@ export interface LiveMember {
   name: string;
   /** Watching along, or looking around on their own. */
   following: boolean;
+}
+
+/** What of the notes the leader has on the map, for the team's maps. */
+export interface LeaderNotes {
+  round: number;
+  /** See `LiveState.note`; undefined = the leader's page doesn't say. */
+  note: string | null | undefined;
+  drawing: boolean;
+  shapes: NoteShape[];
 }
 
 export interface LiveSession {
@@ -43,7 +53,7 @@ export type LiveEvent =
     }
   /** `at`: server time (ms) the state was true, to catch up with playback. */
   | { type: "state"; state: LiveState; at: number; seq: number; cursor?: LiveCursor }
-  /** The leader's pointer on the map; it fades by itself when it rests. */
+  /** The leader's pointer on the map; it fades when it leaves the map or rests for long. */
   | { type: "cursor"; cursor: LiveCursor }
   /** Everybody in the session but the leader; `leaderOnline` false = they lost the connection. */
   | { type: "members"; members: LiveMember[]; leaderOnline: boolean }

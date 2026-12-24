@@ -2,15 +2,16 @@
 
 import { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { useReplayScreen } from "@/app/(dashboard)/replay/[matchId]/replay-context";
+import type { Circle } from "@/lib/canvas/spread";
 import { cn } from "@/lib/utils/cn";
 import { playersAt } from "@/lib/replay/frames";
 import type { ReplayNote } from "@/lib/replay/notes";
 import { useReplayPlayer } from "@/stores/replay-player";
-import { useClipStore } from "../clip/clip-store";
-import { useStageLayer, type StageLayer } from "../stage/stage-context";
+import { useStage, useStageLayer, type StageLayer } from "../stage/stage-context";
 import { useNotes } from "./notes-store";
 import { useCurrentNote } from "./notes-provider";
-import { quietSide, type Side } from "./quiet-side";
+import { boxCovers, quietSide, type Side, type Top } from "./quiet-side";
 import { useNotesLayer } from "./use-notes-layer";
 import { loadDrawTools } from "./use-pencil";
 
@@ -29,24 +30,30 @@ export function DrawOverlay() {
 }
 
 const PLACE: Record<Side, string> = {
-  center: "left-1/2 -translate-x-1/2",
-  left: "left-1.5",
-  right: "right-1.5",
+  center: "items-end justify-center",
+  left: "items-end justify-start",
+  right: "items-end justify-end",
+  top: "items-start justify-center",
+  "top-left": "items-start justify-start",
+  "top-right": "items-start justify-end",
 };
 
-/** Lies over the map's bottom edge, so the map is as big in a round with notes as in any other. */
+/** Lies over the map's edge, so the map is as big in a round with notes as in any other. */
 function Caption() {
   const note = useCurrentNote();
   const listOpen = useNotes((s) => s.listOpen);
-  const viewerId = useNotes((s) => s.viewerId);
-  // A teammate's sentence isn't in the film being cut.
-  const cutting = useClipStore((s) => s.range !== null);
-  if (!note?.text || listOpen || (cutting && note.author.id !== viewerId)) return null;
+  if (!note?.text || listOpen) return null;
   return <CaptionText key={note.id} note={note} />;
 }
 
-/** In the middle, or in the corner where it hides fewer players of the note's moment. */
+/** Room for the zoom buttons in the map's top right corner. */
+const BUTTONS = 56;
+
+/** In the middle of the bottom, or where it hides fewer players of the note's moment. */
 function CaptionText({ note }: { note: ReplayNote }) {
+  const { playlist } = useReplayScreen();
+  const stage = useStage();
+  const frame = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLParagraphElement>(null);
   const [side, setSide] = useState<Side | null>(null);
 
@@ -54,39 +61,60 @@ function CaptionText({ note }: { note: ReplayNote }) {
     let a = 0;
     let e = 0;
     let f = 0;
+    let covers: Circle[] = [];
     return {
+      covers: () => covers,
       draw: ({ ctx, project, ui }) => {
         const m = ctx.getTransform();
+        const map = frame.current;
         const el = box.current;
         // Only when the camera or the map's size changed.
-        if (!el || (m.a === a && m.e === e && m.f === f)) return;
+        if (!map || !el || (m.a === a && m.e === e && m.f === f)) return;
         ({ a, e, f } = m);
-        const px = 1 / (m.a * ui);
+        /** Stage units → CSS pixels of the part the sentence may take. */
+        const css = (x: number, y: number) => ({ x: (x + e / a) / ui - map.offsetLeft, y: (y + f / a) / ui - map.offsetTop });
         const players = playersAt(useReplayPlayer.getState().round?.frames ?? [], note.tick)
           .filter((p) => p.isAlive)
           .map((p) => {
             const at = project(p.x, p.y, p.z);
-            return { x: (m.a * at.x + m.e) * px, y: (m.d * at.y + m.f) * px };
+            return css(at.x, at.y);
           });
-        const next = quietSide(players, ctx.canvas.width * px, { y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight });
-        // Never a React update in the middle of a frame.
-        queueMicrotask(() => setSide(next));
+        const area = { w: map.clientWidth, h: map.clientHeight };
+        const size = { w: el.offsetWidth, h: el.offsetHeight };
+        // On touch there is one button, and only once the map is zoomed.
+        const clear = stage.getView().zoom <= 1.01 && window.matchMedia("(pointer: coarse)").matches;
+        const tops: Top[] = playlist ? [] : (["top", "top-left"] as Top[]).filter((t) => clear || (area.w - size.w) / (t === "top" ? 2 : 1) > BUTTONS);
+        if (clear && !playlist) tops.push("top-right");
+        const next = quietSide(players, area, size, tops);
+        covers = boxCovers(next, area, size).map((c) => ({ x: (c.x + map.offsetLeft) * ui - e / a, y: (c.y + map.offsetTop) * ui - f / a, r: c.r * ui }));
+        // Never a React update, nor another frame, in the middle of a frame.
+        queueMicrotask(() => {
+          setSide(next);
+          stage.invalidate();
+        });
       },
     };
-  }, [note]);
+  }, [note, playlist, stage]);
   useStageLayer("caption", layer);
 
   return (
-    <p
-      ref={box}
+    <div
+      ref={frame}
       className={cn(
         // Above the live session's strip when there is one.
-        "absolute bottom-1.5 line-clamp-2 w-max max-w-[min(94%,560px)] rounded-md bg-[var(--glass-bg)] px-2 py-0.5 text-[13px] leading-5 text-[var(--text-primary)] lg:px-3 lg:py-1 lg:text-[15px] [[data-live-strip=all]~div_&]:bottom-16 lg:[[data-live-strip=wide]~div_&]:bottom-16",
-        side ? "animate-fade-in" : "invisible",
+        "absolute inset-1.5 flex [[data-live-strip=all]~div_&]:bottom-16 lg:[[data-live-strip=wide]~div_&]:bottom-16",
         PLACE[side ?? "center"]
       )}
     >
-      {note.text}
-    </p>
+      <p
+        ref={box}
+        className={cn(
+          "line-clamp-3 max-w-[min(98%,560px)] rounded-md bg-[var(--glass-bg)] px-2 py-0.5 text-[13px] leading-5 text-[var(--text-primary)] [overflow-wrap:anywhere] lg:px-3 lg:py-1 lg:text-[15px]",
+          side ? "animate-fade-in" : "invisible"
+        )}
+      >
+        {note.text}
+      </p>
+    </div>
   );
 }

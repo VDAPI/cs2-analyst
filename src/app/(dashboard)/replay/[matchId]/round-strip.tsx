@@ -1,6 +1,7 @@
 "use client";
 
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, useEffect, useMemo, useRef } from "react";
+import { useNotes } from "@/components/replay/notes/notes-store";
 import { useT } from "@/lib/i18n/client";
 import type { ReplayRoundInfo } from "@/lib/replay/types";
 import { cn } from "@/lib/utils/cn";
@@ -10,14 +11,39 @@ import { useReplayScreen } from "./replay-context";
 import { REASONS, reasonOf } from "./round-reason";
 import { focusRing, sideFill, sideText } from "./styles";
 
-function useRoundLabel() {
+/** Rounds with something for us to see: a teammate's note not watched yet, a serious mistake of our players. */
+function useMarks(): { notes: Set<number>; mistakes: Set<number> } {
+  const { viewer } = useReplayScreen();
+  const all = useNotes((s) => s.notes);
+  const findings = useReplayPlayer((s) => s.findings);
+  const notes = useMemo(() => new Set(all.filter((n) => !n.seen).map((n) => n.roundNumber)), [all]);
+  const mistakes = useMemo(
+    () => new Set(findings.filter((f) => f.severity === "high" && viewer.ownSteamIds.includes(f.steamId)).map((f) => f.roundNumber)),
+    [findings, viewer.ownSteamIds]
+  );
+  return { notes, mistakes };
+}
+
+type Marks = ReturnType<typeof useMarks>;
+
+function useRoundLabel({ notes, mistakes }: Marks) {
   const t = useT();
   const { ownWon } = useReplayScreen();
   return (r: ReplayRoundInfo) => {
     const won = ownWon(r);
     const key = won === null ? "roundLabel" : won ? "roundWon" : "roundLost";
-    return t(`replay2d.player.${key}`, { n: r.number, side: r.winner, reason: t(reasonOf(r.winReason).label) });
+    return [
+      t(`replay2d.player.${key}`, { n: r.number, side: r.winner, reason: t(reasonOf(r.winReason).label) }),
+      ...(notes.has(r.number) ? [t("replay2d.player.roundNote")] : []),
+      ...(mistakes.has(r.number) ? [t("replay2d.player.roundMistake")] : []),
+    ].join(", ");
   };
+}
+
+/** One dot at most. A new note goes first: it's gone once watched, the mistake then shows for good. */
+function Dot({ round, marks, className }: { round: number; marks: Marks; className: string }) {
+  const color = marks.notes.has(round) ? "bg-[var(--accent-2)]" : marks.mistakes.has(round) ? "bg-[var(--mistake)]" : null;
+  return color && <span aria-hidden className={cn("absolute rounded-full", color, className)} />;
 }
 
 /** A round we lost steps back; every round of a foreign match looks the same. */
@@ -37,7 +63,8 @@ const startsHalf = (rounds: ReplayRoundInfo[], i: number) => i > 0 && halfIndex(
 export function RoundStrip() {
   const t = useT();
   const { rounds, goToRound, ownWon } = useReplayScreen();
-  const label = useRoundLabel();
+  const marks = useMarks();
+  const label = useRoundLabel(marks);
   const current = useReplayPlayer((s) => s.roundNumber);
   const strip = useRef<HTMLElement>(null);
 
@@ -72,6 +99,7 @@ export function RoundStrip() {
               {r.number}
               <Icon className={cn("h-[13px] w-[13px]", sideText[r.winner])} aria-hidden />
               <span aria-hidden className={cn("absolute inset-x-0 bottom-0 h-[3px]", sideFill[r.winner])} />
+              <Dot round={r.number} marks={marks} className="right-1 top-1 size-[5px]" />
             </button>
           </Fragment>
         );
@@ -80,15 +108,25 @@ export function RoundStrip() {
   );
 }
 
+function DotKey({ color, label }: { color: string; label: string }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <span aria-hidden className={cn("size-1.5 rounded-full", color)} />
+      {label}
+    </span>
+  );
+}
+
 /** Phone: every round as a tile, with what the icons mean. */
 export function RoundGrid({ onPick }: { onPick: () => void }) {
   const t = useT();
   const { rounds, goToRound, ownWon } = useReplayScreen();
-  const label = useRoundLabel();
+  const marks = useMarks();
+  const label = useRoundLabel(marks);
   const current = useReplayPlayer((s) => s.roundNumber);
   return (
     <>
-      <div className="grid max-h-[50dvh] grid-cols-6 gap-1.5 overflow-y-auto sm:grid-cols-12">
+      <div className="-m-1 grid max-h-[50dvh] grid-cols-6 gap-1.5 overflow-y-auto p-1 sm:grid-cols-12">
         {rounds.map((r, i) => {
           const { Icon } = reasonOf(r.winReason);
           const on = r.number === current;
@@ -112,6 +150,7 @@ export function RoundGrid({ onPick }: { onPick: () => void }) {
                 {r.number}
                 <Icon className={cn("h-3.5 w-3.5", sideText[r.winner])} aria-hidden />
                 <span aria-hidden className={cn("absolute inset-x-0 bottom-0 h-[3px]", sideFill[r.winner])} />
+                <Dot round={r.number} marks={marks} className="right-1.5 top-1.5 size-1.5" />
               </button>
             </Fragment>
           );
@@ -124,6 +163,12 @@ export function RoundGrid({ onPick }: { onPick: () => void }) {
             {t(l)}
           </span>
         ))}
+        {marks.mistakes.size + marks.notes.size > 0 && (
+          <span className="flex w-full gap-x-4">
+            {marks.mistakes.size > 0 && <DotKey color="bg-[var(--mistake)]" label={t("replay2d.player.roundMistake")} />}
+            {marks.notes.size > 0 && <DotKey color="bg-[var(--accent-2)]" label={t("replay2d.player.roundNote")} />}
+          </span>
+        )}
       </p>
     </>
   );

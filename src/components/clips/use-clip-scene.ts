@@ -5,9 +5,10 @@ import { weaponName } from "@/app/(dashboard)/replay/[matchId]/weapon-name";
 import { useRadarImage } from "@/components/maps/use-canvas";
 import { makeWorldToCanvas, type RadarConfig } from "@/lib/canvas/radar";
 import type { ClipShare } from "@/lib/clips/clip";
+import { filmMarks } from "@/lib/clips/range";
 import { useT } from "@/lib/i18n/client";
 import { fetchRoundData } from "@/lib/replay/fetch-round";
-import type { RoundData, Side } from "@/lib/replay/types";
+import type { RoundData } from "@/lib/replay/types";
 import { createClipFilm, type RenderClip } from "./clip-film";
 
 /** One clip to play: a highlight on the list or behind a public link. Serialisable. */
@@ -99,7 +100,7 @@ export function useClipScene(c: PlayableClip) {
   const film = useMemo(() => (data ? createClipFilm(c, data, { radar, worldToCanvas, weapon: (key) => weaponName(key, t) }) : null), [data, c, radar, worldToCanvas, t]);
   const makeRender: (() => RenderClip) | null = film?.makeRender ?? null;
 
-  /** Side of the player the clip follows, for the marks. */
-  const side: Side = data?.frames[0]?.players.find((p) => p.steamId === c.steamId)?.team ?? "CT";
-  return { status, makeRender, side, retry };
+  /** Null until the round is here: whose kill it was isn't known before. */
+  const marks = useMemo(() => data && filmMarks(data, c.clip, c.steamId), [data, c]);
+  return { status, makeRender, marks, retry };
 }

@@ -82,9 +82,13 @@ const GOOD_ENOUGH = 8;
 const LAYOUT_TRIES = 8;
 const FAR_COST = 40;
 const CHECK_S = 0.25;
-const BETTER_FOR_S = 1;
-/** A better spot must be this much cheaper to be worth a move. */
-const BETTER_BY = 40;
+const BETTER_FOR_S = 1.5;
+/** A better spot must be this much cheaper to be worth a move… */
+const BETTER_BY = 60;
+/** …but a nick on a line comes back to its player for much less, when the place there costs little: that is, stays free for a while. */
+const BACK_BY = 12;
+/** Pixels a label may sink into the room around a token before it gives its spot up. */
+const HOLD = TOKEN_MARGIN + 1.5;
 const IN_VIEW_CONE = 12;
 /** Going back to a spot left less than a second ago reads as a flicker. */
 const STRAIGHT_BACK = 100;
@@ -282,7 +286,7 @@ export class LabelLayout {
       const slot = this.slots.get(i.id);
       const q = slot && rectAt(i, slot.dir, slot.ring);
       // Just after a move the spot is held a little harder, so two labels never swap back and forth.
-      if (slot && q && free(q, i.id, slot.age < 1 ? TOKEN_MARGIN + 3 : TOKEN_MARGIN)) {
+      if (slot && q && free(q, i.id, slot.age < 1 ? TOKEN_MARGIN + 3 : HOLD)) {
         slot.age += dt;
         taken.set(i.id, q);
       } else open.push(i);
@@ -308,7 +312,8 @@ export class LabelLayout {
         slot.check += CHECK_S;
         if (slot.ring === 0 && DIR_COST[slot.dir] <= 1) continue;
         const q = best(i);
-        if (!q || q.cost + BETTER_BY >= costOf(now, slot.dir, slot.ring, i)) slot.better = 0;
+        const back = q && q.cost <= BACK_BY && leaderOf(i, now) && !leaderOf(i, q);
+        if (!q || q.cost + (back ? BACK_BY : BETTER_BY) >= costOf(now, slot.dir, slot.ring, i)) slot.better = 0;
         else if ((slot.better += CHECK_S) >= BETTER_FOR_S) take(i, q);
       }
     }

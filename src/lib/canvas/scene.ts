@@ -12,8 +12,8 @@ import { drawFloorLabel, makeWorldToCanvas, type RadarConfig } from "./radar";
 import { CANVAS_COLORS as C, alpha, sideColor } from "./palette";
 import { LabelLayout, type LabelItem } from "./labels";
 import { prepareRadar, type PreparedRadar } from "./radar-image";
-import { BombClock, drawBomb, drawDeaths, drawMistakeLine, drawMistakeRing, drawShotOrigins, mistakeStrength, type Body } from "./scene-events";
-import { LabelType, drawLabel, drawLeader, drawToken, tokenRadius, type LabelLook, type LabelText, type Token } from "./scene-players";
+import { BombClock, drawBomb, drawDeaths, drawMistakeBadge, drawMistakeLine, drawMistakeRing, drawShotOrigins, mistakeStrength, type Body } from "./scene-events";
+import { LabelType, drawLabel, drawLeader, drawSlot, drawToken, tokenRadius, type LabelLook, type LabelText, type Token } from "./scene-players";
 import { blindLeft, bombAt, roundFacts, shortWeapon, type RoundFacts } from "./scene-round";
 import type { Paint } from "./scene-shapes";
 import { cloudsAt, drawBlasts, drawClouds, drawCone, drawFlights, drawTimers } from "./scene-utility";
@@ -164,11 +164,14 @@ export function createScene(options: SceneOptions): Scene {
     const sign = drawFloorLabel(ctx, options.map, lower, 1, { k: STAGE_SIZE / (options.map?.width ?? STAGE_SIZE) / ui, px: 12 });
 
     const bomb = bombAt(frame.data.bombEvents, tick);
+    const letters: Circle[] = [];
     for (const [letter, c] of Object.entries(frame.data.sites ?? {})) {
       // The bomb carries its site's letter.
       if (bomb && bomb.plant.site === letter && bomb.end?.type !== "EXPLODED") continue;
       const p = at(c.x, c.y, c.z);
-      ctx.font = `700 ${small ? 26 : 36}px ${display}`;
+      const size = small ? 26 : 36;
+      letters.push({ ...p, r: size * 0.36 });
+      ctx.font = `700 ${size}px ${display}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillStyle = alpha(C.textPrimary, 0.32);
@@ -211,18 +214,19 @@ export function createScene(options: SceneOptions): Scene {
     const tokens = placeTokens(alive, at, inView, r, bodies, dt);
     tokens.sort((a, b) => Number(a.p.steamId === selected) - Number(b.p.steamId === selected));
     for (const t of tokens) {
-      if (mistake && t.p.steamId === mistake.steamId) {
-        const badge = drawMistakeRing(paint, mistake, t, r);
-        if (badge) blocks.push(badge);
-      }
-      drawToken(paint, t, slots.get(t.p.steamId) ?? "", t.p.steamId === selected, blindLeft(round, t.p.steamId, tick));
+      if (mistake && t.p.steamId === mistake.steamId) drawMistakeRing(paint, mistake, t, r);
+      drawToken(paint, t, t.p.steamId === selected, blindLeft(round, t.p.steamId, tick));
     }
+    for (const t of tokens) drawSlot(paint, t, slots.get(t.p.steamId) ?? "");
+    const wrong = mistake && tokens.find((t) => t.p.steamId === mistake.steamId);
+    const badge = wrong && drawMistakeBadge(paint, mistake, wrong, r, tokens);
+    if (badge) blocks.push(badge);
     drawShotOrigins(paint, bodies, tokens);
 
     if (layers.grenades) {
       const taken: Circle[] = [...tokens.map(({ x, y }) => ({ x, y, r })), ...blocks];
       const before = taken.length;
-      drawTimers(paint, clouds, taken, timers, dt);
+      drawTimers(paint, clouds, taken, timers, dt, view);
       blocks.push(...taken.slice(before));
     }
     if (planted.ticking) {
@@ -254,7 +258,7 @@ export function createScene(options: SceneOptions): Scene {
           items,
           first: selected,
           blocks,
-          soft: layers.grenades ? clouds : [],
+          soft: layers.grenades ? [...letters, ...clouds] : letters,
           view,
           future: () => LOOK_AHEAD_S.map((s) => futureSpots(frame.data, tick + s * TICK_RATE, at, lying)),
         },

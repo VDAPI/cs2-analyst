@@ -4,11 +4,12 @@ import { useMemo } from "react";
 import { Button } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { canLead } from "@/lib/live/rules";
+import type { NoteShape } from "@/lib/replay/notes";
 import { cn } from "@/lib/utils/cn";
+import { useReplayPlayer } from "@/stores/replay-player";
 import { drawNoteShapes, shapeCovers } from "../notes/draw-shapes";
-import { useNotes } from "../notes/notes-store";
+import { useNotes, useNotesApi } from "../notes/notes-store";
 import { useStageLayer, type StageLayer } from "../stage/stage-context";
-import type { LiveController } from "./controller";
 import { LeaderCursor, OwnPointer } from "./live-cursor";
 import { LiveDot } from "./live-dot";
 import { useLive } from "./live-provider";
@@ -20,7 +21,7 @@ export function LiveStage() {
   const { controller, view } = live;
   return (
     <>
-      <LeaderDrawing controller={controller} />
+      <LeaderDrawing />
       {view.role === "leading" ? <OwnPointer controller={controller} /> : <LeaderCursor controller={controller} name={view.session?.leader.name ?? ""} />}
       <Strip />
     </>
@@ -61,14 +62,15 @@ function Strip() {
         // On a phone it takes the place of the controls (they are the leader's
         // now) and leaves the clock and the map alone.
         role === "following" && !drawing &&
-          "max-lg:fixed max-lg:bottom-0 max-lg:left-[5.25rem] max-lg:right-0 max-lg:z-30 max-lg:min-h-[calc(3.75rem+env(safe-area-inset-bottom))] max-lg:w-auto max-lg:max-w-none max-lg:translate-x-0 max-lg:justify-between max-lg:rounded-none max-lg:border-0 max-lg:bg-[var(--surface-1)] max-lg:pb-[env(safe-area-inset-bottom)] max-lg:pr-2 max-lg:shadow-none"
+          "max-lg:fixed max-lg:bottom-0 max-lg:left-[5.25rem] max-lg:right-0 max-lg:z-30 max-lg:min-h-[calc(3.5rem+env(safe-area-inset-bottom))] max-lg:w-auto max-lg:max-w-none max-lg:translate-x-0 max-lg:justify-between max-lg:rounded-none max-lg:border-0 max-lg:bg-[var(--surface-1)] max-lg:pb-[env(safe-area-inset-bottom)] max-lg:pr-2 max-lg:shadow-none"
       )}
     >
       {(trouble || role === "following") && <LiveDot off={trouble !== null} />}
       <span className={cn("min-w-0 truncate max-lg:flex-1", !takeOver && role !== "following" && "pr-3")}>{trouble ?? t("replay2d.live.leads", { name })}</span>
       {takeOver ? (
-        <Button variant="cta" className="shrink-0 px-3.5" disabled={view.busy} onClick={() => void controller.lead()}>
-          {t("replay2d.live.leadHere")}
+        // On a phone in two lines: the name and "offline" fit next to it.
+        <Button variant="cta" className="shrink-0 px-3.5 max-lg:w-min max-lg:whitespace-normal max-lg:py-0 max-lg:text-[13px] max-lg:leading-4" disabled={view.busy} onClick={() => void controller.lead()}>
+          {t(session?.leader.userId === viewer.userId ? "replay2d.live.leadHere" : "replay2d.live.takeOver")}
         </Button>
       ) : (
         role === "following" && (
@@ -81,16 +83,22 @@ function Strip() {
   );
 }
 
+const NONE: NoteShape[] = [];
+
 /** What the leader draws right now, on everybody's map. */
-function LeaderDrawing({ controller }: { controller: LiveController }) {
-  const layer = useMemo<StageLayer>(
-    () => ({
+function LeaderDrawing() {
+  const notes = useNotesApi();
+  const layer = useMemo<StageLayer>(() => {
+    const shapes = () => {
+      const { leader } = notes.getState();
+      return leader && leader.round === useReplayPlayer.getState().round?.number ? leader.shapes : NONE;
+    };
+    return {
       under: true,
-      draw: ({ ctx, project, ui }) => drawNoteShapes(ctx, controller.leaderShapes(), project, ui),
-      covers: (project, ui) => shapeCovers(controller.leaderShapes(), project, ui),
-    }),
-    [controller]
-  );
+      draw: ({ ctx, project, ui }) => drawNoteShapes(ctx, shapes(), project, ui),
+      covers: (project, ui) => shapeCovers(shapes(), project, ui),
+    };
+  }, [notes]);
   useStageLayer("live", layer);
   return null;
 }

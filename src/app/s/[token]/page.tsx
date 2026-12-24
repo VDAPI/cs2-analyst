@@ -4,14 +4,15 @@ import { MapPin } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import { EmptyState, PageHeader } from "@/components/ui";
+import { ReplayLink } from "@/components/studio";
 import { PublicShell } from "@/components/share/public-shell";
 import { ClipPlayer } from "@/components/clips/clip-player";
 import { LazyFindingClip } from "@/components/replay/finding-clip-lazy";
 import { reportClipContext } from "@/lib/findings/player-report";
-import { noteShapes } from "@/lib/replay/notes";
 import { fmtClock } from "@/lib/replay/clock";
 import { clockByNote, loadPublicNotes } from "@/lib/replay/notes-load";
-import { MOMENT_CLIP } from "@/lib/sharing/share";
+import { ownMatchWhere } from "@/lib/sharing/access";
+import { MOMENT_CLIP, momentReplayPath } from "@/lib/sharing/share";
 import { formatDate } from "@/lib/utils/formatters";
 import { ReportBody } from "@/app/(dashboard)/report/[matchId]/report-body";
 import { asReportTab, loadReport } from "@/app/(dashboard)/report/[matchId]/report-data";
@@ -40,6 +41,12 @@ export async function generateMetadata({ params }: Pick<Props, "params">): Promi
   };
 }
 
+/** The rule of the replay page itself. */
+async function mayOpenReplay(matchId: string): Promise<boolean> {
+  const where = await ownMatchWhere(matchId, { allowTeam: true });
+  return !!where && (await prisma.match.count({ where })) > 0;
+}
+
 /** A public link (S16): one player's report of a match, one replay moment, or a 2D clip (S25). Read-only, no login. */
 export default async function SharedPage({ params, searchParams }: Props) {
   const { token } = await params;
@@ -60,6 +67,8 @@ export default async function SharedPage({ params, searchParams }: Props) {
     </span>
   );
 
+  /** The same moment in the full replay, for who may open the match there; a stranger's page has no trace of it. */
+  const canOpen = share.kind !== "report" && (await mayOpenReplay(match.id));
   const { clip } = share;
   if (share.kind === "clip") {
     if (!clip || share.roundNumber == null) notFound();
@@ -68,7 +77,7 @@ export default async function SharedPage({ params, searchParams }: Props) {
     const mistake = clip.kind === "finding";
     const where = t("shared.momentTitle", { map: ctx.mapName, round });
     return (
-      <PublicShell>
+      <PublicShell short>
         {/* Header, picture and its buttons fit the window together. */}
         <div className="mx-auto w-full max-w-[min(720px,max(320px,calc(100dvh-240px)))] space-y-4">
           {/* The film says what it is about; a mistake's clip has no words on it. */}
@@ -90,6 +99,7 @@ export default async function SharedPage({ params, searchParams }: Props) {
                 {sharedBy}
               </>
             }
+            actions={canOpen && mistake && <ReplayLink target={{ matchId: match.id, round, tick: clip.focus, player: share.steamId ?? undefined }} time={await shareClock(share, clip.focus)} />}
           />
           {mistake ? (
             <>
@@ -118,6 +128,7 @@ export default async function SharedPage({ params, searchParams }: Props) {
             </>
           ) : (
             <ClipPlayer
+              replayHref={canOpen ? momentReplayPath(match.id, { round, tick: clip.from, player: share.steamId }) : undefined}
               clip={{
                 matchId: match.id,
                 mapName: ctx.mapName,
@@ -139,15 +150,14 @@ export default async function SharedPage({ params, searchParams }: Props) {
 
   if (share.kind === "moment" && share.roundNumber != null && share.tick != null) {
     const round = share.roundNumber;
-    // The link author's notes, never teammates'. A drawing without a sentence
-    // has nothing to say in this list.
+    // The link author's notes, never teammates'.
     const [notes, clocks] = await Promise.all([
-      loadPublicNotes(prisma, match.id, share.userId, round).then((all) => all.filter((n) => n.text !== "")),
+      loadPublicNotes(prisma, match.id, share.userId, round),
       clockByNote(prisma, match.id, [{ id: "moment", roundNumber: round, tick: share.tick }]),
     ]);
     const at = fmtClock(clocks.get("moment") ?? 0);
     return (
-      <PublicShell>
+      <PublicShell short>
         <PageHeader
           eyebrow={<>{t("shared.momentEyebrow")}</>}
           title={t("shared.momentTitle", { map: ctx.mapName, round })}
@@ -157,6 +167,7 @@ export default async function SharedPage({ params, searchParams }: Props) {
               {player && <> · {t("shared.player", { name: player })}</>} · {sharedBy}
             </>
           }
+          actions={canOpen && <ReplayLink target={{ matchId: match.id, round, tick: share.tick, player: share.steamId ?? undefined }} time={at} />}
         />
         <div className="grid gap-4 lg:grid-cols-[minmax(0,640px)_minmax(240px,1fr)] lg:items-start">
           <LazyFindingClip
@@ -171,7 +182,7 @@ export default async function SharedPage({ params, searchParams }: Props) {
             clip={MOMENT_CLIP}
             share={share.token}
             marker={false}
-            notes={notes.flatMap((n, i) => (noteShapes(n).length ? [{ x: n.x, y: n.y, tick: n.tick, label: String(i + 1) }] : []))}
+            notes={notes.flatMap((n, i) => (n.pin ? [{ ...n.pin, tick: n.tick, label: String(i + 1) }] : []))}
             autoLoad
             label={`${t("shared.momentTitle", { map: ctx.mapName, round })}, ${at}`}
           />
