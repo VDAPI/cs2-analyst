@@ -384,8 +384,7 @@ function IssueDetails({
   const { t, locale } = i18n;
   const { metric, def } = issue;
   const cmp = metric ? norms?.cmpOf.get(metric.key) : undefined;
-  // Measured, or what pros do in words; the catalog's numbers are estimates and stay out.
-  const pro = (metric && proText(measuredNorm(cmp?.pro), metric.unit)) || (/\d/.test(def.pro) ? null : def.pro);
+  const pro = metric && proText(measuredNorm(cmp?.pro), metric.unit);
   return (
     <LazyDetails
       id={`issue-${issue.type}`}
@@ -416,7 +415,7 @@ function IssueDetails({
           {def.drill}
         </p>
         <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-[var(--text-tertiary)]">
-          {metric && <span>{t("raport.gora.all.threshold", { threshold: metric.threshold })}</span>}
+          {metric && metric.status !== "none" && <span>{t("raport.gora.all.threshold", { threshold: metric.threshold })}</span>}
           {metric && <span>{t("raport.gora.all.samples", { n: metric.samples })}</span>}
           {pro && <span className="text-[var(--text-secondary)]">{localNumbers(pro, locale)}</span>}
           {metric && cmp?.rank && norms && (

@@ -3,17 +3,13 @@
 import { useEffect, useState } from "react";
 import { Maximize2, Pause, Play } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
-import { CLIP_TICK_RATE } from "@/lib/clips/clip";
+import { loopAround } from "@/lib/clips/clip";
 import type { Cause } from "@/lib/findings/causes";
 import { cn } from "@/lib/utils/cn";
 import type { ClipSource } from "./situation-board";
 import { DeathMark, Nums } from "./situation-parts";
 import { SituationPreview } from "./situation-preview";
 import type { SituationView } from "./situation-view";
-
-/** What the loop shows around a mistake, seconds. */
-const BEFORE_S = 4;
-const AFTER_S = 1.5;
 
 /** The one big clip of the first screen: plays by itself in a loop, opens the clip window. */
 export function SituationStage({
@@ -38,8 +34,9 @@ export function SituationStage({
 
   const row = s.rows.find((r) => r.cause === cause) ?? s.rows.at(0);
   const tick = row?.still.tick ?? s.clip.tick;
-  const from = s.good ? s.clip.from : Math.max(s.clip.from, tick - BEFORE_S * CLIP_TICK_RATE);
-  const to = s.good ? s.clip.to : tick + AFTER_S * CLIP_TICK_RATE;
+  const loop = loopAround(tick);
+  const from = s.good ? s.clip.from : Math.max(s.clip.from, loop.from);
+  const to = s.good ? s.clip.to : loop.to;
   const name = row?.name ?? s.good?.name ?? t("raport.gora.dead.name");
   const facts = [row?.fact, s.good?.text, s.place, ...(row ? [] : s.facts)].filter(Boolean).join(" · ");
 

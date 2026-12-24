@@ -1,21 +1,13 @@
-import { Panel, Studio, StudioColumns } from "@/components/studio";
-import { Badge } from "@/components/ui";
+import Link from "next/link";
+import { Panel, PanelGroup, Studio, StudioColumns } from "@/components/studio";
 import { prisma } from "@/lib/db/prisma";
 import { MatchNumbers, numbersSummary } from "@/components/match/match-numbers";
 import { causeAdvice, causeName } from "@/lib/findings/causes";
-import {
-  buildPlayerHistory,
-  CAUSE_RATE,
-  mapShares,
-  positionRows,
-  rateRows,
-  type PlayerHistory,
-  type RateRow,
-} from "@/lib/findings/player-history";
 import { loadOthersInMatches } from "@/lib/findings/match-numbers";
 import { measuredNorm, numbersInMatch } from "@/lib/findings/numbers";
+import { buildPlayerHistory, CAUSE_RATE, mapShares, rateRows, type RateRow } from "@/lib/findings/player-history";
+import { sideNumbers, sideRows, skillLanes, usualRole } from "@/lib/findings/player-portrait";
 import { playerMetrics } from "@/lib/findings/report";
-import { spreadMarks } from "@/lib/findings/deaths";
 import { loadPlaceNames } from "@/lib/findings/place-names";
 import { situationHref } from "@/lib/findings/situations";
 import { fmtRoundTime, replayHref } from "@/lib/findings/view";
@@ -25,25 +17,25 @@ import { proNorm } from "@/lib/norms/norms";
 import { getNormTable } from "@/lib/norms/persist";
 import { aggregateAim, aggregateMechanics, aggregateTactics, aggregateUtility } from "@/lib/progress/metrics";
 import { makeWorldToCanvas } from "@/lib/canvas/radar";
-import { radarCrop } from "@/lib/studio/radar-crop";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { radarConfigFor } from "@/lib/utils/maps";
+import { InfoPopover } from "@/components/ui";
 import { cn } from "@/lib/utils/cn";
 import { CauseBoard, type BoardCause, type BoardMatch, type BoardSituation } from "./cause-board";
 import { bestAndWorstMap, mapRows } from "./map-rows";
-import { MapsPanel } from "./maps-card";
-import { makeNum, shortDay, type Num } from "./num";
-import { loadWindow, refreshOneStale, type Entry, type WindowMatch } from "./load";
+import { MatchFocusProvider } from "./match-focus";
+import { makeNum, shortDay } from "./num";
+import { loadRoles, loadWindow, refreshOneStale, type Entry } from "./load";
+import { placesOf } from "./place-maps";
+import { PlacesInMatch } from "./places-in-match";
+import { PlacesPanel } from "./places-panel";
+import { share } from "./profile-stats";
+import { roleNames, SidesPanel } from "./sides-panel";
 
-/** Positions listed per map. */
-const POSITIONS = 6;
-/** The replay opens this many ticks before a kill or a death (3 s). */
-const REPLAY_LEAD = 3 * 64;
-/** Dots of up to this many events are moved apart to this distance, radar pixels. */
-const SPREAD_MAX = 60;
-const SPOT_GAP = 32;
+/** Places listed per map: with more kills, and with more deaths. */
+const PLACES = 5;
 
-/** The first tab: causes over the latest matches, sides, rates against pros, maps. `entries` newest first. */
+/** The first tab: who the player is, what costs them match by match, where they win duels, their numbers. `entries` newest first. */
 export async function Overview({
   entries,
   steamId,
@@ -60,10 +52,11 @@ export async function Overview({
   const num = makeNum(locale);
   const recent = [...entries].reverse();
   const maps = [...new Set(recent.map((e) => e.map))];
-  const [matches, placeOf, norms, others] = await Promise.all([
+  const [matches, placeOf, norms, roles, others] = await Promise.all([
     loadWindow(recent.map((e) => e.matchId), steamId),
     loadPlaceNames(userId, maps),
     getNormTable(prisma, { pools: ["pro"], map: maps.length === 1 ? maps[0] : undefined }),
+    loadRoles(entries.map((e) => e.matchId), steamId, userId),
     loadOthersInMatches(prisma, recent.map((e) => e.matchId), steamId),
   ]);
   refreshOneStale(matches);
@@ -82,136 +75,190 @@ export async function Overview({
     proOf: (key) => measuredNorm(normOf(key)),
     crowd: true,
   });
-  const positions = positionRows(
-    matches.map((m) => ({ map: m.map, sideOf: m.sideOf, kills: m.match.kills })),
-    steamId,
-    placeOf
-  );
-  /** What the listed places leave out: rarer ones and spots without a name. */
-  const othersOf = (map: string) => {
-    const shown = positions.filter((p) => p.map === map).slice(0, POSITIONS);
-    const kills = matches.filter((m) => m.map === map).flatMap((m) => m.match.kills).filter((k) => k.attackerSteamId !== k.victimSteamId);
-    return {
-      kills: kills.filter((k) => k.attackerSteamId === steamId).length - shown.reduce((s, p) => s + p.kills, 0),
-      deaths: kills.filter((k) => k.victimSteamId === steamId).length - shown.reduce((s, p) => s + p.deaths, 0),
-    };
-  };
-  /** Where the player stood at each kill and death, in radar pixels; Nuke and Vertigo have both floors on one picture. */
-  const spotsOf = (map: string) => {
-    const config = radarConfigFor(map);
-    if (!config) return [];
-    const at = makeWorldToCanvas(config, 1024);
-    const spots = matches
-      .filter((m) => m.map === map)
-      .flatMap((m) => m.match.kills.map((k) => ({ ...k, matchId: m.matchId })))
-      .filter((k) => k.attackerSteamId !== k.victimSteamId)
-      .map((k) => {
-        const kill = k.attackerSteamId === steamId;
-        const pos = kill ? k.attackerPos : k.victimPos;
-        const p = at(pos.x, pos.y, pos.z);
-        return {
-          x: Math.round(p.x),
-          y: Math.round(p.y),
-          kill,
-          round: k.roundNumber,
-          other: kill ? null : k.attackerName,
-          href: `/replay/${k.matchId}?round=${k.roundNumber}&tick=${k.tick - REPLAY_LEAD}&player=${steamId}`,
-        };
-      });
-    // Two events on one spot must both be in reach; over many matches the crowd itself is the message.
-    const gap = spots.length <= SPREAD_MAX ? SPOT_GAP : 0;
-    return spreadMarks(spots, gap).map((p, i) => ({ ...spots[i], x: Math.round(p.x), y: Math.round(p.y) }));
-  };
-  const bothSides = (["CT", "T"] as const).every((side) => matches.some((m) => m.rounds.some((r) => r.side === side)));
+
+  const rounds = matches.flatMap((m, i) => m.rounds.map((r) => ({ ...r, judged: history.costly[i] != null })));
+  const costlySides = history.situations.map((x) => x.side);
+  const sides = { CT: sideNumbers(rounds, costlySides, "CT"), T: sideNumbers(rounds, costlySides, "T") };
+  // One side of a short match would only repeat its score.
+  const bothSides = sides.CT.rounds > 0 && sides.T.rounds > 0;
+  const role = { CT: usualRole(roles.CT), T: usualRole(roles.T) };
+  const lanes = skillLanes(matches.map((m) => m.players), steamId);
+
   const rows = mapRows(entries);
-  const { best, worst } = bestAndWorstMap(rows);
+  const marks = bestAndWorstMap(rows);
+  const top = rows.find((r) => r.map === marks.best) ?? [...rows].sort((a, b) => b.rating - a.rating)[0];
+  const sum = (f: (e: Entry) => number) => entries.reduce((n, e) => n + f(e), 0);
+  const firsts = { won: sum((e) => e.firstKills), all: sum((e) => e.firstKills + e.firstDeaths) };
+  const firstsWon = share(firsts.won, firsts.all);
+  const worst = history.causes[0];
+  const path = `/players/${steamId}`;
+  const facts: FactProps[] = [
+    ...(bothSides ? [] : [{ label: t("raport.gracz.role"), value: roleNames(role.CT ?? role.T, t) || "–" }]),
+    worst
+      ? { label: t("raport.gracz.costsMost"), value: t(causeName(worst.cause)), detail: `×${worst.total}`, href: "#koszty", mistake: true }
+      : { label: t("raport.gracz.costlyFull"), value: history.costly.every((c) => c == null) ? "–" : "0", number: true },
+    {
+      label: t(rows.length === 1 ? "raport.gracz.map" : marks.best ? "raport.gracz.bestMap" : "raport.gracz.topMap"),
+      value: mapDisplayName(top.map),
+      detail: `${num(top.rating, 2)} · ${top.wins}:${top.losses}`,
+      href: "#miejsca",
+    },
+    { label: t("raport.gracz.rates.opening"), value: firstsWon == null ? "–" : `${num(firstsWon)}%`, detail: `${firsts.won}/${firsts.all}`, number: true, href: `${path}?tab=mecze` },
+    { label: t("raport.gracz.clutches"), value: `${sum((e) => e.clutchWins)}/${sum((e) => e.clutchAttempts)}`, number: true, href: `${path}?tab=clutche` },
+    { label: t("raport.gracz.multi"), value: String(rounds.filter((r) => r.frags.length >= 3).length), number: true, href: `${path}?tab=clutche` },
+  ];
+  const lanesPanel = lanes.length > 0 && (
+    <Panel
+      key="miejsce"
+      id="gracz.miejsce"
+      title={t("raport.gracz.inMatch")}
+      summary={`${t(`raport.gracz.skills.${lanes[0].skill}`)} ${num(lanes[0].average, 1)}`}
+      actions={
+        <span className="ml-auto">
+          <InfoPopover label={t("raport.wspolne.info")}>{t("raport.gracz.inMatchInfo")}</InfoPopover>
+        </span>
+      }
+    >
+      <PlacesInMatch
+        lanes={lanes}
+        averages={lanes.map((l) => (entries.length === 1 ? onePlace(l.average) : num(l.average, 1)))}
+        matches={recent.map((e) => ({ id: e.matchId, title: `${mapDisplayName(e.map)} ${shortDay(e.date)} ${e.own}:${e.enemy}` }))}
+        steamId={steamId}
+      />
+    </Panel>
+  );
 
   return (
-    <div className="space-y-4">
-      <CauseBoard
-        steamId={steamId}
-        matches={recent.map((e, i): BoardMatch => ({
-          id: e.matchId,
-          costly: history.costly[i],
-          map: e.map,
-          name: mapDisplayName(e.map),
-          ...mapCode(e.map),
-          date: shortDay(e.date),
-          score: `${e.own}:${e.enemy}`,
-          result: e.result,
-          rating: e.hltvRating,
-          ratingText: num(e.hltvRating, 2),
-          stale: matches[i].stale,
-        }))}
-        situations={history.situations.map((s): BoardSituation => {
-          const m = matches[s.match];
-          return {
-            m: s.match,
-            key: s.key,
-            round: s.round,
-            side: s.side,
-            lost: s.lost,
-            death: s.death,
-            clock: m.stale ? null : fmtRoundTime(s.time, s.plantTime),
-            at: s.pos && onRadar(m.map, s.pos),
-            place: s.pos && placeOf(m.map, s.pos),
-            from: s.from,
-            tick: s.tick,
-            to: s.to,
-            target: s.target,
-            report: situationHref(m.matchId, steamId, s.key),
-            replay: replayHref(m.matchId, { id: s.findingId, roundNumber: s.round, tick: s.tick, steamId }),
-          };
-        })}
-        causes={history.causes.map((c): BoardCause => {
-          const rate = rates.find((r) => r.key === CAUSE_RATE[c.cause]);
-          return {
-            key: c.cause,
-            name: t(causeName(c.cause)),
-            advice: t(causeAdvice(c.cause)),
-            counts: c.counts,
-            total: c.total,
-            situations: c.situations,
-            maps: mapShares(
-              c.situations.map((i) => history.situations[i]),
-              recent.map((e, i) => (history.costly[i] == null ? null : e.map))
-            ).map((s) => ({ map: s.map, perMatch: num(s.perMatch, 1) })),
-            rate: rate ? { label: rateLabel(t, rate), pct: `${num(rate.pct)}%`, sample: `${rate.hits}/${rate.of}`, pro: proLabel(rate, num) } : null,
-          };
-        })}
-        maps={Object.fromEntries(maps.map((m) => [m, radarConfigFor(m)]))}
-        average={num(recent.reduce((s, e) => s + e.hltvRating, 0) / recent.length, 2)}
-        costlyTotal={history.situations.length}
-      />
+    <MatchFocusProvider>
       <Studio inset>
-        <StudioColumns
-          left={{
-            panels: bothSides ? ["gracz.pro", "gracz.strony"] : ["gracz.pro"],
-            content: [
-              <Panel key="pro" id="gracz.pro" title={t("raport.gora.numbers.title")} summary={numbersSummary(numbers, { t, locale })} className="grow-0">
-                <MatchNumbers numbers={numbers} name={recent.at(-1)?.name ?? ""} i18n={{ t, locale }} crowd stacked />
-              </Panel>,
-              // One side of a short match would only repeat its score.
-              bothSides && <SidesPanel key="sides" matches={matches} history={history} t={t} num={num} />,
-            ],
-          }}
-          right={{ panels: ["gracz.mapy"], content: <MapsPanel
-          maps={rows.map((r) => ({
-            others: othersOf(r.map),
-            map: r.map,
-            name: mapDisplayName(r.map),
-            record: `${r.wins}:${r.losses}`,
-            rating: num(r.rating, 2),
-            mark: r.map === best ? "best" : r.map === worst ? "worst" : null,
-            positions: positions.filter((p) => p.map === r.map).slice(0, POSITIONS),
-            spots: spotsOf(r.map),
-            radar: radarConfigFor(r.map)?.radarImage ?? null,
-            crop: radarCrop(r.map),
-          }))}
-        /> }}
-        />
+        <FactStrip facts={facts} />
+        {bothSides && lanesPanel ? (
+          <StudioColumns
+            className="border-b border-[var(--border)]"
+            left={{ panels: ["gracz.strony"], content: <SidesPanel rows={sideRows(sides.CT, sides.T)} numbers={sides} roles={role} t={t} num={num} /> }}
+            right={{ panels: ["gracz.miejsce"], content: lanesPanel }}
+          />
+        ) : (
+          lanesPanel
+        )}
+        <PanelGroup panels={["gracz.koszty", "gracz.mapy", "gracz.pro"]}>
+          <div id="koszty" className="scroll-mt-16 border-b border-[var(--border)]">
+            <Panel id="gracz.koszty" title={t(entries.length > 1 ? "raport.gracz.grid" : "raport.gracz.gridOne")} summary={`${t("raport.gracz.costly")} ${history.situations.length}`}>
+              <CauseBoard
+                steamId={steamId}
+                matches={recent.map((e, i): BoardMatch => ({
+                  id: e.matchId,
+                  costly: history.costly[i],
+                  map: e.map,
+                  name: mapDisplayName(e.map),
+                  ...mapCode(e.map),
+                  date: shortDay(e.date),
+                  score: `${e.own}:${e.enemy}`,
+                  kd: `${e.kills}/${e.deaths}`,
+                  result: e.result,
+                  rating: e.hltvRating,
+                  ratingText: num(e.hltvRating, 2),
+                  stale: matches[i].stale,
+                }))}
+                situations={history.situations.map((s): BoardSituation => {
+                  const m = matches[s.match];
+                  return {
+                    m: s.match,
+                    key: s.key,
+                    round: s.round,
+                    side: s.side,
+                    lost: s.lost,
+                    death: s.death,
+                    clock: m.stale ? null : fmtRoundTime(s.time, s.plantTime),
+                    at: s.pos && onRadar(m.map, s.pos),
+                    place: s.pos && placeOf(m.map, s.pos),
+                    from: s.from,
+                    tick: s.tick,
+                    to: s.to,
+                    target: s.target,
+                    report: situationHref(m.matchId, steamId, s.key),
+                    replay: replayHref(m.matchId, { id: s.findingId, roundNumber: s.round, tick: s.tick, steamId }),
+                  };
+                })}
+                causes={history.causes.map((c): BoardCause => {
+                  const rate = rates.find((r) => r.key === CAUSE_RATE[c.cause]);
+                  return {
+                    key: c.cause,
+                    name: t(causeName(c.cause)),
+                    advice: t(causeAdvice(c.cause)),
+                    counts: c.counts,
+                    total: c.total,
+                    situations: c.situations,
+                    maps: mapShares(
+                      c.situations.map((i) => history.situations[i]),
+                      recent.map((e, i) => (history.costly[i] == null ? null : e.map))
+                    ).map((s) => ({ map: s.map, perMatch: num(s.perMatch, 1) })),
+                    rate: rate ? { label: rateLabel(t, rate), pct: `${num(rate.pct)}%`, sample: `${rate.hits}/${rate.of}`, pro: rate.measured ? `pro ${num(rate.pro)}%` : null } : null,
+                  };
+                })}
+                maps={Object.fromEntries(maps.map((m) => [m, radarConfigFor(m)]))}
+                average={num(recent.reduce((s, e) => s + e.hltvRating, 0) / recent.length, 2)}
+                costlyTotal={history.situations.length}
+              />
+            </Panel>
+          </div>
+          <div id="miejsca" className="scroll-mt-16 border-b border-[var(--border)]">
+            <PlacesPanel
+              steamId={steamId}
+              dates={Object.fromEntries(entries.map((e) => [e.matchId, shortDay(e.date)]))}
+              maps={rows.map((row) => placesOf({ row, marks, matches: [...matches].reverse().map((m) => ({ ...m, kills: m.match.kills })), steamId, placeOf, num, shown: PLACES }))}
+            />
+          </div>
+          <Panel id="gracz.pro" title={t("raport.gora.numbers.title")} summary={numbersSummary(numbers, { t, locale })}>
+            <MatchNumbers numbers={numbers} name={recent.at(-1)?.name ?? ""} i18n={{ t, locale }} crowd />
+          </Panel>
+        </PanelGroup>
       </Studio>
-    </div>
+    </MatchFocusProvider>
+  );
+}
+
+interface FactProps {
+  label: string;
+  value: string;
+  detail?: string;
+  href?: string;
+  /** Set in the numbers' font. */
+  number?: boolean;
+  mistake?: boolean;
+}
+
+/** The player in one line: what costs most, the map, first duels, clutches. Each leads to the rest of it. */
+/** One match: "3.", or "8–9." when two players share the places. */
+const onePlace = (place: number) => `${[...new Set([Math.floor(place), Math.ceil(place)])].join("–")}.`;
+
+function FactStrip({ facts }: { facts: FactProps[] }) {
+  return (
+    <ul className="grid grid-cols-2 border-b border-[var(--border)] sm:grid-cols-6 @[60rem]/studio:flex">
+      {facts.map((f) => {
+        const body = (
+          <>
+            <span className="block truncate text-[13px] text-[var(--text-tertiary)]">{f.label}</span>
+            <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+              <b className={cn("truncate leading-tight", f.number ? "font-mono text-xl font-semibold tabular-nums" : "font-display text-xl font-semibold")}>{f.value}</b>
+              {f.detail && <span className={cn("whitespace-nowrap font-mono text-[13px] tabular-nums", f.mistake ? "text-base font-bold text-[var(--mistake)]" : "text-[var(--text-secondary)]")}>{f.detail}</span>}
+            </span>
+          </>
+        );
+        const box = "block h-full px-3 py-2.5 sm:px-5";
+        return (
+          <li key={f.label} className="min-w-0 border-[var(--border)] first:col-span-2 sm:col-span-2 sm:nth-[n+4]:col-span-3 @max-[60rem]/studio:border-b @[60rem]/studio:flex-auto @[60rem]/studio:border-l @[60rem]/studio:first:border-l-0">
+            {f.href ? (
+              <Link href={f.href} className={cn(box, "transition-colors hover:bg-[var(--surface-2)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)] focus-visible:outline-none")}>
+                {body}
+              </Link>
+            ) : (
+              <span className={box}>{body}</span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -232,66 +279,3 @@ function onRadar(map: string, p: { x: number; y: number; z: number }): BoardSitu
 }
 
 const rateLabel = (t: TFunction, r: RateRow) => t(`raport.gracz.rates.${r.key}` as MessageKey);
-const proLabel = (r: RateRow, num: Num) => `pro ${r.measured ? "" : "≈"}${num(r.pro)}%`;
-
-/** Shown only when both sides were played. */
-function SidesPanel({ matches, history, t, num }: { matches: WindowMatch[]; history: PlayerHistory; t: TFunction; num: Num }) {
-  const ready = matches.map((_, i) => history.costly[i] != null);
-  const of = (side: "CT" | "T") => {
-    const rounds = matches.flatMap((m, i) => m.rounds.filter((r) => r.side === side).map((r) => ({ ...r, judged: ready[i] })));
-    const n = rounds.length;
-    const sum = (f: (r: (typeof rounds)[number]) => number) => rounds.reduce((s, r) => s + f(r), 0);
-    const won = sum((r) => Number(r.won));
-    const frags = sum((r) => r.frags.length);
-    const hs = sum((r) => r.frags.filter((k) => k.headshot).length);
-    const judged = sum((r) => Number(r.judged));
-    const costly = history.situations.filter((s) => s.side === side).length;
-    return {
-      won: n ? `${num((won / n) * 100)}%` : "–",
-      kd: n ? `${frags}/${sum((r) => r.deaths)}` : "–",
-      adr: n ? num(sum((r) => r.damage) / n) : "–",
-      hs: frags ? `${num((hs / frags) * 100)}%` : "–",
-      costly: judged ? num(costly / judged, 2) : "–",
-      sample: { won: n ? `${won}/${n}` : null, hs: frags ? `${hs}/${frags}` : null },
-    };
-  };
-  const ct = of("CT");
-  const tt = of("T");
-  const rows: Array<[label: string, ct: string, t: string, ctSample?: string | null, tSample?: string | null]> = [
-    [t("raport.gracz.roundsWon"), ct.won, tt.won, ct.sample.won, tt.sample.won],
-    ["K/D", ct.kd, tt.kd],
-    ["ADR", ct.adr, tt.adr],
-    ["HS", ct.hs, tt.hs, ct.sample.hs, tt.sample.hs],
-  ];
-  if (history.situations.length > 0) rows.push([t("raport.gracz.costlyPerRound"), ct.costly, tt.costly]);
-  const value = "flex items-baseline gap-1.5 font-mono text-[15px] font-semibold tabular-nums";
-  const small = "text-xs font-normal text-[var(--text-tertiary)]";
-  return (
-    <Panel
-      id="gracz.strony"
-      title={t("raport.gracz.sides")}
-      summary={`CT ${ct.won} · T ${tt.won}`}
-      bodyClassName="px-3 pb-1 sm:px-5"
-      actions={
-        <span className="ml-auto flex gap-2">
-          <Badge variant="ct">CT</Badge>
-          <Badge variant="t">T</Badge>
-        </span>
-      }
-    >
-      <dl>
-        {rows.map(([label, a, b, sa, sb]) => (
-          <div key={label} className="grid h-10 grid-cols-[1fr_auto_1fr] items-center gap-2 border-t border-[var(--border)] first:border-0">
-            <dd className={value}>
-              {a} {sa && <span className={small}>{sa}</span>}
-            </dd>
-            <dt className="text-center text-[13px] text-[var(--text-secondary)]">{label}</dt>
-            <dd className={cn(value, "justify-end")}>
-              {sb && <span className={small}>{sb}</span>} {b}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </Panel>
-  );
-}

@@ -23,7 +23,6 @@ export const smierci = {
   },
   left: "{score} left",
   alone: "no enemy",
-  weapon: { he: "HE", fire: "Molotov", knife: "knife", taser: "Zeus", bomb: "bomb", world: "not in a fight" },
   all: "All",
   showAll: "Show all",
   showLess: "Show fewer",

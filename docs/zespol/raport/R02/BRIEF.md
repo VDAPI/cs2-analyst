@@ -13,7 +13,7 @@ Właściciel ocenia ze zrzutów, więc pierwszy widok na 1280×800 ma sam się b
 6. Dobrze przy 0, 1, 3 i 20 sytuacjach, przy 13 i 30 rundach, przy długich nickach, w obu językach.
 
 ## Pro: przestajemy pokazywać szacunki
-Szacunki z `src/lib/norms/reference.ts` nie zgadzają się z pomiarem naszego kodu na 2 meczach pro (strzały w ruchu: 41%, w pliku 12%; crosshair 2,4°, w pliku 7°).
+Szacunki z `src/lib/norms/reference.ts` nie zgadzają się z pomiarem naszego kodu na meczach pro (np. crosshair 2,4°, w pliku 7°; pomiary: `docs/zespol/dzialy/analiza/R02/normy.txt`).
 Dlatego wartości z `source: "reference"` **nie pokazujemy** w raporcie, mechanice i profilu. Zamiast tego porównanie z tym, co na pewno wiemy:
 **z pozostałymi graczami tego samego meczu** (miejsce 1–10, kropki 10 graczy). Zmierzone normy (`source: "pro"`) pokazujemy jak dotąd.
 Robi to rzecz `liczby`; inni nie dodają nowych „pro ≈”.

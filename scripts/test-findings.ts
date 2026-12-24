@@ -38,7 +38,7 @@ import { buildEconomy, type Economy, type EconomyInput } from "@/lib/match/econo
 import { economyBreaks, fisher, gearVerdict, roundsLabel } from "@/lib/match/economy-story";
 import { compareStats, COMPARE_STATS, summarizeShared, Z_CERTAIN, type CompareMatch, type SharedMatch } from "@/lib/match/compare";
 import {
-  buildPlayerHistory, form, mapShares, MIN_RATE_SAMPLES, positionRows, RATE_PARTS, rateRows,
+  buildPlayerHistory, form, mapShares, MIN_RATE_SAMPLES, RATE_PARTS, rateRows,
   type HistoryMatchInput, type RateInput,
 } from "@/lib/findings/player-history";
 import { featuredRound, matchFact, runningScores, sideSpans } from "@/lib/match/story";
@@ -46,6 +46,8 @@ import { MAP_ASPECT, roundMap } from "@/lib/match/round-map";
 import type { RoundEvent, RoundMark } from "@/lib/match/overview";
 import { deathPatterns, deathPatternsBySide, mainKiller, playerDeaths, spreadMarks, type PlayerDeath } from "@/lib/findings/deaths";
 import { buildAxis, measuredNorm, numberRow, numbersInMatch, standingOf, type PlayerNumbers } from "@/lib/findings/numbers";
+import { PLACE_MOMENTS, placeBalance, spreadLabels, type PlaceEvent } from "@/lib/findings/player-places";
+import { sideNumbers, sideRows, sideStyle, skillLanes, usualRole, type ScoreRow } from "@/lib/findings/player-portrait";
 import { proNorm } from "@/lib/norms/norms";
 import { SITUATION_CLIP_S, buildSituations, costlyCounts, shownSituations, situationClip, type Situation, type SituationKill } from "@/lib/findings/situations";
 import type { FindingView } from "@/lib/findings/view";
@@ -74,7 +76,7 @@ check(
     const d = FINDING_TYPES[t];
     return (
       categoryKeys.has(d.category) && d.advice.length > 20 && d.drill.length > 10 &&
-      d.pro.startsWith("pro:") && d.why.length > 20 && d.clip.before > 0 && d.clip.after > 0 && d.weight > 0
+      d.why.length > 20 && d.clip.before > 0 && d.clip.after > 0 && d.weight > 0
     );
   })
 );
@@ -369,7 +371,7 @@ check("teammates: no duels; better in 1 of 3 matches is not a winner, 2 of 3 is"
 // ─── 10. A player over several matches ────────────────────
 
 const spot = (x: number) => ({ x, y: 0, z: 0 });
-const histKill = (k: SituationKill, victimX: number, attackerX = 0) => ({ ...k, victimPos: spot(victimX), attackerPos: spot(attackerX) });
+const histKill = (k: SituationKill, victimX: number, attackerX = 0) => ({ ...k, victimName: "V", victimPos: spot(victimX), attackerPos: spot(attackerX) });
 const frag = (roundNumber: number, second: number): SituationKill => ({ ...dies(roundNumber, second), victimSteamId: E, attackerSteamId: P });
 const histMatch = (over: Partial<HistoryMatchInput> = {}): HistoryMatchInput => ({
   matchId: "m", map: "de_mirage",
@@ -393,12 +395,56 @@ check("side, result, killer and place come with a situation", (() => {
 })());
 const shares = mapShares([0, 0, 0, 1, 2, 2, 3, 3, 3].map((match) => ({ match })), ["mirage", "mirage", "nuke", "inferno", null]);
 check("map by situations per match, single matches last", shares.map((s) => `${s.map}:${s.perMatch}`).join() === "mirage:2,inferno:3,nuke:2");
-const places = positionRows(
-  [{ map: "de_mirage", sideOf: () => "CT", kills: [histKill(frag(1, 5), 0, 1), histKill(dies(1, 9), 1), histKill(dies(2, 9), 2), histKill(dies(3, 9), -1)] }],
-  P,
-  (_, p) => (p.x === 1 ? "Mid" : p.x === 2 ? "mid" : null)
+const placeEvent = (round: number, kill: boolean, over: Partial<PlaceEvent> = {}): PlaceEvent => ({
+  match: "m1", round, tick: round * 1000, kill, other: "V", weapon: "AK-47", hs: false, x: 100, y: 100, side: "CT", place: "Mid", ...over,
+});
+const balance = placeBalance([
+  placeEvent(1, true, { x: 0 }), placeEvent(2, true, { x: 90 }), placeEvent(3, false, { x: 120, place: "mid" }),
+  placeEvent(4, false, { side: "T" }), placeEvent(5, false, { side: "T" }), placeEvent(6, true, { place: "B" }), placeEvent(7, false, { place: "B" }),
+  placeEvent(8, true, { place: null }),
+]);
+check("places: one row per side whatever the letter case, split by the balance", balance.plus.map((p) => `${p.side} ${p.place} ${p.kills}:${p.deaths}`).join() === "CT Mid 2:1" &&
+  balance.minus.map((p) => `${p.side} ${p.kills}:${p.deaths}`).join() === "T 0:2" && balance.even.length === 1);
+check("places: a spot without a name stays in the rest", balance.rest?.kills === 1 && balance.rest.deaths === 0);
+check("places: the label stands where the player stood", balance.plus[0].at.x === 90);
+const packed = placeBalance([...Array.from({ length: 14 }, (_, i) => placeEvent(i + 1, true)), placeEvent(20, false, { place: "A" })], 1);
+check("places: every duel counts, the latest moments are kept", packed.plus[0].kills === 14 && packed.plus[0].moments.length === PLACE_MOMENTS && packed.plus[0].moments[0].round === 1);
+check("places: over the limit goes to the rest", (() => {
+  const two = placeBalance([placeEvent(1, true), placeEvent(2, true), placeEvent(3, true, { place: "A" })], 1);
+  return two.plus.length === 1 && two.rest?.kills === 1;
+})());
+check("places: no colour under 10 duels, none for the player's usual balance", balance.plus.concat(balance.minus).every((p) => p.verdict === null) && packed.plus[0].verdict === null);
+check("places: a colour once the duels prove it", (() => {
+  const many = [...Array.from({ length: 14 }, (_, i) => placeEvent(i, true)), ...Array.from({ length: 14 }, (_, i) => placeEvent(i, false, { place: "A" }))];
+  const b = placeBalance(many);
+  return b.plus[0].verdict === "good" && b.minus[0].verdict === "bad";
+})());
+const labelsAt = spreadLabels([{ x: 50, y: 50, w: 60, h: 20 }, { x: 52, y: 50, w: 60, h: 20 }, { x: 2, y: 190, w: 60, h: 20 }], 200, 200);
+check("radar labels: moved apart, inside the picture", Math.abs(labelsAt[0].y - labelsAt[1].y) >= 22 && labelsAt[2].x === 30);
+
+const score = (steamId: string, over: Partial<ScoreRow> = {}): ScoreRow => ({ steamId, kills: 10, deaths: 15, adr: 70, kast: 70, hsPercent: 40, firstKills: 1, utilityDamage: 0, ...over });
+const field = [score(P, { kills: 20, deaths: 15, firstKills: 2 }), score("b", { kills: 25 }), score("c", { firstKills: 2 }), score("d", { deaths: 20 })];
+const lanes = skillLanes([field], P);
+const placeOfSkill = (k: string) => lanes.find((l) => l.skill === k)?.places[0].place;
+check("place in the match: better ones in front, equals share the middle", placeOfSkill("kills") === 2 && placeOfSkill("entry") === 1.5 && placeOfSkill("survival") === 2);
+check("place in the match: a skill everyone is equal in says nothing", placeOfSkill("utility") === undefined && placeOfSkill("adr") === undefined);
+check("place in the match: the best skill is first", lanes[0].skill === "entry" && lanes[0].average === 1.5);
+check("place in the match: an unknown KAST leaves the match out", !skillLanes([[score(P, { kast: null }), score("b")]], P).some((l) => l.skill === "kast"));
+check("average place over matches", skillLanes([field, [score(P, { kills: 30 }), score("b"), score("c"), score("d")]], P).find((l) => l.skill === "kills")?.average === 1.5);
+check("usual role: the most played one, both when equal", usualRole(["entry", "support", "entry", null])?.roles.join() === "entry" &&
+  usualRole(["entry", "support"])?.roles.join() === "entry,support" && usualRole(["entry", "entry", "awp"])?.matches === 2 && usualRole([null]) === null);
+const sideRound = (side: "CT" | "T", won: boolean, damage: number, deaths: number, frags = 0) => ({ side, won, damage, deaths, frags: Array.from({ length: frags }, () => ({ headshot: true })), judged: true });
+const sidesOfGame = sideRows(
+  sideNumbers([sideRound("CT", true, 100, 1, 2), sideRound("CT", true, 60, 1), sideRound("T", false, 40, 1, 1)], ["T"], "CT"),
+  sideNumbers([sideRound("CT", true, 100, 1, 2), sideRound("CT", true, 60, 1), sideRound("T", false, 40, 1, 1)], ["T"], "T")
 );
-check("one row per place, unnamed spots left out", places.length === 1 && places[0].kills === 1 && places[0].deaths === 2);
+check("sides: numbers of each, bars against the longer one", sidesOfGame.map((r) => `${r.key} ${r.ct} ${r.t}`).join("; ") === "won 1 0; kd 1 1; adr 80 40; hs 1 1; costly 0 1" && sidesOfGame[2].bars.join() === "1,0.5");
+check("sides: a side never played has no numbers", sideRows(sideNumbers([sideRound("CT", true, 10, 0)], [], "CT"), sideNumbers([], [], "T")).every((r) => r.t === null));
+const styleOf = (rounds: number, contactTimeS: number | null) => ({ side: "CT" as const, rounds, firstContacts: 2, contactTimeS, deathTimeS: null, teamDistance: 400, zones: { A: 3, B: 0, mid: 1 } });
+check("style: match medians weigh by rounds, an unknown one is left out", (() => {
+  const s = sideStyle([styleOf(12, 10), styleOf(4, 30), styleOf(4, null)], "CT")!;
+  return s.contactTimeS === 15 && s.firstContact === 0.3 && s.deathTimeS === null && s.zones?.A === 9 && sideStyle([styleOf(12, 10)], "T") === null;
+})());
 
 const mechSum = { firstShots: 20, firstShotsMoving: 5, firstShotHits: 9, hits: 40, headHits: 7, counterStrafes: 0, counterStrafeAvgMs: null };
 const tacSum = {

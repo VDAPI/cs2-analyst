@@ -27,7 +27,6 @@ export const smierci = {
   left: "zostało {score}",
   /** Killed by no one: own grenade, a fall, the bomb. */
   alone: "bez rywala",
-  weapon: { he: "HE", fire: "Molotov", knife: "nóż", taser: "Zeus", bomb: "bomba", world: "poza walką" },
   all: "Wszystkie",
   showAll: "Pokaż wszystkie",
   showLess: "Pokaż mniej",

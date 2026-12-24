@@ -15,7 +15,7 @@ import { ADVICE_MAX_WORDS, MATCH_HEADLINE_MAX_WORDS, MATCH_SUMMARY_MAX_WORDS, WH
 
 export const DEFAULT_COACH_MODEL = "claude-opus-5-5";
 /** Bump when prompts or schemas change; cached AI texts are rewritten. */
-export const COACH_PROMPT_VERSION = 2;
+export const COACH_PROMPT_VERSION = 3;
 const MAX_TOKENS = 16000;
 const TIMEOUT_MS = 120_000;
 

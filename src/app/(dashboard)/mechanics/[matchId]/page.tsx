@@ -10,7 +10,7 @@ import { prisma } from "@/lib/db/prisma";
 import type { WeaponMechanics } from "@/lib/analysis/movement";
 import { getAimStats } from "@/lib/analysis/persist-aim";
 import { getMechanicsStats } from "@/lib/analysis/persist-mechanics";
-import { CLIP_TICK_RATE } from "@/lib/clips/clip";
+import { loopAround } from "@/lib/clips/clip";
 import { causeName, causeOf, type Cause } from "@/lib/findings/causes";
 import { buildMechanicsView, mechanicsMoments, weaponRows } from "@/lib/findings/mechanics-view";
 import { getFindings } from "@/lib/findings/persist";
@@ -34,10 +34,6 @@ interface Props {
   params: Promise<{ matchId: string }>;
   searchParams: Promise<{ player?: string }>;
 }
-
-/** What the still's loop shows around a mistake, seconds. */
-const CLIP_BEFORE_S = 4;
-const CLIP_AFTER_S = 1.5;
 
 export default async function MechanicsPage({ params, searchParams }: Props) {
   const { matchId } = await params;
@@ -165,8 +161,7 @@ export default async function MechanicsPage({ params, searchParams }: Props) {
         mapConfig={radarConfigFor(match.map)}
         round={s.round}
         tick={f.tick}
-        from={f.tick - CLIP_BEFORE_S * CLIP_TICK_RATE}
-        to={f.tick + CLIP_AFTER_S * CLIP_TICK_RATE}
+        {...loopAround(f.tick)}
         mistake
         steamId={selected.steamId}
         target={f.targetSteamId ?? s.death?.attackerSteamId ?? null}

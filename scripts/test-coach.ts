@@ -57,13 +57,13 @@ const sameNumbers = (a: string, b: string) => JSON.stringify(sorted(numbersIn(a)
 check("EN catalog has every finding type", FINDING_TYPE_KEYS.every((k) => k in FINDING_TYPES_EN));
 check(
   "EN catalog entries are complete",
-  Object.values(FINDING_TYPES_EN).every((c) => c.label && c.title && c.why && c.advice && c.drill && c.pro)
+  Object.values(FINDING_TYPES_EN).every((c) => c.label && c.title && c.why && c.advice && c.drill)
 );
 check("EN catalog has every category", CATEGORIES.every((c) => CATEGORIES_EN[c.key]?.label && CATEGORIES_EN[c.key]?.description));
 const numberMismatch = FINDING_TYPE_KEYS.filter((k) => {
   const p = FINDING_TYPES[k];
   const e = FINDING_TYPES_EN[k];
-  return !(sameNumbers(p.why, e.why) && sameNumbers(p.advice, e.advice) && sameNumbers(p.drill, e.drill) && sameNumbers(p.pro, e.pro));
+  return !(sameNumbers(p.why, e.why) && sameNumbers(p.advice, e.advice) && sameNumbers(p.drill, e.drill));
 });
 if (numberMismatch.length > 0) console.log("  number mismatch PL/EN:", numberMismatch.join(", "));
 check("EN catalog keeps every number of the Polish text", numberMismatch.length === 0);
