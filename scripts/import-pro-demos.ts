@@ -16,11 +16,13 @@ import { readdir, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { playedAtHint } from "../src/lib/parsers/match-date";
-import { parseAndPersistDemo } from "../src/lib/parsers/persist-demo";
+import { analyseInOwnProcess, createAnalysisRunner } from "../src/lib/parsers/analysis-process";
+import { followUpAnalysis } from "../src/lib/parsers/persist-demo";
 import { getProPoolUserId, labelFromFileName, sanitizeLabel } from "../src/lib/norms/pro-pool";
 import { backfillNormSamples, proPoolSize, refreshNorms } from "../src/lib/norms/persist";
 
 const prisma = new PrismaClient();
+const analyses = createAnalysisRunner();
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(name);
@@ -68,7 +70,7 @@ async function main() {
     });
     const started = Date.now();
     try {
-      const r = await parseAndPersistDemo(prisma, { uploadId: upload.id, filePath: path });
+      const r = await analyseInOwnProcess(prisma, analyses, { uploadId: upload.id, filePath: path });
       console.log(`ok   ${file} → match ${r.matchId} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
       done++;
     } catch (err) {
@@ -77,6 +79,8 @@ async function main() {
     }
   }
 
+  analyses.close();
+  if (done > 0) await followUpAnalysis(prisma);
   // Older pro matches (analysed before a version bump) get fresh samples too.
   await backfillNormSamples(prisma, { limit: 1000 });
   const cells = await refreshNorms(prisma);
