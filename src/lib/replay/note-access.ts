@@ -62,7 +62,7 @@ export const seesUnseenBy = (a: NotesAudience): boolean => a.kind === "team" && 
 
 /**
  * Reading without a seat at the match: only a moment link lists notes, the ones
- * its author wrote on that round, never a teammate's. A clip carries its own
+ * its author wrote in the seconds it plays, never a teammate's. A clip carries its own
  * drawings (`Share.clip`); the report link and /demo show none.
  */
 export function publicNotesAllowed(r: { demo: boolean; shareKind: string | null }): boolean {

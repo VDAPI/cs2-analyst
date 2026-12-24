@@ -6,7 +6,8 @@ import { parseDrawing } from "./note-schema";
 import { noteShapes, type ReplayNote } from "./notes";
 import { decodeRoundTicks, subsampleFrames } from "./round-ticks";
 import { getReplayViewer } from "./viewer-context";
-import type { ReplayBombEvent } from "./types";
+import { TICK_RATE, type ReplayBombEvent } from "./types";
+import { MOMENT_CLIP } from "@/lib/sharing/share";
 
 /** Per match and team (or author). */
 export const MAX_NOTES_PER_MATCH = 200;
@@ -157,9 +158,22 @@ export interface PublicNote {
   pin: { x: number; y: number } | null;
 }
 
-/** Notes a moment link shows: its author's own, of its round. A drawing without a sentence has nothing to say there. */
-export async function loadPublicNotes(prisma: PrismaClient, matchId: string, authorId: string, round: number): Promise<PublicNote[]> {
-  const rows = await prisma.mapNote.findMany({ where: { matchId, userId: authorId, roundNumber: round, text: { not: "" } }, orderBy: ORDER });
+/**
+ * Notes a moment link shows: its author's own, inside the seconds the link
+ * plays, so a note made elsewhere in the round never gets out with it.
+ * A drawing without a sentence has nothing to say there.
+ */
+export async function loadPublicNotes(prisma: PrismaClient, matchId: string, authorId: string, at: { round: number; tick: number }): Promise<PublicNote[]> {
+  const rows = await prisma.mapNote.findMany({
+    where: {
+      matchId,
+      userId: authorId,
+      roundNumber: at.round,
+      text: { not: "" },
+      tick: { gte: Math.floor(at.tick - MOMENT_CLIP.before * TICK_RATE), lte: Math.ceil(at.tick + MOMENT_CLIP.after * TICK_RATE) },
+    },
+    orderBy: ORDER,
+  });
   const clocks = await clockByNote(prisma, matchId, rows);
   return rows.map((n) => ({
     id: n.id,

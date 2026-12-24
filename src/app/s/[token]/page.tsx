@@ -150,9 +150,9 @@ export default async function SharedPage({ params, searchParams }: Props) {
 
   if (share.kind === "moment" && share.roundNumber != null && share.tick != null) {
     const round = share.roundNumber;
-    // The link author's notes, never teammates'.
+    // The link author's notes inside the clip, never teammates'.
     const [notes, clocks] = await Promise.all([
-      loadPublicNotes(prisma, match.id, share.userId, round),
+      loadPublicNotes(prisma, match.id, share.userId, { round, tick: share.tick }),
       clockByNote(prisma, match.id, [{ id: "moment", roundNumber: round, tick: share.tick }]),
     ]);
     const at = fmtClock(clocks.get("moment") ?? 0);
