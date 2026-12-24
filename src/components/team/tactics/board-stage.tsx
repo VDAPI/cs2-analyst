@@ -9,8 +9,8 @@ import { CANVAS_COLORS } from "@/lib/canvas/palette";
 import type { RadarConfig } from "@/lib/canvas/radar";
 import { clockText, playerIn, type BoardItem, type BoardSide, type BoardStep, type XY } from "@/lib/team/board";
 import { placeAt, type BoardPlace } from "@/lib/team/board-place-name";
-import { nadeLeft, playClock, stepMs, thrownIn } from "@/lib/team/board-time";
-import { floorCut, layWays, type LaidWay } from "@/lib/team/board-ways";
+import { nadeLeft, playClock, stepMs, stepWindow, thrownIn } from "@/lib/team/board-time";
+import { earlyShares, floorCut, layWays, type LaidWay } from "@/lib/team/board-ways";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 import { WHOLE, between, closeUp, fitSize, placeMap, type View } from "./board-camera";
@@ -70,6 +70,8 @@ interface BoardStageProps {
   /** Bigger marks for a room looking at one screen, with the step's clock, name and note on the map. */
   big?: boolean;
   title?: string;
+  /** Under the title: what tactic this is. */
+  sub?: string;
   note?: string;
   /** Cross-hair instead of the hand. */
   precise?: boolean;
@@ -106,6 +108,7 @@ interface PaintOptions extends PlanOptions {
 /** Everything about a step that stays the same while it is played: worked out once, not per frame. */
 interface StepPlan {
   ways: Map<string, LaidWay>;
+  early: Map<string, number>;
   labels: BoardLabels;
   left: Map<string, number>;
   thrown: Set<string>;
@@ -128,8 +131,8 @@ export function planStep({ config, steps, step, places, size, ui, names, visible
   // What is gone is only a trace: it needs no room.
   const items = spreadTokens(own, tokenGap(size, ui)).filter((i) => left.get(i.id) !== 0);
   const ways = layWays(items, { size, ui, cut: floorCut(config) });
-  const labels = planLabels(items, callouts, { size, ui, unitPx: unitPxOf(config, size), visible: visible ?? { x: 0, y: 0, w: size, h: size }, names, ways });
-  return { ways, labels, left, thrown, callouts, placeNames, numbers: tokenNumbers(steps) };
+  const labels = planLabels(items, callouts, { size, ui, unitPx: unitPxOf(config, size), visible: visible ?? { x: 0, y: 0, w: size, h: size }, names, ways, thrown });
+  return { ways, early: earlyShares(items, ways, stepWindow(steps, step)), labels, left, thrown, callouts, placeNames, numbers: tokenNumbers(steps) };
 }
 
 /** Draws one step with the radar's corner at the context's origin; the PNG export uses it too. */
@@ -160,6 +163,7 @@ export function paintBoard(ctx: CanvasRenderingContext2D, o: PaintOptions, plan:
     left: plan.left,
     callouts: frame ? plan.placeNames : plan.callouts,
     ways: plan.ways,
+    early: plan.early,
     labels: plan.labels,
   });
 }
@@ -184,7 +188,7 @@ function radarAt(radar: HTMLImageElement, px: number): CanvasImageSource {
  * the floor to move it, and the playback between steps. Editing comes in
  * through `input`; without it the stage only shows.
  */
-export function BoardStage({ config, mapName, steps, step, ours, places, label, selectedId, draft, run, onStep, onEnd, onFrame, input, onPlayer, focus, names, big, title, note, precise, overlay, children, className }: BoardStageProps) {
+export function BoardStage({ config, mapName, steps, step, ours, places, label, selectedId, draft, run, onStep, onEnd, onFrame, input, onPlayer, focus, names, big, title, sub, note, precise, overlay, children, className }: BoardStageProps) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -448,6 +452,7 @@ export function BoardStage({ config, mapName, steps, step, ours, places, label, 
           big && steps[step].clock != null && <span key="still" className="block font-mono text-4xl font-semibold tabular-nums sm:text-6xl">{clockText(steps[step].clock)}</span>
         )}
         {title && <span className="block font-display text-lg font-semibold sm:text-3xl">{title}</span>}
+        {sub && <span className="block max-w-[60%] truncate text-sm text-[var(--text-secondary)] sm:text-base">{sub}</span>}
         {note && <span className="block max-w-[60%] whitespace-pre-wrap text-sm leading-snug text-[var(--text-secondary)] sm:max-w-md sm:text-lg">{note}</span>}
       </div>
       {rect.w > 0 && !busy && overlay?.(stage)}

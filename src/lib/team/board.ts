@@ -87,6 +87,10 @@ export const boardDataSchema = z.object({
   steps: z.array(boardStepSchema).min(1).max(MAX_STEPS),
   /** The played round this board was made from, for the way back into the replay. */
   source: z.object({ matchId: z.string().min(1).max(40), round: z.number().int().min(1).max(200), tick: z.number().int().min(0) }).optional(),
+  /** True: the rival plays this, not we. Older boards don't say: `isTheirs` (board-cast.ts) tells. */
+  theirs: z.boolean().optional(),
+  /** Whose job a player took over, by player id: the nicks of the round before our five were put in. */
+  was: z.record(id, z.string().max(16)).refine((w) => Object.keys(w).length <= MAX_ITEMS).optional(),
 });
 
 export type BoardItem = z.infer<typeof boardItemSchema>;
@@ -388,8 +392,13 @@ export const renamePlayer = (steps: BoardStep[], id: string, label: string): Boa
 /** "Wejście", "Exec B", "Split A": what a tactic is about, whatever else it has. */
 const HIT = /^(wejście|wejscie|hit|execute|exec|split|rush)(?![\p{L}])/iu;
 
-/** The step that says the most about the tactic: the one named as the hit, else the one with the most ways and grenades, the later one on a tie. */
-export function tellingStep(steps: BoardStep[]): number {
+/** On CT it is about where they stand once they got there. */
+const SETUP = /^(ustawienie|setup)(?![\p{L}])/iu;
+
+/** The step that says the most about the tactic: the one named as the hit (on CT the setup), else the one with the most ways and grenades, the later one on a tie. */
+export function tellingStep(steps: BoardStep[], side: BoardSide | null = null): number {
+  const setup = side === "CT" ? steps.findIndex((s, i) => i > 0 && SETUP.test(s.name.trim())) : -1;
+  if (setup >= 0) return setup;
   const hit = steps.findIndex((s) => HIT.test(s.name.trim()));
   if (hit >= 0) return hit;
   const weight = (s: BoardStep) => s.items.reduce((n, i) => n + (i.kind === "player" ? 0 : i.kind === "util" && !i.by && !i.from ? 1 : 2), 0);

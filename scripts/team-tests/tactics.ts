@@ -8,10 +8,11 @@ import {
   playerIn, removeItem, renamePlayer, setNadeClock, setStepClock, setThrower, setWay, simplifyStroke, spawnSpots, stepName, tellingStep, wayOf, worldToBoard,
   type BoardArrow, type BoardData, type BoardItem, type BoardNade, type BoardStep, type XY,
 } from "../../src/lib/team/board";
+import { boardTitle, castBoard, castSlots, firstCast, isTheirs, swapCast, uncast, type BoardCast } from "../../src/lib/team/board-cast";
 import { placeAt } from "../../src/lib/team/board-place-name";
 import { boardFromPlay, cleanRun, phases, type PlayedRound } from "../../src/lib/team/board-play";
 import { nadeLeft, playClock, stepMs, throwsOf } from "../../src/lib/team/board-time";
-import { floorCut, layWays, onWay, shareAt } from "../../src/lib/team/board-ways";
+import { earlyShares, floorCut, layWays, onWay, shareAt } from "../../src/lib/team/board-ways";
 import { zoneProposals } from "../../src/lib/team/zone-proposals";
 import { ACTIVE_DUTY_MAPS, getMapConfig } from "../../src/lib/utils/maps";
 
@@ -31,6 +32,7 @@ const at = (steps: BoardStep[], step: number, id: string) => {
 export function run(check: Check) {
   data(check);
   editing(check);
+  casting(check);
   playback(check);
   played(check);
   ways(check);
@@ -109,6 +111,32 @@ function editing(check: Check) {
   check("tactics: one name on all steps", renamePlayer(steps, "b", "Olo").every((s) => playerIn(s, "b")!.label === "Olo"));
 }
 
+/** Our five in a rival's round. */
+function casting(check: Check) {
+  const names = ["dgt", "max", "luchov", "meyern", "HUASOPEEK"];
+  const five = names.map((n, i) => player(`p${i + 1}`, 0.1 * i, 0.5, n));
+  const theirs: BoardData = { v: 2, steps: [{ name: "Default", items: [...five, way("w1", "p1", [0, 0.5], [0.3, 0.3]), { id: "s", kind: "util", type: "SMOKE", x: 0.6, y: 0.6, by: "p2", clock: 90 }] }, { name: "Wejście", items: five.slice(0, 4) }], source: { matchId: "m", round: 6, tick: 10 } };
+  const cast: BoardCast = { five: ["Ala", "Bob", "Cyd", "Dan", "Ewa"].map((name) => ({ name, role: name === "Dan" ? { role: "awp", site: null } : name === "Ala" ? { role: "entry", site: null } : null })), bench: [{ name: "Fox", role: null }], slots: { luchov: { role: "entry", site: null }, meyern: { role: "awp", site: null } } };
+  check("tactics: a round under the rival's nicks is theirs, whatever nick one of them had that day", isTheirs(theirs, "T", ["dgtgod", ...names.slice(1)]) && !isTheirs(theirs, "T", ["ropz"]) && !isTheirs(theirs, null, names) && !isTheirs({ ...theirs, theirs: false }, "T", names) && isTheirs({ ...theirs, theirs: true }, "T", []));
+  const slots = castSlots(theirs.steps, "T");
+  const first = firstCast(slots, cast);
+  check("tactics: our entry and our AWP get the same jobs, the rest go in order", slots.map((s) => first.get(s.id)).join() === "Bob,Cyd,Ala,Dan,Ewa");
+  const ours = castBoard(theirs, first);
+  const label = (d: BoardData, id: string, step = 0) => playerIn(d.steps[step], id)?.label;
+  check("tactics: putting our five in only changes the nicks: numbers, ways, throws and clocks stay", !isTheirs(ours, "T", names) && [...tokenNumbers(ours.steps)].join() === [...tokenNumbers(theirs.steps)].join() && label(ours, "p3", 1) === "Ala" && JSON.stringify(ours.steps).replace(/"label":"[^"]*"/g, "") === JSON.stringify(theirs.steps).replace(/"label":"[^"]*"/g, "") && ours.was?.p3 === "luchov");
+  const swapped = swapCast(ours, "p1", "p3");
+  check("tactics: two of ours swap jobs on every step, whose jobs they were stays known", label(swapped, "p1") === "Ala" && label(swapped, "p3", 1) === "Bob" && swapped.was?.p1 === "dgt" && swapped.was?.p3 === "luchov" && swapCast(ours, "p1", "p1") === ours);
+  const saved = parseBoardData(JSON.parse(JSON.stringify(swapped)), "de_inferno");
+  check("tactics: the lineup is saved with the board", saved?.was?.p3 === "luchov" && saved.theirs === false);
+  check("tactics: and can be taken back", JSON.stringify(uncast(swapped)) === JSON.stringify(theirs) && isTheirs(uncast(swapped), "T", names));
+  const partly = castBoard(theirs, new Map([["p2", "Dan"]]));
+  const rest = firstCast(castSlots(partly.steps, "T"), cast);
+  check("tactics: who already has a job keeps it", !rest.has("p2") && ![...rest.values()].includes("Dan") && rest.size === 4);
+  const plain = castBoard({ v: 2, steps: [{ name: "", items: [player("a", 0.1, 0.1, "1")] }] }, new Map([["a", "Ala"]]));
+  check("tactics: a number is nobody's nick to go back to", !plain.was && label(plain, "a") === "Ala");
+  check("tactics: the name goes without the rival and the round", boardTitle("Default → Exec B · 9z · R6", { rival: "9z", round: 6 }) === "Default → Exec B" && boardTitle("A 2 · mid 1 · B 2 · R16", { rival: "9z", round: 16 }) === "A 2 · mid 1 · B 2" && boardTitle("9z", { rival: "9z" }) === "9z" && boardTitle("Exec B · R6", {}) === "Exec B · R6");
+}
+
 const phase = (steps: BoardStep[], step: number, t: number, id: string) => playFrame(steps, step, t, laid(steps[step])).nades.get(id)?.phase;
 
 function playback(check: Check) {
@@ -128,6 +156,8 @@ function playback(check: Check) {
   check("tactics: another clock for the step takes its throws along, a throw's own clock can go", throwsOf([setStepClock(exec[0], 70)], 0).map((n) => n.clock).join() === "68,56,52" && setNadeClock(exec[0], "f", undefined).items.every((i) => i.kind !== "util" || i.id !== "f" || !("clock" in i)));
   const busy = { ...exec[0], name: "" };
   check("tactics: the hit is what a tactic is about", tellingStep([busy, exec[0]]) === 1 && tellingStep([busy, exec[1], { ...exec[1], name: "Exec B" }]) === 2 && tellingStep([{ ...exec[1], name: "Hitbox" }, busy]) === 1);
+  const ct = [{ ...busy, name: "Start" }, { ...exec[1], name: "Ustawienie" }];
+  check("tactics: on CT it is the setup, not the way there", tellingStep(ct, "CT") === 1 && tellingStep(ct) === 0 && tellingStep([{ ...busy, name: "Ustawienie" }, exec[1]], "CT") === 0);
   check("tactics: the most telling step is the one with the most action, the later one on a tie", tellingStep([busy, exec[1], busy]) === 2 && tellingStep([exec[1], busy]) === 1 && tellingStep([busy, exec[1]]) === 0);
 
   const smoke = steps[1].items.find((i) => i.kind === "util")!;
@@ -197,6 +227,8 @@ function ways(check: Check) {
   check("tactics: and nobody walks between the floors", Array.from({ length: 50 }, (_, k) => onWay(down, k / 49)).every((p) => gap(p, down.points) < 20));
   const timed: BoardArrow = { ...way("w", "a", [0, 0], [0.5, 0], [0.5, 0], [1, 0]), clocks: [100, 90, 60, 50] };
   const w = layWays([player("a", 0, 0), timed], { size, cut }).get("a")!;
+  const far = earlyShares([timed], new Map([["a", w]]), { from: 100, to: 50 });
+  check("tactics: what was walked long before the end of a long step steps back", far.get("a")?.toFixed(2) === "0.50" && earlyShares([timed], new Map([["a", w]]), { from: 75, to: 50 }).size === 0);
   check("tactics: a player waits where he waited", [100, 95, 80, 60, 55, 40].map((clock) => shareAt(timed, w, clock)!.toFixed(2)).join() === "0.00,0.25,0.50,0.50,0.75,1.00" && shareAt(way("w", "a", [0, 0], [1, 0]), w, 90) === null);
 }
 
@@ -213,6 +245,12 @@ function labels(check: Check) {
   const pile: BoardItem[] = [{ id: "f", kind: "util", type: "FLASH", x: 0.5, y: 0.5 }, { id: "h", kind: "util", type: "HE", x: 0.52, y: 0.5 }, smoke("s1", 0.2, 0.2), smoke("s2", 0.2, 0.21), smoke("s3", 0.8, 0.8)];
   const { marks } = planLabels(pile, new Map(), o);
   check("tactics: grenades on top of each other share one mark", marks.get("f")?.text === "F+HE" && marks.get("h")?.text === "" && Math.round(marks.get("f")!.at[0]) === 184 && marks.get("s1")?.text === "S×2" && !marks.has("s3"));
+
+  const older = planLabels([smoke("new", 0.2, 0.2), smoke("old", 0.2, 0.21), smoke("alone", 0.8, 0.8)], new Map(), { ...o, thrown: new Set(["new"]) }).marks;
+  check("tactics: what is left of an older smoke is not counted with a new one", !older.has("new") && older.get("old")?.text === "" && !older.has("alone"));
+  const c4 = (x: number): BoardItem => ({ id: "c4", kind: "text", color: "white", text: "C4", x, y: 0.5 });
+  const bomb = (x: number) => planLabels([player("a", 0.5, 0.5), c4(x)], new Map(), o).bomb.get("c4")!;
+  check("tactics: the bomb makes room for the player on it", Math.abs(bomb(0.5)[0]) > 15 && bomb(0.8).join() === "0,0");
 
   const crowd: BoardItem[] = [...[0, 1, 2, 3, 4].map((i) => player(`p${i}`, 0.5 + (i > 2 ? 0.01 : 0), 0.5)), way("w0", "p0", [0.5, 0.5], [0.7, 0.7]), player("far", 0.9, 0.9)];
   const gap = tokenGap(360);

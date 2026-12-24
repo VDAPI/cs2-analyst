@@ -136,7 +136,13 @@ export interface BoardLabels {
   callouts: Set<string>;
   /** Grenades on top of each other share one mark ("F+HE") at this point; the others of the pile have an empty one. */
   marks: Map<string, { text: string; at: XY }>;
+  /** The bomb's mark, moved off the players standing on it: from its spot, in pixels. */
+  bomb: Map<string, XY>;
 }
+
+/** The bomb on a board is the text a played round puts at its plant. */
+export const isBomb = (i: BoardItem) => i.kind === "text" && i.text === "C4";
+const BOMB = { w: 24, h: 16 };
 
 /** Below this width of the visible map (in marker sizes) a name without room is left out: the number is on the token, the name in the list. */
 const CROWDED_W = 560;
@@ -223,7 +229,7 @@ export const nadeCallouts = (nades: BoardNade[], places: Map<string, string>, le
   );
 
 /** Where callouts and names go so they can be read: off other tokens, off each other and off the arrows. Places come first, a name only takes what is left. Worked out per step, so they don't jump while it is played. */
-export function planLabels(items: BoardItem[], texts: Map<string, string>, o: { size: number; ui: number; unitPx: number; visible: Box; /** False when a list next to the map has the names: tokens only carry numbers. */ names?: boolean; ways?: Map<string, LaidWay> }): BoardLabels {
+export function planLabels(items: BoardItem[], texts: Map<string, string>, o: { size: number; ui: number; unitPx: number; visible: Box; /** False when a list next to the map has the names: tokens only carry numbers. */ names?: boolean; ways?: Map<string, LaidWay>; /** Thrown in this step; without it every grenade is. */ thrown?: Set<string> }): BoardLabels {
   const { size, ui, unitPx, visible } = o;
   const r = (BOARD_PLAYER_RADIUS + 2) * ui;
   const px = ([x, y]: XY): XY => [x * size, y * size];
@@ -233,11 +239,14 @@ export function planLabels(items: BoardItem[], texts: Map<string, string>, o: { 
 
   const marks: BoardLabels["marks"] = new Map();
   const piles: BoardNade[][] = [];
-  for (const n of nades) {
+  // What is left of an older smoke is not one more to throw: it gives way instead of being counted.
+  const old = (n: BoardNade) => o.thrown != null && !o.thrown.has(n.id);
+  for (const n of [...nades].sort((a, b) => Number(old(a)) - Number(old(b)))) {
     const [x, y] = of(n);
     const pile = piles.find((p) => p.some((m) => Math.hypot(of(m)[0] - x, of(m)[1] - y) < PILE_PX * ui));
-    if (pile) pile.push(n);
-    else piles.push([n]);
+    if (!pile) piles.push([n]);
+    else if (old(n) && !old(pile[0])) marks.set(n.id, { text: "", at: [x, y] });
+    else pile.push(n);
   }
   for (const pile of piles) {
     if (pile.length < 2) continue;
@@ -264,9 +273,21 @@ export function planLabels(items: BoardItem[], texts: Map<string, string>, o: { 
   const onDiscs = (b: Box, id?: string) => discs.some((d) => d.id !== id && boxDist(b, d.at) < r - 3 * ui);
 
   const names: BoardLabels["names"] = new Map();
+  const bomb: BoardLabels["bomb"] = new Map();
   const taken = new Map<string, Box>();
   for (const i of items) {
     if (i.kind !== "text") continue;
+    if (isBomb(i)) {
+      const [x, y] = of(i);
+      const [w, h] = [BOMB.w * ui, BOMB.h * ui];
+      const box = ([dx, dy]: XY): Box => ({ x: x + dx - w / 2, y: y + dy - h / 2, w, h });
+      const [side, over] = [r + w / 2, r + h / 2];
+      const around: XY[] = [[0, 0], [side, 0], [-side, 0], [0, over], [0, -over], [side, over], [-side, over], [side, -over], [-side, -over], [side * 1.7, 0], [-side * 1.7, 0], [0, over * 2], [0, -over * 2]];
+      const at = around.find((d) => !onDiscs(box(d))) ?? around[0];
+      bomb.set(i.id, at);
+      taken.set(i.id, box(at));
+      continue;
+    }
     const w = textWidth(i.text, 15 * ui);
     taken.set(i.id, { x: of(i)[0] - w / 2, y: of(i)[1] - 9 * ui, w, h: 18 * ui });
   }
@@ -325,7 +346,7 @@ export function planLabels(items: BoardItem[], texts: Map<string, string>, o: { 
     }
   }
 
-  return { names, callouts, marks };
+  return { names, callouts, marks, bomb };
 }
 
 // ─── Drawing ─────────────────────────────────────────────
@@ -348,6 +369,8 @@ export interface BoardDrawOpts {
   frame?: Pick<PlayFrame, "nades" | "walked"> | null;
   /** The ways as laid out next to each other. */
   ways?: Map<string, LaidWay>;
+  /** Share of a way that was walked long before the step ends: drawn faint, so a long default reads as where they get to. */
+  early?: Map<string, number>;
   /** This player's way and grenades stay, everything else steps back. */
   focus?: string | null;
   /** Seconds left of older smokes and fires; 0 = gone, drawn as a trace. */
@@ -460,8 +483,10 @@ function drawWay(ctx: CanvasRenderingContext2D, item: Extract<BoardItem, { kind:
     ctx.stroke();
     ctx.restore();
   };
+  const early = o.frame || selected || o.focus === item.by ? 0 : (o.early?.get(item.by!) ?? 0);
   line(0, walked, 0.3);
-  line(walked, 1, 1);
+  line(0, early, 0.32);
+  line(Math.max(walked, early), 1, 1);
 }
 
 /** Its head and the player's number: after every line, or another way would cross the number out. */
@@ -526,6 +551,14 @@ function drawFlight(ctx: CanvasRenderingContext2D, item: BoardNade, spot: XY | n
   outlinedText(ctx, nadeLetter(item.type), x * size, y * size + 0.5 * ui, style.line, 11 * ui);
 }
 
+/** How much of a grenade is drawn: one thrown before this step is a trace of it, one that is over hardly that. */
+const AGE_ALPHA = { old: 0.45, over: 0.25 };
+function ageAlpha(item: BoardNade, o: BoardDrawOpts): number {
+  const state = o.frame?.nades.get(item.id);
+  if (state?.phase === "over" || (!state && o.left?.get(item.id) === 0)) return AGE_ALPHA.over;
+  return o.thrown && !o.thrown.has(item.id) ? AGE_ALPHA.old : 1;
+}
+
 /** How long a smoke or fire takes to spread, and a flash or HE to go off, ms of the playback. */
 const SPREAD_MS = 260;
 const BURST_MS = 650;
@@ -584,7 +617,7 @@ function drawNade(ctx: CanvasRenderingContext2D, item: BoardNade, items: BoardIt
     } else if (quick) ctx.globalAlpha *= 0.4;
     else r = full * (0.35 + 0.65 * Math.min(1, state.ms / SPREAD_MS));
   }
-  if (state?.phase === "over" || (!state && o.left?.get(item.id) === 0)) ctx.globalAlpha *= 0.25;
+  ctx.globalAlpha *= ageAlpha(item, o);
   ctx.save();
   ctx.globalAlpha *= 0.4;
   disc(ctx, x, y, r);
@@ -611,7 +644,7 @@ function nadeMark(ctx: CanvasRenderingContext2D, item: BoardNade, items: BoardIt
   if (state?.phase === "wait") ctx.globalAlpha *= 0.4;
   // A pile is one mark; while it goes off one by one every grenade has its own.
   const mark = o.frame ? undefined : o.labels?.marks.get(item.id);
-  if (state?.phase === "over" || (!state && o.left?.get(item.id) === 0)) ctx.globalAlpha *= 0.25;
+  ctx.globalAlpha *= ageAlpha(item, o);
   if (!mark) outlinedText(ctx, nadeLetter(item.type), item.x * o.size, item.y * o.size, grenadeStyle(item.type).line, 12 * o.ui);
   else if (mark.text) outlinedText(ctx, mark.text, ...mark.at, CANVAS_COLORS.textPrimary, 12 * o.ui);
 }
@@ -663,6 +696,31 @@ function playerName(ctx: CanvasRenderingContext2D, item: BoardPlayer, o: BoardDr
   outlinedText(ctx, item.label, item.x * o.size + dx, item.y * o.size + dy, rival ? sideColor(item.side) : CANVAS_COLORS.textPrimary, 13 * o.ui);
 }
 
+/** The bomb the way the match screens mark it; off its spot it hangs on a line. */
+function drawBomb(ctx: CanvasRenderingContext2D, x: number, y: number, [dx, dy]: XY, ui: number) {
+  const [w, h] = [BOMB.w * ui, BOMB.h * ui];
+  if (dx || dy) {
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + dx, y + dy);
+    ctx.strokeStyle = CANVAS_COLORS.t;
+    ctx.lineWidth = 1.5 * ui;
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.roundRect(x + dx - w / 2, y + dy - h / 2, w, h, 2.5 * ui);
+  ctx.fillStyle = CANVAS_COLORS.t;
+  ctx.strokeStyle = CANVAS_COLORS.canvas;
+  ctx.lineWidth = 4 * ui;
+  ctx.stroke();
+  ctx.fill();
+  ctx.font = `700 ${12 * ui}px ${pageFont("mono")}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = CANVAS_COLORS.canvas;
+  ctx.fillText("C4", x + dx, y + dy + 0.5 * ui);
+}
+
 /** Draw order: utility and drawings under the players; names and callouts on top of all of them. */
 const LAYER: Record<BoardItem["kind"], number> = { util: 0, line: 1, arrow: 2, player: 3, text: 4 };
 
@@ -708,7 +766,8 @@ export function drawBoardItems(ctx: CanvasRenderingContext2D, items: BoardItem[]
     else if (item.kind === "player") playerName(ctx, item, o, selected);
     else if (item.kind === "text") {
       const [x, y] = [item.x * o.size, item.y * o.size];
-      outlinedText(ctx, item.text, x, y, COLOR[item.color], 15 * o.ui);
+      if (isBomb(item)) drawBomb(ctx, x, y, o.labels?.bomb.get(item.id) ?? [0, 0], o.ui);
+      else outlinedText(ctx, item.text, x, y, COLOR[item.color], 15 * o.ui);
       if (selected) {
         const w = ctx.measureText(item.text).width;
         ctx.strokeStyle = CANVAS_COLORS.textPrimary;

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Users } from "lucide-react";
 import { SIDE_VAR } from "@/components/studio/tones";
 import { NADE_VAR } from "@/components/team/play-map";
 import { tokenNumbers } from "@/lib/canvas/board-draw";
@@ -9,7 +9,7 @@ import { placeAt, type BoardPlace } from "@/lib/team/board-place-name";
 import { throwsOf } from "@/lib/team/board-time";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
-import { NADE_KEY, NADE_LABEL } from "./tool-rail";
+import { NADE_KEY, NADE_LABEL } from "./nades";
 
 interface StepTasksProps {
   steps: BoardStep[];
@@ -118,7 +118,7 @@ export function StepTasks({ steps, step, ours, places, focus, selectedId, flying
                       ))}
                     </span>
                   )}
-                  <span className={cn("flex min-w-0 max-w-[45%] shrink-0 items-center gap-0.5", !to && "text-[var(--text-tertiary)]")}>
+                  <span className={cn("flex max-w-[62%] shrink-0 items-center gap-0.5", !to && "text-[var(--text-tertiary)]")}>
                     {to && <ChevronRight className="h-3.5 w-3.5 shrink-0" style={{ color: SIDE_VAR[p.side] }} aria-hidden />}
                     <span className="truncate">{to || (at && !/spawn/i.test(at) ? at : "")}</span>
                   </span>
@@ -133,7 +133,7 @@ export function StepTasks({ steps, step, ours, places, focus, selectedId, flying
 }
 
 /** Phones: a number per player over the time axis, and above them the picked one's job. */
-export function TaskStrip({ steps, step, ours, places, focus, onFocus, className }: { steps: BoardStep[]; step: number; ours: BoardSide | null; places: BoardPlace[]; focus: string | null; onFocus: (id: string | null) => void; className?: string }) {
+export function TaskStrip({ steps, step, ours, places, focus, onFocus, onCast, className }: { steps: BoardStep[]; step: number; ours: BoardSide | null; places: BoardPlace[]; focus: string | null; onFocus: (id: string | null) => void; /** Opens the lineup, to swap who plays what. */ onCast?: () => void; className?: string }) {
   const t = useT();
   const numbers = tokenNumbers(steps);
   // Everybody of the tactic, not only who is left in this step: the buttons must not move while it plays.
@@ -183,6 +183,11 @@ export function TaskStrip({ steps, step, ours, places, focus, onFocus, className
             <PlayerDot number={numbers.get(p.id) ?? ""} side={p.side} open={!!focus && p.id !== focus} />
           </button>
         ))}
+        {onCast && (
+          <button type="button" onClick={onCast} aria-label={t("teamTactics.cast")} className={cn("grid h-11 w-11 shrink-0 place-items-center rounded-md text-[var(--text-secondary)]", focusRing)}>
+            <Users className="h-5 w-5" aria-hidden />
+          </button>
+        )}
       </div>
     </div>
   );
