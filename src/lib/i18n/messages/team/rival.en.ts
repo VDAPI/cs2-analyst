@@ -34,6 +34,7 @@ export const teamRivalEn: Messages["teamRival"] = {
   mixed: "Different every round",
   empty: "no rounds",
   hitAt: "hit at {clock}",
+  fakeOn: "fake on {site}",
   hitUsual: "usual hit {clock}",
   won: "won {n}/{of}",
   wonFull: "won vs full {n}/{of}",

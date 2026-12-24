@@ -32,6 +32,7 @@ export const teamRivalPl = {
   mixed: "Co rundę inaczej",
   empty: "brak rund",
   hitAt: "wejście {clock}",
+  fakeOn: "fejk na {site}",
   hitUsual: "wejście zwykle {clock}",
   won: "wygrane {n}/{of}",
   wonFull: "wygrane vs full {n}/{of}",

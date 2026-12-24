@@ -27,7 +27,7 @@ export const PERCENT_FROM = 8;
 
 /** One thing they do in a moment: `n` rounds, `won` of them; `vsFull` = the same against full buys, when that is another number. */
 export type PrepLine = { n: number; won: number; vsFull: { n: number; of: number } | null } & (
-  | { kind: "site"; site: "A" | "B"; /** Ways in used in most of the rounds, busiest first. */ lanes: string[]; /** Entries onto that site, earliest first. */ hits: Array<{ round: number; s: number }> }
+  | { kind: "site"; site: "A" | "B"; /** Ways in used in most of the rounds, busiest first. */ lanes: string[]; /** Entries onto that site, earliest first. */ hits: Array<{ round: number; s: number }>; /** Rounds with a fake on the other site (`Play.fake`). */ faked: number }
   | { kind: "setup"; spots: Array<{ spot: string; n: number }> }
 );
 
@@ -182,7 +182,8 @@ function tCell(map: string, rounds: RoundBreakdown[]): Statement {
   return {
     lines: groups.map(([to, rs]) => {
       const hits = rs.flatMap((r) => (r.site === to && r.hitS != null ? [{ round: r.round, s: r.hitS }] : [])).sort((a, b) => a.s - b.s);
-      return { kind: "site", site: to, lanes: laneNames(map, rs), n: rs.length, won: wonOf(rs), vsFull: againstFull(rs), hits };
+      const faked = rs.filter((r) => playOf(map, r).fake).length;
+      return { kind: "site", site: to, lanes: laneNames(map, rs), n: rs.length, won: wonOf(rs), vsFull: againstFull(rs), hits, faked };
     }),
     steady: null,
     sample,

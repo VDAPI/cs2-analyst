@@ -39,6 +39,8 @@ export function cellView(t: TFunction, names: Record<string, string>, c: PrepCel
   const [top, next] = c.lines;
   const facts: string[] = [];
   if (top?.kind === "site") facts.push(...hitText(t, top, c.of));
+  // Once out of several is chance.
+  if (top?.kind === "site" && top.site && (top.faked > 1 || (c.of === 1 && top.faked > 0))) facts.push(`${t("teamRival.fakeOn", { site: top.site === "A" ? "B" : "A" })}${c.of > 1 ? ` ${top.faked}/${top.n}` : ""}`);
   if (top?.kind === "setup" && c.vsFull && c.lines.length > 0) facts.push(t("teamRival.allFull", { ...c.vsFull }));
   if (c.steady) facts.push(t(c.steady.players === 1 ? "teamRival.steady.one" : "teamRival.steady.many", { spot: c.steady.spot, players: c.steady.players, n: c.steady.n, of: c.steady.of }));
   for (const b of c.buys.slice(0, 2)) {
