@@ -75,7 +75,7 @@ export interface TeamFindingRow {
 }
 
 /** One decision of the whole team, found once per player: counts once a round. */
-const TEAM_DECISIONS = new Set(["bad_force"]);
+export const TEAM_DECISIONS: ReadonlySet<string> = new Set(["bad_force"]);
 
 export interface TeamMatchInput {
   matchId: string;

@@ -3,8 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, ChevronDown, ChevronRight, Folder, FolderPlus, Loader2, Pencil, Upload } from "lucide-react";
-import { Badge, Button, Input, useToast } from "@/components/ui";
+import { ChevronDown, ChevronRight, Folder, FolderPlus, Loader2, Pencil, Pin, Upload } from "lucide-react";
+import { Button, Input, useToast } from "@/components/ui";
 import { Panel, usePanel } from "@/components/studio";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { pluralForm } from "@/lib/i18n/format";
@@ -19,15 +19,20 @@ import { pickDemosFor } from "./rival-uploads";
 /** Below this the whole list fits on one screen. */
 const SEARCH_FROM = 8;
 const NEW_GROUP = "+";
-const COLUMNS = "@[52rem]/studio:grid @[52rem]/studio:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_72px_112px_148px] @[52rem]/studio:gap-x-5";
+const COLUMNS = "@[52rem]/studio:grid @[52rem]/studio:grid-cols-[minmax(0,1.1fr)_minmax(0,0.95fr)_minmax(0,1.1fr)_84px_96px] @[52rem]/studio:gap-x-5";
 
 interface Group {
   id: string;
   name: string;
 }
 
-/** The team's rivals in groups (league, tournament): demos per map (each opens that map's sheet), the plan so far, how we did against them. `prepare` = the next one to get ready for. */
-export function RivalList({ teamId, rows, groups, canManage, prepare }: { teamId: string; rows: RivalListRow[]; groups: Group[]; canManage: boolean; prepare: string | null }) {
+/**
+ * The team's rivals in groups (league, tournament): demos per map (each opens
+ * that map's sheet), the one thing to know about them, how we did against
+ * them. `prepare` = the one to get ready for, on top of every group;
+ * `insights` = a line per rival, each loading on its own.
+ */
+export function RivalList({ teamId, rows, groups, canManage, prepare, insights }: { teamId: string; rows: RivalListRow[]; groups: Group[]; canManage: boolean; prepare: string | null; insights: Record<string, React.ReactNode> }) {
   const t = useT();
   const toast = useToast();
   const router = useRouter();
@@ -36,7 +41,7 @@ export function RivalList({ teamId, rows, groups, canManage, prepare }: { teamId
   const [adding, setAdding] = useState<{ rivalId?: string } | null>(null);
 
   async function call(path: string, method: string, body?: unknown): Promise<boolean> {
-    const res = await fetch(`/api/teams/${teamId}/folders${path}`, {
+    const res = await fetch(`/api/teams/${teamId}/${path}`, {
       method,
       ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
     }).catch(() => null);
@@ -48,7 +53,10 @@ export function RivalList({ teamId, rows, groups, canManage, prepare }: { teamId
   const q = query.trim().toLowerCase();
   const shown = q ? rows.filter((r) => [r.name, ...r.players].some((n) => n.toLowerCase().includes(q))) : rows;
   const known = new Set(groups.map((g) => g.id));
-  const loose = shown.filter((r) => !r.folderId || !known.has(r.folderId));
+  // On top, not in its group as well.
+  const first = q ? undefined : shown.find((r) => r.id === prepare);
+  const inGroups = shown.filter((r) => r !== first);
+  const loose = inGroups.filter((r) => !r.folderId || !known.has(r.folderId));
   const list = (items: RivalListRow[]) => (
     <ul>
       {items.map((r) => (
@@ -58,8 +66,9 @@ export function RivalList({ teamId, rows, groups, canManage, prepare }: { teamId
           rival={r}
           groups={groups}
           canManage={canManage}
-          prepare={r.id === prepare}
-          onMove={(to) => (to === NEW_GROUP ? setAdding({ rivalId: r.id }) : void call("", "PATCH", { rivalId: r.id, folderId: to || null }))}
+          insight={insights[r.id]}
+          onPin={() => void call(`rivals/${r.id}`, "PATCH", { prepare: !r.pinned })}
+          onMove={(to) => (to === NEW_GROUP ? setAdding({ rivalId: r.id }) : void call("folders", "PATCH", { rivalId: r.id, folderId: to || null }))}
         />
       ))}
     </ul>
@@ -97,7 +106,7 @@ export function RivalList({ teamId, rows, groups, canManage, prepare }: { teamId
           placeholder={t("teamRivals.groupPlaceholder")}
           onCancel={() => setAdding(null)}
           onSave={async (name) => {
-            if (await call("", "POST", { name, rivalId: adding.rivalId })) setAdding(null);
+            if (await call("folders", "POST", { name, rivalId: adding.rivalId })) setAdding(null);
           }}
         />
       )}
@@ -106,17 +115,23 @@ export function RivalList({ teamId, rows, groups, canManage, prepare }: { teamId
           <div className={cn("min-w-0 flex-1 py-2", COLUMNS)}>
             <span>{t("teamRivals.colRival")}</span>
             <span>{t("teamRivals.colMaps")}</span>
-            <span>{t("teamRivals.colPlan")}</span>
+            <span>{t("teamRivals.colKnow")}</span>
             <span>{t("teamRivals.colLast")}</span>
             <span>{t("teamRivals.colMet")}</span>
           </div>
-          <span className={cn("shrink-0", canManage && groups.length > 0 ? "w-14" : "w-5")} />
+          <span className={cn("shrink-0", canManage ? (groups.length > 0 ? "w-[92px]" : "w-14") : "w-5")} />
         </div>
       )}
       {rows.length === 0 && groups.length === 0 && <p className="px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{t("teamRivals.empty")}</p>}
       {q !== "" && shown.length === 0 && <p className="px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{t("teamRivals.notFound")}</p>}
+      {first && (
+        <section aria-label={t("teamRivals.prepare")} className="border-b border-[var(--border)] shadow-[inset_2px_0_0_var(--accent)]">
+          <h3 className="bg-[var(--accent-muted)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-hover)] sm:px-5">{t("teamRivals.prepare")}</h3>
+          {list([first])}
+        </section>
+      )}
       {groups.map((g) => {
-        const items = shown.filter((r) => r.folderId === g.id);
+        const items = inGroups.filter((r) => r.folderId === g.id);
         if (q && items.length === 0) return null;
         return (
           <GroupSection
@@ -124,8 +139,8 @@ export function RivalList({ teamId, rows, groups, canManage, prepare }: { teamId
             group={g}
             count={items.length}
             canManage={canManage}
-            onRename={(name) => call(`/${g.id}`, "PATCH", { name })}
-            onDelete={() => call(`/${g.id}`, "DELETE")}
+            onRename={(name) => call(`folders/${g.id}`, "PATCH", { name })}
+            onDelete={() => call(`folders/${g.id}`, "DELETE")}
           >
             {items.length > 0 ? list(items) : <p className="px-3 py-3 text-sm text-[var(--text-tertiary)] sm:px-5">{t("teamRivals.emptyGroup")}</p>}
           </GroupSection>
@@ -245,14 +260,16 @@ function Row({
   rival: r,
   groups,
   canManage,
-  prepare,
+  insight,
+  onPin,
   onMove,
 }: {
   teamId: string;
   rival: RivalListRow;
   groups: Group[];
   canManage: boolean;
-  prepare: boolean;
+  insight: React.ReactNode;
+  onPin: () => void;
   onMove: (groupId: string) => void;
 }) {
   const t = useT();
@@ -273,9 +290,8 @@ function Row({
             >
               {r.name}
             </Link>
-            {prepare && <Badge className="shrink-0">{t("teamRivals.prepare")}</Badge>}
           </div>
-          <p className="truncate text-[13px] text-[var(--text-secondary)]">{r.players.length > 0 ? r.players.join(", ") : t("teamRivals.noPlayers")}</p>
+          <p className="line-clamp-2 text-xs text-[var(--text-secondary)]">{r.players.length > 0 ? r.players.join(", ") : t("teamRivals.noPlayers")}</p>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {r.maps.map((m) => (
@@ -284,7 +300,7 @@ function Row({
               <img src={mapThumbUrl(m.map)} alt="" className="h-6 w-6 object-contain brightness-200" />
               {mapDisplayName(m.map)}
               <span className="font-mono font-normal tabular-nums text-[var(--text-secondary)]">{m.demos}</span>
-              {!!m.plan && <Check className="h-3.5 w-3.5 text-[var(--good)]" aria-label={t("teamRivals.planned")} />}
+              {!!m.plan && <span className="border-l border-[var(--border)] pl-2 font-normal text-[var(--good)]">{t("teamRivals.planned", { n: m.plan })}</span>}
             </Link>
           ))}
           {r.busy > 0 && (
@@ -304,8 +320,8 @@ function Row({
               <span className="text-[13px] text-[var(--text-tertiary)]">{t("teamRivals.noDemos")}</span>
             ))}
         </div>
+        <div className="min-w-0 empty:hidden @[52rem]/studio:empty:block">{insight}</div>
         <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 @[52rem]/studio:contents">
-          <Fact label={t("teamRivals.colPlan")}>{r.plan > 0 && <span className="font-mono text-base font-semibold tabular-nums text-[var(--text-primary)]">{r.plan}</span>}</Fact>
           <Fact label={t("teamRivals.colLast")}>{r.lastDemo && <span className="font-mono tabular-nums">{formatShortDate(r.lastDemo)}</span>}</Fact>
           <Fact label={t("teamRivals.colMet")}>
             {met && (
@@ -314,17 +330,26 @@ function Row({
                   {won}–{lost}
                   {drawn > 0 && `–${drawn}`}
                 </b>
-                <span className="ml-2 text-xs text-[var(--text-tertiary)] @[52rem]/studio:ml-0 @[52rem]/studio:block">
-                  {t("teamRivals.lastly")}{" "}
-                  <span className="font-mono tabular-nums">
-                    {met.us}:{met.them}, {formatShortDate(met.date)}
-                  </span>
+                <span className="ml-2 font-mono text-xs tabular-nums text-[var(--text-tertiary)] @[52rem]/studio:ml-0 @[52rem]/studio:block">
+                  {met.us}:{met.them}, {formatShortDate(met.date)}
                 </span>
               </>
             )}
           </Fact>
         </div>
       </div>
+      {canManage && (
+        <button
+          type="button"
+          onClick={onPin}
+          aria-pressed={!!r.pinned}
+          aria-label={t(r.pinned ? "teamRivals.unpin" : "teamRivals.pin", { name: r.name })}
+          title={t(r.pinned ? "teamRivals.unpin" : "teamRivals.pin", { name: r.name })}
+          className={cn(rowIcon, "z-10", r.pinned && "text-[var(--accent-hover)]")}
+        >
+          <Pin className={cn("h-4 w-4", r.pinned && "fill-current")} aria-hidden />
+        </button>
+      )}
       {canManage && groups.length > 0 && (
         <span className={cn(rowIcon, "z-10 focus-within:shadow-[0_0_0_3px_var(--accent-glow)]")}>
           <Folder className="h-4 w-4" aria-hidden />

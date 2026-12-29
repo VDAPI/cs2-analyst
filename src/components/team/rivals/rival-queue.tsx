@@ -156,9 +156,14 @@ export function RivalQueue({
   }
 
   return (
-    <section aria-label={state.name} className="border-b border-[var(--border)] last:border-b-0">
+    <section
+      aria-label={state.name}
+      // With several rivals at once each is a block of its own: a band with the name, its demos under it, a gap before the next one.
+      className={cn(header ? "border-b border-[var(--border)] shadow-[inset_2px_0_0_var(--group)] not-last:mb-2 not-first:border-t" : "border-b border-[var(--border)] last:border-b-0")}
+      style={{ "--group": state.ask.length > 0 ? "var(--warning)" : polling || waiting.length > 0 ? "var(--accent)" : state.ready ? "var(--good)" : "var(--border-hover)" } as React.CSSProperties}
+    >
       {header && (
-        <header className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 px-3 pt-3 sm:px-5", settled ? "pb-3" : "pb-2")}>
+        <header className="flex flex-wrap items-center gap-x-4 gap-y-2 bg-[var(--surface-2)] px-3 py-2.5 sm:px-5">
           <div className="min-w-0 flex-1 basis-40">
             <RivalName key={state.name} teamId={teamId} rivalId={rivalId} name={state.name} onSaved={(name) => setState({ ...state, name })} />
             {/* While we ask who it is, the question says it all. */}
@@ -203,7 +208,7 @@ export function RivalQueue({
       )}
 
       {state.ask.length > 0 && (
-        <div className={cn("px-3 pb-3 sm:px-5", !header && "pt-3")} role="group" aria-label={t("teamRivals.who")}>
+        <div className="px-3 py-3 sm:px-5" role="group" aria-label={t("teamRivals.who")}>
           <p className="mb-2 text-sm font-semibold text-[var(--warning)]">{t("teamRivals.who")}</p>
           <div className="grid gap-2 sm:grid-cols-2">
             {state.ask.map((o) => (
@@ -359,7 +364,7 @@ function DemoRow({ demo: d, onRetry, onUnlink }: { demo: RivalDemo; onRetry: () 
       return <Row tone="done" title={title} status={<span className="sr-only">{t("teamRivals.done")}</span>} />;
     case "failed":
       return (
-        <Row tone="error" title={title} status={d.failure ? t(`queue.failure.${d.failure}`) : t("teamRivals.failed")}>
+        <Row tone="error" title={title} status={d.failure && d.failure !== "server" ? t(`queue.failure.${d.failure}`) : t("teamRivals.failed")}>
           {d.retryable && <RetryButton onClick={onRetry} />}
           <button type="button" onClick={onUnlink} className={cn(iconButton, "-mr-2")} aria-label={t("teamRivals.remove")}>
             <X className="h-4 w-4" aria-hidden />
