@@ -31,8 +31,8 @@ const FACT_GAP = 0.05;
 /** The K/D quoted next to the advice has to back it up. */
 const DANGER_KD = 1.1;
 const WEAK_KD = 1;
-/** Last-20 K/D this far from the overall one is form, not noise (about two standard errors). */
-const FORM_GAP = 0.2;
+/** Last-20 K/D this far from the overall one is form, not noise: 2.3 standard errors, as any of five players may show it. */
+const FORM_GAP = 0.26;
 /** …with this many matches; fewer need a wider gap. */
 const FORM_FULL_MATCHES = 20;
 const FORM_MIN_MATCHES = 10;
@@ -200,7 +200,10 @@ export function playersOnMap(team: ScoutTeam, map: string, lobbyElo: number | nu
     // ELO alone doesn't make anyone the weakest: their own K/D has to be the lowest too.
     const last = known.at(-1)!;
     const others = Math.min(...known.slice(0, -1).map((p) => quotedKd(p).kd));
-    if (stands(middle, last) && quotedKd(last).kd < WEAK_KD && others - quotedKd(last).kd >= FACT_GAP) last.tags.unshift("weak");
+    // Whoever snipes or wins the first duels isn't one to look for, whatever their K/D: one player, one order.
+    const opens = tallyOf(last);
+    const useful = last.tags.includes("awp") || (opens !== null && winsOpening(opens));
+    if (!useful && stands(middle, last) && quotedKd(last).kd < WEAK_KD && others - quotedKd(last).kd >= FACT_GAP) last.tags.unshift("weak");
   }
   return out;
 }
@@ -242,8 +245,11 @@ export function findParties(team: Pick<ScoutTeam, "players">): Party[] {
 
 // ─── Who does what ───────────────────────────────────────
 
-/** One-sided 95%. */
-const Z = 1.645;
+/** Stricter than for one comparison: the best of up to four others is picked. */
+const Z = 2.24;
+
+/** Wins clearly more than half of the first duels: 52% of 2,500 is no chance, but nothing to act on either. */
+const winsOpening = ({ won, n }: Tally) => won / n >= 0.5 + SHARE_GAP && wilsonLow(won, n) > 0.5;
 
 /** Is a's share really higher than b's, and by enough to act on? */
 function clearlyBetter(a: Tally, b: Tally): boolean {
@@ -355,13 +361,16 @@ export type Strong =
 const PLAN_LENGTH = 5;
 /** Fewer lines than this are filled up with advice from smaller differences. */
 const PLAN_MIN = 4;
+/** Standard errors from our average that make a part of the map stand out: stricter than its colour, as the best of three is picked. */
+const SITE_Z = 2.13;
 const SITES: readonly Region[] = ["A", "B", "mid"];
 
 /** On T the part of the map to go for, on CT the one that needs help: only what stands out from our own average. */
 export function standout({ mean, regions }: { mean: number; regions: readonly RegionBalance[] }, side: Side): (PlanItem & { kind: "site" | "help" }) | null {
   const share = (r: RegionBalance) => winShare(r.wins, r.losses);
+  const chance = (r: RegionBalance) => SITE_Z * Math.sqrt((mean * (1 - mean)) / (r.wins + r.losses));
   const [top] = regions
-    .filter((r) => SITES.includes(r.region) && r.wins + r.losses >= MIN_REGION_DUELS && r.verdict === (side === "T" ? "good" : "bad"))
+    .filter((r) => SITES.includes(r.region) && r.wins + r.losses >= MIN_REGION_DUELS && r.verdict === (side === "T" ? "good" : "bad") && Math.abs(share(r) - mean) >= chance(r))
     .sort((a, b) => (side === "T" ? share(b) - share(a) : share(a) - share(b)));
   return top ? { kind: side === "T" ? "site" : "help", site: top.region, won: share(top), n: top.wins + top.losses, mean } : null;
 }
@@ -391,20 +400,24 @@ function newest(list: PlayerOnMap[]): { name: string; matches: number; others: n
   return a && b && a.matches! < NEW_TO_MAP && b.matches! >= SHOWN_MIN_MATCHES ? { name: a.player.nickname, matches: a.matches!, others: b.matches! } : null;
 }
 
-/** Their best player when nobody is a clear danger: by ELO, else by K/D on the map. */
-function standsOut(us: PlayerOnMap[], them: PlayerOnMap[]): Strong | null {
+/** Their best players when nobody is a clear danger: by ELO, else by K/D on the map. */
+function standsOut(us: PlayerOnMap[], them: PlayerOnMap[]): Strong[] {
   const elos = (list: PlayerOnMap[]) => list.flatMap((p) => p.player.elo ?? []);
   const all = [...elos(us), ...elos(them)];
-  const top = them.filter((p) => p.player.elo !== null).sort((a, b) => b.player.elo! - a.player.elo!)[0];
-  const above = top && all.length === us.length + them.length ? top.player.elo! - mean(all) : 0;
-  if (above >= ELO_GAP) return { why: "elo", name: top.player.nickname, elo: top.player.elo!, above: Math.round(above) };
+  if (all.length === us.length + them.length) {
+    const high = them
+      .map(({ player: { nickname, elo } }): Strong & { why: "elo" } => ({ why: "elo", name: nickname, elo: elo!, above: Math.round(elo! - mean(all)) }))
+      .filter((p) => p.above >= ELO_GAP)
+      .sort((a, b) => b.above - a.above);
+    if (high.length > 0) return high;
+  }
   const best = ahead(them);
-  return best && best.kd >= DANGER_KD ? { why: "danger", name: best.name, kd: best.kd, overall: best.overall } : null;
+  return best && best.kd >= DANGER_KD ? [{ why: "danger", name: best.name, kd: best.kd, overall: best.overall }] : [];
 }
 
 /** What else to do when little stands out: smaller differences, but each still backed by its number. */
 function more(us: PlayerOnMap[], them: PlayerOnMap[], plan: readonly PlanItem[]): PlanItem[] {
-  const said = new Set(plan.flatMap((p) => ("players" in p ? p.players.map((x) => x.name) : "name" in p ? [p.name] : [])));
+  const said = new Set(plan.flatMap((p) => ("players" in p ? p.players.map((x) => x.name) : "name" in p ? [p.name] : "weak" in p && p.weak ? [p.weak] : [])));
   const out: PlanItem[] = [];
   const form = (p: PlayerOnMap) => ({ name: p.player.nickname, kd: p.player.recent.kd!, usual: p.player.lifetime.kd! });
   const ours = ahead(us);
@@ -423,9 +436,9 @@ function more(us: PlayerOnMap[], them: PlayerOnMap[], plan: readonly PlanItem[])
   else if (cold && !plan.some((p) => p.kind === "weak" || p.kind === "target")) out.push({ kind: "cold", ...form(cold) });
 
   const fresh = newest(us);
-  if (fresh && !said.has(fresh.name)) out.push({ kind: "newcomer", ...fresh });
+  if (fresh && !said.has(fresh.name) && !out.some((p) => "name" in p && p.name === fresh.name)) out.push({ kind: "newcomer", ...fresh });
   const shares = them.map((p) => p.player.style.sniper);
-  if (shares.length > 0 && shares.every((x) => x !== null && x < NO_AWP_SHARE)) out.push({ kind: "noAwp", share: Math.max(...shares.map((x) => x!)) });
+  if (!plan.some((p) => p.kind === "awp") && shares.length > 0 && shares.every((x) => x !== null && x < NO_AWP_SHARE)) out.push({ kind: "noAwp", share: Math.max(...shares.map((x) => x!)) });
   return out;
 }
 
@@ -508,7 +521,7 @@ export function matchPlan(us: PlayerOnMap[], them: PlayerOnMap[], own: OwnDuels 
 
   // One line for everyone not to meet alone, each player once.
   const strong: Strong[] = [];
-  if (threat && wilsonLow(threat.won, threat.n) > 0.5)
+  if (threat && winsOpening(threat))
     strong.push({ why: "opener", name: threat.p.player.nickname, won: threat.won / threat.n, overall: threat.overall });
   const danger = tagged("danger");
   if (danger) strong.push({ why: "danger", name: danger.player.nickname, ...quotedKd(danger) });
@@ -516,8 +529,7 @@ export function matchPlan(us: PlayerOnMap[], them: PlayerOnMap[], own: OwnDuels 
     strong.push({ why: "hot", name: p.player.nickname, kd: p.player.recent.kd!, usual: p.player.lifetime.kd! });
   const said = plan[0]?.kind === "site" && by?.length !== 1 ? plan[0].strong : undefined;
   const once = strong.filter((s, i) => s.name !== said && strong.findIndex((o) => o.name === s.name) === i).slice(0, 2);
-  const next = strong.length === 0 ? standsOut(us, them) : null;
-  if (next && next.name !== weakest?.player.nickname && next.name !== awp?.p.player.nickname) once.push(next);
+  if (strong.length === 0) once.push(...standsOut(us, them).filter((p) => p.name !== weakest?.player.nickname && p.name !== awp?.p.player.nickname).slice(0, 2));
   if (once.length > 0) plan.push({ kind: "pairs", players: once });
 
   // Who of ours should take the first duel, when it isn't who usually does.
@@ -526,7 +538,7 @@ export function matchPlan(us: PlayerOnMap[], them: PlayerOnMap[], own: OwnDuels 
   if (best) {
     const [b, u] = usual ? sameScope(best, usual) : [best, null];
     const swap = u !== null && b.p !== u.p && clearlyBetter(b, u);
-    if (swap || wilsonLow(b.won, b.n) > 0.5)
+    if (swap || winsOpening(b))
       plan.push({
         kind: "open",
         name: b.p.player.nickname,

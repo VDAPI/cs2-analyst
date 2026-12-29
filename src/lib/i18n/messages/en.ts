@@ -1279,6 +1279,7 @@ export const en: Messages = {
     whichMap: "FACEIT didn't say which map. Pick it yourself.",
     wins: "{won}/{n} won",
     demoReplay: "2D replay",
+    linkSteam: "Link Steam: without it we can't tell which duels in the demos are yours",
     addDemos: "Add matches on {map}: a few show a map of your duels here",
     usually: "usually {kd}",
     banMap: "Ban: {map}",

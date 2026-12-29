@@ -263,7 +263,7 @@ check("the spot is where they really stood", habit.ctSpot?.at?.[0] === 100);
 const reg = (region: Region, wins: number, losses: number, verdict: ZoneVerdict): RegionBalance => ({ region, wins, losses, verdict, zones: [] });
 const own: OwnDuels = {
   players: ["p1", "p2"],
-  sides: { T: { mean: 0.5, regions: [reg("B", 20, 40, "bad"), reg("A", 60, 40, "good")] }, CT: { mean: 0.5, regions: [reg("B", 20, 45, "bad"), reg("A", 30, 28, null)] } },
+  sides: { T: { mean: 0.5, regions: [reg("B", 20, 40, "bad"), reg("A", 120, 80, "good")] }, CT: { mean: 0.5, regions: [reg("B", 20, 45, "bad"), reg("A", 30, 28, null)] } },
   regions: { Palace: "A", Ramp: "A", Market: "B" },
   spots: { Palace: { x: 0, y: 0, z: 0 }, Market: { x: 2000, y: 0, z: 0 } },
 };
@@ -293,7 +293,7 @@ check("plan: not away from our own best site", against([spotOf(5, "Market")], ow
 const joined = matchPlan(flat, playersOnMap(weakTeam, "de_mirage", elo, [spotOf(5, "Palace")]), own)[0];
 check("plan: our best site and their weakest player there are one line", joined.kind === "site" && joined.weak === "p5" && joined.holder?.rounds === 8);
 const even = playersOnMap(lobby({ 2: { recent: { ...base.recent, games: party } }, 3: { recent: { ...base.recent, games: party } } }, { 1: [80, 40, 1.08], 4: [6, 3, 1] }), "de_mirage", elo);
-const comeback = lobby({ 5: { lifetime: { ...base.lifetime, kd: 0.65 }, recent: { ...base.recent, kd: 0.9 } } }, { 5: [80, 30, 0.65] });
+const comeback = lobby({ 5: { lifetime: { ...base.lifetime, kd: 0.65 }, recent: { ...base.recent, kd: 0.95 } } }, { 5: [80, 30, 0.65] });
 const back = matchPlan(flat, playersOnMap(comeback, "de_mirage", elo));
 check("plan: better than usual but still weak is nobody to fear", back.some((p) => p.kind === "weak" && p.name === "p5") && !back.some((p) => p.kind === "pairs"));
 const lowElo = playersOnMap(lobby({ 5: { elo: 1500, lifetime: { ...base.lifetime, kd: 0.98 }, recent: { ...base.recent, kd: 0.98 } } }, { 5: [80, 40, 0.98] }), "de_mirage", elo);
@@ -315,11 +315,26 @@ check("plan: go for the one who barely knows the map", rare.kind === "rare" && r
 check("plan: 45 matches is no newcomer", evenPlan({}, { 5: [45, 22, 1] }).length === 0);
 const good = (kd: number, recent = kd) => ({ lifetime: { ...base.lifetime, kd }, recent: { ...base.recent, kd: recent } });
 check("plan: nobody is sent at a good player new to the map", !evenPlan({ 5: good(1.4) }, { 5: [6, 3, 1] }).some((p) => p.kind === "rare"));
-check("plan: nobody is sent at a 1.50 player who had 1.25 lately", !evenPlan({ 1: good(1.6), 2: good(1.5, 1.25) }, { 1: [400, 200, 1.6], 2: [400, 200, 1.5] }).some((p) => p.kind === "cold"));
+check("plan: nobody is sent at a 1.50 player who had 1.20 lately", !evenPlan({ 1: good(1.6), 2: good(1.5, 1.2) }, { 1: [400, 200, 1.6], 2: [400, 200, 1.5] }).some((p) => p.kind === "cold"));
 const best = evenPlan({ 1: good(1.14) }, { 1: [600, 300, 1.14], 2: [600, 300, 1], 3: [600, 300, 1] })[0];
 check("plan: their best K/D when the lead is no chance", best?.kind === "pairs" && best.players[0].name === "p1");
 check("plan: our own newcomer plays in a pair", kinds(evenPlan({}, {}, {}, { 5: [6, 3, 1] })) === "newcomer");
-check("plan: go for the one below their level", kinds(evenPlan({ 4: { recent: { ...base.recent, kd: 0.75 } } })) === "cold");
+check("plan: go for the one below their level", kinds(evenPlan({ 4: { recent: { ...base.recent, kd: 0.7 } } })) === "cold");
+check("1.22 against the usual 1.00 in 20 matches is no form", playersOnMap(lobby({ 2: { recent: { ...base.recent, kd: 1.22 } } }), "de_mirage", 2000).every((p) => !p.tags.includes("hot")));
+check("plan: 52% of 2,500 first duels is nothing to act on", matchPlan(duelists([1300, 2500], [1200, 2500]), flat).length === 0 && !opens(duelists([1300, 2500], [1200, 2500])) && opens(duelists([1450, 2500], [1200, 2500])) === "p1");
+check("plan: the best of four needs a clearer lead", !matchPlan(duelists([72, 150], [88, 150]), flat).some((p) => p.kind === "open" && p.insteadOf));
+const lowest = (over: Partial<PlayStyle>) => evenPlan({ 5: { ...good(0.7), style: style(over) } }, { 5: [300, 120, 0.7] });
+const orders = (plan: ReturnType<typeof matchPlan>) => plan.flatMap((p) => ("players" in p ? p.players.map((x) => x.name) : "name" in p ? [p.name] : []));
+check("plan: the lowest K/D is the one to look for", lowest({}).some((p) => p.kind === "weak" && p.name === "p5"));
+check("plan: one order per opponent: who wins first duels isn't the weakest", orders(lowest({ entry: { n: 800, won: 480 }, entryRate: 0.3 })).join() === "p5" && !lowest({ entry: { n: 800, won: 480 }, entryRate: 0.3 }).some((p) => p.kind === "weak"));
+check("plan: one order per opponent: the AWP isn't the weakest", orders(lowest({ sniper: 0.4 })).join() === "p5" && lowest({ sniper: 0.4 })[0].kind === "awp");
+check("plan: our best player isn't told to play in a pair", orders(evenPlan({}, {}, { 5: good(1.5) }, { 5: [5, 3, 1.5] })).filter((n) => n === "p5").length <= 1);
+check("plan: the best of three sites needs more than its colour", standout({ mean: 0.5, regions: [reg("A", 60, 40, "good")] }, "T") === null);
+const hereOnly = evenPlan({}, { 1: [300, 150, 1] }).length;
+const snipesHere = playersOnMap(lobby(Object.fromEntries([1, 2, 3, 4, 5].map((i) => [i, { style: style({ sniper: 0.05 }), maps: [{ map: "de_mirage", matches: 80, wins: 40, kd: 1, style: style({ sniper: i === 2 ? 0.25 : 0.05 }) }] }]))), "de_mirage", 2000);
+check("plan: an AWP on this map and 'nobody AWPs' never together", hereOnly === 0 && kinds(matchPlan(flat, snipesHere)) === "awp");
+const two = evenPlan({ 3: { elo: 2500 }, 4: { elo: 2400 }, 5: { elo: 2300 } })[0];
+check("plan: up to two with much more ELO", two.kind === "pairs" && two.players.map((p) => p.name).join() === "p3,p4");
 check("plan: play around ours in form", kinds(evenPlan({}, {}, { 2: { recent: { ...base.recent, kd: 1.3 } } })) === "form");
 const snipers = (share: number | null) => evenPlan({ 1: { style: style({ sniper: share }) }, 2: { style: style({ sniper: 0.02 }) }, 3: { style: style({ sniper: 0.02 }) }, 4: { style: style({ sniper: 0.02 }) }, 5: { style: style({ sniper: 0.02 }) } });
 check("plan: long angles only when nobody of them AWPs", kinds(snipers(0.05)) === "noAwp" && snipers(0.12).length === 0 && snipers(null).length === 0);

@@ -9,12 +9,12 @@ import { Panel, Studio, StudioColumns, StudioHeader, usePanel } from "@/componen
 import { Badge, Button, InfoPopover, Input } from "@/components/ui";
 import { MapThumb } from "@/components/match";
 import { Segmented } from "@/components/tools/segmented";
-import { useT } from "@/lib/i18n/client";
+import { useLocale, useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { mapIsOpen, type Faction, type ScoutReport, type ScoutTeam } from "@/lib/scouting/analysis";
-import type { Ground } from "@/lib/scouting/ground";
-import { chooseMaps, findParties, lobbyElo, matchPlan, playersOnMap } from "@/lib/scouting/insights";
+import type { GroundAnswer } from "@/lib/scouting/ground";
+import { chooseMaps, findParties, lobbyElo, matchPlan, playersOnMap, type PlanItem } from "@/lib/scouting/insights";
 import { FaceOff } from "./face-off";
 import { MapChoiceList } from "./map-choice";
 import { MatchPlan, type MapView } from "./match-plan";
@@ -196,11 +196,12 @@ export function ScoutingView({ initialRoom, initialSide }: { initialRoom: string
 
 function RoomFacts({ report, refreshing, onRefresh, onOther, asking }: { report: ScoutReport; refreshing: boolean; onRefresh: () => void; onOther: () => void; asking: boolean }) {
   const t = useT();
+  const locale = useLocale();
   return (
     <>
       {report.faceitUrl && (
         <a
-          href={report.faceitUrl}
+          href={report.faceitUrl.replace("{lang}", locale)}
           target="_blank"
           rel="noreferrer"
           aria-label={t("scouting.room")}
@@ -291,7 +292,7 @@ function SideReport({ report, mine }: { report: ScoutReport; mine: Faction }) {
     report.pickedMap ?? selected ?? choice.rows.find((r) => r.map !== choice.ban)?.map ?? report.mapPool[0];
 
   // The last map stays on screen until the duels of the next one are counted: nothing jumps.
-  const { groundOf, tooFew } = useGround(wanted, us, report.fetchedAt);
+  const { groundOf, tooFew, unlinked } = useGround(wanted, us, report.fetchedAt);
   const [shown, setShown] = useState(wanted);
   if (shown !== wanted && groundOf(wanted) !== undefined) setShown(wanted);
   const map = shown;
@@ -311,12 +312,12 @@ function SideReport({ report, mine }: { report: ScoutReport; mine: Faction }) {
   }, [report, us, them, map, ground]);
   // A line of the plan shows its picture; on a phone the map is further down.
   const [view, setView] = useState<MapView | null>(null);
-  const [marked, setMarked] = useState<string | null>(null);
+  const [opened, setOpened] = useState<PlanItem["kind"] | null>(null);
   const mapBox = useRef<HTMLDivElement>(null);
   const mapPanel = usePanel("scouting.map");
-  const show = (next: MapView, name: string | null) => {
+  const show = (next: MapView, item: PlanItem) => {
     setView(next);
-    setMarked(name);
+    setOpened(item.kind);
     mapPanel.show();
     mapBox.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   };
@@ -382,11 +383,11 @@ function SideReport({ report, mine }: { report: ScoutReport; mine: Faction }) {
           <>
             {maps}
             <Panel id="scouting.plan" title={t("scouting.plan", { map: name })} summary={plan[0] && ("site" in plan[0] ? `${plan[0].kind === "site" ? "T" : "CT"}: ${plan[0].site}` : "name" in plan[0] ? plan[0].name : "players" in plan[0] ? plan[0].players[0].name : t("scouting.do.noAwp"))} className="grow-0" actions={<InfoPopover label={t("scouting.how")}>{t("scouting.howPlan")}{ground && ` ${t("scouting.howPlanOwn", { names: ground.players.join(", "), n: ground.matches })}`}</InfoPopover>}>
-              <MatchPlan onShow={hasMap ? show : null} plan={plan} known={theirs.filter((p) => p.matches !== null && p.threat !== null).length >= 3} />
+              <MatchPlan opened={opened} onShow={hasMap ? show : null} plan={plan} known={theirs.filter((p) => p.matches !== null && p.threat !== null).length >= 3} />
               {tooFew(map) && (
-                <Link href="/upload" className="flex min-h-11 items-center gap-2 border-t border-[var(--divider)] px-3 py-2 text-[13px] text-[var(--accent-hover)] hover:underline sm:px-5">
+                <Link href={unlinked(map) ? "/settings" : "/upload"} className="flex min-h-11 items-center gap-2 border-t border-[var(--divider)] px-3 py-2 text-[13px] text-[var(--accent-hover)] hover:underline sm:px-5">
                   <Upload className="h-4 w-4 shrink-0" aria-hidden />
-                  {t("scouting.addDemos", { map: name })}
+                  {unlinked(map) ? t("scouting.linkSteam") : t("scouting.addDemos", { map: name })}
                 </Link>
               )}
             </Panel>
@@ -407,7 +408,10 @@ function SideReport({ report, mine }: { report: ScoutReport; mine: Faction }) {
             {!layout.beside && playersPanel}
             {hasMap && (
               <div ref={mapBox} className="scroll-mt-16">
-                <GroundPanel map={map} ground={ground ?? null} them={theirs} marked={marked} picked={view} onPick={setView} />
+                <GroundPanel map={map} ground={ground ?? null} them={theirs} marked={plan.flatMap((p) => (p.kind === opened && "name" in p ? [p.name] : []))[0] ?? null} picked={view} onPick={(next) => {
+                    setView(next);
+                    setOpened(null);
+                  }} />
               </div>
             )}
           </>
@@ -442,21 +446,21 @@ const GROUND_WAIT_MS = 1500;
  */
 function useGround(map: string, us: ScoutTeam, refreshed: string) {
   const ids = us.players.flatMap((p) => p.steamId ?? []).join(",");
-  const [known, setKnown] = useState<Record<string, { ground: Ground | null; failedAt?: string }>>({});
+  const [known, setKnown] = useState<Record<string, GroundAnswer & { failedAt?: string }>>({});
   const have = known[map];
   const missing = ids !== "" && (!have || (have.failedAt !== undefined && have.failedAt !== refreshed));
   useEffect(() => {
     if (!missing) return;
     const abort = new AbortController();
-    const settle = (ground: Ground | null, failedAt?: string) => {
-      if (!abort.signal.aborted) setKnown((all) => ({ ...all, [map]: { ground, failedAt } }));
+    const settle = (answer: GroundAnswer & { failedAt?: string }) => {
+      if (!abort.signal.aborted) setKnown((all) => ({ ...all, [map]: answer }));
     };
     const load = async () => {
       const res = await fetch(`/api/scouting/ground?${new URLSearchParams({ map, players: ids })}`, { signal: abort.signal });
       if (!res.ok) throw new Error(String(res.status));
-      return ((await res.json()) as { ground: Ground | null }).ground;
+      return (await res.json()) as GroundAnswer;
     };
-    load().then(settle, () => settle(null, refreshed));
+    load().then(settle, () => settle({ ground: null, failedAt: refreshed }));
     return () => abort.abort();
   }, [missing, map, ids, refreshed]);
 
@@ -470,5 +474,6 @@ function useGround(map: string, us: ScoutTeam, refreshed: string) {
     groundOf: (m: string) => (ids === "" || late === m ? (known[m]?.ground ?? null) : known[m]?.ground),
     /** The server counted and there aren't enough: not a failed or late answer. */
     tooFew: (m: string) => known[m] !== undefined && known[m].ground === null && known[m].failedAt === undefined,
+    unlinked: (m: string) => known[m]?.unlinked === true,
   };
 }

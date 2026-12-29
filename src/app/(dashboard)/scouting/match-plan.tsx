@@ -45,7 +45,7 @@ function viewOf(item: PlanItem): MapView | null {
 }
 
 /** What to do in this lobby, each line with the number it comes from. */
-export function MatchPlan({ plan, known, onShow }: { plan: PlanItem[]; known: boolean; onShow: ((view: MapView, name: string | null) => void) | null }) {
+export function MatchPlan({ plan, known, opened, onShow }: { /** The line whose picture is on the map. */ opened: PlanItem["kind"] | null; plan: PlanItem[]; known: boolean; onShow: ((view: MapView, item: PlanItem) => void) | null }) {
   const t = useT();
   const locale = useLocale();
   const here = (n: number) => (n > 0 ? t(`scouting.here.${pluralForm(locale, n)}`, { n }) : t("scouting.never"));
@@ -136,7 +136,7 @@ export function MatchPlan({ plan, known, onShow }: { plan: PlanItem[]; known: bo
         return (
           <li key={item.kind}>
             {view ? (
-              <button type="button" onClick={() => onShow(view, "name" in item ? item.name : null)} className={cn(row, "transition-colors hover:bg-[var(--surface-2)]")}>
+              <button type="button" onClick={() => onShow(view, item)} aria-pressed={item.kind === opened} className={cn(row, "transition-colors hover:bg-[var(--surface-2)]", item.kind === opened && "bg-[var(--accent-muted)]")}>
                 {body}
                 <MapIcon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-hover)]" role="img" aria-label={t("scouting.showOnMap")} />
               </button>

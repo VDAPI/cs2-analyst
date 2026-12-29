@@ -55,7 +55,7 @@ export function Roster({ players, parties, own, kdShown }: { players: PlayerOnMa
                     <UserAvatar name={p.nickname} image={p.avatar} size="md" />
                     <div className="min-w-0">
                       <a
-                        href={`https://www.faceit.com/pl/players/${encodeURIComponent(p.nickname)}`}
+                        href={`https://www.faceit.com/${locale}/players/${encodeURIComponent(p.nickname)}`}
                         target="_blank"
                         rel="noreferrer"
                         className="block truncate font-semibold pointer-coarse:-my-3 pointer-coarse:py-3 text-[var(--text-primary)] hover:text-[var(--accent-hover)]"

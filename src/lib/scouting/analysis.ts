@@ -117,6 +117,7 @@ export const mapIsOpen = (room: { status: string }) => !SETTLED.has(room.status)
 export interface ScoutReport {
   matchId: string;
   status: string;
+  /** With FACEIT's "{lang}" in it. */
   faceitUrl: string | null;
   mapPool: string[];
   pickedMap: string | null;
