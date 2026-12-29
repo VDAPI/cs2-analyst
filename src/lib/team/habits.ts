@@ -240,7 +240,7 @@ function aimHabit(lanes: string, report: AntiStratReport): AimHabit | null {
   const held = heldBy(played, site);
   const flop =
     here.of >= MIN_PROOF_OF && here.n * 4 <= here.of && there.of >= 3 && there.n * 2 > there.of
-      ? { here, there, dieAt: graveOf(lanes, played.filter((r) => r.aim === site && !r.won)) }
+      ? { here, there, dieAt: graveOf(lanes, played.filter((r) => r.buy === "full" && r.aim === site && !r.won)) }
       : null;
   const theirs = proves(rounds.length, full.length) && won.n * 2 > won.of && (!held || share(held.three) > share(held.fewer));
   return {

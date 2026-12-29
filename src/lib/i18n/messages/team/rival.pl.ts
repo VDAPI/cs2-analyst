@@ -90,7 +90,7 @@ export const teamRivalPl = {
   awpAttack: "w ataku {n}/{of}",
   awpDefence: "w obronie {name} {n}/{of}",
   clearAfter: "potem czysto {n}/{of}",
-  dieAt: "giną na {place}: ×{n} w {rounds} rundach",
+  dieAt: "na fullu giną na {place}: ×{n} w {rounds} rundach",
   helper: "do 1:25 dochodzi {name} ({place}) {n}/{of}",
   then: "dalej B {b} · A {a}",
   laterDuels: "później wygrywają {n}/{of}",

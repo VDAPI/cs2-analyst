@@ -92,7 +92,7 @@ export const teamRivalEn: Messages["teamRival"] = {
   awpAttack: "on attack {n}/{of}",
   awpDefence: "defending {name} {n}/{of}",
   clearAfter: "clear after that {n}/{of}",
-  dieAt: "they die at {place}: ×{n} in {rounds} rounds",
+  dieAt: "on full buys they die at {place}: ×{n} in {rounds} rounds",
   helper: "{name} joins by 1:25 ({place}) {n}/{of}",
   then: "then B {b} · A {a}",
   laterDuels: "later they win {n}/{of}",
