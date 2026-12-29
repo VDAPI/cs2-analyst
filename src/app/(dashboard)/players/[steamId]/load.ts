@@ -4,6 +4,9 @@ import { prisma } from "@/lib/db/prisma";
 import { resultFor } from "@/components/match";
 import { findingsStamp, getFindings } from "@/lib/findings/persist";
 import type { HistoryFinding, HistoryKill } from "@/lib/findings/player-history";
+import { asRoleDefaults, resolve, type RoleCorrection } from "@/lib/roles/effective";
+import type { Role, SideProfile } from "@/lib/roles/roles";
+import { asProfile, asRole } from "@/lib/roles/view";
 import { createSideResolver, type Side } from "@/lib/utils/sideSplit";
 
 /** The only matches this page reads: the viewer's own, with this player in them. */
@@ -49,7 +52,7 @@ const vsEnemy = (team: Map<string, Side>, k: { attackerSteamId: string; victimSt
 const toHistoryKill = (
   roundNumber: number,
   k: {
-    tick: number; attackerSteamId: string; attackerName: string; victimSteamId: string; weapon: string; headshot: boolean;
+    tick: number; attackerSteamId: string; attackerName: string; victimSteamId: string; victimName: string; weapon: string; headshot: boolean;
     attackerPosX: number; attackerPosY: number; attackerPosZ: number; victimPosX: number; victimPosY: number; victimPosZ: number;
   }
 ): HistoryKill => ({
@@ -58,6 +61,7 @@ const toHistoryKill = (
   attackerSteamId: k.attackerSteamId,
   attackerName: k.attackerName,
   victimSteamId: k.victimSteamId,
+  victimName: k.victimName,
   weapon: k.weapon,
   headshot: k.headshot,
   attackerPos: { x: k.attackerPosX, y: k.attackerPosY, z: k.attackerPosZ },
@@ -65,7 +69,7 @@ const toHistoryKill = (
 });
 
 const KILL = {
-  tick: true, attackerSteamId: true, attackerName: true, victimSteamId: true, weapon: true, headshot: true,
+  tick: true, attackerSteamId: true, attackerName: true, victimSteamId: true, victimName: true, weapon: true, headshot: true,
   attackerPosX: true, attackerPosY: true, attackerPosZ: true, victimPosX: true, victimPosY: true, victimPosZ: true,
 } as const satisfies Prisma.KillSelect;
 
@@ -85,7 +89,9 @@ export async function loadWindow(matchIds: string[], steamId: string) {
         map: true,
         tickRate: true,
         findingsVersion: true,
-        players: { select: { steamId: true, team: true } },
+        players: {
+          select: { steamId: true, name: true, team: true, kills: true, deaths: true, adr: true, kast: true, firstKills: true, utilityDamage: true },
+        },
         rounds: {
           select: {
             ...ROUND,
@@ -125,6 +131,7 @@ export async function loadWindow(matchIds: string[], steamId: string) {
             plants: new Map(m.rounds.flatMap((r) => r.bombs.map((b) => [r.number, b.tick] as const))),
           },
           sideOf,
+          players: m.players,
           winners: new Map(m.rounds.map((r) => [r.number, r.winner as string])),
           rounds: m.rounds.map((r) => ({
             side: sideOf(r.number),
@@ -144,6 +151,30 @@ export async function loadWindow(matchIds: string[], steamId: string) {
   return matchIds.flatMap((id) => byId.get(id) ?? []);
 }
 export type WindowMatch = Awaited<ReturnType<typeof loadWindow>>[number];
+
+/**
+ * The player's role per side in each match, newest first as `matchIds`: the
+ * viewer's corrections win over the detected ones, as in the report. Stored
+ * samples only, also of an older version: a role isn't worth a rebuild here.
+ */
+export async function loadRoles(matchIds: string[], steamId: string, userId: string): Promise<Record<Side, Array<Role | null>>> {
+  const where = { matchId: { in: matchIds }, steamId };
+  const [samples, overrides, user] = await Promise.all([
+    prisma.normSample.findMany({ where: { ...where, side: { in: ["CT", "T"] } }, select: { matchId: true, side: true, role: true } }),
+    prisma.roleOverride.findMany({ where, select: { matchId: true, side: true, role: true } }),
+    prisma.user.findUnique({ where: { id: userId }, select: { roleDefaults: true } }),
+  ]);
+  const defaults = asRoleDefaults(user?.roleDefaults);
+  const roles = matchIds.map((id) => {
+    const detected = (side: Side) => asRole(samples.find((s) => s.matchId === id && s.side === side)?.role);
+    const corrections = overrides.flatMap((o): RoleCorrection[] => {
+      const [side, role] = [o.side as Side, asRole(o.role)];
+      return o.matchId === id && role ? [{ steamId, side, role }] : [];
+    });
+    return resolve(steamId, { CT: detected("CT"), T: detected("T") }, corrections, defaults).sides;
+  });
+  return { CT: roles.map((r) => r.CT), T: roles.map((r) => r.T) };
+}
 
 const rebuilding = new Set<string>();
 
@@ -184,12 +215,14 @@ export async function loadPositions(userId: string, steamId: string) {
     orderBy: { date: "desc" },
     take: POSITION_MATCHES,
     select: {
+      id: true,
       map: true,
       players: { where: { steamId }, select: { steamId: true, team: true } },
       rounds: { select: { ...ROUND, kills: { where: involving(steamId), select: KILL } } },
     },
   });
   return matches.map((m) => ({
+    matchId: m.id,
     map: m.map,
     sideOf: sidesOf(m.rounds, m.players, steamId).sideOf,
     kills: m.rounds.flatMap((r) => r.kills.map((k) => toHistoryKill(r.number, k))),
@@ -253,4 +286,21 @@ export function loadGrenades(userId: string, steamId: string) {
     _count: { _all: true },
     _sum: { damageDealt: true, playersFlashed: true },
   });
+}
+
+/** What the thrown grenades did, from the stored utility analysis. */
+export function loadUtility(userId: string, steamId: string) {
+  return prisma.utilityStats.findMany({
+    where: { steamId, match: { upload: { kind: "PLAYER", userId } } },
+    omit: { moments: true, throws: true },
+  });
+}
+
+/** Timing and spacing per side of the latest matches. */
+export async function loadProfiles(matchIds: string[], steamId: string): Promise<SideProfile[]> {
+  const rows = await prisma.normSample.findMany({
+    where: { matchId: { in: matchIds }, steamId, side: { in: ["CT", "T"] } },
+    select: { profile: true },
+  });
+  return rows.flatMap((r) => asProfile(r.profile) ?? []);
 }

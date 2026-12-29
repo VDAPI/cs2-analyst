@@ -7,8 +7,10 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { playerDeaths } from "@/lib/findings/deaths";
 import { getFindings, loadLiveStarts } from "@/lib/findings/persist";
 import { loadHitsTaken, loadPlayerReport, loadSituationMatch } from "@/lib/findings/player-report";
+import { bigRounds, buildRoundLine } from "@/lib/findings/round-line";
 import { buildSituations, costlyCounts } from "@/lib/findings/situations";
 import { toFindingView } from "@/lib/findings/view";
+import { loadSites } from "@/lib/replay/sites";
 
 export const REPORT_TABS = ["fix", "role", "coach", "pro", "good", "all"] as const;
 export type ReportTab = (typeof REPORT_TABS)[number];
@@ -19,6 +21,7 @@ export const REPORT_MATCH_SELECT = {
   map: true,
   scoreCT: true,
   scoreT: true,
+  rounds: { orderBy: { number: "asc" }, select: { number: true, winner: true } },
   players: { select: { steamId: true, name: true, team: true, kills: true, deaths: true, adr: true, hltvRating: true } },
 } satisfies Prisma.MatchSelect;
 export type ReportMatch = Prisma.MatchGetPayload<{ select: typeof REPORT_MATCH_SELECT }>;
@@ -39,10 +42,14 @@ export async function loadReport(
   const situations = buildSituations(findings, situationMatch, player.steamId);
   const teamOf = new Map(match.players.map((p) => [p.steamId, p.team]));
   const deaths = playerDeaths(situationMatch, player.steamId, teamOf, situations.all);
-  const [loaded, hits, { startOf }] = await Promise.all([
+  const halves = buildRoundLine(match.rounds, situationMatch, player.steamId, teamOf, situations.costly, deaths);
+  // They fill in for missing causes, and on the round line they open the clip of a round without a death.
+  const big = bigRounds(halves, situationMatch.kills, player.steamId, teamOf);
+  const [loaded, hits, { startOf }, sites] = await Promise.all([
     loadPlayerReport(prisma, match.id, player.steamId, findings),
     loadHitsTaken(prisma, match.id, player.steamId),
-    loadLiveStarts(prisma, match.id, deaths.filter((d) => !d.situation).map((d) => d.kill.roundNumber)),
+    loadLiveStarts(prisma, match.id, [...deaths.filter((d) => !d.situation).map((d) => d.kill.roundNumber), ...big.map((b) => b.round)]),
+    loadSites(prisma, match.id, match.map),
   ]);
   return {
     match,
@@ -53,7 +60,11 @@ export async function loadReport(
     situationMatch,
     situations,
     deaths,
+    halves,
+    big,
     startOf,
+    /** Where the bombsites are, for their letters on the map. */
+    sites,
     nameOf: new Map(match.players.map((p) => [p.steamId, p.name])),
   };
 }

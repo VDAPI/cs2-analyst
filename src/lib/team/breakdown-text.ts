@@ -8,8 +8,8 @@
 import type { MessageKey, TFunction } from "@/lib/i18n/translate";
 import type { AntiStratReport, BuyKind, RoundBreakdown } from "./antistrat";
 import { DEFAULT_PROBE_S } from "./antistrat";
-import { ctSpotOf, mapLanes, shortPlace } from "./map-lanes";
-import { playName, playOf } from "./plays";
+import { mapLanes, shortPlace } from "./map-lanes";
+import { ctSpotAt, groupName, playGroups, playName, playOf } from "./plays";
 
 /** Competitive round time (1:55) and bomb timer (0:40), seconds. */
 export const ROUND_TIME_S = 115;
@@ -96,7 +96,7 @@ function tPlay(t: TFunction, map: string, r: RoundBreakdown, nameOf: NameOf): TP
 }
 
 export interface RepeatedPlay {
-  /** "Split A · Con + Rampa" (the lanes, alphabetical). */
+  /** "A przez Con + Rampa" (the lanes, alphabetical). */
   label: string;
   rounds: number;
   wins: number;
@@ -106,35 +106,21 @@ export interface RepeatedPlay {
 }
 
 /**
- * The team's plays that came back: T rounds with the same tactic and the
- * same lane split (e.g. "Split A · 3 Con + 2 Rampa"), at least twice, with
- * the grenades they usually go with. Over every demo of the report.
+ * The team's plays that came back: T rounds at the same site through the same
+ * ways in ("A przez Con + Rampa"), at least twice, with the grenades they
+ * usually go with. Over every demo of the report.
  */
 export function repeatedPlays(t: TFunction, report: AntiStratReport): RepeatedPlay[] {
   const map = reportLanes(report);
-  const nameOf = namesFromReport(report);
-  const groups = new Map<string, RoundBreakdown[]>();
-  for (const r of report.rounds) {
-    if (r.side !== "T") continue;
-    const play = tPlay(t, map, r, nameOf);
-    // Same tactic through the same lanes; how many go each way varies round to round.
-    const label = play.lanes.length
-      ? `${play.name} · ${play.lanes
-          .map(([l]) => l)
-          .sort()
-          .join(" + ")}`
-      : play.name;
-    groups.set(label, [...(groups.get(label) ?? []), r]);
-  }
-  return [...groups.entries()]
-    .filter(([, rounds]) => rounds.length >= 2)
-    .sort((a, b) => b[1].length - a[1].length)
-    .map(([label, rounds]) => {
+  return playGroups(map, report.rounds)
+    .filter((g) => g.rounds.length >= 2)
+    .map((g) => {
+      const { rounds } = g;
       const util = new Map<string, number>();
       for (const r of rounds)
         for (const k of new Set(r.thrown.map((g) => `${utilName(t, g.type)} ${shortPlace(map, g.place)}`))) util.set(k, (util.get(k) ?? 0) + 1);
       return {
-        label,
+        label: groupName(t, g),
         rounds: rounds.length,
         wins: rounds.filter((r) => r.won).length,
         utility: [...util.entries()]
@@ -153,7 +139,7 @@ function ctGroups(t: TFunction, map: string, r: RoundBreakdown, nameOf: NameOf):
   const spots: Array<[string, string]> = [];
   const pushes: Array<[string, string]> = [];
   for (const p of r.positions) {
-    const spot = order ? ctSpotOf(map, p.place) : shortPlace(map, p.place);
+    const spot = order ? ctSpotAt(map, p) : shortPlace(map, p.place);
     if (spot) spots.push([spot, nameOf(p.steamId)]);
     else pushes.push([shortPlace(map, p.place), nameOf(p.steamId)]);
   }
@@ -306,7 +292,7 @@ export function awpSummary(report: AntiStratReport): AwpSide[] {
   const nameOf = namesFromReport(report);
   const out: AwpSide[] = [];
   for (const side of ["T", "CT"] as const) {
-    const kills = report.rounds.filter((r) => r.side === side).flatMap((r) => r.awp ?? []);
+    const kills = report.rounds.filter((r) => r.side === side).flatMap((r) => r.awpKills ?? []);
     if (kills.length === 0) continue;
     const byPlayer = new Map<string, number>();
     const bySpot = new Map<string, number[]>();
@@ -378,7 +364,7 @@ function ctSetupKey(map: string, r: RoundBreakdown): string | null {
   const n = new Map<string, number>();
   for (const p of r.positions) {
     // Off the usual spots under its own name, so the setup always adds up to five.
-    const spot = ctSpotOf(map, p.place) ?? shortPlace(map, p.place);
+    const spot = ctSpotAt(map, p) ?? shortPlace(map, p.place);
     n.set(spot, (n.get(spot) ?? 0) + 1);
   }
   return [...order.filter((s) => n.has(s)), ...[...n.keys()].filter((s) => !order.includes(s)).sort()]
@@ -393,7 +379,7 @@ function ctPlayerSpots(map: string, report: AntiStratReport): string[] {
   for (const r of report.rounds) {
     if (r.side !== "CT") continue;
     for (const p of r.positions) {
-      const spot = ctSpotOf(map, p.place) ?? shortPlace(map, p.place);
+      const spot = ctSpotAt(map, p) ?? shortPlace(map, p.place);
       const m = per.get(p.steamId) ?? new Map<string, number>();
       m.set(spot, (m.get(spot) ?? 0) + 1);
       per.set(p.steamId, m);

@@ -10,10 +10,11 @@
  */
 import { createHash } from "crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { getPlaceLookup } from "@/lib/analysis/persist-utility";
+import { placeLookup } from "@/lib/analysis/places";
 import { ANTISTRAT_VERSION, analyzeRival, type AntiStratMapContext, type AntiStratMatch, type AntiStratReport } from "./antistrat";
 import { bombsiteCentres, findRivalMatches, findTeamMatches, loadAntiStratMatch, teamDemoHeads, type MatchHead, type TeamContext } from "./load";
-import { ctSpotOf, lanesKey } from "./map-lanes";
+import { landingPlace } from "./landing";
+import { ctSpotOf, ctZoneOf, lanesKey, sideOfPlace } from "./map-lanes";
 import { loadMapLanes } from "./map-lanes-load";
 import { rivalSideInMatch, type FinalSide } from "./roster";
 import { withZones } from "./zones";
@@ -29,17 +30,26 @@ type Head = MatchHead & { rivalSide: FinalSide };
 
 /** Position names, CT spots and bombsites of a map as a team sees them; registers the map's lanes for the text helpers. */
 export async function mapContext(prisma: PrismaClient, map: string, teamId?: string): Promise<AntiStratMapContext> {
-  const [sites, base, { lanes, zones }] = await Promise.all([
+  const [sites, cells, { lanes, zones }] = await Promise.all([
     bombsiteCentres(prisma, map),
-    getPlaceLookup(prisma, map),
+    prisma.mapPlaceCell.findMany({ where: { map }, select: { cx: true, cy: true, cz: true, place: true, count: true } }),
     loadMapLanes(prisma, map, teamId),
   ]);
   const scope = lanesKey(map, teamId);
+  const base = placeLookup(cells);
+  const place = withZones(zones, base, map);
   return {
     sites,
-    place: withZones(zones, base, map),
+    place,
     demoPlace: base,
-    ...(lanes?.ctSpots.length ? { ctSpot: (place: string) => ctSpotOf(scope, place) } : {}),
+    landing: landingPlace(map, place, cells),
+    ...(lanes?.ctSpots.length
+      ? {
+          ctSpot: (name, level) => ctSpotOf(scope, name, level),
+          ctSide: (name, level) => ctZoneOf(scope, name, level)?.side ?? null,
+          side: (name, level) => sideOfPlace(scope, name, level),
+        }
+      : {}),
   };
 }
 

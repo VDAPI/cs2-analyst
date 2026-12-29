@@ -11,7 +11,7 @@ import type { RivalDemosState } from "@/lib/team/rival-demos";
 import { DEMO_ACCEPT, demoPacking, unpackedName } from "@/lib/uploads/packing";
 import { cn } from "@/lib/utils/cn";
 import { RivalQueue } from "./rival-queue";
-import { sendDemos, useRivalUploads } from "./rival-uploads";
+import { sendDemos, setPicker, useRivalUploads } from "./rival-uploads";
 
 /** Same bound as POST /api/uploads. */
 const MAX_FILE_BYTES = 700 * 1024 * 1024;
@@ -46,6 +46,7 @@ export function RivalDrop({
   const t = useT();
   const toast = useToast();
   const router = useRouter();
+  const zone = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -72,8 +73,20 @@ export function RivalDrop({
     if (foundKey) setWatched((w) => [...foundKey.split("~").filter((id) => !w.some((x) => x.id === id)).map((id) => ({ id })), ...w]);
   }, [foundKey]);
 
+  /** The rival the open file dialog is for; the list can ask for one of its rows. */
+  const target = useRef<string | undefined>(rivalId);
+  const openFor = useCallback((id?: string) => {
+    target.current = id;
+    input.current?.click();
+  }, []);
+  useEffect(() => {
+    if (rivalId) return;
+    setPicker(openFor);
+    return () => setPicker(null);
+  }, [rivalId, openFor]);
+
   const start = useCallback(
-    async (all: File[]) => {
+    async (all: File[], into = rivalId) => {
       const files = all.filter((f) => demoPacking(f.name) != null && f.size <= MAX_FILE_BYTES);
       setNotice(files.length < all.length ? { text: t("teamRivals.onlyDem") } : null);
       if (files.length === 0) return;
@@ -81,7 +94,7 @@ export function RivalDrop({
       const post = (path: string, body: unknown) =>
         fetch(`/api/teams/${teamId}/rivals${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       try {
-        let id = rivalId;
+        let id = into;
         if (!id) {
           const res = await post("", { files: files.map((f) => unpackedName(f.name).slice(0, 255)) });
           if (res.status === 409) return setNotice({ text: t("rivals.limit") });
@@ -95,7 +108,7 @@ export function RivalDrop({
         const fresh = files.filter((_, i) => !linked.includes(i));
         if (room < fresh.length) {
           setNotice({ text: linked.length + room === 0 ? t("teamRivals.noRoom") : t("teamRivals.addedSome", { n: linked.length + room, all: files.length }), plans: true });
-          if (linked.length + room === 0 && !rivalId) {
+          if (linked.length + room === 0 && !into) {
             await fetch(`/api/teams/${teamId}/rivals/${id}`, { method: "DELETE" });
             return;
           }
@@ -103,6 +116,8 @@ export function RivalDrop({
         sendDemos(teamId, id, fresh.slice(0, room));
         if (linked.length + room > 0) setStarted(true);
         const watch = id;
+        // Asked for from a row further down: the queue it goes to is up here.
+        if (into !== rivalId) zone.current?.scrollIntoView({ block: "start" });
         closed.current.delete(watch);
         // A new key reads the queue again when the rival was already watched.
         if (!rivalId || linked.length > 0) setWatched((w) => [{ id: watch }, ...w.filter((x) => x.id !== watch)]);
@@ -164,7 +179,7 @@ export function RivalDrop({
 
   return (
     <>
-      <section aria-label={t("teamRivals.drop")} className="border-b border-[var(--border)] p-3 sm:px-5 sm:py-4">
+      <section ref={zone} aria-label={t("teamRivals.drop")} className="scroll-mt-16 border-b border-[var(--border)] p-3 sm:px-5 sm:py-4">
         {full && <UpgradeHint text={full} action={t("teamRivals.plan")} />}
         <div
           hidden={full != null}
@@ -192,7 +207,7 @@ export function RivalDrop({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
-            <Button variant={tall || (!rivalId && watched.length === 0) ? "cta" : "secondary"} disabled={busy} onClick={() => input.current?.click()} className="max-sm:flex-1">
+            <Button variant={tall || (!rivalId && watched.length === 0) ? "cta" : "secondary"} disabled={busy} onClick={() => openFor(rivalId)} className="max-sm:flex-1">
               {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
               {t("teamRivals.pick")}
             </Button>
@@ -211,7 +226,7 @@ export function RivalDrop({
             hidden
             aria-label={t("teamRivals.pick")}
             onChange={(e) => {
-              void start(Array.from(e.target.files ?? []));
+              void start(Array.from(e.target.files ?? []), target.current);
               e.target.value = "";
             }}
           />
@@ -238,7 +253,7 @@ export function RivalDrop({
               rivalId={w.id}
               initial={w.initial}
               header={!rivalId}
-              main={i === 0}
+              main={i === Math.max(0, watched.findIndex((x) => x.initial?.ready))}
               onMoved={(state) => onMoved(w.id, state)}
               onClosed={() => onClosed(w.id)}
             />

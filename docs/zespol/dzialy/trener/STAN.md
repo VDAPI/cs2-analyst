@@ -16,3 +16,6 @@
 2. Sprawdzić na prawdziwych meczach właściciela (dane testowe to jeden sztuczny mecz powielony) i na większej puli dem pro: przy ~30 występach „Ty vs pro” mówi „mała próba”.
 3. Bardzo rzadki błąd React #418 (niezgodny HTML) widziany raz w E2E; w 720 próbach na wersji produkcyjnej nie do powtórzenia, nie wygląda na nasze ekrany.
 4. Drobne, opcjonalne uwagi krytyka: słowo przy ikonie wahań w nagłówku „Postępu”, wynik zwiniętych sekcji „Norm” na telefonie.
+5. Domyślne cele (`goal` w `src/lib/progress/metrics.ts`) to mniej więcej środek wyników pro z `docs/zespol/dzialy/analiza/R02/normy.txt`
+   (30 próbek z 3 meczów pro). Zmierzyć ponownie, gdy przybędzie dem pro. Refragi 31% i suche peeki 35% to nadal szacunek, bo tabela ma dla nich
+   tylko kilka próbek. Wyzwania znajomych biorą te same liczby.

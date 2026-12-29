@@ -17,7 +17,7 @@ import {
   type LiveKeys,
   type PresenceEntry,
 } from "./rules";
-import type { LiveMember, LiveSession, LiveState, LiveStatePost } from "@/lib/replay/live";
+import type { LiveCursor, LiveCursorPost, LiveMember, LiveSession, LiveState, LiveStatePost } from "@/lib/replay/live";
 
 /** Between server processes. `sync` and `members`: read the session again. */
 export type BusEvent =
@@ -25,7 +25,8 @@ export type BusEvent =
   | { type: "members" }
   | { type: "notes" }
   | { type: "end" }
-  | { type: "state"; state: LiveState; at: number; seq: number };
+  | { type: "state"; state: LiveState; at: number; seq: number; cursor?: LiveCursor }
+  | { type: "cursor"; cursor: LiveCursor };
 
 export interface LiveSnapshot {
   session: LiveSession | null;
@@ -74,10 +75,20 @@ export async function teamSessions(teamId: string): Promise<LiveSession[]> {
 const publish = (keys: LiveKeys, event: BusEvent) =>
   withRedis((r) => r.publish(keys.channel, JSON.stringify(event)));
 
-/** Same leader on another device: keep the state, change the key. */
+/**
+ * Same leader on another device: keep the state, change the key. Somebody else
+ * (only when they ask to take over): the leader's name changes too, and the
+ * session goes on with everybody in it.
+ */
 const START = `
 local leader = redis.call('HGET', KEYS[1], 'leader')
-if leader and leader ~= ARGV[1] then return 0 end
+local other = leader and leader ~= ARGV[1]
+if other and ARGV[10] ~= '1' then return 0 end
+if other then
+  local info = cjson.decode(redis.call('HGET', KEYS[1], 'info'))
+  info.leader = cjson.decode(ARGV[3]).leader
+  redis.call('HSET', KEYS[1], 'info', cjson.encode(info))
+end
 if not leader then redis.call('DEL', KEYS[2], KEYS[3]) end
 redis.call('HSET', KEYS[1], 'leader', ARGV[1], 'key', ARGV[2])
 redis.call('HSETNX', KEYS[1], 'info', ARGV[3])
@@ -88,8 +99,8 @@ redis.call('PEXPIRE', KEYS[4], ARGV[9])
 redis.call('PUBLISH', ARGV[6], ARGV[7])
 return 1`;
 
-/** The leader's key, or null when somebody else already leads. */
-export async function startSession(session: LiveSession): Promise<string | null> {
+/** The leader's key, or null when somebody else already leads and `take` is not set. */
+export async function startSession(session: LiveSession, take = false): Promise<string | null> {
   const keys = liveKeys(session.matchId, session.teamId);
   const key = randomUUID();
   const ok = await withRedis((r) =>
@@ -108,7 +119,8 @@ export async function startSession(session: LiveSession): Promise<string | null>
       keys.channel,
       JSON.stringify({ type: "sync" } satisfies BusEvent),
       session.matchId,
-      SESSION_MAX_MS
+      SESSION_MAX_MS,
+      take ? "1" : ""
     )
   );
   return ok === 1 ? key : null;
@@ -122,7 +134,8 @@ export async function endSession(keys: LiveKeys): Promise<void> {
 const STATE = `
 local s = redis.call('HMGET', KEYS[1], 'leader', 'key', 'seq', 'startedAt')
 if not s[1] then return 'ended' end
-if s[1] ~= ARGV[1] or s[2] ~= ARGV[2] then return 'taken' end
+if s[1] ~= ARGV[1] then return 'handed' end
+if s[2] ~= ARGV[2] then return 'taken' end
 if tonumber(ARGV[3]) <= tonumber(s[3] or '0') then return 'old' end
 local left = tonumber(s[4]) + tonumber(ARGV[8]) - tonumber(ARGV[7])
 if left <= 0 then
@@ -136,14 +149,15 @@ redis.call('PEXPIRE', KEYS[1], math.min(left, tonumber(ARGV[9])))
 redis.call('PUBLISH', ARGV[10], ARGV[11])
 return 'ok'`;
 
-export type StateResult = "ok" | "old" | "taken" | "ended";
+/** `taken`: the leader leads from another device now. `handed`: somebody else leads. */
+export type StateResult = "ok" | "old" | "taken" | "handed" | "ended";
 
-/** Stores and sends the leader's state. `taken`: leads from another device now. */
+/** Stores and sends the leader's state. */
 export async function putState(keys: LiveKeys, userId: string, post: LiveStatePost): Promise<StateResult> {
   const now = Date.now();
   const at = trustedAt(post.at, now);
   const { shapes, ...state } = post.state;
-  const event: BusEvent = { type: "state", state: post.state, at, seq: post.seq };
+  const event: BusEvent = { type: "state", state: post.state, at, seq: post.seq, cursor: post.cursor };
   return withRedis(
     async (r) =>
       (await r.eval(
@@ -164,6 +178,22 @@ export async function putState(keys: LiveKeys, userId: string, post: LiveStatePo
         keys.channel,
         JSON.stringify(event)
       )) as StateResult
+  );
+}
+
+const CURSOR = `
+local s = redis.call('HMGET', KEYS[1], 'leader', 'key')
+if not s[1] then return 'ended' end
+if s[1] ~= ARGV[1] then return 'handed' end
+if s[2] ~= ARGV[2] then return 'taken' end
+redis.call('PUBLISH', ARGV[3], ARGV[4])
+return 'ok'`;
+
+/** Sends the leader's pointer on; nothing is stored and the session's life doesn't change. */
+export async function sendCursor(keys: LiveKeys, userId: string, post: LiveCursorPost): Promise<StateResult> {
+  const event: BusEvent = { type: "cursor", cursor: post.cursor };
+  return withRedis(
+    async (r) => (await r.eval(CURSOR, 1, keys.session, userId, post.key, keys.channel, JSON.stringify(event))) as StateResult
   );
 }
 

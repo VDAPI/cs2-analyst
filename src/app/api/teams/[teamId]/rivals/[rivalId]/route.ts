@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { z } from "zod";
+import type { Prisma } from "@prisma/client";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { rateLimit } from "@/lib/security/rate-limit-http";
@@ -19,6 +20,8 @@ const schema = z.object({
   notes: z.string().max(4000).optional(),
   /** One change to one line of the match plan, never the whole plan. */
   plan: planOpSchema.optional(),
+  /** Whether this is the rival to get ready for; a team has one at most. */
+  prepare: z.boolean().optional(),
 });
 
 async function load(teamId: string, rivalId: string, userId: string) {
@@ -31,7 +34,7 @@ async function load(teamId: string, rivalId: string, userId: string) {
 /**
  * PATCH /api/teams/[teamId]/rivals/[rivalId] — notes and the match plan
  * belong to the whole team (any member); name: its author, owner or coach;
- * players: owner or coach. Answers with the plan as it is now when it changed it.
+ * players and who to get ready for: owner or coach. Answers with the plan as it is now when it changed it.
  */
 export async function PATCH(req: Request, { params }: Props) {
   const session = await getServerSession(authOptions);
@@ -44,10 +47,11 @@ export async function PATCH(req: Request, { params }: Props) {
 
   const body = schema.safeParse(await req.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-  const { name, steamIds, notes, plan } = body.data;
+  const { name, steamIds, notes, plan, prepare } = body.data;
   if (
     (name !== undefined && !canEditItem(found.ctx.role, session.user.id, found.rival.createdById)) ||
-    (steamIds !== undefined && !canManageRivals(found.ctx.role))
+    (steamIds !== undefined && !canManageRivals(found.ctx.role)) ||
+    (prepare !== undefined && !canManageRivals(found.ctx.role))
   ) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -55,9 +59,14 @@ export async function PATCH(req: Request, { params }: Props) {
     ...(name !== undefined ? { name } : {}),
     ...(steamIds !== undefined ? { steamIds: [...new Set(steamIds)], reportKey: null } : {}),
     ...(notes !== undefined ? { notes } : {}),
+    ...(prepare !== undefined ? { pinnedAt: prepare ? new Date() : null } : {}),
   };
+  const unpinOthers = (tx: Prisma.TransactionClient) => tx.teamRival.updateMany({ where: { teamId, pinnedAt: { not: null } }, data: { pinnedAt: null } });
   if (!plan) {
-    await prisma.teamRival.update({ where: { id: rivalId }, data });
+    await withTeamLock(prisma, teamId, async (tx) => {
+      if (prepare) await unpinOthers(tx);
+      await tx.teamRival.update({ where: { id: rivalId }, data });
+    });
     return NextResponse.json({ ok: true });
   }
 
@@ -67,6 +76,7 @@ export async function PATCH(req: Request, { params }: Props) {
     const current = parsePlan(row?.plan);
     const next = applyPlanOp(current, plan, randomUUID());
     if (!next.ok) return { ...next, lines: current };
+    if (prepare) await unpinOthers(tx);
     await tx.teamRival.update({ where: { id: rivalId }, data: { ...data, plan: { lines: next.lines } } });
     return next;
   });

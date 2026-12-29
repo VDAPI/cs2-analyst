@@ -10,8 +10,8 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function ScoutingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ room?: string }>;
+  searchParams: Promise<{ room?: string; side?: string }>;
 }) {
-  const { room } = await searchParams;
-  return <ScoutingView initialRoom={room ?? ""} />;
+  const { room, side } = await searchParams;
+  return <ScoutingView initialRoom={room ?? ""} initialSide={side === "faction1" || side === "faction2" ? side : null} />;
 }

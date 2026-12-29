@@ -1,11 +1,11 @@
 /**
  * Sends the leader's replay to the team: at once when something happens, at
- * most ten times a second while the camera or the pencil moves, and a slow
- * beat in between. No React.
+ * most ten times a second while the camera, the pencil or the pointer moves,
+ * and a slow beat in between. No React.
  */
-import { LEADER_BEAT_MS, type LiveState } from "@/lib/replay/live";
+import { clockSeconds } from "@/lib/replay/clock";
+import { LEADER_BEAT_MS, type LeaderNotes, type LiveCursor, type LiveState } from "@/lib/replay/live";
 import { leaderTick, nextSeq } from "@/lib/replay/live-sync";
-import type { NoteShape } from "@/lib/replay/notes";
 import { TICK_RATE } from "@/lib/replay/types";
 import { playhead, useReplayPlayer } from "@/stores/replay-player";
 import type { Stage } from "../stage/stage-context";
@@ -14,12 +14,19 @@ import type { LiveConnection, PostResult } from "./connection";
 
 const FAST_MS = 100;
 const RETRY_MS = 1_000;
+/** Over the request limit: the pointer keeps quiet, so that the rounds and pauses still get through. */
+const CURSOR_PAUSE_MS = 10_000;
 /** Off the path the viewers extrapolate by more than this (seconds of watching) = a jump. */
 const JUMP_S = 0.08;
 
+export type Refusal = "taken" | "handed" | "ended";
+
+/** The leader's open note and sketch. */
+export type OwnNotes = Omit<LeaderNotes, "round" | "note"> & { note: string | null };
+
 export interface LeaderHandlers {
-  /** Leads from another device now, or the session is over. */
-  onRefused: (reason: "taken" | "ended") => void;
+  /** `taken`: leads from another device now. `handed`: somebody else leads. */
+  onRefused: (reason: Refusal) => void;
 }
 
 export class Leader {
@@ -32,10 +39,15 @@ export class Leader {
   private flying = 0;
   private flyingShapes = false;
   private again = false;
-  private shapes: NoteShape[] = [];
+  private notes: OwnNotes = { note: null, drawing: false, shapes: [] };
   private shapesDirty = true;
   private stops: (() => void)[] = [];
   private active = false;
+  private cursor: LiveCursor | null = null;
+  private cursorDirty = false;
+  private cursorTimer: ReturnType<typeof setTimeout> | null = null;
+  private cursorFlying = false;
+  private lastCursor = 0;
   /** What the team sees while the leader does something of their own. */
   private held: LiveState | null = null;
 
@@ -46,10 +58,10 @@ export class Leader {
     private readonly handlers: LeaderHandlers
   ) {}
 
-  start(lastSeq: number, shapes: NoteShape[]) {
+  start(lastSeq: number, notes: OwnNotes) {
     this.active = true;
     this.seq = lastSeq;
-    this.shapes = shapes;
+    this.notes = notes;
     this.stops = [
       useReplayPlayer.subscribe((s, prev) => {
         if (this.held) return;
@@ -65,16 +77,26 @@ export class Leader {
   stop() {
     this.active = false;
     if (this.timer) clearTimeout(this.timer);
-    this.timer = null;
+    if (this.cursorTimer) clearTimeout(this.cursorTimer);
+    this.timer = this.cursorTimer = null;
     this.stops.forEach((f) => f());
     this.stops = [];
   }
 
-  setShapes(shapes: NoteShape[]) {
-    if (shapes === this.shapes || (shapes.length === 0 && this.shapes.length === 0)) return;
-    this.shapes = shapes;
-    this.shapesDirty = true;
+  setNotes(next: OwnNotes) {
+    const { note, drawing, shapes } = this.notes;
+    const redrawn = next.shapes !== shapes && next.shapes.length + shapes.length > 0;
+    if (!redrawn && next.note === note && next.drawing === drawing) return;
+    this.notes = next;
+    if (redrawn) this.shapesDirty = true;
     if (this.active) this.schedule(FAST_MS);
+  }
+
+  /** Where the leader points. Goes with the next state, or by itself when there is none. */
+  setCursor(cursor: LiveCursor) {
+    this.cursor = cursor;
+    this.cursorDirty = true;
+    this.planCursor();
   }
 
   /** The team stands paused at this moment until `hold(false)`; the beat goes on. */
@@ -122,6 +144,32 @@ export class Leader {
     });
   }
 
+  /**
+   * The pointer has a request of its own, one at a time, so it never holds up
+   * a state; a state on its way within 100 ms takes it along.
+   */
+  private planCursor() {
+    if (!this.active || !this.cursorDirty || this.held || this.cursorTimer || this.cursorFlying) return;
+    const due = Math.max(Date.now(), Math.max(this.lastSent, this.lastCursor) + FAST_MS);
+    this.cursorTimer = setTimeout(() => void this.sendCursor(), due - Date.now());
+  }
+
+  private async sendCursor() {
+    this.cursorTimer = null;
+    const { cursor } = this;
+    if (!this.active || !this.cursorDirty || !cursor || this.held) return;
+    this.cursorDirty = false;
+    this.cursorFlying = true;
+    this.lastCursor = Date.now();
+    const result = await this.link.post("/state", { key: this.key, cursor });
+    this.cursorFlying = false;
+    if (!this.active) return;
+    const refused = refusal(result);
+    if (refused) return this.handlers.onRefused(refused);
+    if (result.status === 429) this.lastCursor = Date.now() + CURSOR_PAUSE_MS;
+    this.planCursor();
+  }
+
   private read(): LiveState {
     if (this.held) return this.held;
     const s = useReplayPlayer.getState();
@@ -133,7 +181,9 @@ export class Leader {
       speed: s.speed,
       selected: s.selected,
       view: this.stage.getView(),
-      ...(loading ? { loading } : {}),
+      note: this.notes.note,
+      drawing: this.notes.drawing,
+      ...(loading || !s.round ? { loading: true } : { clock: Math.round(clockSeconds(s.round, playhead()) * 10) / 10 }),
     };
   }
 
@@ -154,12 +204,14 @@ export class Leader {
     this.seq = nextSeq(this.seq, at);
     // A drawing of another moment would lie on the held one.
     const withShapes = this.shapesDirty && !this.held;
-    const shapes = this.shapes;
+    const { shapes } = this.notes;
     if (withShapes) this.shapesDirty = false;
     this.sent = { state, at };
     this.lastSent = Date.now();
     this.flyingShapes = withShapes;
-    const result = await this.link.post("/state", { key: this.key, at, seq: this.seq, state: withShapes ? { ...state, shapes } : state });
+    const cursor = this.cursorDirty && !this.held && this.cursor ? this.cursor : undefined;
+    if (cursor) this.cursorDirty = false;
+    const result = await this.link.post("/state", { key: this.key, at, seq: this.seq, state: withShapes ? { ...state, shapes } : state, cursor });
     this.flying--;
     this.flyingShapes = false;
     if (!this.active) return;
@@ -173,8 +225,9 @@ export class Leader {
   }
 }
 
-function refusal(r: PostResult): "taken" | "ended" | null {
+function refusal(r: PostResult): Refusal | null {
   if (r.status === 404) return "ended";
   if (r.status !== 409) return null;
-  return (r.body as { error?: string } | null)?.error === "taken" ? "taken" : "ended";
+  const error = (r.body as { error?: string } | null)?.error;
+  return error === "taken" || error === "handed" ? error : "ended";
 }

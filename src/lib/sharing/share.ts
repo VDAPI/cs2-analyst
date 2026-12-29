@@ -70,5 +70,16 @@ export function momentReplayPath(matchId: string, m: { round: number; tick: numb
 /** Seconds of replay shown before and after a shared moment. */
 export const MOMENT_CLIP = { before: 5, after: 5 };
 
+/** Whole ticks, both ends included. */
+export interface TickWindow {
+  from: number;
+  to: number;
+}
+
+/** The seconds a moment link plays. */
+export function momentRange(tick: number): TickWindow {
+  return { from: Math.max(0, tick - MOMENT_CLIP.before * 64), to: tick + MOMENT_CLIP.after * 64 };
+}
+
 /** Longest map note, in characters. */
 export const MAX_NOTE_LENGTH = 280;

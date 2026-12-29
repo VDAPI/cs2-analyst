@@ -42,3 +42,5 @@ Czyta każdy agent przed pracą (`docs/ZESPOL.md` §9). Nowsza reguła wygrywa z
 - Model jest słabo wytrenowany: liczba z modelu pokazujemy tylko, gdy jest wiarygodna; inaczej ukrywamy, nie zgadujemy
   (2026-12-15, właściciel: „model słabo wytrenowany”).
 - Rada ocenia to, co gracz mógł wiedzieć, nie widok z góry (CLAUDE.md).
+- Rada o rywalu tylko wtedy, gdy potwierdza ją wynik tych rund i to, kto w nich zginął; wygrane liczymy przeciw pełnym
+  zakupom. Lepiej nie dać rady niż dać fałszywą (2026-12-24, Drużyna, wniosek z ocen trenera).

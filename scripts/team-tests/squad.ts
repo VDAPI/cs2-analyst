@@ -1,8 +1,12 @@
 /** Roster screen: lineup and bench, who plays with us, "who is this in demos", roles, small samples, SteamID input. */
 import {
+  anchorOf,
   countRoles,
   identityChoices,
+  jobGaps,
+  lineupJobs,
   shareText,
+  squadFact,
   squadGroups,
   squadPeers,
   steamIdFrom,
@@ -36,6 +40,7 @@ const player = (key: string, over: Partial<SquadPlayer> = {}, role?: "OWNER" | "
   stats: null,
   form: [],
   roles: { CT: [], T: [] },
+  missed: { trade: [], openT: [], openCT: [] },
   ...over,
 });
 const keys = (players: Array<{ key: string }>) => players.map((p) => p.key).join(",");
@@ -114,6 +119,47 @@ export function run(check: (label: string, ok: boolean) => void) {
       { role: "anchor", site: "B" },
     ])[0].site === null,
   );
+
+  // ─── What the lineup has and lacks ───
+  type R = SquadPlayer["roles"]["CT"][number];
+  const five = (ct: Array<[R["role"], R["site"]]>, tSide: Array<R["role"]>) =>
+    ct.map(([role, site], i) => player(`p${i}`, { roles: { CT: [{ role, site, n: 3 }], T: tSide[i] ? [{ role: tSide[i], site: null, n: 3 }] : [] } }));
+  const wolves = lineupJobs(five([["anchor", "A"], ["anchor", "A"], ["rotator", null], ["rotator", null], ["mid", null]], ["entry", "support", "support", "support", "support"]));
+  check(
+    "roles: counted per side, with what nobody does",
+    wolves.map((s) => `${s.side} ${s.have.map((h) => h.n + h.job).join("+")} -${s.missing.join()}`).join(" | ") === "T 1entry+4support -awp | CT 2A+1mid+2rotator -awp,B",
+  );
+  check(
+    "roles: an anchor of both sites is no hole, an unknown role says nothing about the side",
+    lineupJobs(five([["anchor", "A"], ["anchor", null], ["rotator", null], ["rotator", null], ["mid", null]], ["entry"])).map((s) => `${s.side}${s.missing.length}`).join() === "CT1",
+  );
+
+  const at = (round: number) => ({ matchId: "m", round, tick: round });
+  const gaps = jobGaps(
+    [
+      { side: "CT", job: "B", won: false, at: at(1) },
+      { side: "CT", job: "B", won: true, at: at(2) },
+      { side: "CT", job: "awp", won: false, at: at(3) },
+      { side: "CT", job: "awp", won: false, at: { ...at(3), tick: 9 } },
+      { side: "CT", job: "awp", won: false, at: at(4) },
+    ],
+    1,
+  );
+  check("gaps: tries counted per side and job, the lost ones to watch", gaps.CT.B?.won === 1 && gaps.CT.B.of === 2 && gaps.CT.B.moments.length === 1 && gaps.CT.B.moments[0].round === 1 && gaps.T.B === undefined);
+  check("gaps: a round is played once and the list has an end", gaps.CT.awp?.of === 3 && gaps.CT.awp.moments.map((m) => m.tick).join() === "3");
+
+  // ─── An anchor stands where a team says he does ───
+  const stood = (a: number, out: number, ramp: number) => [...Array(a).fill("Bombsite A"), ...Array(out).fill("Outside"), ...Array(ramp).fill("Ramp")] as string[];
+  check("anchor: at least half of the rounds in one part of the map", anchorOf("de_nuke", stood(10, 2, 0), "B").site === "A" && anchorOf("de_nuke", stood(0, 3, 9), "A").role === "anchor" && anchorOf("de_nuke", stood(0, 3, 9), "A").site === null);
+  check("anchor: all over the map is no fixed role", anchorOf("de_nuke", stood(4, 5, 3), "A").role === "support");
+  check("anchor: without names the detector's site stays", anchorOf("de_nuke", [], "B").site === "B");
+
+  // ─── The one number that costs the lineup most ───
+  const traded = (won: number, of: number) => ({ stats: { ...stats(3), tradedDeaths: won, tradeDeaths: of } });
+  const fact = squadFact([player("a", traded(0, 54)), ...["b", "c", "d", "e"].map((k) => player(k, traded(12, 60)))]);
+  check("fact: the player surely below the other four", fact?.player === "a" && fact.key === "trade" && fact.us.of === 54 && fact.rest.won === 48 && fact.rest.of === 240);
+  check("fact: nobody stands out in one match", squadFact([player("a", traded(0, 18)), ...["b", "c", "d", "e"].map((k) => player(k, traded(3, 18)))]) === null);
+  check("fact: no stats, no fact", squadFact([player("a"), player("b")]) === null);
 
   // ─── Small samples, SteamID input ───
   check("a percentage only from 8 tries", shareText(2, 5) === "2/5" && shareText(4, 8) === "50%" && shareText(0, 0) === null);

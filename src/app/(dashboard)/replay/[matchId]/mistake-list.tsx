@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, Info, Skull, Target, X } from "lucide-react";
+import { AlertBadge } from "@/components/replay/timeline/alert-badge";
 import type { FindingValue } from "@/lib/findings/detect";
 import type { FindingView } from "@/lib/findings/view";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { clockAt } from "@/lib/replay/clock";
-import { moments, type Moment } from "@/lib/replay/round-state";
+import { listedMoments, shownCritical, type Moment } from "@/lib/replay/round-state";
 import { TICK_RATE } from "@/lib/replay/types";
 import { hasLineupPractice } from "@/lib/training/lineup-trainer";
 import { cn } from "@/lib/utils/cn";
@@ -18,6 +19,8 @@ import { focusRing, severityFill } from "./styles";
 
 /** A row lights up this close to its moment. */
 const NEAR_TICKS = 2 * TICK_RATE;
+/** A list this short is read whole: no filter. */
+const SHORT_LIST = 6;
 
 export interface MistakeRow extends Moment {
   /** Serious moments of this player in the round, when the row stands for all of them. */
@@ -29,16 +32,15 @@ export interface MistakeRow extends Moment {
  * team's serious mistakes (or all of them), for a foreign match the worst one
  * of every player.
  */
-export function useMistakeRows(all: boolean): { rows: MistakeRow[]; total: number } {
+export function useMistakeRows(all: boolean): MistakeRow[] {
   const { roundFindings, state, viewer } = useReplayScreen();
   const selected = useReplayPlayer((s) => s.selected);
   return useMemo(() => {
     const own = viewer.ownSteamIds;
-    const list = roundFindings.filter((f) => (selected ? f.steamId === selected : own.length === 0 || own.includes(f.steamId)));
-    const rows = moments(list, state?.kills ?? []).map((m) => ({ ...m, count: 1 }));
-    if (selected || all) return { rows, total: rows.length };
+    const rows = listedMoments(roundFindings, state?.kills ?? [], own, selected).map((m) => ({ ...m, count: 1 }));
+    if (selected || all) return rows;
     const serious = rows.filter((m) => m.top.severity === "high");
-    if (own.length > 0) return { rows: serious, total: rows.length };
+    if (own.length > 0) return serious;
     const byPlayer = new Map<string, MistakeRow>();
     for (const m of serious) {
       const seen = byPlayer.get(m.top.steamId);
@@ -46,9 +48,11 @@ export function useMistakeRows(all: boolean): { rows: MistakeRow[]; total: numbe
       if (!seen) byPlayer.set(m.top.steamId, m);
       else byPlayer.set(m.top.steamId, { ...(m.death && !seen.death ? m : seen), count: seen.count + 1 });
     }
-    return { rows: [...byPlayer.values()].sort((a, b) => a.top.tick - b.top.tick), total: rows.length };
+    return [...byPlayer.values()].sort((a, b) => a.top.tick - b.top.tick);
   }, [roundFindings, state, viewer.ownSteamIds, selected, all]);
 }
+
+const header = "flex shrink-0 items-center px-0.5 pb-1 pt-1.5";
 
 export function ReportLink() {
   const t = useT();
@@ -65,14 +69,25 @@ export function ReportLink() {
   );
 }
 
+/** `withReport` (phone): the way to the report ends the list. */
 export function MistakeList({ withReport }: { withReport?: boolean }) {
   const t = useT();
-  const { roster, goToFinding } = useReplayScreen();
+  const { roster, goToFinding, state } = useReplayScreen();
   const [all, setAll] = useState(true);
-  const { rows, total } = useMistakeRows(all);
+  const every = useMistakeRows(true);
+  const serious = useMistakeRows(false);
   const selected = useReplayPlayer((s) => s.selected);
+  const filter = !selected && every.length > SHORT_LIST && serious.length > 0 && serious.length < every.length;
+  const rows = filter && !all ? serious : every;
   const activeId = useReplayPlayer((s) => s.activeFindingId);
   const [openId, setOpenId] = useState<string | null>(null);
+
+  // A mark on the timeline can stand for a mistake the filter leaves out.
+  const [picked, setPicked] = useState(activeId);
+  if (picked !== activeId) {
+    setPicked(activeId);
+    if (!all && !serious.some((m) => m.items.some((f) => f.id === activeId))) setAll(true);
+  }
 
   // The row at the playhead: the picked one while it's near, else the nearest.
   const nowId = useReplayPlayer((s) => {
@@ -98,11 +113,14 @@ export function MistakeList({ withReport }: { withReport?: boolean }) {
     else if (top + row.offsetHeight > el.scrollTop + el.clientHeight) el.scrollTop = top + row.offsetHeight - el.clientHeight;
   }, [nowId, openId]);
 
+  // The ones the timeline marks with "!" carry it here too.
+  const critical = useMemo(() => new Set(state ? [...shownCritical(state.critical, selected).values()].map((f) => f.id) : []), [state, selected]);
+
   const who = selected ? roster.get(selected) : null;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center justify-between gap-2 px-0.5 pb-1 pt-1.5">
-        {who ? (
+      {who ? (
+        <div className={header}>
           <button
             type="button"
             onClick={() => useReplayPlayer.getState().setSelected(null)}
@@ -113,7 +131,9 @@ export function MistakeList({ withReport }: { withReport?: boolean }) {
             <span className="truncate">{who.name}</span>
             <X className="h-3.5 w-3.5 shrink-0 text-[var(--text-tertiary)]" aria-hidden />
           </button>
-        ) : (
+        </div>
+      ) : filter ? (
+        <div className={header}>
           <div role="radiogroup" aria-label={t("replay2d.player.mistakes")} className="flex rounded-lg bg-[var(--surface-2)] p-0.5">
             {[true, false].map((v) => (
               <button
@@ -125,15 +145,19 @@ export function MistakeList({ withReport }: { withReport?: boolean }) {
                 className={cn("h-8 rounded-md px-2.5 text-xs max-lg:h-9", focusRing, all === v ? "bg-[var(--surface-4)]" : "text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]")}
               >
                 {t(v ? "replay2d.player.allMistakes" : "replay2d.player.serious")}
-                {v && <span className="ml-1 font-mono">{total}</span>}
+                <span className="ml-1 font-mono">{(v ? every : serious).length}</span>
               </button>
             ))}
           </div>
-        )}
-        {withReport && <ReportLink />}
-      </div>
+        </div>
+      ) : (
+        <div className="h-1.5 shrink-0" />
+      )}
       {rows.length === 0 ? (
-        <p className="px-1.5 py-2 text-[13px] text-[var(--text-tertiary)]">{t("replay2d.player.noMistakes")}</p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="px-1.5 py-2 text-[13px] text-[var(--text-tertiary)]">{t("replay2d.player.noMistakes")}</p>
+          {withReport && <ReportLink />}
+        </div>
       ) : (
         <ul ref={list} className="relative min-h-0 flex-1 overflow-y-auto">
           {rows.map((m) => {
@@ -141,6 +165,7 @@ export function MistakeList({ withReport }: { withReport?: boolean }) {
             const open = now && m.top.id === openId;
             const player = who ? null : roster.get(m.top.steamId);
             const main = m.top.values[0];
+            const alert = m.items.some((f) => critical.has(f.id));
             return (
               <li key={m.top.id} aria-current={now ? "true" : undefined} className={cn("rounded-lg", now && "bg-[var(--surface-3)]")}>
                 <div className="flex items-center">
@@ -151,10 +176,13 @@ export function MistakeList({ withReport }: { withReport?: boolean }) {
                   >
                     <MomentClock tick={m.top.tick} strong={now} />
                     {player ? <PlayerToken slot={player.slot} side={player.side} /> : null}
-                    <span aria-hidden className={cn("mx-0.5 h-[7px] w-[7px] shrink-0 rotate-45 rounded-[2px]", severityFill[m.top.severity])} />
+                    <span className="grid w-[13px] shrink-0 place-items-center">
+                      {alert ? <AlertBadge size={13} /> : <span aria-hidden className={cn("h-[7px] w-[7px] rotate-45 rounded-[2px]", severityFill[m.top.severity])} />}
+                    </span>
                     <span className="min-w-0 flex-1 leading-tight">
                       {m.top.label}
                       {player && <span className="sr-only">, {player.name}</span>}
+                      {alert && <span className="sr-only">, {t("replay2d.player.died")}</span>}
                     </span>
                     {now && !open && main ? (
                       <span className="shrink-0 text-xs">
@@ -162,7 +190,7 @@ export function MistakeList({ withReport }: { withReport?: boolean }) {
                       </span>
                     ) : (
                       <span className="flex shrink-0 items-center gap-1">
-                        {m.death && <Skull className="h-3.5 w-3.5 text-[var(--mistake)]" aria-label={t("replay2d.player.died")} />}
+                        {m.death && !alert && <Skull className="h-3.5 w-3.5 text-[var(--mistake)]" aria-label={t("replay2d.player.died")} />}
                         {m.count > 1 ? (
                           <span className="font-mono text-xs text-[var(--text-tertiary)]">{m.count}</span>
                         ) : (
@@ -188,6 +216,11 @@ export function MistakeList({ withReport }: { withReport?: boolean }) {
               </li>
             );
           })}
+          {withReport && (
+            <li className="flex justify-end">
+              <ReportLink />
+            </li>
+          )}
         </ul>
       )}
     </div>

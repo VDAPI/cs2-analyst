@@ -1,6 +1,7 @@
 "use client";
 
 import { Pause, Play, RotateCcw, RotateCw } from "lucide-react";
+import { useFollowingLive } from "@/components/replay/live/live";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { clockAt, plantAt } from "@/lib/replay/clock";
 import { aliveAt } from "@/lib/replay/round-state";
@@ -16,7 +17,7 @@ function SeekButton({ dir }: { dir: 1 | -1 }) {
   const Icon = dir < 0 ? RotateCcw : RotateCw;
   const label = t(dir < 0 ? "replay2d.player.back5" : "replay2d.player.forward5");
   return (
-    <button type="button" className={cn(iconButton, "relative")} aria-label={label} title={label} onClick={() => useReplayPlayer.getState().seekBy(SEEK_S * dir)}>
+    <button type="button" className={cn(iconButton, "relative")} aria-label={label} title={`${label} (${dir < 0 ? "←" : "→"}), ${t(dir < 0 ? "replay2d.player.prevEvent" : "replay2d.player.nextEvent")} (${dir < 0 ? "↑" : "↓"})`} onClick={() => useReplayPlayer.getState().seekBy(SEEK_S * dir)}>
       <Icon className="h-6 w-6" strokeWidth={1.75} aria-hidden />
       <span className="absolute font-mono text-[10px] font-bold" aria-hidden>
         {SEEK_S}
@@ -29,6 +30,8 @@ export function Transport() {
   const t = useT();
   const playing = useReplayPlayer((s) => s.playing);
   const ready = useReplayPlayer((s) => s.status === "ready" && (s.round?.frames.length ?? 0) > 1);
+  // With somebody leading, playing on one's own is the way out, not the main action.
+  const following = useFollowingLive();
   const label = t(playing ? "replay2d.player.pause" : "replay2d.player.play");
   return (
     <div className="flex shrink-0 items-center gap-1">
@@ -40,7 +43,10 @@ export function Transport() {
         aria-label={label}
         title={label}
         className={cn(
-          "flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-40",
+          "flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition-colors disabled:opacity-40",
+          following
+            ? "bg-[var(--surface-2)] text-[var(--text-secondary)] hover:bg-[var(--surface-3)]"
+            : "bg-[var(--accent)] text-[var(--on-accent)] hover:bg-[var(--accent-hover)]",
           focusRing
         )}
       >

@@ -23,7 +23,7 @@ export function LinkItems({ onDone }: { onDone: () => void }) {
 
   async function hand(url: string) {
     const ok = await shareOrCopy(url, t("share.shareSheetTitle"));
-    toast(ok ? { title: t("share.copied"), variant: "success" } : { title: t("share.copyFailed", { url }), variant: "info", duration: 15000 });
+    if (ok !== "sheet") toast(ok ? { title: t("share.copied"), variant: "success" } : { title: t("share.copyFailed", { url }), variant: "info", duration: 15000 });
     onDone();
   }
   const moment = () => ({ round: round.number, tick: Math.round(playhead()), player: useReplayPlayer.getState().selected });

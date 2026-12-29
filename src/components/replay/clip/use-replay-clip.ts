@@ -7,26 +7,25 @@ import type { PlayableClip } from "@/components/clips/use-clip-scene";
 import { useRadarImage } from "@/components/maps/use-canvas";
 import { makeWorldToCanvas, type RadarConfig } from "@/lib/canvas/radar";
 import { replayClipText, type ClipDrawing } from "@/lib/clips/clip";
-import { drawingsIn, killsIn, replayClipShare, topFragger, type ClipRange } from "@/lib/clips/range";
+import { killsIn, ownClipDrawings, replayClipShare, topFragger, type ClipRange } from "@/lib/clips/range";
 import { useT } from "@/lib/i18n/client";
 import { clockAt } from "@/lib/replay/clock";
-import { noteShapes } from "@/lib/replay/notes";
 import { useReplayPlayer, type LoadedRound } from "@/stores/replay-player";
-import { useNotes } from "../notes/notes-store";
+import { newSketches, useNotes } from "../notes/notes-store";
 import { useClipStore } from "./clip-store";
 
-/** The sketch and the saved drawings around the range. Keeps its identity while they stay the same. */
+/** The viewer's sketches and saved drawings around the range. Keeps its identity while they stay the same. */
 function useDrawings(round: number, range: ClipRange): ClipDrawing[] {
+  const viewerId = useNotes((s) => s.viewerId);
   const notes = useNotes((s) => s.notes);
   const sketch = useNotes((s) => s.sketch);
+  const drafts = useNotes((s) => s.drafts);
   const last = useRef<ClipDrawing[]>([]);
   return useMemo(() => {
-    const saved = notes.filter((n) => n.roundNumber === round).map((n) => ({ tick: n.tick, shapes: noteShapes(n), ...(n.text && { text: n.text }) }));
-    const own = sketch && sketch.round === round ? [{ tick: sketch.tick, shapes: sketch.shapes }] : [];
-    const next = drawingsIn([...own, ...saved], range);
+    const next = ownClipDrawings(round, range, { viewerId, sketches: newSketches({ sketch, drafts }), notes });
     if (JSON.stringify(next) !== JSON.stringify(last.current)) last.current = next;
     return last.current;
-  }, [notes, sketch, round, range]);
+  }, [viewerId, notes, sketch, drafts, round, range]);
 }
 
 /** Whoever the camera could follow: the selected player, else the one with the most kills in the range. */
@@ -74,7 +73,7 @@ export function useReplayClip(match: { matchId: string; mapName: string; mapConf
     };
   }, [t, matchId, mapName, mapConfig, round, range, player, drawings]);
 
-  // A teammate's new note must not stop the recording in progress.
+  // Nothing that arrives meanwhile (notes, a round loaded again) may stop the recording in progress.
   const [frozen, setFrozen] = useState<PlayableClip | null>(null);
   const clip = frozen ?? live;
   const film = useMemo<ClipFilm>(() => createClipFilm(clip, round, { radar, worldToCanvas, weapon: (key) => weaponName(key, t) }), [clip, round, radar, worldToCanvas, t]);

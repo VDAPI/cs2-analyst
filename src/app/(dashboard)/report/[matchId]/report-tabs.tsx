@@ -1,11 +1,11 @@
-import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 import { MatchCoach } from "@/components/coach/match-coach";
-import { metricText, normText, numbersSummary, ProNumbers } from "@/components/match/pro-numbers";
+import { MatchNumbers, metricText, nameOfMetric, normText, NumberLines, numbersSummary } from "@/components/match/match-numbers";
+import { AxisLegend } from "@/components/match/number-axis";
+import { SideNumbers } from "@/components/match/side-numbers";
 import { SituationBoard } from "@/components/match/situation-board";
-import type { InsightView } from "@/components/match/situation-card";
 import { insightNumber, localNumbers } from "@/components/match/situation-metric";
-import { toDeathViews, toSituationView } from "@/components/match/situation-view";
+import { bestClips, calmTracks, plainestAlone, toBigRoundView, toDeathViews, toSituationView, type InsightView } from "@/components/match/situation-view";
 import { RoleCard } from "@/components/roles/role-card";
 import { EmptyState, FindingTag, InfoPopover, LazyDetails } from "@/components/ui";
 import { coachAiEnabled } from "@/lib/coach/ai";
@@ -13,12 +13,15 @@ import { matchCoachInput } from "@/lib/coach/match";
 import { loadFeedbackWeights, loadRatings, matchCoachText } from "@/lib/coach/persist";
 import { prisma } from "@/lib/db/prisma";
 import { causeAdvice, causeName, causeOf } from "@/lib/findings/causes";
-import { mainKiller } from "@/lib/findings/deaths";
+import { deathPatternsBySide, playerDeaths } from "@/lib/findings/deaths";
 import { loadPlaceNames } from "@/lib/findings/place-names";
 import type { Point } from "@/lib/findings/player-history";
-import { numbersVsPro } from "@/lib/findings/numbers";
+import { loadOthersInMatch, loadSideNumbers } from "@/lib/findings/match-numbers";
+import { measuredNorm, MIN_NUMBER_SAMPLES, numberRow, numbersInMatch, type NumberRow } from "@/lib/findings/numbers";
 import { type ReportIssue, type ReportMetric } from "@/lib/findings/report";
-import { shownSituations } from "@/lib/findings/situations";
+import { withClips } from "@/lib/findings/round-line";
+import { metricsBySide } from "@/lib/findings/side-numbers";
+import { TOP_INSIGHTS, shownSituations } from "@/lib/findings/situations";
 import type { FindingView } from "@/lib/findings/view";
 import type { getT } from "@/lib/i18n/server";
 import { pluralForm } from "@/lib/i18n/translate";
@@ -27,6 +30,7 @@ import { getNormTable } from "@/lib/norms/persist";
 import { loadReportNorms, type ReportNorms } from "@/lib/norms/report-norms";
 import { proText } from "@/lib/norms/view";
 import { loadReportRole } from "@/lib/roles/report-role";
+import { ROLE_METRICS } from "@/lib/roles/view";
 import { radarCrop } from "@/lib/studio/radar-crop";
 import { cn } from "@/lib/utils/cn";
 import { FindingCard, type ClipContext } from "./finding-card";
@@ -41,54 +45,85 @@ export interface TabProps {
 const loadNorms = ({ report: r, i18n }: TabProps) =>
   loadReportNorms(prisma, { matchId: r.match.id, steamId: r.player.steamId, map: r.match.map, metrics: r.metrics, rounds: r.rounds, t: i18n.t });
 
+/** The other nine players of the match, for the axes. */
+const loadOthers = ({ report: r }: TabProps) =>
+  loadOthersInMatch(prisma, { matchId: r.match.id, steamId: r.player.steamId, players: r.match.players });
+
+/** Situations open in this report's clip window; a public view has no such address of its own. */
+const sourceOf = ({ report: r, ctx }: TabProps) => (ctx.readOnly ? null : { matchId: r.match.id, steamId: r.player.steamId });
+
 // ─── Do poprawy ──────────────────────────────────────────
 
-export async function FixTab({ report: r, ctx, i18n, situation, userId }: TabProps & { situation: string | null; userId: string | null }) {
+export async function FixTab({ situation, userId, ...props }: TabProps & { situation: string | null; userId: string | null }) {
+  const { report: r, ctx, i18n } = props;
   const { t, locale } = i18n;
   const { situations, match, player } = r;
   const n = situations.costly.length;
-  const deaths = situations.costly.filter((s) => s.death).length;
 
-  // The only norms this tab reads: pro medians (a cached table).
-  const [table, placeOf] = await Promise.all([
+  // The only norms this tab reads: pro medians (a cached table), and only measured ones.
+  const [table, placeOf, others] = await Promise.all([
     getNormTable(prisma, { pools: ["pro"], map: match.map }).catch(() => null),
     loadPlaceNames(userId, [match.map]).catch(() => null),
+    loadOthers(props),
   ]);
-  const shown = shownSituations(situations.insights);
+  const proOf = (metric: string) => measuredNorm(proNorm(table, metric, { map: match.map }));
+  const numbers = numbersInMatch(r.metrics, others, { proOf, situations: situations.all });
+  const rows = [...numbers.worst, ...numbers.best, ...numbers.rest];
+  const rowOf = (metric: string) => rows.find((x) => x.metric.key === metric) ?? null;
+  const teamOf = new Map(match.players.map((p) => [p.steamId, p.team]));
+  const plain = shownSituations(situations.insights);
+  const won = new Map(r.halves.flatMap((h) => h.rounds).map((x) => [x.nr, x.won]));
+  const lost = situations.costly.filter((s) => won.get(s.round) === false).length;
+  const shown = situations.insights.map((x, i) =>
+    x.cause === "alone" ? plainestAlone(x, plain[i], plain, r.situationMatch, (id) => teamOf.get(id) === player.team, (round) => won.get(round) === true) : plain[i]
+  );
   const mine = r.report.issues.flatMap((i) => i.findings);
   const insights = situations.insights.map(({ cause, situations: list }, i): InsightView => {
     const same = mine.filter((f) => causeOf(f.type) === cause);
     return {
+      id: cause,
       cause,
+      tone: "mistake",
+      count: String(list.length),
+      of: n > list.length ? n : null,
       name: t(causeName(cause)),
       advice: t(causeAdvice(cause)),
       keys: list.map((s) => s.key),
       shown: shown[i],
       number: insightNumber(t, locale, cause, {
-        metrics: r.metrics,
+        rowOf,
         times: same.length,
         costly: same.filter((f) => f.costly).length,
-        proOf: (metric) => proNorm(table, metric, { map: match.map }),
       }),
     };
   });
-  const context = { t, locale, matchId: match.id, match: r.situationMatch, nameOf: r.nameOf, hits: r.hits, placeOf: placeOf ? (p: Point) => placeOf(match.map, p) : undefined };
+  const context = { t, locale, matchId: match.id, match: r.situationMatch, nameOf: r.nameOf, hits: r.hits, teamOf, placeOf: placeOf ? (p: Point) => placeOf(match.map, p) : undefined };
   const views = situations.all.map((s) => toSituationView(s, context));
   const dead = toDeathViews(r.deaths, views, player.steamId, r.startOf, context);
-  const { near, far } = numbersVsPro(r.metrics, (key) => proNorm(table, key, { map: match.map }));
+  // Nothing was costly: the best round and what the deaths have in common take the place of the causes.
+  // One or two causes leave room for them next to it.
+  const big = r.big.map((round) => ({ round, view: toBigRoundView(round, player.steamId, r.startOf, context) }));
+  const otherDeaths = match.players.filter((p) => p.steamId !== player.steamId).map((p) => playerDeaths(r.situationMatch, p.steamId, teamOf, []));
+  const labels = new Map(dead.list.map((d) => [d.key, d]));
+  const patterns = deathPatternsBySide(r.deaths, (key) => labels.get(key) ?? { place: null, mistake: null }, otherDeaths);
+  // Next to a cause: only what it doesn't say already.
+  const said = new Set(n > 0 ? ["only", ...(situations.insights.some((i) => i.cause === "alone") ? ["untraded"] : [])] : []);
+  const calm = calmTracks(big, r.deaths, context).filter((x) => !said.has(x.id));
 
   return (
     <SituationBoard
       key={player.steamId}
-      situations={[...views, ...dead.clips]}
-      insights={insights}
+      halves={withClips(r.halves, big.map((b) => ({ round: b.round.round, key: b.view.key })))}
+      situations={[...views, ...dead.clips, ...big.map((b) => b.view)]}
+      insights={[...insights, ...calm].slice(0, TOP_INSIGHTS)}
+      best={bestClips(big)}
       title={t(`raport.gora.costly.${pluralForm(locale, n)}`)}
-      deaths={{ n: deaths, label: t(`raport.gora.deaths.${pluralForm(locale, deaths)}`) }}
-      deathList={{ items: dead.list, traded: r.deaths.filter((d) => d.tradedAfter != null).length, mainKiller: mainKiller(r.deaths) }}
+      cost={n > 1 && lost > 0 ? t("raport.gora.inLost", { n: lost, of: n }) : null}
+      deathList={{ items: dead.list, patterns }}
       crop={radarCrop(match.map)}
       numbers={{
-        content: <ProNumbers near={near} far={far} i18n={i18n} />,
-        summary: numbersSummary(far, i18n),
+        content: <MatchNumbers numbers={numbers} name={player.name} source={{ matchId: match.id, steamId: player.steamId }} i18n={i18n} />,
+        summary: numbersSummary(numbers, i18n),
       }}
       source={{ matchId: ctx.matchId, steamId: player.steamId, mapName: ctx.mapName, mapConfig: ctx.mapConfig, share: ctx.share, readOnly: ctx.readOnly }}
       initialKey={situation}
@@ -98,18 +133,61 @@ export async function FixTab({ report: r, ctx, i18n, situation, userId }: TabPro
 
 // ─── Rola, Trener AI ─────────────────────────────────────
 
-export async function RoleTab({ report: r, ctx, i18n, own }: TabProps & { own: boolean }) {
+export async function RoleTab({ own, ...props }: TabProps & { own: boolean }) {
+  const { report: r, ctx, i18n } = props;
   const { match, player } = r;
-  const role = await loadReportRole(prisma, { matchId: match.id, steamId: player.steamId, map: match.map });
+  const [role, others] = await Promise.all([
+    loadReportRole(prisma, { matchId: match.id, steamId: player.steamId, map: match.map }),
+    loadOthers(props),
+  ]);
   if (!role) return <EmptyState title={i18n.t("raport.gora.noRole")} />;
+  // Only what was measured on pro demos; without it the role's numbers stand next to this match.
+  const measured = role.comparisons.filter((c) => c.norm?.source === "pro");
+  const rows = role.role
+    ? ROLE_METRICS[role.role].flatMap(({ metric }) => {
+        const m = r.metrics.find((x) => x.key === metric);
+        return (m && numberRow(m, others, { situations: r.situations.all })) ?? [];
+      })
+    : [];
   return (
-    <RoleCard
-      data={role}
-      mapName={ctx.mapName}
-      compareHref={own ? `/play-like-pro?map=${match.map}${role.sides.T ? "&side=T" : ""}` : null}
-      correction={own ? { matchId: match.id, steamId: player.steamId } : null}
-      t={i18n.t}
-    />
+    <div className="space-y-3">
+      <RoleCard
+        data={{ ...role, comparisons: measured }}
+        mapName={ctx.mapName}
+        compareHref={own ? `/play-like-pro?map=${match.map}${role.sides.T ? "&side=T" : ""}` : null}
+        correction={own ? { matchId: match.id, steamId: player.steamId } : null}
+        t={i18n.t}
+      />
+      {rows.length > 0 && (
+        <InMatch
+          title={i18n.t("raport.mechanika.numbers.roleInMatch")}
+          state={measured.length === 0 ? i18n.t("raport.mechanika.numbers.noPro") : null}
+          rows={rows}
+          props={props}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Every number of a list on the axis of this match, under one title and, without pro matches, one line that says so. */
+function InMatch({ title, state, rows, props }: { title: string; state: string | null; rows: NumberRow[]; props: TabProps }) {
+  const { report: r, i18n } = props;
+  const { t } = i18n;
+  return (
+    <section aria-label={title} className="rounded-xl border border-[var(--border)] bg-[var(--surface-1)]">
+      <div className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 border-b border-[var(--border)] px-3 py-2 sm:px-5">
+        <h3 className="flex items-center gap-2 font-display text-base font-semibold">
+          {title}
+          <InfoPopover label={t("raport.wspolne.info")}>{t("raport.mechanika.numbers.info", { n: MIN_NUMBER_SAMPLES })}</InfoPopover>
+        </h3>
+        {state && <p className="text-[13px] text-[var(--text-secondary)]">{state}</p>}
+        <AxisLegend name={r.player.name} pro={rows.some((x) => x.axis.pro)} t={t} className="max-lg:w-full lg:ml-auto" />
+      </div>
+      <div className="px-3 py-1 sm:px-5">
+        <NumberLines rows={rows} i18n={i18n} source={sourceOf(props)} />
+      </div>
+    </section>
   );
 }
 
@@ -141,65 +219,85 @@ const VERDICT_TONE: Record<string, string> = {
   worse: "text-[var(--mistake)]",
 };
 
-/** Every number of the match next to the pro and rank medians; judged only against norms measured on pros. */
-export async function ProTab(props: TabProps & { own: boolean }) {
-  const { i18n } = props;
+/**
+ * Every number of the match on CT and on T, each next to the other players on
+ * that side: what the numbers panel of the first tab can't say. The pro table
+ * joins it once norms are measured on pro demos; estimates are never shown,
+ * and a rank median only when the player's rank is known.
+ */
+export async function ProTab({ own, ...props }: TabProps & { own: boolean }) {
+  const { report: r, i18n } = props;
   const { t } = i18n;
-  const norms = await loadNorms(props);
-  if (!norms || norms.metrics.length === 0) return <EmptyState title={t("raport.gora.noData.title")} />;
+  const who = { matchId: r.match.id, steamId: r.player.steamId, players: r.match.players };
+  const [norms, others, bySide] = await Promise.all([loadNorms(props), loadOthers(props), loadSideNumbers(prisma, who)]);
+  const rows = metricsBySide(r.metrics, others, bySide, { situations: r.situations.all });
+  const measured = norms?.metrics.filter((m) => measuredNorm(norms.cmpOf.get(m.key)?.pro)) ?? [];
+  if (rows.length === 0 && measured.length === 0) return <EmptyState title={t("raport.gora.noData.title")} />;
+  // "Every player" is no rank, and that pool says nothing about this match.
+  const ranked = norms?.rankName === t("norms.rankAll") ? null : norms;
+  const noteOf = (m: ReportMetric) => {
+    const rank = ranked?.cmpOf.get(m.key)?.rank;
+    // Counts are kept per 24 rounds there: not this match's scale.
+    return ranked && rank && m.unit !== "" ? `${ranked.rankName}: ${normText(rank.p50, m.unit, i18n)}` : null;
+  };
   return (
-    <section className="space-y-3">
-      <div className="flex min-h-11 items-center gap-3">
-        <h2 className="font-display text-lg font-semibold sm:text-[22px]">{t("raport.gora.tabs.pro")}</h2>
-        <InfoPopover label={t("raport.wspolne.info")}>{t("raport.gora.pro.info")}</InfoPopover>
-        {props.own && (
-          <Link
-            href={`/play-like-pro?tab=normy&map=${props.report.match.map}`}
-            className="ml-auto flex min-h-11 items-center text-sm text-[var(--accent-hover)] underline-offset-4 hover:underline"
-          >
-            {t("raport.gora.pro.all")}
-          </Link>
-        )}
-      </div>
-      <div className="table-scroll rounded-xl border border-[var(--border)]">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>{t("norms.colMetric")}</th>
-              <th className="!text-right">{t("norms.colYou")}</th>
-              <th className="!text-right">{t("norms.colPro")}</th>
-              <th className="!text-right">{norms.rankName}</th>
-              {norms.anyMeasured && <th className="!text-right">{t("norms.colStanding")}</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {norms.metrics.map((m) => {
-              const cmp = norms.cmpOf.get(m.key);
-              const verdict = cmp?.pro?.source === "pro" ? cmp.verdict : null;
-              return (
-                <tr key={m.key}>
-                  <td className="min-w-[120px] max-w-[150px] !whitespace-normal sm:max-w-[260px]">{m.label}</td>
-                  <td className={cn("!text-right font-semibold", verdict ? VERDICT_TONE[verdict] : "!text-[var(--text-primary)]")}>{metricText(m, i18n)}</td>
-                  <td className="!text-right">
-                    {cmp?.pro ? `${cmp.pro.source === "reference" ? "≈" : ""}${normText(cmp.pro.p50, m.unit, i18n)}` : ""}
-                  </td>
-                  <td className="!text-right">{cmp?.rank ? normText(cmp.rank.p50, m.unit, i18n) : ""}</td>
-                  {norms.anyMeasured && (
-                    <td className={cn("!text-right !font-sans text-xs", verdict && VERDICT_TONE[verdict])}>
-                      {!verdict
-                        ? ""
-                        : cmp?.betterThanPro != null
-                          ? t("norms.betterThan", { pct: cmp.betterThanPro })
-                          : t(verdict === "better" ? "norms.verdictBetter" : verdict === "within" ? "norms.verdictWithin" : "norms.verdictWorse")}
-                    </td>
-                  )}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </section>
+    <div className="space-y-3">
+      <h2 className="sr-only">{t("raport.gora.tabs.pro")}</h2>
+      {rows.length > 0 && (
+        <SideNumbers
+          rows={rows}
+          name={r.player.name}
+          halves={r.halves}
+          deaths={r.deaths}
+          source={sourceOf(props)}
+          noteOf={noteOf}
+          moreHref={own ? `/play-like-pro?tab=normy&map=${r.match.map}` : null}
+          i18n={i18n}
+        />
+      )}
+      {norms && measured.length > 0 && <ProTable metrics={measured} norms={norms} ranked={ranked != null} i18n={i18n} />}
+    </div>
+  );
+}
+
+/** Next to the medians measured on pros; a verdict only once there are enough matches (canJudge). */
+function ProTable({ metrics, norms, ranked, i18n }: { metrics: ReportMetric[]; norms: ReportNorms; ranked: boolean; i18n: TabProps["i18n"] }) {
+  const { t } = i18n;
+  return (
+    <div className="table-scroll rounded-xl border border-[var(--border)]">
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>{t("norms.colMetric")}</th>
+            <th className="!text-right">{t("norms.colYou")}</th>
+            <th className="!text-right">{t("norms.colPro")}</th>
+            {ranked && <th className="!text-right">{norms.rankName}</th>}
+            <th className="!text-right">{t("norms.colStanding")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {metrics.map((m) => {
+            const cmp = norms.cmpOf.get(m.key);
+            const verdict = cmp?.verdict ?? null;
+            return (
+              <tr key={m.key}>
+                <td className="min-w-[120px] max-w-[150px] !whitespace-normal sm:max-w-[260px]">{nameOfMetric(m, i18n)}</td>
+                <td className={cn("!text-right font-semibold", verdict ? VERDICT_TONE[verdict] : "!text-[var(--text-primary)]")}>{metricText(m, i18n)}</td>
+                <td className="!text-right">{cmp?.pro ? normText(cmp.pro.p50, m.unit, i18n) : ""}</td>
+                {ranked && <td className="!text-right">{cmp?.rank ? normText(cmp.rank.p50, m.unit, i18n) : ""}</td>}
+                <td className={cn("!text-right !font-sans text-xs", verdict && VERDICT_TONE[verdict])}>
+                  {!verdict
+                    ? ""
+                    : cmp?.betterThanPro != null
+                      ? t("norms.betterThan", { pct: cmp.betterThanPro })
+                      : t(verdict === "better" ? "norms.verdictBetter" : verdict === "within" ? "norms.verdictWithin" : "norms.verdictWorse")}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -224,12 +322,12 @@ function Strengths({ metrics, norms, i18n }: { metrics: ReportMetric[]; norms: R
   return (
     <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
       {metrics.map((m) => {
-        const pro = proText(norms?.cmpOf.get(m.key)?.pro ?? null, m.unit);
+        const pro = proText(measuredNorm(norms?.cmpOf.get(m.key)?.pro), m.unit);
         return (
           <li key={m.key} className="flex items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-3">
             <CheckCircle2 className="h-5 w-5 shrink-0 text-[var(--good)]" aria-hidden />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{m.label}</p>
+              <p className="text-sm font-medium leading-snug">{nameOfMetric(m, i18n)}</p>
               <p className="font-mono text-xs text-[var(--text-tertiary)]">
                 {localNumbers(t("raport.gora.good.target", { target: goodPart(m.threshold) }) + (pro ? ` · ${pro}` : ""), locale)}
               </p>
@@ -292,6 +390,7 @@ function IssueDetails({
   const { t, locale } = i18n;
   const { metric, def } = issue;
   const cmp = metric ? norms?.cmpOf.get(metric.key) : undefined;
+  const pro = metric && proText(measuredNorm(cmp?.pro), metric.unit);
   return (
     <LazyDetails
       id={`issue-${issue.type}`}
@@ -322,9 +421,9 @@ function IssueDetails({
           {def.drill}
         </p>
         <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-[var(--text-tertiary)]">
-          {metric && <span>{t("raport.gora.all.threshold", { threshold: metric.threshold })}</span>}
+          {metric && metric.status !== "none" && <span>{t("raport.gora.all.threshold", { threshold: metric.threshold })}</span>}
           {metric && <span>{t("raport.gora.all.samples", { n: metric.samples })}</span>}
-          <span className="text-[var(--text-secondary)]">{localNumbers((metric && proText(cmp?.pro ?? null, metric.unit)) || def.pro, locale)}</span>
+          {pro && <span className="text-[var(--text-secondary)]">{localNumbers(pro, locale)}</span>}
           {metric && cmp?.rank && norms && (
             <span>
               {norms.rankName}: <span className="font-mono">{normText(cmp.rank.p50, metric.unit, i18n)}</span>

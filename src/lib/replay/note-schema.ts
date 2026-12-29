@@ -1,6 +1,6 @@
 /** Validation of notes, apart from `notes.ts` so that the browser doesn't download zod. Browser code imports only types from here. */
 import { z } from "zod";
-import { MAX_DRAWING_POINTS, MAX_NOTE_TEXT, MAX_POINTS, MAX_SHAPES, NOTE_COLORS, countPoints } from "./notes";
+import { MAX_DRAWING_POINTS, MAX_NEW_TEXT, MAX_POINTS, MAX_SHAPES, NOTE_COLORS, countPoints } from "./notes";
 
 const coord = z.number().finite().min(-20_000).max(20_000);
 const point = z.tuple([coord, coord]);
@@ -22,21 +22,24 @@ export const noteDrawingSchema = z.object({
     .refine((shapes) => countPoints(shapes) <= MAX_DRAWING_POINTS, "Drawing too large"),
 });
 
-/** Body of POST /api/matches/[matchId]/notes: a sentence, a drawing or both. */
-export const newNoteSchema = z
-  .object({
-    round: z.number().int().min(1).max(200),
-    tick: z.number().int().min(0).max(100_000_000),
-    // Postgres refuses NUL, and a note is one line.
-    text: z
-      .string()
-      .max(2000)
-      .default("")
-      .transform((s) => s.replace(/[\u0000-\u001f\u007f]+/g, " ").trim())
-      .pipe(z.string().max(MAX_NOTE_TEXT)),
-    drawing: noteDrawingSchema,
-  })
-  .refine((n) => n.text !== "" || n.drawing.shapes.length > 0, "Empty note");
+/** A sentence of up to `maxText` characters, a drawing or both. */
+export const noteSchema = (maxText: number) =>
+  z
+    .object({
+      round: z.number().int().min(1).max(200),
+      tick: z.number().int().min(0).max(100_000_000),
+      // Postgres refuses NUL, and a note is one line.
+      text: z
+        .string()
+        .max(2000)
+        .default("")
+        .transform((s) => s.replace(/[\u0000-\u001f\u007f]+/g, " ").trim())
+        .pipe(z.string().max(maxText)),
+      drawing: noteDrawingSchema,
+    })
+    .refine((n) => n.text !== "" || n.drawing.shapes.length > 0, "Empty note");
+/** Body of POST /api/matches/[matchId]/notes. */
+export const newNoteSchema = noteSchema(MAX_NEW_TEXT);
 export type NewNote = z.input<typeof newNoteSchema>;
 
 export const seenNotesSchema = z.object({ ids: z.array(z.string().min(1).max(40)).min(1).max(100) });

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, ChevronDown, Play, UserRound } from "lucide-react";
 import { MapThumb, ResultBadge, resultFor } from "@/components/match";
+import { RoundLineLegend } from "@/components/match/round-line";
 import { ReportTour } from "@/components/onboarding/report-tour";
 import { ShareButton } from "@/components/share/share-button";
 import { buttonVariants } from "@/components/ui";
@@ -45,14 +46,14 @@ export function ReportHeader({ match, player, counts, account, hrefOf, own, tour
   const pick = (
     <>
       <UserRound className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" aria-hidden />
-      <span className="min-w-0 max-w-24 truncate">{nameOf(player)}</span>
+      <span className="min-w-0 max-w-24 truncate xl:max-w-32">{nameOf(player)}</span>
       <Count n={counts.get(player.steamId) ?? 0} />
     </>
   );
-  const pickClass = "flex h-11 min-w-0 max-w-full items-center gap-2 rounded-lg border border-[var(--border-hover)] bg-[var(--surface-2)] px-3 text-sm font-semibold sm:h-10";
+  const pickClass = "flex h-11 min-w-0 max-w-full items-center gap-2 xl:max-w-52 rounded-lg border border-[var(--border-hover)] bg-[var(--surface-2)] px-3 text-sm font-semibold sm:h-10";
 
   return (
-    <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
+    <header className="flex flex-wrap items-center xl:flex-nowrap gap-x-3 gap-y-2">
       {own && (
         <Link href={`/matches/${match.id}`} aria-label={t("raport.gora.back")} title={t("raport.gora.back")} className={cn(ICON, "-ml-3 -mr-2 sm:-ml-2")}>
           <ArrowLeft className="h-[18px] w-[18px]" aria-hidden />
@@ -63,9 +64,11 @@ export function ReportHeader({ match, player, counts, account, hrefOf, own, tour
       <span className="font-mono text-[22px] font-bold leading-none text-[var(--text-secondary)]" aria-label={t("raport.gora.scoreAria", { result: "", own: mine, enemy }).trim()}>
         <b className={result === "W" ? "text-[var(--accent-2)]" : result === "L" ? "text-[var(--text-primary)]" : undefined}>{mine}</b>:{enemy}
       </span>
-      <ResultBadge result={result} full className="hidden py-1 sm:inline-flex" />
+      {/* The whole word where the line has room for it, so a long nickname never breaks it. */}
+      <ResultBadge result={result} full className="hidden py-1 sm:inline-flex xl:hidden min-[90rem]:inline-flex" />
+      <ResultBadge result={result} className="hidden py-1 xl:inline-flex min-[90rem]:hidden" />
 
-      <div data-tour="player" className="order-2 flex min-w-0 basis-full items-center gap-3 xl:order-none xl:ml-3 xl:basis-auto xl:gap-5">
+      <div data-tour="player" className="order-2 flex min-w-0 basis-full items-center gap-3 xl:order-none xl:ml-2 xl:basis-auto xl:gap-4">
         {hrefOf ? (
           <ReportMenu
             label={t("raport.gora.pickAria", { name: nameOf(player), n: counts.get(player.steamId) ?? 0 })}
@@ -147,12 +150,17 @@ export function ReportHeader({ match, player, counts, account, hrefOf, own, tour
           }
         >
           <dl className="space-y-2 text-[13px] leading-snug">
-            {(["costly", "share", "judged", "approx"] as const).map((k) => (
+            {(["costly", "share", "judged"] as const).map((k) => (
               <div key={k}>
                 <dt className="font-semibold text-[var(--text-primary)]">{t(`raport.gora.help.${k}`)}</dt>
                 <dd className="text-[var(--text-secondary)]">{t(`raport.gora.help.${k}Body`)}</dd>
               </div>
             ))}
+            {/* Wide screens have it beside the line itself. */}
+            <div className="lg:hidden">
+              <dt className="font-semibold text-[var(--text-primary)]">{t("raport.gora.help.line")}</dt>
+              <dd className="mt-1.5"><RoundLineLegend costly replay={own} className="flex-wrap" /></dd>
+            </div>
           </dl>
           {tour && (
             <ReportTour {...tour} className="mt-3 h-10 w-full border border-[var(--border-hover)] text-[var(--text-primary)]" />

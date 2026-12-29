@@ -21,8 +21,9 @@ import { run as runMatch } from "./team-tests/match";
 import { run as runMap } from "./team-tests/map";
 import { run as runOverview } from "./team-tests/overview";
 import { run as runSquad } from "./team-tests/squad";
-import { run as runTactics } from "./team-tests/tactics";
-import { MIN_FOCUS, flatPoint, focusCrop, laneRoutes, placeLabels, radarPoint, routeMark, splitByFloor } from "../src/lib/team/play-map";
+import { run as runTactics, runSaver } from "./team-tests/tactics";
+import { run as runSilnik } from "./team-tests/silnik";
+import { MIN_FOCUS, flatPoint, focusCrop, laneRoutes, layoutLabels, mapCrop, radarPoint, alongRoute, cleanRoute, splitByFloor } from "../src/lib/team/play-map";
 import { readFileSync } from "node:fs";
 import {
   ANTISTRAT_MIN_TOGETHER,
@@ -52,7 +53,8 @@ import {
   type AntiStratMapContext,
   type RoundBreakdown,
 } from "@/lib/team/antistrat";
-import { PREP_MOMENTS, buildPrep, buildWatch } from "@/lib/team/prep";
+import { buildHabits } from "@/lib/team/habits";
+import { PREP_MOMENTS, buildPrep } from "@/lib/team/prep";
 import { lossGroups, lossReason } from "@/lib/team/loss-reason";
 import { nadeSpots } from "@/lib/team/plays";
 import { spotVerdict } from "@/lib/team/spot-stats";
@@ -69,7 +71,7 @@ import {
   simplifyStroke,
   worldToBoard,
 } from "@/lib/team/board";
-import { interpolateItems, moveBoardItem, hitBoardItem } from "@/lib/canvas/board-draw";
+import { playFrame, moveBoardItem, hitBoardItem } from "@/lib/canvas/board-draw";
 import { makeWorldToCanvas } from "@/lib/canvas/radar";
 import { ACTIVE_DUTY_MAPS, getMapConfig, radarConfigFor } from "@/lib/utils/maps";
 import { lanesKey } from "@/lib/team/map-lanes";
@@ -403,21 +405,22 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
     check("named CT positions decide the zone, not the distance", zoneOf({ x: 1000, y: 0, z: 0 }, spots) === "mid" && zoneOf({ x: 1000, y: 0, z: 0 }, { sites: SITES, place: () => null }) === "A");
   }
 
-  // ── Prep sheet and watch list.
+  // ── Prep sheet and the habits on top of it.
   {
     const cells = buildPrep(report, "de_mirage");
     const cell = (mo: string, side: string) => cells.find((c) => c.moment === mo && c.side === side)!;
     check("prep: every moment on both sides", cells.length === PREP_MOMENTS.length * 2);
-    check("prep: one pistol a side is shown, not claimed", cell("pistol", "T").of === 1 && cell("pistol", "T").site === null && cell("pistol", "T").sample?.round === 1);
+    check("prep: one pistol a side is shown as one round", cell("pistol", "T").of === 1 && cell("pistol", "T").sample?.round === 1);
     const fullT = cell("full", "T");
-    check("prep: full buys on T: site, play, usual smoke", fullT.of === 10 && fullT.hits === 8 && fullT.site?.site === "B" && fullT.site.n === 6 && fullT.play != null && fullT.nades[0]?.type === "SMOKE" && fullT.nades[0].n === fullT.rounds.length);
+    const site = fullT.lines[0];
+    check("prep: full buys on T: site, usual smoke", fullT.of === 10 && site?.kind === "site" && site.site === "B" && site.n >= 6 && fullT.nades[0]?.type === "SMOKE" && fullT.nades[0].of === site.n);
     check("prep: the round after the pistol, with the buy", cell("afterLoss", "T").of === 1 && cell("afterLoss", "T").buys[0].buy === "force" && cell("afterWin", "CT").of === 1);
     const fullCt = cell("full", "CT");
-    check("prep: CT setup and a real round for the map", fullCt.setup?.A === 2 && fullCt.setup.n === fullCt.of && fullCt.sample?.positions.length === 5);
-    const watch = buildWatch(report, "de_mirage");
-    check("watch: at most three, one of a kind, numbers behind each", watch.length > 0 && watch.length <= 3 && new Set(watch.map((w) => w.kind)).size === watch.length && watch.every((w) => w.of >= 6 && w.n >= 3 && w.rounds.length >= 3));
-    check("watch: the AWPer's spot", watch.some((w) => w.kind === "awp" && w.params.steamId === THEM[0]));
-    check("empty report: empty cells, nothing to watch", buildPrep({ ...report, rounds: [] }, "de_mirage").every((c) => c.of === 0 && !c.sample) && buildWatch({ ...report, rounds: [] }, "de_mirage").length === 0);
+    const setup = fullCt.lines[0];
+    check("prep: CT setup and a real round for the map", setup?.kind === "setup" && setup.n === fullCt.of && setup.spots.reduce((n, s) => n + s.n, 0) === 5 && fullCt.sample?.positions.length === 5);
+    const { top } = buildHabits({ all: [report], open: { map: "de_mirage", lanes: "de_mirage", report } });
+    check("habits: numbers and rounds behind each", top.length > 0 && top.length <= 5 && top.every((h) => h.of >= h.n && h.rounds.length > 0));
+    check("empty report: empty cells, nothing to say", buildPrep({ ...report, rounds: [] }, "de_mirage").every((c) => c.of === 0 && !c.sample) && buildHabits({ all: [{ ...report, rounds: [] }], open: null }).top.length === 0);
   }
 
   // ── Why rounds were lost.
@@ -493,7 +496,7 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
 
   const moved = moveBoardItem({ id: "p", kind: "player", side: "CT", label: "1", x: 0.95, y: 0.5 }, 0.2, 0);
   check("moving clamps to the map", moved.kind === "player" && moved.x === 1);
-  const mid = interpolateItems([{ id: "p", kind: "player", side: "CT", label: "1", x: 0, y: 0 }], [{ id: "p", kind: "player", side: "CT", label: "1", x: 1, y: 1 }], 0.5);
+  const mid = playFrame([0, 1].map((at) => ({ name: "", items: [{ id: "p", kind: "player" as const, side: "CT" as const, label: "1", x: at, y: at }] })), 0, 0.5, new Map()).items;
   check("step playback moves tokens between steps", mid[0].kind === "player" && near(mid[0].x, 0.5));
   const hit = hitBoardItem(
     [{ id: "l", kind: "arrow", color: "lime", points: [[0.1, 0.1], [0.5, 0.1]] }, { id: "p", kind: "player", side: "T", label: "1", x: 0.3, y: 0.1 }],
@@ -563,16 +566,34 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
   const edge = focusCrop("de_mirage", [[300, full.y + 4], [600, full.y + full.h - 60]], 1.18);
   check("play map: a mark at the edge of the map is not cut", edge.y <= full.y + 4 - 20 && Math.abs(edge.w / edge.h - 1.18) < 0.01);
   check("play map: every mark is inside the zoom", wide.x <= 100 && wide.x + wide.w >= 940 && wide.y <= 160 && wide.y + wide.h >= 890);
-  const box = (x: number, y: number) => ({ at: [x, y] as [number, number], w: 60, h: 14, r: 8 });
-  const sides = placeLabels([box(300, 400), box(340, 400), box(945, 500)], full);
-  check("play map: a label moves off its neighbour and off the edge", sides[0] !== "right" && sides[1] === "right" && sides[2] !== "right");
-  check("play map: a route's count sits two thirds along it", routeMark([[0, 0], [0, 60], [30, 60]]).join() === "0,60" && routeMark([[0, 0], [0, 90]]).join() === "0,60");
+  const ask = (x: number, y: number, over = {}) => ({ at: [x, y] as [number, number], w: 60, h: 14, r: 8, ...over });
+  const width = 360;
+  const boxes = (asks: ReturnType<typeof ask>[]) =>
+    layoutLabels(asks, full, width).map((l, i) => {
+      const k = width / full.w;
+      const [x, y] = l ? [(l.at[0] - full.x) * k + l.dx, (l.at[1] - full.y) * k + l.dy] : [NaN, NaN];
+      return [x - asks[i].w / 2, y - asks[i].h / 2, x + asks[i].w / 2, y + asks[i].h / 2];
+    });
+  const crowd = boxes([ask(300, 400), ask(340, 400), ask(320, 420), ask(full.x + full.w - 4, 500), ask(500, full.y + full.h)]);
+  check("play map: labels are never cut by the edge of the picture", crowd.every(([x0, y0, x1, y1]) => x0 >= 0 && y0 >= 0 && x1 <= width && y1 <= (width * full.h) / full.w));
+  check("play map: labels never cover each other", crowd.every((a, i) => crowd.every((b, j) => i === j || a[0] >= b[2] - 1 || b[0] >= a[2] - 1 || a[1] >= b[3] - 1 || b[1] >= a[3] - 1)));
+  check("play map: a label with no room is left out", layoutLabels(Array.from({ length: 40 }, () => ask(500, 500)), full, width).includes(null));
+  check("play map: a mark outside the picture gets no label", layoutLabels([ask(full.x + full.w + 40, 500), ask(500, 500)], full, width).map((l) => !!l).join() === "false,true");
+  const [two, four] = boxes([ask(500, 500, { on: true, w: 8 }), ask(526, 500, { on: true, w: 8 })]);
+  check("play map: two numbers side by side never read as one", four[0] - two[2] >= 4 || Math.abs(four[1] - two[1]) >= 13);
+  check("play map: a count sits on its mark, a second one on the same spot does not", ((l) => l[0]?.dx === 0 && l[0]?.dy === 0 && (l[1]?.dx !== 0 || l[1]?.dy !== 0))(layoutLabels([ask(500, 500, { on: true, w: 20 }), ask(500, 500, { on: true, w: 20 })], full, width)));
+  check("play map: a route's count sits part of the way along it", alongRoute([[0, 0], [0, 60], [30, 60]], 2 / 3).join() === "0,60" && alongRoute([[0, 0], [0, 90]], 2 / 3).join() === "0,60");
+  check("play map: walking back and forth is not drawn", cleanRoute([[0, 0], [100, 0], [100, 80], [104, 2], [200, 0]]).every((p) => p[1] <= 12) && cleanRoute([[0, 0], [100, 0], [100, 100]]).join("|") === "0,0|100,0|100,100");
+  const upper = mapCrop("de_nuke", [[500, 300], [560, 340]]);
+  check("play map: two floors on one picture = zoomed to the marks in the same shape, one floor = the whole map", mapCrop("de_mirage", [[300, 400]]).w === full.w && upper.w < 500 && Math.abs(upper.w / upper.h - focusCrop("de_nuke", []).w / focusCrop("de_nuke", []).h) < 0.01);
   const way = (steamId: string, onSite: boolean, n: number) => ({ steamId, onSite, path: [], points: Array.from({ length: n }, (_, i) => [i * 200, 0, i] as [number, number, number]) });
   const lanes = laneRoutes(
-    { kind: "split", late: false, site: "A", lanes: [{ lane: "Con", ids: ["a", "b"] }, { lane: "Rampa", ids: ["c"] }], rest: [{ place: "Mid", ids: ["d", "e"], lurk: false }] },
+    { kind: "split", late: false, site: "A", lanes: [{ lane: "Con", ids: ["a", "b"] }, { lane: "Rampa", ids: ["c"] }], rest: [{ place: "Mid", ids: ["d", "e"], lurk: false }], fake: null },
     { paths: [way("a", false, 9), way("b", true, 5), way("c", true, 4), way("d", false, 3), way("e", false, 1)] }
   );
   check("play map: one arrow per lane, the rest faint, no route from one point", lanes.map((l) => l.badge ?? "-").join() === "-,×2,×1" && lanes[1].points.length === 5 && lanes[0].faint === true);
+  const late = laneRoutes({ kind: "hit", late: true, site: "A", lanes: [{ lane: "Con", ids: ["a"] }], rest: [], fake: null }, { hitS: 90, paths: [way("a", true, 95)] });
+  check("play map: a late hit draws the way in, not the minute of waiting", late[0].points[0][2] === 65 && late[0].points.at(-1)![2] === 94);
 }
 
 // ─── 5. Copy and navigation ──────────────────────────────
@@ -582,12 +603,15 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
 }
 
 // ─── 6. One file per screen ──────────────────────────────
-for (const run of [runRival, runRivals, runMatch, runMap, runOverview, runSquad, runTactics]) run(check);
+for (const run of [runRival, runRivals, runMatch, runMap, runOverview, runSquad, runTactics, runSilnik]) run(check);
 
-let failed = 0;
-for (const [label, ok] of checks) {
-  if (!ok) failed++;
-  console.log(`${ok ? "✓" : "✗"} ${label}`);
-}
-console.log(`\n${checks.length - failed}/${checks.length} checks passed`);
-if (failed) process.exit(1);
+/** The board's autosave answers later, so its checks do too. */
+void runSaver(check).then(() => {
+  let failed = 0;
+  for (const [label, ok] of checks) {
+    if (!ok) failed++;
+    console.log(`${ok ? "✓" : "✗"} ${label}`);
+  }
+  console.log(`\n${checks.length - failed}/${checks.length} checks passed`);
+  if (failed) process.exit(1);
+});

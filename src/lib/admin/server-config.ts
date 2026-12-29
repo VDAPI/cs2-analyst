@@ -4,6 +4,7 @@
  * covers it.
  */
 import { stripeKeyAllowed } from "@/lib/billing/state";
+import { contactEmail } from "@/lib/contact";
 import { getR2Config } from "@/lib/storage/r2";
 
 export type RequiredSetting = "database" | "redis" | "address" | "secret" | "storage";
@@ -16,7 +17,8 @@ export type OptionalSetting =
   | "faceitDownloads"
   | "discord"
   | "sentry"
-  | "coach";
+  | "coach"
+  | "contact";
 
 export interface Setting<K extends string> {
   key: K;
@@ -44,6 +46,7 @@ const OPTIONAL_ENV: Record<OptionalSetting, string[]> = {
   discord: ["DISCORD_BOT_TOKEN"],
   sentry: ["SENTRY_DSN"],
   coach: ["ANTHROPIC_API_KEY"],
+  contact: ["CONTACT_EMAIL"],
 };
 
 /** The panel needs the database to open at all, so only Redis has to be checked by the caller. */
@@ -61,7 +64,7 @@ export function serverConfig(env: Env, redisOk: boolean): ServerConfig {
     ],
     optional: (Object.keys(OPTIONAL_ENV) as OptionalSetting[]).map((key) => ({
       key,
-      on: key === "stripe" ? stripeOn : OPTIONAL_ENV[key].every(has),
+      on: key === "stripe" ? stripeOn : key === "contact" ? contactEmail(env) !== null : OPTIONAL_ENV[key].every(has),
       env: OPTIONAL_ENV[key],
     })),
     storage: getR2Config(env) ? "r2" : "disk",

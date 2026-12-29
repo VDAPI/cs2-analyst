@@ -19,11 +19,11 @@ built with the app's own feature code (src/lib/winprob/features.ts):
     npx tsx --tsconfig tsconfig.json scripts/esta-snapshots.ts <WpMatch dir> <snapshot dir>
 
 Both models only see terms that mean the same in both games: players alive, HP, armour,
-money in equipment, clock, bomb, and how far the players are from the bomb or the sites
+money in equipment, clock, bomb, how fresh the last death is, and how far the players are from the bomb or the sites
 (the last only in the trees). Weapon and utility counts changed in CS2, so they are
 left out; on held-out matches they add next to nothing. TEST_MATCHES matches are held out; the trees ship only when they beat the
 logistic model overall and in 1v1, and are nowhere worse calibrated by more than
-MAX_WORSE. The final fits use every match.
+MAX_WORSE, and the results confirm what a kill does to the chance. The final fits use every match.
 """
 from __future__ import annotations
 
@@ -42,6 +42,8 @@ from cs2ml.export import predict, term_matrix  # noqa: E402
 
 TEST_MATCHES = 308
 MAX_WORSE = 0.01
+# A kill's change of chance is what a mistake costs in the app: the results must confirm it to within 10%.
+MAX_KILL_ERROR = 0.1
 
 # The logistic model's terms: a feature, or a product of features. Kept monotone where a
 # revived player must help their side (checked by npm run test:winprob).
@@ -63,6 +65,9 @@ TERMS = [
     ["time_pressure"],
     ["time_pressure", "time_pressure"],
     ["time_pressure", "alive_log_ratio"],
+    # A death that may still be traded is worth less than one that was not.
+    ["t_fresh_loss"],
+    ["ct_fresh_loss"],
 ]
 # NaN fill: no defuse race before the plant.
 FILL = {"defuse_margin": 0}
@@ -70,12 +75,13 @@ FEATURES = [
     "t_alive", "ct_alive", "alive_diff", "alive_log_ratio", "t_hp", "ct_hp", "equip_avg_diff",
     "time_left", "planted", "time_pressure", "defuse_margin", "defuse_short", "defusing",
     "t_equip", "ct_equip", "t_armor", "ct_armor", "ct_bomb_dist", "t_bomb_dist", "t_site_dist", "ct_site_dist",
+    "t_fresh_loss", "ct_fresh_loss",
 ]
 
 SOURCES = [
     "Fitted on ESTA (Esports Trajectories and Actions): {matches} pro CS:GO matches, {rounds} rounds, 2021-22 "
     "(P. Xenopoulos, C. Silva et al., github.com/pnxenopoulos/esta, CC BY-SA 4.0); same round rules as CS2",
-    "Held-out check ({test} matches): log loss {logloss}, AUC {auc}, calibration error {ece}; 1v1 calibration error {duel}",
+    "Held-out check ({test} matches): log loss {logloss}, AUC {auc}, calibration error {ece}; 1v1 calibration error {duel}; change of chance at a kill confirmed by results: {kills}",
     "Replaced by a model trained on CS2 pro demos once one beats it on them",
     "Model form and validation: Xenopoulos, Doraiswamy, Silva, 'Valuing Player Actions in CS:GO' (arXiv 2011.01324)",
 ]
@@ -134,13 +140,22 @@ def fit_logistic(ds: Dataset) -> dict:
 
 def fit_trees(ds: Dataset) -> dict:
     """The trainer's constrained LightGBM, numbers rounded to keep the file small."""
-    T.LGBM_PARAMS["num_threads"] = os.cpu_count() or 2
+    # 1,500 matches carry finer trees than the trainer's 50; chosen on matches inside the training part.
+    T.LGBM_PARAMS.update(num_threads=os.cpu_count() or 2, num_leaves=31, min_data_in_leaf=1000)
     spec = T.fit_lgbm(True)(ds, np.arange(len(ds.y)))
     spec.pop("_booster")
     for tree in spec["trees"]:
         tree["t"] = [float(f"{v:.6g}") for v in tree["t"]]
         tree["v"] = [float(f"{v:.4g}") for v in tree["v"]]
     return spec
+
+
+def kill_slope(ds: Dataset, p: np.ndarray) -> float:
+    """How much of the model's jump at a kill the results confirm: 1 = all of it, below 1 = jumps too big."""
+    alive = ds.X[:, ds.features.index("t_alive")] * 10 + ds.X[:, ds.features.index("ct_alive")]
+    kill = np.flatnonzero((ds.rounds[1:] == ds.rounds[:-1]) & (alive[1:] != alive[:-1])) + 1
+    jump = p[kill] - p[kill - 1]
+    return float((jump * (ds.y[kill] - p[kill - 1])).sum() / (jump * jump).sum())
 
 
 def check(test: Dataset, specs: dict[str, dict]) -> dict[str, dict]:
@@ -150,6 +165,8 @@ def check(test: Dataset, specs: dict[str, dict]) -> dict[str, dict]:
     for name, spec in specs.items():
         p = predict(spec, test.X, test.features)
         out[name] = {s: T.metrics(test.y[m], p[m], test.weight[m]) for s, m in masks.items()}
+        out[name]["kills"] = {"slope": round(kill_slope(test, p), 3)}
+        print(f"{name}: kill slope {out[name]['kills']['slope']}")
     for s, m in masks.items():
         cells = "  ".join(f"{n}: ll {r[s]['logloss']:.4f} ece {100 * r[s]['ece']:.1f}pp" for n, r in out.items())
         print(f"{s:<15}{len(np.unique(test.rounds[m])):>6} rounds  {cells}")
@@ -160,7 +177,9 @@ def trees_ship(r: dict[str, dict]) -> bool:
     a, b = r["trees"], r["logistic"]
     # Log loss decides "better": on this many matches a few tenths of a pp of calibration error are noise.
     better = all(a[s]["logloss"] < b[s]["logloss"] for s in ("all", "1v1")) and a["1v1"]["ece"] < b["1v1"]["ece"]
-    return better and all(a[s]["ece"] <= b[s]["ece"] + MAX_WORSE for s in a)
+    if abs(1 - a["kills"]["slope"]) > MAX_KILL_ERROR:
+        return False
+    return better and all(a[s]["ece"] <= b[s]["ece"] + MAX_WORSE for s in a if s != "kills")
 
 
 def main() -> None:
@@ -189,6 +208,7 @@ def main() -> None:
             s.format(
                 matches=full.n_matches, rounds=full.n_rounds, test=test.n_matches,
                 logloss=held["logloss"], auc=held["auc"], ece=held["ece"], duel=report[name]["1v1"]["ece"],
+                kills=report[name]["kills"]["slope"],
             )
             for s in SOURCES
         ]

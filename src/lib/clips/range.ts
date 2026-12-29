@@ -3,8 +3,8 @@
  * before now, then whatever its two handles say. Pure, covered by
  * `npm run test:social`.
  */
-import { NOTE_WINDOW_S } from "@/lib/replay/notes";
-import { TICK_RATE, type RoundData } from "@/lib/replay/types";
+import { NOTE_WINDOW_S, noteShapes, type NoteShape, type ReplayNote } from "@/lib/replay/notes";
+import { TICK_RATE, type RoundData, type Side } from "@/lib/replay/types";
 import { drawingsFit, MAX_CLIP_SECONDS, type ClipDrawing, type ClipSegment, type ClipShare } from "./clip";
 
 /** Whole ticks. */
@@ -48,6 +48,26 @@ export function killsIn(round: Pick<RoundData, "frames" | "kills">, range: ClipR
     .map((k) => k.tick);
 }
 
+export interface FilmMark {
+  tick: number;
+  /** The killer's side in this round. */
+  side: Side;
+}
+
+/**
+ * Kills on a film's timeline. A clip with players keeps their stored marks; on
+ * the whole map it is everybody's kills of enemies, read from the round, so
+ * links that stored none have them too.
+ */
+export function filmMarks(round: Pick<RoundData, "frames" | "kills">, clip: Pick<ClipShare, "segments" | "marks" | "defuse" | "players">, steamId: string | null): FilmMark[] {
+  const side = new Map(round.frames[0]?.players.map((p) => [p.steamId, p.team]));
+  if (steamId || clip.players?.length) {
+    const own = side.get(steamId ?? clip.players?.[0] ?? "") ?? "CT";
+    return clip.marks.filter((tick) => tick !== clip.defuse).map((tick) => ({ tick, side: own }));
+  }
+  return [...side].flatMap(([id, team]) => clip.segments.flatMap((s) => killsIn(round, s, id).map((tick) => ({ tick, side: team }))));
+}
+
 /** Who has the most kills in the range (the first of them on a tie), null when nobody. */
 export function topFragger(round: Pick<RoundData, "frames" | "kills">, range: ClipRange): string | null {
   let best: string | null = null;
@@ -68,6 +88,23 @@ export function drawingsIn(all: readonly ClipDrawing[], range: ClipRange): ClipD
     if (drawingsFit([...out, d])) out.push(d);
   }
   return out;
+}
+
+/**
+ * What this person drew around the range: the unsaved sketches, then their own
+ * saved notes. Teammates' notes stay on the team's map: a clip leaves the team.
+ */
+export function ownClipDrawings(
+  round: number,
+  range: ClipRange,
+  from: { viewerId: string; sketches: readonly { round: number; tick: number; shapes: NoteShape[] }[]; notes: readonly ReplayNote[] }
+): ClipDrawing[] {
+  const { sketches, notes, viewerId } = from;
+  const saved = notes
+    .filter((n) => n.roundNumber === round && n.author.id === viewerId)
+    .map((n) => ({ tick: n.tick, shapes: noteShapes(n), ...(n.text && { text: n.text }) }));
+  const now = sketches.filter((s) => s.round === round).map(({ tick, shapes }) => ({ tick, shapes }));
+  return drawingsIn([...now, ...saved], range);
 }
 
 /** The clip as a link stores it. `steamId` null: the whole map. */

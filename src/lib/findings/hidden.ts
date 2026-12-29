@@ -51,7 +51,7 @@ export const HIDDEN_METRICS: ReadonlySet<string> = new Set([
 ]);
 
 /** Facts worth showing as a number, but not worth a "good" or "bad" (status "none"). */
-export const UNJUDGED_METRICS: ReadonlySet<string> = new Set(["he_damage", "molotov_damage", "flash_follow", "ttd"]);
+export const UNJUDGED_METRICS: ReadonlySet<string> = new Set(["he_damage", "molotov_damage", "flash_follow", "team_flash", "ttd"]);
 
 export const isHiddenType = (type: string): boolean => (HIDDEN_FINDING_TYPES as ReadonlySet<string>).has(type);
 export const isHiddenMetric = (key: string): boolean => HIDDEN_METRICS.has(key);

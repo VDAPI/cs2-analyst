@@ -11,6 +11,7 @@ import { pluralForm } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils/cn";
 import { loadEntries } from "./load";
 import { makeNum } from "./num";
+import { OpenTabInView } from "./open-tab-in-view";
 import { Overview } from "./overview";
 import { ratio } from "./profile-stats";
 import { ClutchTab, EconomyTab, MapsTab, MatchesTab, StyleTab, UtilityTab, WeaponsTab } from "./tabs";
@@ -85,19 +86,19 @@ export default async function PlayerDetailPage({ params, searchParams }: Props) 
             </p>
           </div>
         </div>
-        <dl className="flex shrink-0 gap-x-5 max-lg:order-last max-lg:w-full max-sm:justify-between max-sm:gap-x-2">
-          <Stat label={t("raport.gracz.rating")}>{num(sum((e) => e.hltvRating) / recent.length, 2)}</Stat>
-          <Stat label="K/D">{num(ratio(kills, deaths) ?? 0, 2)}</Stat>
-          <Stat label="ADR">{num(sum((e) => e.adr) / recent.length)}</Stat>
-          <Stat label={t("raport.gracz.hsKills")}>{kills ? `${num(sum((e) => e.hsPercent * e.kills) / kills)}%` : "–"}</Stat>
+        <dl className="flex shrink-0 items-end gap-x-6 max-lg:order-last max-lg:w-full max-sm:justify-between max-sm:gap-x-2">
+          <Stat label={t("raport.gracz.rating")} big>{num(sum((e) => e.hltvRating) / recent.length, 2)}</Stat>
           {trend != null && (
             <Stat label={t("raport.gracz.form")} info={t("raport.gracz.formInfo")}>
-              <span className={trend >= 0 ? "text-[var(--good)]" : "text-[var(--mistake)]"}>
+              <span className={Math.abs(trend) < 0.05 ? undefined : trend > 0 ? "text-[var(--good)]" : "text-[var(--warning)]"}>
                 {trend >= 0 ? "+" : "−"}
                 {num(Math.abs(trend), 2)}
               </span>
             </Stat>
           )}
+          <Stat label="K/D">{num(ratio(kills, deaths) ?? 0, 2)}</Stat>
+          <Stat label="ADR">{num(sum((e) => e.adr) / recent.length)}</Stat>
+          <Stat label={t("raport.gracz.hsKills")}>{kills ? `${num(sum((e) => e.hsPercent * e.kills) / kills)}%` : "–"}</Stat>
         </dl>
         <div className="flex shrink-0 gap-2 lg:ml-auto">
           <a
@@ -117,32 +118,33 @@ export default async function PlayerDetailPage({ params, searchParams }: Props) 
         </div>
       </header>
 
-      <LinkTabs
-        label={t("raport.gracz.tabsLabel")}
-        items={[
-          { href: path, label: t("raport.gracz.tabs.przeglad"), active: !Tab },
-          ...(Object.keys(TABS) as TabKey[]).map((key) => ({
-            href: `${path}?tab=${key}`,
-            label: t(`raport.gracz.tabs.${key}`),
-            active: tab === key,
-            count: key === "mecze" ? entries.length : undefined,
-          })),
-        ]}
-      />
+      <OpenTabInView tab={tab ?? ""}>
+        <LinkTabs
+          label={t("raport.gracz.tabsLabel")}
+          items={[
+            { href: path, label: t("raport.gracz.tabs.przeglad"), active: !Tab },
+            ...(Object.keys(TABS) as TabKey[]).map((key) => ({
+              href: `${path}?tab=${key}`,
+              label: t(`raport.gracz.tabs.${key}`),
+              active: tab === key,
+            })),
+          ]}
+        />
+      </OpenTabInView>
 
       {Tab ? <Tab entries={entries} {...tabProps} /> : <Overview entries={recent} {...tabProps} />}
     </div>
   );
 }
 
-function Stat({ label, info, children }: { label: string; info?: string; children: ReactNode }) {
+function Stat({ label, info, big, children }: { label: string; info?: string; big?: boolean; children: ReactNode }) {
   return (
-    <div className="flex items-baseline gap-2 max-sm:flex-col max-sm:gap-0.5">
-      <dt className="flex items-center gap-2 text-[13px] text-[var(--text-tertiary)]">
+    <div>
+      <dt className="flex items-center gap-1.5 whitespace-nowrap text-xs text-[var(--text-tertiary)]">
         {label}
-        {info && <InfoPopover label={label}>{info}</InfoPopover>}
+        {info && <InfoPopover label={label} className="-my-1">{info}</InfoPopover>}
       </dt>
-      <dd className="font-mono text-lg font-semibold tabular-nums">{children}</dd>
+      <dd className={cn("font-mono font-semibold leading-none tabular-nums", big ? "text-[34px] tracking-[-0.03em]" : "pb-[3px] text-xl")}>{children}</dd>
     </div>
   );
 }

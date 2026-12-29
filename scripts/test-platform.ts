@@ -235,6 +235,7 @@ async function main() {
     // 23:30 UTC is already the next day in Warsaw (CEST and CET).
     check("formatDate uses Europe/Warsaw, not the host zone", formatDate("2026-10-12T23:30:00Z") === "13 paź 2026");
     check("formatShortDate drops the year", formatShortDate(new Date("2026-10-12T23:30:00Z")) === "13 paź");
+    check("formatShortDate follows the language when asked", formatShortDate(new Date("2026-10-12T23:30:00Z"), "en") === "13 Oct");
     check("formatDateTime in winter time (UTC+1)", formatDateTime("2026-01-12T23:30:00Z") === "13 sty, 00:30");
     check("formatDuration pads seconds", formatDuration(65) === "1:05" && formatDuration(0) === "0:00" && formatDuration(3600) === "60:00");
     check("tickToTime: 64 tick default, 128 tick", tickToTime(64 * 75) === "1:15" && tickToTime(128 * 75, 128) === "1:15");

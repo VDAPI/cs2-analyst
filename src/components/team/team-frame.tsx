@@ -55,9 +55,9 @@ export async function TeamFrame({
               <Link
                 href={step.href}
                 className={cn(
-                  "min-w-10 truncate rounded font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none",
+                  "truncate rounded font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none",
                   // On a phone the team's name gives way before anything else.
-                  i === 0 && "shrink-[99999]"
+                  i === 0 ? "min-w-10 shrink-[99999]" : "min-w-0"
                 )}
               >
                 {step.label}

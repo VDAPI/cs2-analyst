@@ -57,7 +57,8 @@ export function ReportBody({
   };
   const tabs: ReportTab[] = own ? ["fix", "role", "coach", "pro", "good", "all"] : ["fix", "role", "pro", "good", "all"];
   const open = tabs.includes(tab) ? tab : "fix";
-  const props = { report, ctx, i18n };
+  const mapConfig = ctx.mapConfig && { ...ctx.mapConfig, sites: report.sites };
+  const props = { report, ctx: { ...ctx, mapConfig }, i18n };
 
   return (
     <div className="min-w-0 space-y-3">

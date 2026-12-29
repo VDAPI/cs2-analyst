@@ -21,6 +21,17 @@ export type { ClipShare };
 /** Longest clip, seconds of film (export and shared links). */
 export const MAX_CLIP_SECONDS = 30;
 export const CLIP_TICK_RATE = 64;
+/** Seconds of movement the camera averages on each side, so it glides instead of shaking. */
+export const CAMERA_SMOOTH_S = 1.2;
+
+const LOOP_LEAD_S = 4;
+const LOOP_TAIL_S = 1.5;
+
+/** Ticks a looping preview plays around one moment. */
+export const loopAround = (tick: number): { from: number; to: number } => ({
+  from: tick - LOOP_LEAD_S * CLIP_TICK_RATE,
+  to: tick + LOOP_TAIL_S * CLIP_TICK_RATE,
+});
 
 /** One uncut stretch of the round, ticks, `to` included. */
 export interface ClipSegment {

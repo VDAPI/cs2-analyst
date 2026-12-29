@@ -74,7 +74,7 @@ function memoryPrisma(db: any, mapOf: Map<string, string>) {
 /** Typy ukryte przed graczem (src/lib/findings/hidden.ts, jeśli istnieje): każdy eksport Set lub tablica nazw typów. */
 function hiddenTypes(load: (p: string) => any, types: string[]): Set<string> {
   if (!existsSync(join(SRC, "src/lib/findings/hidden.ts"))) return new Set();
-  const lists = Object.values(load("src/lib/findings/hidden.ts")).filter((v: any) => v instanceof Set || Array.isArray(v)) as any[];
+  const lists = [load("src/lib/findings/hidden.ts").HIDDEN_FINDING_TYPES].filter((v: any) => v instanceof Set || Array.isArray(v)) as any[];
   const out = new Set(lists.flatMap((l) => [...l]).filter((t) => types.includes(t)));
   if (out.size === 0) log("Uwaga: hidden.ts nie eksportuje listy typów, liczę wszystko jako widoczne.");
   return out;

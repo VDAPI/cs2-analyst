@@ -9,13 +9,15 @@ import { getT } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { pluralForm } from "@/lib/i18n/translate";
 import type { AntiStratReport } from "@/lib/team/antistrat";
-import { BUY_FILTERS, buildView, duelPlayers, filterRounds, LAST_OPTIONS, MAP_VIEWS, mapHref, NADE_FILTERS, parseMapQuery, peopleTable, type BuyFilter, type MapQuery, type MapView, type RawQuery } from "@/lib/team/map-view";
+import { afterOpening, aimsOf, BUY_FILTERS, buildView, duelPlayers, filterRounds, LAST_OPTIONS, MAP_VIEWS, mapHref, NADE_FILTERS, parseMapQuery, peopleTable, type BuyFilter, type MapQuery, type MapView, type RawQuery } from "@/lib/team/map-view";
 import { cn } from "@/lib/utils/cn";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { siteCallouts } from "@/lib/team/play-map";
 import type { PlayMapCallout } from "../play-map";
 import { Explorer } from "./explorer";
-import { FilterSelect, FilterTabs, type FilterOption } from "./filters";
+import { AimBar } from "./aim-bar";
+import { DuelTable } from "./duel-table";
+import { FilterChips, FilterSelect, FilterTabs, type FilterChip, type FilterOption } from "./filters";
 import { PeopleTable } from "./people-table";
 
 const VIEW_KEY: Record<MapView, MessageKey> = { setups: "teamMap.viewSetups", plays: "teamMap.viewPlays", utility: "teamMap.viewUtility", duels: "teamMap.viewDuels", rounds: "teamMap.viewRounds" };
@@ -27,7 +29,7 @@ const BUY_KEY: Record<BuyFilter, MessageKey> = { pistol: "teamMap.buyPistol", af
 const NADE_KEY = { SMOKE: "antistrat.utilSmoke", MOLOTOV: "antistrat.utilMolotov", FLASH: "antistrat.utilFlash", HE: "antistrat.utilHe" } as const;
 
 /** Filters a view adds to side, buy and demos; switching views drops them. */
-const OWN_FILTERS = ["type", "player", "first", "awp", "result", "bomb", "play", "page"] as const;
+const OWN_FILTERS = ["type", "player", "first", "awp", "result", "why", "bomb", "play", "page"] as const;
 
 async function siteLabels(map: string): Promise<PlayMapCallout[]> {
   return siteCallouts(map, (await getMapPlaces(prisma, map)).sites);
@@ -81,6 +83,7 @@ export async function MapAnalysis({
       first: q.first ? 1 : null,
       awp: q.awp ? 1 : null,
       result: q.result,
+      why: q.why,
       bomb: q.bomb,
       play: q.play,
       ...change,
@@ -89,7 +92,9 @@ export async function MapAnalysis({
     for (const [k, v] of Object.entries(next)) if (v != null && v !== "") params.set(k, String(v));
     return `${path}?${params}`;
   };
-  const viewHref = (v: MapView) => href({ ...Object.fromEntries(OWN_FILTERS.map((k) => [k, null])), side: null, view: v });
+  // A side somebody picked goes along; the ones that a view opens with do not.
+  const picked = q.view !== "setups" && q.view !== "plays" && raw.side === q.side ? q.side : null;
+  const viewHref = (v: MapView) => href({ ...Object.fromEntries(OWN_FILTERS.map((k) => [k, null])), side: v === "setups" || v === "plays" ? null : picked, view: v });
   const options = <T extends string | number>(key: keyof MapQuery, any: string, values: Array<{ value: T; label: string }>): FilterOption[] => [
     { label: any, href: href({ [key]: null }), active: q[key] == null },
     ...values.map((v) => ({ label: v.label, href: href({ [key]: v.value }), active: q[key] === v.value })),
@@ -100,43 +105,57 @@ export async function MapAnalysis({
     ...(["CT", "T"] as const).map((s) => ({ label: s, href: href({ side: s, play: null, player: null }), active: q.side === s, tone: s })),
   ];
   const lasts = LAST_OPTIONS.filter((n) => n < report.matches.length);
-  const filtered = !!(q.buy || q.last || q.type || q.player || q.first || q.awp || q.result || q.bomb || q.play);
+  const filtered = !!(q.buy || q.last || q.type || q.player || q.first || q.awp || q.result || q.why || q.bomb || q.play);
 
-  const players = q.view === "duels" ? duelPlayers(report, rounds, q) : [];
+  const players = q.view === "duels" ? duelPlayers(report, rounds) : [];
+  const resultTabs = ({ won, lost }: NonNullable<typeof view.results>): FilterOption[] => [
+    { n: won + lost, label: t("teamMap.resultEvery"), href: href({ result: null, why: null }), active: !q.result && !q.why },
+    { n: won, label: t("teamMap.resultWon"), href: href({ result: q.result === "won" ? null : "won", why: null }), active: q.result === "won" },
+    { n: lost, label: t("teamMap.resultLost"), href: href({ result: q.result === "lost" ? null : "lost", why: null }), active: q.result === "lost" || !!q.why },
+  ];
+  const whyChips = ({ whys }: NonNullable<typeof view.results>): FilterChip[] => whys.map((w) => ({ n: w.n, label: w.label, href: href({ why: q.why === w.value ? null : w.value, result: null }), active: q.why === w.value }));
   const own =
     q.view === "utility" ? (
       <FilterTabs key="type" label={t("teamMap.type")} options={options("type", t("teamMap.typeAll"), NADE_FILTERS.map((v) => ({ value: v, label: t(NADE_KEY[v]) })))} />
     ) : q.view === "duels" ? (
-      <Fragment key="duels">
-        <FilterSelect label={t("teamMap.player")} options={options("player", t("teamMap.team"), players.map((p) => ({ value: p.steamId, label: `${p.name} ${p.kills}:${p.deaths}` })))} />
-        <FilterTabs
-          label={t("teamMap.viewDuels")}
-          options={[
-            { label: t("teamMap.typeAll"), href: href({ first: null, awp: null }), active: !q.first && !q.awp },
-            { label: t("teamMap.firstOnly"), href: href({ first: 1, awp: null }), active: q.first },
-            { label: t("teamMap.awpOnly"), href: href({ first: null, awp: 1 }), active: q.awp },
-          ]}
-        />
-      </Fragment>
+      <FilterTabs
+        key="duels"
+        label={t("teamMap.viewDuels")}
+        options={[
+          { label: t("teamMap.typeAll"), href: href({ first: null, awp: null }), active: !q.first && !q.awp },
+          { label: t("teamMap.firstOnly"), href: href({ first: 1, awp: null }), active: q.first },
+          { label: t("teamMap.awpOnly"), href: href({ first: null, awp: 1 }), active: q.awp },
+        ]}
+      />
     ) : q.view === "rounds" ? (
       <Fragment key="rounds">
-        <FilterSelect label={t("teamMap.result")} options={options("result", t("teamMap.resultAll"), [{ value: "won", label: t("teamMap.resultWon") }, { value: "lost", label: t("teamMap.resultLost") }])} />
+        {view.results && <FilterTabs label={t("teamMap.results")} options={resultTabs(view.results)} />}
         <FilterSelect
-          label={t("teamMap.bomb")}
-          options={options("bomb", t("teamMap.bombAll"), [
-            { value: "A", label: t("teamMap.bombA") },
-            { value: "B", label: t("teamMap.bombB") },
-            { value: "none", label: t("teamMap.bombNone") },
-          ])}
+          className="min-w-24 flex-1"
+          label={`${t("teamMap.bomb")}, ${t("teamMap.play")}`}
+          options={[
+            { label: t("teamMap.roundAny"), href: href({ bomb: null, play: null }), active: !q.bomb && !q.play },
+            ...([["A", "teamMap.bombA"], ["B", "teamMap.bombB"], ["none", "teamMap.bombNone"]] as const).map(([value, key]) => ({ label: t(key), href: href({ bomb: value, play: null }), active: q.bomb === value && !q.play })),
+            ...(q.side === "CT" ? [] : view.plays.map((p) => ({ label: `${p.label} (${p.n})`, href: href({ play: p.value, bomb: null }), active: q.play === p.value }))),
+          ]}
         />
-        {q.side !== "CT" && <FilterSelect label={t("teamMap.play")} options={options("play", t("teamMap.playAll"), view.plays.map((p) => ({ value: p.value, label: `${p.label} (${p.n})` })))} />}
+        {view.results && view.results.whys.length > 0 && <FilterChips label={t("teamMap.whyLost")} options={whyChips(view.results)} />}
       </Fragment>
     ) : null;
 
   const items = view.data.groups.flatMap((g) => g.items);
   const watchText = (n: number) => t(`teamMap.watch_${pluralForm(locale, n)}`, { n });
   const side = q.view === "plays" ? "T" : "CT";
-  const people = q.view === "setups" || q.view === "plays" ? peopleTable(report, rounds, side, t("teamMap.other")) : null;
+  // With one site picked: where they stand when they go there.
+  const stood = q.view === "plays" && q.bomb ? rounds.filter((r) => (r.aim ?? "none") === q.bomb) : rounds;
+  const people = q.view === "setups" || q.view === "plays" ? peopleTable(report, stood, side, t("teamMap.other")) : null;
+  // Nothing filtered: the rounds worth watching are the lost ones.
+  const watch =
+    filtered && view.playlist
+      ? { href: view.playlist, label: watchText(view.watch) }
+      : !filtered && view.lost
+        ? { href: view.lost.playlist, label: t(`teamMap.watchLost_${pluralForm(locale, view.lost.n)}`, { n: view.lost.n }) }
+        : null;
   const infoKey = INFO_KEY[q.view];
   const titles = whose === "own" ? OWN_TITLE : RIVAL_TITLE;
 
@@ -168,25 +187,36 @@ export async function MapAnalysis({
         callouts={await siteLabels(map)}
         watch={Object.fromEntries([...new Set(items.map((i) => i.total))].map((n) => [n, watchText(n)]))}
         shared={shared}
+        own={whose === "own"}
         teamId={teamId}
         filters={own}
+        lead={q.view === "plays" && rounds.length > 0 ? <AimBar key="aims" aims={aimsOf(rounds)} open={q.bomb} href={(site) => href({ bomb: site })} /> : undefined}
+        above={
+          players.length > 0
+            ? {
+                id: "teammap.who",
+                title: t("teamMap.who"),
+                content: <DuelTable key="who" players={players} side={q.side ?? "CT"} open={q.player} note={q.player ? null : afterOpening(t, rounds)} href={(player) => href({ player })} />,
+              }
+            : undefined
+        }
         below={
           people && people.rows.length > 0
             ? {
                 id: "teammap.people",
                 content: (
                   <Panel key="people" id="teammap.people" className="order-4" title={t(side === "CT" ? "teamMap.people" : "teamMap.peopleDefault")} actions={<InfoPopover label={t("teamMap.infoLabel")} className="ml-auto">{t("teamMap.infoPeople")}</InfoPopover>}>
-                    <PeopleTable table={people} side={side} playerLabel={t("teamMap.colPlayer")} />
+                    <PeopleTable table={people} side={side} playerLabel={t("teamMap.colPlayer")} other={t("teamMap.other")} />
                   </Panel>
                 ),
               }
             : undefined
         }
         action={
-          view.playlist && !shared && (filtered || q.side) ? (
-            <Link key="watch" href={view.playlist} className={cn(buttonVariants({ variant: "cta", size: "sm" }), "pointer-coarse:h-11")}>
+          watch && !shared ? (
+            <Link key="watch" href={watch.href} className={cn(buttonVariants({ variant: "cta", size: "sm" }), "pointer-coarse:h-11")}>
               <ListVideo aria-hidden className="h-4 w-4" />
-              {t(`teamMap.watch_${pluralForm(locale, view.watch)}`, { n: view.watch })}
+              {watch.label}
             </Link>
           ) : undefined
         }

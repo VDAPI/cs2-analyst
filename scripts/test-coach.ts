@@ -57,13 +57,13 @@ const sameNumbers = (a: string, b: string) => JSON.stringify(sorted(numbersIn(a)
 check("EN catalog has every finding type", FINDING_TYPE_KEYS.every((k) => k in FINDING_TYPES_EN));
 check(
   "EN catalog entries are complete",
-  Object.values(FINDING_TYPES_EN).every((c) => c.label && c.title && c.why && c.advice && c.drill && c.pro)
+  Object.values(FINDING_TYPES_EN).every((c) => c.label && c.title && c.why && c.advice && c.drill)
 );
 check("EN catalog has every category", CATEGORIES.every((c) => CATEGORIES_EN[c.key]?.label && CATEGORIES_EN[c.key]?.description));
 const numberMismatch = FINDING_TYPE_KEYS.filter((k) => {
   const p = FINDING_TYPES[k];
   const e = FINDING_TYPES_EN[k];
-  return !(sameNumbers(p.why, e.why) && sameNumbers(p.advice, e.advice) && sameNumbers(p.drill, e.drill) && sameNumbers(p.pro, e.pro));
+  return !(sameNumbers(p.why, e.why) && sameNumbers(p.advice, e.advice) && sameNumbers(p.drill, e.drill));
 });
 if (numberMismatch.length > 0) console.log("  number mismatch PL/EN:", numberMismatch.join(", "));
 check("EN catalog keeps every number of the Polish text", numberMismatch.length === 0);
@@ -137,14 +137,14 @@ check("re-rank is stable for equal scores", rerank([{ type: "a", score: 1 }, { t
 
 // ─── 4. Targets and weeks ──────────────────────────────────
 
-const moving = progressMetric("moving_first")!; // lower, goal 15
-check("target: far from the goal → halfway", weeklyTarget(moving, 41) === 28);
-check("target: close to the goal → the goal", weeklyTarget(moving, 18) === 15);
+const moving = progressMetric("moving_first")!; // lower, goal 20
+check("target: far from the goal → halfway", weeklyTarget(moving, 40) === 30);
+check("target: close to the goal → the goal", weeklyTarget(moving, 24) === 20);
 check("target: goal met but still flagged → a step better", weeklyTarget(moving, 9) === 8);
-check("target: no value → the goal", weeklyTarget(moving, null) === 15);
-check("target: met goal at the edge still moves", weeklyTarget(progressMetric("crosshair")!, 8) === 7.2);
-const firstBullet = progressMetric("first_bullet")!; // higher, goal 30
-check("target: higher-is-better halfway", weeklyTarget(firstBullet, 12) === 21);
+check("target: no value → the goal", weeklyTarget(moving, null) === 20);
+check("target: met goal at the edge still moves", weeklyTarget(progressMetric("crosshair")!, 2.5) === 2.3);
+const firstBullet = progressMetric("first_bullet")!; // higher, goal 35
+check("target: higher-is-better halfway", weeklyTarget(firstBullet, 13) === 24);
 const overflick = { direction: "lower", unit: "%", decimals: 0 } as const; // no goal
 check("target without a goal: 15% better", weeklyTarget(overflick, 40) === 34);
 check("target without a goal and no value: none", weeklyTarget(overflick, null) === null);
@@ -226,7 +226,7 @@ check("plan: at most FOCUS_COUNT focuses", plan.focuses.length > 0 && plan.focus
 check("plan: worst habit first", plan.focuses[0].type === "moving_shot");
 check("plan: findings of other matches are ignored", plan.focuses.every((f) => f.type !== "spray"));
 const mv = plan.focuses[0];
-check("plan: metric target from the window (45% moving → 30%)", mv.metric?.metric === "moving_first" && mv.metric.current === 45 && mv.metric.target === 30 && mv.metric.goal === 15);
+check("plan: metric target from the window (45% moving → 33%)", mv.metric?.metric === "moving_first" && mv.metric.current === 45 && mv.metric.target === 33 && mv.metric.goal === 20);
 check("plan: moments per match and a lower target", mv.moments.total === 15 && mv.moments.start === 3 && mv.moments.perMatch === 3 && mv.moments.target === 1.8);
 check("plan: focus drills come from the library", plan.focuses.every((f) => f.drills.length > 0 && f.drills.every((d) => (DRILLS[d].types as string[]).includes(f.type))));
 check("plan: examples are the worst moments, newest match first", mv.examples.length === 2 && mv.examples.every((e) => e.matchId === matches[4].matchId && e.roundNumber !== 11));
@@ -253,7 +253,7 @@ check("plan: deterministic", JSON.stringify(plan) === JSON.stringify(buildTraini
   const next = buildTrainingPlan({ weekStart: "2026-10-12", matches: midweek, findings, stored: plan });
   check("frozen week: same focuses in the same order", next.focuses.map((f) => f.type).join() === plan.focuses.map((f) => f.type).join());
   const m = next.focuses[0].metric!;
-  check("frozen week: start and target stay, now moves", m.start === 45 && m.target === 30 && m.current === 10);
+  check("frozen week: start and target stay, now moves", m.start === 45 && m.target === 33 && m.current === 10);
   check("frozen week: moment target stays", next.focuses[0].moments.target === plan.focuses[0].moments.target);
   check("frozen week: the schedule stays", JSON.stringify(next.days) === JSON.stringify(plan.days));
   const gone = buildTrainingPlan({ weekStart: "2026-10-12", matches: midweek, findings: [], stored: plan });
@@ -349,13 +349,13 @@ check("plan: deterministic", JSON.stringify(plan) === JSON.stringify(buildTraini
   const metricOf = (p: typeof plan) => p.focuses.find((f) => f.type === "moving_shot")!.metric!;
   const unsure = build(few4);
   const a = metricOf(unsure);
-  check("few tries: no start, no now, the target is the long-term goal", a.status === "none" && a.start === null && a.current === null && a.target === a.goal && a.goal === 15 && !a.settled);
+  check("few tries: no start, no now, the target is the long-term goal", a.status === "none" && a.start === null && a.current === null && a.target === a.goal && a.goal === 20 && !a.settled);
   const still = metricOf(build(few4, unsure));
-  check("few tries: nothing is frozen yet", !still.settled && still.target === 15);
+  check("few tries: nothing is frozen yet", !still.settled && still.target === 20);
   // Two real matches this week: 4 + 40 tries, 4 + 18 moving = 50%.
   const known = build([...few4, match(12), match(13)], unsure);
   const b = metricOf(known);
-  check("the first value that can be judged sets the week's target", b.start === null && b.current != null && b.settled && b.target === weeklyTarget(moving, b.current) && b.target > 15);
+  check("the first value that can be judged sets the week's target", b.start === null && b.current != null && b.settled && b.target === weeklyTarget(moving, b.current) && b.target > 20);
   const later = metricOf(build([...few4, match(12), match(13), match(14, "de_mirage", { mech: mech({ firstShotsMoving: 0 }) })], known));
   check("from then on the target stays", later.settled && later.target === b.target && later.current! < b.current!);
   const thinAgain = metricOf(build(few4, known));
@@ -467,12 +467,12 @@ check("merge: AI summary used", merged.summary === goodAi.text.summary);
 check("merge: no AI → standard", mergeMatchText(rulesEn, null) === rulesEn);
 
 const pf = planFacts(plan, { locale: "pl", playerName: "gracz", mapName: "Mirage" });
-check("plan facts: focuses with targets and drills", pf.focuses.length === plan.focuses.length && pf.focuses[0].metric?.week_target === "30%" && pf.focuses[0].drills.length > 0);
+check("plan facts: focuses with targets and drills", pf.focuses.length === plan.focuses.length && pf.focuses[0].metric?.week_target === "33%" && pf.focuses[0].drills.length > 0);
 const pfNums = factNumbers(pf);
-check("plan facts carry the targets", pfNums.has("30") && pfNums.has("45") && pfNums.has("1.8"));
+check("plan facts carry the targets", pfNums.has("33") && pfNums.has("45") && pfNums.has("1.8"));
 check("plan facts: start, now and the week's target", (() => {
   const m = pf.focuses[0].metric;
-  return m?.start === "45%" && m.now === "45%" && m.week_target === "30%";
+  return m?.start === "45%" && m.now === "45%" && m.week_target === "33%";
 })());
 const planAi = groundPlanText(
   {
@@ -531,10 +531,9 @@ check("every finding type says why in at most 15 words, PL and EN", badWhy.lengt
   const bar = (value: number | null, met: boolean | null) => ({ value, met });
   check("chart: none when neither the average nor a match can be judged", worthBars([bar(9, null), bar(null, null)], false).length === 0 && worthBars([bar(null, null)], true).length === 0);
   check("chart: shown once something is judged", worthBars([bar(9, null)], true).length === 1 && worthBars([bar(9, true), bar(null, null)], false).length === 2);
-  const pro = (p50: number, o: object = {}) => usefulPro({ ...pct, target: 20, ...o }, { p50, n: 30, source: "pro" });
+  const pro = (p50: number, o: object = {}) => usefulPro({ ...pct, target: 20, ...o }, { p50, n: 30 });
   check("pro: shown when better than the week's target", pro(38)?.value === 38 && pro(38)?.n === 30 && pro(7, { direction: "lower" })?.value === 7);
   check("pro: hidden when worse than the target or counted per 24 rounds", pro(0) === null && pro(69, { direction: "lower" }) === null && pro(38, { unit: "" }) === null);
-  check("pro: an estimate has no samples", usefulPro({ ...pct, target: 20 }, { p50: 38, n: 9, source: "reference" })?.n === 0);
   check("long-term goal: only a stricter one", furtherGoal("higher", 38, 20) === 38 && furtherGoal("higher", 15, 20) === null && furtherGoal("lower", 8, 8) === null && furtherGoal("lower", 7, 12) === 7);
   const down = barScale("lower", [100, 54, 20]);
   const up = barScale("higher", [0, 38, 21]);

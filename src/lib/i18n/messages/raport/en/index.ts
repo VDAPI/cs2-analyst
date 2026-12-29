@@ -7,6 +7,7 @@ import { mechanika } from "./mechanika";
 import { mecz } from "./mecz";
 import { porownanie } from "./porownanie";
 import { przyczyny } from "./przyczyny";
+import { smierci } from "./smierci";
 import { wspolne } from "./wspolne";
 
-export const raport = { gora, mecz, mechanika, gracz, gracze, ekonomia, porownanie, przyczyny, wspolne } as const;
+export const raport = { gora, mecz, mechanika, gracz, gracze, ekonomia, porownanie, przyczyny, smierci, wspolne } as const;

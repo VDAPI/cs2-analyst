@@ -9,12 +9,13 @@
  * then turns the samples into percentiles per pool (pro, every player, rank
  * bucket), map, side and situation (weapon class for the shooting metrics).
  *
- * Until enough pro samples exist for a metric, `proNorm` falls back to the
- * reference values in reference.ts and says so (`source: "reference"`).
+ * Until enough pro samples exist for a metric, `proNorm` returns null and the
+ * screens show no pro number. There used to be estimates from public sources
+ * here; measured on six real demos (2026-12-23) most were far off (time to
+ * damage 550 ms against 200, pre-aim 42% against 77), so never add them back.
  */
 import { MIN_METRIC_SAMPLES, type ReportMetric } from "@/lib/findings/report";
 import { pct, type WeaponMechanics } from "@/lib/analysis/movement";
-import { REFERENCE_NORMS } from "./reference";
 
 /** Bump when sampling or aggregation changes; old samples are rebuilt. */
 export const NORMS_VERSION = 2;
@@ -25,7 +26,7 @@ export const NORM_SIDES: NormSide[] = ["all", "CT", "T"];
 export type Situation = "all" | "rifle" | "awp" | "smg" | "pistol";
 export const SITUATIONS: Situation[] = ["all", "rifle", "awp", "smg", "pistol"];
 
-/** Fewer player-matches than this in a map/side cell → use the all-maps cell (or the reference). */
+/** Fewer player-matches than this in a map/side cell → use the all-maps cell (or show no norm). */
 export const MIN_NORM_N = 8;
 /**
  * Pro and ordinary player-matches needed before a player is called better or
@@ -339,27 +340,21 @@ export interface ProNorm {
   p25: number;
   p50: number;
   p75: number;
-  /** Measured percentiles (only when `source` is "pro"). */
   p10: number | null;
   p90: number | null;
-  /** Player-matches behind it (0 for reference values). */
+  /** Player-matches behind it. */
   n: number;
-  /** "pro" = measured on pro demos; "reference" = public averages until enough pro demos are in. */
-  source: "pro" | "reference";
+  /** Every norm is measured on pro demos; nothing is estimated. */
+  source: "pro";
   /** The map the norm is for, or "all". */
   map: string;
 }
 
-/** Pro norm for a metric: measured when the pool has enough samples, otherwise the reference value. */
+/** Pro norm for a metric, null until the pool has enough samples. */
 export function proNorm(table: NormTable | null, metric: string, ctx: NormContext = {}): ProNorm | null {
   const row = table?.get("pro", metric, ctx) ?? null;
-  if (row) {
-    return { metric, p10: row.p10, p25: row.p25, p50: row.p50, p75: row.p75, p90: row.p90, n: row.n, source: "pro", map: row.map };
-  }
-  if ((ctx.situation ?? "all") !== "all") return null;
-  const ref = REFERENCE_NORMS[metric];
-  if (!ref) return null;
-  return { metric, p10: null, p90: null, p25: ref.p25, p50: ref.p50, p75: ref.p75, n: 0, source: "reference", map: "all" };
+  if (!row) return null;
+  return { metric, p10: row.p10, p25: row.p25, p50: row.p50, p75: row.p75, p90: row.p90, n: row.n, source: "pro", map: row.map };
 }
 
 /** Enough pro and ordinary matches behind a metric to say "better" or "worse", not just show the median. */

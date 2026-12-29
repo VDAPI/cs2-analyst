@@ -5,13 +5,30 @@ import { expect, expectCanvasPainted, expectNoHorizontalScroll, expectReplayRoun
 const COSTLY = 1;
 const PREVIEW = "canvas[aria-label='Kadr z klipu 2D']";
 
-test("raport pokazuje trzy wnioski z klipem i radą", async ({ page, seed }) => {
+test("raport pokazuje przebieg meczu, przyczyny i klip", async ({ page, seed }) => {
   await page.goto(`/report/${seed.matchIds[COSTLY]}`);
   await expect(page.locator("h1").first()).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: /^\d+ kosztown/ })).toBeVisible();
   await expect(page.getByTestId("insight-advice").first()).toBeVisible();
-  // The still frame is drawn from the stored replay data, without a click.
+  // The big clip is drawn from the stored replay data, without a click.
   await expectCanvasPainted(page, PREVIEW);
+  // The whole match in one line; a costly round goes to the big clip, by mouse and by keyboard, and the clip opens its window.
+  const line = page.getByRole("group", { name: "Przebieg meczu" });
+  await expect(line.getByLabel(/^Runda 1,/)).toBeVisible();
+  const costly = line.getByRole("button", { name: /kosztowna sytuacja/ });
+  for (const round of [costly.last(), costly.first()]) {
+    await round.focus();
+    await page.keyboard.press("Enter");
+    await expect(round).toHaveAttribute("aria-current", "true");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+  const nr = /\d+/.exec((await costly.first().getAttribute("aria-label")) ?? "")?.[0];
+  const stage = page.getByTestId("insight-clip");
+  await expect(stage).toHaveAccessibleName(new RegExp(`runda ${nr},`));
+  await expectCanvasPainted(page, PREVIEW);
+  await stage.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
   await expectNoHorizontalScroll(page);
 });
 
@@ -48,7 +65,9 @@ test("okno klipu: klawiatura, adres i przejście do replayu", async ({ page, see
 test("mecz bez kosztownych błędów: liczby, lista śmierci i klip każdej z nich", async ({ page, seed }) => {
   await page.goto(`/report/${seed.matchIds[0]}`);
   await expect(page.getByRole("heading", { level: 2, name: "Bez kosztownych błędów" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Najdalej od pro" })).toBeVisible();
+  // Something true to watch even then: the best round or what the deaths have in common.
+  await expectCanvasPainted(page, PREVIEW);
+  await expect(page.getByRole("heading", { name: "Liczby", exact: true })).toBeVisible();
   await page.getByRole("button", { name: /^Otwórz klip śmierci: runda \d+/ }).first().click();
   const clip = page.getByRole("dialog");
   await expectCanvasPainted(page, "[role=dialog] canvas");

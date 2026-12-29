@@ -1,10 +1,11 @@
 /** Deaths, the bomb and the mistake marker of the replay scene. */
 import { BOMB_S } from "@/lib/replay/clock";
-import { TICK_RATE, type KillEvent, type PlayerSnapshot, type ReplayBombEvent } from "@/lib/replay/types";
-import { CANVAS_COLORS as C, alpha, mix, sideColor } from "./palette";
-import { bombAt, type RoundFacts } from "./scene-round";
+import { TICK_RATE, type KillEvent, type PlayerSnapshot } from "@/lib/replay/types";
+import type { Line } from "./labels";
+import { CANVAS_COLORS as C, alpha, grenadeStyle, mix, sideColor } from "./palette";
+import type { RoundFacts, bombAt } from "./scene-round";
 import { TAU, c4Icon, casedLine, circle, dial, levelsDiffer, monoText, pill, type Paint } from "./scene-shapes";
-import type { Circle, Point } from "./spread";
+import { Springs, type Circle, type Point } from "./spread";
 import type { SceneFrame } from "./scene";
 
 /** A death is loud for this long, then a small mark. */
@@ -61,12 +62,29 @@ export function drawDeaths(p: Paint, facts: RoundFacts, tokenR: number, selected
   return out;
 }
 
+/** Falls, the bomb and own grenades have no killer to point at. */
+const hasKiller = (k: KillEvent) => !!k.attackerSteamId && k.attackerSteamId !== k.victimSteamId;
+/** Between two levels of the map there's no line to draw. */
+const pointsAtKiller = (p: Paint, k: KillEvent) => hasKiller(k) && !levelsDiffer(p, k.victimX, k.victimY, k.attackerZ, k.victimZ);
+
+/** The shots drawn at `tick`, for the nicks to keep off. */
+export function killLines(p: Paint, facts: RoundFacts, tick: number): Line[] {
+  const out: Line[] = [];
+  for (const k of facts.deaths) {
+    if (k.tick > tick) break;
+    if (tick - k.tick >= KILL_LINE_S * TICK_RATE || !pointsAtKiller(p, k)) continue;
+    const from = p.at(k.attackerX, k.attackerY, k.attackerZ);
+    const to = p.at(k.victimX, k.victimY, k.victimZ);
+    out.push({ x1: from.x, y1: from.y, x2: to.x, y2: to.y });
+  }
+  return out;
+}
+
 function killLine(p: Paint, facts: RoundFacts, k: KillEvent, body: Circle, strength: number): Body["from"] {
-  // Falls, the bomb and own grenades have no killer to point at.
-  if (!k.attackerSteamId || k.attackerSteamId === k.victimSteamId) return null;
+  if (!hasKiller(k)) return null;
   const color = sideColor(facts.sideOf.get(k.attackerSteamId));
   const from = { ...p.at(k.attackerX, k.attackerY, k.attackerZ), color, alpha: strength };
-  if (levelsDiffer(p, k.victimX, k.victimY, k.attackerZ, k.victimZ)) return from;
+  if (!pointsAtKiller(p, k)) return from;
   const d = Math.hypot(body.x - from.x, body.y - from.y);
   if (d < body.r + 12) return from;
   const { ctx } = p;
@@ -86,11 +104,13 @@ function killLine(p: Paint, facts: RoundFacts, k: KillEvent, body: Circle, stren
   return from;
 }
 
-/** A dot where the killer stood, over the tokens. */
-export function drawShotOrigins(p: Paint, bodies: Body[]) {
+/** A dot where the killer stood, over the tokens; none while they are still there (it would hide their number). */
+export function drawShotOrigins(p: Paint, bodies: Body[], tokens: Array<Circle & { p: PlayerSnapshot }>) {
   const { ctx } = p;
-  for (const { from } of bodies) {
+  for (const { from, kill } of bodies) {
     if (!from) continue;
+    const killer = tokens.find((t) => t.p.steamId === kill.attackerSteamId);
+    if (killer && Math.hypot(killer.x - from.x, killer.y - from.y) < killer.r + 4) continue;
     ctx.globalAlpha = from.alpha;
     circle(ctx, from.x, from.y, 4);
     ctx.fillStyle = from.color;
@@ -102,43 +122,118 @@ export function drawShotOrigins(p: Paint, bodies: Body[]) {
   }
 }
 
-/** Planted bomb: the site and the seconds to the blast. Defused: the site in CT blue. Returns the space it takes. */
-export function drawBomb(p: Paint, bombs: ReplayBombEvent[], players: Point[]): Circle | null {
-  const state = bombAt(bombs, p.tick);
-  if (!state || state.end?.type === "EXPLODED") return null;
-  const { ctx } = p;
+const BOMB_R = { small: 15, normal: 17 };
+const BLAST_S = 1.4;
+
+/** Seconds of a ticking bomb, for `BombClock`. */
+export interface TickingBomb extends Circle {
+  seconds: number;
+  color: string;
+}
+
+/**
+ * Planted bomb: the site's letter in a ring that runs out with the time.
+ * Defused: the letter in CT blue. Exploded: a blast. Drawn under the players
+ * and bodies; `BombClock` adds the seconds once their places are known.
+ */
+export function drawBomb(p: Paint, state: ReturnType<typeof bombAt>): { space: Circle | null; ticking: TickingBomb | null } {
+  if (!state) return { space: null, ticking: null };
+  const { ctx, small } = p;
   const { plant, end } = state;
   const at = p.at(plant.x, plant.y, plant.z);
+  if (end?.type === "EXPLODED") {
+    drawExplosion(p, at, (p.tick - end.tick) / TICK_RATE / BLAST_S);
+    return { space: null, ticking: null };
+  }
   const left = end ? 0 : Math.max(0, BOMB_S - (p.tick - plant.tick) / TICK_RATE);
   const color = end ? C.ct : left <= 10 ? C.mistake : C.t;
-  const k = p.small ? 0.8 : 1;
-  const r = 17 * k;
+  const r = small ? BOMB_R.small : BOMB_R.normal;
+  const text = small ? 11 : 12;
 
   circle(ctx, at.x, at.y, r);
-  ctx.fillStyle = alpha(C.canvas, 0.7);
+  ctx.fillStyle = alpha(C.canvas, 0.86);
   ctx.fill();
   ctx.lineWidth = 3;
-  ctx.strokeStyle = alpha(color, end ? 1 : 0.25);
+  ctx.strokeStyle = end ? color : mix(color, 0.4);
   ctx.stroke();
   if (!end) {
     dial(ctx, at.x, at.y, r, left / BOMB_S);
     ctx.strokeStyle = color;
     ctx.stroke();
   }
-  if (plant.site) {
-    pill(ctx, at.x - 11 * k, at.y - 9 * k, 22 * k, 18 * k, color);
-    monoText(p, plant.site, at.x, at.y + 1, 15 * k, C.canvas, 800);
-  } else c4Icon(ctx, at.x, at.y, 9 * k, color);
-  if (end) return { ...at, r: r + 2 };
+  const y = end ? at.y : at.y - r * 0.36;
+  if (end) pill(ctx, at.x - r * 0.62, at.y - r * 0.54, r * 1.24, r * 1.08, color);
+  if (plant.site) monoText(p, plant.site, at.x, y + 0.5, end ? text + 2 : text, end ? C.canvas : color, 800);
+  else c4Icon(ctx, at.x, y, 5, end ? C.canvas : color);
+  return { space: { ...at, r: r + 2 }, ticking: end ? null : { ...at, r, seconds: Math.ceil(left), color } };
+}
 
-  // Seconds under the bomb, above when somebody stands there.
-  const crowded = players.some((q) => Math.abs(q.x - at.x) < 24 && q.y - at.y > 4 && q.y - at.y < r + 30);
-  const w = 24 * k + 2;
-  const h = 17 * k + 1;
-  const top = crowded ? at.y - r - h - 1 : at.y + r + 1;
-  pill(ctx, at.x - w / 2, top, w, h, alpha(C.canvas, 0.85));
-  monoText(p, String(Math.ceil(left)), at.x, top + h / 2 + 0.5, 13 * k, color);
-  return { x: at.x, y: at.y + (crowded ? -6 : 6), r: r + 8 };
+function drawExplosion(p: Paint, at: Point, t: number) {
+  if (t >= 1) return;
+  const { ctx } = p;
+  // Fast at first, like a blast.
+  const r = (p.small ? 44 : 64) * (p.pulse ? 1 - (1 - t) ** 3 : 1);
+  const fire = grenadeStyle("MOLOTOV").line;
+  const glow = ctx.createRadialGradient(at.x, at.y, 0, at.x, at.y, r);
+  glow.addColorStop(0, alpha(grenadeStyle("FLASH").line, 0.95 * (1 - t)));
+  glow.addColorStop(0.35, alpha(C.t, 0.7 * (1 - t)));
+  glow.addColorStop(1, alpha(fire, 0));
+  circle(ctx, at.x, at.y, r);
+  ctx.fillStyle = glow;
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = alpha(fire, 1 - t);
+  ctx.stroke();
+}
+
+/** Places for the seconds outside the ring, in radii: below, above, the sides, the corners. */
+const CLOCK_SPOTS: ReadonlyArray<readonly [number, number]> = [[0, 1], [0, -1], [1, 0], [-1, 0], [0.8, 0.8], [-0.8, 0.8], [0.8, -0.8], [-0.8, -0.8]];
+
+/** The seconds to the blast: inside the ring, beside it while somebody stands or lies there. */
+export class BombClock {
+  /** Index in `CLOCK_SPOTS`; -1 = inside. */
+  private spot = -1;
+  private spring = new Springs();
+
+  reset() {
+    this.spot = -1;
+    this.spring.clear();
+  }
+
+  /** Returns the space taken outside the ring. */
+  draw(p: Paint, b: TickingBomb, taken: Circle[], dt: number): Circle | null {
+    const size = p.small ? 11 : 12;
+    const w = size * 1.24 + 8;
+    const h = size + 4;
+    const place = ([dx, dy]: readonly [number, number]): Point => ({ x: dx * (b.r + 3 + w / 2), y: dy * (b.r + 3 + h / 2) });
+    /** How deep the seconds at `o` would sit in somebody. */
+    const busy = (o: Point, room: number) =>
+      taken.reduce((sum, t) => {
+        const dx = Math.max(0, Math.abs(t.x - b.x - o.x) - w / 2);
+        const dy = Math.max(0, Math.abs(t.y - b.y - o.y) - h / 2);
+        return sum + Math.max(0, t.r + room - Math.hypot(dx, dy));
+      }, 0);
+    const inside = { x: 0, y: b.r * 0.36 };
+    // Coming back takes more room than staying, or a step to and fro would make them jump.
+    if (busy(inside, this.spot < 0 ? 0 : 3) === 0) this.spot = -1;
+    else if (this.spot < 0 || busy(place(CLOCK_SPOTS[this.spot]), 0) > 1) {
+      let least = Infinity;
+      CLOCK_SPOTS.forEach((s, n) => {
+        const depth = busy(place(s), 2);
+        if (depth < least) {
+          least = depth;
+          this.spot = n;
+        }
+      });
+    }
+    const out = this.spot >= 0;
+    const to = out ? place(CLOCK_SPOTS[this.spot]) : inside;
+    const e = this.spring.to("clock", to.x, to.y, dt);
+    const at = { x: b.x + e.x, y: b.y + e.y };
+    if (out) pill(p.ctx, at.x - w / 2, at.y - h / 2, w, h, alpha(C.canvas, 0.86));
+    monoText(p, String(b.seconds), at.x, at.y + 0.5, size, b.seconds <= 10 ? b.color : C.textPrimary);
+    return out ? { ...at, r: w / 2 } : null;
+  }
 }
 
 type Mistake = NonNullable<SceneFrame["mistake"]>;
@@ -183,10 +278,10 @@ export function drawMistakeLine(p: Paint, m: Mistake, me: PlayerSnapshot, foe: P
   ctx.globalAlpha = 1;
 }
 
-/** Ring and "!" on the player who made the mistake. Returns the badge's space. */
-export function drawMistakeRing(p: Paint, m: Mistake, at: Point, tokenR: number): Circle | null {
+/** Ring around the player who made the mistake, under the tokens. */
+export function drawMistakeRing(p: Paint, m: Mistake, at: Point, tokenR: number) {
   const strength = mistakeStrength(m, p.tick);
-  if (strength <= 0) return null;
+  if (strength <= 0) return;
   const { ctx } = p;
   const color = severityColor(m);
   const r = (tokenR + 9) * (p.pulse ? 1 + Math.sin(p.tick * 0.25) * 0.07 : 1);
@@ -199,7 +294,23 @@ export function drawMistakeRing(p: Paint, m: Mistake, at: Point, tokenR: number)
   ctx.lineWidth = 2.5;
   ctx.strokeStyle = color;
   ctx.stroke();
-  const badge = { x: at.x + (tokenR + 9) * 0.75, y: at.y - (tokenR + 9) * 0.75, r: 8 };
+  ctx.globalAlpha = 1;
+}
+
+/** Shoulders of the ring for the "!", the usual one first. */
+const SHOULDERS = [[1, -1], [-1, -1], [1, 1], [-1, 1]] as const;
+
+/** The "!" on that ring, on a shoulder where it hides nobody's number. Returns its space. */
+export function drawMistakeBadge(p: Paint, m: Mistake, at: Point, tokenR: number, tokens: Point[]): Circle | null {
+  const strength = mistakeStrength(m, p.tick);
+  if (strength <= 0) return null;
+  const { ctx } = p;
+  const color = severityColor(m);
+  const d = (tokenR + 9) * 0.75;
+  const free = SHOULDERS.find(([x, y]) => tokens.every((t) => t === at || Math.hypot(t.x - at.x - x * d, t.y - at.y - y * d) > 8 + tokenR * 0.6));
+  const [sx, sy] = free ?? SHOULDERS[0];
+  const badge = { x: at.x + sx * d, y: at.y + sy * d, r: 8 };
+  ctx.globalAlpha = strength;
   circle(ctx, badge.x, badge.y, badge.r);
   ctx.fillStyle = color;
   ctx.fill();

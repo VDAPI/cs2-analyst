@@ -9,9 +9,15 @@
  * 3. parseProcessCount() — PARSE_WORKERS and the machine-size default.
  * 4. decodeRoundTicksCached() — one decode per blob inside the scope, equal
  *    frames to a plain decode, no cache outside it.
+ * 5. analyses in their own process: a small one is used again, a grown one is
+ *    replaced, a killed one is retried once and leaves no Match behind.
  *
  * No demo file or database required.
  */
+import { EventEmitter } from "node:events";
+import type { PrismaClient } from "@prisma/client";
+import { analyseInOwnProcess, createAnalysisRunner, type AnalysisMessage } from "@/lib/parsers/analysis-process";
+import { failureReason } from "@/lib/uploads/failure";
 import type { DemoParser } from "@/lib/parsers/load-parser";
 import { rowsFromColumns } from "@/lib/parsers/load-parser";
 import { PREFETCH_PASSES, prefetchingParser, stripExtras } from "@/lib/parsers/event-prefetch";
@@ -156,10 +162,12 @@ const plain = decodeRoundTicks(rec);
 void withDecodeCache(async () => {
   first = decodeRoundTicksCached(rec);
   second = decodeRoundTicksCached(rec);
-}).then(() => {
+}).then(async () => {
   check("cached decode equals a plain decode", same(first, plain));
   check("a blob decodes once inside the scope", first === second);
   check("outside the scope every call decodes", decodeRoundTicksCached(rec) !== decodeRoundTicksCached(rec));
+
+  await analysisProcesses();
 
   let failed = 0;
   for (const [name, ok] of checks) {
@@ -169,3 +177,88 @@ void withDecodeCache(async () => {
   console.log(failed ? `\n${failed} check(s) failed` : `\nAll ${checks.length} checks passed`);
   process.exit(failed ? 1 : 0);
 });
+
+// ── 5. analyses in their own process ───────────────────────────────────────
+/** A forked process that answers each analysis with the next script line. */
+class FakeChild extends EventEmitter {
+  connected = true;
+  constructor(private script: Array<AnalysisMessage | "killed">) {
+    super();
+  }
+  send() {
+    setImmediate(() => {
+      for (let next = this.script.shift(); next; next = this.script.shift()) {
+        if (next === "killed") {
+          this.connected = false;
+          this.emit("exit", null, "SIGKILL");
+          return;
+        }
+        this.emit("message", next);
+        if (next.type === "done" || next.type === "failed") return;
+      }
+    });
+    return true;
+  }
+  disconnect() {
+    this.connected = false;
+  }
+}
+
+async function analysisProcesses() {
+  const MB = 1024 ** 2;
+  const done = (rss: number): AnalysisMessage => ({ type: "done", result: { matchId: "m", replayStored: true, timings: {} }, rss });
+  const args = { uploadId: "u", filePath: "x.dem" };
+  /** A runner whose processes follow the given scripts, in the order they start. */
+  const setup = (...scripts: Array<Array<AnalysisMessage | "killed">>) => {
+    const started: FakeChild[] = [];
+    const runner = createAnalysisRunner({
+      start: () => {
+        const child = new FakeChild(scripts[started.length]);
+        started.push(child);
+        return child as unknown as ReturnType<NonNullable<NonNullable<Parameters<typeof createAnalysisRunner>[0]>["start"]>>;
+      },
+    });
+    const writes: string[] = [];
+    const prisma = {
+      match: { deleteMany: async (q: { where: { id: string } }) => writes.push(`delete ${q.where.id}`) },
+      demoUpload: { updateMany: async (q: { data: { status: string } }) => writes.push(q.data.status) },
+    } as unknown as PrismaClient;
+    return { runner, started, writes, prisma };
+  };
+
+  const small = setup([done(300 * MB), done(300 * MB)]);
+  await small.runner.run(args);
+  await small.runner.run(args);
+  check("a small process takes the next demo too", small.started.length === 1 && small.started[0].connected);
+  small.runner.close();
+  check("close() ends the waiting process", !small.started[0].connected);
+
+  const grown = setup([done(2500 * MB)], [done(300 * MB)]);
+  await grown.runner.run(args);
+  check("a grown process ends after its demo", !grown.started[0].connected);
+  await grown.runner.run(args);
+  check("and the next demo gets a fresh one", grown.started.length === 2);
+  grown.runner.close();
+
+  const pair = setup([done(1)], [done(1)]);
+  await Promise.all([pair.runner.run(args), pair.runner.run(args)]);
+  check("two demos at once run in two processes", pair.started.length === 2);
+  pair.runner.close();
+
+  const errors = console.error;
+  console.error = () => {};
+  const once = setup([{ type: "match", matchId: "half" }, "killed"], [done(1)]);
+  const saved = await analyseInOwnProcess(once.prisma, once.runner, args);
+  check("a killed analysis runs again, its half-written match is gone", saved.matchId === "m" && same(once.writes, ["delete half"]));
+  once.runner.close();
+
+  const twice = setup(["killed"], ["killed"]);
+  const died = await analyseInOwnProcess(twice.prisma, twice.runner, args).catch((err: Error) => err.message);
+  check("killed twice: FAILED, the player reads 'interrupted'", same(twice.writes, ["FAILED"]) && failureReason(String(died)) === "interrupted");
+
+  const bad = setup([{ type: "failed", message: "Corrupt demo", rss: 1 }]);
+  const refused = await analyseInOwnProcess(bad.prisma, bad.runner, args).catch((err: Error) => err.message);
+  check("a demo's own error is passed on, not retried", refused === "Corrupt demo" && bad.started.length === 1);
+  bad.runner.close();
+  console.error = errors;
+}

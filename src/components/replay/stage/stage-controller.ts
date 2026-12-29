@@ -22,12 +22,15 @@ const SMALL_STAGE = 560;
 const EASE_MS = 110;
 const NO_ROUND: RoundData = { frames: [], kills: [], grenadeEvents: [], bombEvents: [], startTick: 0, endTick: 0 };
 
-/** Where the zoom button, the live button (phones) and the panel handles lie. */
-function coversOf({ w, h }: Size): Circle[] {
+/** Where the zoom button and the panel handles lie. On touch the button is there only while zoomed in. */
+function coversOf({ w, h }: Size, zoomed: boolean): Circle[] {
   const zoom = { x: w - 28, y: 28, r: 22 };
-  if (w < SMALL_STAGE) return [zoom, { x: 30, y: 30, r: 24 }];
+  if (w < SMALL_STAGE) return zoomed || !matchMedia("(pointer: coarse)").matches ? [zoom] : [];
   return [zoom, ...[2, w - 2].flatMap((x) => [h / 2 - 16, h / 2 + 16].map((y) => ({ x, y, r: 20 })))];
 }
+
+const sameView = (a: StageView, b: StageView) =>
+  Math.abs(a.cx - b.cx) < 0.01 && Math.abs(a.cy - b.cy) < 0.01 && Math.abs(a.zoom - b.zoom) < 1e-4;
 
 export class StageController implements Stage {
   private canvas: HTMLCanvasElement | null = null;
@@ -248,11 +251,20 @@ export class StageController implements Stage {
       selected: s.selected,
       mistake,
       pulse: !this.reducedMotion,
-      covers: coversOf(size),
+      covers: [...coversOf(size, this.isZoomed()), ...this.drawnSpots(scale, tx, ty)],
       under: () => s.round && this.drawLayers(tick, ui, true),
     });
     ctx.restore();
     if (s.round) this.drawLayers(tick, ui, false);
+  }
+
+  /** The tools' drawings the labels keep off, in CSS pixels. */
+  private drawnSpots(scale: number, tx: number, ty: number): Circle[] {
+    const out: Circle[] = [];
+    for (const layer of this.layers.values()) {
+      for (const c of layer.covers?.(this.project, 1 / scale) ?? []) out.push({ x: c.x * scale + tx, y: c.y * scale + ty, r: c.r * scale });
+    }
+    return out;
   }
 
   private drawLayers(tick: number, ui: number, under: boolean) {
@@ -283,8 +295,12 @@ export class StageController implements Stage {
   // ── Helpers ──────────────────────────────────────────────────────────────
 
   private userView(view: StageView, eased = false) {
+    const before = this.getView();
     this.setView(view, { follow: eased });
-    this.viewListeners.forEach((cb) => cb(this.getView()));
+    const now = this.getView();
+    // Dragging the whole map goes nowhere: a viewer of a live session stays in it.
+    if (sameView(before, now)) return;
+    this.viewListeners.forEach((cb) => cb(now));
   }
 
   private findingsOf(all: FindingView[], round: number): FindingView[] {

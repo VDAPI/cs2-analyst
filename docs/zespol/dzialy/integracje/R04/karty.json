@@ -1,0 +1,48 @@
+{
+ "id": "integracje-R04",
+ "tytul": "Scouting: rady także w równym lobby",
+ "obszar": "integracje",
+ "data": "2026-12-29",
+ "opis": "Zrzuty z działającej aplikacji. Gracze i liczby są przykładowe.",
+ "karty": [
+  {
+   "id": "integracje.scouting",
+   "dzial": "Integracje",
+   "tytul": "Scouting bieżącego lobby",
+   "autor": "integracje",
+   "etap": "W aplikacji",
+   "wersja": "v24",
+   "opis": "Wklejasz lobby i dostajesz do pięciu rad na przypisaną mapę. Także w równym lobby bez dem plan mówi, co robić: z kim nie walczyć solo, pod kogo grać i z kim szukać walk.",
+   "gdzie": "/scouting",
+   "obrazy": [
+    "img/scouting-rowne-1280.jpg",
+    "img/scouting-rowne-360.jpg",
+    "img/scouting-plan-1280.jpg",
+    "img/scouting-plan-360.jpg",
+    "img/scouting-awp-1280.jpg",
+    "img/scouting-obcy-1280.jpg",
+    "img/scouting-veto-1280.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Co jest nowe",
+     "punkty": [
+      "Równe lobby bez dem: trzy rady z liczbami zamiast samych faktów (pierwszy obrazek).",
+      "Rady pojawiają się tylko przy różnicy większej niż przypadek, a jeden rywal nie dostaje dwóch sprzecznych poleceń.",
+      "Gdy macie swoje dema, a rywale są obcy, mapa Waszych pojedynków stoi od razu obok planu.",
+      "Klik w radę zaznacza rywala na mapie."
+     ]
+    },
+    {
+     "tytul": "Ocena krytyka i czego brakuje do 4,5",
+     "punkty": [
+      "Krytyk: 4,4 w ostatniej ocenie (v23). Próg 4,5 nie jest osiągnięty.",
+      "Dwa błędy z tej oceny są poprawione, ale nowej wersji krytyk już nie oceniał.",
+      "Wyżej oceni ją dopiero po próbie na prawdziwym lobby: trzeba sprawdzić, czy FACEIT podaje pierwsze pojedynki, AWP i wybraną mapę tak, jak zakładamy.",
+      "O rywalach na T ekran nic nie mówi."
+     ]
+    }
+   ]
+  }
+ ]
+}

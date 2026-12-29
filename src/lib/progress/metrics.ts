@@ -67,7 +67,12 @@ export interface ProgressMetricDef {
   /** Core metrics only: judged good at/past `good`, warn at/past `warn`. */
   good?: number;
   warn?: number;
-  /** Default target offered when the player sets a goal. */
+  /**
+   * Default target offered when the player sets a goal. For report metrics it is
+   * about the median of pro matches (docs/zespol/dzialy/analiza/R02/normy.txt, 30
+   * player-matches: measure again when the pro pool grows); where that table has
+   * only a few samples (trades, dry_peek) it is an estimate.
+   */
   goal?: number;
   /** Shown first on the progress page and the public profile. */
   headline?: boolean;
@@ -79,13 +84,13 @@ const ALL_PROGRESS_METRICS: ProgressMetricDef[] = [
   { key: "kd", source: "core", direction: "higher", unit: "", decimals: 2, good: 1.1, warn: 0.9, goal: 1.1 },
   { key: "kill_hs", source: "core", direction: "higher", unit: "%", decimals: 0, good: 50, warn: 35 },
   { key: "serious", source: "core", direction: "lower", unit: "", decimals: 1, good: 1, warn: 2.5, goal: 1, headline: true },
-  { key: "moving_first", source: "report", direction: "lower", unit: "%", decimals: 0, goal: 15, headline: true },
-  { key: "strafe", source: "report", direction: "lower", unit: "ms", decimals: 0, goal: 120 },
-  { key: "first_bullet", source: "report", direction: "higher", unit: "%", decimals: 0, goal: 30, headline: true },
-  { key: "hs", source: "report", direction: "higher", unit: "%", decimals: 0, goal: 40 },
-  { key: "crosshair", source: "report", direction: "lower", unit: "°", decimals: 1, goal: 8, headline: true },
+  { key: "moving_first", source: "report", direction: "lower", unit: "%", decimals: 0, goal: 20, headline: true },
+  { key: "strafe", source: "report", direction: "lower", unit: "ms", decimals: 0, goal: 55 },
+  { key: "first_bullet", source: "report", direction: "higher", unit: "%", decimals: 0, goal: 35, headline: true },
+  { key: "hs", source: "report", direction: "higher", unit: "%", decimals: 0, goal: 24 },
+  { key: "crosshair", source: "report", direction: "lower", unit: "°", decimals: 1, goal: 2.5, headline: true },
   { key: "reaction", source: "report", direction: "lower", unit: "ms", decimals: 0, goal: 350 },
-  { key: "ttd", source: "report", direction: "lower", unit: "ms", decimals: 0, goal: 600 },
+  { key: "ttd", source: "report", direction: "lower", unit: "ms", decimals: 0, goal: 210 },
   { key: "spray", source: "report", direction: "higher", unit: "%", decimals: 0, goal: 35 },
   { key: "preaim", source: "report", direction: "higher", unit: "%", decimals: 0 },
   { key: "overflick", source: "report", direction: "lower", unit: "%", decimals: 0 },
@@ -94,16 +99,16 @@ const ALL_PROGRESS_METRICS: ProgressMetricDef[] = [
   { key: "jump", source: "report", direction: "lower", unit: "", decimals: 1 },
   { key: "reload", source: "report", direction: "lower", unit: "", decimals: 1 },
   // Utility (S11)
-  { key: "flash_blind", source: "report", direction: "higher", unit: "s", decimals: 1, goal: 1.2 },
-  { key: "team_flash", source: "report", direction: "lower", unit: "s", decimals: 1, goal: 0.3 },
-  { key: "flash_follow", source: "report", direction: "higher", unit: "%", decimals: 0, goal: 60 },
+  { key: "flash_blind", source: "report", direction: "higher", unit: "s", decimals: 1, goal: 2 },
+  { key: "team_flash", source: "report", direction: "lower", unit: "s", decimals: 1, goal: 1.4 },
+  { key: "flash_follow", source: "report", direction: "higher", unit: "%", decimals: 0, goal: 30 },
   { key: "smoke_wasted", source: "report", direction: "lower", unit: "%", decimals: 0, goal: 15 },
   { key: "he_damage", source: "report", direction: "higher", unit: "HP", decimals: 0 },
   { key: "molotov_damage", source: "report", direction: "higher", unit: "HP", decimals: 0 },
-  { key: "unused_utility", source: "report", direction: "lower", unit: "$", decimals: 0, goal: 150 },
+  { key: "unused_utility", source: "report", direction: "lower", unit: "$", decimals: 0, goal: 210 },
   // Teamplay, economy, positions (S12)
-  { key: "traded_deaths", source: "report", direction: "higher", unit: "%", decimals: 0, goal: 30 },
-  { key: "trades", source: "report", direction: "higher", unit: "%", decimals: 0, goal: 50 },
+  { key: "traded_deaths", source: "report", direction: "higher", unit: "%", decimals: 0, goal: 15 },
+  { key: "trades", source: "report", direction: "higher", unit: "%", decimals: 0, goal: 31 },
   { key: "opening", source: "report", direction: "higher", unit: "%", decimals: 0, goal: 50 },
   { key: "same_spot", source: "report", direction: "lower", unit: "%", decimals: 0 },
   { key: "bad_force", source: "report", direction: "lower", unit: "", decimals: 1 },

@@ -57,6 +57,15 @@ export function moments(findings: FindingView[], kills: KillEvent[]): Moment[] {
   }));
 }
 
+/**
+ * What the mistakes list shows with nothing filtered out: everything the
+ * selected player did, else our players' mistakes, else (foreign match) everyone's.
+ */
+export function listedMoments(findings: FindingView[], kills: KillEvent[], ownSteamIds: string[], selected: string | null): Moment[] {
+  const mine = (id: string) => (selected ? id === selected : ownSteamIds.length === 0 || ownSteamIds.includes(id));
+  return moments(findings.filter((f) => mine(f.steamId)), kills);
+}
+
 // ─── Kills and numbers ───────────────────────────────────
 
 export interface RoundKill extends KillEvent {
@@ -116,6 +125,62 @@ export function isGunKill(weapon: string): boolean {
   return weapon.toLowerCase().replace(/^weapon_|_off$/g, "") in WEAPON_LABEL;
 }
 
+// ─── Guns ────────────────────────────────────────────────
+
+const GUNS = new Set(Object.values(WEAPON_LABEL));
+
+/** The guns one player had in hand. */
+export interface GunLine {
+  /** Every change of gun, oldest first. */
+  drawn: { tick: number; weapon: string }[];
+  /** What to name before the first of them; null when it can't be told. */
+  first: string | null;
+}
+
+/** This close to a body its gun can be picked up, in game units. */
+const PICKUP_U = 200;
+
+/**
+ * The stored frames know only what is in hand, not what is carried. So a gun
+ * counts as carried from the moment it was first out, and before that only the
+ * first gun drawn that wasn't picked up on the way. "Picked up" = somebody who
+ * held the same gun had died before, and the player went past the body between
+ * the death and the draw. A gun handed over by a living teammate, or bought in
+ * the last seconds before it came out, can't be told apart. Once per round.
+ */
+export function roundGuns({ frames, kills }: Pick<RoundData, "frames" | "kills">): Map<string, GunLine> {
+  const lines = new Map<string, GunLine>();
+  for (const f of frames) {
+    for (const p of f.players) {
+      if (!p.isAlive || !GUNS.has(p.weapon)) continue;
+      const line = lines.get(p.steamId) ?? { drawn: [], first: null };
+      if (line.drawn.at(-1)?.weapon !== p.weapon) line.drawn.push({ tick: f.tick, weapon: p.weapon });
+      lines.set(p.steamId, line);
+    }
+  }
+  const pickedUp = (steamId: string, gun: GunLine["drawn"][number]) => {
+    const bodies = kills.filter((k) => k.tick < gun.tick && lines.get(k.victimSteamId)?.drawn.some((d) => d.weapon === gun.weapon));
+    return bodies.some((k) =>
+      frames.some((f) => {
+        if (f.tick < k.tick || f.tick > gun.tick) return false;
+        const p = f.players.find((x) => x.steamId === steamId);
+        return !!p && Math.hypot(p.x - k.victimX, p.y - k.victimY, p.z - k.victimZ) < PICKUP_U;
+      })
+    );
+  };
+  for (const [steamId, line] of lines) line.first = line.drawn.find((g) => !pickedUp(steamId, g))?.weapon ?? null;
+  return lines;
+}
+
+/** The gun a living player plays with at `tick`; what is in hand when that isn't known. `out` = it is in hand now. */
+export function gunAt(line: GunLine | undefined, tick: number, inHand: string): { weapon: string; out: boolean } {
+  if (!line || GUNS.has(inHand)) return { weapon: inHand, out: true };
+  const gun = line.drawn.findLast((d) => d.tick <= tick)?.weapon ?? line.first;
+  return gun ? { weapon: gun, out: false } : { weapon: inHand, out: true };
+}
+
+// ─── What matters on the timeline ────────────────────────
+
 /**
  * The few mistakes worth a "!" on the timeline, by victim (a player dies once
  * a round): the serious mistake one of our players made in the 2 s before an
@@ -132,6 +197,11 @@ export function criticalMoments(findings: FindingView[], kills: RoundKill[], own
     if (k.before[k.attackerSide] - k.before[k.victimSide] <= MAX_DISADVANTAGE) out.set(k.victimSteamId, m.top);
   }
   return out;
+}
+
+/** The "!" that show: with a player selected only theirs, like the diamonds and the list. */
+export function shownCritical(critical: Map<string, FindingView>, selected: string | null): Map<string, FindingView> {
+  return selected ? new Map([...critical].filter(([victim]) => victim === selected)) : critical;
 }
 
 // ─── The whole round ─────────────────────────────────────
@@ -219,8 +289,59 @@ export function lastKillIndex(kills: RoundKill[], tick: number): number {
   return kills.findLastIndex((k) => k.tick <= tick);
 }
 
+const livesAt = (state: RoundState, l: PlayerLine, tick: number) => tick < l.until || (l.until === state.end && !l.kill);
+
 /** Players alive on both sides at `tick`. */
 export function aliveAt(state: RoundState, tick: number): Alive {
-  const count = (s: Side) => state.lines[s].filter((l) => tick < l.until || (l.until === state.end && !l.kill)).length;
+  const count = (s: Side) => state.lines[s].filter((l) => livesAt(state, l, tick)).length;
   return { CT: count("CT"), T: count("T") };
+}
+
+/**
+ * Is this player alive at `tick`? Ask this, never `isAlive` of the last sample:
+ * it still says yes for a moment after the kill, and for good when the round ends with it.
+ */
+export function isLiving(state: RoundState, steamId: string, tick: number): boolean {
+  return [...state.lines.CT, ...state.lines.T].some((l) => l.steamId === steamId && livesAt(state, l, tick));
+}
+
+// ─── Stepping from event to event ────────────────────────
+
+/** Something worth stopping at: a death, the plant or a serious mistake. */
+export interface RoundEvent {
+  tick: number;
+  /** Names it within the round, also when two happen on one tick. */
+  key: string;
+  /** The mistake to light up on the list and the map. */
+  finding: FindingView | null;
+}
+
+export const deathKey = (victimSteamId: string): string => `d:${victimSteamId}`;
+export const mistakeKey = (id: string): string => `f:${id}`;
+
+/** Oldest first. A serious mistake that ended in a death is one event with it. */
+export function roundEvents(state: RoundState, listed: Moment[]): RoundEvent[] {
+  const serious = listed.filter((m) => m.top.severity === "high");
+  const died = new Map(serious.flatMap((m) => (m.death ? [[m.death.victimSteamId, m.top] as const] : [])));
+  const out: RoundEvent[] = state.kills.map((k) => ({ tick: k.tick, key: deathKey(k.victimSteamId), finding: died.get(k.victimSteamId) ?? null }));
+  const dead = new Set(state.kills.map((k) => k.victimSteamId));
+  for (const m of serious) {
+    if (!m.death || !dead.has(m.death.victimSteamId)) out.push({ tick: m.top.tick, key: mistakeKey(m.top.id), finding: m.top });
+  }
+  if (state.plant) out.push({ tick: state.plant.tick, key: "plant", finding: null });
+  return out.sort((a, b) => a.tick - b.tick);
+}
+
+/** Playing this long after a jump still counts as standing at its event, so quick presses move on. */
+const STEP_GRACE = 1.5 * TICK_RATE;
+
+/**
+ * The next (+1) or previous (-1) event from `at`. Every event is opened `lead`
+ * ticks before it happens; `aim` = the event jumped to last.
+ */
+export function stepEvent(events: RoundEvent[], at: number, dir: 1 | -1, lead: number, aim: string | null): RoundEvent | null {
+  const i = events.findIndex((e) => e.key === aim);
+  const since = i < 0 ? Infinity : at - (events[i].tick - lead);
+  if (since >= -1 && since < STEP_GRACE) return events[i + dir] ?? null;
+  return (dir > 0 ? events.find((e) => e.tick - lead > at + 1) : events.findLast((e) => e.tick - lead < at - 1)) ?? null;
 }

@@ -45,7 +45,8 @@ test("ty vs pro: T/CT przy mapie zmienia tylko mapę, a role nie mają filtra po
 
 test("mapa bez danych zostaje wybrana, ekran mówi, że ich nie ma", async ({ page }) => {
   await page.goto("/play-like-pro?map=de_nuke");
-  await expect(page.getByLabel("Mapa", { exact: true })).toHaveValue("de_nuke");
+  // By role: while the page streams in, React keeps a hidden second copy of it.
+  await expect(page.getByRole("combobox", { name: "Mapa" })).toHaveValue("de_nuke");
   await expect(page.getByText("Brak twoich meczów na tej mapie i stronie.")).toBeVisible();
   await expect(page.getByTestId("vs-pro-times")).toHaveCount(0);
   await page.getByRole("link", { name: "Pokaż wszystkie mecze" }).click();

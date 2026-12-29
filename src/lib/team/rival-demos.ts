@@ -11,8 +11,9 @@
  */
 import type { PrismaClient } from "@prisma/client";
 import type { Locale } from "@/lib/i18n/config";
-import { queueStage, type QueueStage } from "@/lib/library";
+import { getQueueItems, queueStage, type QueueStage } from "@/lib/library";
 import { faceitIdFromFileName } from "@/lib/parsers/match-date";
+import { failureReason, type FailureReason } from "@/lib/uploads/failure";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { CORE_SIZE, SAME_TEAM_PLAYERS, detectTeams, type DetectedTeam, type Lineup } from "./detect";
 import { uniqueDemos, withTeamLock, type MatchHead, type TeamContext } from "./load";
@@ -197,8 +198,12 @@ export interface RivalDemo {
   fileName: string;
   stage: QueueStage;
   progress: number;
-  /** Uploaded by the viewer: only they can run it again. */
-  mine: boolean;
+  /** Seconds until it should be ready; null when unknown (a teammate's demo, no analysis to go by). */
+  readyInS: number | null;
+  /** Why it failed; null while it hasn't. */
+  failure: FailureReason | null;
+  /** The viewer's own, and running it again could end differently. */
+  retryable: boolean;
   /** Analysed: "Mirage", the rival's score first (null while the rival is unknown), who they played. */
   map: string | null;
   score: [number, number] | null;
@@ -303,7 +308,7 @@ export async function loadRivalDemos(prisma: PrismaClient, ctx: Ctx, rivalId: st
         uploads: {
           where: { deletedAt: null },
           orderBy: { createdAt: "asc" },
-          select: { id: true, userId: true, fileName: true, status: true, progress: true, updatedAt: true, match: { select: HEAD } },
+          select: { id: true, userId: true, fileName: true, status: true, progress: true, error: true, updatedAt: true, match: { select: HEAD } },
         },
       },
     });
@@ -320,6 +325,10 @@ export async function loadRivalDemos(prisma: PrismaClient, ctx: Ctx, rivalId: st
       if (!rival) return null;
     }
   }
+
+  // The waiting time counts every analysis on the server, so it comes from the player's own queue.
+  const waiting = rival.uploads.some((u) => u.userId === viewerId && u.status !== "COMPLETED");
+  const queue = new Map(waiting ? (await getQueueItems(prisma, viewerId)).map((i) => [i.id, i]) : []);
 
   const { steamIds } = rival;
   const others = await prisma.teamRival.findMany({
@@ -347,7 +356,9 @@ export async function loadRivalDemos(prisma: PrismaClient, ctx: Ctx, rivalId: st
         fileName: u.fileName,
         stage: queueStage(u.status),
         progress: u.progress,
-        mine: u.userId === viewerId,
+        readyInS: queue.get(u.id)?.readyInS ?? null,
+        failure: u.status === "FAILED" ? failureReason(u.error) : null,
+        retryable: queue.get(u.id)?.retryable ?? false,
         map: m ? mapDisplayName(m.map) : null,
         score: m && side ? scoreOf(m, side) : null,
         opponent:
@@ -367,7 +378,8 @@ export async function loadRivalDemos(prisma: PrismaClient, ctx: Ctx, rivalId: st
     players: steamIds.flatMap((id) => names.get(id) ?? []),
     ready,
     demos,
-    ask: options.map(({ steamIds: ids, ...o }) => ({ ...o, knownAs: findSameRival(ids, others)?.name ?? null })),
+    // A rival the team already scouts is the likelier answer.
+    ask: options.map(({ steamIds: ids, ...o }) => ({ ...o, knownAs: findSameRival(ids, others)?.name ?? null })).sort((a, b) => Number(b.knownAs != null) - Number(a.knownAs != null)),
   };
 }
 

@@ -1,6 +1,6 @@
 /**
  * Weekly challenges (S25): three goals a week, the same for every player
- * ("first shots while moving at most 15% in 3 matches"), so friends race on
+ * ("first shots while moving at most 20% in 3 matches"), so friends race on
  * the same thing. Picked deterministically from the week (Monday in
  * Europe/Warsaw, weekStartOf from the coach plan), judged on the progress
  * metrics of the week's matches — nothing is stored. Pure, covered by
@@ -21,23 +21,31 @@ export interface ChallengeDef {
   matches: number;
 }
 
-/** Thresholds are the progress goals' defaults (PROGRESS_METRICS `goal`), reachable in a good match. */
-export const CHALLENGE_POOL: ChallengeDef[] = [
-  { id: "still-15", group: "aim", metric: "moving_first", target: 15, matches: 3 },
-  { id: "first-bullet-30", group: "aim", metric: "first_bullet", target: 30, matches: 3 },
-  { id: "crosshair-8", group: "aim", metric: "crosshair", target: 8, matches: 3 },
-  { id: "kill-hs-50", group: "aim", metric: "kill_hs", target: 50, matches: 2 },
-  { id: "rating-110", group: "core", metric: "rating", target: 1.1, matches: 3 },
-  { id: "adr-80", group: "core", metric: "adr", target: 80, matches: 3 },
-  { id: "kd-110", group: "core", metric: "kd", target: 1.1, matches: 3 },
-  { id: "serious-1", group: "core", metric: "serious", target: 1, matches: 2 },
-  { id: "flash-12", group: "utility", metric: "flash_blind", target: 1.2, matches: 2 },
-  { id: "unused-150", group: "utility", metric: "unused_utility", target: 150, matches: 3 },
-  { id: "team-flash-03", group: "utility", metric: "team_flash", target: 0.3, matches: 3 },
-  { id: "traded-30", group: "team", metric: "traded_deaths", target: 30, matches: 3 },
-  { id: "trades-50", group: "team", metric: "trades", target: 50, matches: 2 },
-  { id: "opening-50", group: "team", metric: "opening", target: 50, matches: 3 },
-];
+/** One number for a goal and a challenge: the metric's default goal (its "good" mark when it has none), reachable in a good match. */
+const goalOf = (metric: ProgressMetricKey): number => {
+  const def = progressMetric(metric);
+  return def?.goal ?? def?.good ?? 0;
+};
+
+/** The id only seeds the weekly draw, so it stays as it is when a target changes: the week's set stays the same. */
+export const CHALLENGE_POOL: ChallengeDef[] = (
+  [
+    { id: "still-15", group: "aim", metric: "moving_first", matches: 3 },
+    { id: "first-bullet-30", group: "aim", metric: "first_bullet", matches: 3 },
+    { id: "crosshair-8", group: "aim", metric: "crosshair", matches: 3 },
+    { id: "kill-hs-50", group: "aim", metric: "kill_hs", matches: 2 },
+    { id: "rating-110", group: "core", metric: "rating", matches: 3 },
+    { id: "adr-80", group: "core", metric: "adr", matches: 3 },
+    { id: "kd-110", group: "core", metric: "kd", matches: 3 },
+    { id: "serious-1", group: "core", metric: "serious", matches: 2 },
+    { id: "flash-12", group: "utility", metric: "flash_blind", matches: 2 },
+    { id: "unused-150", group: "utility", metric: "unused_utility", matches: 3 },
+    { id: "team-flash-03", group: "utility", metric: "team_flash", matches: 3 },
+    { id: "traded-30", group: "team", metric: "traded_deaths", matches: 3 },
+    { id: "trades-50", group: "team", metric: "trades", matches: 2 },
+    { id: "opening-50", group: "team", metric: "opening", matches: 3 },
+  ] satisfies Omit<ChallengeDef, "target">[]
+).map((c) => ({ ...c, target: goalOf(c.metric) }));
 
 export const CHALLENGES_PER_WEEK = 3;
 

@@ -29,14 +29,16 @@ export function LiveProvider({ matchId, viewer, children }: LiveProviderProps) {
   const t = useT();
   const [controller, setController] = useState<LiveController | null>(null);
   const teamId = viewer.team?.id;
+  const { userId } = viewer;
 
   useEffect(() => {
     if (!teamId) return;
     const c = new LiveController({
       matchId,
+      userId,
       stage,
       autoJoin: new URLSearchParams(window.location.search).get("live") === "1",
-      onNotice: (notice) => toast({ title: t(`replay2d.live.${notice}`), variant: notice === "failed" ? "error" : "info" }),
+      onNotice: (notice, name = "") => toast({ title: t(`replay2d.live.${notice}`, { name }), variant: notice === "failed" ? "error" : "info" }),
     });
     setController(c);
     const unmount = c.mount();
@@ -44,7 +46,7 @@ export function LiveProvider({ matchId, viewer, children }: LiveProviderProps) {
       unmount();
       setController(null);
     };
-  }, [matchId, teamId, stage, toast, t]);
+  }, [matchId, teamId, userId, stage, toast, t]);
 
   return <LiveContext.Provider value={{ matchId, viewer, controller }}>{children}</LiveContext.Provider>;
 }
@@ -61,4 +63,9 @@ export function useLive(): (LiveContextValue & { controller: LiveController; vie
     () => null
   );
   return context && controller && view ? { ...context, controller, view } : null;
+}
+
+/** The leader has the controls now: ours are there to look around alone, not the main thing to press. */
+export function useFollowingLive(): boolean {
+  return useLive()?.view.role === "following";
 }
