@@ -398,7 +398,7 @@ const noteOf = (id: string, tick: number, text: string, shape: NoteShape): Repla
 });
 const film = ownClipDrawings(3, { from: 1000, to: 1640 }, {
   viewerId: "me",
-  sketch: { round: 3, tick: 1200, shapes: [pin] },
+  sketches: [{ round: 3, tick: 1200, shapes: [pin] }],
   notes: [noteOf("coach", 1100, "coach's words", arrow), noteOf("me", 1300, "mine", arrow), { ...noteOf("me", 1300, "round 4", arrow), roundNumber: 4 }],
 });
 check("clip: my sketch and my notes, never a teammate's", film.length === 2 && film[0].shapes[0].type === "pin" && film[1].text === "mine");

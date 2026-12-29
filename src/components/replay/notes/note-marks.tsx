@@ -87,7 +87,7 @@ export function NoteMarks() {
       style={{ left: m.x - 7 - (m.flip ? m.tail : 0), top: ROW_Y }}
     >
       {m.flip && m.items.length}
-      <Pencil size={14} strokeWidth={2.25} className="shrink-0 fill-current data-[draft=true]:fill-none" data-draft={m.items[0].draft} />
+      <Pencil size={14} strokeWidth={2.25} className="shrink-0 fill-current data-[draft=true]:fill-none" data-draft={m.items.some((i) => i.draft)} />
       {m.tail > 0 && !m.flip && m.items.length}
     </span>
   ));

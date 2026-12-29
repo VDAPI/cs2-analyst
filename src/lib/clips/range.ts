@@ -91,19 +91,19 @@ export function drawingsIn(all: readonly ClipDrawing[], range: ClipRange): ClipD
 }
 
 /**
- * What this person drew around the range: the unsaved sketch, then their own
+ * What this person drew around the range: the unsaved sketches, then their own
  * saved notes. Teammates' notes stay on the team's map: a clip leaves the team.
  */
 export function ownClipDrawings(
   round: number,
   range: ClipRange,
-  from: { viewerId: string; sketch: { round: number; tick: number; shapes: NoteShape[] } | null; notes: readonly ReplayNote[] }
+  from: { viewerId: string; sketches: readonly { round: number; tick: number; shapes: NoteShape[] }[]; notes: readonly ReplayNote[] }
 ): ClipDrawing[] {
-  const { sketch, notes, viewerId } = from;
+  const { sketches, notes, viewerId } = from;
   const saved = notes
     .filter((n) => n.roundNumber === round && n.author.id === viewerId)
     .map((n) => ({ tick: n.tick, shapes: noteShapes(n), ...(n.text && { text: n.text }) }));
-  const now = sketch?.round === round ? [{ tick: sketch.tick, shapes: sketch.shapes }] : [];
+  const now = sketches.filter((s) => s.round === round).map(({ tick, shapes }) => ({ tick, shapes }));
   return drawingsIn([...now, ...saved], range);
 }
 

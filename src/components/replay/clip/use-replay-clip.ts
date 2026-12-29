@@ -11,21 +11,21 @@ import { killsIn, ownClipDrawings, replayClipShare, topFragger, type ClipRange }
 import { useT } from "@/lib/i18n/client";
 import { clockAt } from "@/lib/replay/clock";
 import { useReplayPlayer, type LoadedRound } from "@/stores/replay-player";
-import { useNotes } from "../notes/notes-store";
+import { newSketches, useNotes } from "../notes/notes-store";
 import { useClipStore } from "./clip-store";
 
-/** The viewer's sketch and saved drawings around the range. Keeps its identity while they stay the same. */
+/** The viewer's sketches and saved drawings around the range. Keeps its identity while they stay the same. */
 function useDrawings(round: number, range: ClipRange): ClipDrawing[] {
   const viewerId = useNotes((s) => s.viewerId);
   const notes = useNotes((s) => s.notes);
-  // A changed note not saved yet: the film has the saved one, like the map.
-  const sketch = useNotes((s) => (s.sketch?.noteId ? null : s.sketch));
+  const sketch = useNotes((s) => s.sketch);
+  const drafts = useNotes((s) => s.drafts);
   const last = useRef<ClipDrawing[]>([]);
   return useMemo(() => {
-    const next = ownClipDrawings(round, range, { viewerId, sketch, notes });
+    const next = ownClipDrawings(round, range, { viewerId, sketches: newSketches({ sketch, drafts }), notes });
     if (JSON.stringify(next) !== JSON.stringify(last.current)) last.current = next;
     return last.current;
-  }, [viewerId, notes, sketch, round, range]);
+  }, [viewerId, notes, sketch, drafts, round, range]);
 }
 
 /** Whoever the camera could follow: the selected player, else the one with the most kills in the range. */

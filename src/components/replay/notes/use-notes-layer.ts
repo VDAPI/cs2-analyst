@@ -7,7 +7,7 @@ import { playhead, useReplayPlayer } from "@/stores/replay-player";
 import { useClipStore } from "../clip/clip-store";
 import { useStage, useStageLayer, type StageLayer } from "../stage/stage-context";
 import { drawNoteShapes, shapeCovers } from "./draw-shapes";
-import { focusNow, useNotesApi } from "./notes-store";
+import { focusNow, newSketches, useNotesApi } from "./notes-store";
 
 /** Drawings step back behind the one whose sentence is shown, or behind a sketch. */
 const OTHERS_ALPHA = 0.2;
@@ -26,7 +26,7 @@ export function useNotesLayer() {
       draw: ({ ctx, tick, project, ui }) => {
         const { playing, round } = useReplayPlayer.getState();
         const state = store.getState();
-        const { notes, sketch, drafts, drawing, leader, viewerId } = state;
+        const { notes, drawing, leader, viewerId } = state;
         const { noteId, sketching, hidden } = focusNow(state, tick);
         // On the film every one of them is at full strength.
         const cutting = useClipStore.getState().range !== null;
@@ -38,8 +38,7 @@ export function useNotesLayer() {
         // The leader's sketch is on the map of a viewer, not the viewer's own.
         if (drawing || playing || leader) return;
         const waiting = noteId ? others : 1;
-        for (const s of drafts) if (!s.noteId && s.round === round?.number) drawNoteShapes(ctx, s.shapes, project, ui, noteAlpha(s.tick, tick) * waiting);
-        if (sketch && !sketch.noteId && sketch.round === round?.number) drawNoteShapes(ctx, sketch.shapes, project, ui, noteAlpha(sketch.tick, tick) * waiting);
+        for (const s of newSketches(state)) if (s.round === round?.number) drawNoteShapes(ctx, s.shapes, project, ui, noteAlpha(s.tick, tick) * waiting);
       },
       covers: (project, ui) => {
         const { round } = useReplayPlayer.getState();

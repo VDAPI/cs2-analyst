@@ -44,6 +44,10 @@ const keeps = (s: Sketch, notes: ReplayNote[]): boolean => {
 export const unsaved = ({ sketch, drafts, notes }: Pick<NotesState, "sketch" | "drafts" | "notes">): Sketch[] =>
   sketch && keeps(sketch, notes) ? [...drafts, sketch] : drafts;
 
+/** New drawings not saved yet, the last one first. A changed note waits on the list: the map and the film have its saved version. */
+export const newSketches = ({ sketch, drafts }: Pick<NotesState, "sketch" | "drafts">): Sketch[] =>
+  (sketch ? [sketch, ...drafts] : drafts).filter((s) => !s.noteId && s.shapes.length > 0);
+
 export interface NotesState {
   viewerId: string;
   canWrite: boolean;
@@ -106,6 +110,7 @@ export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreAp
   const audience = notesAudience(viewer);
   /** Latest answer wins; a write makes older reads stale. */
   let request = 0;
+  let reading = 0;
   let sketches = 0;
 
   async function send<T>(path: string, method: string, body?: unknown): Promise<T | null> {
@@ -130,6 +135,8 @@ export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreAp
     const written = (notes: ReplayNote[]) => {
       request++;
       set({ notes: orderNotes(notes), status: "ready" });
+      // The read it made stale may have had news from the team.
+      if (reading > 0) void get().reloadNotes();
     };
     const putAside = (): Sketch[] => unsaved(get());
     /** Takes the pencil to the sketch's own moment. */
@@ -161,7 +168,9 @@ export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreAp
 
       reloadNotes: async () => {
         const mine = ++request;
+        reading++;
         const data = await send<{ notes: ReplayNote[] }>("", "GET");
+        reading--;
         if (request !== mine) return;
         // A failed refresh keeps what is on the screen.
         if (data) set({ notes: orderNotes(data.notes), status: "ready" });
@@ -228,6 +237,13 @@ export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreAp
       save: async () => {
         const { sketch, saving } = get();
         if (!sketch || sketchEmpty(sketch) || saving) return false;
+        // Without the list a changed note would look like a new one, and the new one like the only one.
+        if (get().status !== "ready") {
+          set({ saving: true });
+          await get().reloadNotes();
+          set({ saving: false });
+          if (get().status !== "ready") return false;
+        }
         // Nothing changed: the team needn't watch it again.
         if (!keeps(sketch, get().notes)) {
           get().stopDrawing();

@@ -31,7 +31,7 @@ import { bodyLimitFor } from "@/lib/security/body-limit";
 import { shapeCovers } from "@/components/replay/notes/draw-shapes";
 import { notesFocus, type FocusInput } from "@/components/replay/notes/focus";
 import { boxCovers, calmCorner, quietSide, quietSpot } from "@/components/replay/notes/quiet-side";
-import { createNotesStore, unsaved } from "@/components/replay/notes/notes-store";
+import { createNotesStore, newSketches, unsaved } from "@/components/replay/notes/notes-store";
 import { nextStep, orderNotes, withSketches } from "@/components/replay/notes/order";
 import { readUnsaved, storeUnsaved } from "@/components/replay/notes/unsaved";
 import type { ReplayViewer } from "@/lib/replay/types";
@@ -207,7 +207,7 @@ check("fades at the ends", noteAlpha(1000, 1000 + 185) > 0 && noteAlpha(1000, 10
   const note = { id: "n1", roundNumber: 3, tick: 1000, clock: 75, text: "Idź schodami", drawing: { v: 1, shapes: [pin] }, shared: false, seen: true, createdAt: "1", author: { id: "kuba", name: "kuba" }, canDelete: true } as unknown as ReplayNote;
   const start = () => {
     const store = createNotesStore("m", player);
-    store.setState({ notes: [note] });
+    store.setState({ notes: [note], status: "ready" });
     // The sketch only: this test has no playback.
     store.setState({ drawing: true, sketch: { id: "n1", noteId: "n1", round: 3, tick: 1000, clock: "1:15", shapes: [pin], text: note.text, maxText: 140, past: [] } });
     return store;
@@ -248,11 +248,38 @@ check("fades at the ends", noteAlpha(1000, 1000 + 185) > 0 && noteAlpha(1000, 10
   check("nothing waits: nothing kept", box.size === 0);
   box.set("cs2a:replay-unsaved:m:kuba", '{"v":1,"sketches":[{"id":1},null]}');
   check("broken data is ignored", readUnsaved("m", "kuba").length === 0);
+  const film = start();
+  film.setState({ drafts: [{ ...film.getState().sketch!, id: "s2", noteId: null }] });
+  check("the map and the film have waiting drawings, never a change of a saved note", newSketches(film.getState()).map((s) => s.id).join() === "s2");
   const busy = start();
   busy.setState({ saving: true });
   busy.getState().setText("za późno");
   busy.getState().addShape(pin);
   check("nothing is added while it is being saved", busy.getState().sketch?.text === note.text && busy.getState().sketch?.shapes.length === 1);
+}
+
+// ─── Saving before the list came ───────────────────────────
+async function early() {
+  const saved = { id: "n1", roundNumber: 3, tick: 1000, clock: 75, text: "Stara", drawing: { v: 1, shapes: [pin] }, seen: true, createdAt: "1", author: { id: "kuba", name: "kuba" } } as unknown as ReplayNote;
+  const calls: string[] = [];
+  let online = true;
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    calls.push(`${method} ${url.replace("/api/matches/m/notes", "")}`);
+    if (!online) return new Response("{}", { status: 500 });
+    return Response.json(method === "GET" ? { notes: [saved, { ...saved, id: "n2", createdAt: "2" }] } : { note: { ...saved, text: "Nowa" } });
+  }) as typeof fetch;
+  const open = () => {
+    const store = createNotesStore("m", { userId: "kuba", isUploader: true, team: null } as unknown as ReplayViewer);
+    store.setState({ drawing: true, sketch: { id: "n1", noteId: "n1", round: 3, tick: 1000, clock: "1:15", shapes: [pin], text: "Nowa", maxText: 140, past: [] } });
+    return store;
+  };
+  const store = open();
+  const ok = await store.getState().save();
+  check("a changed note saved before the list came changes that note, and the list is whole", ok && calls.join() === "GET ,PATCH /n1" && store.getState().notes.length === 2 && store.getState().notes[0].text === "Nowa");
+  online = false;
+  const off = open();
+  check("no list, no save: the sketch stays", !(await off.getState().save()) && off.getState().sketch?.text === "Nowa" && !off.getState().saving);
 }
 
 // ─── Order: one after another ──────────────────────────────
@@ -267,6 +294,8 @@ check("stops at the ends", nextStep(list, "c", 1) === null && nextStep(list, "a"
 const rowIds = withSketches(list, [{ round: 9, tick: 1, id: "z" }, { round: 3, tick: 850, id: "y" }, { round: 1, tick: 5, id: "x" }]).map((r) => r.note?.id ?? r.sketch?.id);
 check("unsaved sketches stand at their moments", rowIds.join("") === "xabycz");
 
+async function main() {
+await early();
 let failed = 0;
 for (const [label, ok] of checks) {
   if (!ok) failed++;
@@ -274,3 +303,5 @@ for (const [label, ok] of checks) {
 }
 console.log(`\n${checks.length - failed}/${checks.length} checks passed`);
 if (failed) process.exit(1);
+}
+void main();
