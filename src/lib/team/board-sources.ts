@@ -12,7 +12,6 @@ import { reportLanes } from "./breakdown-text";
 import { findRivalMatches, findTeamMatches, type MatchHead, type TeamContext } from "./load";
 import { getMatchTeamReport } from "./map-report";
 import { BUY_LETTER, roundName } from "./match-view";
-import { playKey, playOf } from "./plays";
 import { loadRivalList } from "./rival-list";
 import { rivalSideInMatch } from "./roster";
 
@@ -89,8 +88,10 @@ export async function loadRoundPlays(prisma: PrismaClient, t: TFunction, ctx: Te
 export function playGroups(t: TFunction, map: string, rounds: RoundBreakdown[]): PlayGroup[] {
   const groups = new Map<string, { side: BoardSide; name: string; rounds: RoundBreakdown[] }>();
   for (const r of rounds) {
-    const key = `${r.side}|${r.side === "T" ? playKey(playOf(map, r)) : roundName(t, map, r)}`;
-    const group = groups.get(key) ?? { side: r.side, name: roundName(t, map, r), rounds: [] };
+    // By the name the list shows, so one play never makes two rows that read the same.
+    const name = roundName(t, map, r);
+    const key = `${r.side}|${name}`;
+    const group = groups.get(key) ?? { side: r.side, name, rounds: [] };
     group.rounds.push(r);
     groups.set(key, group);
   }

@@ -461,7 +461,7 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
         {canEdit && <ToolRail tools={tools} className={cn("border-t border-[var(--border)]", casting && "max-lg:hidden lg:pointer-events-none lg:opacity-35", "lg:col-start-1 lg:row-span-2 lg:row-start-2 lg:border-r lg:border-t-0")} />}
 
         {wide && casting && castList("col-start-3 row-span-2 row-start-2 border-l border-[var(--border)]")}
-        <div data-strip={!panelOpen} data-end="true" className={cn(casting && "hidden", "group/col flex min-w-0 flex-col border-t border-[var(--border)] lg:col-start-3 lg:row-span-2 lg:row-start-2 lg:min-h-0 lg:border-l lg:border-t-0")}>
+        <div data-strip={!panelOpen} data-end="true" className={cn("group/col flex min-w-0 flex-col border-t border-[var(--border)] lg:col-start-3 lg:row-span-2 lg:row-start-2 lg:min-h-0 lg:border-l lg:border-t-0", casting && "hidden")}>
           <StepPanel
             steps={steps}
             step={step}
