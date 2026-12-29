@@ -11,21 +11,31 @@ import type { BoardDoc } from "./use-board-doc";
 const select =
   "h-10 w-full min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface-4)] px-3 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:shadow-[0_0_0_3px_var(--accent-glow)] focus:outline-none pointer-coarse:h-11 pointer-coarse:text-base";
 
+const choice = (on: boolean) =>
+  cn(
+    "h-[38px] truncate px-2 text-sm font-semibold focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none pointer-coarse:h-[42px]",
+    on ? "bg-[var(--accent-muted)] text-[var(--text-primary)]" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+  );
+
 /** Name, map, side and rival of a tactic; every change saves itself like the board does. */
 export function BoardSettings({
   doc,
   maps,
   rivals,
+  theirs,
   onChange,
   onClose,
 }: {
   doc: BoardDoc;
   maps: string[];
   rivals: Array<{ id: string; name: string }>;
+  /** The chosen rival plays it, not we. */
+  theirs: boolean;
   onChange: (patch: Partial<BoardDoc>, key?: string) => void;
   onClose: () => void;
 }) {
   const t = useT();
+  const rival = rivals.find((r) => r.id === doc.rivalId);
   const sides: Array<[BoardSide | null, string]> = [
     ["T", "T"],
     ["CT", "CT"],
@@ -58,7 +68,7 @@ export function BoardSettings({
                   type="button"
                   onClick={() => onChange({ side })}
                   aria-pressed={doc.side === side}
-                  className={cn("h-[38px] text-sm font-semibold focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none pointer-coarse:h-[42px]", doc.side === side ? "bg-[var(--accent-muted)] text-[var(--text-primary)]" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]")}
+                  className={choice(doc.side === side)}
                 >
                   {label}
                 </button>
@@ -78,6 +88,21 @@ export function BoardSettings({
               ))}
             </select>
           </label>
+        )}
+        {rival && (
+          <div className="grid gap-1.5" role="group" aria-label={t("teamTactics.whoPlays")}>
+            {t("teamTactics.whoPlays")}
+            <div className="grid grid-cols-2 overflow-hidden rounded-lg border border-[var(--border)]">
+              {[
+                { on: false, label: t("teamTactics.we") },
+                { on: true, label: rival.name },
+              ].map(({ on, label }) => (
+                <button key={String(on)} type="button" onClick={() => onChange({ data: { ...doc.data, theirs: on } })} aria-pressed={theirs === on} className={choice(theirs === on)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
         )}
       </div>
     </Dialog>

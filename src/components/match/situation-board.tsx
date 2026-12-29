@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils/cn";
 import { DeathsPanel } from "./deaths-panel";
 import { RoundLine, RoundLineLegend } from "./round-line";
 import { SituationDialog } from "./situation-dialog";
-import { InsightItem, RoundChips } from "./situation-list";
+import { InsightDetails, InsightItem, RoundChips } from "./situation-list";
 import { SituationStage } from "./situation-stage";
 import type { DeathView, InsightView, SituationView } from "./situation-view";
 import { SituationWatch } from "./situation-watch";
@@ -33,8 +33,8 @@ export interface ClipSource {
 
 /** Id of the costly situations none of the causes covers. */
 const REST = "rest";
-/** With this few lines beside the clip there is room for the numbers of the moment. */
-const ROOM_FOR_MOMENT = 2;
+/** A round picked on the line that no list holds: only on the clip. */
+const ROUND = "round";
 
 interface Watching {
   keys: string[];
@@ -56,13 +56,16 @@ const NUMBERS = "raport.liczby";
 /**
  * The first tab of a report: the whole match as one line of rounds, what cost
  * the player beside one big clip that plays by itself, and under them every
- * death and the numbers. The line, the list and the clip share one pick.
+ * death and the numbers. The line, the list and the clip share one pick: a
+ * round or a chip changes the clip, the clip opens its window.
  */
 export function SituationBoard({
   halves,
   situations,
   insights,
+  best,
   title,
+  cost,
   deathList,
   crop,
   numbers,
@@ -74,8 +77,12 @@ export function SituationBoard({
   /** Every situation, and a clip for each death without one; what cost nothing opens from a link or the death list. */
   situations: SituationView[];
   insights: InsightView[];
+  /** Rounds with 3 kills or more, the best first: what to watch when nothing was costly. */
+  best: string[];
   /** "kosztownych sytuacji" in the right form, for the count in front of it. */
   title: string;
+  /** "w 5 przegranych rundach": what the situations led to. */
+  cost: string | null;
   /** Every death of the player. */
   deathList: { items: DeathView[]; patterns: DeathPatterns };
   /** Drawn part of the radar. */
@@ -90,7 +97,7 @@ export function SituationBoard({
   const costly = useMemo(() => situations.filter((s) => s.costly).map((s) => s.key), [situations]);
   const deathKeys = useMemo(() => deathList.items.map((d) => d.key), [deathList]);
   /** The list a linked clip belongs to, for the arrows. */
-  const listOf = (key: string) => [costly, deathKeys].find((l) => l.includes(key)) ?? [key];
+  const listOf = (key: string) => [costly, deathKeys, best].find((l) => l.includes(key)) ?? [key];
   const [watching, setWatching] = useState<Watching | null>(() =>
     initialKey && byKey.has(initialKey)
       ? { key: initialKey, cause: null, keys: listOf(initialKey) }
@@ -121,14 +128,11 @@ export function SituationBoard({
   const picked = insights.find((i) => i.id === pick.id);
   const proItem = insights.findIndex((i) => i.number?.beside?.label === t("raport.gora.metric.pro"));
   const marked = new Set(keysOf(hover ?? pick.id).map((k) => (byKey.get(k) as SituationView).round));
-  const moment = insights.length <= ROOM_FOR_MOMENT && rest.length === 0 && shown?.death != null;
-  const rows = insights.length + (rest.length > 0 ? 1 : 0) + (moment ? 1 : 0);
+  const rows = insights.length + (rest.length > 0 ? 1 : 0);
 
   const openRound = (r: LineRound) => {
     if (!r.clip) return;
-    const id = keysOf(pick.id).includes(r.clip) ? pick.id : (insights.find((i) => i.keys.includes(r.clip as string))?.id ?? (rest.includes(r.clip) ? REST : null));
-    if (id) choose(id, r.clip);
-    watch(r.clip, null, r.costly ? costly : deathKeys);
+    choose([pick.id, ...insights.map((i) => i.id), REST].find((id) => keysOf(id).includes(r.clip as string)) ?? ROUND, r.clip);
   };
 
   const dialog = watching && (
@@ -141,7 +145,12 @@ export function SituationBoard({
       onClose={close}
     />
   );
-  const watchable = costly.length > 0 ? costly : deathKeys;
+  const calm = costly.length === 0;
+  const watchable = !calm ? costly : best.length > 0 ? best : deathKeys;
+  /** After "Obejrzyj"; on a phone only read out. */
+  const watchWhat = !calm
+    ? costly.length > 1 && t("raport.gora.watchAll", { n: costly.length })
+    : t(best.length > 1 ? "raport.gora.watchBest" : best.length === 1 ? "raport.gora.watchBestOne" : "raport.gora.watchDeaths", { n: best.length });
   // Right of the list on a wide screen, under the picked line elsewhere; the same element, so it never reloads.
   const stage = shown && (
     <div
@@ -149,11 +158,14 @@ export function SituationBoard({
       style={{ "--rows": rows } as React.CSSProperties}
       className="min-w-0 border-b border-[var(--border)] @[60rem]/studio:col-start-2 @[60rem]/studio:[grid-row:1/span_var(--rows)] @[60rem]/studio:border-b-0"
     >
-      <SituationStage situation={shown} cause={picked?.cause ?? null} source={source} held={watching != null} onOpen={() => watch(shown.key, picked?.cause ?? null, picked?.keys ?? rest)} />
+      <SituationStage situation={shown} cause={picked?.cause ?? null} source={source} held={watching != null} onOpen={() => watch(shown.key, picked?.cause ?? null, picked?.keys ?? (pick.id === REST ? rest : listOf(shown.key)))} />
+      {picked && (picked.number || picked.keys.length > 1) && (
+        <InsightDetails insight={picked} situations={byKey} shown={pick.key} proTour={false} onPick={(key) => choose(picked.id, key)} className="px-3 pb-3 pt-1 sm:px-5 @[60rem]/studio:hidden" />
+      )}
     </div>
   );
   // One flat list: moving the clip under another line keeps it mounted.
-  const column = insights.flatMap((insight, i) => [
+  const column = [pick.id === ROUND && stage, ...insights.flatMap((insight, i) => [
     <InsightItem
       key={insight.id}
       insight={insight}
@@ -167,7 +179,7 @@ export function SituationBoard({
       onPoint={(on) => setHover(on ? insight.id : null)}
     />,
     pick.id === insight.id && stage,
-  ]);
+  ])];
   if (rest.length > 0) {
     column.push(
       <div
@@ -193,23 +205,24 @@ export function SituationBoard({
     <div className="space-y-3">
       <Studio inset>
         <div data-tour="summary" className="border-b border-[var(--border)]">
-          <div className="flex min-h-14 items-center gap-x-2 px-3 sm:gap-x-4 sm:px-5">
+          <div className="flex min-h-14 items-center gap-x-2 px-3 pb-1.5 pt-1 sm:min-h-14 sm:pb-0 sm:gap-x-4 sm:px-5 sm:pt-0">
             <h2 className="min-w-0 font-display text-base font-semibold leading-tight tracking-tight sm:text-[22px] sm:tracking-normal">
               {costly.length > 0 ? (
                 <>
                   <span className="font-mono text-[1.15em] font-bold text-[var(--mistake)]">{costly.length}</span> {title}
+                  {cost && <span className="block font-sans text-xs font-normal leading-4 tracking-normal text-[var(--text-secondary)] sm:text-[13px]">{cost}</span>}
                 </>
               ) : (
                 t("raport.gora.fix.noCostly")
               )}
             </h2>
-            <RoundLineLegend costly={costly.length > 0} className="ml-auto hidden @[52rem]/studio:flex" />
+            <RoundLineLegend costly={costly.length > 0} clip={halves.some((h) => h.rounds.some((r) => r.clip && !r.died && !r.costly))} replay={!source.readOnly && halves.some((h) => h.rounds.some((r) => !r.clip))} className="ml-auto hidden @[52rem]/studio:flex" />
             {watchable.length > 0 && (
               <Button variant="cta" className="ml-auto h-11 shrink-0 px-3.5 sm:h-10 @[52rem]/studio:ml-0" onClick={() => watch(watchable[0], null, watchable)}>
                 <Play className="h-3.5 w-3.5 fill-current" aria-hidden />
                 <span>
-                  {t(costly.length > 0 ? "raport.gora.watch" : "raport.gora.fix.watchDeaths")}
-                  {costly.length > 1 && <span className="hidden sm:inline"> {t("raport.gora.watchAll", { n: costly.length })}</span>}
+                  {t("raport.gora.watch")}
+                  {watchWhat && <span className="sr-only sm:not-sr-only"> {watchWhat}</span>}
                 </span>
               </Button>
             )}
@@ -217,13 +230,12 @@ export function SituationBoard({
           <RoundLine
             halves={halves}
             marked={marked}
-            markTone={costly.length > 0 && insights.find((i) => i.id === (hover ?? pick.id))?.tone !== "good" ? "mistake" : "accent"}
+            markTone={(insights.find((i) => i.id === (hover ?? pick.id))?.tone ?? "mistake") === "mistake" ? "mistake" : "accent"}
             current={shown?.round ?? null}
             onOpen={openRound}
             onPoint={setRound}
             replayOf={source.readOnly ? null : (nr) => `/replay/${source.matchId}?round=${nr}&player=${source.steamId}`}
           />
-          <RoundLineLegend costly={costly.length > 0} className="px-3 pb-3 sm:px-5 @[52rem]/studio:hidden" />
         </div>
 
         {shown && (
@@ -232,19 +244,6 @@ export function SituationBoard({
             className="-mb-px grid grid-cols-[minmax(0,1fr)] @[60rem]/studio:min-h-[clamp(390px,calc(100dvh-354px),620px)] @[60rem]/studio:grid-cols-[minmax(0,0.6fr)_minmax(0,1fr)]"
           >
             {column}
-            {moment && (
-              <dl className="hidden min-w-0 grid-cols-2 content-center gap-x-6 gap-y-3 border-b border-r border-[var(--border)] px-5 py-3 @[60rem]/studio:grid">
-                <p className="col-span-2 text-sm font-semibold">
-                  {t("raport.gora.dead.inRound")} <span className="font-mono">R{shown.round}</span>
-                </p>
-                {shown.numbers.map((x) => (
-                  <div key={x.label}>
-                    <dt className="text-[13px] text-[var(--text-secondary)]">{x.label}</dt>
-                    <dd className="font-mono text-lg font-semibold tabular-nums">{x.value}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
           </div>
         )}
       </Studio>

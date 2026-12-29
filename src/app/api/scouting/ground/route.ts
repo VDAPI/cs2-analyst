@@ -25,5 +25,5 @@ export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
   const query = querySchema.safeParse({ map: params.get("map"), players: params.get("players")?.split(",") });
   if (!query.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-  return NextResponse.json({ ground: await loadGround(prisma, session.user.id, query.data.map, query.data.players) });
+  return NextResponse.json(await loadGround(prisma, session.user.id, query.data.map, query.data.players));
 }

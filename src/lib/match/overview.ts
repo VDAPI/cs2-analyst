@@ -41,7 +41,10 @@ export interface OverviewInput {
   tickRate: number;
   players: { steamId: string; name: string; team: string }[];
   rounds: OverviewRoundInput[];
+  /** The viewer's own player: "my" plays. */
   viewerId: string | null;
+  /** Team the viewer belongs to, also as a coach or a teammate; left out = the team of `viewerId`. */
+  ourTeam?: Side | null;
 }
 
 /** How a round ended; null when the demo holds nothing of it (a surrender). */
@@ -107,7 +110,7 @@ export interface Segment {
 }
 
 export interface MatchOverview {
-  /** The viewer played: "we" and "they" instead of neutral team names. */
+  /** One of the teams is the viewer's: "we" and "they" instead of neutral team names. */
   viewer: boolean;
   /** Side the team on the left finished on (`MatchPlayer.team`). */
   ownTeam: Side;
@@ -129,10 +132,10 @@ const BOMB = { PLANTED: "plant", DEFUSED: "defuse", EXPLODED: "explosion" } as c
 const markRank = (m: RoundMark, size: number) =>
   m.won === false ? -10 + size : (m.me ? 200 : 0) + (m.won == null ? size * 20 : 40 + size * 15);
 
-export function buildMatchOverview({ tickRate, players, rounds, viewerId }: OverviewInput): MatchOverview {
+export function buildMatchOverview({ tickRate, players, rounds, viewerId, ourTeam }: OverviewInput): MatchOverview {
   const teamOf = new Map(players.map((p) => [p.steamId, p.team === "T" ? "T" : "CT"] as const));
   const nameOf = new Map(players.map((p) => [p.steamId, p.name]));
-  const viewerTeam = viewerId ? teamOf.get(viewerId) : undefined;
+  const viewerTeam = ourTeam ?? (viewerId ? teamOf.get(viewerId) : undefined);
   const ownTeam: Side = viewerTeam ?? "CT";
   const sideAt = createSideResolver(rounds);
 

@@ -4,7 +4,8 @@ import { createT } from "../../src/lib/i18n/translate";
 import { teamMatchEn } from "../../src/lib/i18n/messages/team/match.en";
 import { teamMatchPl } from "../../src/lib/i18n/messages/team/match.pl";
 import { bestLead, keyMoment, lossReason, untradedOpening } from "../../src/lib/team/loss-reason";
-import { REPLAY_LEAD_S, matchNades, matchView, playInsights, roundView, tickAt, usualSpot, whyGroups, whyInsights } from "../../src/lib/team/match-view";
+import { lineOf, listTotals, matchLine } from "../../src/lib/team/match-list";
+import { REPLAY_LEAD_S, matchNades, matchView, openingsOf, playRows, provenAdvice, roundView, sharedFacts, successRate, tickAt, usualSpot, whyGroups, whyInsights } from "../../src/lib/team/match-view";
 import { peopleTable } from "../../src/lib/team/map-view";
 
 const US = ["u1", "u2", "u3", "u4", "u5"];
@@ -15,8 +16,8 @@ const duel = (s: number, ours: boolean, over: Partial<RoundDuel> = {}): RoundDue
 });
 
 const round = (n: number, over: Partial<RoundBreakdown> = {}): RoundBreakdown => ({
-  matchId: "m1", round: n, side: "T", buy: "full", won: false, tick: 10_000, positions: [], utility: [], thrown: [], paths: [], awp: [],
-  site: null, pace: null, hitS: null, planted: false, plantS: null, plantAt: null, plantSite: null, playersOnSite: 0, lurkers: [],
+  matchId: "m1", round: n, side: "T", buy: "full", theirBuy: "full", won: false, tick: 10_000, positions: [], utility: [], thrown: [], paths: [], awp: null, awpKills: [], aim: null, aliveAtPlant: null,
+  site: null, pace: null, hitS: null, planted: false, plantS: null, plantAt: null, plantSite: null, playersOnSite: 0, lurkers: [], theirsOnSite: null,
   endS: 90, endReason: "ELIMINATION", duels: [], score: [0, n], setup: null, aggression: [], retake: null, ...over,
 });
 
@@ -79,32 +80,63 @@ export function run(check: (label: string, ok: boolean) => void): void {
     thrown, comeback, round(8, { plantS: 50, planted: true }), round(9, { buy: "force" }), round(10, { won: true }),
   ];
   const { top, rest } = whyGroups(lost);
-  check("why: at most four rows, pistol together with the rounds after it", top.length === 3 && rest.length > 0 && top[0].reason === "pistol" && top[0].rounds.length === 3);
-  const rows = whyInsights(t, report(lost), "ours");
-  const all = rows.flatMap((r) => r.rounds).sort((a, b) => a - b);
-  check("why: every lost round in exactly one row", all.join() === lost.filter((r) => !r.won).map((r) => r.round).join());
+  check("why: at most three rows, pistol together with the rounds after it", top.length === 3 && rest.length > 0 && top[0].reason === "pistol" && top[0].rounds.length === 3);
+  const { rows, rest: others } = whyInsights(t, report(lost), "ours");
+  const all = [...rows.flatMap((r) => r.rounds), ...others.map((r) => r.round)].sort((a, b) => a - b);
+  check("why: every lost round in one row or named among the rest", all.join() === lost.filter((r) => !r.won).map((r) => r.round).join());
   check("why: numbers from 1, values are round counts", rows.every((r, i) => r.nr === i + 1 && r.value === String(r.rounds.length) && r.compare === "z 9"));
   const deaths = rows.find((r) => r.title === teamMatchPl.why.opening)!;
-  check("why: where and who died first", deaths.who === "Top Mid 2 · bob 2" && deaths.side === "T" && !!deaths.advice);
-  const against = whyInsights(t, report(lost), "rival");
-  check("why: against a rival the advice is how to use it, from two rounds", against.every((r) => !r.advice || r.rounds.length > 1) && against.some((r) => r.advice === teamMatchPl.exploit.opening));
-  check("why: no advice about strangers", whyInsights(t, report(lost), "other").every((r) => !r.advice));
-  check("why: nothing lost, no rows", whyInsights(t, report([round(1, { won: true })]), "ours").length === 0);
+  check("why: where and who died first", deaths.who === "Top Mid\u00a0×2 · bob ginie\u00a0×2" && deaths.side === "T");
+  const facts = (...rounds: RoundBreakdown[]) => sharedFacts(t, { reason: "opening", rounds }, (id) => id, (p) => p).join(" · ").replaceAll("\u00a0", " ");
+  const died = (n: number, victim: string, killer: string, vPlace: string) => round(n, { duels: [duel(10, true, { victim, killer, vPlace })] });
+  check("why: only what came back twice, most repeated first", facts(died(1, "u1", "e1", "Long"), died(2, "u1", "e2", "Short"), died(3, "u1", "e2", "Con")) === "u1 ginie ×3 · e2 zabija ×2");
+  check("why: nothing came back, so the victims, never a picked one", facts(died(1, "u1", "e1", "Long"), died(2, "u2", "e2", "Short")) === "u1, u2");
+  check("why: one round tells what happened", facts(died(1, "u1", "e1", "Long")) === "Long · e1 zabija u1");
+  check("why: no advice about strangers", whyInsights(t, report(lost), "other").rows.every((r) => !r.advice));
+  const none2 = whyInsights(t, report([round(1, { won: true })]), "ours");
+  check("why: nothing lost, no rows", none2.rows.length + none2.rest.length === 0);
+
+  // ── Advice only from what came back, and only when it is true.
+  const peek = (n: number, smokeS: number | null, over: Partial<RoundDuel> = {}) =>
+    round(n, {
+      duels: [duel(9, true, { victim: `u${n}`, weapon: "awp", kPlace: "Snipers Nest", vPlace: "Top of Mid", v: [1700, 0], ...over })],
+      thrown: smokeS === null ? [] : [{ type: "SMOKE", place: "Snipers Nest", s: smokeS, by: "u1", from: null, x: 0, y: 0 }],
+    });
+  const advise = (rounds: RoundBreakdown[], whose: "ours" | "rival" = "ours", all: RoundBreakdown[] = rounds) =>
+    provenAdvice(t, { reason: "opening", rounds }, all, whose, "de_mirage", (id) => id);
+  check("advice: died twice to the same angle before our smoke was up: wait for it", advise([peek(1, 9), peek(2, 8.5)]) === "Na Top Mid dopiero, gdy stoi smoke Window.");
+  check("advice: the smoke stood there, so it was not that", advise([peek(1, 4), peek(2, 4)]) === null);
+  check("advice: a spot the team never smokes in the match is not called smokeable", advise([peek(1, null), peek(2, null)]) === null);
+  check("advice: a smoke thrown there in another round proves they can", advise([peek(1, null), peek(2, null)], "ours", [peek(1, null), peek(2, null), peek(3, 7)]) !== null);
+  check("advice: once is no habit", advise([peek(1, 9), peek(2, 9, { kPlace: "Connector", vPlace: "Bombsite A" })]) === null);
+  const lone = [1, 2].map((n) => round(n, { duels: [duel(30, true, { victim: "u4", killer: `e${n}`, kPlace: `P${n}`, v: [100, 0] })] }));
+  check("advice: the same player alone in the same place: a mate for ours, a wait for a rival's", advise(lone) === "u4 na Top Mid tylko z kimś do wymiany." && advise(lone, "rival") === "Trzymajcie Top Mid: u4 ginie tam pierwszy, bez wymiany.");
+  const led = [round(1, { won: true, duels: [duel(10, false)] }), thrown, comeback];
+  check("why: leads won of leads had, not only the lost ones", successRate(led, "advantage")?.won === 1 && successRate(led, "advantage")?.of === 3 && successRate(led, "opening") === null);
+
+  // A lead given away is the death that evened it out, not the first one of a lead that still held.
+  const given = round(1, { side: "CT", duels: [duel(10, false), duel(12, false), duel(30, true), duel(40, true), duel(50, true)] });
+  check("why: the moment a lead was gone", bestLead(given)?.us === 5 && keyMoment(given, "advantage").s === 40);
 
   // ── Plays.
   const path = (steamId: string, places: string[], onSite: boolean) => ({ steamId, path: places, onSite, points: [[0, 0, 0], [300, 0, 10], [600, 0, 20]] as Array<[number, number, number]> });
   const split = (n: number, won: boolean) =>
     round(n, { won, site: "A", hitS: 60, paths: [path("u1", ["T Ramp", "Bombsite A"], true), path("u2", ["T Ramp", "Bombsite A"], true), path("u3", ["Connector", "Bombsite A"], true)] });
-  const ct = (n: number, won: boolean, a: number) => round(n, { side: "CT", won, setup: { A: a, mid: 1, B: 4 - a }, positions: [{ steamId: "u1", place: "Connector", x: 0, y: 0 }] });
-  const played = playInsights(t, report([split(1, true), split(2, false), ct(13, true, 2), ct(14, true, 1), ct(15, false, 3), ct(16, false, 2)]));
-  check("plays: name, won of played, usual lanes", played[0].title === "Split A" && played[0].value === "1/2" && played[0].who === "Con + Rampa 2");
-  check("plays: CT setups after, one-offs in one row", played[1].side === "CT" && played[1].value === "1/2" && played[2].title === teamMatchPl.once && played[2].rounds.join() === "14,15");
+  const stand = (a: number, mid: number, b: number) =>
+    [...Array(a).fill("Bombsite A"), ...Array(mid).fill("Connector"), ...Array(b).fill("Bombsite B")].map((place: string, i) => ({ steamId: `u${i}`, place, x: 0, y: 0 }));
+  const ct = (n: number, won: boolean, a: number) => round(n, { side: "CT", won, setup: { A: a, mid: 1, B: 4 - a }, positions: stand(a, 1, 4 - a) });
+  const played = playRows(t, report([split(1, true), split(2, false), ct(13, true, 2), ct(14, true, 1), ct(15, false, 3), ct(16, false, 2)]));
+  check("plays: name, won of played, usual lanes", played.rows[0].title === "Split A" && played.rows[0].rounds.map((r) => r.won).join() === "true,false" && played.rows[0].who === "Con + Rampa 2");
+  check("plays: CT setups after, one-offs named on their own", played.rows.length === 2 && played.rows[1].side === "CT" && played.rest.map((r) => r.round).join() === "14,15" && played.rest.every((r) => r.label !== ""));
 
-  check("plays: a setup names only where somebody stands", played[1].title === "A 2 · mid 1 · B 2" && playInsights(t, report([1, 2].map((n) => round(n, { side: "CT", setup: { A: 4, mid: 0, B: 1 } }))))[0].title === "A 4 · B 1");
+  check("plays: a setup names only where somebody stands", played.rows[1].title === "2 A · 1 Mid · 2 B" && playRows(t, report([1, 2].map((n) => round(n, { side: "CT", setup: { A: 4, mid: 0, B: 1 }, positions: stand(4, 0, 1) })))).rows[0].title === "4 A · 1 B");
+
+  const versus = playRows(t, report([{ ...split(1, true), theirBuy: "eco" }, split(2, false), split(3, true)])).rows[0].full;
+  check("plays: both on a full buy counted apart", versus?.won === 1 && versus.of === 2 && played.rows[0].full === null);
 
   // ── Grenades: rounds, not throws.
   const nade = (s: number, x: number, by = "u1") => ({ type: "SMOKE", place: "Top of Mid", s, by, from: null, x, y: 0 });
-  const nades = matchNades(t, report([round(1, { side: "CT" }), round(13, { thrown: [nade(10, 0), nade(30, 40)] }), round(14, { thrown: [nade(12, 20)] }), round(15, { thrown: [nade(5, 2000, "u2")] })]), { tickRate: TICK, rows: 5 });
+  const nades = matchNades(t, report([round(1, { side: "CT" }), round(13, { thrown: [nade(10, 0), nade(30, 40)] }), round(14, { thrown: [nade(12, 20)] }), round(15, { thrown: [{ ...nade(5, 2000, "u2"), place: "Bombsite A" }] })]), { tickRate: TICK, rows: 5 });
   check("nades: two in one round count once, out of the side's rounds; thrown in one round only is left out", nades.length === 1 && nades[0].side === "T" && nades[0].of === 3 && nades[0].top.map((g) => `${g.name} ${g.place} ${g.by} ${g.n}`).join() === "Smoke Top Mid ala 2");
   check("nades: opens its first round before that throw", nades[0].top[0].first.round === 13 && nades[0].top[0].first.player === "u1" && nades[0].top[0].first.tick === tickAt(round(13), 4, TICK));
 
@@ -113,6 +145,8 @@ export function run(check: (label: string, ok: boolean) => void): void {
   const noHit = roundView(t, report([]), round(4, { moment: { s: 12, alive: [where("u3", 300), where("e1", 10)], nades: [{ type: "SMOKE", x: 5, y: 5 }] }, duels: [duel(12, true), duel(20, true, { victim: "u3" })], paths: [path("u2", ["Top of Mid"], false), path("u3", ["Top of Mid"], false)] }), { tickRate: TICK, reason: "opening" });
   check("round: the map is the key moment: the living where they were, the dead crossed, nobody twice", noHit.map.players.map((p) => `${p.name} ${p.x}${p.state ? " x" : ""}`).join() === "cez 300,foe 10,bob 500 x" && noHit.map.lines.length === 1 && noHit.map.nades.length === 1 && noHit.map.routes.every((r) => r.faint && r.points.length === 2));
   check("round: key moment opens the replay a little earlier, on the player", noHit.key.clock === "1:43" && noHit.key.tick === 10_000 - (3 + REPLAY_LEAD_S) * TICK && noHit.key.player === "u2" && noHit.key.us === 4 && noHit.key.them === 5);
+  check("round: the death that decided it, from where and at how many", noHit.turn?.us === 4 && noHit.turn.at.join() === "500,0" && noHit.turn.from.join() === "0,0" && noHit.turn.tick === noHit.key.tick);
+  check("round: a round nobody's death decided has none", roundView(t, report([]), round(9, { endS: 115 }), { tickRate: TICK, reason: "time" }).turn === null);
   const hit = roundView(t, report([]), { ...split(5, false), plantS: 70, plantSite: "A", plantAt: [1, 2], endS: 100, endReason: "BOMB_DEFUSED", duels: [duel(20, false), duel(80, true), duel(100, true, { victim: "u3" })] }, { tickRate: TICK, reason: "postPlant" });
   check("round: lanes with how many, none for one", hit.map.routes.map((r) => r.badge ?? "-").sort().join() === "-,×2");
   check("round: deaths after the plant are not on the picture of the plant", hit.key.clock === "C4 0:40" && hit.map.lines.length === 0 && hit.map.players.map((p) => `${p.side}${p.state ?? ""}`).join() === "CTdead" && hit.map.bomb?.join() === "1,2");
@@ -142,10 +176,26 @@ export function run(check: (label: string, ok: boolean) => void): void {
 
   // ── Who plays where: the same names and numbers as the map analysis.
   const stood = (n: number, place: string, side: "CT" | "T") => round(n, { side, positions: [{ steamId: "u1", place, x: 0, y: 0 }] });
-  const spots = report([stood(1, "Stairs", "CT"), stood(2, "Bombsite A", "CT"), stood(3, "Connector", "CT"), stood(13, "Side Alley", "T"), stood(14, "Side Alley", "T"), stood(15, "Top of Mid", "T")]);
-  const at = (side: "CT" | "T") => { const s = usualSpot(spots, "u1", side); return s && `${s.place} ${s.n}/${s.of}`; };
-  const table = peopleTable(spots, spots.rounds.filter((r) => r.side === "CT"), "CT", "-");
-  check("spots: callouts of one position count together, as in the map analysis", at("CT") === "A 2/3" && at("T") === "Side Alley 2/3" && table.rows[0].counts[table.cols.indexOf("A")] === 2 && usualSpot(spots, "u9", "CT") === null);
+  const spots = report([stood(1, "Stairs", "CT"), stood(2, "Bombsite A", "CT"), stood(3, "Connector", "CT")]);
+  const at = (r: typeof spots, side: "CT" | "T") => { const s = usualSpot(r, "u1", side); return s && `${s.place} ${s.n}/${s.of}`; };
+  const table = peopleTable(spots, spots.rounds, "CT", "-");
+  check("spots: callouts of one position count together, as in the map analysis", at(spots, "CT") === "A 2/3" && table.rows[0].counts[table.cols.indexOf("A")] === 2 && usualSpot(spots, "u9", "CT") === null);
+  const went = (...ways: Array<[string[], Partial<RoundBreakdown>]>) => report(ways.map(([places, over], i) => round(i + 1, { paths: [path("u1", places, false)], ...over })));
+  check("spots: a T by the way in, also when the hit never came", at(went([["T Ramp", "Bombsite A"], { site: "A" }], [["T Ramp"], { aim: "A" }], [["Connector", "Bombsite A"], { site: "A" }]), "T") === "Rampa 2/3");
+  check("spots: below half of the rounds there is no usual one", at(went([["T Ramp"], { aim: "A" }], [["Connector"], { aim: "A" }], [["Palace"], { aim: "A" }]), "T") === "null 1/3");
+  check("openings: first duels of the round, won and lost", openingsOf([round(1, { duels: [duel(5, false), duel(9, true, { victim: "u1" })] }), round(2, { duels: [duel(5, true, { victim: "u1" })] })], "u1").join() === "1,1");
+
+  // ── The match list.
+  const line = matchLine(t, lost, { u2: "bob" }, TICK);
+  check("list: every round won or lost, the reason that cost most of them", line.rounds.length === 10 && line.lost === 9 && line.why?.reason === "pistol" && line.why.rounds.length === 3);
+  check("list: a moment to open for every round, the reason's own among them", line.at.map((x) => x.round).join() === line.rounds.map((r) => r.nr).join() && line.why!.rounds.every((x) => line.at.includes(x)) && line.at.every((x) => x.tick >= 0));
+  const totals = listTotals([line, line], [[4, 13], [13, 4]]);
+  check("list: a page's reason has every match's rounds, newest first", totals.why?.reason === "pistol" && totals.why.rounds.length === 6 && totals.why.lost === 18 && totals.record.won === 1);
+  check("list: one round is no pattern", matchLine(t, [round(1, { duels: [duel(5, true)] }), round(2, { won: true })], {}, TICK).why === null);
+  const full = stored();
+  const light = lineOf(t, { ...full, rounds: full.rounds.map((r) => ({ ...r, frames: [] })) });
+  const same = matchLine(t, analyzeRival({ rival: US, matches: [stored()], maps: {} }).rounds, { u2: "u2" }, TICK);
+  check("list: without replay data the reasons are those of the match screen", light.why?.reason === same.why?.reason && light.why?.rounds.length === same.why?.rounds.length && light.lost === 2);
 
   // ── The screen.
   const view = matchView(t, report(lost), { tickRate: TICK, whose: "ours" });

@@ -56,7 +56,7 @@ export const gracz = {
 
   sides: "Strony",
   roundsWon: "Wygrane",
-  costlyPerRound: "Kosztowne na rundę",
+  costlyRounds: "Kosztowne / rundy",
   rates: miary,
   record: "W:P",
   recordTitle: "Wygrane i przegrane mecze",
@@ -69,6 +69,7 @@ export const gracz = {
   spotKill: "Zabójstwo w rundzie {n}, {name}, otwórz replay",
   spotDeath: "Śmierć w rundzie {n}, {name}, otwórz replay",
   otherPlaces: "Pozostałe miejsca",
+  unnamed: "Bez nazwy",
   noPlaces: "Brak nazw miejsc na tej mapie.",
 
   map: "Mapa",
@@ -101,10 +102,13 @@ export const gracz = {
   throughSmoke: "Przez smoke",
   noScope: "No-scope",
 
-  gridOne: "Co kosztowało w meczu",
+  gridOne: "Co kosztowało",
   stop: "Zatrzymaj",
   role: "Rola",
   roleIn: "{n} z {of} meczów",
+  /** The cause "alone" about someone else; every other name fits both. */
+  alone: "Śmierć w pojedynkę",
+  weakerSide: "Słabsza strona",
   costsMost: "Kosztuje najwięcej",
   bestMap: "Najlepsza mapa",
   topMap: "Najwyższy rating",
@@ -125,11 +129,10 @@ export const gracz = {
     kast: "KAST",
     entry: "Pierwsze kille",
     survival: "Najmniej śmierci",
-    hs: "HS",
     utility: "Dmg z utility",
   },
 
-  places: "Gdzie wygrywa pojedynki",
+  places: "Bilans pojedynków",
   plus: "Na plus",
   minus: "Na minus",
   even: "Po równo",
@@ -137,6 +140,8 @@ export const gracz = {
   morePlaces: "Pokaż pozostałe",
   older: "Starsze:",
   noDuels: "Brak pojedynków na tej mapie.",
+
+  worstMatch: "Najgorszy mecz",
 
   mostKills: "Najwięcej zabójstw",
   mostHs: "Najwyższy HS",

@@ -47,7 +47,7 @@ export function MapChoiceList({
         {t("scouting.colPlayed", { total: choice.total })}
         {gaps && <span className="text-right">{t("scouting.colWins")}</span>}
       </p>
-      <ul className="space-y-1 p-1 sm:px-3">
+      <ul className="p-1 sm:px-3">
         {choice.rows.map((r) => (
           <li key={r.map}>
             <button
@@ -55,7 +55,7 @@ export function MapChoiceList({
               aria-pressed={r.map === selected}
               onClick={() => onSelect(r.map)}
               className={cn(
-                "flex min-h-11 w-full items-center gap-3 rounded-lg border px-2 py-1 text-left transition-colors",
+                "flex min-h-10 w-full items-center gap-3 rounded-lg border px-2 py-0.5 text-left transition-colors pointer-coarse:min-h-11",
                 r.map === selected
                   ? "border-[var(--accent)] bg-[var(--accent-muted)]"
                   : "border-transparent hover:border-[var(--border-hover)]"

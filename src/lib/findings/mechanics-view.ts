@@ -9,20 +9,22 @@
  */
 import type { WeaponMechanics } from "@/lib/analysis/movement";
 import { METRIC_DIRECTION, verdictVs, weaponClass, type ProNorm } from "@/lib/norms/norms";
+import { isCrowdTie } from "./axis-lanes";
 import { causeOf, type Cause } from "./causes";
-import { UNJUDGED_METRICS } from "./hidden";
 import {
   BULLET_SPREAD,
   MIN_NUMBER_SAMPLES,
   MIN_PEERS,
   Z_STANDS_OUT,
   buildAxis,
+  endRow,
   measuredNorm,
   numberRow,
   peersOf,
   shareGap,
   situationsOf,
   type Axis,
+  type NumberRow,
   type PlayerNumbers,
   type Standing,
 } from "./numbers";
@@ -87,16 +89,20 @@ export interface MechanicsRow {
   situations: string[];
   /** Those situations cost something. */
   costly: boolean;
+  /** The same moments, also for a number that usually leaves the link to a neighbour: what the top of the screen plays. */
+  moments: Pick<NumberRow, "situations" | "costly">;
 }
 
 export interface MechanicsView {
   main: MechanicsRow[];
   other: MechanicsRow[];
-  /**
-   * What the screen opens with: the weakest number that stands out, else the
-   * best one that does, else the player's highest place, unmarked (`out` null).
-   */
+  /** Rows with nothing to compare (few tries, or everyone level): one line at the end. */
+  bare: MechanicsRow[];
+  /** What the screen opens with: the weakest number that stands out, else the best one that does. */
   spotlight: MechanicsRow | null;
+  /** With nothing standing out: the ends of the match the player is at, unmarked. */
+  highest: MechanicsRow | null;
+  lowest: MechanicsRow | null;
 }
 
 /** Fewer comparable teammates than this have no "best of the team". */
@@ -123,7 +129,7 @@ export function buildMechanicsView(
   const team = order.filter((p, i) => i === 0 || p.mate);
   const keys = [...new Map(order.flatMap((p) => (metricsOf.get(p.steamId) ?? []).map((m) => [m.key, m] as const))).values()];
 
-  const rows = keys.map((metric): MechanicsRow & { score: number; type: ReportMetric["type"] } => {
+  const rows = keys.map((metric): MechanicsRow & { score: number } => {
     const { key, unit } = metric;
     const dir = METRIC_DIRECTION[key];
     const mine = metricsOf.get(steamId)?.find((m) => m.key === key);
@@ -158,22 +164,23 @@ export function buildMechanicsView(
       // Missed first bullets have no moments of their own: a standing miss is not a "shot while moving".
       cause: key === "first_bullet" ? null : causeOf(metric.type),
       ...situationsOf(metric, situations),
+      moments: situationsOf(metric, situations, true),
       score: row?.score ?? 0,
-      type: metric.type,
     };
   });
   const shown = rows.filter((r) => [r.me, ...r.mates].some((c) => c.value != null));
-  const main = MAIN.flatMap((key) => shown.filter((r) => r.metric.key === key));
-  const outside = (side: "best" | "worst") => shown.filter((r) => r.out === side).sort((a, b) => Math.abs(b.score) - Math.abs(a.score))[0];
-  const highest = shown
-    .filter((r) => r.standing && r.metric.unit !== "" && !UNJUDGED_METRICS.has(r.metric.key))
-    .sort((a, b) => b.standing!.beats - a.standing!.beats)[0];
-  const lead = outside("worst") ?? outside("best") ?? highest ?? null;
+  const isBare = (r: MechanicsRow) => r.out == null && (r.standing == null || isCrowdTie(r.standing));
+  const compared = shown.filter((r) => !isBare(r));
+  const outside = (side: "best" | "worst") => compared.filter((r) => r.out === side).sort((a, b) => Math.abs(b.score) - Math.abs(a.score))[0];
+  const spotlight = outside("worst") ?? outside("best") ?? null;
+  const end = (side: "best" | "worst") => (spotlight ? null : endRow(compared, side)[0] ?? null);
   return {
-    main,
-    other: shown.filter((r) => !MAIN.includes(r.metric.key)),
-    // The singled-out number always leads to its moments, also when a neighbour usually carries them.
-    spotlight: lead && { ...lead, ...(lead.out === "worst" ? situationsOf({ key: lead.metric.key, type: lead.type }, situations, true) : { situations: [], costly: false }) },
+    main: MAIN.flatMap((key) => compared.filter((r) => r.metric.key === key)),
+    other: compared.filter((r) => !MAIN.includes(r.metric.key)),
+    bare: shown.filter(isBare),
+    spotlight,
+    highest: end("best"),
+    lowest: end("worst"),
   };
 }
 
@@ -192,7 +199,12 @@ export interface WeaponRow extends WeaponMechanics {
   /** The other players of the match with the same weapon, or with the same class of weapons. */
   rest: { accuracy: number; shots: number; by: "weapon" | "class" } | null;
   out: "best" | "worst" | null;
+  /** Looks far from the others, but on too few bullets to say so. */
+  unsure: boolean;
 }
+
+/** Off the others by this share of their accuracy, a weapon looks strong or weak. */
+const LOOKS_OFF = 0.4;
 
 /** The player's weapons, most used first, each next to everyone else's bullets from the same weapon. */
 export function weaponRows(mine: WeaponMechanics[], others: WeaponMechanics[][]): WeaponRow[] {
@@ -213,8 +225,31 @@ export function weaponRows(mine: WeaponMechanics[], others: WeaponMechanics[][])
       const rest = like && { ...like, by: same ? ("weapon" as const) : ("class" as const) };
       const small = w.shots < MIN_SHOTS;
       const z = rest && !small ? shareGap(accuracy / 100, w.shots, rest.accuracy / 100, rest.shots, BULLET_SPREAD) : 0;
-      return { ...w, accuracy, small, rest, out: z >= Z_STANDS_OUT ? "best" : z <= -Z_STANDS_OUT ? "worst" : null };
+      const out = z >= Z_STANDS_OUT ? "best" : z <= -Z_STANDS_OUT ? "worst" : null;
+      const unsure = !small && !out && (!rest || Math.abs(accuracy - rest.accuracy) >= rest.accuracy * LOOKS_OFF);
+      return { ...w, accuracy, small, rest, out, unsure };
     });
+}
+
+/** Rates a weapon has of its own: [part, tries]. */
+const BY_WEAPON: Record<string, (w: WeaponMechanics) => [number, number]> = {
+  moving_first: (w) => [w.firstShotsMoving, w.firstShots],
+  first_bullet: (w) => [w.firstShotHits, w.firstShots],
+  hs: (w) => [w.headHits, w.hits],
+};
+
+/** Which guns a rate comes from: the two used most, the worse one first. Empty with fewer than two that had enough tries. */
+export function weaponSplit(key: string, weapons: WeaponMechanics[]): Array<{ weapon: string; part: number; tries: number; share: number }> {
+  const read = BY_WEAPON[key];
+  if (!read) return [];
+  const known = weapons
+    .map((w) => ({ weapon: w.weapon, part: read(w)[0], tries: read(w)[1] }))
+    .filter((w) => w.tries >= SMALL_SAMPLE)
+    .sort((a, b) => b.tries - a.tries)
+    .slice(0, 2)
+    .map(({ weapon, part, tries }) => ({ weapon, part, tries, share: (part / tries) * 100 }));
+  const sign = METRIC_DIRECTION[key] === "lower" ? -1 : 1;
+  return known.length < 2 ? [] : known.sort((a, b) => (a.share - b.share) * sign);
 }
 
 // ─── Moments ─────────────────────────────────────────────

@@ -56,7 +56,7 @@ export const gracz = {
 
   sides: "Sides",
   roundsWon: "Rounds won",
-  costlyPerRound: "Costly per round",
+  costlyRounds: "Costly / rounds",
   rates: miary,
   record: "W:L",
   recordTitle: "Matches won and lost",
@@ -69,6 +69,7 @@ export const gracz = {
   spotKill: "Kill in round {n}, {name}, open the replay",
   spotDeath: "Death in round {n}, {name}, open the replay",
   otherPlaces: "Other places",
+  unnamed: "No name",
   noPlaces: "No place names on this map.",
 
   map: "Map",
@@ -105,6 +106,9 @@ export const gracz = {
   stop: "Stop",
   role: "Role",
   roleIn: "{n} of {of} matches",
+  /** The cause "alone" about someone else; every other name fits both. */
+  alone: "Dying alone",
+  weakerSide: "Weaker side",
   costsMost: "Costs the most",
   bestMap: "Best map",
   topMap: "Highest rating",
@@ -125,11 +129,10 @@ export const gracz = {
     kast: "KAST",
     entry: "Opening kills",
     survival: "Fewest deaths",
-    hs: "HS",
     utility: "Utility dmg",
   },
 
-  places: "Where duels are won",
+  places: "Duels by place",
   plus: "In the plus",
   minus: "In the minus",
   even: "Even",
@@ -137,6 +140,8 @@ export const gracz = {
   morePlaces: "Show the rest",
   older: "Older:",
   noDuels: "No duels on this map.",
+
+  worstMatch: "Worst match",
 
   mostKills: "Most kills",
   mostHs: "Highest HS",

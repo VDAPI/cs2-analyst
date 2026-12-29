@@ -41,6 +41,8 @@ interface Props {
   radarImage: string | null;
   floorLabel: { x: number; y: number } | null;
   names: [string, string];
+  /** The left team is the viewer's: "won" and "lost" instead of the winner's name. */
+  ours: boolean;
   viewerId: string | null;
   tickRate: number;
   replayRounds: number[];
@@ -52,7 +54,7 @@ interface Props {
 
 /** One round: result, its best plays, buys, every kill in the list and on the map (each opens the replay), my costly situations. */
 export function RoundPanel({ extras, ...props }: Props) {
-  const { round: r, score, matchId, names, viewerId, replayRounds, prev, next, onOpen } = props;
+  const { round: r, score, matchId, names, ours, viewerId, replayRounds, prev, next, onOpen } = props;
   const t = useT();
   // Whose kills stand out: the player of a play picked in the header. Belongs to one round.
   const [picked, setPicked] = useState<{ round: number; steamId: string } | null>(null);
@@ -60,8 +62,8 @@ export function RoundPanel({ extras, ...props }: Props) {
 
   return (
     <section aria-label={t("raport.mecz.round", { n: r.number })} className="border-t border-[var(--border)]">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1 md:gap-x-4 sm:px-5 md:min-h-11">
-        <div className="flex items-center max-md:w-full">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1 max-md:pb-2 md:gap-x-4 sm:px-5 md:min-h-11">
+        <div className="flex items-center">
           <Button variant="ghost" size="icon" className="-ml-2 px-0 disabled:bg-transparent disabled:opacity-30" disabled={prev == null} aria-label={t("raport.mecz.prev")} onClick={() => onOpen(prev)}>
             <ChevronLeft className="h-5 w-5" aria-hidden />
           </Button>
@@ -71,31 +73,34 @@ export function RoundPanel({ extras, ...props }: Props) {
           <Button variant="ghost" size="icon" className="px-0 disabled:bg-transparent disabled:opacity-30" disabled={next == null} aria-label={t("raport.mecz.next")} onClick={() => onOpen(next)}>
             <ChevronRight className="h-5 w-5" aria-hidden />
           </Button>
-          <p className="flex whitespace-nowrap text-[13px] leading-5 text-[var(--text-secondary)] max-md:ml-auto max-md:flex-col max-md:items-end md:ml-2 md:items-baseline md:gap-2.5">
-            <b className="font-mono text-base font-semibold tabular-nums text-[var(--text-primary)]">{score.join(":")}</b>
-            <span>
-              <b className={cn("font-semibold", viewerId && r.won ? "text-[var(--accent-2)]" : "text-[var(--text-primary)]")}>
-                {viewerId ? t(`raport.mecz.result.${r.won ? "W" : "L"}`) : names[r.won ? 0 : 1]}
-              </b>{" "}
-              {t(`raport.mecz.end.${r.end ?? "none"}`)}
-            </span>
-          </p>
         </div>
+        {/* On a phone the arrows and the replay take the first line, the result and the plays the next one. */}
+        <span aria-hidden className="order-1 w-full md:hidden" />
+        <p className="flex min-w-0 items-baseline gap-2.5 whitespace-nowrap text-[13px] leading-5 text-[var(--text-secondary)] max-md:order-1">
+          <b className="font-mono text-base font-semibold tabular-nums text-[var(--text-primary)]">{score.join(":")}</b>
+          <span className="truncate">
+            <b className={cn("font-semibold", ours && r.won ? "text-[var(--accent-2)]" : "text-[var(--text-primary)]")}>
+              {ours ? t(`raport.mecz.result.${r.won ? "W" : "L"}`) : names[r.won ? 0 : 1]}
+            </b>
+            {" · "}
+            {t(`raport.mecz.end.${r.end ?? "none"}`)}
+          </span>
+        </p>
 
         {r.marks.length > 0 && (
-          <ul className="flex min-w-0 flex-wrap gap-1.5 text-[13px] max-md:flex-1">
+          <ul className="flex min-w-0 flex-wrap gap-1.5 text-[13px] max-md:order-2 max-md:max-w-full max-md:flex-nowrap">
             {[...new Set(r.marks.map((m) => m.steamId))].map((id) => {
               const own = r.marks.filter((m) => m.steamId === id).sort((a, b) => Number(a.won != null) - Number(b.won != null));
               const clutch = own.find((m) => m.won != null);
               const on = player === id;
               return (
-                <li key={id} className="min-w-0">
+                <li key={id} className="min-w-0 max-md:shrink">
                   <button
                     type="button"
                     aria-pressed={on}
                     title={t("raport.mecz.showKills")}
                     onClick={() => setPicked(on ? null : { round: r.number, steamId: id })}
-                    className="flex min-w-0 max-w-full items-center gap-1.5 rounded-md bg-[var(--surface-2)] px-2 leading-7 transition-colors hover:bg-[var(--surface-3)] focus-visible:shadow-[0_0_0_2px_var(--accent)] focus-visible:outline-none aria-pressed:bg-[var(--accent-muted)] aria-pressed:shadow-[inset_0_0_0_1px_var(--accent)] pointer-coarse:min-h-11"
+                    className="relative flex min-w-0 max-w-full items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--surface-2)] px-2 leading-7 transition-colors after:absolute after:-inset-y-2 after:inset-x-0 hover:bg-[var(--surface-3)] focus-visible:shadow-[0_0_0_2px_var(--accent)] focus-visible:outline-none aria-pressed:bg-[var(--accent-muted)] aria-pressed:shadow-[inset_0_0_0_1px_var(--accent)]"
                   >
                     {own.map((m) => (
                       <b key={m.label} className="font-mono font-semibold">
@@ -104,7 +109,7 @@ export function RoundPanel({ extras, ...props }: Props) {
                     ))}
                     <span className={cn("truncate", own[0].me ? "font-semibold" : "text-[var(--text-secondary)]")}>{own[0].name}</span>
                     {clutch && (
-                      <span className={clutch.won ? "text-[var(--good)]" : "text-[var(--text-tertiary)]"}>
+                      <span className={clutch.won && !(ours && !clutch.own) ? "text-[var(--good)]" : "text-[var(--text-tertiary)]"}>
                         {t(clutch.won ? "raport.mecz.clutchWon" : "raport.mecz.clutchLost")}
                       </span>
                     )}
@@ -115,7 +120,7 @@ export function RoundPanel({ extras, ...props }: Props) {
           </ul>
         )}
 
-        <div className="ml-auto flex items-center gap-1 self-start md:gap-2">
+        <div className="ml-auto flex items-center gap-1 md:gap-2">
           {replayRounds.includes(r.number) && (
             <ReplayLink target={{ matchId, round: r.number, player: viewerId ?? undefined }} />
           )}
@@ -181,7 +186,7 @@ function RoundBody({ matchId, round: r, map, radarImage, floorLabel, names, view
             {([r.own, r.opp] as const).map((x, i) => (
               <div key={i} className="flex items-baseline gap-1.5 whitespace-nowrap sm:gap-2">
                 <dt className={cn("font-medium", (i === 0 ? r.side : otherSide(r.side)) === "CT" ? "text-[var(--ct-blue)]" : "text-[var(--t-gold)]")}>
-                  {i === 0 && viewerId ? t("raport.mecz.usShort") : names[i]}
+                  {names[i]}
                 </dt>
                 <dd className="font-mono tabular-nums">{money(x.equip)}</dd>
                 <dd className="text-[var(--text-secondary)]">{buyLabel(x.buy)}</dd>
@@ -195,7 +200,7 @@ function RoundBody({ matchId, round: r, map, radarImage, floorLabel, names, view
             const href = hrefOf(e);
             const on = nr != null && lit?.has(nr);
             const cls = cn(
-              "relative grid min-h-11 grid-cols-[22px_54px_minmax(0,1fr)_14px] items-center gap-x-2 px-3 text-[13px] transition-colors sm:px-5 md:min-h-6 pointer-coarse:min-h-11",
+              "relative grid min-h-11 grid-cols-[18px_52px_minmax(0,1fr)_14px] items-center gap-x-1.5 px-3 md:grid-cols-[22px_54px_minmax(0,1fr)_14px] md:gap-x-2 text-[13px] transition-colors sm:px-5 md:min-h-6 pointer-coarse:min-h-11",
               on && "bg-[var(--surface-3)]"
             );
             const row = <EventRow event={e} nr={nr} clock={e.late ? t("raport.mecz.late") : clock(e.tick)} viewerId={viewerId} />;
@@ -244,17 +249,20 @@ function RoundBody({ matchId, round: r, map, radarImage, floorLabel, names, view
         )}
       </div>
 
-      <div className="grid min-w-0 content-center bg-[var(--canvas)] order-first @[45rem]/studio:order-none @[45rem]/studio:border-l @[45rem]/studio:border-[var(--border)]">
+      <div className="min-w-0 order-first @[45rem]/studio:order-none @[45rem]/studio:border-l @[45rem]/studio:border-[var(--border)]">
         {map && radarImage ? (
-          <RoundMap
-            view={map}
-            kills={mapKills}
-            radarImage={radarImage}
-            floorLabel={floorLabel}
-            lit={lit}
-            onPoint={point}
-            label={t("raport.mecz.mapLabel", { n: r.number })}
-          />
+          // Beside a long list the map stays in view.
+          <div className="sticky top-0">
+            <RoundMap
+              view={map}
+              kills={mapKills}
+              radarImage={radarImage}
+              floorLabel={floorLabel}
+              lit={lit}
+              onPoint={point}
+              label={t("raport.mecz.mapLabel", { n: r.number })}
+            />
+          </div>
         ) : (
           <p className="p-6 text-center text-[13px] text-[var(--text-secondary)]">{t("studio.noPreview")}</p>
         )}
@@ -303,22 +311,24 @@ function EventRow({ event: e, nr, clock, viewerId }: { event: RoundEvent; nr: nu
     e.throughSmoke && t("raport.mecz.smoke"),
     e.noScope && t("raport.mecz.noScope"),
   ].filter(Boolean);
+  const outcome = e.attacker && (e.trade || e.teamKill) && (
+    <span className={e.teamKill ? "text-[var(--mistake)]" : "text-[var(--info)]"}>{t(e.teamKill ? "raport.mecz.teamKill" : "raport.mecz.trade")}</span>
+  );
   return (
     <>
       {nr == null ? <span /> : <KillNumber nr={nr} side={e.victim.side} />}
       {time}
-      <span className="min-w-0 items-center gap-x-2 max-md:flex max-md:flex-wrap max-md:py-1 md:grid md:max-w-[560px] md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1fr)_34px]">
-        {e.attacker ? <Name actor={e.attacker} viewerId={viewerId} /> : <span className="max-md:hidden" />}
-        <span className="min-w-0 truncate whitespace-nowrap text-xs text-[var(--text-secondary)]">
-          {!e.attacker && e.weapon === "world" ? t("raport.mecz.noKiller") : weaponDisplayName(e.weapon)}
-          {tags.length > 0 && <span className="ml-1.5 text-[var(--text-tertiary)]">{tags.join(" ")}</span>}
+      {/* Fixed columns, so both nicks line up down the list; on a phone the details go under the weapon. */}
+      <span className="grid min-w-0 grid-cols-[minmax(0,1fr)_74px_minmax(0,1fr)] items-center gap-x-1.5 md:max-w-[560px] md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1fr)_34px] md:gap-x-2">
+        {e.attacker ? <Name actor={e.attacker} viewerId={viewerId} /> : <span />}
+        <span className="min-w-0 text-xs text-[var(--text-secondary)] max-md:py-1 max-md:leading-4 md:truncate">
+          <span className="max-md:block max-md:truncate">{!e.attacker && e.weapon === "world" ? t("raport.mecz.noKiller") : weaponDisplayName(e.weapon)}</span>
+          <span className="text-[var(--text-tertiary)] max-md:block md:ml-1.5">
+            {tags.join(" ")} {outcome && <span className="md:hidden">{outcome}</span>}
+          </span>
         </span>
         <Name actor={e.victim} viewerId={viewerId} />
-        {e.attacker && (e.trade || e.teamKill) && (
-          <span className={cn("shrink-0 text-xs", e.teamKill ? "text-[var(--mistake)]" : "text-[var(--info)]")}>
-            {t(e.teamKill ? "raport.mecz.teamKill" : "raport.mecz.trade")}
-          </span>
-        )}
+        {outcome && <span className="text-xs max-md:hidden">{outcome}</span>}
       </span>
     </>
   );

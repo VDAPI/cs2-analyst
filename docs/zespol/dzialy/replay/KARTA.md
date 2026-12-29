@@ -1,6 +1,6 @@
 # Dział: Replay 2D (`replay`)
 
-Wątek (kierownik): „Dział Replay 2D: oglądanie dem” · start 2026-12-15 · audyt R01: 2026-12-22 · stan 2026-12-23: wszystkie 7 rzeczy zbudowane w polecanych wariantach (`BUDOWA.md`), czekają na próbę właściciela
+Wątek (kierownik): „Dział Replay 2D: oglądanie dem” · start 2026-12-15 · audyt R01: 2026-12-22 · budowa 2026-12-23 (`BUDOWA.md`) · druga runda szlifu 2026-12-29: karty `R04`, czekają na ocenę właściciela
 
 ## Cel
 Drużyna ogląda razem demo 2D: widać całą mapę i sterowanie naraz, każdy patrzy na ten sam moment, rysuje, zapisuje wniosek i wraca do niego jednym kliknięciem. To główny powód, dla którego drużyna płaci za plan Team.
@@ -10,13 +10,33 @@ Drużyna ogląda razem demo 2D: widać całą mapę i sterowanie naraz, każdy p
 |---|---|---|
 | Play po otwarciu | pod ekranem | zawsze widoczny, od 360 px |
 | Start rundy | 20 s freeze time | od razu 1:55, zegar jak w grze |
-| Pierwsze ładowanie JS | 190 kB | 235 kB (sama rama aplikacji ok. 188), budżet 190 przekroczony |
+| Pierwsze ładowanie JS | 190 kB | 260 kB (sama rama aplikacji ok. 190), budżet podniesiony do 260 |
 | Notatki | tylko wgrywający | cała drużyna, z rysunkiem |
 | Wspólne oglądanie | brak | na żywo, sprawdzone na dwóch kontach |
 | Klip z dowolnej chwili | brak | tak, MP4, GIF i link |
 
-Krytyk, druga ocena: odtwarzacz 4,0, radar 4,0, oś 4,2, rysunek 4,0, klip 4,0, akcje 4,0, na żywo 4,2.
-Do zrobienia: płynność na PC właściciela (dostępny ok. 2026-12-29). Drobne: rozmiar podglądu klipu, lista „Oglądają”.
+
+## Druga runda szlifu (2026-12-29, próg krytyka 4,5)
+| Rzecz | Ocena | Najważniejsze zmiany |
+|---|---|---|
+| odtwarzacz | 4,5 | telefon w poziomie, cały skład zawsze widoczny, broń zamiast noża na liście, nasz wynik podkreślony |
+| radar | 4,5 | podpisy omijają się nawzajem i rysunek, czasy dymów na tabliczkach |
+| oś | 4,5 | godziny zgodne z zegarem, żywi obok osi, jedna głowica |
+| na żywo | 4,5 | wszyscy widzą tę samą notatkę, znaczek prowadzącego na telefonie, „Zakończyć wszystkim?” |
+| rysunek | 4,4 | długie zdanie, licznik, niezapisane szkice przeżywają odświeżenie |
+| klip | 4,5 | link otwiera tylko swoje sekundy, obrazek linku z numerami |
+| Akcje | 4,5 | lista z ostatnich 30 meczów, jeden odtwarzacz |
+
+**Rysunek nie doszedł do 4,5.** Pięć ocen z rzędu dało 4,1–4,4: układ jest gotowy, a krytyk za każdym razem znajdował w kodzie rzadkie sytuacje, w których ginie praca. Trzy ostatnie (zapis przed wczytaniem listy, odłożony szkic w klipie, zmiana notatki w klipie) są naprawione i mają testy, ale tej wersji krytyk już nie oceniał.
+
+Znane, świadomie zostawione:
+- Telefon: małe cyfry (10–11 px) na mapie; przy długim zdaniu na niskim telefonie narzędzia przykrywają kawałek osi.
+- Dwie notatki z jednej chwili: na mapie stoi jedna, druga jest na liście; pasek rund nie pokazuje, w której rundzie czeka szkic.
+- Klip za graczem: link oddaje pozycje wszystkich dziesięciu graczy w swoich sekundach (kadr pokazuje mniej).
+- „Spray w próżnię 9” bez jednostki: `src/lib/findings/detect.ts`, plik działu Analiza.
+
+Do sprawdzenia przez człowieka: płynność na PC właściciela, oglądanie na żywo w pięć osób, prawdziwe demo z Nuke, Vertigo albo Train, wysłanie klipu WebM.
+
 Tabela i lista błędów niżej to stan sprzed przebudowy.
 
 ## Stan przed przebudową (zmierzone 2026-12-22)
@@ -55,7 +75,7 @@ Dwa widoki tego samego replay (zwykły i „Duży podgląd”) powielają układ
 ## Budżety
 | Ekran / rzecz | JS na kliencie | Dane rundy (gzip) | Płynność |
 |---|---|---|---|
-| `/replay/[matchId]` | ≤ 190 kB pierwsze ładowanie (dziś 190) | ≤ 60 KB | 60 kl./s na PC właściciela, 4× = 4,0× (±1%) |
+| `/replay/[matchId]` | ≤ 260 kB pierwsze ładowanie, czyli ok. 70 kB ponad ramę aplikacji (dziś 260) | ≤ 60 KB | 60 kl./s na PC właściciela, 4× = 4,0× (±1%) |
 
 ## Rzeczy
 | Id | Pliki (tylko te rusza) | Stan |

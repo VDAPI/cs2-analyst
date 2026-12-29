@@ -5,13 +5,14 @@ export const smierci = {
   map: "Where you died",
   side: "Only deaths on the {side} side: {n}",
   info: "A pattern shows only when it clearly stands out: from the other opponents or places, or from the other players of this match. A red round number is a death after a mistake.",
+  /** A place that is only "A" or "B". */
+  site: "{name} site",
   patterns: "What these deaths have in common",
   pattern: {
-    killerRest: "kills you, others {n} each",
+    killerRest: "kills you, others {n} at most",
     killerOnly: "kills you",
-    place: "spot: {name}",
-    placeNext: "then {n}× {name}",
-    placeOnly: "most often here",
+    placeNext: "most common spot, then {n}× {name}",
+    placeOnly: "most common spot",
     first: "first of the round",
     firstRest: "others {n} on average",
     untraded: "not traded",

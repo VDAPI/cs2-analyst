@@ -16,7 +16,6 @@ export interface ScoreRow {
   deaths: number;
   adr: number;
   kast: number | null;
-  hsPercent: number;
   firstKills: number;
   utilityDamage: number;
 }
@@ -28,7 +27,6 @@ const SKILLS = {
   kast: (r) => r.kast,
   entry: (r) => r.firstKills,
   survival: (r) => -r.deaths,
-  hs: (r) => (r.kills > 0 ? r.hsPercent : null),
   utility: (r) => r.utilityDamage,
 } satisfies Record<string, (r: ScoreRow) => number | null>;
 export type Skill = keyof typeof SKILLS;
@@ -100,7 +98,7 @@ export interface SideRound {
   won: boolean;
   damage: number;
   deaths: number;
-  frags: Array<{ headshot: boolean }>;
+  frags: unknown[];
   /** False while the match has no findings yet. */
   judged: boolean;
 }
@@ -110,7 +108,6 @@ export interface SideNumbers {
   won: number;
   kills: number;
   deaths: number;
-  headshots: number;
   damage: number;
   costly: number;
   judged: number;
@@ -124,23 +121,25 @@ export function sideNumbers(rounds: SideRound[], costly: Side[], side: Side): Si
     won: sum((r) => Number(r.won)),
     kills: sum((r) => r.frags.length),
     deaths: sum((r) => r.deaths),
-    headshots: sum((r) => r.frags.filter((k) => k.headshot).length),
     damage: sum((r) => r.damage),
     costly: costly.filter((s) => s === side).length,
     judged: sum((r) => Number(r.judged)),
   };
 }
 
-export const SIDE_ROWS = ["won", "kd", "adr", "hs", "costly"] as const;
+export const SIDE_ROWS = ["won", "kd", "adr", "costly"] as const;
 export type SideRowKey = (typeof SIDE_ROWS)[number];
 
 export interface SideRow {
   key: SideRowKey;
   ct: number | null;
   t: number | null;
-  /** Length of each bar, 0..1 of the longer one. */
+  /** Length of each bar, 0..1 of the longer one; mistakes have a scale of their own. */
   bars: [ct: number, t: number];
 }
+
+/** A costly mistake every third round fills the bar, so a rare one never looks like a habit. */
+const COSTLY_FULL = 1 / 3;
 
 const per = (a: number, b: number) => (b > 0 ? a / b : null);
 
@@ -151,13 +150,13 @@ export function sideRows(ct: SideNumbers, t: SideNumbers): SideRow[] {
     // Never died: the kills themselves, as everywhere else.
     kd: (s) => (s.deaths > 0 ? s.kills / s.deaths : s.kills > 0 ? s.kills : null),
     adr: (s) => per(s.damage, s.rounds),
-    hs: (s) => per(s.headshots, s.kills),
     costly: (s) => per(s.costly, s.judged),
   };
   return SIDE_ROWS.map((key) => {
     const [a, b] = [value[key](ct), value[key](t)];
-    const most = Math.max(a ?? 0, b ?? 0);
-    const bar = (v: number | null) => (v && most > 0 ? v / most : 0);
+    // One mistake in all of them says nothing about a side: no bars.
+    const most = key !== "costly" ? Math.max(a ?? 0, b ?? 0) : ct.costly + t.costly > 1 ? COSTLY_FULL : 0;
+    const bar = (v: number | null) => (v && most > 0 ? Math.min(1, v / most) : 0);
     return { key, ct: a, t: b, bars: [bar(a), bar(b)] };
   });
 }

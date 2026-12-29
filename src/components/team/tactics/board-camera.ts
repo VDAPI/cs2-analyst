@@ -1,17 +1,16 @@
 /** Which part of the map the tactic stage shows. Pure, covered by scripts/team-tests/tactics.ts. */
-import { actionPoints, nadeLeft } from "@/lib/canvas/board-draw";
+import { actionPoints } from "@/lib/canvas/board-draw";
 import type { RadarConfig } from "@/lib/canvas/radar";
 import type { BoardSide, BoardStep, XY } from "@/lib/team/board";
+import { thrownIn } from "@/lib/team/board-time";
 
 const FULL = { x: 0, y: 0, w: 1024, h: 1024 };
 const MARGIN = 0.02;
 
-/** A map drawn smaller than this (a phone) opens on what the step does: ten tokens and their names don't fit on all of it. */
-export const SMALL_MAP = 450;
 /** A close-up shows at least this share of the radar, so the viewer still knows where on the map it is. */
-const CLOSE_UP_SPAN = 0.4;
-/** Room around the marks for tokens and names, px. */
-const CLOSE_UP_PAD = 40;
+const CLOSE_UP_SPAN = 0.42;
+/** Room around the marks for tokens and names, px: a phone has little to give. */
+const padOf = (w: number, h: number) => Math.min(90, Math.max(40, Math.min(w, h) * 0.12));
 
 /** Top of the stage a close-up leaves to its button and the clock, px. */
 const TOP_STRIP = 44;
@@ -30,15 +29,16 @@ const WITH_ALL_ZOOM = 1.4;
 
 /** Where the step happens, as large as it fits; the whole map when nothing happens. */
 export function closeUp(steps: BoardStep[], at: number, ours: BoardSide | null, fit: number, w: number, h: number): View {
-  const step = steps[at];
-  const items = step?.items.filter((i) => i.kind !== "util" || nadeLeft(steps, at, i) !== 0) ?? [];
-  if (!items.some((i) => i.kind !== "player")) return WHOLE;
-  const action = actionPoints({ ...step, items });
+  const items = steps[at]?.items ?? [];
+  // What is left of an earlier step's smokes is not worth stepping back for.
+  if (!items.some((i) => i.kind !== "player" && (i.kind !== "util" || thrownIn(steps, at, i.id)))) return WHOLE;
+  const action = actionPoints(steps, at);
   const all = [...action, ...items.flatMap((i): XY[] => (i.kind === "player" && (!ours || i.side === ours) ? [[i.x, i.y]] : []))];
+  const pad = padOf(w, h);
   const around = (points: XY[]): View => {
     const [xs, ys] = [points.map((p) => p[0]), points.map((p) => p[1])];
     const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const room = [w - 2 * CLOSE_UP_PAD, h - TOP_STRIP - 2 * CLOSE_UP_PAD];
+    const room = [w - 2 * pad, h - TOP_STRIP - 2 * pad];
     const zoom = Math.min(room[0] / Math.max(x1 - x0, 1e-3), room[1] / Math.max(y1 - y0, 1e-3), Math.min(w, h) / CLOSE_UP_SPAN) / fit;
     return { zoom, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 - TOP_STRIP / 2 / (fit * zoom) };
   };

@@ -33,7 +33,7 @@ export interface PlaceEvent extends PlaceMoment {
 export interface Place {
   key: string;
   side: Side | null;
-  /** Null for everything without a row of its own. */
+  /** Null for the groups without a place: `rest` of a side and `unnamed`. */
   place: string | null;
   kills: number;
   deaths: number;
@@ -42,6 +42,8 @@ export interface Place {
   at: { x: number; y: number };
   /** Newest match first, a match's in round order. */
   moments: PlaceMoment[];
+  /** The places a `rest` group adds up, the worst balance first. */
+  parts?: Array<{ place: string; kills: number; deaths: number }>;
 }
 
 export interface PlaceBalance {
@@ -49,10 +51,14 @@ export interface PlaceBalance {
   plus: Place[];
   minus: Place[];
   even: Place[];
-  /** Rows over the limit and spots without a name. */
-  rest: Place | null;
+  /** Named places over the limit or with a single duel, one group per side. */
+  rest: Place[];
+  /** Duels on spots no callout names. */
+  unnamed: Place | null;
 }
 
+/** One duel somewhere says nothing: such places have no row while others have more. */
+const ROW_DUELS = 2;
 /** Moments kept per place; the counts are of all of them. */
 export const PLACE_MOMENTS = 12;
 
@@ -64,7 +70,7 @@ function middle(events: PlaceEvent[]): { x: number; y: number } {
   return { x: near.x, y: near.y };
 }
 
-/** One map's duels. `events` newest match first; `shown` = rows per list, `Infinity` for every place. */
+/** One map's duels. `events` newest match first; `shown` = rows per list, `Infinity` for every place, single duels too. */
 export function placeBalance(events: PlaceEvent[], shown = Infinity): PlaceBalance {
   const count = (list: PlaceEvent[], kill: boolean) => list.filter((e) => e.kill === kill).length;
   const mean = (side: Side) => {
@@ -84,67 +90,117 @@ export function placeBalance(events: PlaceEvent[], shown = Infinity): PlaceBalan
   });
   const diff = (p: Place) => Math.abs(p.kills - p.deaths);
   const ranked = places.sort((a, b) => diff(b) - diff(a) || b.kills + b.deaths - (a.kills + a.deaths) || a.key.localeCompare(b.key));
+  const often = shown === Infinity ? [] : ranked.filter((p) => p.kills + p.deaths >= ROW_DUELS);
+  const rows = often.length > 0 ? often : ranked;
   const all = {
-    plus: ranked.filter((p) => p.kills > p.deaths),
-    minus: ranked.filter((p) => p.kills < p.deaths),
-    even: ranked.filter((p) => p.kills === p.deaths),
+    plus: rows.filter((p) => p.kills > p.deaths),
+    minus: rows.filter((p) => p.kills < p.deaths),
+    even: rows.filter((p) => p.kills === p.deaths),
   };
   const cut = { plus: all.plus.slice(0, shown), minus: all.minus.slice(0, shown), even: all.even };
   // Even places say the least: they only fill what the other two lists leave.
   cut.even = all.even.slice(0, Math.max(0, 2 * shown - cut.plus.length - cut.minus.length));
   const kept = new Set([...cut.plus, ...cut.minus, ...cut.even].map((p) => p.key));
-  const left = events.filter((e) => !e.place || !kept.has(`${e.side}|${e.place.toLowerCase()}`));
+  const group = (key: string, list: PlaceEvent[], side: Side | null = null): Place | null =>
+    list.length > 0
+      ? { key, side, place: null, kills: count(list, true), deaths: count(list, false), verdict: null, at: middle(list), moments: list.slice(0, PLACE_MOMENTS).map(moment) }
+      : null;
   return {
     ...cut,
-    rest:
-      left.length > 0
-        ? { key: "rest", side: null, place: null, kills: count(left, true), deaths: count(left, false), verdict: null, at: middle(left), moments: left.slice(0, PLACE_MOMENTS).map(moment) }
-        : null,
+    rest: (["CT", "T"] as const).flatMap((side) => {
+      const left = group(`rest-${side}`, events.filter((e) => e.side === side && e.place && !kept.has(`${e.side}|${e.place.toLowerCase()}`)), side);
+      const parts = ranked.filter((p) => p.side === side && !kept.has(p.key)).sort((a, b) => a.kills - a.deaths - (b.kills - b.deaths));
+      return left ? { ...left, parts: parts.map((p) => ({ place: p.place!, kills: p.kills, deaths: p.deaths })) } : [];
+    }),
+    unnamed: group("unnamed", events.filter((e) => !e.place)),
   };
 }
 
 // ─── Labels on the radar ─────────────────────────────────
 
-export interface LabelBox {
-  /** Centre. */
+/** A dot on the picture and the size of its label. */
+export interface LabelSpot {
   x: number;
   y: number;
   w: number;
   h: number;
 }
 
-/** Moves labels apart until none covers another, inside a `w` × `h` picture; a free one stays where it is. */
-export function spreadLabels(boxes: LabelBox[], w: number, h: number, gap = 3): Array<{ x: number; y: number }> {
-  const out = boxes.map((b) => ({ ...b }));
-  const inside = (b: LabelBox) => {
-    b.x = Math.min(Math.max(b.x, b.w / 2), w - b.w / 2);
-    b.y = Math.min(Math.max(b.y, b.h / 2), h - b.h / 2);
-  };
-  out.forEach(inside);
-  for (let pass = 0; pass < 80; pass++) {
-    let moved = false;
-    for (let i = 0; i < out.length; i++) {
-      for (let j = i + 1; j < out.length; j++) {
-        const [a, b] = [out[i], out[j]];
-        const dx = (a.w + b.w) / 2 + gap - Math.abs(b.x - a.x);
-        const dy = (a.h + b.h) / 2 + gap - Math.abs(b.y - a.y);
-        if (dx <= 0.5 || dy <= 0.5) continue;
-        // Up and down first: labels are wide and low.
-        if (dy <= dx) {
-          const way = b.y === a.y ? 1 : Math.sign(b.y - a.y);
-          a.y -= (way * dy) / 2;
-          b.y += (way * dy) / 2;
-        } else {
-          const way = b.x === a.x ? 1 : Math.sign(b.x - a.x);
-          a.x -= (way * dx) / 2;
-          b.x += (way * dx) / 2;
-        }
-        inside(a);
-        inside(b);
-        moved = true;
-      }
+interface Point {
+  x: number;
+  y: number;
+}
+type Box = [left: number, top: number, right: number, bottom: number];
+
+/** A dot with the ring around it. */
+const DOT = 6;
+/** Space between two labels. */
+const APART = 4;
+const DIRECTIONS = Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8);
+/** Tried from the closest one out, times the wished distance. */
+const STEPS = [1, 1.5, 2.2, 3.2, 4.5, 6.5];
+
+const overlaps = (a: Box, b: Box, by = 0) => a[0] < b[2] + by && a[2] > b[0] - by && a[1] < b[3] + by && a[3] > b[1] - by;
+const boxAt = ({ x, y }: Point, { w, h }: LabelSpot): Box => [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
+
+/** Does the line a–b go through the box? (Liang–Barsky) */
+function crosses(a: Point, b: Point, [left, top, right, bottom]: Box): boolean {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  let [from, to] = [0, 1];
+  for (const [p, q] of [[-dx, a.x - left], [dx, right - a.x], [-dy, a.y - top], [dy, bottom - a.y]]) {
+    if (p === 0) {
+      if (q < 0) return false;
+      continue;
     }
-    if (!moved) break;
+    if (p < 0) from = Math.max(from, q / p);
+    else to = Math.min(to, q / p);
   }
-  return out.map(({ x, y }) => ({ x, y }));
+  return from < to;
+}
+
+/**
+ * Centres of the labels: each stands `gap` off its dot, further out where it is
+ * crowded, so that no dot, no other label and no line to one is covered and
+ * everything stays inside the `w` × `h` picture. Several orders are tried and
+ * the tidiest result wins.
+ */
+export function placeLabels(spots: LabelSpot[], w: number, h: number, gap = 16): Point[] {
+  const dots = spots.map(({ x, y }): Box => [x - DOT, y - DOT, x + DOT, y + DOT]);
+  const near = (s: LabelSpot) => spots.reduce((sum, o) => sum + 1 / (20 + Math.hypot(o.x - s.x, o.y - s.y)), 0);
+  const all = spots.map((_, i) => i);
+  const orders = [all, [...all].sort((a, b) => near(spots[b]) - near(spots[a])), [...all].sort((a, b) => spots[a].y - spots[b].y), [...all].sort((a, b) => spots[b].y - spots[a].y)];
+
+  let best: { cost: number; at: Point[] } | null = null;
+  for (const order of orders) {
+    const at: Point[] = [];
+    const done: number[] = [];
+    let total = 0;
+    for (const i of order) {
+      const s = spots[i];
+      let pick: { cost: number; x: number; y: number } | null = null;
+      for (const step of STEPS) {
+        for (const angle of DIRECTIONS) {
+          const [ux, uy] = [Math.cos(angle), Math.sin(angle)];
+          const side = (u: number) => Math.max(-1, Math.min(1, u * 1.5));
+          const c = { x: s.x + ux * gap * step + (side(ux) * s.w) / 2, y: s.y + uy * gap * step + (side(uy) * s.h) / 2 };
+          const box = boxAt(c, s);
+          if (box[0] < 1 || box[1] < 1 || box[2] > w - 1 || box[3] > h - 1) continue;
+          const bad =
+            dots.filter((d) => overlaps(box, d)).length * 3 +
+            done.filter((j) => overlaps(box, boxAt(at[j], spots[j]), APART)).length * 3 +
+            dots.filter((d, j) => j !== i && !overlaps(d, dots[i]) && crosses(s, c, d)).length * 2 +
+            done.filter((j) => crosses(spots[j], at[j], box) || crosses(s, c, boxAt(at[j], spots[j]))).length * 2;
+          const cost = bad * 1000 + step * gap;
+          if (!pick || cost < pick.cost) pick = { cost, ...c };
+        }
+        // Further out is only for a label that had no free place yet.
+        if (pick && pick.cost < 1000) break;
+      }
+      at[i] = pick ?? { x: s.x, y: s.y };
+      total += pick?.cost ?? 9000;
+      done.push(i);
+    }
+    if (!best || total < best.cost) best = { cost: total, at };
+  }
+  return best!.at.map(({ x, y }) => ({ x, y }));
 }

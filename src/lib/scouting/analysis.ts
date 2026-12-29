@@ -114,9 +114,13 @@ const SETTLED = new Set(["READY", "ONGOING", "FINISHED", "CANCELLED", "ABORTED"]
 /** The map may still be picked. */
 export const mapIsOpen = (room: { status: string }) => !SETTLED.has(room.status);
 
+/** Nothing will change in the room any more. */
+export const roomIsOver = (room: { status: string }) => ["FINISHED", "CANCELLED", "ABORTED"].includes(room.status);
+
 export interface ScoutReport {
   matchId: string;
   status: string;
+  /** With FACEIT's "{lang}" in it. */
   faceitUrl: string | null;
   mapPool: string[];
   pickedMap: string | null;
@@ -187,16 +191,20 @@ function stat(bag: FaceitStatBag | undefined, ...keys: string[]): number | null 
   for (const key of keys) {
     const raw = bag[key];
     if (typeof raw !== "string") continue;
-    const n = Number(raw.replace(",", ".").replace("%", ""));
+    // "1,177" is a thousand and more, "1,17" a decimal comma.
+    const n = Number((/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(raw) ? raw.replaceAll(",", "") : raw.replace(",", ".")).replace("%", ""));
     if (Number.isFinite(n)) return n;
   }
   return null;
 }
 
-/** A share FACEIT sends as "0.12" or "12". */
-function share(bag: FaceitStatBag | undefined, key: string): number | null {
-  const n = stat(bag, key);
-  return n === null ? null : n > 1 ? n / 100 : n;
+/** Rounds or kills behind a share: from 20 kills five with an AWP make nobody an AWPer. */
+const STYLE_MIN = 200;
+
+/** From the two sums, not from FACEIT's own rate: nobody has to guess whether that one is 0.12 or 12. */
+function ratio(bag: FaceitStatBag | undefined, part: string, whole: string, min: number): number | null {
+  const [a, b] = [stat(bag, part), stat(bag, whole)];
+  return a !== null && b !== null && b >= min ? a / b : null;
 }
 
 function tally(bag: FaceitStatBag | undefined, count: string, wins: string): Tally | null {
@@ -207,8 +215,8 @@ function tally(bag: FaceitStatBag | undefined, count: string, wins: string): Tal
 
 const playStyle = (bag: FaceitStatBag | undefined): PlayStyle => ({
   entry: tally(bag, "Total Entry Count", "Total Entry Wins"),
-  entryRate: share(bag, "Entry Rate"),
-  sniper: share(bag, "Sniper Kill Rate"),
+  entryRate: ratio(bag, "Total Entry Count", "Total Rounds with extended stats", STYLE_MIN),
+  sniper: ratio(bag, "Total Sniper Kills", "Total Kills with extended stats", STYLE_MIN),
 });
 
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);

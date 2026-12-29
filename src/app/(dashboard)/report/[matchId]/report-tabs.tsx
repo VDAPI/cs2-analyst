@@ -1,11 +1,11 @@
-import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 import { MatchCoach } from "@/components/coach/match-coach";
 import { MatchNumbers, metricText, nameOfMetric, normText, NumberLines, numbersSummary } from "@/components/match/match-numbers";
 import { AxisLegend } from "@/components/match/number-axis";
+import { SideNumbers } from "@/components/match/side-numbers";
 import { SituationBoard } from "@/components/match/situation-board";
 import { insightNumber, localNumbers } from "@/components/match/situation-metric";
-import { calmTracks, toBigRoundView, toDeathViews, toSituationView, type InsightView } from "@/components/match/situation-view";
+import { bestClips, calmTracks, plainestAlone, toBigRoundView, toDeathViews, toSituationView, type InsightView } from "@/components/match/situation-view";
 import { RoleCard } from "@/components/roles/role-card";
 import { EmptyState, FindingTag, InfoPopover, LazyDetails } from "@/components/ui";
 import { coachAiEnabled } from "@/lib/coach/ai";
@@ -16,9 +16,11 @@ import { causeAdvice, causeName, causeOf } from "@/lib/findings/causes";
 import { deathPatternsBySide, playerDeaths } from "@/lib/findings/deaths";
 import { loadPlaceNames } from "@/lib/findings/place-names";
 import type { Point } from "@/lib/findings/player-history";
-import { loadOthersInMatch } from "@/lib/findings/match-numbers";
+import { loadOthersInMatch, loadSideNumbers } from "@/lib/findings/match-numbers";
 import { measuredNorm, MIN_NUMBER_SAMPLES, numberRow, numbersInMatch, type NumberRow } from "@/lib/findings/numbers";
 import { type ReportIssue, type ReportMetric } from "@/lib/findings/report";
+import { withClips } from "@/lib/findings/round-line";
+import { metricsBySide } from "@/lib/findings/side-numbers";
 import { TOP_INSIGHTS, shownSituations } from "@/lib/findings/situations";
 import type { FindingView } from "@/lib/findings/view";
 import type { getT } from "@/lib/i18n/server";
@@ -65,7 +67,16 @@ export async function FixTab({ situation, userId, ...props }: TabProps & { situa
     loadOthers(props),
   ]);
   const proOf = (metric: string) => measuredNorm(proNorm(table, metric, { map: match.map }));
-  const shown = shownSituations(situations.insights);
+  const numbers = numbersInMatch(r.metrics, others, { proOf, situations: situations.all });
+  const rows = [...numbers.worst, ...numbers.best, ...numbers.rest];
+  const rowOf = (metric: string) => rows.find((x) => x.metric.key === metric) ?? null;
+  const teamOf = new Map(match.players.map((p) => [p.steamId, p.team]));
+  const plain = shownSituations(situations.insights);
+  const won = new Map(r.halves.flatMap((h) => h.rounds).map((x) => [x.nr, x.won]));
+  const lost = situations.costly.filter((s) => won.get(s.round) === false).length;
+  const shown = situations.insights.map((x, i) =>
+    x.cause === "alone" ? plainestAlone(x, plain[i], plain, r.situationMatch, (id) => teamOf.get(id) === player.team, (round) => won.get(round) === true) : plain[i]
+  );
   const mine = r.report.issues.flatMap((i) => i.findings);
   const insights = situations.insights.map(({ cause, situations: list }, i): InsightView => {
     const same = mine.filter((f) => causeOf(f.type) === cause);
@@ -80,32 +91,34 @@ export async function FixTab({ situation, userId, ...props }: TabProps & { situa
       keys: list.map((s) => s.key),
       shown: shown[i],
       number: insightNumber(t, locale, cause, {
-        metrics: r.metrics,
+        rowOf,
         times: same.length,
         costly: same.filter((f) => f.costly).length,
-        proOf,
       }),
     };
   });
-  const context = { t, locale, matchId: match.id, match: r.situationMatch, nameOf: r.nameOf, hits: r.hits, placeOf: placeOf ? (p: Point) => placeOf(match.map, p) : undefined };
+  const context = { t, locale, matchId: match.id, match: r.situationMatch, nameOf: r.nameOf, hits: r.hits, teamOf, placeOf: placeOf ? (p: Point) => placeOf(match.map, p) : undefined };
   const views = situations.all.map((s) => toSituationView(s, context));
   const dead = toDeathViews(r.deaths, views, player.steamId, r.startOf, context);
   // Nothing was costly: the best round and what the deaths have in common take the place of the causes.
-  // One or two causes leave room for the best round next to them.
+  // One or two causes leave room for them next to it.
   const big = r.big.map((round) => ({ round, view: toBigRoundView(round, player.steamId, r.startOf, context) }));
-  const teamOf = new Map(match.players.map((p) => [p.steamId, p.team]));
   const otherDeaths = match.players.filter((p) => p.steamId !== player.steamId).map((p) => playerDeaths(r.situationMatch, p.steamId, teamOf, []));
   const labels = new Map(dead.list.map((d) => [d.key, d]));
   const patterns = deathPatternsBySide(r.deaths, (key) => labels.get(key) ?? { place: null, mistake: null }, otherDeaths);
-  const numbers = numbersInMatch(r.metrics, others, { proOf, situations: situations.all });
+  // Next to a cause: only what it doesn't say already.
+  const said = new Set(n > 0 ? ["only", ...(situations.insights.some((i) => i.cause === "alone") ? ["untraded"] : [])] : []);
+  const calm = calmTracks(big, r.deaths, context).filter((x) => !said.has(x.id));
 
   return (
     <SituationBoard
       key={player.steamId}
-      halves={r.halves}
+      halves={withClips(r.halves, big.map((b) => ({ round: b.round.round, key: b.view.key })))}
       situations={[...views, ...dead.clips, ...big.map((b) => b.view)]}
-      insights={n > 0 ? [...insights, ...calmTracks(big, [], context)].slice(0, TOP_INSIGHTS) : calmTracks(big, r.deaths, context)}
+      insights={[...insights, ...calm].slice(0, TOP_INSIGHTS)}
+      best={bestClips(big)}
       title={t(`raport.gora.costly.${pluralForm(locale, n)}`)}
+      cost={n > 1 && lost > 0 ? t("raport.gora.inLost", { n: lost, of: n }) : null}
       deathList={{ items: dead.list, patterns }}
       crop={radarCrop(match.map)}
       numbers={{
@@ -158,7 +171,7 @@ export async function RoleTab({ own, ...props }: TabProps & { own: boolean }) {
 }
 
 /** Every number of a list on the axis of this match, under one title and, without pro matches, one line that says so. */
-function InMatch({ title, state, rows, noteOf, props }: { title: string; state: string | null; rows: NumberRow[]; noteOf?: (metric: string) => string | null; props: TabProps }) {
+function InMatch({ title, state, rows, props }: { title: string; state: string | null; rows: NumberRow[]; props: TabProps }) {
   const { report: r, i18n } = props;
   const { t } = i18n;
   return (
@@ -172,7 +185,7 @@ function InMatch({ title, state, rows, noteOf, props }: { title: string; state: 
         <AxisLegend name={r.player.name} pro={rows.some((x) => x.axis.pro)} t={t} className="max-lg:w-full lg:ml-auto" />
       </div>
       <div className="px-3 py-1 sm:px-5">
-        <NumberLines rows={rows} i18n={i18n} source={sourceOf(props)} noteOf={noteOf} />
+        <NumberLines rows={rows} i18n={i18n} source={sourceOf(props)} />
       </div>
     </section>
   );
@@ -207,55 +220,48 @@ const VERDICT_TONE: Record<string, string> = {
 };
 
 /**
- * Every number of the match on the axis of its ten players, with the median of
- * the player's rank. The pro table joins it once norms are measured on pro
- * demos; estimates are never shown.
+ * Every number of the match on CT and on T, each next to the other players on
+ * that side: what the numbers panel of the first tab can't say. The pro table
+ * joins it once norms are measured on pro demos; estimates are never shown,
+ * and a rank median only when the player's rank is known.
  */
-export async function ProTab(props: TabProps & { own: boolean }) {
+export async function ProTab({ own, ...props }: TabProps & { own: boolean }) {
   const { report: r, i18n } = props;
   const { t } = i18n;
-  const [norms, others] = await Promise.all([loadNorms(props), loadOthers(props)]);
-  const cmpOf = norms?.cmpOf;
-  const rows = r.metrics
-    .flatMap((m) => numberRow(m, others, { situations: r.situations.all, proOf: (key) => measuredNorm(cmpOf?.get(key)?.pro) }) ?? [])
-    .sort((a, b) => a.standing.beats - b.standing.beats);
+  const who = { matchId: r.match.id, steamId: r.player.steamId, players: r.match.players };
+  const [norms, others, bySide] = await Promise.all([loadNorms(props), loadOthers(props), loadSideNumbers(prisma, who)]);
+  const rows = metricsBySide(r.metrics, others, bySide, { situations: r.situations.all });
   const measured = norms?.metrics.filter((m) => measuredNorm(norms.cmpOf.get(m.key)?.pro)) ?? [];
   if (rows.length === 0 && measured.length === 0) return <EmptyState title={t("raport.gora.noData.title")} />;
-  const noteOf = (key: string) => {
-    const rank = cmpOf?.get(key)?.rank;
-    const m = r.metrics.find((x) => x.key === key);
+  // "Every player" is no rank, and that pool says nothing about this match.
+  const ranked = norms?.rankName === t("norms.rankAll") ? null : norms;
+  const noteOf = (m: ReportMetric) => {
+    const rank = ranked?.cmpOf.get(m.key)?.rank;
     // Counts are kept per 24 rounds there: not this match's scale.
-    return rank && norms && m && m.unit !== "" ? `${norms.rankName}: ${normText(rank.p50, m.unit, i18n)}` : null;
+    return ranked && rank && m.unit !== "" ? `${ranked.rankName}: ${normText(rank.p50, m.unit, i18n)}` : null;
   };
   return (
     <div className="space-y-3">
-      <div className="flex min-h-11 items-center gap-3">
-        <h2 className="font-display text-lg font-semibold sm:text-[22px]">{t("raport.gora.tabs.pro")}</h2>
-        {props.own && (
-          <Link
-            href={`/play-like-pro?tab=normy&map=${r.match.map}`}
-            className="ml-auto flex min-h-11 items-center text-sm text-[var(--accent-hover)] underline-offset-4 hover:underline"
-          >
-            {t("raport.gora.pro.all")}
-          </Link>
-        )}
-      </div>
-      {norms && measured.length > 0 && <ProTable metrics={measured} norms={norms} i18n={i18n} />}
+      <h2 className="sr-only">{t("raport.gora.tabs.pro")}</h2>
       {rows.length > 0 && (
-        <InMatch
-          title={t("raport.mechanika.numbers.inMatch")}
-          state={measured.length === 0 ? t("raport.mechanika.numbers.noPro") : null}
+        <SideNumbers
           rows={rows}
+          name={r.player.name}
+          halves={r.halves}
+          deaths={r.deaths}
+          source={sourceOf(props)}
           noteOf={noteOf}
-          props={props}
+          moreHref={own ? `/play-like-pro?tab=normy&map=${r.match.map}` : null}
+          i18n={i18n}
         />
       )}
+      {norms && measured.length > 0 && <ProTable metrics={measured} norms={norms} ranked={ranked != null} i18n={i18n} />}
     </div>
   );
 }
 
 /** Next to the medians measured on pros; a verdict only once there are enough matches (canJudge). */
-function ProTable({ metrics, norms, i18n }: { metrics: ReportMetric[]; norms: ReportNorms; i18n: TabProps["i18n"] }) {
+function ProTable({ metrics, norms, ranked, i18n }: { metrics: ReportMetric[]; norms: ReportNorms; ranked: boolean; i18n: TabProps["i18n"] }) {
   const { t } = i18n;
   return (
     <div className="table-scroll rounded-xl border border-[var(--border)]">
@@ -265,7 +271,7 @@ function ProTable({ metrics, norms, i18n }: { metrics: ReportMetric[]; norms: Re
             <th>{t("norms.colMetric")}</th>
             <th className="!text-right">{t("norms.colYou")}</th>
             <th className="!text-right">{t("norms.colPro")}</th>
-            <th className="!text-right">{norms.rankName}</th>
+            {ranked && <th className="!text-right">{norms.rankName}</th>}
             <th className="!text-right">{t("norms.colStanding")}</th>
           </tr>
         </thead>
@@ -278,7 +284,7 @@ function ProTable({ metrics, norms, i18n }: { metrics: ReportMetric[]; norms: Re
                 <td className="min-w-[120px] max-w-[150px] !whitespace-normal sm:max-w-[260px]">{nameOfMetric(m, i18n)}</td>
                 <td className={cn("!text-right font-semibold", verdict ? VERDICT_TONE[verdict] : "!text-[var(--text-primary)]")}>{metricText(m, i18n)}</td>
                 <td className="!text-right">{cmp?.pro ? normText(cmp.pro.p50, m.unit, i18n) : ""}</td>
-                <td className="!text-right">{cmp?.rank ? normText(cmp.rank.p50, m.unit, i18n) : ""}</td>
+                {ranked && <td className="!text-right">{cmp?.rank ? normText(cmp.rank.p50, m.unit, i18n) : ""}</td>}
                 <td className={cn("!text-right !font-sans text-xs", verdict && VERDICT_TONE[verdict])}>
                   {!verdict
                     ? ""

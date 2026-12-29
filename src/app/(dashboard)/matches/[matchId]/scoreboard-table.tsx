@@ -92,7 +92,7 @@ export function ScoreboardTable({
   const columns: Column[] = [
     { key: "k", label: t("raport.mecz.col.k"), title: t("raport.mecz.col.kTitle"), cell: (p) => p.kills, best: (p) => p.kills },
     { key: "d", label: t("raport.mecz.col.d"), title: t("raport.mecz.col.dTitle"), cell: (p) => p.deaths, best: (p) => -p.deaths },
-    { key: "a", more: "phone", label: t("raport.mecz.col.a"), title: t("raport.mecz.col.aTitle"), cell: (p) => p.assists, best: (p) => p.assists },
+    { key: "a", more: "phone", label: t("raport.mecz.col.a"), title: t("raport.mecz.col.aTitle"), cell: (p) => p.assists },
     {
       key: "diff",
       more: "phone",
@@ -117,7 +117,7 @@ export function ScoreboardTable({
       ),
       best: (p) => Number(p.rating.toFixed(2)),
     },
-    { key: "first", label: t("raport.mecz.col.first"), title: t("raport.mecz.col.firstTitle"), cell: (p) => `${p.firstKills}:${p.firstDeaths}`, best: (p) => p.firstKills },
+    { key: "first", label: t("raport.mecz.col.first"), title: t("raport.mecz.col.firstTitle"), cell: (p) => `${p.firstKills}:${p.firstDeaths}`, best: (p) => p.firstKills - p.firstDeaths },
     { key: "traded", more: "phone", label: t("raport.mecz.col.traded"), title: t("raport.mecz.col.tradedTitle"), cell: (p) => `${p.tradedDeaths}/${p.deaths}` },
     { key: "hs", more: "phone", label: t("raport.mecz.col.hs"), title: t("raport.mecz.col.hsTitle"), cell: (p) => `${p.hsPercent.toFixed(0)}%` },
     { key: "wall", more: true, label: t("raport.mecz.col.wall"), title: t("raport.mecz.col.wall"), cell: (p) => p.wallbangs },
@@ -184,7 +184,9 @@ export function ScoreboardTable({
             <tbody key={team.name}>
               <tr className="[&>td]:bg-[var(--surface-2)] [&>td]:font-semibold [&>td]:text-[var(--text-primary)]">
                 <td className="h-11 py-0 pl-4 pr-2.5 font-display max-md:text-xs md:h-8 md:pl-5">
-                  {team.name} <span className="ml-0.5 font-mono md:ml-1 tabular-nums">{team.score}</span>
+                  {team.name}
+                  {/* A frame, so "bobr +4" and its score don't read as one number. */}
+                  <span className="ml-1.5 rounded bg-[var(--surface-4)] px-1 py-0.5 font-mono tabular-nums md:ml-2 md:px-1.5">{team.score}</span>
                 </td>
                 {shown.map((c) => (
                   <td key={c.key} className={cell(c)}>

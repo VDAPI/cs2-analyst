@@ -80,6 +80,30 @@ export function buildRoundLine(
   return [...halves.values()];
 }
 
+/** Rounds in one row of the narrow line; a tail this short joins the row above instead of taking its own. */
+const ROW_ROUNDS = 12;
+const SHORT_TAIL = 3;
+
+/** The halves by row of the narrow line: 12 rounds each, overtime halves side by side. */
+export function lineRows(halves: LineHalf[]): Array<{ halves: LineHalf[]; rounds: number }> {
+  const rows: Array<{ halves: LineHalf[]; rounds: number }> = [];
+  for (const half of halves) {
+    const last = rows.at(-1);
+    if (last && last.rounds + half.rounds.length <= ROW_ROUNDS) {
+      last.halves.push(half);
+      last.rounds += half.rounds.length;
+    } else rows.push({ halves: [half], rounds: half.rounds.length });
+  }
+  const tail = rows.at(-1);
+  if (rows.length < 2 || !tail || tail.rounds > SHORT_TAIL) return rows;
+  const above = rows[rows.length - 2];
+  return [...rows.slice(0, -2), { halves: [...above.halves, ...tail.halves], rounds: above.rounds + tail.rounds }];
+}
+
+/** A round without a costly situation or a death opens the clip of its kills, when there is one. */
+export const withClips = (halves: LineHalf[], clips: Array<{ round: number; key: string }>): LineHalf[] =>
+  halves.map((h) => ({ ...h, rounds: h.rounds.map((r) => ({ ...r, clip: r.clip ?? clips.find((c) => c.round === r.nr)?.key ?? null })) }));
+
 export interface BigRound {
   round: number;
   kills: SituationKill[];

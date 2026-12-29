@@ -4,28 +4,30 @@ import { notFound, redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { Upload } from "lucide-react";
 import { authOptions } from "@/lib/auth";
-import { TRADE_WINDOW_S } from "@/lib/analysis/tactics";
 import { loadTeamAccess } from "@/lib/billing/team-access";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import { findTeamMatches, getTeamContext, listUserTeams, type TeamContext } from "@/lib/team/load";
-import { MIN_TRIES, OVERVIEW_MATCHES, buildTopics, loadOverviewMatches, opponentOf, rivalToPrepare, splitTopics } from "@/lib/team/overview";
+import { TRADE_S } from "@/lib/team/loss-reason";
+import { MIN_TRIES, OVERVIEW_MATCHES, buildTopics, leakLeads, loadOverviewMatches, opponentOf, rivalToPrepare, sideLeak, splitTopics } from "@/lib/team/overview";
 import { loadRivalList } from "@/lib/team/rival-list";
 import { canManageRivals, minTogether } from "@/lib/team/roster";
 import { buildTeamDashboard } from "@/lib/team/stats";
 import { cn } from "@/lib/utils/cn";
 import { Panel, StudioColumns } from "@/components/studio";
+import { SIDE_VAR } from "@/components/studio/tones";
 import { InfoPopover, buttonVariants } from "@/components/ui";
+import { Cost, leakTitle } from "@/components/team/overview/cost";
 import { FirstSteps } from "@/components/team/overview/first-steps";
-import { FormBand } from "@/components/team/overview/form-band";
-import { MapPool } from "@/components/team/overview/map-pool";
+import { Form, matchRecord } from "@/components/team/overview/form";
+import { LeakReason } from "@/components/team/overview/leak-reason";
+import { MapPool, OnlyMap } from "@/components/team/overview/map-pool";
 import { MatchList } from "@/components/team/overview/match-list";
 import { Mistakes, TopMistake, loadMistakes } from "@/components/team/overview/mistakes";
 import { NextRival } from "@/components/team/overview/next-rival";
+import { RivalInsight } from "@/components/team/overview/rival-insight";
 import { MarkLegend, shareText } from "@/components/team/overview/share";
 import { TeamSwitch } from "@/components/team/overview/team-switch";
-import { Training } from "@/components/team/overview/training";
-import { RareSection } from "@/components/team/rival/rare-section";
 import { UpgradeHint } from "@/components/billing/upgrade-hint";
 import { TeamLiveStrip } from "@/components/replay/live/live-strip";
 import { TeamFrame } from "@/components/team/team-frame";
@@ -34,7 +36,9 @@ interface Props {
   params: Promise<{ teamId: string }>;
 }
 
+/** Matches listed; with more of them the bars above show them all and the list is shorter. */
 const RECENT_ROWS = 5;
+const ROWS_UNDER_BARS = 3;
 
 /** The members' demos while no match of the team has been found: still running, or played by others. */
 async function lonelyUploads(ctx: TeamContext) {
@@ -59,7 +63,7 @@ export default async function TeamOverviewPage({ params }: Props) {
   const [all, rivalList, rivals, teams, access] = await Promise.all([
     findTeamMatches(prisma, ctx, Infinity),
     loadRivalList(prisma, ctx),
-    prisma.teamRival.findMany({ where: { teamId }, select: { name: true, steamIds: true } }),
+    prisma.teamRival.findMany({ where: { teamId }, select: { id: true, name: true, steamIds: true } }),
     listUserTeams(prisma, session.user.id),
     loadTeamAccess(prisma, teamId),
   ]);
@@ -109,121 +113,154 @@ export default async function TeamOverviewPage({ params }: Props) {
   const matches = await loadOverviewMatches(prisma, heads.slice(0, OVERVIEW_MATCHES));
   const inputs = matches.map((m) => m.input);
   const d = buildTeamDashboard(inputs, ctx.roster);
-  const { train, check, rest } = splitTopics(buildTopics(matches.map((m) => m.played)));
+  const played = matches.map((m) => m.played);
+  const { train, rest } = splitTopics(buildTopics(played));
+  const weakSide = sideLeak(played);
+  const leak = leakLeads(weakSide, train) ? weakSide : null;
+  // A step the weak side is behind in is not said again among the other numbers.
+  const said = (key: string) => leak?.map === null && leak.steps.some((s) => s.worse && s.key === key);
+  const numbers = rest.filter((x) => !said(x.key));
+  const trainings = train.filter((x) => !said(x.key));
   const opponents = new Map(matches.map((m) => [m.input.matchId, opponentOf(m.others, rivals)]));
   // Not awaited here: outdated matches are analysed again first, the rest of the screen doesn't wait.
-  const mistakes = loadMistakes(inputs, ctx.roster);
-  // Under the shorter column, or across both when they end together. In rows of 40 px: a training is 2.4, a map just under two.
-  const gap = Math.max(train.length, 1) * 2.4 + rest.length + 0.8 - d.maps.length * 1.75;
-  const recentAt = gap < -2 ? "left" : gap > 2 ? "right" : "below";
-  const recent = (
+  const mistakes = loadMistakes(inputs, played, ctx.roster);
+  const rival = rivalToPrepare(rivalList.rows);
+  const insight = rival && rival.rival.demos > 0 && (
+    <RivalInsight t={t} ctx={ctx} rivalId={rival.rival.id} steamIds={rival.rival.steamIds} maps={rival.rival.maps.map((m) => m.map)} />
+  );
+  const cost = (
     <Panel
-      id="druzyna.mecze"
-      className={recentAt === "below" ? "border-b-0 border-t" : undefined}
-      title={t("teamOverview.recentMatches")}
-      summary={d.recent.slice(0, 3).map((m) => `${m.own}:${m.opp}`).join(" · ")}
+      id="druzyna.trening"
+      className="grow-0"
+      // Nothing certain costs us anything: only the numbers.
+      title={t(leak || trainings.length > 0 ? "teamOverview.cost" : "teamOverview.versus")}
+      summary={
+        leak ? (
+          <span style={{ color: SIDE_VAR[leak.side] }}>
+            <span className="font-sans">{leakTitle(t, leak)}</span> {shareText(leak.us)}
+          </span>
+        ) : (
+          trainings.map((x) => (
+            <span key={x.key} className="truncate text-[var(--mistake)]">
+              <span className="font-sans">{t(`teamOverview.topic.${x.key}`)}</span> {shareText(x.us)}
+            </span>
+          ))
+        )
+      }
+      stripSummary={leak ? shareText(leak.us) : trainings.map((x) => <span key={x.key}>{shareText(x.us)}</span>)}
       actions={
-        <Link
-          href={`/team/${teamId}/matches`}
-          className="ml-auto inline-flex min-h-9 items-center rounded text-sm font-semibold text-[var(--accent-hover)] hover:underline focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:min-h-11"
-        >
-          {t("teamOverview.allMatches", { n: heads.length })}
-        </Link>
+        <span key="actions" className="ml-auto flex items-center gap-3">
+          {(trainings.length > 0 || leak?.steps.some((s) => s.worse)) && <MarkLegend>{t("teamOverview.rivals")}</MarkLegend>}
+          <InfoPopover label={t("teamOverview.howLabel")}>
+            <p>{t("teamOverview.how", { n: MIN_TRIES })}</p>
+            <dl className="mt-2 space-y-1">
+              {[...train, ...rest].map((x) => (
+                <div key={x.key}>
+                  <dt className="inline font-semibold">{t(`teamOverview.topic.${x.key}`)}: </dt>
+                  <dd className="inline text-[var(--text-secondary)]">{t(`teamOverview.rule.${x.key}`, { s: TRADE_S })}</dd>
+                </div>
+              ))}
+            </dl>
+          </InfoPopover>
+        </span>
       }
     >
-      <MatchList t={t} matches={d.recent.slice(0, RECENT_ROWS).map((m) => ({ ...m, opponent: opponents.get(m.matchId)! }))} />
+      <Cost
+        t={t}
+        locale={locale}
+        leak={leak}
+        train={trainings}
+        rest={numbers}
+        why={
+          leak && (
+            <Suspense fallback={<div aria-hidden className="mt-4 h-[177px] border-t border-[var(--border)] pt-4"><div className="h-full rounded-md bg-[var(--surface-2)]" /></div>}>
+              <LeakReason t={t} locale={locale} ctx={ctx} viewerId={session.user.id} leak={leak} matches={played} limit={access.paid ? undefined : access.limits.matches} />
+            </Suspense>
+          )
+        }
+      />
     </Panel>
   );
+  // Before the results on a phone; with several maps the right column is long already.
+  const faults = (
+    <Panel
+      id="druzyna.bledy"
+      className="grow-0"
+      title={t("teamOverview.mistakes")}
+      summary={
+        <Suspense fallback={<span className="font-sans font-normal">{t("teamOverview.loading")}</span>}>
+          <TopMistake t={t} locale={locale} mistakes={mistakes} of={inputs.length} />
+        </Suspense>
+      }
+    >
+      <Suspense fallback={<p className="px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{t("teamOverview.loading")}</p>}>
+        <Mistakes t={t} locale={locale} mistakes={mistakes} of={inputs.length} />
+      </Suspense>
+    </Panel>
+  );
+  const bars = d.recent.length > RECENT_ROWS;
 
   return frame(
     <>
-      <NextRival t={t} locale={locale} teamId={teamId} found={rivalToPrepare(rivalList.rows)} canManage={canManageRivals(ctx.role)} />
-      <FormBand t={t} locale={locale} d={d} opponents={new Map([...opponents].map(([id, o]) => [id, o.name]))} />
+      <NextRival t={t} teamId={teamId} found={rival} canManage={canManageRivals(ctx.role)} insight={insight} />
       <StudioColumns
         left={{
-          panels: ["druzyna.trening", ...(recentAt === "left" ? ["druzyna.mecze"] : [])],
+          panels: ["druzyna.trening", ...(d.maps.length > 1 ? ["druzyna.bledy"] : [])],
           content: (
             <>
-              <Panel
-                id="druzyna.trening"
-                className="grow-0"
-                // Not a training until something is certain.
-                title={t(train.length > 0 ? "teamOverview.training" : "teamOverview.versus")}
-                summary={(check ? [check] : train).map((x) => (
-                  <span key={x.key} className="truncate" style={{ color: check ? "var(--warning)" : "var(--mistake)" }}>
-                    <span className="font-sans">{t(`teamOverview.topic.${x.key}`)}</span> {shareText(x.us)}
-                  </span>
-                ))}
-                stripSummary={(check ? [check] : train).map((x) => (
-                  <span key={x.key} style={{ color: check ? "var(--warning)" : "var(--mistake)" }}>
-                    {shareText(x.us)}
-                  </span>
-                ))}
-                actions={
-                  <span className="ml-auto flex items-center gap-3">
-                    {(train.length > 0 || check) && <MarkLegend>{t("teamOverview.rivals")}</MarkLegend>}
-                    <InfoPopover label={t("teamOverview.howLabel")}>
-                      <p>{t("teamOverview.how", { n: MIN_TRIES })}</p>
-                      <dl className="mt-2 space-y-1">
-                        {[...train, ...(check ? [check] : []), ...rest].map((x) => (
-                          <div key={x.key}>
-                            <dt className="inline font-semibold">{t(`teamOverview.topic.${x.key}`)}: </dt>
-                            <dd className="inline text-[var(--text-secondary)]">{t(`teamOverview.rule.${x.key}`, { s: TRADE_WINDOW_S })}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                    </InfoPopover>
-                  </span>
-                }
-              >
-                <Training t={t} locale={locale} train={train} check={check} rest={rest} />
-              </Panel>
-              {recentAt === "left" && recent}
+              {cost}
+              {d.maps.length > 1 && faults}
             </>
           ),
         }}
         right={{
-          panels: ["druzyna.mapy", ...(recentAt === "right" ? ["druzyna.mecze"] : [])],
+          panels: d.maps.length > 1 ? ["druzyna.mecze", "druzyna.mapy"] : ["druzyna.bledy", "druzyna.mecze"],
           content: (
             <>
+              {d.maps.length === 1 && faults}
               <Panel
-                id="druzyna.mapy"
+                id="druzyna.mecze"
                 className="grow-0"
-                title={t("teamOverview.maps")}
-                summary={d.maps.length}
+                title={t("teamOverview.going")}
+                summary={matchRecord(d.recent)}
                 actions={
-                  d.maps.length > 1 && (
-                    <span className="ml-auto flex">
-                      <MarkLegend>{t("teamOverview.average")}</MarkLegend>
-                    </span>
-                  )
+                  <Link
+                    key="actions"
+                    href={`/team/${teamId}/matches`}
+                    className="ml-auto inline-flex min-h-9 items-center rounded text-sm font-semibold text-[var(--accent-hover)] hover:underline focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:min-h-11"
+                  >
+                    {t("teamOverview.allMatches", { n: heads.length })}
+                  </Link>
                 }
               >
-                <MapPool t={t} teamId={teamId} d={d} />
+                <Form t={t} d={d} opponents={new Map([...opponents].map(([id, o]) => [id, o.name]))} sides={!leak || leak.map !== null} bars={bars} />
+                <MatchList t={t} matches={d.recent.slice(0, bars ? ROWS_UNDER_BARS : RECENT_ROWS).map((m) => ({ ...m, opponent: opponents.get(m.matchId)! }))} />
+                {d.maps.length === 1 && <OnlyMap t={t} teamId={teamId} map={d.maps[0].map} />}
               </Panel>
-              {recentAt === "right" && recent}
+              {d.maps.length > 1 && (
+                <Panel
+                  id="druzyna.mapy"
+                  className="grow-0"
+                  title={t("teamOverview.maps")}
+                  summary={d.maps.length}
+                  actions={
+                    <span key="actions" className="ml-auto flex">
+                      <MarkLegend>{t("teamOverview.average")}</MarkLegend>
+                    </span>
+                  }
+                >
+                  <MapPool t={t} teamId={teamId} d={d} />
+                </Panel>
+              )}
             </>
           ),
         }}
       />
-      {recentAt === "below" && recent}
       {all.length > heads.length && (
         <div className="border-t border-[var(--border)] p-3 sm:px-5">
           <UpgradeHint text={t("teamOverview.freeMatches", { n: heads.length, all: all.length })} action={t("teamOverview.plan")} />
         </div>
       )}
-      <RareSection
-        title={t("teamOverview.mistakes")}
-        summary={
-          <Suspense fallback={t("teamOverview.loading")}>
-            <TopMistake t={t} locale={locale} mistakes={mistakes} of={inputs.length} />
-          </Suspense>
-        }
-      >
-        <Suspense fallback={<p className="px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{t("teamOverview.loading")}</p>}>
-          <Mistakes t={t} locale={locale} mistakes={mistakes} of={inputs.length} />
-        </Suspense>
-      </RareSection>
     </>
   );
 }

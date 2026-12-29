@@ -102,11 +102,11 @@ export function CauseBoard(data: BoardData) {
 
   return (
     <div className="@container/board min-w-0">
-      <BoardHead {...data} />
+      {matches.length > 1 && <BoardHead {...data} />}
       {shown.map((row) => (
         <CauseRow key={row.key} row={row} data={data} open={open === row.key} index={index} onPick={pick} />
       ))}
-      {causes.length === 0 && (matches.length > 1 || waiting) && (
+      {causes.length === 0 && (
         <p className="border-t border-[var(--border)] px-3 py-5 text-sm text-[var(--text-secondary)] sm:px-5">
           {t(waiting ? "raport.gracz.noAnalysis" : "raport.gracz.noSituations")}
         </p>
@@ -143,9 +143,11 @@ const StaleDot = () => <span aria-hidden className="inline-block h-1.5 w-1.5 shr
 
 /** Label, one equal column per match, the sum (pointless for one match). */
 const COLS = "grid w-full items-stretch px-1 [--label:94px] [--sum:36px] sm:px-3 @lg/board:[--label:136px] @lg/board:[--sum:52px] @4xl/board:[--label:168px]";
+/** Few columns leave room for the longest cause in one line. */
+const wide = (n: number) => n <= 4 && "@4xl/board:[--label:208px]";
 const cols = (n: number) => ({ gridTemplateColumns: `var(--label) repeat(${n}, minmax(0, 1fr))${n > 1 ? " var(--sum)" : ""}` });
-/** Two matches side by side read from the left, like their heads; more of them are centred. */
-const START = "@3xl/board:justify-start @3xl/board:pl-3";
+/** Two matches read from the left: the score, the count and the rounds start on one line. More of them are centred. */
+const START = "@2xl/board:justify-start @2xl/board:pl-3";
 const LABEL = "flex min-w-0 items-center gap-1 pl-2 text-[13px] @lg/board:gap-2 text-[var(--text-secondary)]";
 
 function BoardHead({ steamId, matches, average, costlyTotal }: BoardData) {
@@ -158,10 +160,9 @@ function BoardHead({ steamId, matches, average, costlyTotal }: BoardData) {
   const x = (i: number) => ((i + 0.5) / n) * 100;
   const ends = [ratings.indexOf(Math.max(...ratings)), ratings.indexOf(Math.min(...ratings))];
   const trend = n >= TREND_FROM;
-  if (n === 1) return <SingleHead match={matches[0]} steamId={steamId} />;
   return (
     <>
-      <div className={cn(COLS, "py-1.5")} style={cols(n)}>
+      <div className={cn(COLS, wide(n), "py-1.5")} style={cols(n)}>
         <span />
         {matches.map((m, i) => (
           <Link
@@ -173,36 +174,40 @@ function BoardHead({ steamId, matches, average, costlyTotal }: BoardData) {
             onPointerLeave={() => setMatch(null)}
             className={cn("@container/col mx-px min-w-0 rounded-lg transition-colors duration-150", match === i && "bg-[var(--surface-3)]", FOCUS)}
           >
-            <span className="flex min-h-14 items-center justify-center gap-3 @[210px]/col:justify-start @[210px]/col:px-2">
-              <MapThumb map={m.map} size="md" className="hidden @[210px]/col:block" />
-              <span className="flex min-w-0 flex-col items-center text-xs leading-[1.4] @[210px]/col:items-start">
-                <span className="max-w-full font-semibold @[70px]/col:truncate @[210px]/col:font-display @[210px]/col:text-base">
-                  <span className="@[34px]/col:hidden">{m.codeShort}</span>
-                  <span className="hidden @[34px]/col:inline @[70px]/col:hidden">{m.code}</span>
-                  <span className="hidden @[70px]/col:inline">{m.name}</span>
-                </span>
-                <span className="font-mono tabular-nums text-[var(--text-tertiary)]">
-                  <span className="@[42px]/col:hidden">{m.date.split(".")[0]}</span>
-                  <span className="hidden @[42px]/col:inline">{m.date}</span>
-                </span>
-                <span className="font-mono font-semibold tabular-nums @[210px]/col:hidden" style={{ color: resultColor(m.result) }}>
-                  <span className="@[42px]/col:hidden">{t(`raport.gracz.result${m.result}`)}</span>
-                  <span className="hidden @[42px]/col:inline">{m.score}</span>
-                </span>
+            <span className={cn("flex min-h-14 flex-col items-center justify-center text-xs leading-[1.4]", !trend && "@2xl/board:hidden")}>
+              <span className="max-w-full font-semibold @[70px]/col:truncate @[210px]/col:font-display @[210px]/col:text-[15px]">
+                <span className="@[34px]/col:hidden">{m.codeShort}</span>
+                <span className="hidden @[34px]/col:inline @[70px]/col:hidden">{m.code}</span>
+                <span className="hidden @[70px]/col:inline">{m.name}</span>
               </span>
-              <span className="hidden flex-1 items-center justify-end gap-5 font-mono tabular-nums @[210px]/col:flex">
-                <span className="text-xl font-bold" style={{ color: resultColor(m.result) }}>{m.score}</span>
-                {!trend && <HeadFact label={t("raport.gracz.rating")} value={m.ratingText} className="hidden @[270px]/col:block" />}
-                {!trend && <HeadFact label="K/D" value={m.kd} className="hidden @[400px]/col:block" />}
+              <span className="font-mono tabular-nums text-[var(--text-tertiary)]">
+                <span className="@[42px]/col:hidden">{m.date.split(".")[0]}</span>
+                <span className="hidden @[42px]/col:inline">{m.date}</span>
+              </span>
+              <span className="font-mono font-semibold tabular-nums @[210px]/col:text-base" style={{ color: resultColor(m.result) }}>
+                <span className="@[42px]/col:hidden">{t(`raport.gracz.result${m.result}`)}</span>
+                <span className="hidden @[42px]/col:inline">{m.score}</span>
               </span>
             </span>
+            {!trend && (
+              <span className="hidden min-h-14 items-center gap-3 pl-3 @2xl/board:flex">
+                <span className="w-[4.5rem] font-mono text-2xl font-bold tabular-nums" style={{ color: resultColor(m.result) }}>{m.score}</span>
+                <MapThumb map={m.map} size="md" className="hidden @[300px]/col:block" />
+                <span className="min-w-0 leading-tight">
+                  <span className="block truncate font-display text-base font-semibold">{m.name}</span>
+                  <span className="font-mono text-xs tabular-nums text-[var(--text-tertiary)]">{m.date}</span>
+                </span>
+                <HeadFact label={t("raport.gracz.rating")} value={m.ratingText} className="ml-3" />
+                <HeadFact label="K/D" value={m.kd} className="hidden @[400px]/col:block" />
+              </span>
+            )}
           </Link>
         ))}
         <span className="self-center text-center text-xs text-[var(--text-tertiary)]">{t("raport.gracz.sum")}</span>
       </div>
 
       {trend && (
-        <div className={cn(COLS, "h-[76px] border-t border-[var(--border)]")} style={cols(n)}>
+        <div className={cn(COLS, wide(n), "h-[76px] border-t border-[var(--border)]")} style={cols(n)}>
           <span className={LABEL}>{t("raport.gracz.rating")}</span>
           <div className="relative h-full" style={{ gridColumn: `2 / ${n + 2}` }}>
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden className="absolute inset-0 h-full w-full">
@@ -227,7 +232,7 @@ function BoardHead({ steamId, matches, average, costlyTotal }: BoardData) {
         </div>
       )}
 
-      <div className={cn(COLS, "min-h-11 border-t border-[var(--border)]")} style={cols(n)}>
+      <div className={cn(COLS, wide(n), "min-h-11 border-t border-[var(--border)]")} style={cols(n)}>
         <span className={LABEL}>
           <span className="@lg/board:hidden">{t("raport.gracz.costly")}</span>
           <span className="hidden @lg/board:inline">{t("raport.gracz.costlyFull")}</span>
@@ -253,33 +258,24 @@ function BoardHead({ steamId, matches, average, costlyTotal }: BoardData) {
 }
 
 /** One match has nothing to stand next to: its numbers in one line. */
-function SingleHead({ match: m, steamId }: { match: BoardMatch; steamId: string }) {
+/** One match needs no columns: its score and the count stand in the panel's header, right above the clip. */
+export function SingleHead({ match: m, steamId }: { match: BoardMatch; steamId: string }) {
   const t = useT();
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-3 py-2.5 sm:px-5">
-      <Link href={`/report/${m.id}?player=${steamId}`} title={t("raport.gracz.openReport")} className={cn("flex min-h-11 min-w-0 basis-full items-center gap-3 rounded-lg hover:underline sm:basis-auto", FOCUS)}>
-        <MapThumb map={m.map} size="md" />
-        <span className="min-w-0">
-          <span className="block truncate font-display text-lg font-semibold leading-tight">{m.name}</span>
-          <span className="font-mono text-xs tabular-nums text-[var(--text-tertiary)]">{m.date}</span>
-        </span>
-        <span className="ml-auto font-mono text-2xl font-bold tabular-nums sm:ml-3" style={{ color: resultColor(m.result) }}>{m.score}</span>
+    <span className="flex min-w-0 flex-1 items-center gap-2.5">
+      <b title={t("raport.gracz.costlyFull")} className="font-mono text-base font-semibold tabular-nums">{m.costly ?? "–"}</b>
+      {(m.stale || m.costly == null) && <StaleDot />}
+      <Link href={`/report/${m.id}?player=${steamId}`} title={t("raport.gracz.openReport")} className={cn("ml-auto flex min-h-11 min-w-0 items-center gap-2 rounded-lg text-[13px] text-[var(--text-secondary)] hover:underline", FOCUS)}>
+        <span className="truncate max-sm:hidden">{m.name} <span className="font-mono text-xs tabular-nums text-[var(--text-tertiary)]">{m.date}</span></span>
+        <span className="font-mono text-[15px] font-bold tabular-nums" style={{ color: resultColor(m.result) }}>{m.score}</span>
       </Link>
-      <span className="flex items-center gap-2 text-[13px] text-[var(--text-secondary)] sm:ml-auto">
-        {t("raport.gracz.costlyFull")}
-        <InfoPopover label={t("raport.wspolne.info")}>{t("raport.gracz.costlyInfo")}</InfoPopover>
-        <b className="font-mono text-2xl font-semibold tabular-nums text-[var(--text-primary)]">{m.costly ?? "–"}</b>
-        {(m.stale || m.costly == null) && <StaleDot />}
-      </span>
-      <Link href={`/replay/${m.id}?player=${steamId}`} className={cn(buttonVariants({ variant: "primary" }), "h-11 gap-2 max-sm:ml-auto md:h-9")}>
-        <Play className="h-3.5 w-3.5 fill-current" aria-hidden /> {t("raport.gracz.inReplay")}
-      </Link>
-    </div>
+      <InfoPopover label={t("raport.wspolne.info")}>{t("raport.gracz.costlyInfo")}</InfoPopover>
+    </span>
   );
 }
 
 const HeadFact = ({ label, value, className }: { label: string; value: string; className?: string }) => (
-  <span className={cn("text-right", className)}>
+  <span className={cn("font-mono tabular-nums", className)}>
     <span className="block font-sans text-xs font-normal leading-tight text-[var(--text-tertiary)]">{label}</span>
     <span className="text-[15px] font-semibold leading-tight">{value}</span>
   </span>
@@ -293,7 +289,7 @@ function CauseRow({ row, data, open, index, onPick }: { row: BoardCause; data: B
   const first = (m: number) => row.situations.findIndex((i) => situations[i].m === m);
   return (
     <div className={cn("border-t border-[var(--border)]", open && "bg-[var(--surface-2)]")}>
-      <div className={cn(COLS, "min-h-12")} style={cols(n)}>
+      <div className={cn(COLS, wide(n), "min-h-12")} style={cols(n)}>
         <button type="button" aria-expanded={open} aria-label={`${row.name}: ${row.total}`} onClick={() => onPick(open ? null : row.key)} className={cn("flex min-h-12 min-w-0 items-center gap-1.5 rounded-lg pl-2 pr-1 text-left text-[13px] font-semibold leading-tight @lg/board:text-sm", FOCUS)}>
           <ChevronDown className={cn("h-4 w-4 shrink-0 text-[var(--text-tertiary)] transition-transform duration-150 max-sm:hidden", !open && "-rotate-90")} aria-hidden />
           {row.name}
@@ -304,7 +300,7 @@ function CauseRow({ row, data, open, index, onPick }: { row: BoardCause; data: B
           const at = first(i);
           const own = row.situations.flatMap((s, k) => (situations[s].m === i ? [{ s: situations[s], k }] : []));
           return (
-            <span key={m.id} onPointerEnter={() => setMatch(i)} onPointerLeave={() => setMatch(null)} className={cn("@container/cell flex min-w-0 items-center justify-center", n < TREND_FROM && START, match === i && n > 1 && "bg-[color-mix(in_srgb,var(--surface-3)_60%,transparent)]")}>
+            <span key={m.id} onPointerEnter={() => setMatch(i)} onPointerLeave={() => setMatch(null)} className={cn("@container/cell flex min-w-0 items-center justify-center", n < TREND_FROM && START, n === 1 && "justify-start", match === i && n > 1 && "bg-[color-mix(in_srgb,var(--surface-3)_60%,transparent)]")}>
               {count > 0 ? (
                 <>
                   <button
@@ -316,7 +312,7 @@ function CauseRow({ row, data, open, index, onPick }: { row: BoardCause; data: B
                   >
                     {count}
                   </button>
-                  <span className="hidden max-h-[84px] flex-wrap items-center justify-center gap-1 overflow-hidden py-1.5 @[110px]/cell:flex">
+                  <span className={cn("hidden max-h-[84px] flex-wrap items-center gap-1 overflow-hidden py-1.5 @[110px]/cell:flex", n > 1 && "justify-center")}>
                     {own.map(({ s, k }) => (
                       <button
                         key={s.key}
@@ -440,7 +436,7 @@ function CauseDetail({ data, row, index, onIndex }: { data: BoardData; row: Boar
       </div>
 
       {placed > 1 && (
-        <div className="min-w-0 @max-3xl/board:order-last @max-3xl/board:max-w-[340px]">
+        <div className={cn("min-w-0 @max-3xl/board:order-last @max-3xl/board:max-w-[340px]", single && "@max-3xl/board:hidden")}>
           <CauseMap
             name={m.name}
             map={data.maps[m.map]}
@@ -448,22 +444,24 @@ function CauseDetail({ data, row, index, onIndex }: { data: BoardData; row: Boar
             current={s}
             onPick={(o) => onIndex(list.indexOf(o))}
           />
-          <div className="flex min-h-11 flex-wrap items-center gap-0.5 pt-1 text-sm">
-            {!single && <span className="mr-1 text-xs text-[var(--text-tertiary)]">{t("raport.gracz.perMatch")}</span>}
-            {row.maps.map((o) => (
-              <button
-                key={o.map}
-                type="button"
-                disabled={row.maps.length === 1}
-                aria-pressed={o.map === m.map}
-                onClick={() => onIndex(list.findIndex((q) => matches[q.m].map === o.map))}
-                className={cn("inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] text-[var(--text-secondary)] enabled:hover:text-[var(--text-primary)] enabled:aria-pressed:bg-[var(--surface-4)] aria-pressed:text-[var(--text-primary)] disabled:px-0 max-md:h-11", FOCUS)}
-              >
-                {matches.find((q) => q.map === o.map)!.name}
-                <span className="font-mono font-semibold tabular-nums">{single ? list.length : o.perMatch}</span>
-              </button>
-            ))}
-          </div>
+          {!single && (
+            <div className="flex min-h-11 flex-wrap items-center gap-0.5 pt-1 text-sm">
+              <span className="mr-1 text-xs text-[var(--text-tertiary)]">{t("raport.gracz.perMatch")}</span>
+              {row.maps.map((o) => (
+                <button
+                  key={o.map}
+                  type="button"
+                  disabled={row.maps.length === 1}
+                  aria-pressed={o.map === m.map}
+                  onClick={() => onIndex(list.findIndex((q) => matches[q.m].map === o.map))}
+                  className={cn("inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] text-[var(--text-secondary)] enabled:hover:text-[var(--text-primary)] enabled:aria-pressed:bg-[var(--surface-4)] aria-pressed:text-[var(--text-primary)] disabled:px-0 max-md:h-11", FOCUS)}
+                >
+                  {matches.find((q) => q.map === o.map)!.name}
+                  <span className="font-mono font-semibold tabular-nums">{o.perMatch}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -472,7 +470,7 @@ function CauseDetail({ data, row, index, onIndex }: { data: BoardData; row: Boar
           <span className="text-balance font-display text-xl font-semibold leading-tight sm:text-2xl">{row.advice}</span>
           <InfoPopover label={t("raport.wspolne.info")} className="mt-0.5">{t("raport.gracz.ruleInfo")}</InfoPopover>
         </h3>
-        <Facts row={row} list={list} />
+        <Facts row={row} list={list} led={data.causes[0].key === row.key} />
         <div className="flex flex-wrap items-center gap-x-6">
           <button type="button" onClick={watch} className={cn(buttonVariants({ variant: playing ? "secondary" : "cta" }), "h-11 w-full gap-2")}>
             {!playing && <Play className="h-4 w-4 fill-current" aria-hidden />}
@@ -491,26 +489,39 @@ function CauseDetail({ data, row, index, onIndex }: { data: BoardData; row: Boar
   );
 }
 
-function Facts({ row, list }: { row: BoardCause; list: BoardSituation[] }) {
+/** `led`: the headline tile already splits this cause by side. */
+function Facts({ row, list, led }: { row: BoardCause; list: BoardSituation[]; led: boolean }) {
   const t = useT();
   const count = (f: (s: BoardSituation) => boolean) => list.filter(f).length;
+  // One situation is described by its own row; the split starts with the second.
+  const deaths = count((s) => s.death);
+  if (list.length < 2 && !row.rate) return null;
   return (
     <dl className="divide-y divide-[var(--border)] border-y border-[var(--border)] text-sm text-[var(--text-secondary)] [&>div]:flex [&>div]:min-h-9 [&>div]:items-center [&>div]:justify-between [&>div]:gap-3 [&_dd]:shrink-0 [&_dd]:font-mono [&_dd]:text-[15px] [&_dd]:font-semibold [&_dd]:tabular-nums [&_dd]:text-[var(--text-primary)]">
-      <div>
-        <dt>{t("raport.gracz.side")}</dt>
-        <dd className="flex gap-4">
-          <span className="text-[var(--ct-blue)]">CT {count((s) => s.side === "CT")}</span>
-          <span className="text-[var(--t-gold)]">T {count((s) => s.side === "T")}</span>
-        </dd>
-      </div>
-      <div>
-        <dt>{t("raport.gracz.deaths")}</dt>
-        <dd>{count((s) => s.death)}/{list.length}</dd>
-      </div>
-      <div>
-        <dt>{t("raport.gracz.lostRounds")}</dt>
-        <dd>{count((s) => s.lost)}/{list.length}</dd>
-      </div>
+      {list.length > 1 && (
+        <>
+          {!led && (
+            <div>
+              <dt>{t("raport.gracz.side")}</dt>
+              <dd className="flex gap-4">
+                <span className="text-[var(--ct-blue)]">CT {count((s) => s.side === "CT")}</span>
+                <span className="text-[var(--t-gold)]">T {count((s) => s.side === "T")}</span>
+              </dd>
+            </div>
+          )}
+          {/* Every one a death is the usual case and says nothing. */}
+          {deaths < list.length && (
+            <div>
+              <dt>{t("raport.gracz.deaths")}</dt>
+              <dd>{deaths}/{list.length}</dd>
+            </div>
+          )}
+          <div>
+            <dt>{t("raport.gracz.lostRounds")}</dt>
+            <dd>{count((s) => s.lost)}/{list.length}</dd>
+          </div>
+        </>
+      )}
       {row.rate && (
         <div>
           <dt className="min-w-0">{row.rate.label}</dt>

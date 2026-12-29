@@ -171,7 +171,8 @@ const dateFmt = new Intl.DateTimeFormat("pl-PL", {
   year: "numeric",
   timeZone: APP_TIME_ZONE,
 });
-const shortDateFmt = new Intl.DateTimeFormat("pl-PL", { day: "numeric", month: "short", timeZone: APP_TIME_ZONE });
+const shortDate = (tag: string) => new Intl.DateTimeFormat(tag, { day: "numeric", month: "short", timeZone: APP_TIME_ZONE });
+const shortDateFmt = { pl: shortDate("pl-PL"), en: shortDate("en-GB") };
 const dateTimeFmt = new Intl.DateTimeFormat("pl-PL", {
   timeZone: APP_TIME_ZONE,
   day: "numeric",
@@ -185,9 +186,9 @@ export function formatDate(d: Date | string): string {
   return dateFmt.format(new Date(d));
 }
 
-/** "12 paź" — for charts and compact rows. */
-export function formatShortDate(d: Date | string): string {
-  return shortDateFmt.format(new Date(d));
+/** "12 paź" / "12 Oct" — for charts and compact rows; Polish unless the screen passes its language. */
+export function formatShortDate(d: Date | string, locale: keyof typeof shortDateFmt = "pl"): string {
+  return shortDateFmt[locale].format(new Date(d));
 }
 
 /** "12 paź, 15:44". */

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, ChevronDown, Play, UserRound } from "lucide-react";
 import { MapThumb, ResultBadge, resultFor } from "@/components/match";
+import { RoundLineLegend } from "@/components/match/round-line";
 import { ReportTour } from "@/components/onboarding/report-tour";
 import { ShareButton } from "@/components/share/share-button";
 import { buttonVariants } from "@/components/ui";
@@ -155,6 +156,11 @@ export function ReportHeader({ match, player, counts, account, hrefOf, own, tour
                 <dd className="text-[var(--text-secondary)]">{t(`raport.gora.help.${k}Body`)}</dd>
               </div>
             ))}
+            {/* Wide screens have it beside the line itself. */}
+            <div className="lg:hidden">
+              <dt className="font-semibold text-[var(--text-primary)]">{t("raport.gora.help.line")}</dt>
+              <dd className="mt-1.5"><RoundLineLegend costly replay={own} className="flex-wrap" /></dd>
+            </div>
           </dl>
           {tour && (
             <ReportTour {...tour} className="mt-3 h-10 w-full border border-[var(--border-hover)] text-[var(--text-primary)]" />

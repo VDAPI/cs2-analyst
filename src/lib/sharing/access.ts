@@ -1,8 +1,10 @@
 /**
  * Who may read a match's replay data (ticks, kills, grenades, bombs, notes):
  * the uploader, or anyone holding a live share link of that match (S16). A
- * moment link only opens its own round. Route handlers take the token from
- * `?share=`. A clip link (S25) is limited to its round the same way. Pro demos (the pro pool, S13) are readable by every signed-in
+ * moment or a clip link opens only the seconds it plays (`window.ts`), so a
+ * route that answers to one has to respect `round` and `windows`. Route
+ * handlers take the token from `?share=`; who may open the match anyway
+ * isn't limited by it. Pro demos (the pro pool, S13) are readable by every signed-in
  * player: "co zrobiłby pro" shows their rounds as 2D clips (S14). Teammates
  * read a member's team and rival matches read-only (S17, `teamCanSeeMatch`).
  * The public example analysis (/demo, S21) is readable by everyone, signed in
@@ -20,13 +22,16 @@ import type { Prisma } from "@prisma/client";
 import { isDemoMatch } from "@/lib/demo/demo-match";
 import { teamCanSeeMatch } from "@/lib/team/load";
 import { getReplayViewer } from "@/lib/replay/viewer-context";
-import { isShareToken, type ShareKind } from "./share";
+import { isShareToken, type ShareKind, type TickWindow } from "./share";
+import { shareWindows } from "./window";
 
 export interface MatchAccess {
   /** Signed-in uploader; null when reading through a share link. */
   ownerId: string | null;
-  /** The only round a moment link may read; null = every round. */
+  /** The only round a moment or clip link may read; null = every round. */
   round: number | null;
+  /** The only ticks of it, a list because a clip can have cuts; nothing = the whole round. */
+  windows?: TickWindow[] | null;
   /** The share link used, when not the owner. */
   shareId: string | null;
   /** Whose notes this access shows: the uploader's, or the author's of a share link. */
@@ -74,13 +79,10 @@ export async function getMatchAccess(req: Request, matchId: string): Promise<Mat
   const share = await prisma.share.findUnique({ where: { token } });
   if (!share || share.revokedAt || share.matchId !== matchId) return null;
   if (!(await shareStands(share, upload.userId))) return null;
-  return {
-    ownerId: null,
-    // Moment and clip links (S25) only open their own round.
-    round: share.kind === "report" ? null : share.roundNumber ?? -1,
-    shareId: share.id,
-    uploaderId: share.userId,
-  };
+  const link = { ownerId: null, shareId: share.id, uploaderId: share.userId };
+  if (share.kind === "report") return { ...link, round: null };
+  const windows = shareWindows(share);
+  return windows && share.roundNumber != null ? { ...link, round: share.roundNumber, windows } : null;
 }
 
 /**

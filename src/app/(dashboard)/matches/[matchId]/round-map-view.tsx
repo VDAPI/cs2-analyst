@@ -4,7 +4,7 @@ import { useRef, type PointerEvent } from "react";
 import Link from "next/link";
 import { useT } from "@/lib/i18n/client";
 import type { RoundEvent } from "@/lib/match/overview";
-import type { KillSpot, RoundMapView } from "@/lib/match/round-map";
+import { freeCorner, type KillSpot, type RoundMapView } from "@/lib/match/round-map";
 import { cn } from "@/lib/utils/cn";
 import type { Side } from "@/lib/utils/sideSplit";
 
@@ -16,6 +16,8 @@ export interface MapKill extends KillSpot {
 }
 
 const RADAR_PX = 1024;
+/** Share of the picture the key covers, with some air: 150 x 30 px of a phone's 360 x 248. */
+const KEY_SIZE = [0.44, 0.17] as const;
 const colour = (side: Side | null) => (side === "CT" ? "var(--ct-blue)" : side === "T" ? "var(--t-gold)" : "var(--text-secondary)");
 
 /** Numbered deaths of a round, each with a line from the killer. `lit` stands out, the rest steps back. */
@@ -46,6 +48,7 @@ export function RoundMap({
   });
   const inside = (x: number, y: number) => x > crop.x && x < crop.x + crop.w * 0.85 && y > crop.y + crop.h * 0.05 && y < crop.y + crop.h;
   const single = lit?.size === 1;
+  const corner = freeCorner(crop, [...kills.flatMap((k) => (k.from ? [k.mark, k.from] : [k.mark])), ...(plant ? [plant] : []), ...(floorLabel ? [[floorLabel.x, floorLabel.y] as const] : [])], KEY_SIZE);
 
   return (
     <div role="group" aria-label={label} className="relative w-full overflow-hidden bg-[var(--canvas)]" style={{ aspectRatio: `${crop.w} / ${crop.h}` }}>
@@ -68,11 +71,27 @@ export function RoundMap({
           ▼ {t("calloutMap.lower")}
         </span>
       )}
+      {/* Reads like the drawing itself: the line runs from the shooter to the death. */}
+      <p
+        className={cn(
+          "pointer-events-none absolute flex items-center gap-1 bg-[color-mix(in_srgb,var(--canvas)_78%,transparent)] px-2 text-xs leading-5 text-[var(--text-secondary)]",
+          corner.bottom ? "bottom-0" : "top-0",
+          corner.right ? "right-0 rounded-l-md" : "left-0 rounded-r-md"
+        )}
+      >
+        {t("raport.mecz.shooter")}
+        <span aria-hidden className="flex items-center">
+          <span className="h-[7px] w-[7px] rounded-full bg-current" />
+          <span className="h-px w-2.5 bg-current" />
+          <span className="h-3 w-3 rounded-full bg-current" />
+        </span>
+        {t("raport.mecz.death")}
+      </p>
       {plant && (
         <span
           style={place(plant)}
           className={cn(
-            "absolute -translate-x-1/2 -translate-y-1/2 rounded-sm bg-[var(--t-gold)] px-1 py-0.5 font-mono text-xs font-bold leading-none text-[var(--on-accent)] shadow-[0_0_0_2px_var(--canvas)]",
+            "absolute grid h-[22px] w-[22px] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-sm bg-[var(--t-gold)] font-mono text-xs font-bold leading-none text-[var(--on-accent)] shadow-[0_0_0_2px_var(--canvas)]",
             lit && "opacity-35"
           )}
         >

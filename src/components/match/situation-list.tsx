@@ -14,7 +14,8 @@ const TONE: Record<InsightView["tone"], string> = {
 /**
  * One line beside the clip: how many costly situations had the cause, its
  * name, one piece of advice, one number of the match and its rounds. On a
- * phone everything but the picked one is folded to its name.
+ * phone the number and the rounds of the picked one stand under the clip (`InsightDetails`), so the clip
+ * starts on the first screen.
  */
 export function InsightItem({
   insight,
@@ -41,19 +42,18 @@ export function InsightItem({
   onPick: (key?: string) => void;
   onPoint: (on: boolean) => void;
 }) {
-  const { number } = insight;
   return (
     <article
       onPointerEnter={(e) => e.pointerType === "mouse" && onPoint(true)}
       onPointerLeave={() => onPoint(false)}
       className={cn(
-        "relative flex min-w-0 flex-col justify-center border-b border-[var(--border)] px-3 py-3 transition-colors duration-150 sm:px-5 @[60rem]/studio:border-r",
+        "relative flex min-w-0 flex-col justify-center border-b border-[var(--border)] px-3 py-2.5 sm:py-3 transition-colors duration-150 sm:px-5 @[60rem]/studio:border-r",
         picked ? "bg-[var(--surface-2)] shadow-[inset_3px_0_0_var(--accent)]" : pointed ? "bg-[var(--surface-2)]" : "hover:bg-[var(--surface-2)]"
       )}
     >
       <div className={cn("flex min-w-0 gap-3 @[60rem]/studio:items-start", !picked && "items-center")}>
       <span className="w-12 shrink-0 text-center">
-        <b className={cn("block font-mono text-[34px] font-bold leading-none tracking-[-0.06em]", TONE[insight.tone])}>{insight.count}</b>
+        <b className={cn("block font-mono text-[28px] font-bold leading-none sm:text-[34px] tracking-[-0.06em]", TONE[insight.tone])}>{insight.count}</b>
         {insight.of != null && <OutOf n={insight.of} />}
       </span>
       <div className="min-w-0 flex-1">
@@ -67,22 +67,11 @@ export function InsightItem({
             {insight.name}
           </button>
         </h3>
-        <div className={cn("@[60rem]/studio:block", !picked && "hidden")}>
+        <div>
           <p data-tour={tour ? "advice" : undefined} data-testid="insight-advice" className="mt-0.5 text-[15px] leading-snug text-[var(--text-primary)]">
             {insight.advice}
           </p>
-          {number && (
-            <p data-tour={proTour ? "vs-pro" : undefined} className="mt-1.5 flex flex-wrap items-baseline gap-x-2 text-[13px] text-[var(--text-secondary)]">
-              {number.label}
-              <b className="font-mono text-[15px] font-semibold text-[var(--text-primary)]">{number.value}</b>
-              {number.beside && (
-                <span>
-                  {number.beside.label} <span className="font-mono text-[var(--text-primary)]">{number.beside.value}</span>
-                </span>
-              )}
-            </p>
-          )}
-          <RoundChips keys={insight.keys} situations={situations} shown={picked ? shown : null} onPick={onPick} className="mt-2" />
+          <InsightDetails insight={insight} situations={situations} shown={picked ? shown : null} proTour={proTour} onPick={onPick} className="hidden @[60rem]/studio:block" />
         </div>
       </div>
       </div>
@@ -90,9 +79,43 @@ export function InsightItem({
   );
 }
 
+/** The number of a line and its rounds. */
+export function InsightDetails({
+  insight: { number, keys },
+  situations,
+  shown,
+  proTour,
+  onPick,
+  className,
+}: {
+  insight: InsightView;
+  situations: Map<string, SituationView>;
+  shown: string | null;
+  proTour: boolean;
+  onPick: (key: string) => void;
+  className?: string;
+}) {
+  return (
+    <div className={className}>
+      {number && (
+        <p data-tour={proTour ? "vs-pro" : undefined} className="mt-1.5 flex flex-wrap items-baseline gap-x-2 text-[13px] text-[var(--text-secondary)]">
+          {number.label}
+          <b className="font-mono text-[15px] font-semibold text-[var(--text-primary)]">{number.value}</b>
+          {number.beside && (
+            <span>
+              {number.beside.label} <span className="font-mono text-[var(--text-primary)]">{number.beside.value}</span>
+            </span>
+          )}
+        </p>
+      )}
+      <RoundChips keys={keys} situations={situations} shown={shown} onPick={onPick} className="mt-2" />
+    </div>
+  );
+}
+
 function OutOf({ n }: { n: number }) {
   const t = useT();
-  return <span className="mt-1 block font-mono text-xs text-[var(--text-secondary)]">{t("raport.gora.outOf", { n })}</span>;
+  return <span className="mt-0.5 block font-mono text-xs leading-4 sm:mt-1 text-[var(--text-secondary)]">{t("raport.gora.outOf", { n })}</span>;
 }
 
 /** Rounds of a cause, one tap each; many of them scroll inside the strip. */

@@ -1,0 +1,238 @@
+{
+ "id": "replay-R04",
+ "tytul": "Replay 2D: druga runda szlifu",
+ "obszar": "replay",
+ "data": "2026-12-29",
+ "opis": "Zrzuty z działającej aplikacji, prawdziwy mecz Mirage 2:8. Próg krytyka: 4,5.",
+ "karty": [
+  {
+   "id": "replay.odtwarzacz",
+   "dzial": "Replay 2D",
+   "tytul": "Jeden ekran replay",
+   "autor": "Specjalista: odtwarzacz",
+   "etap": "W aplikacji",
+   "wersja": "v6",
+   "opis": "Mapa, oba składy, listy i sterowanie są widoczne naraz, na komputerze i na telefonie, także w poziomie.",
+   "gdzie": "/replay/<mecz>",
+   "sekcje": [
+    {
+     "tytul": "Co jest nowe",
+     "punkty": [
+      "Telefon w poziomie: mapa po lewej, cała piątka obu drużyn po prawej",
+      "Lista pokazuje broń, z którą gracz naprawdę gra, a nie nóż w ręce",
+      "Kafle rund: czerwona kropka przy poważnym błędzie, limonkowa przy nowej notatce"
+     ]
+    },
+    {
+     "tytul": "Do sprawdzenia",
+     "punkty": [
+      "Płynność na Twoim PC, w chmurze jest 60 kl./s"
+     ]
+    },
+    {
+     "tytul": "Ocena krytyka",
+     "punkty": [
+      "4,5"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/odtwarzacz-1.jpg",
+    "karty/odtwarzacz-2.jpg",
+    "karty/odtwarzacz-3.jpg"
+   ]
+  },
+  {
+   "id": "replay.wyglad",
+   "dzial": "Replay 2D",
+   "tytul": "Czytelny radar",
+   "autor": "Specjalista: radar",
+   "etap": "W aplikacji",
+   "wersja": "v6",
+   "opis": "Nicki, czasy dymów i rysunki nie zasłaniają się nawzajem. Replay, klipy i pobrane pliki wyglądają tak samo.",
+   "gdzie": "/replay/<mecz>, /clips i linki",
+   "sekcje": [
+    {
+     "tytul": "Co jest nowe",
+     "punkty": [
+      "Ten sam numer gracza na mapie, w składzie i na osi",
+      "HP przy nicku tylko wtedy, gdy ktoś oberwał"
+     ]
+    },
+    {
+     "tytul": "Do sprawdzenia",
+     "punkty": [
+      "Dolny poziom Nuke, Vertigo i Train na prawdziwym demie"
+     ]
+    },
+    {
+     "tytul": "Ocena krytyka",
+     "punkty": [
+      "4,5"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/wyglad-1.jpg",
+    "karty/wyglad-2.jpg"
+   ]
+  },
+  {
+   "id": "replay.os",
+   "dzial": "Replay 2D",
+   "tytul": "Oś rundy 5v5",
+   "autor": "Specjalista: oś rundy",
+   "etap": "W aplikacji",
+   "wersja": "v6",
+   "opis": "Każda linia to żywy gracz i kończy się tam, gdzie zginął. Obok osi widać, kto przeżył.",
+   "gdzie": "/replay/<mecz>, dolny pasek",
+   "sekcje": [
+    {
+     "tytul": "Co jest nowe",
+     "punkty": [
+      "Godziny na osi zgadzają się z zegarem co do sekundy",
+      "Kreska prowadzi od zabójcy do ofiary"
+     ]
+    },
+    {
+     "tytul": "Ocena krytyka",
+     "punkty": [
+      "4,5"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/os-1.jpg",
+    "karty/os-2.jpg"
+   ]
+  },
+  {
+   "id": "replay.rysowanie",
+   "dzial": "Replay 2D",
+   "tytul": "Rysunek z notatką",
+   "autor": "Specjalista: rysowanie",
+   "etap": "W aplikacji",
+   "wersja": "v6",
+   "opis": "Rysujesz po mapie, dopisujesz jedno zdanie i zapisujesz dla drużyny. Niezapisany szkic czeka na liście, nawet po odświeżeniu strony.",
+   "gdzie": "/replay/<mecz>, ołówek obok Klip",
+   "sekcje": [
+    {
+     "tytul": "Co jest nowe",
+     "punkty": [
+      "Długie zdanie dostaje własny wiersz, a licznik mówi, ile znaków zostało",
+      "Poprawiona notatka jest dla drużyny znów „Nowa”",
+      "Trener widzi, kto jeszcze nie obejrzał"
+     ]
+    },
+    {
+     "tytul": "Czego brakuje",
+     "punkty": [
+      "Krytyk: 4,4, próg 4,5 nie jest osiągnięty. Układ chwali, a obniżał za rzadkie błędy przy zapisie. Trzy ostatnie są naprawione, ale tej wersji już nie oceniał"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/rysowanie-1.jpg",
+    "karty/rysowanie-2.jpg",
+    "karty/rysowanie-3.jpg",
+    "karty/rysowanie-4.jpg"
+   ]
+  },
+  {
+   "id": "replay.klipy",
+   "dzial": "Replay 2D",
+   "tytul": "Klip z dowolnej chwili",
+   "autor": "Specjalista: klipy",
+   "etap": "W aplikacji",
+   "wersja": "v6",
+   "opis": "Klip bierze ostatnie 10 sekund, a początek i koniec przesuwasz na osi. Twój rysunek i notatka wchodzą do filmu.",
+   "gdzie": "/replay/<mecz>, przycisk Klip",
+   "sekcje": [
+    {
+     "tytul": "Co jest nowe",
+     "punkty": [
+      "Link pokazuje tylko swoje sekundy, nie całą rundę",
+      "Obrazek linku na Discordzie mówi, kto kogo zabił"
+     ]
+    },
+    {
+     "tytul": "Ocena krytyka",
+     "punkty": [
+      "4,5"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/klipy-1.jpg",
+    "karty/klipy-2.jpg",
+    "karty/klipy-3.jpg"
+   ]
+  },
+  {
+   "id": "replay.highlighty",
+   "dzial": "Replay 2D",
+   "tytul": "Akcje z meczów",
+   "autor": "Specjalista: akcje",
+   "etap": "W aplikacji",
+   "wersja": "v6",
+   "opis": "Najlepsza akcja z ostatniego meczu gra od razu i jest gotowa do wysłania.",
+   "gdzie": "/clips, w menu Rozwój, Akcje",
+   "sekcje": [
+    {
+     "tytul": "Co jest nowe",
+     "punkty": [
+      "Akcje z ostatnich 30 meczów, każdy mecz się zwija",
+      "Na liście widać broń i wynik, na przykład „1v3 · 3K”"
+     ]
+    },
+    {
+     "tytul": "Ocena krytyka",
+     "punkty": [
+      "4,5"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/highlighty-1.jpg",
+    "karty/highlighty-2.jpg"
+   ]
+  },
+  {
+   "id": "replay.wspolne",
+   "dzial": "Replay 2D",
+   "tytul": "Oglądanie na żywo",
+   "autor": "Specjalista: na żywo",
+   "etap": "W aplikacji",
+   "wersja": "v6",
+   "opis": "Właściciel drużyny albo trener prowadzi, a gracze widzą tę samą chwilę, kamerę, rysunek i zdanie.",
+   "gdzie": "/replay/<mecz>, Prowadź na żywo",
+   "sekcje": [
+    {
+     "tytul": "Co jest nowe",
+     "punkty": [
+      "Prowadzenie działa też z telefonu",
+      "Lista mówi, kto ogląda, a kogo nie ma",
+      "Koniec pyta raz: „Zakończyć wszystkim?”"
+     ]
+    },
+    {
+     "tytul": "Do sprawdzenia",
+     "punkty": [
+      "Pięć osób naraz, sprawdzone na trzech kontach"
+     ]
+    },
+    {
+     "tytul": "Ocena krytyka",
+     "punkty": [
+      "4,5"
+     ]
+    }
+   ],
+   "obrazy": [
+    "karty/wspolne-1.jpg",
+    "karty/wspolne-2.jpg",
+    "karty/wspolne-3.jpg"
+   ]
+  }
+ ]
+}

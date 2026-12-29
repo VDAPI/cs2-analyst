@@ -12,10 +12,21 @@ test("raport pokazuje przebieg meczu, przyczyny i klip", async ({ page, seed }) 
   await expect(page.getByTestId("insight-advice").first()).toBeVisible();
   // The big clip is drawn from the stored replay data, without a click.
   await expectCanvasPainted(page, PREVIEW);
-  // The whole match in one line; a costly round opens its clip.
+  // The whole match in one line; a costly round goes to the big clip, by mouse and by keyboard, and the clip opens its window.
   const line = page.getByRole("group", { name: "Przebieg meczu" });
   await expect(line.getByLabel(/^Runda 1,/)).toBeVisible();
-  await line.getByRole("button", { name: /kosztowna sytuacja/ }).first().click();
+  const costly = line.getByRole("button", { name: /kosztowna sytuacja/ });
+  for (const round of [costly.last(), costly.first()]) {
+    await round.focus();
+    await page.keyboard.press("Enter");
+    await expect(round).toHaveAttribute("aria-current", "true");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+  const nr = /\d+/.exec((await costly.first().getAttribute("aria-label")) ?? "")?.[0];
+  const stage = page.getByTestId("insight-clip");
+  await expect(stage).toHaveAccessibleName(new RegExp(`runda ${nr},`));
+  await expectCanvasPainted(page, PREVIEW);
+  await stage.click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expectNoHorizontalScroll(page);

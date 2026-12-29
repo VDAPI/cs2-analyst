@@ -9,6 +9,13 @@ import { useT } from "@/lib/i18n/client";
 import type { RoundViewData } from "@/lib/team/match-view";
 import { getMapConfig } from "@/lib/utils/maps";
 
+/** A team the round can become a tactic of; `played` = the analysed lineup is that team. */
+export interface BoardTeam {
+  id: string;
+  name: string;
+  played: boolean;
+}
+
 export interface MatchFiling {
   uploadId: string;
   kind: "PLAYER" | "TEAM";
@@ -33,7 +40,7 @@ export function MatchMenu({
   side: "CT" | "T";
   round: RoundViewData | undefined;
   /** The viewer's teams, each with its own tactic boards. */
-  teams: Array<{ id: string; name: string }>;
+  teams: BoardTeam[];
   /** The viewer's own upload; null when a teammate added the demo. */
   filing: MatchFiling | null;
 }) {
@@ -41,17 +48,13 @@ export function MatchMenu({
   const router = useRouter();
   const toast = useToast();
 
-  const toBoard = async (teamId: string) => {
+  const toBoard = async ({ id: teamId, played }: BoardTeam) => {
     if (!round) return;
     toast({ title: t("teamMatch.toBoardBusy") });
-    // The board schema (zod) is only worth loading when somebody makes a board.
-    const { boardFromRound } = await import("@/lib/team/board");
-    const name = t("teamMatch.boardName", { nr: round.round, name: round.name }).trim();
-    const data = boardFromRound(getMapConfig(map) ?? null, round.side, round.spots, round.nades, { setup: name, utility: "" });
     const res = await fetch(`/api/teams/${teamId}/boards`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: name.slice(0, 60), map, side: round.side, data }),
+      body: JSON.stringify(played ? { fromRound: { matchId, round: round.round } } : await stillBoard(round)),
     }).catch(() => null);
     if (!res?.ok) {
       toast({ title: t(res?.status === 409 ? "teamMatch.toBoardFull" : "teamMatch.toBoardError"), variant: "error" });
@@ -59,6 +62,14 @@ export function MatchMenu({
     }
     const { id } = (await res.json()) as { id: string };
     router.push(`/team/${teamId}/boards/${id}`);
+  };
+
+  /** The other team's round: the server builds a tactic step by step only from the team's own play. */
+  const stillBoard = async (r: RoundViewData) => {
+    // The board schema (zod) is only worth loading when somebody makes a board.
+    const { boardFromRound } = await import("@/lib/team/board");
+    const name = t("teamMatch.boardName", { nr: r.round, name: r.name }).trim();
+    return { name: name.slice(0, 60), map, side: r.side, data: boardFromRound(getMapConfig(map) ?? null, r.side, r.spots, r.nades, { setup: name, utility: "" }) };
   };
 
   const file = async (body: { kind?: "PLAYER" | "TEAM"; folderId?: string | null }) => {
@@ -88,7 +99,7 @@ export function MatchMenu({
         >
           {round && round.spots.length > 0 &&
             teams.map((team) => (
-              <Menu.Item key={team.id} className={ITEM} onSelect={() => void toBoard(team.id)}>
+              <Menu.Item key={team.id} className={ITEM} onSelect={() => void toBoard(team)}>
                 <LayoutDashboard className="h-4 w-4 shrink-0" aria-hidden />
                 <span className="truncate">{t("teamMatch.toBoard", { team: team.name })}</span>
               </Menu.Item>

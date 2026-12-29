@@ -396,6 +396,8 @@ check("playerSideAtRound defaults to a 24-round match", playerSideAtRound("CT", 
     axisMark(r2)?.steamId === "a1" && axisMark({ marks: [{ label: "1v3", steamId: "b1", name: "B1", own: false, me: false, won: false }] }) === null);
   check("overview: a round without events has no known ending", mine.segments[0].rounds[0].end === null && r2.end === "elimination");
   check("overview: traded deaths are counted", mine.tradedDeaths.a2 === 1);
+  const coach = buildMatchOverview({ ...input, viewerId: null, ourTeam: "T" });
+  check("overview: a coach sees the match from the team's side, with no plays of their own", coach.viewer && coach.ownTeam === "T" && shape(coach) === shape(theirs) && coach.segments.every((s) => s.rounds.every((r) => r.marks.every((m) => !m.me))));
   check("overview: no rounds, no segments", buildMatchOverview({ ...input, rounds: [], viewerId: null }).segments.length === 0);
   const starts = liveStartsOf(
     [

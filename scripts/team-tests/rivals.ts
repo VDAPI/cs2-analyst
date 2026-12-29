@@ -1,4 +1,5 @@
 /** Rival list and demo drop: lineup from demos, names from files, duplicates, list numbers, old folders. */
+import { readFileSync } from "node:fs";
 import type { DemoHead } from "@/lib/team/rival-demos";
 import { findSameRival, guessRival, lineupName, pickRival, rivalNameFromFiles, rosterOfTeam } from "@/lib/team/rival-demos";
 import { rivalRows } from "@/lib/team/rival-list";
@@ -71,16 +72,20 @@ export function run(check: (label: string, ok: boolean) => void) {
     [
       { id: "none", name: "Szum", steamIds: [], folderId: null, busy: 0 },
       { id: "x", name: "X", steamIds: five("x"), folderId: null, busy: 1 },
-      { id: "orka", name: "Orka", steamIds: orka, folderId: "g", busy: 0 },
+      { id: "orka", name: "Orka", steamIds: orka, folderId: "g", busy: 0, plan: [["1", "de_mirage"], ["2", "de_mirage"], ["3", "de_dust2"]].map(([id, map]) => ({ id, map, side: "T", text: "x" })) },
     ],
     [demo("n", orka, five("x"), [13, 4], "de_nuke", 9), demo("o", orka, us, [5, 13], "de_mirage", 8), demo("p", us, orka, [13, 11], "de_mirage", 3)],
     us
   );
   const row = rows.find((r) => r.id === "orka")!;
   check("list: demos per map, most first", row.demos === 3 && row.maps.map((m) => `${m.map}${m.demos}`).join() === "de_mirage2,de_nuke1");
+  check("list: plan lines per map", row.maps.map((m) => m.plan).join() === "2,0" && rows.find((r) => r.id === "x")!.maps.every((m) => m.plan === 0));
   check("list: newest demo and our last match, our score first", row.lastDemo!.startsWith("2026-12-09") && row.lastMeeting?.us === 13 && row.lastMeeting.them === 5);
   check("list: our record against them", JSON.stringify(row.record) === '{"won":2,"lost":0,"drawn":0}' && JSON.stringify(rows.find((r) => r.id === "x")!.record) === '{"won":0,"lost":0,"drawn":0}');
   check("list: one demo counts for both rivals in it; analysis on its way comes first, no demos last", rows.map((r) => r.id).join() === "x,orka,none" && rows[0].demos === 1);
+
+  const route = readFileSync("src/app/api/teams/[teamId]/rivals/[rivalId]/route.ts", "utf8");
+  check("only owner and coach choose who to get ready for", /prepare !== undefined && !canManageRivals/.test(route));
 
   // ─── Old private folders ───
   const folder = (id: string, parentId: string | null, steamIds: string[] = []): FolderRow => ({ id, parentId, name: `F-${id}`, steamIds });

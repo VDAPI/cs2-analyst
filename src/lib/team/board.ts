@@ -7,7 +7,8 @@
  *
  * What moves is data, not a drawing: an arrow with `by` is that player's way
  * through the step, a grenade with `by` or `from` knows who throws it from
- * where. `playFrame` (canvas/board-draw.ts) turns that into motion.
+ * where. Both can carry round clocks (a played round has them); board-time.ts
+ * and `playFrame` (canvas/board-draw.ts) turn that into motion.
  *
  * The zod schema is the single gate for what the API stores; it also bounds
  * the size (a board must fit the 64 KB JSON body limit, S29).
@@ -17,7 +18,6 @@
 import { z } from "zod";
 import { makeWorldToCanvas, type RadarConfig } from "@/lib/canvas/radar";
 import { fromFullRadar, getMapConfig } from "@/lib/utils/maps";
-import type { RoundBreakdown } from "./antistrat";
 
 export const BOARD_VERSION = 2;
 export const MAX_STEPS = 12;
@@ -38,6 +38,8 @@ export type BoardUtility = (typeof UTILITY_TYPES)[number];
 const coord = z.number().finite().min(0).max(1);
 const id = z.string().min(1).max(24);
 const point = z.tuple([coord, coord]);
+/** Round clock with tenths, seconds left. */
+const moment = z.number().finite().min(0).max(ROUND_CLOCK_S);
 
 export const boardItemSchema = z.discriminatedUnion("kind", [
   z.object({ id, kind: z.literal("player"), side: z.enum(["CT", "T"]), label: z.string().max(16), x: coord, y: coord }),
@@ -51,6 +53,10 @@ export const boardItemSchema = z.discriminatedUnion("kind", [
     by: id.optional(),
     /** Throw spot when the thrower is not on the board, or threw it elsewhere (a played round). */
     from: point.optional(),
+    /** Round clock of the throw; without one it goes with the start of the step. */
+    clock: moment.optional(),
+    /** Seconds from the throw to the bang (a played throw). */
+    air: z.number().finite().min(0).max(20).optional(),
   }),
   z.object({
     id,
@@ -60,6 +66,8 @@ export const boardItemSchema = z.discriminatedUnion("kind", [
     /** This player's way through the step; it starts where the player stands. */
     by: id.optional(),
     points: z.array(point).min(2).max(MAX_POINTS),
+    /** Round clock at every point (a played way): read it through `wayClocks`. */
+    clocks: z.array(moment).max(MAX_POINTS).optional(),
   }),
   z.object({ id, kind: z.literal("line"), color: z.enum(BOARD_COLORS), points: z.array(point).min(2).max(MAX_POINTS) }),
   z.object({ id, kind: z.literal("text"), color: z.enum(BOARD_COLORS), text: z.string().min(1).max(MAX_TEXT), x: coord, y: coord }),
@@ -79,6 +87,10 @@ export const boardDataSchema = z.object({
   steps: z.array(boardStepSchema).min(1).max(MAX_STEPS),
   /** The played round this board was made from, for the way back into the replay. */
   source: z.object({ matchId: z.string().min(1).max(40), round: z.number().int().min(1).max(200), tick: z.number().int().min(0) }).optional(),
+  /** True: the rival plays this, not we. Older boards don't say: `isTheirs` (board-cast.ts) tells. */
+  theirs: z.boolean().optional(),
+  /** Whose job a player took over, by player id: the nicks of the round before our five were put in. */
+  was: z.record(id, z.string().max(16)).refine((w) => Object.keys(w).length <= MAX_ITEMS).optional(),
 });
 
 export type BoardItem = z.infer<typeof boardItemSchema>;
@@ -249,86 +261,6 @@ export function boardFromRound(
   };
 }
 
-/** The players gather this long before the hit. */
-const GATHER_S = 10;
-const T_DEFAULT_S = 15;
-const CT_SETUP_S = 20;
-/** Shorter ways than this (share of the radar) are not worth an arrow. */
-const MIN_WAY = 0.025;
-
-/**
- * A played round as a tactic that moves: the ways the five really took and the
- * grenades with who threw them from where. T: default, gathering, hit, plant;
- * CT: the setup with its early utility. Null when the round has no positions.
- */
-export function boardFromPlay(
-  config: RadarConfig | null,
-  r: Pick<RoundBreakdown, "matchId" | "round" | "side" | "tick" | "positions" | "paths" | "thrown" | "duels" | "hitS" | "plantS">,
-  nameOf: (steamId: string) => string,
-  stepNames: { start: string; setup: string; gather: string; hit: string; plant: string }
-): BoardData | null {
-  const at = (x: number, y: number): XY => {
-    const p = worldToBoard(config, x, y);
-    return [p.x, p.y];
-  };
-  const diedAt = new Map(r.duels.filter((d) => d.ours).map((d) => [d.victim, d.s]));
-  const ids = r.side === "T" ? r.paths.map((p) => p.steamId) : r.positions.filter((p) => p.x != null && !p.dead).map((p) => p.steamId);
-  const tokenId = new Map(ids.slice(0, 5).map((id, i) => [id, `p${i + 1}`]));
-  if (tokenId.size === 0) return null;
-
-  const times: Array<{ s: number; name: string }> = [];
-  if (r.side === "CT") times.push({ s: CT_SETUP_S, name: stepNames.setup });
-  else {
-    const hit = r.hitS;
-    if (hit == null || hit > T_DEFAULT_S + 5) times.push({ s: T_DEFAULT_S, name: stepNames.start });
-    if (hit != null) {
-      if (hit > T_DEFAULT_S + 2 * GATHER_S) times.push({ s: hit - GATHER_S, name: stepNames.gather });
-      times.push({ s: hit, name: stepNames.hit });
-      if (r.plantS != null && r.plantS > hit + 2) times.push({ s: r.plantS, name: stepNames.plant });
-    }
-  }
-
-  const steps = times.map(({ s, name }, i): BoardStep => {
-    const until = times[i + 1]?.s ?? Infinity;
-    const items: BoardItem[] = [];
-    for (const [steamId, id] of tokenId) {
-      if ((diedAt.get(steamId) ?? Infinity) <= s) continue;
-      const route = r.paths.find((p) => p.steamId === steamId)?.points ?? [];
-      const spot = r.positions.find((p) => p.steamId === steamId);
-      // The last point he reached: route points are only kept while he moves.
-      const here = route.filter((p) => p[2] <= s).pop() ?? route[0] ?? (spot?.x != null && spot.y != null ? [spot.x, spot.y] : null);
-      if (!here) continue;
-      const start = at(here[0], here[1]);
-      items.push({ id, kind: "player", side: r.side, label: (nameOf(steamId) || id.slice(1)).slice(0, 16), x: start[0], y: start[1] });
-      const way = simplifyStroke([start, ...route.filter((p) => p[2] > s && p[2] <= until).map((p) => at(p[0], p[1]))]);
-      const end = way[way.length - 1];
-      if (way.length > 1 && Math.hypot(end[0] - start[0], end[1] - start[1]) > MIN_WAY)
-        items.push({ id: `${id}w${i + 1}`, kind: "arrow", by: id, color: r.side === "CT" ? "ct" : "t", points: way });
-    }
-    // The first step also has what was thrown on the way to it, the last one only its first seconds.
-    const nades = r.thrown.filter((g) => g.x != null && g.y != null && (i === 0 || g.s >= s) && g.s < Math.min(until, i === times.length - 1 ? s + 12 : Infinity));
-    nades.slice(0, 20).forEach((g, k) => {
-      const type = g.type === "INCENDIARY" ? "MOLOTOV" : g.type;
-      if (!(UTILITY_TYPES as readonly string[]).includes(type)) return;
-      const [x, y] = at(g.x!, g.y!);
-      const by = tokenId.get(g.by);
-      items.push({
-        id: `n${i + 1}_${k + 1}`,
-        kind: "util",
-        type: type as BoardUtility,
-        x,
-        y,
-        ...(by ? { by } : {}),
-        ...(g.fx != null && g.fy != null ? { from: at(g.fx, g.fy) } : {}),
-      });
-    });
-    return { name, clock: Math.max(0, Math.round(ROUND_CLOCK_S - s)), items };
-  });
-  // Smokes and fires of one step are still there in the next.
-  for (let i = 1; i < steps.length; i++) steps[i].items.push(...lasting(steps[i - 1].items));
-  return { v: BOARD_VERSION, steps, source: { matchId: r.matchId, round: r.round, tick: Math.max(0, Math.round(r.tick)) } };
-}
-
 // ─── Editing ─────────────────────────────────────────────
 
 export const playerIn = (step: BoardStep, id: string) => step.items.find((i): i is BoardPlayer => i.kind === "player" && i.id === id);
@@ -341,7 +273,11 @@ export function endOf(step: BoardStep, id: string): XY | null {
   return p ? [p.x, p.y] : null;
 }
 
-const lasting = (items: BoardItem[]): BoardItem[] =>
+/** The clocks of a played way, when there is one per point. */
+export const wayClocks = (way: BoardArrow): number[] | null => (way.clocks?.length === way.points.length ? way.clocks : null);
+
+/** What is left of a step's smokes and fires in the next one. */
+export const lasting = (items: BoardItem[]): BoardItem[] =>
   items.flatMap((i) => (i.kind === "util" && (i.type === "SMOKE" || i.type === "MOLOTOV") ? [{ id: i.id, kind: i.kind, type: i.type, x: i.x, y: i.y }] : []));
 
 /** A new step that starts where the previous one ended: players at the tip of their arrows, smokes and fires still there, no drawings. */
@@ -425,12 +361,49 @@ export function removeItem(steps: BoardStep[], at: number, id: string): BoardSte
 /** Who throws a grenade; null = nobody yet. The spot of the played throw goes: it was another player's. */
 export const setThrower = (step: BoardStep, nadeId: string, by: string | null): BoardStep => ({
   ...step,
-  items: step.items.map((i) => (i.kind === "util" && i.id === nadeId ? { id: i.id, kind: i.kind, type: i.type, x: i.x, y: i.y, ...(by ? { by } : {}) } : i)),
+  items: step.items.map((i) => (i.kind === "util" && i.id === nadeId ? { id: i.id, kind: i.kind, type: i.type, x: i.x, y: i.y, ...(i.clock != null ? { clock: i.clock } : {}), ...(by ? { by } : {}) } : i)),
 });
+
+/** When a grenade is thrown; undefined = with the start of the step. */
+export const setNadeClock = (step: BoardStep, nadeId: string, clock: number | undefined): BoardStep => ({
+  ...step,
+  items: step.items.map((i) => {
+    if (i.kind !== "util" || i.id !== nadeId) return i;
+    const nade = { ...i, clock };
+    if (clock == null) delete nade.clock;
+    return nade;
+  }),
+});
+
+/** Another clock for a step takes everything timed in it along. */
+export function setStepClock(step: BoardStep, clock: number | undefined): BoardStep {
+  const by = clock != null && step.clock != null ? clock - step.clock : 0;
+  const move = (s: number) => Math.round(Math.min(ROUND_CLOCK_S, Math.max(0, s + by)) * 10) / 10;
+  const items = by
+    ? step.items.map((i) => (i.kind === "util" && i.clock != null ? { ...i, clock: move(i.clock) } : i.kind === "arrow" && i.clocks ? { ...i, clocks: i.clocks.map(move) } : i))
+    : step.items;
+  return { ...step, clock, items };
+}
 
 /** A player has one name on the whole board. */
 export const renamePlayer = (steps: BoardStep[], id: string, label: string): BoardStep[] =>
   steps.map((s) => ({ ...s, items: s.items.map((i) => (i.kind === "player" && i.id === id ? { ...i, label: label.slice(0, 16) } : i)) }));
+
+/** "Wejście", "Exec B", "Split A": what a tactic is about, whatever else it has. */
+const HIT = /^(wejście|wejscie|hit|execute|exec|split|rush)(?![\p{L}])/iu;
+
+/** On CT it is about where they stand once they got there. */
+const SETUP = /^(ustawienie|setup)(?![\p{L}])/iu;
+
+/** The step that says the most about the tactic: the one named as the hit (on CT the setup), else the one with the most ways and grenades, the later one on a tie. */
+export function tellingStep(steps: BoardStep[], side: BoardSide | null = null): number {
+  const setup = side === "CT" ? steps.findIndex((s, i) => i > 0 && SETUP.test(s.name.trim())) : -1;
+  if (setup >= 0) return setup;
+  const hit = steps.findIndex((s) => HIT.test(s.name.trim()));
+  if (hit >= 0) return hit;
+  const weight = (s: BoardStep) => s.items.reduce((n, i) => n + (i.kind === "player" ? 0 : i.kind === "util" && !i.by && !i.from ? 1 : 2), 0);
+  return steps.reduce((best, s, i) => (weight(s) >= weight(steps[best]) ? i : best), 0);
+}
 
 /** A step's own name; older boards numbered their steps instead of leaving the name out. */
 export const stepName = (s: BoardStep): string => (/^\d*$/.test(s.name.trim()) ? "" : s.name);
@@ -454,7 +427,7 @@ export function newItemId(existing: Iterable<string>): string {
 }
 
 /** Ramer–Douglas–Peucker: the points that matter for the shape, both ends kept. */
-function thin(points: XY[], tolerance: number): XY[] {
+export function thinLine<P extends [number, number, ...number[]]>(points: P[], tolerance: number): P[] {
   if (points.length <= 2) return points;
   const [a, b] = [points[0], points[points.length - 1]];
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -467,7 +440,7 @@ function thin(points: XY[], tolerance: number): XY[] {
     if (d > far) [far, at] = [d, i];
   }
   if (far <= tolerance) return [a, b];
-  return [...thin(points.slice(0, at + 1), tolerance).slice(0, -1), ...thin(points.slice(at), tolerance)];
+  return [...thinLine(points.slice(0, at + 1), tolerance).slice(0, -1), ...thinLine(points.slice(at), tolerance)];
 }
 
 /**
@@ -476,8 +449,8 @@ function thin(points: XY[], tolerance: number): XY[] {
  * the line may move, 0.0015 = 1.5 px on the 1024 px radar.
  */
 export function simplifyStroke(points: XY[], tolerance = 0.0015): XY[] {
-  let out = thin(points, tolerance);
-  for (let k = tolerance * 2; out.length > MAX_POINTS; k *= 2) out = thin(points, k);
+  let out = thinLine(points, tolerance);
+  for (let k = tolerance * 2; out.length > MAX_POINTS; k *= 2) out = thinLine(points, k);
   return out.map(([x, y]) => [q(x), q(y)]);
 }
 
@@ -496,7 +469,13 @@ export function fitBoard(data: BoardData, max = MAX_BOARD_BYTES): BoardData | nu
     const coarser = tolerance;
     out = {
       ...data,
-      steps: data.steps.map((s) => ({ ...s, items: s.items.map((i) => ("points" in i ? { ...i, points: simplifyStroke(i.points, coarser) } : i)) })),
+      steps: data.steps.map((s) => ({ ...s, items: s.items.map((i) => {
+          if (!("points" in i)) return i;
+          const line = { ...i, points: simplifyStroke(i.points, coarser) };
+          // Fewer points no longer have a clock each.
+          if (line.kind === "arrow") delete line.clocks;
+          return line;
+        }) })),
     };
   }
   return out;
@@ -510,4 +489,8 @@ export function parseClock(text: string): number | null {
   return s <= ROUND_CLOCK_S ? s : null;
 }
 
-export const clockText = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+/** Clock with whole seconds, the way the game shows it: 87.6 s left = "1:28". */
+export const clockText = (s: number) => {
+  const whole = Math.ceil(s - 1e-6);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+};

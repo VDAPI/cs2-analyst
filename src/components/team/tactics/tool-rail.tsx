@@ -1,14 +1,15 @@
 "use client";
 
 import { Bomb, CornerUpRight, MousePointer2, Pencil, Type, UserPlus } from "lucide-react";
-import { BOARD_COLORS, UTILITY_TYPES, type BoardColor, type BoardUtility } from "@/lib/team/board";
+import { BOARD_COLORS, UTILITY_TYPES, type BoardColor } from "@/lib/team/board";
 import { boardColor } from "@/lib/canvas/board-draw";
 import { InfoPopover } from "@/components/ui";
-import { NADE_VAR } from "@/components/team/play-map";
 import { SIDE_VAR } from "@/components/studio/tones";
 import { useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils/cn";
+import { NadeMark } from "./nade-counts";
+import { NADE_KEY, NADE_LABEL } from "./nades";
 import type { Tool, Tools } from "./use-tools";
 
 export const TOOLS: Array<{ tool: Tool; icon: React.ComponentType<{ className?: string }>; label: MessageKey; key: string }> = [
@@ -19,9 +20,6 @@ export const TOOLS: Array<{ tool: Tool; icon: React.ComponentType<{ className?: 
   { tool: "draw", icon: Pencil, label: "teamTactics.toolDraw", key: "D" },
   { tool: "text", icon: Type, label: "teamTactics.toolText", key: "T" },
 ];
-
-export const NADE_LABEL: Record<BoardUtility, string> = { SMOKE: "Smoke", FLASH: "Flash", MOLOTOV: "Molotov", HE: "HE" };
-export const NADE_KEY: Record<BoardUtility, string> = { SMOKE: "S", FLASH: "F", MOLOTOV: "M", HE: "H" };
 
 const COLOR_LABEL: Record<BoardColor, MessageKey> = {
   ct: "teamBoard.colorCt",
@@ -35,6 +33,7 @@ const COLOR_LABEL: Record<BoardColor, MessageKey> = {
 const SHORTCUTS: Array<[string, MessageKey]> = [
   ["← →", "teamTactics.keySteps"],
   ["Space", "teamTactics.play"],
+  ["1–5", "teamTactics.toolPlayer"],
   ["N", "teamTactics.newStep"],
   ["S F M H", "teamTactics.toolNade"],
   ["Del", "teamTactics.remove"],
@@ -99,11 +98,13 @@ export function ToolOptions({ tools, className }: { tools: Tools; className?: st
             type="button"
             onClick={() => tools.pickNade(type)}
             aria-pressed={tools.nade === type}
+            aria-label={NADE_LABEL[type]}
             title={`${NADE_LABEL[type]} (${NADE_KEY[type]})`}
             className={cn(option, "flex items-center gap-1.5", tools.nade === type ? "bg-[var(--accent-muted)] text-[var(--text-primary)]" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]")}
           >
-            <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: NADE_VAR[type] }} />
-            {NADE_LABEL[type]}
+            <NadeMark type={type} />
+            {/* "HE HE" says nothing more. */}
+            {type !== "HE" && NADE_LABEL[type]}
           </button>
         ))}
       {tool === "player" &&

@@ -5,9 +5,13 @@
  */
 import type { PrismaClient } from "@prisma/client";
 import { parseSampleKey, type SampleMetrics } from "@/lib/norms/norms";
+import { NORMS_STAMP } from "@/lib/norms/persist";
 import { METRIC_UNIT } from "@/lib/norms/view";
+import { loadMatchRole } from "@/lib/roles/persist";
+import type { Side } from "@/lib/utils/sideSplit";
 import type { NumberMetric, PlayerNumbers } from "./numbers";
 import { playerMetrics, type AimSummary } from "./report";
+import { SIDES, sideMetrics } from "./side-numbers";
 
 /** The other nine players of a match; `mate` = on the team of `steamId`. */
 export async function loadOthersInMatch(
@@ -51,4 +55,28 @@ export async function loadOthersInMatches(prisma: PrismaClient, matchIds: string
       return situation === "all" && metric in METRIC_UNIT ? [{ key: metric, unit: METRIC_UNIT[metric], value, samples }] : [];
     }),
   }));
+}
+
+/**
+ * Everyone's numbers on CT and on T, from the same stored rows; an older match
+ * gets its rows rebuilt first. Empty lists when it has none.
+ */
+export async function loadSideNumbers(
+  prisma: PrismaClient,
+  { matchId, steamId, players }: Parameters<typeof loadOthersInMatch>[1]
+): Promise<Record<Side, { mine: NumberMetric[]; others: PlayerNumbers[] }>> {
+  await loadMatchRole(prisma, matchId, steamId);
+  const rows = await prisma.normSample.findMany({
+    where: { matchId, version: NORMS_STAMP, side: { in: [...SIDES] } },
+    select: { steamId: true, side: true, metrics: true },
+  });
+  const team = players.find((p) => p.steamId === steamId)?.team;
+  const of = (side: Side) => {
+    const all = players.map((p): PlayerNumbers => {
+      const row = rows.find((r) => r.steamId === p.steamId && r.side === side);
+      return { steamId: p.steamId, name: p.name, mate: p.team === team, metrics: row ? sideMetrics(row.metrics as SampleMetrics, (m) => METRIC_UNIT[m]) : [] };
+    });
+    return { mine: all.find((p) => p.steamId === steamId)?.metrics ?? [], others: all.filter((p) => p.steamId !== steamId) };
+  };
+  return { CT: of("CT"), T: of("T") };
 }

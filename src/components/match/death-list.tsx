@@ -1,8 +1,12 @@
 import { ChevronRight } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
+import type { TFunction } from "@/lib/i18n/format";
 import { cn } from "@/lib/utils/cn";
 import { Nums } from "./situation-parts";
 import type { DeathView } from "./situation-view";
+
+/** A callout that is only a letter says what it is: "bombsite A". */
+export const placeText = (name: string, t: TFunction) => (/^[AB]$/.test(name) ? t("raport.smierci.site", { name }) : name);
 
 /**
  * One death, always two lines of the same height: when, who with what, where,
@@ -39,7 +43,7 @@ export function DeathRow({
       >
         <span className={cn("font-mono text-sm font-semibold tabular-nums", d.mistake && "text-[var(--mistake)]")}>R{d.round}</span>
         <span className="truncate text-sm font-medium">{d.killer}</span>
-        <span className="max-w-32 truncate text-right text-sm">{d.place}</span>
+        <span className="max-w-32 truncate text-right text-sm">{d.place && placeText(d.place, t)}</span>
         <ChevronRight
           className="row-span-2 h-4 w-4 self-center text-[var(--text-tertiary)] transition-transform duration-150 group-hover:translate-x-0.5"
           aria-hidden

@@ -78,7 +78,7 @@ export function liveStream({ prisma, matchId, access, conn, signal }: StreamOpti
       };
       const hello = async (snapshot: LiveSnapshot) => {
         inSession = snapshot.session != null;
-        const team = inSession ? await teamAccounts(prisma, access.team.id) : [];
+        const team = inSession ? await teamAccounts(prisma, access.team.id, matchId) : [];
         send({ type: "hello", conn, now: Date.now(), ...snapshot, team });
       };
 

@@ -27,7 +27,7 @@ export function FaceOff({ ours, theirs }: { ours: PlayerOnMap[]; theirs: PlayerO
           </span>
         </div>
         <div className={cn("mt-1 flex h-2 overflow-hidden rounded-full bg-[var(--surface-3)]", own && "justify-end")} aria-hidden>
-          <div className={cn("rounded-full", own ? "bg-[var(--accent)]" : "bg-[var(--warning)]")} style={{ width: `${(kd / top) * 100}%` }} />
+          <div className={cn("rounded-full", own ? "bg-[var(--accent)]" : p.tags.includes("danger") ? "bg-[var(--warning)]" : "bg-[var(--text-tertiary)]")} style={{ width: `${(kd / top) * 100}%` }} />
         </div>
       </div>
     );

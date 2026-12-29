@@ -4,7 +4,9 @@ import { useEffect } from "react";
 import { ChevronLeft, ChevronRight, Loader2, RotateCcw } from "lucide-react";
 import { ClipEditor, useClipOpen } from "@/components/replay/clip/clip-editor";
 import { LiveBanner, LiveControl, LiveProvider, useLiveRow } from "@/components/replay/live/live";
-import { DrawOverlay, NotesProvider } from "@/components/replay/notes/notes";
+import { DrawOverlay } from "@/components/replay/notes/draw-overlay";
+import { NotesProvider } from "@/components/replay/notes/notes-provider";
+import { MAP_MARGIN } from "@/components/replay/stage/camera";
 import { ReplayStage, StageProvider } from "@/components/replay/stage/replay-stage";
 import { Button } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
@@ -14,12 +16,13 @@ import { useReplayPlayer } from "@/stores/replay-player";
 import { BottomBar } from "./bottom-bar";
 import { KillsSection } from "./kill-list";
 import { PhoneLists, SideLists } from "./lists";
+import { fetchOnDemandParts } from "./on-demand";
 import { PlaylistBar } from "./playlist-bar";
 import { LEAD_S, ReplayScreenProvider, useReplayScreen, type ReplayMatch } from "./replay-context";
 import { Roster } from "./roster";
 import { focusRing } from "./styles";
 import { TopBar } from "./top-bar";
-import { usePanel, useWide } from "./use-panels";
+import { usePanel, usePhoneLists, useSideways, useWide } from "./use-panels";
 import { useReplayKeys } from "./use-replay-keys";
 
 export interface ReplayStart {
@@ -45,6 +48,13 @@ export function ReplayViewer({ match, start }: { match: ReplayMatch; start: Repl
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matchId]);
 
+  const ready = useReplayPlayer((s) => s.status === "ready");
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setTimeout(fetchOnDemandParts, 1000);
+    return () => clearTimeout(timer);
+  }, [ready]);
+
   return (
     <StageProvider>
       <LiveProvider matchId={matchId} viewer={viewer}>
@@ -58,18 +68,28 @@ export function ReplayViewer({ match, start }: { match: ReplayMatch; start: Repl
   );
 }
 
+/** Height of the top and bottom bars on a wide screen. */
+const BARS = 167;
+
 function Screen() {
-  const { stepRound } = useReplayScreen();
+  const { stepRound, mapConfig } = useReplayScreen();
   const wide = useWide();
   const liveRow = useLiveRow() === "row";
   const [left] = usePanel("left");
   const clip = useClipOpen();
   // The clip panel stands in their place, folded or not.
   const right = usePanel("right")[0] || clip;
-  const lists = usePanel("lists")[0] || clip;
+  const lists = usePhoneLists().open || clip;
+  const sideways = useSideways();
   useReplayKeys(stepRound);
 
-  const columns = `${left ? "clamp(236px,20.5vw,340px)" : "0px"} minmax(0,1fr) ${right ? "clamp(236px,20.5vw,340px)" : "0px"}`;
+  // The side panels take the width a map of this shape leaves, so neither side of it stays empty.
+  const { w, h } = mapConfig?.content ?? { w: 1, h: 1 };
+  const ratio = (w / h).toFixed(3);
+  const side = `clamp(236px, (100vw - (100dvh - ${BARS + 2 * MAP_MARGIN.wide}px) * ${ratio} - ${2 * MAP_MARGIN.wide}px) / 2, 380px)`;
+  const columns = `${left ? side : "0px"} minmax(0,1fr) ${clip ? `max(${side}, clamp(320px, 26vw, 380px))` : right ? side : "0px"}`;
+  // Phone: as tall as this map is at full width (8 px less leaves the roster whole on a 360 × 780 screen).
+  const mapHeight = `min(46dvh, (100vw - ${2 * MAP_MARGIN.phone}px) / ${ratio} + ${2 * MAP_MARGIN.phone - 8}px)`;
   return (
     <div
       // Clicks don't take the focus, so Space keeps playing instead of pressing the last button.
@@ -77,17 +97,16 @@ function Screen() {
         if ((e.target as Element).closest("button, a")) e.preventDefault();
       }}
       className={cn(
-        "grid h-full overflow-hidden bg-[var(--canvas)] text-[var(--text-primary)]",
-        "grid-cols-[minmax(0,1fr)] grid-rows-[auto_min(46dvh,84vw)_minmax(0,1fr)_auto] [grid-template-areas:'top'_'map'_'side'_'bottom']",
-        // Phone on its side: the lists stand next to the map.
-        lists &&
-          "max-lg:[@media(max-height:520px)]:grid-cols-[minmax(0,1fr)_minmax(0,340px)] max-lg:[@media(max-height:520px)]:grid-rows-[auto_minmax(0,1fr)_auto] max-lg:[@media(max-height:520px)]:[grid-template-areas:'top_top'_'map_side'_'bottom_bottom']",
+        "grid h-full overflow-hidden bg-[var(--canvas)] text-[var(--text-primary)] max-lg:pl-[env(safe-area-inset-left)] max-lg:pr-[env(safe-area-inset-right)]",
+        "grid-cols-[minmax(0,1fr)] grid-rows-[auto_var(--replay-map)_minmax(0,1fr)_auto] [grid-template-areas:'top'_'map'_'side'_'bottom']",
         !lists && "max-lg:grid-rows-[auto_minmax(0,1fr)_auto_auto]",
+        // Phone on its side: the bar and the lists stand next to the map, which gets the whole height.
+        "max-lg:[@media(min-width:560px)_and_(max-height:520px)]:grid-cols-[minmax(0,1fr)_clamp(368px,100vw-320px,460px)] max-lg:[@media(min-width:560px)_and_(max-height:520px)]:grid-rows-[auto_minmax(0,1fr)_auto] max-lg:[@media(min-width:560px)_and_(max-height:520px)]:[grid-template-areas:'map_top'_'map_side'_'bottom_bottom']",
         "lg:grid-cols-[var(--replay-columns)] lg:grid-rows-[auto_minmax(0,1fr)_auto] lg:[grid-template-areas:'top_top_top'_'left_map_side'_'bottom_bottom_bottom']"
       )}
-      style={{ ["--replay-columns" as string]: columns }}
+      style={{ ["--replay-columns" as string]: columns, ["--replay-map" as string]: mapHeight }}
     >
-      <div className="[grid-area:top]">
+      <div inert={clip && sideways} className="relative [grid-area:top]">
         {wide !== null && <TopBar wide={wide} />}
         {wide === false && liveRow && (
           <div className="flex justify-center pb-1.5">
@@ -122,15 +141,11 @@ function Screen() {
 function MapArea({ wide }: { wide: boolean | null }) {
   const t = useT();
   const { mapName, mapConfig, playlist } = useReplayScreen();
-  const live = useLiveRow();
   const round = useReplayPlayer((s) => s.roundNumber);
   return (
     <main className="relative min-h-0 min-w-0 [grid-area:map]">
       <ReplayStage mapName={mapName} mapConfig={mapConfig} label={t("replay2d.player.mapLabel", { map: mapName, round })}>
-        <div className="pointer-events-none absolute left-2 top-2 flex max-w-[calc(100%-64px)] flex-wrap items-start gap-2 *:pointer-events-auto">
-          {playlist && <PlaylistBar playlist={playlist} />}
-          {wide === false && live === "start" && <LiveControl />}
-        </div>
+        {playlist && <PlaylistBar playlist={playlist} className="absolute left-2 top-2" />}
         <LiveBanner />
         <LoadState />
         <DrawOverlay />
@@ -203,11 +218,11 @@ function LoadState() {
   );
 }
 
-/** The clip editor lies over the lists while it's open. */
+/** The clip editor lies over the lists while it's open; on a phone on its side over the bar too, it needs the height. */
 function ClipSlot() {
   const { matchId, mapName, mapConfig, viewer } = useReplayScreen();
   return (
-    <div className="z-10 min-h-0 bg-[var(--canvas)] [grid-area:side] empty:hidden">
+    <div className="z-10 min-h-0 bg-[var(--canvas)] [grid-area:side] empty:hidden max-lg:[@media(min-width:560px)_and_(max-height:520px)]:row-start-1">
       <ClipEditor matchId={matchId} mapName={mapName} mapConfig={mapConfig} canShare={viewer.isUploader || viewer.team !== null} />
     </div>
   );

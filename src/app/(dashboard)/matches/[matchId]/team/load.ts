@@ -59,11 +59,12 @@ export async function loadTeamMatch(matchId: string, asked: string | undefined, 
   const teams = memberships.map((m) => m.team);
 
   // Our team in this match, else the lineup the viewer played in.
-  const own = teams.flatMap((team) => {
+  const ours = teams.flatMap((team) => {
     const roster = rosterSteamIds(team.members.map((m) => ({ steamId: m.steamId, accountSteamId: m.user.steamId })), team.extraSteamIds);
     const side = teamSideInMatch(match.players, roster);
-    return side ? [{ side, name: team.name }] : [];
-  })[0];
+    return side ? [{ id: team.id, side, name: team.name }] : [];
+  });
+  const [own] = ours;
   const ourSide = own?.side ?? match.players.find((p) => p.steamId === session.user.steamId)?.team ?? null;
 
   const rivals = teams.flatMap((team) => team.rivals);
@@ -86,7 +87,8 @@ export async function loadTeamMatch(matchId: string, asked: string | undefined, 
     whose: side === ourSide ? ("ours" as const) : ourSide != null || side === rivalSide ? ("rival" as const) : ("other" as const),
     score: (side === "CT" ? [match.scoreCT, match.scoreT] : [match.scoreT, match.scoreCT]) as [number, number],
     report: report && report.rounds.length > 0 ? report : null,
-    teams: teams.map(({ id, name }) => ({ id, name })),
+    /** `played`: the analysed lineup is this team's, so a tactic can start from the round itself. */
+    teams: teams.map(({ id, name }) => ({ id, name, played: ours.some((o) => o.id === id && o.side === side) })),
     filing: upload && { uploadId: upload.id, kind: upload.kind, folderId: upload.folderId, folders: folderOptions(folders).map(({ id, path }) => ({ id, path })) },
   };
 }

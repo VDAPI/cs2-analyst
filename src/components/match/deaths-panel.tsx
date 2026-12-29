@@ -12,7 +12,7 @@ import type { TFunction } from "@/lib/i18n/format";
 import type { RadarCrop } from "@/lib/studio/radar-crop";
 import { cn } from "@/lib/utils/cn";
 import { DeathMap } from "./death-map";
-import { DeathRow } from "./death-list";
+import { DeathRow, placeText } from "./death-list";
 import { num } from "./situation-metric";
 import { isolate, Nums } from "./situation-parts";
 import type { DeathView } from "./situation-view";
@@ -23,18 +23,26 @@ const BESIDE = 8;
 const SLACK = 1;
 /** Up to this many deaths in the whole match: a smaller map and taller rows, so neither side is left empty. */
 const FEW = 5;
+const FEW_MAP_PX = 340;
+/** One or two deaths need no map to compare them on: the rows say it all, the clip shows the rest. */
+const NO_MAP = 2;
+/** Up to this many patterns, each has room to say in which rounds it happened. */
+const WIDE_TILES = 2;
+
+/** A filter in the panel's head. */
+const CHIP =
+  "relative flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[13px] ring-1 ring-inset ring-[var(--border)] font-semibold transition-colors duration-150 hover:bg-[var(--surface-3)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none pointer-coarse:after:absolute pointer-coarse:after:-inset-x-0.5 pointer-coarse:after:-inset-y-1.5";
 
 /** A tile's words: what the deaths share, and what makes the number stand out. */
 function patternText(p: DeathPattern, t: TFunction, locale: Locale): { title: string; sub: string } {
   switch (p.kind) {
     case "killer": {
-      const rest = p.rest && (p.rest[0] === p.rest[1] ? `${p.rest[0]}` : `${p.rest[0]}\u2060–\u2060${p.rest[1]}`);
-      return { title: p.name, sub: rest ? t("raport.smierci.pattern.killerRest", { n: rest }) : t("raport.smierci.pattern.killerOnly") };
+      return { title: p.name, sub: p.rest ? t("raport.smierci.pattern.killerRest", { n: p.rest }) : t("raport.smierci.pattern.killerOnly") };
     }
     case "place":
       return {
-        title: t("raport.smierci.pattern.place", { name: p.name }),
-        sub: p.next ? t("raport.smierci.pattern.placeNext", { name: isolate(p.next.name), n: p.next.n }) : t("raport.smierci.pattern.placeOnly"),
+        title: placeText(p.name, t),
+        sub: p.next ? t("raport.smierci.pattern.placeNext", { name: isolate(placeText(p.next.name, t)), n: p.next.n }) : t("raport.smierci.pattern.placeOnly"),
       };
     case "first":
       return { title: t("raport.smierci.pattern.first"), sub: t("raport.smierci.pattern.firstRest", { n: num(p.others, locale) }) };
@@ -88,6 +96,8 @@ export function DeathsPanel({
   const beside = shown.length <= BESIDE + SLACK ? shown : shown.slice(0, BESIDE);
   const rest = shown.slice(beside.length);
   const few = deaths.length <= FEW;
+  const withMap = mapConfig != null && deaths.length > NO_MAP;
+  const roundOf = new Map(deaths.map((d) => [d.key, d.round]));
   const count = (s: "CT" | "T") => deaths.filter((d) => d.side === s).length;
   const row = (d: DeathView, className?: string) => (
     <DeathRow key={d.key} death={d} active={d.key === active} onActive={setActive} onWatch={(key) => onWatch(key, keys)} className={className} />
@@ -106,6 +116,8 @@ export function DeathsPanel({
   }
 
   const [first] = patterns.all;
+  // On its own it would only repeat the causes on top: a filter next to the sides is enough.
+  const alone = patterns.all.length === 1 && patterns.all[0].kind === "mistake" ? tiles.find((p) => p.kind === "mistake") : undefined;
   const expanded = open && rest.length > 0;
   // Under the last row: beside the map, or below the rest of the list once it is open.
   const footer = (picked != null || rest.length > 0) && (
@@ -145,8 +157,23 @@ export function DeathsPanel({
         <>
           <span className="font-mono text-base font-semibold tabular-nums">{deaths.length}</span>
           {patterns.all.length > 0 && <InfoPopover label={t("raport.wspolne.info")}>{t("raport.smierci.info")}</InfoPopover>}
+          {alone && tiles.length === 1 && (
+            <button
+              type="button"
+              aria-pressed={alone === pattern}
+              onClick={() => {
+                setKind(alone === pattern ? null : alone.kind);
+                setOpen(false);
+              }}
+              className={cn(CHIP, "ml-auto", alone === pattern && "bg-[var(--accent-muted)] ring-[var(--accent)]")}
+            >
+              <span aria-hidden className="h-2.5 w-2.5 rounded-full border-2 border-[var(--mistake)]" />
+              {patternText(alone, t, locale).title}
+              <span className="font-mono font-normal tabular-nums text-[var(--text-secondary)]">{alone.keys.length}</span>
+            </button>
+          )}
           {count("CT") > 0 && count("T") > 0 && (
-            <span className="ml-auto flex gap-1.5">
+            <span className={cn("flex gap-1.5", !(alone && tiles.length === 1) && "ml-auto")}>
               {(["CT", "T"] as const).map((s) => (
                 <button
                   key={s}
@@ -158,7 +185,7 @@ export function DeathsPanel({
                     setOpen(false);
                   }}
                   className={cn(
-                    "flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[13px] ring-1 ring-inset ring-[var(--border)] font-semibold transition-colors duration-150 hover:bg-[var(--surface-3)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none pointer-coarse:h-11 pointer-coarse:min-w-11",
+                    CHIP,
                     side === s && "bg-[var(--accent-muted)] ring-[var(--accent)]",
                     side != null && side !== s && "text-[var(--text-tertiary)]"
                   )}
@@ -173,7 +200,7 @@ export function DeathsPanel({
         </>
       }
     >
-      {tiles.length > 0 && (
+      {tiles.length > 0 && !(alone && tiles.length === 1) && (
         <div
           role="group"
           aria-label={t("raport.smierci.patterns")}
@@ -185,6 +212,7 @@ export function DeathsPanel({
               pattern={p}
               text={patternText(p, t, locale)}
               on={p === pattern}
+              rounds={tiles.length <= WIDE_TILES ? p.keys.map((key) => roundOf.get(key)!) : null}
               onToggle={() => {
                 setKind(p === pattern ? null : p.kind);
                 setOpen(false);
@@ -194,12 +222,13 @@ export function DeathsPanel({
         </div>
       )}
 
-      <div className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] @[60rem]/studio:grid-cols-[minmax(0,1.12fr)_minmax(0,1fr)]", few && "[--map-h:340px]")}>
-        {mapConfig && (
+      <div className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] @[60rem]/studio:grid-cols-[minmax(0,1.12fr)_minmax(0,1fr)]")}>
+        {withMap && (
           <DeathMap
             deaths={deaths}
             mapConfig={mapConfig}
             crop={crop}
+            height={few ? FEW_MAP_PX : undefined}
             picked={picked}
             active={active}
             onActive={setActive}
@@ -207,10 +236,16 @@ export function DeathsPanel({
             className="border-b border-[var(--border)] p-2 sm:p-3 @[60rem]/studio:border-b-0 @[60rem]/studio:border-r"
           />
         )}
-        <div className={cn("flex min-w-0 flex-col", !mapConfig && "@[60rem]/studio:col-span-2")}>
-          <ul className={cn("flex grow flex-col divide-y divide-[var(--border)]", few && "justify-center")}>
-            {beside.map((d) => row(d, cn("grow", few ? "max-h-24" : "@[60rem]/studio:max-h-14")))}
-          </ul>
+        <div className={cn("flex min-w-0 flex-col", !withMap && "@[60rem]/studio:col-span-2")}>
+          {withMap ? (
+            <ul className={cn("flex grow flex-col divide-y divide-[var(--border)]", few && "justify-center")}>
+              {beside.map((d) => row(d, cn("grow", few ? "max-h-24" : "@[60rem]/studio:max-h-14")))}
+            </ul>
+          ) : (
+            <ul className="grid grid-cols-[minmax(0,1fr)] gap-px bg-[var(--border)] @[45rem]/studio:auto-cols-fr @[45rem]/studio:grid-flow-col @[45rem]/studio:grid-cols-none">
+              {beside.map((d) => row(d))}
+            </ul>
+          )}
           {!expanded && footer}
         </div>
       </div>
@@ -236,7 +271,20 @@ function FootButton({ onClick, children }: { onClick: () => void; children: Reac
   );
 }
 
-function PatternTile({ pattern: p, text, on, onToggle }: { pattern: DeathPattern; text: { title: string; sub: string }; on: boolean; onToggle: () => void }) {
+function PatternTile({
+  pattern: p,
+  text,
+  rounds,
+  on,
+  onToggle,
+}: {
+  pattern: DeathPattern;
+  text: { title: string; sub: string };
+  /** The rounds it happened in, when there is room for them. */
+  rounds: number[] | null;
+  on: boolean;
+  onToggle: () => void;
+}) {
   return (
     <button
       type="button"
@@ -250,16 +298,17 @@ function PatternTile({ pattern: p, text, on, onToggle }: { pattern: DeathPattern
       <span className={cn("shrink-0 font-mono text-[28px] font-semibold leading-none tracking-[-0.04em] tabular-nums", p.kind === "mistake" && "text-[var(--mistake)]")}>
         {p.keys.length}
       </span>
-      <span className="min-w-0 grow">
+      <span className={cn("min-w-0", !rounds && "grow")}>
         <span className="line-clamp-2 text-sm font-semibold leading-[18px] [overflow-wrap:anywhere]">{text.title}</span>
         <span className="line-clamp-2 text-xs leading-4 text-[var(--text-secondary)]">
           <Nums>{text.sub}</Nums>
         </span>
       </span>
+      {rounds && <span className="hidden min-w-0 grow truncate text-right font-mono text-[13px] tabular-nums text-[var(--text-secondary)] sm:block">{rounds.map((n) => `R${n}`).join(" ")}</span>}
       {on ? (
-        <X className="h-4 w-4 shrink-0 text-[var(--accent-hover)]" aria-hidden />
+        <X className="ml-auto h-4 w-4 shrink-0 text-[var(--accent-hover)]" aria-hidden />
       ) : (
-        <ListFilter className="hidden h-4 w-4 shrink-0 text-[var(--text-tertiary)] transition-colors duration-150 group-hover:text-[var(--text-primary)] sm:block" aria-hidden />
+        <ListFilter className={cn("ml-auto h-4 w-4 shrink-0 text-[var(--text-tertiary)] transition-colors duration-150 group-hover:text-[var(--text-primary)]", !rounds && "hidden sm:block")} aria-hidden />
       )}
     </button>
   );

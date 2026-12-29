@@ -43,9 +43,9 @@ export interface RoundMapView {
 }
 
 /** Width / height of the picture. */
-export const MAP_ASPECT = 1.6;
-/** Size of a number as a share of the picture's width: 22 px of about 390. */
-const MARK_SHARE = 0.062;
+export const MAP_ASPECT = 1.45;
+/** Room of one mark as a share of the picture's width: 22 px and its 2 px ring, on a phone's 360 px. */
+const MARK_SHARE = 0.074;
 
 /** Null when the map has no radar or the round has nothing to show on it. */
 export function roundMap(map: string, round: RoundMapInput, roster: ReadonlySet<string>): RoundMapView | null {
@@ -80,4 +80,21 @@ export function roundMap(map: string, round: RoundMapInput, roster: ReadonlySet<
     kills: kills.map((k, i) => ({ nr: i + 1, ...k, mark: [marks[i].x, marks[i].y] })),
     plant: plant && [marks[kills.length].x, marks[kills.length].y],
   };
+}
+
+/** The corner of the picture a small caption covers least there; `size` is its share of the width and height. */
+export function freeCorner(crop: RadarCrop, points: readonly (readonly [number, number])[], size: readonly [number, number]): { bottom: boolean; right: boolean } {
+  const corners = [
+    { bottom: true, right: false },
+    { bottom: true, right: true },
+    { bottom: false, right: false },
+    { bottom: false, right: true },
+  ];
+  const covered = corners.map(({ bottom, right }) =>
+    points.filter(([x, y]) => {
+      const [u, v] = [(x - crop.x) / crop.w, (y - crop.y) / crop.h];
+      return (right ? 1 - u : u) < size[0] && (bottom ? 1 - v : v) < size[1];
+    }).length
+  );
+  return corners[covered.indexOf(Math.min(...covered))];
 }

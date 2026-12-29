@@ -23,25 +23,25 @@ export async function createShareLink(body: ShareRequest): Promise<string> {
   return new URL(path, window.location.origin).toString();
 }
 
-/**
- * Hands a link to the system share sheet on phones, else copies it. Returns
- * false when neither worked (the caller shows the link instead).
- */
-export async function shareOrCopy(url: string, title: string): Promise<boolean> {
+/** "copied": tell the person. "sheet": the phone's share sheet did it or was closed, so say nothing. Null: neither worked, show the link. */
+export type LinkResult = "copied" | "sheet" | null;
+
+/** Hands a link to the system share sheet on phones, else copies it. */
+export async function shareOrCopy(url: string, title: string): Promise<LinkResult> {
   const coarse = window.matchMedia("(pointer: coarse)").matches;
   if (coarse && typeof navigator.share === "function") {
     try {
       await navigator.share({ title, url });
-      return true;
+      return "sheet";
     } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError") return true;
+      if (e instanceof DOMException && e.name === "AbortError") return "sheet";
     }
   }
   try {
     await navigator.clipboard.writeText(url);
-    return true;
+    return "copied";
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -69,9 +69,10 @@ export function ShareButton({
     setBusy(true);
     try {
       const url = await createShareLink(request);
-      const ok = await shareOrCopy(url, t("share.shareSheetTitle"));
+      const result = await shareOrCopy(url, t("share.shareSheetTitle"));
+      if (result === "sheet") return;
       toast(
-        ok
+        result
           ? { title: t("share.copied"), description: hint ?? t("share.reportHint"), variant: "success" }
           : { title: t("share.copyFailed", { url }), variant: "info", duration: 15000 }
       );

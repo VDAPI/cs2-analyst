@@ -14,14 +14,20 @@ test("wybór drugiego gracza otwiera porównanie", async ({ page, seed }) => {
   await fact.click();
   await expect(fact).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("link", { name: /^Runda 1\./ }).first()).toHaveAttribute("href", /\/replay\/.+round=1/);
-  await expect(page.getByText("środek reszty")).toBeVisible();
+  await expect(page.getByText("środek pozostałych").first()).toBeVisible();
 
   // Every section stays reachable, one at a time.
   await page.getByRole("link", { name: "Mapy", exact: true }).click();
   await expect(page).toHaveURL(/tab=maps/);
   await expect(page.getByRole("rowheader", { name: "Mirage" })).toBeVisible();
+  // One match is no trend: form and the average shape need three of each player.
+  await expect(page.getByRole("link", { name: "Forma", exact: true })).toHaveCount(0);
+
+  await page.goto(`/compare?p1=${seed.playerSteamId}`);
+  await page.getByLabel("Szukaj gracza").fill("kolega_b");
+  await page.getByRole("button", { name: /kolega_b/ }).first().click();
   await page.getByRole("link", { name: "Forma", exact: true }).click();
-  await expect(page.getByText("Rating, ostatnie 5 meczów")).toBeVisible();
+  await expect(page.getByText(/^Rating, ostatni/)).toBeVisible();
   await page.getByRole("link", { name: "Radar", exact: true }).click();
   await expect(page.getByText("Entry / mecz").first()).toBeVisible();
 });

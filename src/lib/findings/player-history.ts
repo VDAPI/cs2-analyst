@@ -7,8 +7,11 @@
  * Pure (no DB), covered by `npm run test:findings`.
  */
 import type { Side } from "@/lib/utils/sideSplit";
+import { compareStats, type CompareMatch } from "@/lib/match/compare";
 import { METRIC_DIRECTION, type ProNorm } from "@/lib/norms/norms";
-import type { AimSummary, MechanicsSummary, TacticsSummary, UtilitySummary } from "./report";
+import { enough } from "./numbers";
+import type { SideRound } from "./player-portrait";
+import { playerMetrics, type AimSummary, type MechanicsSummary, type ReportMetric, type TacticsSummary, type UtilitySummary } from "./report";
 import { isHiddenMetric, UNJUDGED_METRICS } from "./hidden";
 import { causeWeight, CAUSES, type Cause } from "./causes";
 import { buildSituations, type SituationKill, type SituationMatch } from "./situations";
@@ -183,6 +186,29 @@ export function mapShares(situations: Array<Pick<HistorySituation, "match">>, ma
     .sort((a, b) => Number(b.matches > 1) - Number(a.matches > 1) || b.perMatch - a.perMatch || b.count - a.count);
 }
 
+// ─── The weaker side ─────────────────────────────────────
+
+const NO_STATS: Omit<CompareMatch, "aim"> = {
+  rounds: 0, kills: 0, deaths: 0, adr: 0, utilityDamage: 0, flashAssists: 0, firstKills: 0, firstDeaths: 0,
+  clutchWins: 0, clutchAttempts: 0, costly: null, mech: null, tactics: null,
+};
+
+/**
+ * The side the player clearly loses more duels on: the share won (kills out of
+ * kills and deaths) on CT against T, by the comparison screen's own test. Null
+ * when the difference could be chance. `matches` = rounds of each match.
+ */
+export function weakerSide(matches: Array<Array<Pick<SideRound, "side" | "frags" | "deaths">>>): Side | null {
+  const duels = (side: Side) =>
+    matches.map((rounds): CompareMatch => {
+      const mine = rounds.filter((r) => r.side === side);
+      const [kills, deaths] = [mine.reduce((s, r) => s + r.frags.length, 0), mine.reduce((s, r) => s + r.deaths, 0)];
+      return { ...NO_STATS, aim: { crosshairSamples: 0, crosshairMedianDeg: null, peeks: kills + deaths, peeksWon: kills } };
+    });
+  const group = compareStats(duels("CT"), duels("T")).find((r) => r.key === "peeks")?.group;
+  return group === "a" ? "T" : group === "b" ? "CT" : null;
+}
+
 // ─── Rates against pros ──────────────────────────────────
 
 export interface RateInput {
@@ -252,6 +278,42 @@ export function rateRows(input: RateInput, normOf: (key: RateKey) => ProNorm | n
     const better = (pct - norm.p50) * (METRIC_DIRECTION[key] === "lower" ? -1 : 1);
     return [{ key, hits, of, pct, pro: norm.p50, measured: norm.source === "pro", score: better / Math.max(1, norm.p75 - norm.p25) }];
   });
+}
+
+// ─── From a number to a match ────────────────────────────
+
+export interface WorstMatch {
+  /** Index into the matches given. */
+  match: number;
+  metric: ReportMetric;
+  /** The screen that lists the metric: shooting and aim have their own, the rest is in the report. */
+  screen: "mechanics" | "report";
+}
+
+/**
+ * The match in which each metric went worst, by metric key: where to look for
+ * the moments behind a number. Only matches with enough tries count, and
+ * "worst" needs a better one next to it (a single match is its own answer).
+ * Equal ones: the latest. `matches` oldest first.
+ */
+export function worstMatches(matches: RateInput[]): Map<string, WorstMatch> {
+  const all = new Map<string, WorstMatch[]>();
+  matches.forEach((m, match) => {
+    const shooting = new Set(playerMetrics(m.mech, m.aim).map((x) => x.key));
+    for (const metric of playerMetrics(m.mech, m.aim, m.tactics, m.utility)) {
+      if (!METRIC_DIRECTION[metric.key] || metric.unit === "" || !enough(metric)) continue;
+      const row: WorstMatch = { match, metric, screen: shooting.has(metric.key) ? "mechanics" : "report" };
+      all.set(metric.key, [...(all.get(metric.key) ?? []), row]);
+    }
+  });
+  const out = new Map<string, WorstMatch>();
+  for (const [key, rows] of all) {
+    const bad = (r: WorstMatch) => r.metric.value! * (METRIC_DIRECTION[key] === "lower" ? 1 : -1);
+    const worst = Math.max(...rows.map(bad));
+    if (matches.length > 1 && rows.every((r) => bad(r) === worst)) continue;
+    out.set(key, rows.filter((r) => bad(r) === worst).at(-1)!);
+  }
+  return out;
 }
 
 /** Average of the latest matches minus the ones before; null when there are too few to say. `values` oldest first. */

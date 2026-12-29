@@ -7,13 +7,13 @@ import { STAGE_SIZE } from "@/lib/canvas/scene";
 import { noteAlpha } from "@/lib/replay/sketch";
 import { useReplayPlayer } from "@/stores/replay-player";
 import { drawNoteShapes } from "../notes/draw-shapes";
-import { useNotesApi } from "../notes/notes-store";
+import { newSketches, useNotesApi } from "../notes/notes-store";
 import { useStageLayer, type StageLayer } from "../stage/stage-context";
 
 const LINE = 2;
 const OUTSIDE_ALPHA = 0.5;
 
-/** On the big map: what the film's camera sees, the rest dimmed; and the unsaved sketch while the loop plays. */
+/** On the big map: what the film's camera sees, the rest dimmed; and the unsaved sketches while the loop plays. */
 export function useClipCrop(film: ClipFilm | null, follows: boolean) {
   const notes = useNotesApi();
   const layer = useMemo<StageLayer | null>(
@@ -21,11 +21,11 @@ export function useClipCrop(film: ClipFilm | null, follows: boolean) {
       film && {
         hidesMistake: true,
         draw: ({ ctx, tick, project, ui }) => {
-          const { sketch, drawing } = notes.getState();
+          const state = notes.getState();
           const { playing, round } = useReplayPlayer.getState();
-          // While paused the notes' own layer draws it.
-          if (playing && !drawing && sketch && sketch.round === round?.number) {
-            drawNoteShapes(ctx, sketch.shapes, project, ui, noteAlpha(sketch.tick, tick));
+          // While paused the notes' own layer draws them.
+          if (playing && !state.drawing) {
+            for (const s of newSketches(state)) if (s.round === round?.number) drawNoteShapes(ctx, s.shapes, project, ui, noteAlpha(s.tick, tick));
           }
           if (!follows) return;
           const { cx, cy, zoom } = film.camera(tick);

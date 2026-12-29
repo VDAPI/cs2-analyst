@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { X } from "lucide-react";
-import type { LineHalf, LineRound } from "@/lib/findings/round-line";
+import { Play, X } from "lucide-react";
+import { lineRows, type LineHalf, type LineRound } from "@/lib/findings/round-line";
 import { pluralForm } from "@/lib/i18n/translate";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
@@ -27,8 +27,9 @@ interface RoundLineProps {
 
 /**
  * The match in one line: kills stand on the round, the round itself is lime
- * when won, the death hangs under it, red when a mistake led to it. One row
- * from 704 px of screen width, rows of 12 below.
+ * when won, the death hangs under it, red when a mistake led to it. A round
+ * with a clip puts it on the big clip, one without leads to the replay (the
+ * play icon). One row from 704 px of screen width, rows of 12 below.
  */
 export function RoundLine({ halves, marked, markTone, current, onOpen, onPoint, replayOf }: RoundLineProps) {
   const t = useT();
@@ -37,44 +38,49 @@ export function RoundLine({ halves, marked, markTone, current, onOpen, onPoint, 
     <div
       role="group"
       aria-label={t("raport.gora.line.title")}
-      className="flex flex-wrap gap-y-1.5 px-2 pb-2 pt-1 sm:px-4 @[44rem]/studio:flex-nowrap @[44rem]/studio:pb-2.5 @[44rem]/studio:pt-2 @[44rem]/studio:gap-x-3"
+      className="flex flex-col gap-y-1 px-2 pb-1.5 pt-0.5 sm:px-4 @[44rem]/studio:flex-row @[44rem]/studio:pb-2.5 @[44rem]/studio:pt-2 @[44rem]/studio:gap-x-3"
     >
-      {halves.map((half) => (
-        <div
-          key={half.key}
-          style={{ "--n": half.rounds.length } as React.CSSProperties}
-          className="min-w-0 w-[calc(var(--n)/12*100%)] @[44rem]/studio:w-auto @[44rem]/studio:min-w-[46px] @[44rem]/studio:[flex:var(--n)]"
-        >
-          <p
-            className="mx-[1.5px] flex h-[18px] items-start gap-1.5 whitespace-nowrap border-b-2 font-mono text-xs font-semibold leading-none tabular-nums"
-            style={{ borderColor: half.side === "CT" ? "var(--ct-blue)" : "var(--t-gold)" }}
-          >
-            <span style={{ color: half.side === "CT" ? "var(--ct-blue)" : "var(--t-gold)" }}>{half.side}</span>
-            <span className="text-[var(--text-secondary)]">
-              {half.won}:{half.lost}
-            </span>
-          </p>
-          <div className="flex">
-            {half.rounds.map((r) => (
-              <Cell
-                key={r.nr}
-                round={r}
-                band={marked.has(r.nr) ? markTone : null}
-                current={current === r.nr}
-                label={[
-                  t(r.won ? "studio.roundWon" : "studio.roundLost", { nr: r.nr }),
-                  r.kills > 0 && `${r.kills} ${t(`raport.gora.line.kills.${pluralForm(locale, r.kills)}`)}`,
-                  r.died && t("raport.gora.death"),
-                  r.costly && t("raport.gora.costly.one"),
-                ]
-                  .filter(Boolean)
-                  .join(", ")}
-                onOpen={onOpen}
-                onPoint={onPoint}
-                href={replayOf?.(r.nr) ?? null}
-              />
-            ))}
-          </div>
+      {lineRows(halves).map((row) => (
+        <div key={row.halves[0].key} style={{ "--of": Math.max(12, row.rounds) } as React.CSSProperties} className="flex @[44rem]/studio:contents">
+          {row.halves.map((half) => (
+            <div
+              key={half.key}
+              style={{ "--n": half.rounds.length } as React.CSSProperties}
+              className="min-w-0 w-[calc(var(--n)/var(--of)*100%)] @[44rem]/studio:w-auto @[44rem]/studio:min-w-[46px] @[44rem]/studio:[flex:var(--n)]"
+            >
+              <p
+                className="mx-[1.5px] flex h-4 items-start @[44rem]/studio:h-[18px] gap-1.5 whitespace-nowrap border-b-2 font-mono text-xs font-semibold leading-none tabular-nums"
+                style={{ borderColor: half.side === "CT" ? "var(--ct-blue)" : "var(--t-gold)" }}
+              >
+                <span style={{ color: half.side === "CT" ? "var(--ct-blue)" : "var(--t-gold)" }}>{half.side}</span>
+                {/* One or two tiles of a phone have no room for the score. */}
+                <span className={cn("text-[var(--text-secondary)]", half.rounds.length < 3 && "hidden @[44rem]/studio:inline")}>
+                  {half.won}:{half.lost}
+                </span>
+              </p>
+              <div className="flex">
+                {half.rounds.map((r) => (
+                  <Cell
+                    key={r.nr}
+                    round={r}
+                    band={marked.has(r.nr) ? markTone : null}
+                    current={current === r.nr}
+                    label={[
+                      t(r.won ? "studio.roundWon" : "studio.roundLost", { nr: r.nr }),
+                      r.kills > 0 && `${r.kills} ${t(`raport.gora.line.kills.${pluralForm(locale, r.kills)}`)}`,
+                      r.died && t("raport.gora.death"),
+                      r.costly && t("raport.gora.costly.one"),
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
+                    onOpen={onOpen}
+                    onPoint={onPoint}
+                    href={replayOf?.(r.nr) ?? null}
+                  />
+                ))}
+              </div>
+            </div>
+          ))}
         </div>
       ))}
     </div>
@@ -101,14 +107,14 @@ function Cell({
   const replay = useT()("raport.gora.replay");
   const body = (
     <>
-      <span aria-hidden className="flex h-[22px] flex-col-reverse items-center gap-[1.5px] @[44rem]/studio:h-[34px] @[44rem]/studio:gap-0.5">
+      <span aria-hidden className="flex h-3.5 flex-col-reverse items-center gap-px @[44rem]/studio:h-[34px] @[44rem]/studio:gap-0.5">
         {Array.from({ length: Math.min(MAX_PIPS, r.kills) }, (_, i) => (
-          <i key={i} className="h-[3px] w-2/3 shrink-0 rounded-[1px] bg-[var(--text-primary)] @[44rem]/studio:h-[5px]" />
+          <i key={i} className="h-0.5 w-2/3 shrink-0 rounded-[1px] bg-[var(--text-primary)] @[44rem]/studio:h-[5px]" />
         ))}
       </span>
       <span
         className={cn(
-          "grid h-[26px] w-full place-items-center rounded font-mono text-xs font-semibold tabular-nums transition-shadow duration-150 @[60rem]/studio:text-[13px]",
+          "grid h-6 w-full place-items-center rounded font-mono text-xs @[44rem]/studio:h-[26px] font-semibold tabular-nums transition-shadow duration-150 @[60rem]/studio:text-[13px]",
           r.won ? "bg-[var(--accent-2)] text-[var(--on-accent)]" : "bg-[var(--surface-3)] text-[var(--text-secondary)] ring-1 ring-inset ring-[var(--border-hover)]",
           current
             ? "outline outline-2 outline-offset-1 outline-[var(--text-primary)]"
@@ -117,7 +123,9 @@ function Cell({
       >
         {r.nr}
       </span>
-      <span aria-hidden className="grid h-[18px] place-items-center">
+      <span aria-hidden className="grid h-4 place-items-center @[44rem]/studio:h-[18px]">
+        {!r.clip && href && <Play className="h-3 w-3 fill-current text-[var(--accent)] transition-colors duration-150 group-hover/rd:text-[var(--text-primary)] group-focus-visible/rd:text-[var(--text-primary)]" />}
+        {r.clip && !r.died && !r.costly && <Play className="h-3 w-3 fill-current text-[var(--text-primary)]" />}
         {(r.died || r.costly) && (
           <span
             className={cn(
@@ -132,7 +140,7 @@ function Cell({
     </>
   );
   const className = cn(
-    "group/rd flex min-w-0 flex-1 flex-col gap-[3px] rounded-md px-[1.5px] pt-1 transition-colors duration-150 focus-visible:outline-none",
+    "group/rd flex min-w-0 flex-1 flex-col gap-0.5 rounded-md px-[1.5px] pt-0.5 @[44rem]/studio:gap-[3px] @[44rem]/studio:pt-1 transition-colors duration-150 focus-visible:outline-none",
     band === "mistake" && "bg-[color-mix(in_srgb,var(--mistake)_18%,transparent)]",
     band === "accent" && "bg-[color-mix(in_srgb,var(--accent)_22%,transparent)]"
   );
@@ -151,7 +159,7 @@ function Cell({
   }
   if (href) {
     return (
-      <Link href={href} prefetch={false} aria-label={`${label}, ${replay}`} title={label} className={className} {...point}>
+      <Link href={href} prefetch={false} aria-label={`${label}, ${replay}`} title={`${label}, ${replay}`} className={className} {...point}>
         {body}
       </Link>
     );
@@ -163,8 +171,8 @@ function Cell({
   );
 }
 
-/** Key to the line, on one row. */
-export function RoundLineLegend({ costly, className }: { costly: boolean; className?: string }) {
+/** Key to the line, on one row. `replay`: some rounds have no clip and lead to the replay. */
+export function RoundLineLegend({ costly, clip, replay, className }: { costly: boolean; /** Rounds he survived with a clip of their own. */ clip?: boolean; replay?: boolean; className?: string }) {
   const t = useT();
   const items: Array<[string, React.ReactNode]> = [
     [t("studio.won"), <i key="w" className="block h-3 w-3 rounded-[3px] bg-[var(--accent-2)]" />],
@@ -177,6 +185,8 @@ export function RoundLineLegend({ costly, className }: { costly: boolean; classN
     ],
   ];
   if (costly) items.push([t("raport.gora.line.costly"), <i key="c" className="block h-3.5 w-3.5 rounded-full bg-[var(--mistake)]" />]);
+  if (clip) items.push([t("raport.gora.line.clip"), <Play key="p" className="h-3 w-3 fill-current text-[var(--text-primary)]" />]);
+  if (replay) items.push([t("raport.gora.replay"), <Play key="r" className="h-3 w-3 fill-current text-[var(--accent)]" />]);
   return (
     <ul className={cn("flex items-center gap-2.5 whitespace-nowrap sm:gap-3.5 text-xs text-[var(--text-secondary)]", className)}>
       {items.map(([label, icon]) => (

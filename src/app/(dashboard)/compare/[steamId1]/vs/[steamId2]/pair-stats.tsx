@@ -2,14 +2,14 @@ import { AxisLegend, NumberAxis } from "@/components/match/number-axis";
 import { MoreRows } from "@/components/match/more-rows";
 import { InfoPopover } from "@/components/ui";
 import type { Locale } from "@/lib/i18n/config";
-import type { TFunction } from "@/lib/i18n/translate";
+import { pluralForm, type TFunction } from "@/lib/i18n/translate";
 import { compareAxis, fromAxis, MIN_TRIES, type CompareMatch, type CompareRow, type Side } from "@/lib/match/compare";
 import { cn } from "@/lib/utils/cn";
 import { fmtNumber } from "../../../compare-ui";
 import { PLAYER_COLORS } from "../../../player-colors";
 
-/** Closer than this on the axis (%) one dot would hide the other. */
-const TOUCHING = 2.5;
+/** More matches than this is as good as never: the number would only pretend to know. */
+const FAR = 30;
 
 const colorOf = (side: Side) => PLAYER_COLORS[side === "a" ? "p1" : "p2"];
 const isCertain = (row: CompareRow) => row.group === "a" || row.group === "b";
@@ -20,15 +20,19 @@ interface Text {
 }
 
 /** Both players on one axis per stat, the clearest difference first, everyone else of their matches behind them. */
-export function PairStats({ rows, crowd, names, shown, ...text }: Text & {
+export function PairStats({ rows, crowd, names, matches, shown, ...text }: Text & {
   rows: CompareRow[];
   crowd: CompareMatch[][];
   names: [string, string];
+  /** How many matches of each are counted here; null = the shared ones only. */
+  matches: [string, string] | null;
   /** Rows above "The rest"; every certain difference is always above. */
   shown: number;
 }) {
   const { t } = text;
-  const top = Math.max(shown, rows.filter(isCertain).length);
+  const certain = rows.filter(isCertain).length;
+  const [first, second] = names.map((name, i) => (matches ? `${name} (${matches[i]})` : name));
+  const top = Math.max(shown, certain);
   const list = (part: CompareRow[]) => (
     <ul className="grid grid-cols-1 gap-x-12 px-3 pb-2 sm:px-5 lg:grid-cols-2">
       {part.map((row) => (
@@ -37,19 +41,21 @@ export function PairStats({ rows, crowd, names, shown, ...text }: Text & {
     </ul>
   );
   const rest = rows.slice(top);
+  const missing = rows.some((r) => r.matchesNeeded != null);
   return (
     <div>
-      <div className="flex items-center gap-4 border-b border-[var(--border)] px-3 py-2 sm:px-5">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-[var(--text-secondary)]">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span aria-hidden className="h-3 w-3 shrink-0 rounded-full bg-[var(--text-primary)]" />
-            <span className="truncate">{names[1]}</span>
-          </span>
-          <AxisLegend name={names[0]} crowd t={t} className="contents [&>*:first-child]:-order-1" />
-        </div>
+      <div className="flex items-center gap-x-6 gap-y-1.5 border-b border-[var(--border)] px-3 py-2 max-lg:flex-wrap sm:px-5">
+        <p className="flex shrink-0 flex-wrap items-baseline gap-x-2 text-[13px] text-[var(--text-secondary)] max-lg:w-full">
+          <b className="text-sm font-semibold text-[var(--text-primary)]">
+            {t("raport.porownanie.certainCount")}{" "}
+            <span className="font-mono tabular-nums [word-spacing:-0.35em]">{t("raport.porownanie.of", { n: certain, of: rows.length })}</span>
+          </b>
+          {missing && <span>{t(`raport.porownanie.${certain > 0 ? "needMore" : "fewMatches"}`)}</span>}
+        </p>
+        <AxisLegend name={first} rival={second} crowd t={t} className="flex-1 lg:justify-end" />
         <InfoPopover label={t("raport.porownanie.infoLabel")}>
           <span className="grid gap-2">
-            {(["infoAxis", "infoBetter", "infoSimilar", "infoAfter", "infoSource"] as const).map((k) => (
+            {(["infoAxis", "infoBetter", "infoSimilar", "infoAfter", "infoCostly", "infoSource"] as const).map((k) => (
               <span key={k}>{t(`raport.porownanie.${k}`)}</span>
             ))}
           </span>
@@ -69,25 +75,22 @@ function Line({ row, crowd, names, t, locale }: Text & { row: CompareRow; crowd:
   const axis = compareAxis(row, crowd);
   const number = (value: number) => numberText(row, value, locale);
   const name = t(`raport.porownanie.stat.${row.key}`);
-  const touching = axis?.me != null && Math.abs(axis.me - axis.rival) < TOUCHING;
   return (
     <li className="min-w-0 border-b border-[var(--divider)] py-3 last:border-b-0 lg:[&:nth-last-child(2):nth-child(odd)]:border-b-0">
       <p className="flex items-baseline justify-between gap-3">
         <span className="min-w-0 truncate text-[15px] font-semibold text-[var(--text-primary)]">{name}</span>
-        <Certainty row={row} t={t} />
+        <Certainty row={row} t={t} locale={locale} />
       </p>
       <div className="mt-1 grid grid-cols-[76px_minmax(0,1fr)_76px] items-start gap-x-3">
         <Value row={row} side="a" t={t} locale={locale} />
         {axis ? (
-          <div className="relative">
-            <NumberAxis axis={axis} crowd label={`${name}: ${names[0]} ${number(row.a.value!)}, ${names[1]} ${number(row.b.value!)}`} format={(v) => number(fromAxis(row, v))} />
-            {/* The second player on the same axis. */}
-            <span
-              aria-hidden
-              className="absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--surface-1)] bg-[var(--text-primary)] shadow-[0_0_0_2px_var(--surface-1)]"
-              style={{ left: `${axis.rival}%`, top: touching ? 24 : 14 }}
-            />
-          </div>
+          <NumberAxis
+            axis={axis}
+            rival={axis.rival}
+            crowd
+            label={`${name}: ${names[0]} ${number(row.a.value!)}, ${names[1]} ${number(row.b.value!)}`}
+            format={(v) => number(fromAxis(row, v))}
+          />
         ) : (
           <Split row={row} />
         )}
@@ -107,10 +110,11 @@ function Split({ row }: { row: CompareRow }) {
 }
 
 /** How sure the difference is; coloured only when it is. */
-function Certainty({ row, t }: { row: CompareRow; t: TFunction }) {
+function Certainty({ row, t, locale }: Text & { row: CompareRow }) {
   if (isCertain(row)) {
     return <span className="shrink-0 rounded bg-[var(--accent-2-muted)] px-1.5 py-0.5 text-xs font-semibold text-[var(--accent-2)]">{t("raport.porownanie.certain")}</span>;
   }
+  const left = (row.matchesNeeded ?? row.matches) - row.matches;
   const few = row.a.tries < MIN_TRIES || row.b.tries < MIN_TRIES;
   return (
     <span className="shrink-0 text-xs text-[var(--text-tertiary)]">
@@ -118,8 +122,8 @@ function Certainty({ row, t }: { row: CompareRow; t: TFunction }) {
         ? t("raport.porownanie.similar")
         : few
           ? t("raport.porownanie.tooFew")
-          : row.matchesNeeded != null
-            ? t("raport.porownanie.certainAfter", { n: row.matchesNeeded })
+          : left > 0 && left <= FAR
+            ? t(`raport.porownanie.certainAfter.${pluralForm(locale, left)}`, { n: left })
             : t("raport.porownanie.far")}
     </span>
   );

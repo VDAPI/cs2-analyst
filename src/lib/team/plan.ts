@@ -14,6 +14,9 @@ export const PLAN_LINES_MAX = 12;
 /** Lines of the whole plan, over every map. */
 export const PLAN_TOTAL_MAX = 200;
 
+/** `map` of a line that holds on every map: it shows in the plan of each. */
+export const PLAN_ANY = "any";
+
 /** One line, line breaks and double spaces folded. */
 const text = z
   .string()
@@ -50,6 +53,9 @@ export function parsePlan(raw: unknown): PlanLine[] {
 
 export const planLines = (lines: PlanLine[], map: string, side: PlanLine["side"]) => lines.filter((l) => l.map === map && l.side === side);
 
+/** The plan of a map as the screen shows it: what holds everywhere, then the map's own lines. */
+export const planOf = (lines: PlanLine[], map: string, side: PlanLine["side"]) => [...(map === PLAN_ANY ? [] : planLines(lines, PLAN_ANY, side)), ...planLines(lines, map, side)];
+
 /** The same line is already there (same side of the same map, whatever the case). */
 export const planHas = (lines: PlanLine[], line: Omit<PlanLine, "id">) =>
   planLines(lines, line.map, line.side).some((l) => l.text.toLowerCase() === line.text.toLowerCase());
@@ -67,4 +73,14 @@ export function applyPlanOp(lines: PlanLine[], op: PlanOp, newId: string): PlanR
   if (op.op === "remove") return { ok: true, lines: lines.filter((l) => l.id !== op.id) };
   if (!lines.some((l) => l.id === op.id)) return { ok: false, error: "gone" };
   return { ok: true, lines: lines.map((l) => (l.id === op.id ? { ...l, text: op.text } : l)) };
+}
+
+/** The plan as a message for the team's chat; a half without lines is left out. */
+export function planText({ title, sides, lines, map, url }: { title: string; sides: Record<PlanLine["side"], string>; lines: PlanLine[]; map: string; url: string }): string {
+  const halves = (["CT", "T"] as const).flatMap((side) => {
+    const own = planOf(lines, map, side);
+    return own.length > 0 ? [`**${sides[side]}**`, ...own.map((l) => `- ${l.text}`)] : [];
+  });
+  // <…> keeps Discord from adding a preview of a page only the team can open.
+  return [`**${title}**`, ...halves, `<${url}>`].join("\n");
 }

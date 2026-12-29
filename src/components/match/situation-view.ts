@@ -5,7 +5,7 @@
  */
 import { causeAdvice, causeName, causeOf, type Cause } from "@/lib/findings/causes";
 import { findingDef } from "@/lib/findings/catalog";
-import { RELOAD_DEATH_S, TOP_INSIGHTS, situationClip, type Situation, type SituationMatch } from "@/lib/findings/situations";
+import { RELOAD_DEATH_S, TOP_INSIGHTS, situationClip, type Insight, type Situation, type SituationKill, type SituationMatch } from "@/lib/findings/situations";
 import { SEVERITY_RANK } from "@/lib/findings/report";
 import { fmtRoundTime, replayHref, type FindingView } from "@/lib/findings/view";
 import { mainKiller, type PlayerDeath } from "@/lib/findings/deaths";
@@ -14,7 +14,7 @@ import { findingClipShare, type ClipShare } from "@/lib/clips/clip";
 import { normalizeWeapon } from "@/lib/analysis/movement";
 import { COSTLY_AFTER_S } from "@/lib/analysis/aim";
 import { weaponLabel } from "@/lib/utils/weapons";
-import type { TFunction } from "@/lib/i18n/format";
+import type { MessageKey, TFunction } from "@/lib/i18n/format";
 import type { Locale } from "@/lib/i18n/config";
 import { num, type InsightNumber } from "./situation-metric";
 import { isolate } from "./situation-parts";
@@ -35,11 +35,13 @@ export interface SituationRow {
   cause: Cause;
   name: string;
   advice: string;
-  /** "kolega 10,7 s dalej"; empty when the name says it all. */
+  /** The same in the terms of the player's role that round, or of what went wrong exactly; null when there is nothing to add. */
+  note: string | null;
+  /** "najbliższy kolega: 10,7 s biegu"; empty when the name says it all. */
   fact: string;
   count: number;
-  /** The frame an insight card shows for this cause. */
-  still: { tick: number; target: string | null };
+  /** The frame an insight card shows for this cause; `mate` = how far the nearest teammate was ("10,7 s"), for a player who died alone. */
+  still: { tick: number; target: string | null; mate: string | null };
 }
 
 export interface SituationView {
@@ -118,6 +120,7 @@ export interface SituationContext {
   nameOf: Map<string, string>;
   /** Enemy hits the player took, in tick order. */
   hits: Array<{ roundNumber: number; tick: number; attackerSteamId: string }>;
+  teamOf?: Map<string, string>;
   /** Callout at a world position of this match's map. */
   placeOf?: (p: { x: number; y: number; z: number }) => string | null;
 }
@@ -125,11 +128,40 @@ export interface SituationContext {
 /** Running speed, units a second: turns a distance into "how far away" a player understands. */
 const RUN_SPEED = 250;
 
+type Values = Pick<FindingView, "values">;
+const valueOf = (f: Values, unit: string, label?: string) => f.values.find((v) => v.unit === unit && (label == null || v.label === label))?.value;
+
+/** Seconds the nearest teammate needed to reach the player, as the finding measured it: on foot where it knows the way, else in a straight line. */
+export function mateAwayS(f: Values): number | null {
+  const run = valueOf(f, "s", "Dobieg kolegi");
+  if (run != null) return run;
+  const away = valueOf(f, "u", "Najbliższy kolega");
+  return away == null ? null : Math.round(away / (RUN_SPEED / 10)) / 10;
+}
+
+/** Advice for the player's role in both languages; else what the detector says, which is Polish only. */
+function noteOf(f: FindingView, { t, locale }: SituationContext): string | null {
+  const key = `raport.gora.byRole.${f.type}.${f.role}`;
+  const own = f.role ? t(key as MessageKey) : key;
+  if (own !== key) return own;
+  return locale === "pl" && f.advice && f.advice !== findingDef(f.type).advice ? f.advice : null;
+}
+
+/** Alive players more than the enemies right before the player fell; from here on "stay with the team" is no lesson. */
+const BIG_LEAD = 3;
+
+function leadBefore(s: Situation, { match, teamOf }: SituationContext): number {
+  const own = teamOf?.get(s.findings[0].steamId);
+  if (!own || !s.death) return 0;
+  const fell = match.kills.filter((k) => k.roundNumber === s.round && k.tick < s.death!.tick);
+  return fell.filter((k) => teamOf!.get(k.victimSteamId) !== own).length - fell.filter((k) => teamOf!.get(k.victimSteamId) === own).length;
+}
+
 /** What happened at one mistake, in a few words. Empty when the cause's name already says it. */
 export function findingFact(f: FindingView, s: Pick<Situation, "death">, c: SituationContext): string {
   const { t } = c;
   const n = (v: number) => num(v, c.locale);
-  const value = (unit: string, label?: string) => f.values.find((v) => v.unit === unit && (label == null || v.label === label))?.value;
+  const value = (unit: string, label?: string) => valueOf(f, unit, label);
   const first = f.values[0]?.value;
   const nameOf = (id: string | null | undefined) => {
     const name = id ? c.nameOf.get(id) : undefined;
@@ -141,8 +173,13 @@ export function findingFact(f: FindingView, s: Pick<Situation, "death">, c: Situ
     case "lurk_death":
     case "retake_solo":
     case "isolated_aggression": {
-      const away = value("u", "Najbliższy kolega");
-      return away == null ? t("raport.gora.fact.alone") : t("raport.gora.fact.mateAway", { s: n(Math.round(away / (RUN_SPEED / 10)) / 10) });
+      const away = mateAwayS(f);
+      // Going alone with a man or more in hand is the mistake itself: "przy 5v1".
+      const ahead = f.type === "untraded_death" ? /^przy (\d)v(\d)/.exec(f.detail) : null;
+      if (ahead && away != null) return t("raport.gora.fact.aheadAlone", { score: `${ahead[1]}v${ahead[2]}`, s: n(away) });
+      const team = c.teamOf?.get(f.steamId);
+      if (away != null && s.death && team && mateFellBeside(c.match, { round: f.roundNumber, tick: s.death.tick, steamId: f.steamId }, (id) => c.teamOf!.get(id) === team)) return t("raport.gora.fact.mateFell", { s: n(away) });
+      return away == null ? t("raport.gora.fact.alone") : t("raport.gora.fact.mateAway", { s: n(away) });
     }
     case "moving_shot":
     case "late_strafe":
@@ -230,14 +267,15 @@ export function toSituationView(s: Situation, c: SituationContext): SituationVie
     const shown = [...mine].sort(
       (a, b) => Number(b.costly) - Number(a.costly) || SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || b.tick - a.tick
     )[0];
+    const away = cause === "alone" ? mateAwayS(shown) : null;
     return {
       cause,
       name: t(causeName(cause)),
-      // Some detectors know why it went wrong and say so (Polish only, like the rest of a finding).
-      advice: c.locale === "pl" && shown.advice && shown.advice !== findingDef(shown.type).advice ? shown.advice : t(causeAdvice(cause)),
+      advice: t(causeAdvice(cause)),
+      note: leadBefore(s, c) >= BIG_LEAD ? null : noteOf(shown, c),
       fact: findingFact(shown, s, c),
       count: mine.length,
-      still: { tick: shown.tick, target: shown.targetSteamId ?? target },
+      still: { tick: shown.tick, target: shown.targetSteamId ?? target, mate: away == null ? null : `${num(away, c.locale)} s` },
     };
   });
 
@@ -279,6 +317,50 @@ export function toSituationView(s: Situation, c: SituationContext): SituationVie
   };
 }
 
+/** A teammate who fell this shortly before the player and this close (units) was still with them. */
+const FELL_WITH_S = 15;
+const FELL_WITH_UNITS = 1200;
+
+/** Did a teammate fall next to the player just before their own death? Then they weren't alone all along. */
+function mateFellBeside(
+  { kills, tickRate }: Pick<SituationMatch, "kills" | "tickRate">,
+  death: { round: number; tick: number; steamId: string },
+  isMate: (steamId: string) => boolean
+): boolean {
+  const at = (k: SituationKill) => [k.victimPosX ?? NaN, k.victimPosY ?? NaN] as const;
+  const own = kills.find((k) => k.roundNumber === death.round && k.tick === death.tick && k.victimSteamId === death.steamId);
+  if (!own) return false;
+  const [x, y] = at(own);
+  return kills.some(
+    (k) =>
+      k.roundNumber === death.round && k !== own && isMate(k.victimSteamId) && k.tick <= own.tick && k.tick >= own.tick - FELL_WITH_S * tickRate &&
+      Math.hypot(at(k)[0] - x, at(k)[1] - y) <= FELL_WITH_UNITS
+  );
+}
+
+/**
+ * The situation "you die alone" opens on, out of the examples `shownSituations`
+ * finds equally plain: a lost round before a won one, nobody fell next to the
+ * player just before, then the teammates farthest away. `taken` = what the other cards already show.
+ */
+export function plainestAlone(
+  { situations }: Pick<Insight, "situations">,
+  shown: string,
+  taken: string[],
+  { kills, tickRate }: Pick<SituationMatch, "kills" | "tickRate">,
+  isMate: (steamId: string) => boolean,
+  wonRound: (round: number) => boolean = () => false
+): string {
+  const now = situations.find((s) => s.key === shown);
+  if (now?.main !== "alone") return shown;
+  const like = situations.filter(
+    (s) => s.main === now.main && s.causes.length === now.causes.length && (s.death != null) === (now.death != null) && (s === now || !taken.includes(s.key))
+  );
+  const hadMate = (s: Situation) => s.death != null && mateFellBeside({ kills, tickRate }, { round: s.round, tick: s.death.tick, steamId: s.findings[0].steamId }, isMate);
+  const away = (s: Situation) => Math.max(0, ...s.findings.filter((f) => causeOf(f.type) === "alone").map((f) => mateAwayS(f) ?? 0));
+  return [...like].sort((a, b) => Number(wonRound(a.round)) - Number(wonRound(b.round)) || Number(hadMate(a)) - Number(hadMate(b)) || away(b) - away(a))[0].key;
+}
+
 /** Seconds of play before a death that has no mistake to start from. */
 const DEATH_LEAD_S = 6;
 
@@ -296,14 +378,14 @@ const rowFact = (d: PlayerDeath, c: SituationContext) => {
   return first ?? c.t("raport.smierci.left", { score: `${d.alive[0]}v${d.alive[1]}` });
 };
 
-const deathNumbers = (d: PlayerDeath, { t, locale }: SituationContext) => [
+/** `alone`: the mistake already says that nobody traded the death. */
+const deathNumbers = (d: PlayerDeath, { t, locale }: SituationContext, alone = false) => [
   ...(d.distance != null ? [{ label: t("raport.gora.dead.distance"), value: `${num(Math.round(d.distance), locale)} m` }] : []),
-  { label: t("raport.gora.dead.alive"), value: `${d.alive[0]} : ${d.alive[1]}` },
-  { label: t("raport.gora.dead.frags"), value: String(d.frags) },
-  {
-    label: t("raport.gora.dead.trade"),
-    value: d.tradedAfter == null ? t("raport.gora.dead.noTrade") : `${num(Math.round(d.tradedAfter * 10) / 10, locale)} s`,
-  },
+  { label: t("raport.gora.dead.alive"), value: `${d.alive[0]}v${d.alive[1]}` },
+  ...(d.frags > 0 ? [{ label: t("raport.gora.dead.frags"), value: String(d.frags) }] : []),
+  ...(alone
+    ? []
+    : [{ label: t("raport.gora.dead.trade"), value: d.tradedAfter == null ? t("raport.gora.dead.noTrade") : `${num(Math.round(d.tradedAfter * 10) / 10, locale)} s` }]),
 ];
 
 /**
@@ -332,7 +414,7 @@ export function toDeathViews(
     const alone = kill.attackerSteamId === steamId;
     const killer = alone ? t("raport.smierci.alone") : kill.attackerName;
     if (known) {
-      Object.assign(known, { facts: shown, numbers: deathNumbers(d, c), place });
+      Object.assign(known, { facts: shown, numbers: deathNumbers(d, c, known.rows.some((r) => r.cause === "alone")), place });
     } else {
       const start = startOf.get(kill.roundNumber) ?? kill.tick;
       const plant = match.plants.get(kill.roundNumber);
@@ -411,6 +493,10 @@ export function toBigRoundView(best: BigRound, steamId: string, startOf: Map<num
 const MIN_PATTERN = 2;
 const MULTI_KILLS = 3;
 
+/** Clips of the rounds with 3 kills or more, the best first: what is worth watching when nothing went wrong. */
+export const bestClips = (big: Array<{ round: BigRound; view: SituationView }>): string[] =>
+  big.filter((x) => x.round.kills.length >= MULTI_KILLS).map((x) => x.view.key);
+
 /**
  * What the first tab leads with when no mistake cost anything: the player's
  * best round, then what the deaths have in common, and for a player who hardly
@@ -436,7 +522,8 @@ export function calmTracks(
     ...(best ? [line("best", t("raport.gora.fix.best"), [best.view.key], best.view.good?.text ?? "", { tone: "good", count: `${best.round.kills.length}K` })] : []),
     ...alike("killer", t("raport.gora.fix.killer", { name: killer?.name ?? "" }), from, weapons(from)),
     ...alike("first", t("raport.gora.fix.first"), first, t("raport.gora.fix.traded", { n: first.filter((d) => d.tradedAfter != null).length })),
-    ...(multi.length > 0 ? [line("multi", t("raport.gora.fix.multi"), multi.map((x) => x.view.key), t("raport.gora.fix.multiText"))] : []),
+    ...(multi.length === 1 ? [line("multi", t("raport.gora.fix.second"), [multi[0].view.key], multi[0].view.good?.text ?? "", { count: `${multi[0].round.kills.length}K` })] : []),
+    ...(multi.length > 1 ? [line("multi", t("raport.gora.fix.multi"), multi.map((x) => x.view.key), t("raport.gora.fix.multiText"))] : []),
     ...alike("untraded", t("raport.gora.fix.untraded"), deaths.filter((d) => d.tradedAfter == null), t("raport.gora.fix.untradedText")),
     ...(deaths.length === 1 ? [line("only", t("raport.gora.fix.only"), [deaths[0].key], [killerName(deaths[0].kill, deaths[0].kill.victimSteamId), weapons(deaths)].filter(Boolean).join(", "))] : []),
   ].slice(0, TOP_INSIGHTS);

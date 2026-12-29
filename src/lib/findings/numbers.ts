@@ -10,6 +10,7 @@
  * Pure (no DB), covered by `npm run test:findings`.
  */
 import { METRIC_DIRECTION, type MetricDirection, type ProNorm } from "@/lib/norms/norms";
+import { isCrowdTie } from "./axis-lanes";
 import { causeOf } from "./causes";
 import { UNJUDGED_METRICS } from "./hidden";
 import type { ReportMetric } from "./report";
@@ -29,12 +30,15 @@ const BULLET_METRICS = new Set(["spray", "hs"]);
 const END_PLACES = 3;
 /** Under this share of the players beaten (or over the rest) is an end of a bigger crowd. */
 const END_SHARE = 30;
+/** An unproven "best" is praise: it takes the top fifth, so third of ten is just a good place. */
+const BEST_SHARE = 20;
 /** Averages and medians have no tries to compute an error from: they must leave the others' middle half by this much of its width. */
 const SPREAD_OUT = 0.75;
 /** …and by more than what the demo can measure. */
 const PRECISION: Record<string, number> = { "ms": 20, "°": 0.5, "s": 0.2, "HP": 4, "$": 50 };
 /** Share of the axis left free at both ends. */
 const AXIS_PAD = 4;
+
 
 /** Pro norm measured on pro demos; estimates from public sources are never shown next to a player. */
 export const measuredNorm = (norm: ProNorm | null | undefined): ProNorm | null => (norm?.source === "pro" ? norm : null);
@@ -65,11 +69,9 @@ export interface PlayerNumbers {
 export interface AxisDot extends Omit<Peer, "samples"> {
   /** 0–100, better to the right. */
   pos: number;
-  /** Row above (-1) or below (1) the line, so equal values don't cover each other. */
-  lift: -1 | 0 | 1;
 }
 
-/** Where the players of the match sit on one number. */
+/** Where the players of the match sit on one number, left to right. */
 export interface Axis {
   /** Null when the player has too few tries. */
   me: number | null;
@@ -87,6 +89,9 @@ export interface Standing {
   /** Share of the others the player beats, ties counting half; for crowds bigger than a match. */
   beats: number;
 }
+
+/** Among the first or the last of a crowd. */
+const isNearEnd = (s: Standing, side: "best" | "worst", share = END_SHARE) => (side === "best" ? s.beats >= 100 - share : s.beats <= share);
 
 export interface NumberRow {
   metric: ReportMetric;
@@ -123,18 +128,9 @@ export function buildAxis(me: number | null, peers: Peer[], direction: MetricDir
     const share = (v - lo) / (hi - lo);
     return Math.round((AXIS_PAD + (direction === "lower" ? 1 - share : share) * (100 - 2 * AXIS_PAD)) * 10) / 10;
   };
-  const row: AxisDot[] = peers
-    .map((p) => ({ steamId: p.steamId, name: p.name, mate: p.mate, value: p.value, pos: pos(p.value), lift: 0 as const }))
+  const others: AxisDot[] = peers
+    .map((p) => ({ steamId: p.steamId, name: p.name, mate: p.mate, value: p.value, pos: pos(p.value) }))
     .sort((a, b) => a.pos - b.pos);
-  // Dots closer than their own width take turns on, above and below the line; next to the player only above and below.
-  const last: Record<string, number> = {};
-  const mine = me == null ? -100 : pos(me);
-  const others = row.map((d): AxisDot => {
-    const lanes = Math.abs(d.pos - mine) < 5 ? ([-1, 1] as const) : ([0, -1, 1] as const);
-    const lift = lanes.find((l) => d.pos - (last[l] ?? -100) >= 3) ?? lanes[0];
-    last[lift] = d.pos;
-    return { ...d, lift };
-  });
   return {
     me: me == null ? null : pos(me),
     others,
@@ -211,8 +207,8 @@ export function numberRow(
   const { value } = metric;
   const standing = standingOf(value, peers.map((p) => p.value), direction);
   const score = UNJUDGED_METRICS.has(metric.key) ? 0 : standsOut(metric, peers, direction);
-  const top = crowd ? standing.beats >= 100 - END_SHARE : standing.to <= END_PLACES;
-  const bottom = crowd ? standing.beats <= END_SHARE : standing.from > standing.of - END_PLACES;
+  const top = crowd ? isNearEnd(standing, "best") : standing.to <= END_PLACES;
+  const bottom = crowd ? isNearEnd(standing, "worst") : standing.from > standing.of - END_PLACES;
   return {
     metric,
     axis: buildAxis(value, peers, direction, metric.unit === "" ? null : measuredNorm(proOf?.(metric.key))?.p50 ?? null),
@@ -231,7 +227,7 @@ export const peersOf = (key: string, others: PlayerNumbers[]): Peer[] =>
   });
 
 export interface MatchNumbers {
-  /** The weakest numbers next to the others, the clearest first; `out` says which are more than chance. */
+  /** The numbers clearly below the others, the clearest first; when nothing is, at most one unmarked from the end. */
   worst: NumberRow[];
   best: NumberRow[];
   /** Everything else that could be compared, best standing first. */
@@ -241,20 +237,19 @@ export interface MatchNumbers {
 }
 
 /**
- * The numbers panel: up to three weakest and three best numbers. What stands
- * out for certain goes first; places left are filled with the lowest and the
- * highest standings, which stay unmarked. Plain counts are left out: they have
- * no tries to weigh them by.
+ * The numbers panel: up to three numbers a side that stand out for certain. A
+ * side without any gets the one nearest its end of the match, unmarked, and
+ * only from the last 30%: an average number is never called weak or strong.
+ * Plain counts are left out: they have no tries to weigh them by.
  */
 export function numbersInMatch(metrics: ReportMetric[], others: PlayerNumbers[], options: Parameters<typeof numberRow>[2] = {}): MatchNumbers {
   const rows = metrics.flatMap((m) => (m.unit === "" ? [] : numberRow(m, others, options) ?? []));
   const pick = (side: "best" | "worst") => {
     const sign = side === "best" ? 1 : -1;
     const sure = rows.filter((r) => r.out === side).sort((a, b) => (b.score - a.score) * sign);
-    const fill = rows
-      .filter((r) => r.out == null && !UNJUDGED_METRICS.has(r.metric.key) && (r.standing.beats - 50) * sign > 0)
-      .sort((a, b) => (b.standing.beats - a.standing.beats) * sign);
-    return [...sure, ...fill].slice(0, NUMBERS_SHOWN);
+    if (sure.length > 0) return sure.slice(0, NUMBERS_SHOWN);
+    // A number behind a costly situation is not the player's best side.
+    return endRow(side === "best" ? rows.filter((r) => !r.costly) : rows, side, options.crowd);
   };
   const [worst, best] = [pick("worst"), pick("best")];
   const top = new Set([...worst, ...best]);
@@ -264,4 +259,13 @@ export function numbersInMatch(metrics: ReportMetric[], others: PlayerNumbers[],
     rest: rows.filter((r) => !top.has(r)).sort((a, b) => b.standing.beats - a.standing.beats),
     anyOut: rows.some((r) => r.out != null),
   };
+}
+
+/** The row nearest an end of the match among those that prove nothing; empty when none is near it. */
+export function endRow<R extends { metric: Pick<NumberMetric, "key" | "unit">; standing: Standing | null; out: NumberRow["out"] }>(rows: R[], side: "best" | "worst", crowd = false): R[] {
+  const sign = side === "best" ? 1 : -1;
+  return rows
+    .filter((r) => r.out == null && r.metric.unit !== "" && !UNJUDGED_METRICS.has(r.metric.key) && r.standing && (crowd || !isCrowdTie(r.standing)) && isNearEnd(r.standing, side, side === "best" ? BEST_SHARE : END_SHARE))
+    .sort((a, b) => (b.standing!.beats - a.standing!.beats) * sign)
+    .slice(0, 1);
 }

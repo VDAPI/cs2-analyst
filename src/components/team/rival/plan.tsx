@@ -1,12 +1,14 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
-import { Check, Plus, X } from "lucide-react";
+import { Check, ClipboardList, Copy, Plus, X } from "lucide-react";
 import { useToast } from "@/components/ui";
+import { usePanel } from "@/components/studio/panel-state";
 import { SIDE_VAR } from "@/components/studio/tones";
-import { useT } from "@/lib/i18n/client";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { pluralForm } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils/cn";
-import { PLAN_LINES_MAX, PLAN_TEXT_MAX, planHas, planLines, type PlanLine, type PlanOp } from "@/lib/team/plan";
+import { PLAN_LINES_MAX, PLAN_TEXT_MAX, planHas, planLines, planOf, planText, type PlanLine, type PlanOp } from "@/lib/team/plan";
 
 interface PlanState {
   lines: PlanLine[];
@@ -91,10 +93,78 @@ export function AddToPlan({ map, side, text }: Omit<PlanLine, "id">) {
   );
 }
 
+const button =
+  "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--border)] px-2.5 text-[13px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-hover)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none disabled:opacity-50 pointer-coarse:h-11";
+
+/** "Plan 3" next to the screen's button: how much is written, and the way down to it. */
+export function PlanJump({ map }: { map: string }) {
+  const t = useT();
+  const { show } = usePanel("rival.plan");
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        show();
+        document.getElementById("rival-plan")?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+      }}
+      className={cn(button, "h-9 border-[var(--border-hover)] text-sm")}
+    >
+      <ClipboardList className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden />
+      {t("teamRival.plan")}
+      <b className="font-mono font-semibold tabular-nums">
+        <PlanCount map={map} />
+      </b>
+    </button>
+  );
+}
+
+/** Head of the plan: every answer of the sheet in one go, and the plan as a message for the team's chat. */
+export function PlanTools({ map, title, answers }: { map: string; title: string; answers: Array<Omit<PlanLine, "id">> }) {
+  const t = useT();
+  const locale = useLocale();
+  const toast = useToast();
+  const { lines, run } = usePlan();
+  const [busy, setBusy] = useState(false);
+  const missing = answers.filter((a) => !planHas(lines, a));
+  const empty = planOf(lines, map, "CT").length + planOf(lines, map, "T").length === 0;
+
+  async function copy() {
+    const text = planText({ title, map, lines, sides: { CT: t("teamRival.weDefend"), T: t("teamRival.weAttack") }, url: window.location.href.split("#")[0] });
+    const ok = await navigator.clipboard.writeText(text).then(() => true, () => false);
+    toast(ok ? { title: t("teamRival.planCopied"), variant: "success" } : { title: t("common.error"), variant: "error" });
+  }
+
+  return (
+    <div className="ml-auto flex items-center gap-2">
+      {missing.length > 0 && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            for (const a of missing) if (!(await run({ op: "add", ...a }))) break;
+            setBusy(false);
+          }}
+          className={button}
+        >
+          <Plus className="h-3.5 w-3.5" aria-hidden />
+          {t(`teamRival.addAnswers.${pluralForm(locale, missing.length)}`, { n: missing.length })}
+        </button>
+      )}
+      {!empty && (
+        <button type="button" onClick={() => void copy()} className={button}>
+          <Copy className="h-3.5 w-3.5" aria-hidden />
+          {t("teamRival.planCopy")}
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** How many lines the plan has on this map, for the shut panel. */
 export function PlanCount({ map }: { map: string }) {
   const { lines } = usePlan();
-  return <>{lines.filter((l) => l.map === map).length}</>;
+  return <>{planOf(lines, map, "CT").length + planOf(lines, map, "T").length}</>;
 }
 
 /** Both halves of the plan, under the rival's half they answer: they attack → we defend. */
@@ -112,7 +182,7 @@ function PlanSide({ map, side }: { map: string; side: PlanLine["side"] }) {
   const { lines, run } = usePlan();
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
-  const own = planLines(lines, map, side);
+  const shown = planOf(lines, map, side);
   const label = side === "CT" ? t("teamRival.weDefend") : t("teamRival.weAttack");
 
   async function add(e: React.FormEvent) {
@@ -131,20 +201,20 @@ function PlanSide({ map, side }: { map: string; side: PlanLine["side"] }) {
         </b>
         {label}
       </h3>
-      {own.length > 0 && (
+      {shown.length > 0 && (
         <ul className="divide-y divide-[var(--border)]">
-          {own.map((l) => (
+          {shown.map((l) => (
             <PlanRow key={l.id} line={l} />
           ))}
         </ul>
       )}
-      {own.length < PLAN_LINES_MAX && (
-        <form onSubmit={add} className={cn("flex items-center gap-2", own.length > 0 && "border-t border-[var(--border)]")}>
+      {planLines(lines, map, side).length < PLAN_LINES_MAX && (
+        <form onSubmit={add} className={cn("flex items-center gap-2", shown.length > 0 && "border-t border-[var(--border)]")}>
           <input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             maxLength={PLAN_TEXT_MAX}
-            placeholder={own.length === 0 && side === "CT" ? t("teamRival.planPlaceholder") : t("teamRival.planAdd")}
+            placeholder={t("teamRival.planAdd")}
             aria-label={`${label}: ${t("teamRival.planAdd")}`}
             className="h-11 min-w-0 flex-1 bg-transparent text-base text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none sm:text-[15px]"
           />
@@ -222,7 +292,7 @@ export function PlanPrint({ map }: { map: string }) {
         <div key={side}>
           <h3 className="mb-1 font-semibold">{side === "CT" ? t("teamRival.weDefend") : t("teamRival.weAttack")}</h3>
           <ul>
-            {planLines(lines, map, side).map((l) => (
+            {planOf(lines, map, side).map((l) => (
               <li key={l.id} className="border-t border-current/20 py-1">
                 {l.text}
               </li>

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { Link2, MoreHorizontal, Pencil, Printer, Trash2, X } from "lucide-react";
+import { Copy, Link2, MoreHorizontal, Pencil, Printer, Trash2, X } from "lucide-react";
 import { Button, Input, useToast } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
@@ -41,6 +41,12 @@ export function RivalMenu({ teamId, rival, canManage, canPrint }: RivalMenuProps
     toast({ title: copied ? t("teamRival.linkCopied") : url, variant: "success" });
   }
 
+  /** This very sheet, for a teammate: opens after signing in. */
+  async function copyLink() {
+    const copied = await navigator.clipboard.writeText(window.location.href).then(() => true, () => false);
+    toast({ title: copied ? t("teamRival.sheetCopied") : window.location.href, variant: "success" });
+  }
+
   if (!canManage && !canPrint) return null;
   return (
     <>
@@ -58,6 +64,12 @@ export function RivalMenu({ teamId, rival, canManage, canPrint }: RivalMenuProps
               <Menu.Item className={item} onSelect={() => setTimeout(() => window.print(), 100)}>
                 <Printer className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden />
                 {t("teamRival.print")}
+              </Menu.Item>
+            )}
+            {canPrint && (
+              <Menu.Item className={item} onSelect={() => void copyLink()}>
+                <Copy className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden />
+                {t("teamRival.sheetLink")}
               </Menu.Item>
             )}
             {canManage && (

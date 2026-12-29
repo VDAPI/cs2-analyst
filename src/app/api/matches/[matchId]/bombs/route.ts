@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getMatchAccess, roundAllowed } from "@/lib/sharing/access";
 import { prisma } from "@/lib/db/prisma";
 import { parseRoundParam } from "@/lib/sharing/share";
+import { windowsEnd } from "@/lib/sharing/window";
 
 interface Props {
   params: Promise<{ matchId: string }>;
@@ -10,7 +11,8 @@ interface Props {
 /**
  * GET /api/matches/[matchId]/bombs?round=1
  *
- * Returns bomb events for a round (used by replay viewer for bomb marker).
+ * Returns bomb events for a round (used by replay viewer for bomb marker),
+ * for a clip or moment link none after its last second.
  */
 export async function GET(req: Request, { params }: Props) {
   const { matchId } = await params;
@@ -30,6 +32,7 @@ export async function GET(req: Request, { params }: Props) {
     where: { matchId_number: { matchId, number: roundNum } },
     include: {
       bombs: {
+        where: access.windows ? { tick: { lte: windowsEnd(access.windows) } } : undefined,
         orderBy: { tick: "asc" },
         select: {
           tick: true,

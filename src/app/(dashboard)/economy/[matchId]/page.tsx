@@ -9,8 +9,9 @@ import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import { buildEconomy, economyTotals, recordedBeforeBuyEnd, WEAPON_PRICE } from "@/lib/match/economy";
 import { economyBreaks } from "@/lib/match/economy-story";
+import { lineupName, loadViewerSide } from "@/lib/team/viewer-side";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import type { Side } from "@/lib/utils/sideSplit";
+import { otherSide, type Side } from "@/lib/utils/sideSplit";
 import { EconomyView } from "./economy-view";
 
 interface Props {
@@ -27,14 +28,14 @@ export default async function EconomyPage({ params, searchParams }: Props) {
   ]);
   if (!session?.user?.id) notFound();
 
-  const [match, shots] = await Promise.all([
+  const [match, sideOf, shots] = await Promise.all([
     prisma.match.findFirst({
       where: { id: matchId, upload: { userId: session.user.id } },
       select: {
         map: true,
         scoreCT: true,
         scoreT: true,
-        players: { select: { steamId: true, name: true, team: true }, orderBy: { kills: "desc" } },
+        players: { select: { steamId: true, name: true, team: true, kills: true }, orderBy: { kills: "desc" } },
         rounds: {
           select: {
             id: true,
@@ -54,6 +55,7 @@ export default async function EconomyPage({ params, searchParams }: Props) {
         },
       },
     }),
+    loadViewerSide(prisma, session.user.id),
     // Only to tell an old record (read before buying ended) from a final one.
     prisma.shotEvent.groupBy({
       by: ["roundId", "steamId", "weapon"],
@@ -66,10 +68,12 @@ export default async function EconomyPage({ params, searchParams }: Props) {
   ]);
   if (!match) notFound();
 
-  const me = match.players.find((p) => p.steamId === session.user.steamId);
-  const focus = match.players.find((p) => p.steamId === player) ?? me; // nobody: the match screen's first team
-  const team: Side = focus?.team === "T" ? "T" : "CT";
-  const own = me?.team === team;
+  const players = match.players.map((p) => ({ ...p, team: p.team === "T" ? ("T" as const) : ("CT" as const) }));
+  const ours = sideOf(players);
+  // Nobody picked and nobody of ours: the match screen's first team.
+  const team: Side = players.find((p) => p.steamId === player)?.team ?? ours ?? "CT";
+  const nameOf = (side: Side) =>
+    ours ? t(side === ours ? "raport.ekonomia.we" : "raport.ekonomia.they") : lineupName(players.filter((p) => p.team === side));
 
   const numberOf = new Map(match.rounds.map((r) => [r.id, r.number]));
   const early = recordedBeforeBuyEnd(
@@ -82,14 +86,11 @@ export default async function EconomyPage({ params, searchParams }: Props) {
   );
   const economy = buildEconomy({
     rounds: match.rounds.map((r) => ({ ...r, died: r.kills.map((k) => k.victimSteamId) })),
-    roster: match.players,
+    roster: players,
     team,
     early,
   });
   const score = team === "CT" ? [match.scoreCT, match.scoreT] : [match.scoreT, match.scoreCT];
-  const best = (side: Side) => match.players.find((p) => p.team === side);
-  // The same names as on the match screen; a player of the team in the tooltip tells which is which.
-  const nameOf = (side: Side) => t(side === "CT" ? "raport.mecz.teamA" : "raport.mecz.teamB");
 
   return (
     <Studio>
@@ -105,33 +106,26 @@ export default async function EconomyPage({ params, searchParams }: Props) {
         <p className="font-display text-lg font-semibold text-[var(--text-secondary)]">
           {mapDisplayName(match.map)} <span className="font-mono tabular-nums">{score.join(":")}</span>
         </p>
-        {!me && match.players.length > 0 && (
+        {players.length > 0 && (
           <LinkTabs
             label={t("raport.ekonomia.teamPick")}
             className="max-md:mx-0 max-md:basis-full max-md:px-0 md:ml-auto"
-            items={(["CT", "T"] as const).flatMap((side) => {
-              const p = best(side);
-              return p ? [{ href: `/economy/${matchId}?player=${p.steamId}`, label: <span title={p.name}>{nameOf(side)}</span>, active: side === team }] : [];
+            items={[ours ?? "CT", otherSide(ours ?? "CT")].flatMap((side) => {
+              const p = players.find((x) => x.team === side);
+              return p ? [{ href: `/economy/${matchId}?player=${p.steamId}`, label: nameOf(side), active: side === team }] : [];
             })}
           />
         )}
       </header>
       {economy.rounds.some((r) => r.us) ? (
         <EconomyView
-          key={team}
           matchId={matchId}
           economy={economy}
           breaks={economyBreaks(economy.rounds, new Map(match.rounds.map((r) => [r.number, r.kills.map((k) => k.victimSteamId)])), early)}
           totals={economyTotals(economy.rounds)}
           early={early}
-          me={me?.steamId ?? null}
-          names={
-            own
-              ? [t("raport.ekonomia.we"), t("raport.ekonomia.they")]
-              : me
-                ? [t("raport.ekonomia.they"), t("raport.ekonomia.we")]
-                : [nameOf(team), nameOf(team === "CT" ? "T" : "CT")]
-          }
+          me={session.user.steamId ?? null}
+          names={[nameOf(team), nameOf(otherSide(team))]}
         />
       ) : (
         <EmptyState icon={DollarSign} title={t("raport.ekonomia.noData")} description={t("raport.ekonomia.noDataText")} />

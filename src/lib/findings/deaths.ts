@@ -79,7 +79,7 @@ export function playerDeaths(
 
 /** One thing many of the deaths have in common. `keys` are the deaths it holds, for the filter. */
 export type DeathPattern = { keys: string[] } & (
-  | { kind: "killer"; name: string; /** Fewest and most kills of the other opponents who got the player. */ rest: [min: number, max: number] | null }
+  | { kind: "killer"; name: string; /** The most kills any other opponent got on the player. */ rest: number | null }
   | { kind: "place"; name: string; next: { name: string; n: number } | null }
   /** `others`: first deaths per other player of the match. */
   | { kind: "first"; others: number }
@@ -112,20 +112,34 @@ function tally(deaths: PlayerDeath[], keyOf: (d: PlayerDeath) => { id: string; n
   return [...by.values()].sort((a, b) => b.keys.length - a.keys.length);
 }
 
-/** The first row when it is clearly ahead: alone on top, with enough deaths and a big enough share of all by either rule; three need a lead of two. */
-function leader<T extends { keys: string[] }>(rows: T[], of: number, big: { n: number; share: number }, small: { n: number; share: number }): T | null {
+/** This rare or rarer by luck alone is a pattern; anything likelier happens in every other match. */
+const CHANCE = 0.05;
+
+/** How likely `k` or more out of `n` are when each one comes up with probability `p`. */
+export function chanceOf(k: number, n: number, p: number): number {
+  let term = (1 - p) ** n;
+  let below = 0;
+  for (let i = 0; i < k; i++) {
+    below += term;
+    term *= ((n - i) / (i + 1)) * (p / (1 - p));
+  }
+  return p >= 1 ? 1 : Math.max(0, 1 - below);
+}
+
+/** The first row when it is clearly ahead: at least two deaths and half as many again as the next one. */
+function leader<T extends { keys: string[] }>(rows: T[], least: number): T | null {
   const [top, next] = rows;
-  if (!top || top.keys.length === next?.keys.length) return null;
-  const n = top.keys.length;
-  if (n < 4 && n - (next?.keys.length ?? 0) < 2) return null;
-  return [big, small].some((rule) => n >= rule.n && n >= rule.share * of) ? top : null;
+  const n = top?.keys.length ?? 0;
+  const rest = next?.keys.length ?? 0;
+  return n >= least && n - rest >= 2 && n >= rest * 1.5 ? top : null;
 }
 
 /**
- * What the deaths have in common, the most common first. Only what stands out:
- * an opponent or a place well ahead of the rest, or something that happened to
- * this player clearly more often than to the other players of the same match
- * (`others`, one list each). Five opponents with 2 to 5 kills are not a pattern.
+ * What the deaths have in common, the most common first. Only what clearly
+ * stands out: an opponent or a place well ahead of the rest, or something that
+ * happened to this player more often than to the other players of the same
+ * match (`others`, one list each) by more than luck. One death more than the
+ * next opponent is not a pattern, and neither is 5 of 30 first deaths.
  */
 export function deathPatterns(deaths: PlayerDeath[], labelsOf: (key: string) => DeathLabels, others: PlayerDeath[][]): DeathPattern[] {
   const all = deaths.length;
@@ -134,40 +148,43 @@ export function deathPatterns(deaths: PlayerDeath[], labelsOf: (key: string) => 
   const keys = (is: (d: PlayerDeath) => boolean) => deaths.filter(is).map((d) => d.key);
 
   const killers = tally(deaths, (d) => (d.byEnemy ? { id: d.kill.attackerSteamId, name: d.kill.attackerName } : null));
-  // An even split between five opponents is 20%: 30% is half as much again.
-  const killer = leader(killers, all, { n: 4, share: 0.3 }, { n: 3, share: 0.5 });
-  if (killer) {
+  const killer = leader(killers, 3);
+  // The others are both teams' players without this one, so half of everyone is the other team.
+  const enemies = others.length > 0 ? Math.max(2, Math.round((others.length + 1) / 2)) : 5;
+  const shot = killers.reduce((n, k) => n + k.keys.length, 0);
+  if (killer && chanceOf(killer.keys.length, shot, 1 / enemies) <= CHANCE) {
     const rest = killers.slice(1).map((k) => k.keys.length);
-    out.push({ kind: "killer", keys: killer.keys, name: killer.name, rest: rest.length > 0 ? [Math.min(...rest), Math.max(...rest)] : null });
+    out.push({ kind: "killer", keys: killer.keys, name: killer.name, rest: rest.length > 0 ? Math.max(...rest) : null });
   }
 
   const places = tally(deaths, (d) => {
     const name = labelsOf(d.key).place;
     return name ? { id: name, name } : null;
   });
-  const place = leader(places, all, { n: 4, share: 0.2 }, { n: 3, share: 0.3 });
-  if (place) {
+  const place = leader(places, 3);
+  if (place && place.keys.length >= all * 0.25) {
     const next = places[1];
     out.push({ kind: "place", keys: place.keys, name: place.name, next: next && next.keys.length > 1 ? { name: next.name, n: next.keys.length } : null });
   }
 
   const pool = others.flat();
   const first = keys((d) => d.first);
-  const perPlayer = others.length > 0 ? pool.filter((d) => d.first).length / others.length : 0;
-  if (others.length > 0 && first.length >= 3 && first.length >= perPlayer * 1.5) out.push({ kind: "first", keys: first, others: perPlayer });
+  const restFirst = pool.filter((d) => d.first).length;
+  // Somebody dies first in every round: with ten players each of them one time in ten.
+  if (others.length > 0 && first.length >= 3 && chanceOf(first.length, first.length + restFirst, 1 / (others.length + 1)) <= CHANCE) {
+    out.push({ kind: "first", keys: first, others: restFirst / others.length });
+  }
 
-  const compare = (kind: "untraded" | "smoke" | "wall", is: (d: PlayerDeath) => boolean, enough: (n: number, share: number, rest: number) => boolean) => {
+  const compare = (kind: "untraded" | "smoke" | "wall", is: (d: PlayerDeath) => boolean, least: number) => {
     if (pool.length < MIN_DEATHS) return;
     const mine = keys(is);
     const share = mine.length / all;
     const rest = pool.filter(is).length / pool.length;
-    if (enough(mine.length, share, rest)) out.push({ kind, keys: mine, share, others: rest });
+    if (mine.length >= least && chanceOf(mine.length, all, rest) <= CHANCE) out.push({ kind, keys: mine, share, others: rest });
   };
-  // Most deaths are never traded, so only a clear gap to the others counts.
-  compare("untraded", (d) => d.byEnemy && d.tradedAfter == null, (n, share, rest) => n >= 4 && share - rest >= 0.1);
-  const rare = (n: number, share: number, rest: number) => (n >= 3 || (n === 2 && share >= 0.25)) && share >= rest * 1.5;
-  compare("smoke", (d) => d.kill.throughSmoke === true, rare);
-  compare("wall", (d) => d.kill.wallbang === true, rare);
+  compare("untraded", (d) => d.byEnemy && d.tradedAfter == null, 4);
+  compare("smoke", (d) => d.kill.throughSmoke === true, 2);
+  compare("wall", (d) => d.kill.wallbang === true, 2);
 
   const mistakes = tally(deaths, (d) => {
     const name = labelsOf(d.key).mistake;

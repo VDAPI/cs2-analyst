@@ -109,27 +109,31 @@ export function SituationDialog({
 
             <div className="min-w-0 lg:relative">
             <div className="flex min-w-0 flex-col gap-3.5 p-4 lg:absolute lg:inset-0 lg:overflow-y-auto lg:p-5">
-              <div className="flex min-h-8 items-center gap-2.5 pr-10 text-sm text-[var(--text-secondary)] lg:pr-9">
+              <div className="pr-1 text-sm text-[var(--text-secondary)] lg:pr-9">
+              <div className="flex min-h-8 items-center gap-2.5">
                 <span className="shrink-0 font-mono text-xl font-bold leading-none text-[var(--text-primary)]">{where}</span>
                 {s.death ? (
                   <>
                     <DeathMark label={t("raport.gora.death")} neutral={rows.length === 0} />
                     <span className="min-w-0 truncate">
-                      {[s.death.name, s.death.weapon, s.death.headshot && t("raport.gora.headshot"), s.place].filter(Boolean).join(" · ")}
+                      {[s.death.name, s.death.weapon, s.death.headshot && t("raport.gora.headshot")].filter(Boolean).join(" · ")}
                     </span>
                   </>
                 ) : (
                   <span className="min-w-0 truncate">{s.good ? s.good.name : t("raport.gora.noDeath")}</span>
                 )}
               </div>
-
-              <Dialog.Title className="font-display text-xl font-semibold leading-snug text-[var(--text-primary)]">{lead?.advice ?? s.good?.text ?? t("raport.gora.dead.noMistake")}</Dialog.Title>
-
-              {s.facts.length > 0 && (
-                <p className="-mt-1.5 text-sm text-[var(--text-secondary)] first-letter:uppercase">
-                  <Nums>{s.facts.join(" · ")}</Nums>
+              {(s.place || s.facts.length > 0) && (
+                <p className="mt-0.5 first-letter:uppercase">
+                  <Nums>{[s.place, ...s.facts].filter(Boolean).join(" · ")}</Nums>
                 </p>
               )}
+              </div>
+
+              <div>
+                <Dialog.Title className="font-display text-xl font-semibold leading-snug text-[var(--text-primary)]">{lead?.advice ?? s.good?.text ?? t("raport.gora.dead.noMistake")}</Dialog.Title>
+                {lead?.note && <p className="mt-1 text-sm text-[var(--text-secondary)]">{lead.note}</p>}
+              </div>
 
               {/* A lone death needs no timeline: the player bar already marks it. */}
               {s.points.length > 1 && (
@@ -189,10 +193,10 @@ export function SituationDialog({
               </ul>}
 
               {s.numbers.length > 0 && (
-                <dl className="grid shrink-0 grid-cols-2 gap-x-5 gap-y-2.5 border-t border-[var(--border)] pt-3.5">
+                <dl className="flex shrink-0 flex-wrap gap-x-7 gap-y-2.5 border-t border-[var(--border)] pt-3.5">
                   {s.numbers.map((x) => (
                     <div key={x.label} className="min-w-0">
-                      <dt className="truncate text-[13px] text-[var(--text-secondary)]">{x.label}</dt>
+                      <dt className="text-[13px] text-[var(--text-secondary)]">{x.label}</dt>
                       <dd className="font-mono text-base font-semibold tabular-nums">{x.value}</dd>
                     </div>
                   ))}

@@ -121,6 +121,8 @@ export interface CompareRow {
   group: StatGroup;
   /** Test statistic, 0 when there are too few tries. */
   z: number;
+  /** Matches with this stat of the player who has fewer of them. */
+  matches: number;
   /** Matches per player after which the difference would be certain if it holds. */
   matchesNeeded: number | null;
 }
@@ -145,7 +147,7 @@ function compareStat(def: StatDef & { key: CompareStatKey }, a: CompareMatch[], 
   const strip = ({ sum, tries, value }: typeof A): StatSide => ({ sum, tries, value });
   const row: CompareRow = {
     key: def.key, unit: def.unit, digits: def.digits, noun: def.noun, kind: def.kind,
-    a: strip(A), b: strip(B), group: "unsure", z: 0, matchesNeeded: null,
+    a: strip(A), b: strip(B), group: "unsure", z: 0, matches: Math.min(A.points.length, B.points.length), matchesNeeded: null,
   };
   if (A.value == null || B.value == null || A.tries < MIN_TRIES || B.tries < MIN_TRIES) return row;
 
@@ -168,8 +170,7 @@ function compareStat(def: StatDef & { key: CompareStatKey }, a: CompareMatch[], 
   if (row.z >= Z_CERTAIN) row.group = A.value > B.value === (def.better === "more") ? "a" : "b";
   else if (close && (def.kind === "mean" || A.sum + B.sum >= MIN_EVENTS)) row.group = "similar";
   else if (diff > 0) {
-    const matches = Math.min(A.points.length, B.points.length);
-    const needed = Math.max(matches + 1, Math.ceil(matches * ((Z_CERTAIN + Z_POWER) / (diff / error)) ** 2));
+    const needed = Math.max(row.matches + 1, Math.ceil(row.matches * ((Z_CERTAIN + Z_POWER) / (diff / error)) ** 2));
     row.matchesNeeded = needed <= MAX_MATCHES_NEEDED ? needed : null;
   }
   return row;

@@ -1,11 +1,14 @@
 "use client";
 
+import { PlayerToken } from "@/app/(dashboard)/replay/[matchId]/player-token";
+import { severityFill } from "@/app/(dashboard)/replay/[matchId]/styles";
 import { weaponName } from "@/app/(dashboard)/replay/[matchId]/weapon-name";
 import { useT } from "@/lib/i18n/client";
 import type { FindingView } from "@/lib/findings/view";
 import { clockAt } from "@/lib/replay/clock";
-import type { Alive, RoundKill } from "@/lib/replay/round-state";
+import type { Alive, Moment, RoundKill, RoundPlayer } from "@/lib/replay/round-state";
 import type { RoundData, Side } from "@/lib/replay/types";
+import { cn } from "@/lib/utils/cn";
 import { AlertBadge } from "./alert-badge";
 
 export const sideText = (side: Side | null): string =>
@@ -61,6 +64,35 @@ export function KillSummary({
           {finding.label}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Mistakes behind one diamond, each like its row in the list. */
+export function MistakeSummary({
+  moments,
+  players,
+  round,
+}: {
+  moments: Moment[];
+  players: Map<string, RoundPlayer>;
+  round: Pick<RoundData, "bombEvents"> & { freezeEnd: number };
+}) {
+  const shown = moments.slice(0, 3);
+  return (
+    <div className="grid gap-1 text-[13px]">
+      {shown.map((m) => {
+        const player = players.get(m.top.steamId);
+        return (
+          <div key={m.top.id} className="flex items-center gap-1.5">
+            <span className="font-mono text-[var(--text-secondary)]">{clockAt(round, m.top.tick)}</span>
+            {player && <PlayerToken slot={player.slot} side={player.side} />}
+            <span className={cn("mx-0.5 size-[7px] rotate-45 rounded-[2px]", severityFill[m.top.severity])} />
+            {m.top.label}
+          </div>
+        );
+      })}
+      {moments.length > shown.length && <span className="font-mono text-xs text-[var(--text-tertiary)]">+{moments.length - shown.length}</span>}
     </div>
   );
 }

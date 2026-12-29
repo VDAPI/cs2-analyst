@@ -3,14 +3,17 @@
  * look around alone, and the switches between them. No React; the components
  * read `getView()` through `subscribe`.
  */
-import type { LiveEvent, LiveMember, LiveSession, LiveState } from "@/lib/replay/live";
-import { isNewer } from "@/lib/replay/live-sync";
+import { clockAt, fmtClock } from "@/lib/replay/clock";
+import { LEADER_AWAY_MS } from "@/lib/live/rules";
+import type { LeaderNotes, LiveCursor, LiveEvent, LiveMember, LiveSession, LiveState } from "@/lib/replay/live";
+import type { CursorTrail, CursorView } from "@/lib/replay/live-cursor";
+import { isNewer, leaderClock, leaderTick } from "@/lib/replay/live-sync";
 import type { NoteShape } from "@/lib/replay/notes";
 import { useReplayPlayer } from "@/stores/replay-player";
 import type { Stage } from "../stage/stage-context";
 import { LiveConnection, type LinkStatus, type PostResult } from "./connection";
-import { Follower } from "./follower";
-import { Leader } from "./leader";
+import type { Follower } from "./follower";
+import type { Leader, OwnNotes, Refusal } from "./leader";
 import { forget, recall, remember } from "./memory";
 
 export type LiveRole = "none" | "leading" | "following" | "solo";
@@ -19,6 +22,7 @@ export interface LiveView {
   session: LiveSession | null;
   role: LiveRole;
   members: LiveMember[];
+  /** Stays true for a moment after they vanished. */
   leaderOnline: boolean;
   team: { userId: string; name: string }[];
   link: LinkStatus;
@@ -30,15 +34,26 @@ export interface LiveView {
   fresh: boolean;
 }
 
-export type LiveNotice = "ended" | "gone" | "taken" | "occupied" | "waiting" | "down" | "failed";
+/** `leads`: somebody else took over. */
+export type LiveNotice = "leads" | "ended" | "gone" | "taken" | "occupied" | "waiting" | "down" | "failed";
 
 export interface ControllerOptions {
   matchId: string;
+  userId: string;
   stage: Stage;
   /** Opened from an invitation (?live=1): join as soon as there is a session. */
   autoJoin: boolean;
-  onNotice: (notice: LiveNotice) => void;
+  onNotice: (notice: LiveNotice, leader?: string) => void;
 }
+
+type Tools = typeof import("./session-tools");
+let tools: Promise<Tools> | null = null;
+/** Following, leading and the pointer: downloaded when there is a session. */
+const loadTools = () =>
+  (tools ??= import("./session-tools").catch((err: unknown) => {
+    tools = null; // the next try may work
+    throw err;
+  }));
 
 const EMPTY: LiveView = {
   session: null,
@@ -52,6 +67,7 @@ const EMPTY: LiveView = {
   fresh: false,
 };
 const NO_SHAPES: NoteShape[] = [];
+const NO_NOTES: OwnNotes = { note: null, drawing: false, shapes: NO_SHAPES };
 /** What the viewer touches when they want to look around alone. */
 const CONTROLS = ["seek", "seekBy", "play", "pause", "togglePlay", "setSpeed", "loadRound"] as const;
 
@@ -59,8 +75,12 @@ export class LiveController {
   private view: LiveView = EMPTY;
   private listeners = new Set<() => void>();
   private noteListeners = new Set<() => void>();
+  private leaderListeners = new Set<() => void>();
   private link: LiveConnection;
-  private follower: Follower;
+  private mounted = false;
+  /** Null until the tools are here. */
+  private follower: Follower | null = null;
+  private trail: CursorTrail | null = null;
   private leader: Leader | null = null;
   private conn: string | null = null;
   private seq = 0;
@@ -68,8 +88,11 @@ export class LiveController {
   private at = 0;
   private autoJoin: boolean;
   private waited = false;
-  private sketch: NoteShape[] = NO_SHAPES;
+  private notes: OwnNotes = NO_NOTES;
   private held = false;
+  private vanished: ReturnType<typeof setTimeout> | null = null;
+  /** We ended it: no need to be told. */
+  private ending = false;
   private stops: (() => void)[] = [];
 
   constructor(private readonly options: ControllerOptions) {
@@ -79,7 +102,6 @@ export class LiveController {
       onStatus: (link) => this.set({ link }),
       announce: () => this.announce(),
     });
-    this.follower = new Follower(options.matchId, options.stage, this.link.now);
   }
 
   // ── For the components ───────────────────────────────────
@@ -94,8 +116,14 @@ export class LiveController {
     this.noteListeners.add(cb);
     return () => void this.noteListeners.delete(cb);
   };
+  /** The leader's place or notes changed. */
+  onLeader = (cb: () => void) => {
+    this.leaderListeners.add(cb);
+    return () => void this.leaderListeners.delete(cb);
+  };
 
   mount(): () => void {
+    this.mounted = true;
     this.link.open();
     const onVisibility = () => {
       // Six streams is all a browser gives one address over HTTP/1.1: a tab
@@ -111,11 +139,13 @@ export class LiveController {
       this.watchControls(),
     ];
     return () => {
+      this.mounted = false;
       this.stops.forEach((f) => f());
       this.stops = [];
+      this.forgetVanished();
       this.leader?.stop();
       this.leader = null;
-      this.follower.stop();
+      this.follower?.stop();
       this.link.close();
       this.view = EMPTY;
       this.conn = null;
@@ -123,23 +153,28 @@ export class LiveController {
     };
   }
 
-  /** Start a session, or lead the one we lead already from this device. */
+  /** Start a session, or lead the one going on from this device, whoever leads it now. */
   async lead() {
     if (this.view.busy) return;
     this.set({ busy: true });
-    const res = await this.link.post("", {});
+    void loadTools().catch(() => {});
+    const { session } = this.view;
+    const res = await this.link.post("", { take: session !== null && !this.isMine(session) });
     const key = (res.body as { key?: string } | null)?.key;
     if (res.ok && key) {
       remember(this.options.matchId, { mode: "lead", key });
-      this.set({ fresh: !this.view.session });
+      this.set({ fresh: session === null });
       await this.takeLead(key);
     } else this.options.onNotice(res.status === 409 ? "occupied" : res.status === 503 ? "down" : "failed");
     this.set({ busy: false });
   }
 
   async end() {
+    this.ending = true;
     const res = await this.link.post("", null, "DELETE");
-    if (!res.ok) this.options.onNotice("failed");
+    if (res.ok) return;
+    this.ending = false;
+    this.options.onNotice("failed");
   }
 
   /** Join, or come back to the leader. */
@@ -150,14 +185,13 @@ export class LiveController {
     remember(this.options.matchId, { mode: "follow" });
     this.set({ role: "following" });
     void this.announce();
-    if (this.state) this.follower.update(this.state, this.at);
-    this.follower.start();
-    this.options.stage.invalidate();
+    void this.startFollowing();
   }
 
   alone() {
     if (this.view.role !== "following") return;
-    this.follower.stop();
+    this.follower?.stop();
+    this.trail?.clear();
     this.set({ role: "solo" });
     void this.announce();
     this.options.stage.invalidate();
@@ -169,16 +203,39 @@ export class LiveController {
     this.leader?.hold(on);
   }
 
-  /** Our drawing in progress (leader). */
-  setSketch(shapes: NoteShape[]) {
-    this.sketch = shapes;
-    this.leader?.setShapes(shapes);
+  /** Our open note and the drawing in progress (leader). */
+  setNotes(notes: OwnNotes) {
+    this.notes = notes;
+    this.leader?.setNotes(notes);
   }
 
-  /** The leader's drawing, for the map. */
-  leaderShapes(): NoteShape[] {
-    if (this.view.role !== "following" || !this.state) return NO_SHAPES;
-    return this.state.round === useReplayPlayer.getState().round?.number ? (this.state.shapes ?? NO_SHAPES) : NO_SHAPES;
+  /** Where our pointer is (leader). */
+  setCursor(cursor: LiveCursor) {
+    this.leader?.setCursor(cursor);
+  }
+
+  /** The leader's pointer, for the map. */
+  leaderCursor(): CursorView | null {
+    return this.view.role === "following" ? (this.trail?.at(performance.now()) ?? null) : null;
+  }
+
+  /** Where the team is, for somebody looking around alone. `clock` is null while the leader's round loads. */
+  leaderPlace(): { round: number; clock: string | null } | null {
+    const { state, at } = this;
+    if (!state) return null;
+    const now = this.link.now();
+    const { round } = useReplayPlayer.getState();
+    if (round?.number === state.round && !state.loading) return { round: state.round, clock: clockAt(round, leaderTick(state, at, now, round)) };
+    const seconds = leaderClock(state, at, now);
+    return { round: state.round, clock: seconds == null ? null : fmtClock(seconds) };
+  }
+
+  /** The leader's open note and drawing, while we watch along. */
+  leaderNotes(): LeaderNotes | null {
+    const { state } = this;
+    if (this.view.role !== "following" || !state) return null;
+    const shapes = state.shapes ?? NO_SHAPES;
+    return { round: state.round, note: state.note, drawing: state.drawing ?? shapes.length > 0, shapes };
   }
 
   // ── Events ───────────────────────────────────────────────
@@ -188,9 +245,12 @@ export class LiveController {
       case "hello":
         return this.onHello(event);
       case "state":
+        if (event.cursor) this.onCursor(event.cursor);
         return this.onState(event.state, event.at, event.seq);
+      case "cursor":
+        return this.onCursor(event.cursor);
       case "members":
-        return this.set({ members: event.members, leaderOnline: event.leaderOnline });
+        return this.set({ members: event.members, leaderOnline: this.leaderHere(event.leaderOnline) });
       case "notes":
         return this.noteListeners.forEach((cb) => cb());
       case "down":
@@ -211,13 +271,20 @@ export class LiveController {
       this.waited = true;
       return this.over();
     }
-    if (e.session.startedAt !== this.view.session?.startedAt) this.seq = 0;
-    this.set({ session: e.session, members: e.members, leaderOnline: e.leaderOnline, team: e.team, down: false });
+    void loadTools().catch(() => {});
+    const before = this.view.session;
+    if (e.session.startedAt !== before?.startedAt) this.seq = 0;
+    this.set({ session: e.session, members: e.members, leaderOnline: this.leaderHere(e.leaderOnline, before === null), team: e.team, down: false });
     void this.link.measureClock();
     if (e.state && (this.seq === 0 || e.seq >= this.seq)) {
       this.state = e.state;
       this.at = e.at;
       this.seq = e.seq;
+      this.leaderListeners.forEach((cb) => cb());
+    }
+    if (before && this.isMine(before) && !this.isMine(e.session)) {
+      this.options.onNotice("leads", e.session.leader.name);
+      if (this.view.role === "leading") return this.stepDown();
     }
     const { role } = this.view;
     if (role === "leading") {
@@ -226,8 +293,31 @@ export class LiveController {
     } else if (role === "none") this.resume();
     else {
       void this.announce();
-      if (this.state) this.follower.update(this.state, this.at);
+      if (this.state) this.follower?.update(this.state, this.at);
     }
+  }
+
+  /** What to show: gone only when they don't come back at once. `first`: this tab just heard of the session. */
+  private leaderHere(online: boolean, first = false): boolean {
+    if (online) this.forgetVanished();
+    else if (first || this.view.leaderOnline) {
+      this.vanished ??= setTimeout(() => {
+        this.vanished = null;
+        this.set({ leaderOnline: false });
+      }, LEADER_AWAY_MS);
+    }
+    return online || this.vanished !== null;
+  }
+
+  private forgetVanished() {
+    if (this.vanished) clearTimeout(this.vanished);
+    this.vanished = null;
+  }
+
+  private onCursor(cursor: LiveCursor) {
+    if (this.view.role !== "following" || !this.trail) return;
+    this.trail.push(cursor, performance.now());
+    this.options.stage.invalidate();
   }
 
   private onState(state: LiveState, at: number, seq: number) {
@@ -236,59 +326,98 @@ export class LiveController {
     this.at = at;
     this.state = { ...state, shapes: state.shapes ?? this.state?.shapes };
     if (this.view.role === "leading") return;
-    this.follower.update(this.state, at);
-    if (state.shapes) this.options.stage.invalidate();
+    this.follower?.update(this.state, at);
+    this.leaderListeners.forEach((cb) => cb());
   }
 
   /** After a reload, or opened from an invitation. */
   private resume() {
     const memory = recall(this.options.matchId);
-    if (memory?.mode === "lead") void this.takeLead(memory.key);
+    // Somebody else may have taken over while we were away.
+    if (memory?.mode === "lead" && this.view.session && this.isMine(this.view.session)) void this.takeLead(memory.key);
     else if (memory || this.autoJoin) this.follow();
     this.autoJoin = false;
   }
 
   private async takeLead(key: string) {
-    this.follower.stop();
-    // Go on from where the session is (a reload, another device).
+    const kit = await this.ready();
+    if (!kit) return;
+    const { follower } = kit;
+    follower.stop();
+    this.trail?.clear();
+    // Go on from where the session is (a reload, another device, another person).
     const { state } = this;
     if (state) {
-      this.follower.update(state, this.at);
-      this.follower.start();
+      follower.update(state, this.at);
+      follower.start();
       await roundReady(state.round);
-      this.follower.stop();
+      follower.stop();
+      if (!this.mounted) return;
     }
     this.leader?.stop();
-    this.leader = new Leader(key, this.options.stage, this.link, { onRefused: this.refused });
+    this.leader = new kit.Leader(key, this.options.stage, this.link, { onRefused: this.refused });
     this.set({ role: "leading" });
     void this.announce();
-    this.leader.start(this.seq, this.sketch);
+    this.leader.start(this.seq, this.notes);
     this.leader.hold(this.held);
   }
 
-  private refused = (reason: "taken" | "ended") => {
-    this.leader?.stop();
-    this.leader = null;
+  private refused = (reason: Refusal) => {
     if (reason === "ended") return this.over();
-    forget(this.options.matchId);
-    this.options.onNotice("taken");
-    this.follow();
+    // Who took over comes with the next hello.
+    if (reason === "taken") this.options.onNotice("taken");
+    this.stepDown();
   };
+
+  /** Somebody else leads now: watch along. */
+  private stepDown() {
+    forget(this.options.matchId);
+    this.follow();
+  }
 
   private over(notice: LiveNotice = "ended") {
     const was = this.view.role;
+    this.forgetVanished();
     this.leader?.stop();
     this.leader = null;
-    this.follower.stop();
+    this.follower?.stop();
+    this.trail?.clear();
     this.state = null;
     this.seq = 0;
     if (this.view.session) forget(this.options.matchId);
     if (this.view.session || was !== "none") this.set({ session: null, role: "none", members: [], leaderOnline: false, team: [] });
     this.options.stage.invalidate();
-    if (was !== "none" || notice === "gone") this.options.onNotice(notice);
+    const mine = this.ending;
+    this.ending = false;
+    if ((was !== "none" && !mine) || notice === "gone") this.options.onNotice(notice);
   }
 
   // ── Inside ───────────────────────────────────────────────
+
+  private isMine = (session: LiveSession) => session.leader.userId === this.options.userId;
+
+  /** The tools, or null when they didn't load (said so) or the page is gone. */
+  private async ready() {
+    try {
+      const { Follower, Leader, CursorTrail } = await loadTools();
+      if (!this.mounted) return null;
+      this.follower ??= new Follower(this.options.matchId, this.options.stage, this.link.now);
+      this.trail ??= new CursorTrail();
+      return { Leader, follower: this.follower };
+    } catch {
+      if (this.mounted) this.options.onNotice("failed");
+      return null;
+    }
+  }
+
+  private async startFollowing() {
+    const kit = await this.ready();
+    if (this.view.role !== "following") return;
+    if (!kit) return this.alone();
+    if (this.state) kit.follower.update(this.state, this.at);
+    kit.follower.start();
+    this.options.stage.invalidate();
+  }
 
   private announce(): Promise<PostResult> | null {
     const { role } = this.view;
@@ -299,7 +428,7 @@ export class LiveController {
   /** The viewer reached for the controls or the camera. */
   private touched() {
     // The map pauses itself in a hidden tab: nobody touched anything.
-    if (this.view.role === "following" && !this.follower.applying && !document.hidden) this.alone();
+    if (this.view.role === "following" && !this.follower?.applying && !document.hidden) this.alone();
   }
 
   /** Every control on the page goes through these actions of the store. */

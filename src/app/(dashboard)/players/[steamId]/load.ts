@@ -90,7 +90,7 @@ export async function loadWindow(matchIds: string[], steamId: string) {
         tickRate: true,
         findingsVersion: true,
         players: {
-          select: { steamId: true, team: true, kills: true, deaths: true, adr: true, kast: true, hsPercent: true, firstKills: true, utilityDamage: true },
+          select: { steamId: true, name: true, team: true, kills: true, deaths: true, adr: true, kast: true, firstKills: true, utilityDamage: true },
         },
         rounds: {
           select: {

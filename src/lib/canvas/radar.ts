@@ -1,3 +1,4 @@
+import type { SiteCentres } from "@/lib/analysis/sites";
 import { pageFont } from "./page-font";
 import type { LowerFloor } from "@/types";
 import { CANVAS_COLORS } from "./palette";
@@ -14,6 +15,8 @@ export interface RadarConfig {
   /** Box around the drawn map on the picture. */
   content?: { x: number; y: number; w: number; h: number };
   lower?: LowerFloor;
+  /** Centres of the bombsites (world units) for their letters, on screens that load them. */
+  sites?: SiteCentres;
 }
 
 /** Every tool canvas is drawn at this internal resolution and scaled by CSS. */

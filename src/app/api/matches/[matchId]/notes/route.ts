@@ -22,7 +22,7 @@ interface Props {
 /**
  * GET /api/matches/[matchId]/notes?round=N[&share=token]: the team's moments
  * plus the viewer's own old notes, for one round or the whole match. A moment
- * or clip link sees its author's notes of its round; see note-access.ts.
+ * link sees its author's notes of the seconds it plays; see note-access.ts.
  */
 export async function GET(req: Request, { params }: Props) {
   const { matchId } = await params;
@@ -35,10 +35,11 @@ export async function GET(req: Request, { params }: Props) {
 
   if (access.demo || access.shareId) {
     const share = access.shareId
-      ? await prisma.share.findUnique({ where: { id: access.shareId }, select: { kind: true } })
+      ? await prisma.share.findUnique({ where: { id: access.shareId }, select: { kind: true, roundNumber: true, tick: true } })
       : null;
     const allowed = publicNotesAllowed({ demo: access.demo === true, shareKind: share?.kind ?? null });
-    const notes = allowed && access.round != null ? await loadPublicNotes(prisma, matchId, access.uploaderId, access.round) : [];
+    const at = share?.roundNumber != null && share.tick != null ? { round: share.roundNumber, tick: share.tick } : null;
+    const notes = allowed && at ? await loadPublicNotes(prisma, matchId, access.uploaderId, at) : [];
     return NextResponse.json({ notes });
   }
 

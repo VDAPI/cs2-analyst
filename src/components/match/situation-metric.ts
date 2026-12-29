@@ -4,11 +4,11 @@
  * how often it happened. Pure, covered by `npm run test:findings`.
  */
 import type { Cause } from "@/lib/findings/causes";
-import { MIN_METRIC_SAMPLES, type ReportMetric } from "@/lib/findings/report";
+import { UNJUDGED_METRICS } from "@/lib/findings/hidden";
+import type { NumberRow } from "@/lib/findings/numbers";
 import type { MessageKey, TFunction } from "@/lib/i18n/format";
 import type { Locale } from "@/lib/i18n/config";
 import { formatNormValue } from "@/lib/norms/view";
-import type { ProNorm } from "@/lib/norms/norms";
 
 const CAUSE_METRIC = {
   alone: "traded_deaths",
@@ -23,13 +23,15 @@ const CAUSE_METRIC = {
   smoke: "smoke_wasted",
 } as const satisfies Partial<Record<Cause, string>>;
 
-/** Up to this many samples "5/14" says more than "36%". */
-const MAX_FRACTION = 30;
+/** A player who beats more of the others than this is average: the number would point at a problem that isn't there. */
+const LOW_SHARE = 30;
+/** A share this few tries away from the others' could be one lucky round. */
+const MIN_EVENTS = 2;
 
 export interface InsightNumber {
   label: string;
   value: string;
-  /** What stands next to it: "pro 2/14" or "w tym kosztownych 9". */
+  /** What stands next to it: "inni 20%", "pro 12%" or "w tym kosztownych 9". */
   beside: { label: string; value: string } | null;
 }
 
@@ -42,21 +44,25 @@ export const localNumbers = (text: string, locale: Locale) =>
 /** Metric keys the cards of these causes need, so the page can skip the norms when there are none. */
 export const metricOfCause = (cause: Cause): string | null => (CAUSE_METRIC as Partial<Record<Cause, string>>)[cause] ?? null;
 
+/**
+ * The number says the mistake is worse than usual, so it only shows when it
+ * is: behind the measured pros, or without them among the last of the match.
+ */
 export function insightNumber(
   t: TFunction,
   locale: Locale,
   cause: Cause,
-  { metrics, times, costly, proOf }: {
-    metrics: ReportMetric[];
+  { rowOf, times, costly }: {
+    /** The metric among the players of the match (`numberRow`); null with too few tries to compare. */
+    rowOf: (metric: string) => NumberRow | null;
     /** Mistakes of this cause in the whole match, and the costly ones. */
     times: number;
     costly: number;
-    proOf: (metric: string) => ProNorm | null;
   }
 ): InsightNumber | null {
   const key = metricOfCause(cause);
-  const m = key ? metrics.find((x) => x.key === key) : undefined;
-  if (!key || !m || m.value == null || m.samples === 0) {
+  const row = key && rowOf(key);
+  if (!row) {
     // Every one of them was costly: the card already says how many.
     if (times === costly) return null;
     return {
@@ -65,16 +71,19 @@ export function insightNumber(
       beside: { label: t("raport.gora.metric.ofCostly"), value: String(costly) },
     };
   }
-  const fraction = m.unit === "%" && m.samples <= MAX_FRACTION;
-  const show = (v: number) => (fraction ? `${Math.round((v * m.samples) / 100)}/${m.samples}` : localNumbers(formatNormValue(v, m.unit), locale));
-  // Estimates don't agree with what our own code measures, so only norms measured on pro demos are shown.
-  const norm = m.samples >= MIN_METRIC_SAMPLES ? proOf(key) : null;
-  const pro = norm?.source === "pro" ? norm : null;
+  if (row.axis.me == null || row.metric.value == null || UNJUDGED_METRICS.has(row.metric.key)) return null;
+  const { me, pro, median } = row.axis;
+  const than = pro ?? median;
+  // Better is to the right on the axis.
+  if (me >= than.pos || (!pro && row.standing.beats > LOW_SHARE)) return null;
+  if (row.metric.unit === "%" && (Math.abs(row.metric.value - than.value) * row.metric.samples) / 100 < MIN_EVENTS) return null;
+  const show = (v: number) => localNumbers(formatNormValue(v, row.metric.unit), locale);
+  const [value, other] = [show(row.metric.value), show(than.value)];
+  // Apart only behind the decimal point: nothing to see.
+  if (value === other) return null;
   return {
-    label: t(`raport.gora.metric.${key}` as MessageKey),
-    value: show(m.value),
-    beside: pro
-      ? { label: t("raport.gora.metric.pro"), value: show(pro.p50) }
-      : null,
+    label: t(`raport.gora.metric.${row.metric.key}` as MessageKey),
+    value,
+    beside: { label: t(pro ? "raport.gora.metric.pro" : "raport.gora.metric.others"), value: other },
   };
 }

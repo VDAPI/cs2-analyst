@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -9,6 +10,8 @@ import { checkMonthlyDemoLimit } from "@/lib/limits";
 import { getTeamContext } from "@/lib/team/load";
 import { loadRivalDemos, type RivalDemosState } from "@/lib/team/rival-demos";
 import { countOldDemos } from "@/lib/team/rival-import";
+import { rivalToPrepare } from "@/lib/team/overview";
+import { loadRivalHeadline, type RivalHeadline } from "@/lib/team/overview-rival";
 import { loadRivalList, rivalCandidates } from "@/lib/team/rival-list";
 import { canManageRivals } from "@/lib/team/roster";
 import { PanelGroup } from "@/components/studio";
@@ -16,6 +19,7 @@ import { TeamFrame } from "@/components/team/team-frame";
 import { OldFolders } from "@/components/team/rivals/old-folders";
 import { RivalAdd } from "@/components/team/rivals/rival-add";
 import { RivalDrop } from "@/components/team/rivals/rival-drop";
+import { RivalLine } from "@/components/team/rivals/rival-line";
 import { RivalList } from "@/components/team/rivals/rival-list";
 
 interface Props {
@@ -24,6 +28,8 @@ interface Props {
 
 /** Queues opened at once; the rest are one click away in the list. */
 const MAX_QUEUES = 5;
+/** Rivals with a line about how they play; the rest have it on their sheet. */
+const MAX_INSIGHTS = 12;
 
 /** /team/[teamId]/rivals — drop a rival's demos, watch them turn into a prep sheet, every rival in groups. */
 export default async function RivalsPage({ params }: Props) {
@@ -49,6 +55,22 @@ export default async function RivalsPage({ params }: Props) {
   const [limit, oldDemos, candidates, access] = canManage
     ? await Promise.all([checkMonthlyDemoLimit(userId), countOldDemos(prisma, userId), rivalCandidates(prisma, ctx, userId), loadTeamAccess(prisma, teamId)])
     : [null, 0, null, null];
+  const next = rivalToPrepare(list.rows);
+  const prepare = next?.next ? next.rival.id : null;
+  const insights: Record<string, React.ReactNode> = {};
+  // One rival after another, the one to prepare for first: a sheet that isn't cached yet decodes its demos' whole replay.
+  let last: Promise<unknown> = Promise.resolve();
+  for (const r of [...list.rows].sort((a, b) => Number(b.id === prepare) - Number(a.id === prepare)).filter((r) => r.demos > 0).slice(0, MAX_INSIGHTS)) {
+    const found: Promise<RivalHeadline | null> = last
+      .then(() => loadRivalHeadline(prisma, ctx, r.steamIds, r.maps.map((m) => m.map)))
+      .catch((err) => (console.error(`[team] rival line rival=${r.id}`, err), null));
+    last = found;
+    insights[r.id] = (
+      <Suspense key={r.id} fallback={<span aria-hidden className="block h-9 rounded bg-[var(--surface-2)]" />}>
+        <RivalLine t={t} found={found} />
+      </Suspense>
+    );
+  }
   const full = access != null && !access.paid && (await prisma.teamRival.count({ where: { teamId } })) >= access.limits.rivals;
   const oldKey = { one: "teamRivals.oldOne", few: "teamRivals.oldFew", many: "teamRivals.oldMany" } as const;
 
@@ -69,7 +91,7 @@ export default async function RivalsPage({ params }: Props) {
       {oldDemos > 0 && <OldFolders teamId={teamId} text={t(oldKey[pluralForm(locale, oldDemos)], { n: oldDemos })} />}
       {(list.rows.length > 0 || list.groups.length > 0 || !canManage) && (
         <PanelGroup panels={["rywale.lista"]}>
-          <RivalList teamId={teamId} rows={list.rows} groups={list.groups} canManage={canManage} />
+          <RivalList teamId={teamId} rows={list.rows} groups={list.groups} canManage={canManage} prepare={prepare} insights={insights} />
         </PanelGroup>
       )}
     </TeamFrame>

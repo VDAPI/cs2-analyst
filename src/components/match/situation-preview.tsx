@@ -10,6 +10,7 @@ import { playersAt } from "@/lib/replay/frames";
 import { fetchRoundData, type RoundData } from "@/lib/replay/fetch-round";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
+import { drawMateAway, nearestMate } from "./situation-mate";
 
 type Point = { x: number; y: number };
 
@@ -29,10 +30,12 @@ const HOLD_MS = 900;
 const FIT_W = 0.6;
 const FIT_H = 0.5;
 /** Closer than this the radar turns to mush; farther out the enemy stays off the frame. */
-const MAX_ZOOM = 4.5;
+const MAX_ZOOM = 3;
 const MIN_ZOOM = 1.6;
 /** The camera moves only when the player gets this close to the edge (share of half the frame). */
 const KEEP_IN = 0.62;
+/** Dying alone: the frame leans this far (share of half of it) to where the nearest teammate was. */
+const LEAN = 0.3;
 
 export interface SituationPreviewProps {
   matchId: string;
@@ -50,6 +53,8 @@ export interface SituationPreviewProps {
   severity: "high" | "medium" | "low";
   /** A mistake happened at `tick`: marks it on the map. */
   mistake: boolean;
+  /** The player died alone: how far the nearest teammate was ("10,3 s"), for the line to them or the arrow at the edge of the frame. */
+  mate?: string | null;
   /** Loops while true; the caller decides about reduced motion. */
   playing: boolean;
   className?: string;
@@ -60,7 +65,7 @@ export interface SituationPreviewProps {
  * while `playing`, else one still frame. The clip with controls and download
  * is in the window it opens. Off screen it neither loads nor plays.
  */
-export function SituationPreview({ matchId, mapName, mapConfig, share, round, tick, from, to, steamId, target, severity, mistake, playing, className }: SituationPreviewProps) {
+export function SituationPreview({ matchId, mapName, mapConfig, share, round, tick, from, to, steamId, target, severity, mistake, mate, playing, className }: SituationPreviewProps) {
   const t = useT();
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -118,6 +123,7 @@ export function SituationPreview({ matchId, mapName, mapConfig, share, round, ti
   );
   // One per canvas (it remembers where the labels sit), and only once there is something to draw.
   const painter = useMemo(() => (ready ? createScene({ map: mapConfig, radar, mapName }) : null), [ready, mapConfig, radar, mapName]);
+  const mateId = useMemo(() => (scene && mate ? nearestMate(scene.data.frames, tick, steamId) : null), [scene, mate, tick, steamId]);
   const camera = useMemo<ClipCamera | null>(() => {
     if (!scene || size.w === 0) return null;
     const at = scene.data.frames.filter((f) => f.tick <= still).at(-1) ?? scene.data.frames[0];
@@ -133,8 +139,16 @@ export function SituationPreview({ matchId, mapName, mapConfig, share, round, ti
     const fit = Math.min(FIT_W / Math.max(dx, 0.01), (FIT_H * size.h) / size.w / Math.max(dy, 0.01));
     const zoom = Math.min(MAX_ZOOM, fit);
     if (zoom < MIN_ZOOM) return { cx: me.x, cy: me.y, zoom: MIN_ZOOM };
-    return { cx: (me.x + foe.x) / 2, cy: (me.y + foe.y) / 2, zoom };
-  }, [scene, size, still, steamId, target, worldToCanvas]);
+    const friend = pos(mateId);
+    const way = friend ? Math.hypot(friend.x - me.x, friend.y - me.y) : 0;
+    const lean = (d: number, side: number) => (way > 0 ? (d / way) * LEAN * (side / 2) : 0);
+    const w = TOOL_CANVAS_SIZE / zoom;
+    return {
+      cx: (me.x + foe.x) / 2 + lean((friend?.x ?? 0) - me.x, w),
+      cy: (me.y + foe.y) / 2 + lean((friend?.y ?? 0) - me.y, (w * size.h) / size.w),
+      zoom,
+    };
+  }, [scene, size, still, steamId, target, mateId, worldToCanvas]);
 
   const draw = useCallback(
     (at: number) => {
@@ -158,9 +172,22 @@ export function SituationPreview({ matchId, mapName, mapConfig, share, round, ti
         px: dpr,
         inset: { top: 0, bottom: Math.max(0, w - h) / dpr },
       });
+      // The seconds were measured at the mistake: before it both still run, and the number would be wrong.
+      if (mateId && mate && at >= still) {
+        const css = k / dpr;
+        const toFrame = (p: Point): Point => ({ x: size.w / 2 + (p.x - view.cx) * css, y: size.h / 2 + (p.y - view.cy) * css });
+        const people = playersAt(scene.data.frames, at);
+        const [me, friend] = [steamId, mateId].map((id) => people.find((p) => p.steamId === id));
+        if (me && friend?.isAlive) {
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          // On the player's own floor: the other one is drawn elsewhere on the radar.
+          drawMateAway(ctx, { from: toFrame(worldToCanvas(me.x, me.y, me.z)), to: toFrame(worldToCanvas(friend.x, friend.y, me.z)), side: friend.team, away: mate, label: t("raport.gora.fact.mate", { s: mate }), frame: size });
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+        }
+      }
       if (bar.current) bar.current.style.transform = `scaleX(${Math.min(1, Math.max(0, (at - from) / (to - from)))})`;
     },
-    [scene, camera, painter, size, from, to]
+    [scene, camera, painter, size, from, to, still, mateId, mate, steamId, worldToCanvas, t]
   );
 
   useEffect(() => {

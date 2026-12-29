@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Play } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { useT } from "@/lib/i18n/client";
 import { radarCrop } from "@/lib/studio/radar-crop";
@@ -31,7 +32,6 @@ export function RoundView({
   const t = useT();
   const { players, routes, nades, lines, bomb } = round.map;
   const drawn = players.length + routes.length + nades.length > 0;
-  const crop = radarCrop(map);
   return (
     <>
       <div className="flex min-h-11 flex-wrap items-center gap-x-2.5 gap-y-0.5 border-b border-[var(--border)] px-3 py-1.5 sm:px-5">
@@ -58,7 +58,7 @@ export function RoundView({
       </div>
       {drawn ? (
         <div className="grid justify-items-center bg-[var(--canvas)]">
-          <div className="w-full" style={{ maxWidth: `calc((100dvh - 360px) * ${(crop.w / crop.h).toFixed(3)})`, minWidth: "min(100%, 480px)" }}>
+          <div className="w-full" style={mapWidth(map)}>
             <PlayMap
               map={map}
               label={t("teamMatch.mapLabel", { nr: round.round, name: round.name })}
@@ -81,9 +81,10 @@ export function RoundView({
               <Link
                 href={replayHref({ matchId: round.matchId, round: round.round, tick: s.tick })}
                 aria-label={t("teamMatch.openStep", { clock: s.clock, text: s.text })}
-                className={cn(ROW, "hover:bg-[var(--surface-2)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none")}
+                className={cn(ROW, "group/step grid-cols-[64px_minmax(0,1fr)_auto_14px] hover:bg-[var(--surface-2)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none")}
               >
                 <Step step={s} />
+                <Play aria-hidden className="h-3.5 w-3.5 fill-current text-[var(--accent)] group-hover/step:text-[var(--accent-hover)]" />
               </Link>
             ) : (
               <div className={ROW}>
@@ -97,9 +98,16 @@ export function RoundView({
   );
 }
 
-const ROW = "grid min-h-9 grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-1.5 text-sm pointer-coarse:min-h-11 sm:px-5";
+/** As wide as the map can be while the screen still shows what is under it. */
+export function mapWidth(map: string): React.CSSProperties {
+  const crop = radarCrop(map);
+  return { maxWidth: `calc((100dvh - 360px) * ${(crop.w / crop.h).toFixed(3)})`, minWidth: "min(100%, 480px)" };
+}
 
-function Step({ step }: { step: RoundStep }) {
+/** Line of a timeline or a list of moments: when, what, players left. */
+export const ROW = "grid min-h-9 grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-1.5 text-sm pointer-coarse:min-h-11 sm:px-5";
+
+export function Step({ step }: { step: RoundStep }) {
   return (
     <>
       <span className="whitespace-nowrap font-mono text-[13px] tabular-nums text-[var(--text-secondary)]">{step.clock}</span>

@@ -18,8 +18,8 @@ function useFold() {
  * the rest, so the whole sheet reads without scrolling past maps; from 640 px
  * of the frame everything but the small maps is on the screen.
  */
-export function Fold({ children }: { children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
+export function Fold({ start = false, children }: { /** Open on a phone from the start. */ start?: boolean; children: React.ReactNode }) {
+  const [open, setOpen] = useState(start);
   return <FoldContext.Provider value={{ open, toggle: () => setOpen((o) => !o) }}>{children}</FoldContext.Provider>;
 }
 

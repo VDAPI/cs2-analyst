@@ -24,7 +24,7 @@ test("akcje: odtwarzacz, pobranie GIF i publiczny link do klipu", async ({ page,
 
   await page.getByRole("button", { name: isMobile ? "Pobierz" : "Inny format", exact: true }).click();
   const download = page.waitForEvent("download", { timeout: 90_000 });
-  await page.getByRole("menuitem", { name: "Pobierz GIF" }).click();
+  await page.getByRole("menuitem", { name: isMobile ? "Zapisz GIF" : "Pobierz GIF" }).click();
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/^cs2-analyst-[a-z0-9-]+\.gif$/);
   const stream = await file.createReadStream();

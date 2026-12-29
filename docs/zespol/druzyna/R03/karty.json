@@ -1,0 +1,80 @@
+{
+ "id": "druzyna-R03",
+ "tytul": "Drużyna: druga runda szlifu",
+ "obszar": "druzyna",
+ "data": "2026-12-29",
+ "opis": "Próg krytyka 4,5. Zrzuty z prawdziwych meczów 9z na Inferno i Nuke. Na 4,5 lub wyżej: Przegląd, Mecze, Obsada i Pokaz taktyki. Reszta ma 4,2–4,4 i niżej jest napisane, czego brakuje.",
+ "karty": [
+  {
+   "id": "druzyna.sciaga", "dzial": "Drużyna", "tytul": "Ściąga na rywala", "autor": "Dział Drużyna", "etap": "W aplikacji", "wersja": "v4",
+   "opis": "Pół godziny przed meczem: wrzucasz dema i widzisz, co zagrają i co na to zrobić. Dwa dema gotowe w 42 s.",
+   "gdzie": "Drużyna → Rywale → rywal",
+   "sekcje": [
+    { "tytul": "Co się zmieniło", "punkty": ["Najważniejsze zwyczaje rywala na górze, każdy z mapką i replayem 2D", "Rada tylko wtedy, gdy potwierdza ją wynik tych rund", "Wygrane liczone przeciw pełnym zakupom, nie przeciw eco", "Pistolety, pełne zakupy i plan meczu na jednym ekranie"] },
+    { "tytul": "Ocena krytyka: 4,4", "punkty": ["Brakuje: przy jednym demie część liczb to małe próby"] },
+    { "tytul": "Do sprawdzenia", "punkty": ["Wrzuć 2–4 dema prawdziwego rywala i zobacz, czy tak grają"] }
+   ],
+   "obrazy": ["/mnt/project-files/druzyna/R03/sciaga-inferno.png", "/mnt/project-files/druzyna/R03/sciaga-nuke.png", "/mnt/project-files/druzyna/R03/sciaga-telefon.png"]
+  },
+  {
+   "id": "druzyna.utility", "dzial": "Drużyna", "tytul": "Granaty rywala i nasze", "autor": "Dział Drużyna", "etap": "W aplikacji", "wersja": "v4",
+   "opis": "Które granaty zdradzają, na którą stronę idą, a które rzucają prawie zawsze.",
+   "gdzie": "Drużyna → Rywale → rywal → Utility",
+   "sekcje": [
+    { "tytul": "Co się zmieniło", "punkty": ["Granaty „Zapowiadają stronę” osobno od najczęstszych", "Przy każdym czas, ile sekund później wchodzą i kto rzuca", "Numer na liście to ten sam numer na mapie"] },
+    { "tytul": "Ocena krytyka: 4,2 (było 3,8)", "punkty": ["Brakuje: dużo rzeczy naraz, trzeba chwili, żeby to przeczytać"] }
+   ],
+   "obrazy": ["/mnt/project-files/druzyna/R03/utility.png"]
+  },
+  {
+   "id": "druzyna.edytor", "dzial": "Drużyna", "tytul": "Edytor taktyk", "autor": "Dział Drużyna", "etap": "W aplikacji", "wersja": "v4",
+   "opis": "Taktyka powstaje z prawdziwej rundy, ma kroki z godzinami i obsadę graczy.",
+   "gdzie": "Drużyna → Taktyki",
+   "sekcje": [
+    { "tytul": "Co się zmieniło", "punkty": ["Podpisy omijają ścieżki i siebie nawzajem", "Numer gracza jest stały we wszystkich krokach", "Obsada: kto gra którą rolę", "Pokaz krok po kroku dla całej drużyny"] },
+    { "tytul": "Ocena krytyka: edytor 4,4 (było 3,8), obsada 4,5, pokaz 4,6, lista 4,2", "punkty": ["Brakuje: na telefonie podpisy nachodzą na siebie, gdy gracze stoją blisko"] }
+   ],
+   "obrazy": ["/mnt/project-files/druzyna/R03/edytor.png", "/mnt/project-files/druzyna/R03/pokaz.png", "/mnt/project-files/druzyna/R03/taktyki.png"]
+  },
+  {
+   "id": "druzyna.przeglad", "dzial": "Drużyna", "tytul": "Przegląd drużyny", "autor": "Dział Drużyna", "etap": "W aplikacji", "wersja": "v4",
+   "opis": "Co nas kosztuje rundy, z radą i rundami do obejrzenia, oraz najbliższy rywal.",
+   "gdzie": "Drużyna",
+   "sekcje": [
+    { "tytul": "Co się zmieniło", "punkty": ["Najbliższy rywal i jego najważniejszy zwyczaj na górze", "Jedna główna przyczyna przegranych, z mapką", "Reszta liczb zwinięta"] },
+    { "tytul": "Ocena krytyka: 4,5", "punkty": [] }
+   ],
+   "obrazy": ["/mnt/project-files/druzyna/R03/przeglad.png"]
+  },
+  {
+   "id": "druzyna.mapa", "dzial": "Drużyna", "tytul": "Analiza mapy", "autor": "Dział Drużyna", "etap": "W aplikacji", "wersja": "v4",
+   "opis": "Ustawienia, zagrywki, pojedynki i rundy na jednej mapie, nasze albo rywala.",
+   "gdzie": "Drużyna → Rywale → rywal → liczby na dole ściągi",
+   "sekcje": [
+    { "tytul": "Co się zmieniło", "punkty": ["Najważniejsze liczby na górze każdej zakładki", "Zagrywki pokazują, ile razy naprawdę weszli", "Pojedynki: kto wygrywa, a kto przegrywa w danym miejscu"] },
+    { "tytul": "Ocena krytyka: ustawienia 4,4, zagrywki 4,3, pojedynki 4,3, rundy 4,2", "punkty": ["Brakuje: rundy mają za dużo do czytania naraz"] }
+   ],
+   "obrazy": ["/mnt/project-files/druzyna/R03/ustawienia.png", "/mnt/project-files/druzyna/R03/zagrywki.png", "/mnt/project-files/druzyna/R03/pojedynki.png", "/mnt/project-files/druzyna/R03/rundy.png"]
+  },
+  {
+   "id": "druzyna.mecz", "dzial": "Drużyna", "tytul": "Mecz drużyny", "autor": "Dział Drużyna", "etap": "W aplikacji", "wersja": "v4",
+   "opis": "Dlaczego przegraliśmy rundy: trzy przyczyny i moment, w którym każda się rozstrzygnęła.",
+   "gdzie": "Drużyna → Mecze → mecz",
+   "sekcje": [
+    { "tytul": "Co się zmieniło", "punkty": ["Każda przyczyna podświetla swoje rundy i miejsca na mapie", "„Przegrane po kolei” odtwarza je w replayu 2D"] },
+    { "tytul": "Ocena krytyka: mecz 4,3, lista meczów 4,5", "punkty": [] }
+   ],
+   "obrazy": ["/mnt/project-files/druzyna/R03/mecz.png", "/mnt/project-files/druzyna/R03/mecze.png"]
+  },
+  {
+   "id": "druzyna.rywale-sklad", "dzial": "Drużyna", "tytul": "Rywale i skład", "autor": "Dział Drużyna", "etap": "W aplikacji", "wersja": "v4",
+   "opis": "Lista rywali z tym, co grają, i skład z rolami oraz brakami.",
+   "gdzie": "Drużyna → Rywale, Drużyna → Skład",
+   "sekcje": [
+    { "tytul": "Co się zmieniło", "punkty": ["Najnowszy rywal na górze, można go przypiąć", "Skład mówi, czego brakuje, np. AWP albo stałego gracza na B"] },
+    { "tytul": "Ocena krytyka: rywale 4,4, skład 4,2", "punkty": [] }
+   ],
+   "obrazy": ["/mnt/project-files/druzyna/R03/rywale.png", "/mnt/project-files/druzyna/R03/sklad.png"]
+  }
+ ]
+}

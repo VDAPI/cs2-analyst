@@ -8,7 +8,7 @@ import { Segmented } from "@/components/tools/segmented";
 import { Button, InfoPopover } from "@/components/ui";
 import { useLocale, useT } from "@/lib/i18n/client";
 import type { EconomyRound, EconomyTeam } from "@/lib/match/economy";
-import { roundsLabel, type EconomyBreak } from "@/lib/match/economy-story";
+import { isMistake, type EconomyBreak } from "@/lib/match/economy-story";
 import { cn } from "@/lib/utils/cn";
 import { shortMoney } from "./money";
 
@@ -47,12 +47,9 @@ export function RoundPurchases({
 
   let tip: string | null = null;
   let proof: string | null = null;
-  if (item && item.kind !== "player") {
-    proof =
-      item.kind === "upset"
-        ? t("raport.ekonomia.breakWhy.upset", { ours: money(item.ours), theirs: money(item.theirs), lost: item.rounds.length })
-        : t(`raport.ekonomia.breakWhy.${item.kind}`, { money: money(item.money), need: money(item.need), next: item.rounds[0] + 1 });
-    proof = `R${roundsLabel(item.rounds)}: ${proof}`;
+  // A lost full buy needs no lesson: its amounts are in the list, on the axis and in the tables.
+  if (item && isMistake(item) && item.kind !== "player" && item.kind !== "upset") {
+    proof = t(`raport.ekonomia.breakWhy.${item.kind}`, { cash: money(item.cash), saved: money(item.saved), need: money(item.need), next: item.rounds[0] + 1 });
   } else if (advice) {
     const vars = {
       name: nameOf(advice.steamId),
@@ -112,17 +109,16 @@ export function RoundPurchases({
 
       {us && them ? (
         <>
-          {/* Nobody's match: the tabs above already pick the team. */}
-          {me && <Segmented
+          <Segmented
             className="mt-3 md:hidden"
             label={t("raport.ekonomia.teamPick")}
             value={shown}
             onChange={setShown}
             options={[
-              { value: "us", label: names[0] },
-              { value: "them", label: names[1] },
+              { value: "us", label: `${names[0]} ${us.side}` },
+              { value: "them", label: `${names[1]} ${them.side}` },
             ]}
-          />}
+          />
           <div className="mt-2 grid gap-x-8 md:grid-cols-2">
             <TeamTable team={us} name={names[0]} me={me} early={early} flagged={advice?.steamId} className={shown === "us" ? "" : "max-md:hidden"} />
             <TeamTable team={them} name={names[1]} me={me} early={early} className={shown === "them" ? "" : "max-md:hidden"} />
@@ -143,18 +139,18 @@ function TeamTable({ team, name, me, early, flagged, className }: { team: Econom
   return (
     <table className={cn("w-full table-fixed text-sm", className)}>
       <colgroup>
-        <col />
+        <col className="@[52rem]/studio:w-[28%]" />
         <col className="w-[62px]" />
-        <col className="w-[104px] @[52rem]/studio:w-[192px]" />
+        <col className="w-[104px] @[52rem]/studio:w-auto" />
         <col className="w-[64px]" />
       </colgroup>
       <thead>
         <tr className="h-8 text-[13px]">
-          <th scope="col" className="truncate text-left font-semibold text-[var(--text-primary)]">
-            {name} <span className={cn("font-mono", SIDE_TEXT[team.side])}>{team.side}</span>
-          </th>
-          <th scope="col">
-            <span className="sr-only">{t("raport.ekonomia.type")}</span>
+          <th scope="col" colSpan={2} className="truncate text-left font-semibold text-[var(--text-primary)]">
+            {/* On a phone the switch above names the team. */}
+            <span className="max-md:sr-only">
+              {name} <span className={cn("font-mono", SIDE_TEXT[team.side])}>{team.side}</span>
+            </span>
           </th>
           <th scope="col" className="text-right font-normal text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-2">
@@ -179,12 +175,16 @@ function TeamTable({ team, name, me, early, flagged, className }: { team: Econom
             </td>
             <td className="pl-2">
               <span className="flex items-center justify-end gap-2">
-                {p.off != null && (
-                  <span title={t("raport.ekonomia.off", { diff: signed(p.off) })} className="shrink-0 rounded bg-[var(--surface-3)] px-1.5 font-mono text-xs font-medium leading-5 text-[var(--text-primary)]">
-                    {signed(p.off)}
-                  </span>
-                )}
-                <span className="h-1.5 w-[72px] overflow-hidden rounded-full bg-[var(--surface-3)] @max-[52rem]/studio:hidden">
+                {/* Its place is kept, so every bar starts in the same spot. */}
+                <span className="flex shrink-0 justify-end @[52rem]/studio:w-12">
+                  {/* Extras of a player with a full buy in a full-buying team are no news. */}
+                  {p.off != null && !(p.buy === "FULL_BUY" && team.buy === "FULL_BUY") && (
+                    <span title={t("raport.ekonomia.off", { diff: signed(p.off) })} className="rounded bg-[var(--surface-3)] px-1.5 font-mono text-xs font-medium leading-5 text-[var(--text-primary)]">
+                      {signed(p.off)}
+                    </span>
+                  )}
+                </span>
+                <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--surface-3)] @max-[52rem]/studio:hidden">
                   <span
                     style={{ width: `${Math.min(100, (p.gear / BAR_MAX) * 100)}%` }}
                     className={cn("block h-full rounded-full", ct ? "bg-[var(--ct-blue)]" : "bg-[var(--t-gold)]")}
@@ -196,7 +196,7 @@ function TeamTable({ team, name, me, early, flagged, className }: { team: Econom
             <td className="pr-1 text-right font-mono tabular-nums text-[var(--text-secondary)]">{shortMoney(p.left, locale)}</td>
           </tr>
         ))}
-        <tr className="h-7 border-t border-[var(--border-hover)] font-mono font-semibold tabular-nums text-[var(--text-primary)]">
+        <tr className="h-9 border-t border-[var(--border-hover)] md:h-7 font-mono font-semibold tabular-nums text-[var(--text-primary)]">
           <th scope="row" className="pl-1 text-left font-sans text-[13px] font-normal text-[var(--text-secondary)]">
             {t("raport.ekonomia.total")}
           </th>

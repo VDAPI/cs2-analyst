@@ -9,9 +9,9 @@ import { halfIndex, type Side as TeamSide } from "@/lib/utils/sideSplit";
 import type { Side } from "./compare";
 
 /**
- * duel: killed the other one · carry: the round won with two kills more than
- * the partner · opened / firstDeath: the first kill of the round · trade:
- * killed the partner's killer in time · multi: 3 kills or more · survived.
+ * duel: killed the other one · carry: a round with two kills more than the
+ * partner · opened / firstDeath: the first kill of the round · trade: killed the partner's killer in time · multi: 3
+ * kills or more · survived.
  */
 export type DuoFactKey = "duel" | "carry" | "opened" | "firstDeath" | "trade" | "multi" | "survived";
 
@@ -91,7 +91,7 @@ export function buildDuo({ tickRate, a, b, teamOf, rounds, sideAt, tradeWindow }
         const trade =
           lost && mine.find((k) => k.victimSteamId === lost.attackerSteamId && k.tick >= lost.tick && k.tick - lost.tick <= tradeWindow * tickRate);
         if (trade) facts.trade = trade.tick;
-        if (won && mine.length - fragsOf(other).length >= CARRY_KILLS) facts.carry = mine[0].tick;
+        if (mine.length - fragsOf(other).length >= CARRY_KILLS) facts.carry = mine[0].tick;
       }
       return { kills: mine.length, died: death != null, facts };
     };
@@ -110,50 +110,57 @@ export interface DuoFact {
   /** Rounds in which it happened. */
   a: number;
   b: number;
+  /** How many of those rounds that player's team won. */
+  won: Record<Side, number>;
   /** Who did it clearly more often in these rounds. */
   lead: Side | null;
 }
 
-/** Clearly more often: this many rounds more, and this many times as often. */
-const LEAD_ROUNDS = 3;
-const LEAD_TIMES = 1.25;
+type DuoMatchRounds = { opponents: boolean; halves: DuoHalf[] };
 
-const leadOf = (a: number, b: number): Side | null => {
-  const [more, less] = [Math.max(a, b), Math.min(a, b)];
-  return more - less >= LEAD_ROUNDS && more >= less * LEAD_TIMES ? (a > b ? "a" : "b") : null;
-};
-/** How lopsided a split is, for ordering only. */
+/** From here a split hardly comes from chance: 9:2 and 1:6 pass, 19:24 and 6:3 don't. */
+const LEAD_TILT = 1.6;
+/** How lopsided a split is: 0 = even, counted in standard deviations of a fair coin. */
 const tilt = (f: Pick<DuoFact, "a" | "b">) => (f.a + f.b === 0 ? 0 : Math.abs(f.a - f.b) / Math.sqrt(f.a + f.b));
 
 const TOGETHER: DuoFactKey[] = ["carry", "opened", "firstDeath", "trade", "survived"];
 const AGAINST: DuoFactKey[] = ["duel", "opened", "firstDeath", "multi", "survived"];
 const MIXED: DuoFactKey[] = ["duel", "carry", "opened", "firstDeath", "trade", "survived"];
 
-/** The facts of the shared rounds in a fixed order; one that never happened is left out. */
-export function duoFacts(matches: { opponents: boolean; halves: DuoHalf[] }[]): DuoFact[] {
-  const against = matches.filter((m) => m.opponents).length;
-  const keys = against === 0 ? TOGETHER : against === matches.length ? AGAINST : MIXED;
-  const rounds = matches.flatMap((m) => m.halves.flatMap((h) => h.rounds));
-  return keys
-    .map((key): DuoFact => {
-      const count = (side: Side) => rounds.filter((r) => r[side].facts[key] !== undefined).length;
-      const [a, b] = [count("a"), count("b")];
-      return { key, a, b, lead: leadOf(a, b) };
-    })
-    .filter((f) => f.a + f.b > 0);
+/** Did the team of this player win the round. */
+const wonBy = (side: Side, opponents: boolean, r: DuoRound) => (opponents && side === "b" ? !r.won : r.won);
+
+function countFact(matches: DuoMatchRounds[], key: DuoFactKey): DuoFact {
+  const count = (side: Side) => {
+    const wins = matches.flatMap((m) =>
+      m.halves.flatMap((h) => h.rounds.filter((r) => r[side].facts[key] !== undefined).map((r) => wonBy(side, m.opponents, r)))
+    );
+    return { n: wins.length, won: wins.filter(Boolean).length };
+  };
+  const [a, b] = [count("a"), count("b")];
+  const split = { a: a.n, b: b.n };
+  return { key, ...split, won: { a: a.won, b: b.won }, lead: tilt(split) < LEAD_TILT ? null : a.n > b.n ? "a" : "b" };
 }
 
-/** `contact`: in the first duel of the round, whichever way it went. */
-export type DuoTraitKey = DuoFactKey | "contact";
-export type DuoTrait = Omit<DuoFact, "key"> & { key: DuoTraitKey };
+/** The facts of the shared rounds in a fixed order; one that never happened is left out. */
+export function duoFacts(matches: DuoMatchRounds[]): DuoFact[] {
+  const against = matches.filter((m) => m.opponents).length;
+  const keys = against === 0 ? TOGETHER : against === matches.length ? AGAINST : MIXED;
+  return keys.map((key) => countFact(matches, key)).filter((f) => f.a + f.b > 0);
+}
 
-/** What each of them clearly did more often, the most lopsided first; null = nothing. */
-export function duoTraits(facts: DuoFact[]): Record<Side, DuoTrait | null> {
-  const [opened, died] = [facts.find((f) => f.key === "opened"), facts.find((f) => f.key === "firstDeath")];
-  const [a, b] = [(opened?.a ?? 0) + (died?.a ?? 0), (opened?.b ?? 0) + (died?.b ?? 0)];
-  const all: DuoTrait[] = [{ key: "contact", a, b, lead: leadOf(a, b) }, ...facts];
-  const best = (side: Side) => all.filter((f) => f.lead === side).sort((x, y) => tilt(y) - tilt(x))[0] ?? null;
-  return { a: best("a"), b: best("b") };
+export interface DuoSummary {
+  /** The one fact on top, marked on the rounds first: duels when they met, else the most lopsided one; null = they played alike. */
+  headline: DuoFact | null;
+  /** Every other fact. */
+  rest: DuoFact[];
+}
+
+export function summarizeDuo(matches: DuoMatchRounds[]): DuoSummary {
+  const facts = duoFacts(matches);
+  const lopsided = facts.filter((f) => f.lead).sort((x, y) => tilt(y) - tilt(x))[0];
+  const headline = facts.find((f) => f.key === "duel") ?? lopsided ?? null;
+  return { headline, rest: facts.filter((f) => f !== headline) };
 }
 
 export interface BestRound {
@@ -164,16 +171,12 @@ export interface BestRound {
 }
 
 /** A player's round with the most kills, a won one before a lost one, then the first found; null = never two. */
-export function bestRound(matches: { opponents: boolean; halves: DuoHalf[] }[], side: Side): BestRound | null {
+export function bestRound(matches: DuoMatchRounds[], side: Side): BestRound | null {
   const rounds = matches.flatMap((m, match) =>
     m.halves.flatMap((h) =>
-      h.rounds.map((r) => ({ match, nr: r.nr, kills: r[side].kills, won: m.opponents && side === "b" ? !r.won : r.won }))
+      h.rounds.map((r) => ({ match, nr: r.nr, kills: r[side].kills, won: wonBy(side, m.opponents, r) }))
     )
   );
   const [best] = rounds.filter((r) => r.kills >= 2).sort((x, y) => y.kills - x.kills || Number(y.won) - Number(x.won));
   return best ? { match: best.match, nr: best.nr, kills: best.kills } : null;
 }
-
-/** The fact marked on the rounds first: duels when they met, else the most lopsided one. */
-export const openingFact = (facts: DuoFact[]): DuoFactKey | null =>
-  facts.find((f) => f.key === "duel")?.key ?? [...facts].sort((x, y) => tilt(y) - tilt(x))[0]?.key ?? null;

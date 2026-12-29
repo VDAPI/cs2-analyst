@@ -1,17 +1,10 @@
-# Wpisy do plików wspólnych: `raport.gora` v2
+# Wpisy do plików wspólnych: `raport.gora` v3
 
 ## `src/lib/i18n/messages/pl.ts` i `en.ts` (`onboarding.tour`)
-Raport nie pokazuje już szacunków „≈”, a zakładka „Ty vs pro” nazywa się „Porównanie”.
-- pl `clip`: `{ title: "Klip 2D", body: "Gra sam w pętli. Kliknij, żeby otworzyć pełny klip. Strzałkami przejdziesz do następnej sytuacji." }`
-- pl `vs-pro`: `{ title: "Ty i pro", body: "Obok twojej liczby stoi wartość zmierzona na meczach pro." }`
-- en `clip`: `{ title: "2D clip", body: "It loops by itself. Click it to open the full clip. The arrows take you to the next situation." }`
-- en `vs-pro`: `{ title: "You and pros", body: "Next to your number: the value measured on pro matches." }`
+Liczba przy przyczynie jest tylko wtedy, gdy gracz odstaje od reszty meczu.
+- pl `advice`: `{ title: "Jedna rada", body: "Każda przyczyna ma jedną radę. Liczba pojawia się, gdy odstajesz od reszty meczu." }`
+- en `advice`: `{ title: "One piece of advice", body: "Every cause has one piece of advice. A number shows up when you fall behind the others in the match." }`
 
 ## `CLAUDE.md`, akapit „Findings and the report (S10)”
-Zamiast „The first tab is `SituationBoard` … deaths.”:
-> The first tab is `SituationBoard` (`src/components/match/situation-*`): the whole match as one line of rounds (`RoundLine`, pure `src/lib/findings/round-line.ts`: kills, death, costly, the clip a round opens), up to three causes beside one clip that loops by itself (`SituationStage`; the only one that loads), and the clip window opened by `?s=<situation key>` (`situationHref`) with the list it steps through. The line, the list and the clip share one pick. One or two causes leave room for the player's best round; with nothing costly the list holds facts (`calmTracks`: best round, main killer, first deaths). Pro values with `source: "reference"` are never shown.
-
-Nazwy broni na ekranie zawsze przez `weaponLabel` (`src/lib/utils/weapons.ts`): zna też granaty, Zeusa i C4. `WEAPON_LABEL` to tylko broń palna (replay po niej poznaje strzały).
-
-## Dla działu Analiza / Trener (nie ruszone)
-`src/components/roles/role-card.tsx` (zakładka „Rola”) dalej pokazuje „≈” z `reference.ts` w kolumnie PRO.
+Po „The line, the list and the clip share one pick.” dopisać:
+> A round or a chip changes the big clip, the clip opens its window; a round without a clip leads to the replay (violet play icon). A clip of "you die alone" points at the nearest living teammate with the running time (`situation-mate.ts`) and opens on the plainest example (`plainestAlone`). The number beside a cause stands next to the other players' median and only shows when the player is among the last of the match and at least two tries behind (`insightNumber`). A situation has one advice everywhere (the cause's); the role's advice (`raport.gora.byRole.*`) is second, in the window only.

@@ -18,21 +18,27 @@ const RECORDING = "relative overflow-hidden bg-[var(--surface-3)]";
 const MENU_ITEM =
   "flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 text-sm text-[var(--text-primary)] outline-none data-[highlighted]:bg-[var(--surface-4)]";
 
-export function FormatMenu({ children, formats, onPick }: { children: ReactNode; formats: Array<"mp4" | "gif">; onPick: (f: "mp4" | "gif") => void }) {
+/** `save`: the files are called "save", where another button sends them. */
+export function FormatMenu({ children, formats, save = false, onPick }: { children: ReactNode; formats: Array<"mp4" | "gif">; save?: boolean; onPick: (f: "mp4" | "gif") => void }) {
   const t = useT();
   return (
     <Menu.Root modal={false}>
-      <Menu.Trigger asChild>{children}</Menu.Trigger>
+      {/* No generated id: the server and the browser can count it differently. The menu gets its name directly instead. */}
+      <Menu.Trigger asChild id={undefined}>
+        {children}
+      </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content
           align="end"
           sideOffset={6}
+          aria-labelledby={undefined}
+          aria-label={t("replay2d.moments.more")}
           className="z-50 min-w-40 rounded-xl border border-[var(--border-hover)] bg-[var(--surface-2)] p-1 shadow-[var(--shadow-md)]"
         >
           {formats.map((f) => (
             <Menu.Item key={f} onSelect={() => onPick(f)} className={MENU_ITEM}>
               <Download className="h-4 w-4 text-[var(--text-tertiary)]" aria-hidden />
-              {t(f === "mp4" ? "replay2d.moments.mp4" : "replay2d.moments.gif")}
+              {t(save ? `replay2d.moments.save.${f}` : `replay2d.moments.${f}`)}
             </Menu.Item>
           ))}
         </Menu.Content>
@@ -54,8 +60,8 @@ function Recording({ file, short }: { file: ClipFile; short?: boolean }) {
   );
 }
 
-/** Computer: save an MP4, the GIF under the arrow. */
-export function DownloadButton({ file, ready, className }: { file: ClipFile; ready: boolean; className?: string }) {
+/** Computer: save an MP4, the GIF under the arrow. `beside`: it shares a narrow row with the timeline, so it gives up its icon. */
+export function DownloadButton({ file, ready, beside = false, className }: { file: ClipFile; ready: boolean; beside?: boolean; className?: string }) {
   const t = useT();
   if (file.progress != null) {
     return (
@@ -68,8 +74,8 @@ export function DownloadButton({ file, ready, className }: { file: ClipFile; rea
   }
   return (
     <div className={cn("flex", className)}>
-      <button type="button" disabled={!ready} onClick={() => void file.download("mp4")} className={cn(TOOL, LIME, "h-10 flex-1 whitespace-nowrap rounded-l-lg px-4 text-[var(--on-accent)]")}>
-        <Download className="h-[18px] w-[18px] shrink-0" aria-hidden />
+      <button type="button" disabled={!ready} onClick={() => void file.download("mp4")} className={cn(TOOL, LIME, "h-10 flex-1 whitespace-nowrap rounded-l-lg px-4 text-[var(--on-accent)]", beside && "@max-[600px]:px-3")}>
+        <Download className={cn("h-[18px] w-[18px] shrink-0", beside && "@max-[600px]:hidden")} aria-hidden />
         {t("replay2d.moments.mp4")}
       </button>
       <FormatMenu formats={["gif"]} onPick={(f) => void file.download(f)}>
@@ -77,7 +83,7 @@ export function DownloadButton({ file, ready, className }: { file: ClipFile; rea
           type="button"
           disabled={!ready}
           aria-label={t("replay2d.moments.more")}
-          className={cn(TOOL, LIME, "h-10 w-10 rounded-r-lg border-l border-[var(--on-accent)] text-[var(--on-accent)]")}
+          className={cn(TOOL, LIME, "h-10 w-10 rounded-r-lg border-l border-[var(--on-accent)] text-[var(--on-accent)]", beside && "@max-[600px]:w-8")}
         >
           <ChevronDown className="h-[18px] w-[18px]" aria-hidden />
         </button>
@@ -120,9 +126,10 @@ export function useClipLink(c: PlayableClip) {
     setLinking(true);
     try {
       const url = await createShareLink({ kind: "clip", matchId: c.matchId, steamId: c.steamId, round: c.round, clip: c.clip });
-      const ok = await shareOrCopy(url, c.title);
+      const result = await shareOrCopy(url, c.title);
+      if (result === "sheet") return;
       toast(
-        ok
+        result
           ? { title: t("replay2d.moments.linkCopied"), description: t("replay2d.moments.linkBody"), variant: "success" }
           : { title: url, variant: "info", duration: 15000 }
       );

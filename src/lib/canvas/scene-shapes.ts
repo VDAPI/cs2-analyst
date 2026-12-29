@@ -1,5 +1,5 @@
 /** Small shapes of the replay scene. Sizes are CSS pixels: the scene scales the canvas. */
-import { CANVAS_COLORS } from "./palette";
+import { CANVAS_COLORS, alpha } from "./palette";
 import type { Point } from "./spread";
 
 export const TAU = Math.PI * 2;
@@ -104,8 +104,48 @@ export function grenadeIcon(ctx: CanvasRenderingContext2D, type: string, x: numb
   ctx.restore();
 }
 
+const SPRITE_PX = 256;
+const sprites = new Map<string, HTMLCanvasElement>();
+
+/** Soft blobs of `colors` in a circle: the body of a smoke or a fire. Painted once, then only copied. */
+export function cloudSprite(key: string, base: string, colors: string[], blobs: number): HTMLCanvasElement {
+  let canvas = sprites.get(key);
+  if (canvas) return canvas;
+  canvas = document.createElement("canvas");
+  canvas.width = canvas.height = SPRITE_PX;
+  sprites.set(key, canvas);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+  const c = SPRITE_PX / 2;
+  circle(ctx, c, c, c);
+  ctx.clip();
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, SPRITE_PX, SPRITE_PX);
+  // A sunflower's spiral: even cover without a pattern, the same on every screen.
+  for (let i = 1; i <= blobs; i++) {
+    const d = Math.sqrt(i / blobs) * c * 0.92;
+    const a = i * 2.4;
+    const x = c + Math.cos(a) * d;
+    const y = c + Math.sin(a) * d;
+    const r = c * (0.34 + 0.16 * ((i * 7) % 5) / 4);
+    const blob = ctx.createRadialGradient(x, y, 0, x, y, r);
+    const color = colors[i % colors.length];
+    blob.addColorStop(0, alpha(color, 0.5));
+    blob.addColorStop(1, alpha(color, 0));
+    ctx.fillStyle = blob;
+    ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+  // Darker towards the rim, so it reads as a ball and not as a coin.
+  const rim = ctx.createRadialGradient(c, c, c * 0.55, c, c, c);
+  rim.addColorStop(0, alpha(CANVAS_COLORS.canvas, 0));
+  rim.addColorStop(1, alpha(CANVAS_COLORS.canvas, 0.35));
+  ctx.fillStyle = rim;
+  ctx.fillRect(0, 0, SPRITE_PX, SPRITE_PX);
+  return canvas;
+}
+
 /** A line on a dark casing, readable on any part of the map. */
-export function casedLine(ctx: CanvasRenderingContext2D, a: Point, b: Point, width: number, color: string, casing: string) {
+export function casedLine(ctx: CanvasRenderingContext2D, a: Point, b: Point, width: number, color: string | CanvasGradient, casing: string) {
   ctx.lineCap = "round";
   ctx.beginPath();
   ctx.moveTo(a.x, a.y);

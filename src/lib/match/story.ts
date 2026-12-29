@@ -45,8 +45,10 @@ export interface MatchFact {
   rounds: [number, number];
 }
 
-/** Rounds behind that make a win a comeback. */
+/** Rounds behind that make a win a comeback; in an overtime two are half of all there is to lose. */
 const COMEBACK = 4;
+const OVERTIME_COMEBACK = 2;
+const FIRST_OVERTIME_ROUND = 25;
 /** Rounds in a row worth a sentence. */
 const RUN = 5;
 /** Margin of a half that was clearly won. */
@@ -69,21 +71,25 @@ export function matchFact(rounds: readonly Pick<RoundView, "number" | "won">[]):
     if (end[other] === 0) return { kind: "sweep", team: winner, from: [0, 0], to: end, rounds: span(0, last) };
     // The latest moment of the biggest gap: that is where it turned.
     let low = -1;
-    let gap = COMEBACK;
+    let gap = 0;
     after.forEach((s, i) => {
-      if (s[other] - s[winner] >= gap) {
-        gap = s[other] - s[winner];
-        low = i;
-      }
+      const behind = s[other] - s[winner];
+      if (behind < Math.max(gap, rounds[i].number >= FIRST_OVERTIME_ROUND ? OVERTIME_COMEBACK : COMEBACK)) return;
+      gap = behind;
+      low = i;
     });
     if (low >= 0) return { kind: "comeback", team: winner, from: after[low], to: end, rounds: span(low + 1, last) };
   }
 
-  let run: { from: number; to: number } | null = null;
+  let run: { from: number; to: number; byWinner: boolean } | null = null;
   for (let i = 0, start = 0; i <= last; i++) {
     if (i > 0 && rounds[i].won !== rounds[i - 1].won) start = i;
-    // On a tie the later one: it is closer to the result.
-    if (i - start + 1 >= RUN && (!run || i - start >= run.to - run.from)) run = { from: start, to: i };
+    const n = i - start + 1;
+    if (n < RUN) continue;
+    const byWinner = winner === (rounds[i].won ? 0 : 1);
+    const longest = run ? run.to - run.from + 1 : 0;
+    // On a tie the winner's, then the later one: it is closer to the result.
+    if (n > longest || (n === longest && (byWinner || !run?.byWinner))) run = { from: start, to: i, byWinner };
   }
   if (run)
     return { kind: "run", team: rounds[run.from].won ? 0 : 1, from: before(run.from), to: after[run.to], rounds: span(run.from, run.to) };
@@ -102,26 +108,29 @@ export function matchFact(rounds: readonly Pick<RoundView, "number" | "won">[]):
 }
 
 /** How much a round deserves to be opened first. */
-function interest(r: Pick<RoundView, "marks" | "events">): number {
+function interest(r: Pick<RoundView, "number" | "won" | "marks">, fact: MatchFact | null): number {
+  // A play that helped to write the story of the match; `halves` belongs to both teams.
+  const told =
+    fact != null && fact.kind !== "halves" && r.number >= fact.rounds[0] && r.number <= fact.rounds[1] && r.won === (fact.team === 0);
   return Math.max(
     0,
     ...r.marks.map((m) => {
       if (m.won === false) return 0;
       const size = m.label === "ACE" ? 5 : Number.parseInt(m.label.replace("1v", ""), 10);
-      return (m.won ? 40 + size * 15 : size * 20) + (m.me ? 25 : 0);
+      return (m.won ? 40 + size * 15 : size * 20) + (m.me ? 25 : 0) + (told && m.own === r.won ? 25 : 0);
     })
   );
 }
 
 /**
  * The round the screen opens on: the rarest play of the match (won 1vX, ACE,
- * 4K, 3K; the viewer's own first), on a tie the later one. Without any, the
- * round where the match turned, else the last one.
+ * 4K, 3K; the viewer's own first, then those of the header's fact), on a tie
+ * the later one. Without any, the round where the match turned, else the last one.
  */
-export function featuredRound(rounds: readonly Pick<RoundView, "number" | "marks" | "events">[], fact: MatchFact | null): number | null {
+export function featuredRound(rounds: readonly Pick<RoundView, "number" | "won" | "marks" | "events">[], fact: MatchFact | null): number | null {
   let best: { number: number; score: number } | null = null;
   for (const r of rounds) {
-    const score = interest(r);
+    const score = interest(r, fact);
     if (score > 0 && (!best || score >= best.score)) best = { number: r.number, score };
   }
   // A surrendered round holds nothing to look at.

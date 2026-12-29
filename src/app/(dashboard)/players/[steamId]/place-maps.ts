@@ -66,6 +66,7 @@ export function placesOf(
     map,
     name: mapDisplayName(map),
     record: `${row.wins}:${row.losses}`,
+    duels: `${events.filter((e) => e.kill).length}:${events.filter((e) => !e.kill).length}`,
     rating: num(row.rating, 2),
     kd: num(row.kd, 2),
     adr: num(row.adr),

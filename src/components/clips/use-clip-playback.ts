@@ -21,8 +21,9 @@ export function useReducedMotion(): boolean {
 /**
  * Plays a film in a loop. Position is film time in a ref, reported to
  * `onFrame` on every animation frame: nothing re-renders while it plays.
+ * `hold`: stands still (a file is being recorded) and goes on afterwards.
  */
-export function useClipPlayback(segments: ClipSegment[], { ready, autoPlay }: { ready: boolean; autoPlay: boolean }, onFrame: (seconds: number) => void) {
+export function useClipPlayback(segments: ClipSegment[], { ready, autoPlay, hold = false }: { ready: boolean; autoPlay: boolean; hold?: boolean }, onFrame: (seconds: number) => void) {
   const duration = clipDuration(segments);
   const time = useRef(0);
   const [playing, setPlaying] = useState(false);
@@ -36,7 +37,7 @@ export function useClipPlayback(segments: ClipSegment[], { ready, autoPlay }: { 
   useEffect(() => {
     if (!ready) return;
     onFrame(time.current);
-    if (!playing) return;
+    if (!playing || hold) return;
     let raf = 0;
     let last = performance.now();
     let ended = time.current >= duration ? last - LOOP_HOLD_MS : 0;
@@ -55,7 +56,7 @@ export function useClipPlayback(segments: ClipSegment[], { ready, autoPlay }: { 
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [ready, playing, duration, onFrame]);
+  }, [ready, playing, hold, duration, onFrame]);
 
   const seek = useCallback(
     (seconds: number) => {

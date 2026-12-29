@@ -10,6 +10,7 @@ import { loadHitsTaken, loadPlayerReport, loadSituationMatch } from "@/lib/findi
 import { bigRounds, buildRoundLine } from "@/lib/findings/round-line";
 import { buildSituations, costlyCounts } from "@/lib/findings/situations";
 import { toFindingView } from "@/lib/findings/view";
+import { loadSites } from "@/lib/replay/sites";
 
 export const REPORT_TABS = ["fix", "role", "coach", "pro", "good", "all"] as const;
 export type ReportTab = (typeof REPORT_TABS)[number];
@@ -42,12 +43,13 @@ export async function loadReport(
   const teamOf = new Map(match.players.map((p) => [p.steamId, p.team]));
   const deaths = playerDeaths(situationMatch, player.steamId, teamOf, situations.all);
   const halves = buildRoundLine(match.rounds, situationMatch, player.steamId, teamOf, situations.costly, deaths);
-  // The best round fills in for a missing cause; with nothing costly the other big ones are shown too.
-  const big = bigRounds(halves, situationMatch.kills, player.steamId, teamOf).slice(0, situations.costly.length > 0 ? 1 : undefined);
-  const [loaded, hits, { startOf }] = await Promise.all([
+  // They fill in for missing causes, and on the round line they open the clip of a round without a death.
+  const big = bigRounds(halves, situationMatch.kills, player.steamId, teamOf);
+  const [loaded, hits, { startOf }, sites] = await Promise.all([
     loadPlayerReport(prisma, match.id, player.steamId, findings),
     loadHitsTaken(prisma, match.id, player.steamId),
     loadLiveStarts(prisma, match.id, [...deaths.filter((d) => !d.situation).map((d) => d.kill.roundNumber), ...big.map((b) => b.round)]),
+    loadSites(prisma, match.id, match.map),
   ]);
   return {
     match,
@@ -61,6 +63,8 @@ export async function loadReport(
     halves,
     big,
     startOf,
+    /** Where the bombsites are, for their letters on the map. */
+    sites,
     nameOf: new Map(match.players.map((p) => [p.steamId, p.name])),
   };
 }

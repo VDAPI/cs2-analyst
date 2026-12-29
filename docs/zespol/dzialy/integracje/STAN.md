@@ -8,6 +8,12 @@ Zostaje po scaleniu: dział Konto usuwa historię FACEIT z `/matches` (`faceit-h
 `faceit-sync-trigger`) i przebudowuje zakładkę Plik; dział UI zmienia menu („Dodaj mecze”, bez „Premier”).
 Nie sprawdzone na żywym API FACEIT: pola `Match Id` i `Sniper Kill Rate` (bez nich wiersz się nie pokazuje).
 
+**Runda R04 (29.12.2026, próg 4,5): Scouting v24.** Mocniejsze rady w równym lobby bez dem: z kim nie walczyć solo (ELO), pod kogo grać,
+z kim szukać walk. Każda rada przechodzi próg większy niż przypadek i jeden rywal dostaje jedno polecenie. Krytyk: v17 4,0, v18 4,2, v19 4,0,
+v20 4,4, v21 4,2, v22 4,4, v23 4,4 (próg nieosiągnięty: „wykonanie” powyżej 4 krytyk da dopiero po próbie na żywym lobby). Jego dwa ostatnie błędy
+poprawione w v24, bez ponownej oceny. Na żywym lobby sprawdzić: pola „Total Entry…”, „Total Sniper Kills”, „Total … with extended stats”,
+nazwy stanów pokoju, czy i kiedy jest `voting.map.pick`. Pomysł na później: gdzie rywale grają na T.
+
 **Runda R03 (24.12.2026, próg krytyka 4,5): Scouting v16.** Plan na przypisaną mapę (do 5 rad, każda z liczbą), mapa Waszych
 pojedynków i pozycji rywali na CT, porównanie K/D obu składów, gdy nie ma dem. Krytyk: v1 3,6, v5-v15 od 4,1 do 4,3, v16 4,3
 (próg nieosiągnięty; po ocenie v16 jeszcze poprawki, karta `integracje-R03`). Do sprawdzenia na żywym lobby (ok. 29.12): skala `Entry Rate` i `Sniper Kill Rate` (`share()` w
