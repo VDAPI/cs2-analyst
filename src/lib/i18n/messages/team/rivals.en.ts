@@ -68,7 +68,7 @@ export const teamRivalsEn: Messages["teamRivals"] = {
   noGroup: "No group",
   moveRival: "Group: {name}",
   emptyGroup: "Empty group",
-  otherWays: "Without a file",
+  otherWays: "From a match or SteamIDs",
   addPlayers: "Add players",
   thisTeam: "That's them",
   existed: "You already have this rival.",

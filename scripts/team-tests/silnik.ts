@@ -131,7 +131,8 @@ export function run(check: (label: string, ok: boolean) => void) {
   {
     const five = ["0 Ramp", "0 Outside", "0 Heaven", "0 Bombsite A", "0 Hut"];
     const shots = [{ roundNumber: 5, steamId: "c" }, { roundNumber: 5, steamId: "c" }, { roundNumber: 5, steamId: "b" }, { roundNumber: 4, steamId: "d" }, { roundNumber: 5, steamId: "v" }];
-    check("AWP: who used it most this round, never an opponent", play({ map: "de_nuke", side: "CT", routes: five, awpUse: shots }).awp === "c");
+    check("AWP: who used it most this round, never an opponent", play({ map: "de_nuke", side: "CT", routes: five, awpUse: shots, equip: [5000, 6400, 6400, 5000, 5000] }).awp === "c");
+    check("AWP: picked up during the round is not their AWP", play({ map: "de_nuke", side: "CT", routes: five, awpUse: shots, equip: [5000, 6000, 5100, 5000, 5000] }).awp === "b" && play({ map: "de_nuke", side: "CT", routes: five, awpUse: shots }).awp === null);
     check("AWP: never fired, but nothing else costs that much", play({ map: "de_nuke", side: "CT", routes: five, equip: [5000, 5700, 6600, 5000, 5000] }).awp === "c");
     check("AWP: rifles and full utility are no AWP", play({ map: "de_nuke", side: "CT", routes: five, equip: [5000, 5700, 6000, 5000, 5000] }).awp === null);
   }

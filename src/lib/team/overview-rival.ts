@@ -27,7 +27,8 @@ export function rivalHeadline(sheets: Array<{ map: string; report: AntiStratRepo
     const habit = buildHabits({ all, open: { map, lanes: reportLanes(report), report } }).top.find((h) => h.solid);
     return habit ? [{ map, habit, names: report.names, sheets: sheets.length }] : [];
   });
-  const worth = ({ habit: h }: RivalHeadline) => (h.answer ? 1 : 0) + wilsonLow(h.n, h.of);
+  // One line has room for what they do in most rounds, not for what happens in every third.
+  const worth = ({ habit: h }: RivalHeadline) => (h.n * 2 > h.of ? 2 : 0) + (h.answer ? 1 : 0) + wilsonLow(h.n, h.of);
   return found.sort((a, b) => worth(b) - worth(a))[0] ?? null;
 }
 

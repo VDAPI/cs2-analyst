@@ -15,8 +15,8 @@
 import type { AntiStratReport, BuyKind, RoundBreakdown } from "./antistrat";
 import { SETUP_PROBE_S, versusFull } from "./antistrat";
 import { ctZoneOf, placeKey, shortPlace, sideOfPlace } from "./map-lanes";
-import { biggest, groupBy, laneNames, median, moments, spotName } from "./prep";
-import { coverName, ctSpotAt, setupSpots } from "./plays";
+import { bestAttacks, biggest, groupBy, laneNames, median, moments, spotName } from "./prep";
+import { coverName, ctSpotAt, setupSpots, setupZones } from "./plays";
 import { wilsonLow } from "./wilson";
 
 type Site = "A" | "B";
@@ -48,7 +48,9 @@ export interface AimHabit extends Base {
   other: (Share & { won: number }) | null;
   /** Attacks on that site the defence stopped with three on it at 1:15, and with fewer. */
   held: { three: Share; fewer: Share } | null;
-  answer: { key: "stack"; site: Site } | null;
+  /** They keep going there and lose, on every buy but the pistol, and win on the other site. */
+  flop: { here: Share; there: Share } | null;
+  answer: { key: "stack"; site: Site } | { key: "stayPut"; site: Site } | null;
 }
 /** Seconds of every entry; `n` = entries after `EARLY_ENTRY_S` (before it, when they rush). */
 export interface TempoHabit extends Base {
@@ -67,9 +69,9 @@ export interface AwpHabit extends Base {
   attack: Share;
   /** Where he holds with it on the open map, when it is one place. */
   spot: (Share & { place: string }) | null;
-  answer: { key: "longAngles" } | null;
+  answer: null;
 }
-/** A CT smoke they always open with, gone at `clearS`, and what waits behind it. */
+/** A CT smoke they always open with, gone at `clearS`, and what waits behind it. `held`: `n` = rounds with one man there. */
 export interface WindowHabit extends Base {
   kind: "window";
   /** `open`: nothing follows it. `held`: whoever goes in at once dies. */
@@ -82,11 +84,9 @@ export interface WindowHabit extends Base {
   fire: Share;
   /** Attackers and defenders who fell there within `RUSH_IN_S` of the gap opening. */
   fell: { in: number; out: number };
-  /** Seconds at which the defenders there did fall later in those rounds. */
-  breakS: number | null;
   /** One man holds the spot behind it. */
   alone: (Share & { spot: string }) | null;
-  answer: { key: "goAfter"; place: string; s: number } | { key: "waitFire"; place: string } | null;
+  answer: { key: "goAfter"; place: string; s: number } | { key: "together"; place: string } | null;
 }
 /** A grenade that gives the hit away (`SIGNS`). */
 export interface SignHabit extends Base {
@@ -96,7 +96,9 @@ export interface SignHabit extends Base {
   /** Where those rounds ended up. */
   then: Record<Site, number>;
   points: Array<{ x: number; y: number; from: { x: number; y: number } | null }>;
-  answer: { key: SignId } | null;
+  /** Rounds in which it landed `SIGN_LEAD_S` before anybody was on the site. */
+  before: Share;
+  answer: { key: "infernoB" | "infernoBNow" } | null;
 }
 /** Early CT fights off the usual spots. */
 export interface PushHabit extends Base {
@@ -105,18 +107,26 @@ export interface PushHabit extends Base {
   duels: Share;
   answer: { key: "pair"; place: string } | null;
 }
-/** T rounds that stand or fall with the first frag, which they look for in one place. `n` = won without it. */
+/** T rounds: where they look for a frag at the start. `n` = duels won there until `beforeS`; `later` = after it. */
 export interface OpeningHabit extends Base {
   kind: "opening";
-  /** Rounds won of those they opened with a frag. */
-  with: Share;
   place: string;
-  /** First frags there, of all their first frags, all of them before `beforeS`. */
-  first: Share;
   beforeS: number;
+  later: Share;
   /** Where the shot comes from, when it is mostly one place. */
   from: { place: string; steamId: string | null; n: number } | null;
-  answer: { key: "stayBack"; place: string; s: number } | null;
+  answer: { key: "stayBack"; place: string; s: number };
+}
+/** CT fulls with two on a site and the AWP elsewhere, and it does not hold. */
+export interface ThinHabit extends Base {
+  kind: "thin";
+  site: Site;
+  /** Rounds won with two there, and with more. */
+  won: Share;
+  more: Share;
+  /** Rounds the AWP stood somewhere else, of those with one. */
+  awpAway: Share & { steamId: string };
+  answer: { key: "goThere"; site: Site };
 }
 /** Smokes and fires on the other half of the map that say nothing about where they go: `n` = they went to `site` all the same. */
 export interface FakeHabit extends Base {
@@ -147,7 +157,7 @@ export interface PistolHabit extends Base {
   kind: "pistols";
   answer: null;
 }
-export type Habit = AimHabit | TempoHabit | AwpHabit | WindowHabit | SignHabit | OpeningHabit | FakeHabit | PickHabit | PushHabit | BuyHabit | PistolHabit;
+export type Habit = AimHabit | TempoHabit | AwpHabit | WindowHabit | SignHabit | OpeningHabit | ThinHabit | FakeHabit | PickHabit | PushHabit | BuyHabit | PistolHabit;
 
 /** Tries before an answer counts as tested. */
 export const MIN_PROOF_OF = 6;
@@ -178,6 +188,8 @@ const OPEN_SHARE = 0.8;
 const MIN_SIGN_N = 4;
 const SIGN_SHARE = 0.8;
 const SIGN_LIFT = 0.5;
+/** Sooner than this before the hit there is no time to rotate on it. */
+const SIGN_LEAD_S = 5;
 
 export const EARLY_DUEL_S = 30;
 /** Rounds in which any team fights off its spots now and then. */
@@ -185,7 +197,6 @@ const USUAL_PUSH = 0.12;
 
 const share = ({ n, of }: Share) => (of > 0 ? n / of : 0);
 const proves = (n: number, of: number) => of >= MIN_PROOF_OF && n * 2 > of;
-const isFull = (r: RoundBreakdown) => r.buy === "full";
 const wonOf = (rounds: RoundBreakdown[]) => rounds.filter((r) => r.won).length;
 const wins = (rounds: RoundBreakdown[]): Share => ({ n: wonOf(rounds), of: rounds.length });
 type Duel = RoundBreakdown["duels"][number];
@@ -215,8 +226,12 @@ function aimHabit(lanes: string, report: AntiStratReport): AimHabit | null {
   const vsFull = rounds.filter(versusFull);
   const wonFull = vsFull.length > 0 && vsFull.length < rounds.length;
   const won = wins(wonFull ? vsFull : rounds);
-  const held = heldBy(report.rounds.filter((r) => r.side === "T" && r.buy !== "pistol"), site);
-  // Three men there need a reason: they mostly go there and it works, and three have not failed where two held.
+    // Three men there need a reason: they mostly go there and it works, and three have not failed where two held.
+  const played = report.rounds.filter((r) => r.side === "T" && r.buy !== "pistol");
+  const here = wins(played.filter((r) => r.aim === site));
+  const there = wins(played.filter((r) => r.aim === otherSite));
+  const held = heldBy(played, site);
+  const flop = here.of >= MIN_PROOF_OF && here.n * 4 <= here.of && there.of >= 3 && there.n * 2 > there.of ? { here, there } : null;
   const theirs = proves(rounds.length, full.length) && won.n * 2 > won.of && (!held || share(held.three) > share(held.fewer));
   return {
     kind: "aim",
@@ -232,8 +247,9 @@ function aimHabit(lanes: string, report: AntiStratReport): AimHabit | null {
     other: rest.length > 0 ? { n: rest.length, of: full.length, won: wonOf(rest) } : null,
     // Worth saying only when three on the site did better.
     held: held && share(held.three) > share(held.fewer) ? held : null,
-    answer: theirs ? { key: "stack", site } : null,
-    rounds: [...rounds].sort((a, b) => Number(b.won) - Number(a.won) || Number(versusFull(b)) - Number(versusFull(a)) || b.playersOnSite - a.playersOnSite),
+    flop,
+    answer: theirs ? { key: "stack", site } : flop ? { key: "stayPut", site: otherSite } : null,
+    rounds: bestAttacks(rounds),
   };
 }
 
@@ -283,6 +299,7 @@ function signHabit(map: string, report: AntiStratReport): SignHabit | null {
   // Never a guess from fewer: a sign that fails sends two men to the wrong site.
   if (here.n < MIN_SIGN_N || share(here) < SIGN_SHARE || share(here) - share(without) < SIGN_LIFT) return null;
   const best = hits[0];
+  const before = { n: hits.filter((h) => h.r.hitS == null || h.r.hitS - Math.min(...h.throws.map((g) => g.s)) >= SIGN_LEAD_S).length, of: hits.length };
   const to = (site: Site) => hits.filter((h) => h.r.aim === site).length;
   return {
     kind: "sign",
@@ -294,8 +311,9 @@ function signHabit(map: string, report: AntiStratReport): SignHabit | null {
     without,
     then: { A: to("A"), B: to("B") },
     points: best.throws.map((g) => ({ x: g.x!, y: g.y!, from: g.fx != null && g.fy != null ? { x: g.fx, y: g.fy } : null })),
-    // Rounds without it are tries too: they went somewhere else.
-    answer: here.n * 2 > here.of && here.of + without.of >= MIN_PROOF_OF ? { key: sign.id } : null,
+    before,
+    // Rounds without it are tries too: they went somewhere else. Two smokes Outside open three ways at once: no two men cover them.
+    answer: sign.id === "infernoB" && here.of + without.of >= MIN_PROOF_OF ? { key: before.n * 2 > before.of ? "infernoB" : "infernoBNow" } : null,
     rounds: hits.map((h) => h.r),
   };
 }
@@ -348,21 +366,21 @@ function windowHabit(lanes: string, report: AntiStratReport): WindowHabit | null
       const early = r.duels.filter((d) => died(d) && d.s >= gone - 2 && d.s <= gone + RUSH_IN_S);
       const rushed = early.filter((d) => !d.ours).length;
       const lost = early.length - rushed;
-      const broke = rushed > lost ? r.duels.find((d) => d.ours && died(d) && d.s > gone + RUSH_IN_S)?.s : undefined;
-      return { r, closed, rushed, lost, broke };
+      return { r, closed, rushed, lost };
     });
     const fire = { n: after.filter((a) => a.closed).length, of: n };
     const fell = { in: after.reduce((x, a) => x + a.rushed, 0), out: after.reduce((x, a) => x + a.lost, 0) };
     const open = n - fire.n >= n * OPEN_SHARE && fell.in <= fell.out;
     // In two rounds at least, and nobody got through at once: then it is a trap, not a gap.
     const trapped = after.filter((a) => a.rushed > a.lost);
-    const held = trapped.length >= 2 && fell.out === 0;
-    if (!open && !held) return [];
-    const broke = trapped.flatMap((a) => a.broke ?? []);
     // One man can only be alone on a position of its own, never on a site.
     const between = spot && spot !== "A" && spot !== "B" ? spot : null;
-    const place = coverName(lanes, c.hits.map((h) => h.g));
     const one = { n: setups.filter((s) => (s.find((x) => x.spot === between)?.ids.length ?? 0) === 1).length, of: setups.length };
+    const alone = between && one.of >= MIN_PROOF_OF && share(one) >= WINDOW_SHARE ? { ...one, spot: between } : null;
+    // One man who shoots whoever comes in first: he can be beaten by two at once, not one by one.
+    const held = alone && trapped.length >= 2 && fell.out === 0;
+    if (!open && !held) return [];
+    const place = coverName(lanes, c.hits.map((h) => h.g));
     const clearS = median(c.hits.map((h) => h.g.s)) + SMOKE_S;
     return [
       {
@@ -374,59 +392,80 @@ function windowHabit(lanes: string, report: AntiStratReport): WindowHabit | null
         place,
         x: Math.round(c.x),
         y: Math.round(c.y),
-        n,
-        of: full.length,
+        ...(open ? { n, of: full.length } : { n: alone!.n, of: alone!.of }),
         clearS,
         fire,
         fell,
-        breakS: broke.length >= 2 ? median(broke) : null,
-        alone: between && one.of >= MIN_PROOF_OF && share(one) >= WINDOW_SHARE ? { ...one, spot: between } : null,
-        // Waiting is worth it only where waiting did work, each time.
-        answer: open ? { key: "goAfter", place, s: clearS } : trapped.every((a) => a.closed && a.broke != null) ? { key: "waitFire", place } : null,
-        rounds: open ? c.hits.map((h) => h.r) : [...trapped, ...after.filter((a) => !trapped.includes(a))].map((a) => a.r),
+        alone,
+        answer: open ? { key: "goAfter", place, s: clearS } : { key: "together", place },
+        rounds: open ? c.hits.map((h) => h.r) : trapped.map((a) => a.r),
       },
     ];
   });
   return found.sort((a, b) => Number(!!b.answer) - Number(!!a.answer) || b.n / b.of - a.n / a.of || a.fire.n - b.fire.n)[0] ?? null;
 }
 
-/** First frags later than this are not "at the start" any more. */
+/** Duels later than this are not "at the start" any more. */
 const OPENING_S = 30;
-const OPENING_LIFT = 0.5;
+const LATER_SHARE = 1 / 3;
 const roundUp = (s: number) => Math.min(OPENING_S, Math.ceil(s / 5) * 5);
 /** The part of the map someone stood in, as a team says it: Catwalk on Nuke is Outside. */
 const partOf = (map: string, place: string) => ctZoneOf(map, place)?.name ?? shortPlace(map, place);
 
+/** One part of the map where they win the first duels and lose the later ones: standing still at the start costs nothing there. */
 function openingHabit(lanes: string, report: AntiStratReport): OpeningHabit | null {
-  const t = report.rounds.filter((r) => r.side === "T" && r.buy !== "pistol" && r.duels.some((d) => d.killer));
-  const first = (r: RoundBreakdown) => r.duels.find((d) => d.killer)!;
-  const got = t.filter((r) => !first(r).ours);
-  const without = wins(t.filter((r) => first(r).ours));
-  const withIt = wins(got);
-  if (withIt.of < 3 || without.of < MIN_PROOF_OF || share(withIt) - share(without) < OPENING_LIFT || without.n * 4 > without.of) return null;
-  // "Win the first duel" is no news; where they look for it is.
-  const top = biggest(groupBy(got.filter((r) => first(r).s <= OPENING_S), (r) => partOf(lanes, first(r).vPlace)));
-  if (!top || top[1].length < 3 || top[1].length * 3 < got.length * 2) return null;
-  const [place, rounds] = top;
-  const beforeS = roundUp(Math.max(...rounds.map((r) => first(r).s)));
-  const fights = t.flatMap((r) => r.duels.filter((d) => d.killer && d.s <= beforeS && partOf(lanes, (d.ours ? d.kPlace : d.vPlace) ?? "") === place));
-  const taken = fights.filter((d) => !d.ours).length;
-  const from = biggest(groupBy(rounds, (r) => shortPlace(lanes, first(r).kPlace ?? "?")));
-  const shooters = new Set(from?.[1].map((r) => first(r).killer));
-  return {
-    kind: "opening",
-    side: "T",
-    everywhere: false,
-    solid: true,
-    ...without,
-    with: withIt,
-    place,
-    first: { n: rounds.length, of: got.length },
-    beforeS,
-    from: from && from[1].length >= 2 && from[0] !== place ? { place: from[0], steamId: shooters.size === 1 ? [...shooters][0] : null, n: from[1].length } : null,
-    answer: taken * 2 > fights.length ? { key: "stayBack", place, s: beforeS } : null,
-    rounds: [...rounds].sort((a, b) => Number(b.won) - Number(a.won)),
-  };
+  const t = report.rounds.filter((r) => r.side === "T" && r.buy !== "pistol");
+  const fights = t.flatMap((r) => r.duels.filter((d) => d.killer).map((d) => ({ r, d, place: partOf(lanes, (d.ours ? d.kPlace : d.vPlace) ?? "") })));
+  const found = [...groupBy(fights, (f) => f.place || null)].flatMap(([place, all]): OpeningHabit[] => {
+    const got = all.filter((f) => !f.d.ours && f.d.s <= OPENING_S);
+    const rounds = [...new Set(got.map((f) => f.r))];
+    if (rounds.length < 3) return [];
+    const beforeS = roundUp(Math.max(...got.map((f) => f.d.s)));
+    const count = (fs: typeof all): Share => ({ n: fs.filter((f) => !f.d.ours).length, of: fs.length });
+    const early = count(all.filter((f) => f.d.s <= beforeS));
+    const later = count(all.filter((f) => f.d.s > beforeS));
+    if (!proves(early.n, early.of) || later.of < 4 || share(later) > LATER_SHARE) return [];
+    const from = biggest(groupBy(got, (f) => shortPlace(lanes, f.d.kPlace ?? "?")));
+    const shooters = new Set(from?.[1].map((f) => f.d.killer));
+    return [
+      {
+        kind: "opening",
+        side: "T",
+        everywhere: false,
+        solid: true,
+        ...early,
+        place,
+        beforeS,
+        later,
+        from: from && from[1].length >= 2 && from[0] !== place ? { place: from[0], steamId: shooters.size === 1 ? [...shooters][0] : null, n: from[1].length } : null,
+        answer: { key: "stayBack", place, s: beforeS },
+        rounds: rounds.sort((a, b) => Number(b.won) - Number(a.won)),
+      },
+    ];
+  });
+  return found.sort((a, b) => b.of - a.of)[0] ?? null;
+}
+
+/** The AWP holder's part of the map says which site has to live without it. */
+function thinHabit(lanes: string, report: AntiStratReport): ThinHabit | null {
+  const moment = moments(report.rounds);
+  const full = report.rounds.filter((r) => r.side === "CT" && moment.get(r) === "full" && r.positions.length > 0 && r.theirBuy !== "eco");
+  const zones = new Map(full.map((r) => [r, setupZones(lanes, r)]));
+  const armed = full.filter((r) => r.awp && r.positions.some((p) => p.steamId === r.awp));
+  const holder = biggest(groupBy(armed, (r) => r.awp));
+  if (!holder || armed.length < MIN_PROOF_OF) return null;
+  const found = (["A", "B"] as const).flatMap((site): ThinHabit[] => {
+    const men = (r: RoundBreakdown) => zones.get(r)!.find((z) => z.zone === site)?.ids.length ?? 0;
+    const two = full.filter((r) => men(r) <= 2);
+    const won = wins(two);
+    const more = wins(full.filter((r) => men(r) > 2));
+    const away = { n: armed.filter((r) => !zones.get(r)!.find((z) => z.zone === site)?.ids.includes(r.awp!)).length, of: armed.length };
+    // It has to cost them: they mostly stand like that, lose half of it or more, and do better with a third man.
+    if (!proves(two.length, full.length) || won.n * 2 > won.of || more.of < 2 || share(more) <= share(won) || share(away) < WINDOW_SHARE) return [];
+    const lost = two.filter((r) => !r.won);
+    return [{ kind: "thin", side: "CT", everywhere: false, solid: true, site, n: two.length, of: full.length, won, more, awpAway: { ...away, steamId: holder[0] }, answer: { key: "goThere", site }, rounds: [...lost.filter((r) => r.plantSite === site), ...lost.filter((r) => r.plantSite !== site), ...two.filter((r) => r.won)] }];
+  });
+  return found.sort((a, b) => b.n - a.n)[0] ?? null;
 }
 
 const PICK_SHARE = 0.3;
@@ -473,6 +512,7 @@ function cameThrough(lanes: string, path: string[], other: Site): boolean {
 /** Do smokes and fires on the other half of the map (mid counts to A on Inferno) mean they come there? */
 function fakeHabit(lanes: string, report: AntiStratReport): FakeHabit | null {
   const t = report.rounds.filter((r) => r.side === "T" && r.buy !== "pistol" && r.buy !== "eco" && r.aim);
+  const wentTo = (rs: RoundBreakdown[], site: Site): Share => ({ n: rs.filter((r) => r.aim === site).length, of: rs.length });
   const found = (["A", "B"] as const).flatMap((site): FakeHabit[] => {
     const other: Site = site === "A" ? "B" : "A";
     const loud = t.flatMap((r) => {
@@ -481,7 +521,9 @@ function fakeHabit(lanes: string, report: AntiStratReport): FakeHabit | null {
     });
     // Two of them really there is a split, not a fake.
     const fooled = loud.filter(({ r }) => r.aim === site && r.paths.filter((p) => cameThrough(lanes, p.path, other)).length <= 1);
-    if (!proves(fooled.length, loud.length)) return [];
+    // They go there more often without them: then the grenades do say something.
+    const quiet = wentTo(t.filter((r) => !loud.some((l) => l.r === r)), site);
+    if (!proves(fooled.length, loud.length) || share(quiet) > share(wentTo(loud.map((l) => l.r), site))) return [];
     const place = biggest(groupBy(fooled.flatMap((x) => x.thrown), (g) => shortPlace(lanes, g.place)))![0];
     return [{ kind: "fake", side: "T", everywhere: false, solid: true, site, place, n: fooled.length, of: loud.length, answer: { key: "stayOn", site }, rounds: fooled.map((x) => x.r) }];
   });
@@ -547,37 +589,42 @@ function tempoHabit(all: AntiStratReport[]): TempoHabit | null {
 }
 
 function awpHabit(all: AntiStratReport[], lanes: string | null, report: AntiStratReport | null): AwpHabit | null {
-  const fullOn = (rounds: RoundBreakdown[], side: "T" | "CT") => rounds.filter((r) => r.side === side && isFull(r));
-  const ct = all.flatMap((rep) => fullOn(rep.rounds, "CT"));
-  const t = all.flatMap((rep) => fullOn(rep.rounds, "T"));
+  // The full buys of the sheet: the round after a won pistol is another moment there too.
+  const fulls = (rounds: RoundBreakdown[], side?: "T" | "CT") => {
+    const moment = moments(rounds);
+    return rounds.filter((r) => moment.get(r) === "full" && (!side || r.side === side));
+  };
+  const ct = all.flatMap((rep) => fulls(rep.rounds, "CT"));
+  const t = all.flatMap((rep) => fulls(rep.rounds, "T"));
   const bare = (rounds: RoundBreakdown[]) => rounds.filter((r) => !r.awp);
   const attack = { n: t.length - bare(t).length, of: t.length };
-  const top = biggest(groupBy(ct, (r) => r.awp));
-  const base = { kind: "awp", side: "T", everywhere: true, solid: true, attack, spot: null, answer: { key: "longAngles" } } as const;
+  const base = { kind: "awp", side: "T", everywhere: true, solid: true, attack, spot: null, answer: null } as const;
   const none = { n: bare([...ct, ...t]).length, of: ct.length + t.length };
   if (none.of >= NO_AWP_ROUNDS && t.length > 0 && share(none) >= 1 - NO_AWP_SHARE) {
-    return { ...base, mode: "none", steamId: null, defence: { n: ct.length - bare(ct).length, of: ct.length }, ...none, perMap: perMap(all, (rounds) => ({ n: bare(rounds.filter(isFull)).length, of: rounds.filter(isFull).length })), rounds: bare(t) };
+    return { ...base, mode: "none", steamId: null, defence: { n: ct.length - bare(ct).length, of: ct.length }, ...none, perMap: perMap(all, (rounds) => ({ n: bare(fulls(rounds)).length, of: fulls(rounds).length })), rounds: bare(t) };
   }
-  if (!top || top[1].length < 2) return null;
-  const [steamId, rounds] = top;
+  const top = biggest(groupBy(ct, (r) => r.awp));
+  const [steamId, rounds] = top ?? [null, []];
   const defence = { n: rounds.length, of: ct.length };
-  const byKills = [...rounds].sort((a, b) => b.awpKills.length - a.awpKills.length || Number(report?.rounds.includes(b)) - Number(report?.rounds.includes(a)));
-  if (t.length >= NO_AWP_ROUNDS && share(attack) <= ONLY_CT_SHARE) {
-    return { ...base, mode: "attack", steamId: proves(defence.n, defence.of) ? steamId : null, defence, n: attack.of - attack.n, of: attack.of, perMap: perMap(all, (rounds) => ({ n: bare(fullOn(rounds, "T")).length, of: fullOn(rounds, "T").length })), rounds: bare(t) };
+  const solid = ct.length >= AWP_ROUNDS && rounds.length >= ct.length * AWP_SHARE;
+  // Nobody is their AWP on defence: then the news is that the attack has none.
+  if (!solid && t.length >= NO_AWP_ROUNDS && share(attack) <= ONLY_CT_SHARE) {
+    return { ...base, mode: "attack", steamId: null, defence, n: attack.of - attack.n, of: attack.of, perMap: perMap(all, (rs) => ({ n: bare(fulls(rs, "T")).length, of: fulls(rs, "T").length })), rounds: bare(t) };
   }
-  const here = lanes && report ? report.rounds.filter((r) => r.side === "CT" && isFull(r) && r.awp === steamId && r.positions.some((p) => p.steamId === steamId)) : [];
+  if (rounds.length < 2) return null;
+  const byKills = [...rounds].sort((a, b) => b.awpKills.length - a.awpKills.length || Number(report?.rounds.includes(b)) - Number(report?.rounds.includes(a)));
+  const here = lanes && report ? fulls(report.rounds, "CT").filter((r) => r.awp === steamId && r.positions.some((p) => p.steamId === steamId)) : [];
   const spot = lanes && here.length >= MIN_PROOF_OF ? biggest(groupBy(here, (r) => spotName(lanes, r.positions.find((p) => p.steamId === steamId)!))) : null;
   return {
     ...base,
     mode: "who",
     side: "CT",
-    solid: ct.length >= AWP_ROUNDS && rounds.length >= ct.length * AWP_SHARE,
+    solid,
     steamId,
     defence,
     ...defence,
-    perMap: perMap(all, (rounds) => ({ n: fullOn(rounds, "CT").filter((r) => r.awp === steamId).length, of: fullOn(rounds, "CT").length })),
+    perMap: perMap(all, (rs) => ({ n: fulls(rs, "CT").filter((r) => r.awp === steamId).length, of: fulls(rs, "CT").length })),
     spot: spot && spot[1].length >= here.length * WINDOW_SHARE ? { place: spot[0], n: spot[1].length, of: here.length } : null,
-    answer: null,
     rounds: byKills,
   };
 }
@@ -616,12 +663,10 @@ function pistolHabit(all: AntiStratReport[]): PistolHabit | null {
 // ─── The list ────────────────────────────────────────────
 
 /** How much of a match a habit decides: the site they hit is every T round, a push is a few. */
-const WEIGHT: Record<Habit["kind"], number> = { aim: 4, opening: 1.6, window: 1.2, sign: 1.1, tempo: 1, fake: 1.4, pick: 1.2, awp: 0.9, push: 0.8, buy: 0.7, pistols: 0 };
+const WEIGHT: Record<Habit["kind"], number> = { aim: 4, thin: 2, opening: 1.6, window: 1.2, sign: 1.1, tempo: 1, fake: 1.4, pick: 1.2, awp: 0.9, push: 0.8, buy: 0.7, pistols: 0 };
 
 function strength(h: Habit): number {
-  // "Nothing without the first frag" is as strong as the rounds they lost.
-  const n = h.kind === "opening" ? h.of - h.n : h.n;
-  return (h.answer ? 10 : h.solid ? 5 : 0) + WEIGHT[h.kind] * wilsonLow(n, h.of);
+  return (h.answer ? 10 : h.solid ? 5 : 0) + WEIGHT[h.kind] * wilsonLow(h.n, h.of);
 }
 
 export interface HabitInput {
@@ -643,7 +688,7 @@ export function buildHabits({ all, open }: HabitInput): Habits {
   const pick = open ? pickHabit(open.lanes, open.report) : null;
   const push = open ? pushHabit(open.lanes, open.report) : null;
   const asked: Array<Habit | null> = [
-    ...(open ? [aimHabit(open.lanes, open.report), openingHabit(open.lanes, open.report), signHabit(open.map, open.report), fakeHabit(open.lanes, open.report), windowHabit(open.lanes, open.report)] : []),
+    ...(open ? [aimHabit(open.lanes, open.report), thinHabit(open.lanes, open.report), openingHabit(open.lanes, open.report), signHabit(open.map, open.report), fakeHabit(open.lanes, open.report), windowHabit(open.lanes, open.report)] : []),
     pick,
     // The same place twice is one habit.
     push?.place === pick?.place && pick ? null : push,
@@ -653,7 +698,10 @@ export function buildHabits({ all, open }: HabitInput): Habits {
     ...(open ? [] : [buy]),
   ];
   const found = asked.flatMap((h) => h ?? []).sort((a, b) => strength(b) - strength(a));
-  const solid = found.filter((h) => h.solid).slice(0, MAX_HABITS);
+  const sure = found.filter((h) => h.solid);
+  // Both of our halves are played: when all of it is about one side, the last line goes to the other.
+  const other = sure.slice(MAX_HABITS).find((h) => sure.slice(0, MAX_HABITS).every((x) => x.side !== h.side));
+  const solid = other ? [...sure.slice(0, MAX_HABITS - 1), other] : sure.slice(0, MAX_HABITS);
   const weak = found.filter((h) => !h.solid).slice(0, Math.max(0, MIN_SHOWN - solid.length));
   const top: Habit[] = [...solid, ...weak];
   const last = top.length === 0 ? pistolHabit(all) : null;

@@ -61,7 +61,7 @@ function HabitRow({ ctx, habit: h, first }: { ctx: SheetContext; habit: Habit; f
                   <ReplayLink target={{ matchId: r.matchId, round: r.round, tick: r.tick }} className="@[40rem]/studio:hidden" />
                 </>
               )}
-              <AddToPlan map={h.everywhere || !ctx.map ? PLAN_ANY : ctx.map} side={view.ours} text={view.answer ?? view.title} />
+              {view.answer && <AddToPlan map={h.everywhere || !ctx.map ? PLAN_ANY : ctx.map} side={view.ours} text={view.answer} />}
             </div>
           </FoldBody>
         </div>
@@ -105,18 +105,18 @@ export function HabitCards({ ctx, habits }: { ctx: SheetContext; habits: Habit[]
               )}
               <div className="mt-auto flex items-center gap-2 pt-2">
                 {r && <ReplayLink size="icon" target={{ matchId: r.matchId, round: r.round, tick: r.tick }} />}
-                <AddToPlan map={PLAN_ANY} side={view.ours} text={view.answer ?? view.title} />
+                {view.answer && <AddToPlan map={PLAN_ANY} side={view.ours} text={view.answer} />}
               </div>
             </div>
             {(h.perMap?.length ?? 0) > 1 && (
               <dl className="grid border-t border-[var(--border)] text-sm">
                 {h.perMap!.map((m) => (
-                  <div key={m.map} className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 sm:px-5">
+                  <div key={m.map} className="grid grid-cols-[5.5rem_minmax(0,1fr)_3rem] items-center gap-3 px-3 py-2 sm:px-5">
                     <dt className="truncate">{mapDisplayName(m.map)}</dt>
                     <dd aria-hidden className="h-2 rounded-full bg-[var(--surface-3)]">
                       <span className="block h-full rounded-full" style={{ width: `${(m.n / m.of) * 100}%`, background: habitColor(h) }} />
                     </dd>
-                    <dd className="font-mono tabular-nums">
+                    <dd className="text-right font-mono tabular-nums">
                       {m.n}/{m.of}
                     </dd>
                   </div>

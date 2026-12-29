@@ -12,8 +12,8 @@
  * Pure module, covered by `npm run test:team`.
  */
 import { versusFull, type AntiStratReport, type BuyKind, type RoundBreakdown } from "./antistrat";
-import { shortPlace } from "./map-lanes";
-import { ctSpotAt, nadeSpots, nadeUse, playOf, setupZones, type NadeSpot } from "./plays";
+import { shortPlace, sideOfPlace } from "./map-lanes";
+import { ctSpotAt, nadeNames, nadeSpots, nadeUse, playOf, setupZones, type NadeSpot } from "./plays";
 
 export type PrepMoment = "pistol" | "afterLoss" | "afterWin" | "full";
 export const PREP_MOMENTS: PrepMoment[] = ["pistol", "afterLoss", "afterWin", "full"];
@@ -173,12 +173,16 @@ const linesOf = <K>(groups: Map<K, RoundBreakdown[]>, of: number) =>
     .sort((a, b) => b[1].length - a[1].length)
     .slice(0, 2);
 
+/** The attack that shows it best: against a full buy, onto the site, won, with the most men on it. One order for the whole sheet. */
+export const bestAttacks = (rounds: RoundBreakdown[]) =>
+  [...rounds].sort((a, b) => Number(versusFull(b)) - Number(versusFull(a)) || Number(b.site != null && b.site === b.aim) - Number(a.site != null && a.site === a.aim) || Number(b.won) - Number(a.won) || b.playersOnSite - a.playersOnSite);
+
 type Statement = Pick<PrepCell, "lines" | "steady" | "sample" | "nades" | "rounds">;
 
-function tCell(map: string, rounds: RoundBreakdown[]): Statement {
+function tCell(map: string, rounds: RoundBreakdown[], whole: RoundBreakdown[]): Statement {
   const groups = linesOf(groupBy(rounds, (r) => r.aim), rounds.length);
   const shown = groups[0]?.[1] ?? rounds;
-  const sample = [...shown].sort((a, b) => Number(b.site != null && b.site === b.aim) - Number(a.site != null && a.site === a.aim) || b.playersOnSite - a.playersOnSite)[0] ?? null;
+  const sample = bestAttacks(shown)[0] ?? null;
   return {
     lines: groups.map(([to, rs]) => {
       const hits = rs.flatMap((r) => (r.site === to && r.hitS != null ? [{ round: r.round, s: r.hitS }] : [])).sort((a, b) => a.s - b.s);
@@ -187,7 +191,7 @@ function tCell(map: string, rounds: RoundBreakdown[]): Statement {
     }),
     steady: null,
     sample,
-    nades: repeated(map, shown),
+    nades: repeated(map, shown, whole, groups[0]?.[0] ?? null),
     rounds: first(sample, shown),
   };
 }
@@ -196,13 +200,15 @@ function tCell(map: string, rounds: RoundBreakdown[]): Statement {
 const STEADY_OF = 6;
 const STEADY_SHARE = 0.75;
 
-function ctCell(map: string, rounds: RoundBreakdown[]): Statement {
+function ctCell(map: string, rounds: RoundBreakdown[], whole: RoundBreakdown[]): Statement {
   const seen = rounds.filter((r) => r.positions.length > 0);
   const spots = new Map(seen.map((r) => [r, setupZones(map, r).map((z) => ({ spot: z.zone, n: z.ids.length }))]));
   // One round in five is not "how they stand": then they change it every round.
   const groups = linesOf(groupBy(seen, (r) => spots.get(r)!.map((s) => `${s.spot}:${s.n}`).join("|")), seen.length).filter(([, rs]) => rs.length * 4 >= seen.length);
   const shown = groups[0]?.[1] ?? seen;
-  const sample = typicalSetup(shown);
+  // Against an eco they stand where they like.
+  const serious = shown.filter(versusFull);
+  const sample = typicalSetup(serious.length > 0 ? serious : shown);
   const held = [...groupBy([...spots.values()].flat(), (s) => `${s.n}|${s.spot}`).values()]
     .filter((same) => seen.length >= STEADY_OF && same.length >= seen.length * STEADY_SHARE && same.length > shown.length && !/^[AB]$/.test(same[0].spot))
     .sort((a, b) => b.length - a.length)[0];
@@ -211,7 +217,7 @@ function ctCell(map: string, rounds: RoundBreakdown[]): Statement {
     steady: held ? { spot: held[0].spot, players: held[0].n, n: held.length, of: seen.length } : null,
     sample,
     // What they throw doesn't depend on who stands where: every round counts.
-    nades: repeated(map, seen),
+    nades: repeated(map, seen, whole),
     rounds: first(sample, shown),
   };
 }
@@ -220,11 +226,16 @@ function ctCell(map: string, rounds: RoundBreakdown[]): Statement {
 const NADE_ORDER = ["SMOKE", "MOLOTOV", "HE", "FLASH"];
 const NADES_SHOWN = 4;
 
-/** Grenades that come back; a single round shows its own. A smoke is never the one left out. */
-function repeated(map: string, rounds: RoundBreakdown[]): PrepNade[] {
+/**
+ * Grenades that come back; a single round shows its own. A smoke is never the
+ * one left out, then what lands on the way to `site`. Named by all of the
+ * side's rounds (`whole`) and listed in the order they fly.
+ */
+function repeated(map: string, rounds: RoundBreakdown[], whole: RoundBreakdown[], site: "A" | "B" | null = null): PrepNade[] {
   const of = rounds.length;
   const rank = (n: PrepNade) => NADE_ORDER.indexOf(n.type);
-  return nadeUse(map, rounds)
+  const onWay = (n: PrepNade) => Number(site != null && sideOfPlace(map, n.place) === site);
+  return nadeUse(map, rounds, undefined, nadeNames(map, whole))
     .filter((n) => of === 1 || (n.n >= 2 && n.n * 2 >= of))
     .map((n): PrepNade => {
       const [one, two] = n.throwers;
@@ -241,9 +252,10 @@ function repeated(map: string, rounds: RoundBreakdown[]): PrepNade[] {
         marks: nadeSpots(map, n.rounds, (g) => hits.has(g)).slice(0, n.perRound),
       };
     })
-    .sort((a, b) => rank(a) - rank(b) || b.n - a.n || a.s - b.s)
+    .sort((a, b) => rank(a) - rank(b) || onWay(b) - onWay(a) || b.n - a.n || a.s - b.s)
     .filter((n, i) => i < NADES_SHOWN || n.type === "SMOKE")
-    .slice(0, NADES_SHOWN + 1);
+    .slice(0, NADES_SHOWN + 1)
+    .sort((a, b) => a.s - b.s);
 }
 
 export function buildPrep(report: AntiStratReport, map: string): PrepCell[] {
@@ -254,9 +266,10 @@ export function buildPrep(report: AntiStratReport, map: string): PrepCell[] {
   const cells: PrepCell[] = [];
   for (const m of PREP_MOMENTS) {
     for (const side of ["T", "CT"] as const) {
-      const mine = rounds.filter((r) => r.side === side && moment.get(r) === m);
+      const whole = rounds.filter((r) => r.side === side);
+      const mine = whole.filter((r) => moment.get(r) === m);
       const buys = [...groupBy(mine, (r) => r.buy)].map(([buy, rs]) => ({ buy, n: rs.length })).sort((a, b) => b.n - a.n);
-      const seen: Statement = mine.length === 0 ? { lines: [], steady: null, sample: null, nades: [], rounds: [] } : side === "T" ? tCell(map, mine) : ctCell(map, mine);
+      const seen: Statement = mine.length === 0 ? { lines: [], steady: null, sample: null, nades: [], rounds: [] } : side === "T" ? tCell(map, mine, whole) : ctCell(map, mine, whole);
       cells.push({ moment: m, side, of: mine.length, wins: wonOf(mine), vsFull: againstFull(mine), buys: m === "afterLoss" || m === "afterWin" ? buys : [], ...seen });
     }
   }

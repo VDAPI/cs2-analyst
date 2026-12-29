@@ -69,7 +69,9 @@ function mapMarks(ctx: SheetContext, h: Habit): Marks | null {
     case "awp":
       return h.spot ? { players: h.rounds.flatMap((r) => (ctx.rounds.includes(r) ? standing(r, (p) => p.steamId === h.steamId && spotName(ctx.lanes, p) === h.spot!.place) : [])) } : null;
     case "opening":
-      return shots(h.rounds.flatMap((r) => r.duels.filter((d) => d.killer).slice(0, 1)), "T");
+      return shots(h.rounds.flatMap((r) => r.duels.filter((d) => !d.ours && d.killer && d.s <= h.beforeS && d.killer != null)), "T");
+    case "thin":
+      return { players: h.rounds.slice(0, 1).flatMap((r) => standing(r, () => true)) };
     case "fake": {
       // The round they got in: the grenades on one side, the way they went on the other.
       const r = h.rounds.find((x) => x.site === h.site) ?? h.rounds[0];

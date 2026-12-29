@@ -33,7 +33,7 @@ import { flatPoint } from "./play-map";
 import type { FinalSide } from "./roster";
 
 /** Bump when the analysis or its output shape changes: cached reports are rebuilt. */
-export const ANTISTRAT_VERSION = 16;
+export const ANTISTRAT_VERSION = 17;
 
 /** Routes of a T round with a hit are followed this long after it. */
 export const PATH_AFTER_HIT_S = 8;
@@ -71,6 +71,8 @@ export const ECO_EQUIP = 1500;
 export const LURK_DISTANCE = 1500;
 /** Equipment that has to include an AWP: rifle, armour, kit and every grenade cost less. */
 export const AWP_EQUIP = 6400;
+/** The cheapest loadout with one and armour: whoever started below it picked the AWP up during the round. */
+const AWP_OWN_EQUIP = 5700;
 /** Kill share with an AWP that makes a player the AWPer. */
 export const AWP_SHARE = 0.35;
 /** Smoke and fire are on the map this long after they land. */
@@ -564,7 +566,8 @@ function awpOf(m: AntiStratMatch, round: number, team: Set<string>, kills: Round
   const used = new Counter<string>();
   for (const u of m.awpUse ?? []) if (u.roundNumber === round && team.has(u.steamId)) used.add(u.steamId);
   for (const k of kills) used.add(k.steamId);
-  const top = used.top(1)[0];
+  const own = (steamId: string) => (econ.find((e) => e.steamId === steamId)?.equipValue || AWP_OWN_EQUIP) >= AWP_OWN_EQUIP;
+  const top = used.top(5).find(([steamId]) => own(steamId));
   if (top) return top[0];
   const rich = econ.filter((e) => e.equipValue >= AWP_EQUIP).sort((a, b) => b.equipValue - a.equipValue);
   return rich[0]?.steamId ?? null;
