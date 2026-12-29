@@ -31,6 +31,12 @@ export interface Ground {
   sides: Record<Side, GroundSide>;
 }
 
+/** `unlinked`: there are demos, but not who the viewer is in them, so more of them wouldn't help. */
+export interface GroundAnswer {
+  ground: Ground | null;
+  unlinked?: boolean;
+}
+
 /** Only the duels in which one of `ids` won or died on the followed lineup's side. Pure. */
 export function lineupDuels(events: readonly HeatEvent[], focus: ReadonlyMap<string, Side>, ids: ReadonlySet<string>): HeatEvent[] {
   return events.filter((e) => ids.has(ownPlayer(e, focus)));
@@ -47,9 +53,13 @@ export function mainPlayer(events: readonly HeatEvent[], focus: ReadonlyMap<stri
   return top && top[1] / events.length >= MAIN_SHARE ? top[0] : null;
 }
 
-export async function loadGround(prisma: PrismaClient, userId: string, map: string, steamIds: string[]): Promise<Ground | null> {
+export async function loadGround(prisma: PrismaClient, userId: string, map: string, steamIds: string[]): Promise<GroundAnswer> {
   const scope = await mapScope(prisma, userId, map);
-  if (!scope || scope.focus.mode !== "ours") return null;
+  if (scope && scope.focus.mode !== "ours") return { ground: null, unlinked: true };
+  return { ground: scope && (await groundIn(prisma, userId, map, steamIds, scope)) };
+}
+
+async function groundIn(prisma: PrismaClient, userId: string, map: string, steamIds: string[], scope: NonNullable<Awaited<ReturnType<typeof mapScope>>>): Promise<Ground | null> {
   const ids = new Set(steamIds);
   const ours = scope.players.filter((p) => ids.has(p.id));
   const played = scope.matches

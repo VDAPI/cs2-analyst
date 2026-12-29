@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, Crosshair, DoorOpen, Map as MapIcon, MapPin, Shield, Star, Swords, Target, TrendingUp, Users, UserX, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Crosshair, DoorOpen, Map as MapIcon, MapPin, Shield, Star, Swords, Target, TrendingDown, TrendingUp, UserX, type LucideIcon } from "lucide-react";
 import { pluralForm } from "@/lib/i18n/format";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
@@ -14,9 +14,11 @@ const PLAN_ICON: Record<PlanItem["kind"], { icon: LucideIcon; color: string }> =
   spot: { icon: MapPin, color: "text-[var(--ct-blue)]" },
   awp: { icon: Crosshair, color: "text-[var(--warning)]" },
   ours: { icon: Star, color: "text-[var(--good)]" },
-  best: { icon: TrendingUp, color: "text-[var(--warning)]" },
+  form: { icon: TrendingUp, color: "text-[var(--good)]" },
+  newcomer: { icon: Shield, color: "text-[var(--accent)]" },
+  cold: { icon: TrendingDown, color: "text-[var(--good)]" },
+  noAwp: { icon: Crosshair, color: "text-[var(--good)]" },
   rare: { icon: UserX, color: "text-[var(--good)]" },
-  party: { icon: Users, color: "text-[var(--accent)]" },
   weak: { icon: Target, color: "text-[var(--good)]" },
   open: { icon: DoorOpen, color: "text-[var(--good)]" },
   pairs: { icon: Swords, color: "text-[var(--warning)]" },
@@ -43,16 +45,17 @@ function viewOf(item: PlanItem): MapView | null {
 }
 
 /** What to do in this lobby, each line with the number it comes from. */
-export function MatchPlan({ plan, known, onShow }: { plan: PlanItem[]; known: boolean; onShow: ((view: MapView) => void) | null }) {
+export function MatchPlan({ plan, known, opened, onShow }: { /** The line whose picture is on the map. */ opened: PlanItem["kind"] | null; plan: PlanItem[]; known: boolean; onShow: ((view: MapView, item: PlanItem) => void) | null }) {
   const t = useT();
   const locale = useLocale();
   const here = (n: number) => (n > 0 ? t(`scouting.here.${pluralForm(locale, n)}`, { n }) : t("scouting.never"));
   const holder = (h: { name: string; tag?: PlayerTag; place: string; rounds: number; of: number }) =>
     `${h.name}${h.tag ? ` (${t(`scouting.tag.${h.tag}`)})` : ""}: ${t("scouting.fact.holds", { place: h.place, rounds: h.rounds, of: h.of })}`;
-  const names = (list: string[]) => list.join(` ${t("scouting.and")} `);
+  const names = (list: string[]) => [list.slice(0, -1).join(", "), ...list.slice(-1)].filter(Boolean).join(` ${t("scouting.and")} `);
   const why = (p: Strong): string => {
+    if (p.why === "elo") return t("scouting.fact.elo", { elo: p.elo, above: p.above });
     if (p.why === "hot") return t("scouting.fact.hot", { kd: fixed(p.kd), usual: fixed(p.usual) });
-    const fact = p.why === "opener" ? t("scouting.fact.opener", { rate: pct(p.rate), won: pct(p.won) }) : `K/D ${fixed(p.kd)}`;
+    const fact = p.why === "opener" ? t("scouting.fact.opener", { won: pct(p.won), n: p.n }) : `K/D ${fixed(p.kd)}`;
     return p.overall ? `${fact} (${t("scouting.allMaps")})` : fact;
   };
   const title = (item: PlanItem): string => {
@@ -71,8 +74,11 @@ export function MatchPlan({ plan, known, onShow }: { plan: PlanItem[]; known: bo
         return siteTitle(t, item);
       case "pairs":
         return t("scouting.do.pairs", { names: names(item.players.map((p) => p.name)) });
-      case "party":
-        return t("scouting.party", { names: item.names.join(", ") });
+      case "noAwp":
+        return t("scouting.do.noAwp");
+      // Someone strong is or may be next to them.
+      case "weak":
+        return t(item.spot ? "scouting.do.weakSpot" : "scouting.do.weak", { name: item.name });
       default:
         return t(`scouting.do.${item.kind}`, { name: item.name });
     }
@@ -81,20 +87,23 @@ export function MatchPlan({ plan, known, onShow }: { plan: PlanItem[]; known: bo
     switch (item.kind) {
       case "target":
       case "spot":
-        return t("scouting.fact.spot", { rounds: item.rounds, of: item.of, kd: fixed(item.kd) });
+        return `${item.kind === "target" ? `${t("scouting.tag.weak")} · ` : ""}${t("scouting.fact.spot", { rounds: item.rounds, of: item.of, kd: fixed(item.kd) })}`;
       case "awp":
         return (
           t("scouting.fact.awp", { share: pct(item.share) }) +
           (item.spot ? ` · ${t("scouting.fact.stands", { place: item.spot.place, rounds: item.spot.rounds, of: item.spot.of })}` : "")
         );
-      case "party":
-        return t("scouting.fact.party", { n: item.matches, of: item.of });
       case "rare":
-        return here(item.matches);
+      case "newcomer":
+        return t("scouting.fact.fewer", { here: here(item.matches), others: item.others });
+      case "form":
+      case "cold":
+        return t("scouting.fact.form", { kd: fixed(item.kd), usual: fixed(item.usual) });
+      case "noAwp":
+        return t("scouting.fact.noAwp", { share: pct(item.share) });
       case "ours":
-      case "best":
       case "weak":
-        return `${"elo" in item && item.elo ? `${item.elo} ELO · ` : ""}K/D ${fixed(item.kd)}${item.overall ? ` (${t("scouting.allMaps")})` : ""} · ${here(item.matches)}${"spot" in item && item.spot ? ` · ${t("scouting.fact.stands", { ...item.spot })}` : ""}`;
+        return `${item.kind === "weak" && item.spot ? `${t("scouting.tag.weak")} · ` : ""}K/D ${fixed(item.kd)}${item.overall ? ` (${t("scouting.allMaps")})` : ""} · ${"spot" in item && item.spot ? t("scouting.fact.stands", { ...item.spot }) : here(item.matches)}`;
       case "open":
         return item.insteadOf
           ? t("scouting.fact.openSwap", { name: item.name, won: pct(item.won), other: item.insteadOf.name, otherWon: pct(item.insteadOf.won), n: item.n, otherN: item.insteadOf.n })
@@ -121,7 +130,7 @@ export function MatchPlan({ plan, known, onShow }: { plan: PlanItem[]; known: bo
               <span className="block break-words text-[15px] font-semibold leading-snug text-[var(--text-primary)]">{title(item)}</span>
               <span className="mt-0.5 block break-words text-[13px] text-[var(--text-secondary)]">
                 {fact(item)}
-                {"overall" in item && item.overall && item.kind !== "weak" && item.kind !== "best" && item.kind !== "ours" && ` · ${t("scouting.allMaps")}`}
+                {"overall" in item && item.overall && item.kind !== "weak" && item.kind !== "ours" && ` · ${t("scouting.allMaps")}`}
               </span>
             </span>
           </>
@@ -130,7 +139,7 @@ export function MatchPlan({ plan, known, onShow }: { plan: PlanItem[]; known: bo
         return (
           <li key={item.kind}>
             {view ? (
-              <button type="button" onClick={() => onShow(view)} className={cn(row, "transition-colors hover:bg-[var(--surface-2)]")}>
+              <button type="button" onClick={() => onShow(view, item)} aria-pressed={item.kind === opened} className={cn(row, "transition-colors hover:bg-[var(--surface-2)]", item.kind === opened && "bg-[var(--accent-muted)]")}>
                 {body}
                 <MapIcon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-hover)]" role="img" aria-label={t("scouting.showOnMap")} />
               </button>

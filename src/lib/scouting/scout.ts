@@ -125,7 +125,7 @@ export async function scoutRoom(
   return {
     matchId: room.match_id ?? matchId,
     status: room.status,
-    faceitUrl: room.faceit_url?.replace("{lang}", "pl") ?? null,
+    faceitUrl: room.faceit_url ?? null,
     mapPool,
     pickedMap: picked,
     teams: [
