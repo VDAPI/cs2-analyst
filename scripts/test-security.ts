@@ -434,6 +434,7 @@ async function main() {
   const LIMITED: Record<string, string> = {
     "api/uploads/route.ts": "upload",
     "api/scouting/route.ts": "scouting",
+    "api/scouting/ground/route.ts": "scoutingGround",
     "api/coach/match/route.ts": "coach",
     "api/coach/plan/route.ts": "coach",
     "api/faceit/sync/route.ts": "sync",
