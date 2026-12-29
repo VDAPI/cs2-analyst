@@ -37,7 +37,7 @@ export async function DELETE(_req: Request, { params }: Props) {
 
 /**
  * PATCH /api/matches/[matchId]/notes/[noteId], only the author. With a body
- * (the same as for a new note): new words and drawing; the moment stays.
+ * (the same as for a new note): new words and drawing, unseen again; the moment stays.
  * Without one: shares an old private note with the team.
  */
 export async function PATCH(req: Request, { params }: Props) {
@@ -61,7 +61,8 @@ export async function PATCH(req: Request, { params }: Props) {
     if (!body.success) return NextResponse.json({ error: "Invalid note" }, { status: 400 });
     const { text, drawing } = body.data;
     const at = drawingAnchor(drawing.shapes) ?? { x: 0, y: 0 };
-    await prisma.mapNote.update({ where: { id: noteId }, data: { text, drawing, x: at.x, y: at.y } });
+    // New content is new to the team: who watched the old one hasn't seen this.
+    await prisma.mapNote.update({ where: { id: noteId }, data: { text, drawing, x: at.x, y: at.y, views: { deleteMany: {} } } });
     if (note.teamId) await announceNotes(matchId, note.teamId);
   } else {
     if (audience.kind !== "team" || !canShareNote(note, audience)) return notFound();

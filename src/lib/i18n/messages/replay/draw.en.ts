@@ -31,6 +31,7 @@ export const replayDrawEn = {
   share: "Show the team",
   edit: "Edit",
   remove: "Delete",
+  dropChange: "Drop the change",
   removeSure: "Sure?",
   failed: "That didn't work. Try again.",
   watch: "Watch in order",

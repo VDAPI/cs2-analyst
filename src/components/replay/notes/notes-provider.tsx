@@ -5,7 +5,8 @@ import type { ReplayNote } from "@/lib/replay/notes";
 import type { ReplayViewer } from "@/lib/replay/types";
 import { useReplayPlayer } from "@/stores/replay-player";
 import { useClipStore } from "../clip/clip-store";
-import { createNotesStore, focusNow, NotesContext, sketchEmpty, useNotes, useNotesApi } from "./notes-store";
+import { createNotesStore, focusNow, NotesContext, sketchEmpty, unsaved, useNotes, useNotesApi } from "./notes-store";
+import { readUnsaved, storeUnsaved } from "./unsaved";
 
 export interface NotesProviderProps {
   matchId: string;
@@ -37,6 +38,17 @@ export function NotesProvider({ matchId, viewer, children }: NotesProviderProps)
       unsubscribe();
     };
   }, [store]);
+
+  // Not saved yet: waits in this browser too.
+  const { userId } = viewer;
+  useEffect(() => {
+    if (!store.getState().canWrite) return;
+    const left = readUnsaved(matchId, userId);
+    if (left.length > 0) store.setState((s) => ({ drafts: [...left, ...s.drafts] }));
+    return store.subscribe((s, was) => {
+      if (s.sketch !== was.sketch || s.drafts !== was.drafts) storeUnsaved(matchId, userId, unsaved(s));
+    });
+  }, [store, matchId, userId]);
 
   return (
     <NotesContext.Provider value={store}>

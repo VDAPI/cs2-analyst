@@ -19,7 +19,7 @@ export function NotesList() {
   const canWrite = useNotes((s) => s.canWrite);
   const drafts = useNotes((s) => s.drafts);
   const drawing = useNotes((s) => s.drawing);
-  const sketch = useNotes((s) => (s.sketch && !sketchEmpty(s.sketch) && (s.sketch.noteId ? !s.drawing : s.drawing || s.sketch.text.trim()) ? s.sketch : null));
+  const sketch = useNotes((s) => (s.sketch && !sketchEmpty(s.sketch) && !(s.sketch.noteId && s.drawing) ? s.sketch : null));
   const editing = useNotes((s) => (s.drawing ? s.sketch?.noteId : null));
   const current = useCurrentNote();
   const list = useRef<HTMLOListElement>(null);

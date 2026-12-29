@@ -31,6 +31,7 @@ export const replayDrawPl = {
   share: "Pokaż drużynie",
   edit: "Popraw",
   remove: "Usuń",
+  dropChange: "Porzuć zmianę",
   removeSure: "Na pewno?",
   failed: "Nie udało się. Spróbuj ponownie.",
   watch: "Obejrzyj po kolei",

@@ -34,11 +34,14 @@ export interface Sketch {
 
 const hasText = (s: Sketch): boolean => s.text.trim() !== "";
 export const sketchEmpty = (s: Sketch | null): boolean => !s || (s.shapes.length === 0 && !hasText(s));
-/** Worth a place on the list: new words, or a saved note changed, that nobody saved yet. */
+/** Worth a place on the list: a new sketch, or a saved note changed, that nobody saved yet. */
 const keeps = (s: Sketch, notes: ReplayNote[]): boolean => {
-  if (s.noteId === null) return hasText(s);
-  return !sketchEmpty(s) && (s.past.length > 0 || s.text !== notes.find((n) => n.id === s.noteId)?.text);
+  if (sketchEmpty(s)) return false;
+  return s.noteId === null || (s.past.length > 0 || s.text !== notes.find((n) => n.id === s.noteId)?.text);
 };
+/** Everything nobody saved yet, the sketch under the pencil too. */
+export const unsaved = ({ sketch, drafts, notes }: Pick<NotesState, "sketch" | "drafts" | "notes">): Sketch[] =>
+  sketch && keeps(sketch, notes) ? [...drafts, sketch] : drafts;
 
 export interface NotesState {
   viewerId: string;
@@ -55,7 +58,7 @@ export interface NotesState {
   color: NoteColor;
   /** The one being drawn, or drawn last. */
   sketch: Sketch | null;
-  /** Older ones with words, waiting on the list. */
+  /** Older ones, waiting on the list. */
   drafts: Sketch[];
   /** The line under the finger right now, for the live session. */
   stroke: NoteShape | null;
@@ -69,14 +72,14 @@ export interface NotesState {
   /**
    * Draws here and now; the pencil never moves playback. A drawing without
    * words that is on the map at this moment comes along and goes on, any other
-   * one gives way to the new one; a sketch with words waits on the list.
+   * sketch waits on the list.
    */
   startDrawing: () => void;
   /** Goes back to a waiting sketch, at its moment. */
   openDraft: (id: string) => void;
   /** Changes the words and the drawing of the viewer's own saved note. */
   editNote: (note: ReplayNote) => void;
-  /** Leaves the tools. The sketch stays at its moment until the next one, on the list only with words; a changed note stays there changed until it is saved or dropped. */
+  /** Leaves the tools. The sketch, or a changed note, waits on the list until it is saved or dropped. */
   stopDrawing: () => void;
   setTool: (tool: DrawTool) => void;
   setColor: (color: NoteColor) => void;
@@ -127,11 +130,7 @@ export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreAp
       request++;
       set({ notes: orderNotes(notes), status: "ready" });
     };
-    /** Drafts with the last sketch among them when it is worth keeping. */
-    const putAside = (): Sketch[] => {
-      const { sketch, drafts, notes } = get();
-      return sketch && keeps(sketch, notes) ? [...drafts, sketch] : drafts;
-    };
+    const putAside = (): Sketch[] => unsaved(get());
     /** Takes the pencil to the sketch's own moment. */
     const drawAt = (sketch: Sketch, drafts: Sketch[]) => {
       const player = useReplayPlayer.getState();
@@ -180,7 +179,7 @@ export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreAp
           if (Math.abs(sketch.tick - tick) <= 1) return drawAt(sketch, get().drafts);
           if (!hasText(sketch) && noteAlpha(sketch.tick, tick) > 0) return drawAt({ ...sketch, ...now }, get().drafts);
         }
-        const fresh: Sketch = { id: `s${++sketches}`, noteId: null, ...now, shapes: [], text: "", maxText: textLimit(), past: [] };
+        const fresh: Sketch = { id: `s${Date.now().toString(36)}-${++sketches}`, noteId: null, ...now, shapes: [], text: "", maxText: textLimit(), past: [] };
         drawAt(fresh, putAside());
       },
       openDraft: (id) => {

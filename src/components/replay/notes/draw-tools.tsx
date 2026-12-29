@@ -300,12 +300,14 @@ export function DrawTools({ frame }: { frame: RefObject<HTMLDivElement | null> }
               className={cn(
                 // Whole lines only: the frame around it has the padding.
                 "block h-6 max-h-[120px] w-full resize-none overflow-y-auto bg-transparent text-base leading-6 text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus-visible:shadow-none lg:h-5 lg:max-h-20 lg:text-sm lg:leading-5",
+                // Low phone, all tools in sight: the timeline stays in sight too.
+                docked && !typing && !sheet && "max-h-12",
                 // Two lines at once, so the map gives up the space only once.
                 long && "lg:h-10"
               )}
             />
             {left <= LAST_CHARS && (
-              <span aria-live="polite" className={cn("ml-2 shrink-0 self-end font-mono text-xs leading-6 lg:leading-5", left > 0 ? "text-[var(--text-secondary)]" : "font-semibold text-[var(--mistake)]")}>
+              <span aria-live={left === LAST_CHARS || left <= 0 ? "polite" : "off"} className={cn("ml-2 shrink-0 self-end font-mono text-xs leading-6 lg:leading-5", left > 0 ? "text-[var(--text-secondary)]" : "font-semibold text-[var(--warning)]")}>
                 {left}
               </span>
             )}

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Check, EyeOff, Lock, Pencil, Trash2, Users } from "lucide-react";
+import { Check, EyeOff, Lock, Pencil, Trash2, Undo2, Users } from "lucide-react";
 import { useToast } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { fmtClock } from "@/lib/replay/clock";
@@ -55,23 +55,25 @@ function Row({
   );
 }
 
-/** Trash that asks once more in place. */
-function RemoveButton({ onRemove }: { onRemove: () => void }) {
+/** Asks once more in place. `change` = only what was changed goes, the saved note stays. */
+function RemoveButton({ onRemove, change = false }: { onRemove: () => void; change?: boolean }) {
   const t = useT();
+  const label = t(change ? "replay2d.draw.dropChange" : "replay2d.draw.remove");
+  const Icon = change ? Undo2 : Trash2;
   const { asking, press } = useAskTwice(onRemove);
   return (
     <button
       type="button"
       onClick={press}
-      aria-label={t(asking ? "replay2d.draw.removeSure" : "replay2d.draw.remove")}
-      title={t("replay2d.draw.remove")}
+      aria-label={asking ? t("replay2d.draw.removeSure") : label}
+      title={label}
       className={cn(
         "mr-1 flex h-10 min-w-10 pointer-coarse:h-11 pointer-coarse:min-w-11 shrink-0 items-center justify-center rounded-lg text-xs font-semibold transition-colors",
         focusRing,
         asking ? "bg-[var(--mistake-muted)] px-2.5 text-[var(--mistake)]" : "text-[var(--text-tertiary)] hover:bg-[var(--surface-4)] hover:text-[var(--mistake)]"
       )}
     >
-      {asking ? t("replay2d.draw.removeSure") : <Trash2 className="h-4 w-4" aria-hidden />}
+      {asking ? t("replay2d.draw.removeSure") : <Icon className="h-4 w-4" aria-hidden />}
     </button>
   );
 }
@@ -211,7 +213,7 @@ export function SketchRow({ sketch, current }: { sketch: Sketch; current: boolea
       round={sketch.round}
       current={current}
       onOpen={() => pencil(() => store.getState().openDraft(sketch.id))}
-      side={<RemoveButton onRemove={() => store.getState().dropSketch(sketch.id)} />}
+      side={<RemoveButton change={sketch.noteId !== null} onRemove={() => store.getState().dropSketch(sketch.id)} />}
     >
       {sketch.text && <span className="block break-words text-[var(--text-primary)]">{sketch.text}</span>}
       <span className="text-[13px] text-[var(--accent-2)]">{t(sketch.noteId ? "replay2d.draw.unsaved" : "replay2d.draw.sketch")}</span>
