@@ -9,7 +9,7 @@ const TONE = { good: "var(--good)", worse: "var(--warning)" };
 const win = (w: number, l: number) => (w + l > 0 ? w / (w + l) : 0);
 
 /** Who wins their duels; a row shows only that player's on the list and the map below. */
-export async function DuelTable({ players, side, open, href }: { players: DuelPlayer[]; side: "CT" | "T"; open: string | null; href: (steamId: string | null) => string }) {
+export async function DuelTable({ players, side, open, note, href }: { players: DuelPlayer[]; /** A line under the table. */ note?: string | null; side: "CT" | "T"; open: string | null; href: (steamId: string | null) => string }) {
   const { t } = await getT();
   const sum = (f: (p: DuelPlayer) => number) => players.reduce((n, p) => n + f(p), 0);
   const mean = win(sum((p) => p.kills), sum((p) => p.deaths));
@@ -62,6 +62,7 @@ export async function DuelTable({ players, side, open, href }: { players: DuelPl
           </span>
         </Link>
       ))}
+      {note && <p className="px-3 pb-1.5 pt-1 text-xs text-[var(--text-secondary)] sm:px-5">{note}</p>}
     </div>
   );
 }

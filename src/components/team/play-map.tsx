@@ -1,6 +1,7 @@
+import { Fragment } from "react";
 import { cn } from "@/lib/utils/cn";
 import { getMapConfig } from "@/lib/utils/maps";
-import { alongRoute, cleanRoute, focusCrop, layoutLabels, mapCrop, radarPoint, routePath, splitByFloor, type LabelAsk, type XY } from "@/lib/team/play-map";
+import { alongRoute, cleanRoute, focusCrop, layoutLabels, leaderOf, mapCrop, radarPoint, routePath, splitByFloor, type LabelAsk, type XY } from "@/lib/team/play-map";
 import type { RadarCrop } from "@/lib/studio/radar-crop";
 import { SIDE_VAR } from "@/components/studio/tones";
 import type { Side } from "@/lib/studio/rounds";
@@ -117,6 +118,8 @@ const CHAR = 7.3;
 const textBox = (text: string, on = false) => ({ w: text.length * CHAR + (on ? 0 : 2), h: 13 });
 
 const SHADOW = "[text-shadow:0_0_3px_var(--canvas),0_0_3px_var(--canvas),0_0_6px_var(--canvas)]";
+/** Dots closer than this (screen pixels) leave a reader guessing whose name is whose. */
+const CROWD = 24;
 const ROUTE_BADGE = 22;
 /** Where along a route its "×3" may sit: past the stretch every lane shares and before the crowd at the site. */
 const BADGE_AT = [0.62, 0.5, 0.74, 0.38, 0.86, 0.25];
@@ -190,8 +193,9 @@ export function PlayMap({ map, label, players = [], routes = [], nades = [], lin
         ),
       });
     }
+    const crowded = (d: (typeof dots)[number]) => dots.some((o) => o !== d && Math.hypot(o.at[0] - d.at[0], o.at[1] - d.at[1]) * k < CROWD);
     for (const d of dots) {
-      if (d.name) texts.push({ at: d.at, r: d.badge != null ? 11 : 8, ...textBox(d.name), node: <span className={cn("font-mono text-xs font-semibold leading-none text-[var(--text-primary)]", SHADOW)}>{d.name}</span> });
+      if (d.name) texts.push({ at: d.at, far: crowded(d), r: d.badge != null ? 11 : 8, ...textBox(d.name), node: <span className={cn("font-mono text-xs font-semibold leading-none text-[var(--text-primary)]", SHADOW)}>{d.name}</span> });
     }
     for (const n of thrown) {
       if (!n.badge) continue;
@@ -211,7 +215,7 @@ export function PlayMap({ map, label, players = [], routes = [], nades = [], lin
       texts.push({ at: [x, y], on: true, r: 0, ...textBox(c.text, true), node: <span className="text-xs font-medium uppercase leading-none tracking-[0.04em] text-[var(--text-primary)] opacity-80 [text-shadow:0_0_4px_var(--canvas)]">{c.text}</span> });
     }
     const taken = [...dots.filter((d) => !d.name).map((d) => ({ at: d.at, r: 8 })), ...(plant ? [{ at: plant, r: 12 }] : []), ...ways.filter((w) => !w.faint).flatMap((w) => w.parts.flatMap((p) => ROUTE_STEPS.map((x) => ({ at: alongRoute(p, x), r: 3 }))))];
-    return layoutLabels(texts, crop, width, taken).flatMap((spot, i) => (spot ? [{ ...spot, node: texts[i].node }] : []));
+    return layoutLabels(texts, crop, width, taken).flatMap((spot, i) => (spot ? [{ ...spot, node: texts[i].node, leader: texts[i].far != null ? leaderOf(spot, texts[i]) : null }] : []));
   };
 
   return (
@@ -265,9 +269,13 @@ export function PlayMap({ map, label, players = [], routes = [], nades = [], lin
         {WIDTHS.map(({ width, className }) => (
           <div key={width} className={className}>
             {labels(width).map((l, i) => (
-              <At key={i} crop={crop} at={l.at} offset={[l.dx, l.dy]} className="whitespace-nowrap">
+              <Fragment key={i}>
+                {/* Whose name it is when the dots stand shoulder to shoulder. */}
+                {l.leader && <At crop={crop} at={l.at} offset={l.leader.from} style={{ width: l.leader.length, transform: `rotate(${l.leader.angle}deg)` }} className="h-px origin-left translate-x-0 translate-y-0 bg-[var(--text-primary)] opacity-70 shadow-[0_0_0_1px_var(--canvas)]">{null}</At>}
+              <At crop={crop} at={l.at} offset={[l.dx, l.dy]} className="whitespace-nowrap">
                 {l.node}
               </At>
+              </Fragment>
             ))}
           </div>
         ))}
@@ -340,7 +348,9 @@ function Nade({ nade }: { nade: { type: string; at: XY; from: XY[]; dim?: boolea
           <circle cx={f[0]} cy={f[1]} r={5} fill={color} />
         </g>
       ))}
-      <circle cx={x} cy={y} r={NADE_R[nade.type] ?? 14} fill={color} fillOpacity={0.35} stroke={color} strokeWidth={1.5} {...line} />
+      {/* The radar draws round things of its own (the silos of Nuke): a dark ring and a full edge tell a grenade from them. */}
+      <circle cx={x} cy={y} r={NADE_R[nade.type] ?? 14} stroke="var(--canvas)" strokeWidth={5} {...line} />
+      <circle cx={x} cy={y} r={NADE_R[nade.type] ?? 14} fill={color} fillOpacity={nade.type === "SMOKE" ? 0.5 : 0.4} stroke={color} strokeWidth={2.5} {...line} />
     </g>
   );
 }

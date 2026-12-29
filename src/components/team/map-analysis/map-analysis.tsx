@@ -9,7 +9,7 @@ import { getT } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { pluralForm } from "@/lib/i18n/translate";
 import type { AntiStratReport } from "@/lib/team/antistrat";
-import { aimsOf, BUY_FILTERS, buildView, duelPlayers, filterRounds, LAST_OPTIONS, MAP_VIEWS, mapHref, NADE_FILTERS, parseMapQuery, peopleTable, type BuyFilter, type MapQuery, type MapView, type RawQuery } from "@/lib/team/map-view";
+import { afterOpening, aimsOf, BUY_FILTERS, buildView, duelPlayers, filterRounds, LAST_OPTIONS, MAP_VIEWS, mapHref, NADE_FILTERS, parseMapQuery, peopleTable, type BuyFilter, type MapQuery, type MapView, type RawQuery } from "@/lib/team/map-view";
 import { cn } from "@/lib/utils/cn";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { siteCallouts } from "@/lib/team/play-map";
@@ -92,7 +92,9 @@ export async function MapAnalysis({
     for (const [k, v] of Object.entries(next)) if (v != null && v !== "") params.set(k, String(v));
     return `${path}?${params}`;
   };
-  const viewHref = (v: MapView) => href({ ...Object.fromEntries(OWN_FILTERS.map((k) => [k, null])), side: null, view: v });
+  // A side somebody picked goes along; the ones that a view opens with do not.
+  const picked = q.view !== "setups" && q.view !== "plays" && raw.side === q.side ? q.side : null;
+  const viewHref = (v: MapView) => href({ ...Object.fromEntries(OWN_FILTERS.map((k) => [k, null])), side: v === "setups" || v === "plays" ? null : picked, view: v });
   const options = <T extends string | number>(key: keyof MapQuery, any: string, values: Array<{ value: T; label: string }>): FilterOption[] => [
     { label: any, href: href({ [key]: null }), active: q[key] == null },
     ...values.map((v) => ({ label: v.label, href: href({ [key]: v.value }), active: q[key] === v.value })),
@@ -147,6 +149,13 @@ export async function MapAnalysis({
   // With one site picked: where they stand when they go there.
   const stood = q.view === "plays" && q.bomb ? rounds.filter((r) => (r.aim ?? "none") === q.bomb) : rounds;
   const people = q.view === "setups" || q.view === "plays" ? peopleTable(report, stood, side, t("teamMap.other")) : null;
+  // Nothing filtered: the rounds worth watching are the lost ones.
+  const watch =
+    filtered && view.playlist
+      ? { href: view.playlist, label: watchText(view.watch) }
+      : !filtered && view.lost
+        ? { href: view.lost.playlist, label: t(`teamMap.watchLost_${pluralForm(locale, view.lost.n)}`, { n: view.lost.n }) }
+        : null;
   const infoKey = INFO_KEY[q.view];
   const titles = whose === "own" ? OWN_TITLE : RIVAL_TITLE;
 
@@ -187,7 +196,7 @@ export async function MapAnalysis({
             ? {
                 id: "teammap.who",
                 title: t("teamMap.who"),
-                content: <DuelTable key="who" players={players} side={q.side ?? "CT"} open={q.player} href={(player) => href({ player })} />,
+                content: <DuelTable key="who" players={players} side={q.side ?? "CT"} open={q.player} note={q.player ? null : afterOpening(t, rounds)} href={(player) => href({ player })} />,
               }
             : undefined
         }
@@ -197,17 +206,17 @@ export async function MapAnalysis({
                 id: "teammap.people",
                 content: (
                   <Panel key="people" id="teammap.people" className="order-4" title={t(side === "CT" ? "teamMap.people" : "teamMap.peopleDefault")} actions={<InfoPopover label={t("teamMap.infoLabel")} className="ml-auto">{t("teamMap.infoPeople")}</InfoPopover>}>
-                    <PeopleTable table={people} side={side} playerLabel={t("teamMap.colPlayer")} />
+                    <PeopleTable table={people} side={side} playerLabel={t("teamMap.colPlayer")} other={t("teamMap.other")} />
                   </Panel>
                 ),
               }
             : undefined
         }
         action={
-          view.playlist && !shared && (filtered || q.side) ? (
-            <Link key="watch" href={view.playlist} className={cn(buttonVariants({ variant: "cta", size: "sm" }), "pointer-coarse:h-11")}>
+          watch && !shared ? (
+            <Link key="watch" href={watch.href} className={cn(buttonVariants({ variant: "cta", size: "sm" }), "pointer-coarse:h-11")}>
               <ListVideo aria-hidden className="h-4 w-4" />
-              {t(`teamMap.watch_${pluralForm(locale, view.watch)}`, { n: view.watch })}
+              {watch.label}
             </Link>
           ) : undefined
         }

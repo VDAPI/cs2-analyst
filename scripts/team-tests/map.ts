@@ -2,7 +2,8 @@
 import { createT } from "../../src/lib/i18n/translate";
 import { analyzeRival, type AntiStratMatch, type AntiStratReport, type RoundBreakdown, type RoundDuel } from "../../src/lib/team/antistrat";
 import { counted } from "../../src/lib/team/counted";
-import { aimsOf, buildView, duelPlayers, filterRounds, MAX_MOMENTS, mapHref, opponentNames, parseMapQuery, peopleTable, signOf, thinRoute, tickAt, weaponName, worthSplit } from "../../src/lib/team/map-view";
+import { afterOpening, aimsOf, buildView, duelPlayers, filterRounds, MAX_MOMENTS, mapHref, opponentNames, parseMapQuery, peopleTable, signOf, thinRoute, tickAt, timeToHit, usualRound, weaponName, worthRows } from "../../src/lib/team/map-view";
+import { layoutLabels, leaderOf } from "../../src/lib/team/play-map";
 import { nadeUse } from "../../src/lib/team/plays";
 
 const ids = ["1", "2", "3", "4", "5"];
@@ -102,7 +103,7 @@ export function run(check: (label: string, ok: boolean) => void) {
   ];
   const setups = items(report(ct), { view: "setups" });
   const [[main], [stack], [push]] = setups.data.groups.map((g) => g.items);
-  check("map view: setups say where the players are, one-offs folded into one line", main.title === "1 A · 2 Mid · 2 B" && main.cells.join() === "11/12,5/11" && main.aside === "1 Window · 1 Con" && main.worth === "vs full 5/9 · pistolet 0/2" && setups.data.groups[1].title === "Zagrane raz" && setups.data.groups[1].fold === 0 && stack.title === "5 A" && stack.cells.join() === "1/12,1/1");
+  check("map view: setups say where the players are, one-offs folded into one line", main.title === "1 A · 2 Mid · 2 B" && main.cells.join() === "11/12,5/11" && main.aside === "1 Window · 1 Con" && main.sub === undefined && main.facts?.[0].rows.map((x) => x.join(" ")).join() === "full vs full 5/9,pistolet 0/2" && setups.data.groups[1].title === "Zagrane raz" && setups.data.groups[1].fold === 0 && stack.title === "5 A" && stack.cells.join() === "1/12,1/1");
   check("map view: the lead opens the main setup and names who never moves", setups.data.lead?.map((f) => `${f.value} ${f.text}`).join("|") === "11/12 1 A · 2 Mid · 2 B|11/12 B: 2 graczy|12/12 p5 stoi A" && setups.data.lead[0].item === main.id);
   check("map view: a setup seen once has no typical picture, only its round", !stack.typical && stack.moments.length === 1 && !!main.typical);
   check("map view: early pushes apart, with who fought", push.title === "Top Mid" && push.cells.join() === "1/12,1:0" && push.sub === "p1 1");
@@ -196,9 +197,10 @@ export function run(check: (label: string, ok: boolean) => void) {
   check("map view: a clear gap to the average gets a colour and says so, the worst on top", tones.join("|") === "B worse|Con good|A even");
   const rows = (title: number) => duels[0].items[0].facts?.[title].rows.map((x) => x.join(" ")).join("|");
   check("map view: deaths say what they are part of, and the enemy's spots add up", rows(0) === "Top Mid 12:2" && rows(1) === "od AWP 2/2");
-  check("map view: how the first duel went and what it decided, then the best balance", items(dr, { view: "duels" }).data.lead?.map((f) => `${f.value} ${f.sub ?? ""}`).join("|") === "12/12 z nim rundy 6/12|12:0 ");
+  check("map view: how the first duel went and what it decided, then the best balance", items(dr, { view: "duels" }).data.lead?.map((f) => `${f.value} ${f.sub ?? ""}`).join("|") === "12/12 |12:0 najlepszy bilans");
+  check("map view: rounds with and without the first kill, only when there were both", afterOpening(t, dr.rounds) === null && afterOpening(t, fights.map((r, i) => (i < 6 ? { ...r, duels: [duel({ ours: true, killer: "e1", victim: "2" })] } : r))) === "Rundy z wygranym pierwszym kontaktem 3/6, z przegranym 3/6");
   const split = report([round("a", 2, "CT", { theirBuy: "full" }), round("a", 3, "CT", { theirBuy: "eco", won: true }), round("a", 4, "CT", { theirBuy: "full" }), round("a", 1, "CT", { won: false })]);
-  check("map view: wins by what the round was worth add up, and say nothing when every round was full", worthSplit(t, split.rounds) === "vs full 2/2 · vs eco 1/1 · pistolet 0/1" && worthSplit(t, split.rounds.slice(0, 1)) === "");
+  check("map view: wins by what the round was worth add up", worthRows(t, split.rounds).map((x) => x.join(" ")).join(" · ") === "full vs full 2/2 · vs eco 1/1 · pistolet 0/1");
   const held = report(Array.from({ length: 8 }, (_, i) => round("a", i + 2, "CT", { won: i < 6, duels: i < 7 ? [duel()] : [] })));
   check("map view: rounds they led in players, and the ones they did not", items(held, { view: "rounds" }).data.lead?.map((f) => `${f.value} ${f.sub}`).join() === "6/7 bez przewagi 0/1");
   const stray = report([round("a", 15, "T", { won: false, aim: "B", plantS: 60, plantSite: "A", plantAt: [0, 0] })]);
@@ -245,6 +247,42 @@ export function run(check: (label: string, ok: boolean) => void) {
   };
   const stood = analyzeRival({ rival: ids, matches: [early], maps: { de_mirage: { sites: {}, place: (p) => `${p.x}` } } });
   check("map view: a T who died before 1:40 counts where he last stood, as on CT", stood.rounds[0].positions.length === 5 && stood.rounds[0].positions.filter((p) => p.dead).map((p) => p.place).join() === "100" && peopleTable(stood, stood.rounds, "T", "inne").rows.every((x) => x.of === 1));
+
+  // What the critic asked for in the third round.
+  const at = (spots: string[], over: Partial<RoundBreakdown> = {}, nr = 2) => round("u", nr, "CT", { positions: spots.map((place, i) => ({ steamId: ids[i], place, x: i, y: 0 })), ...over });
+  const usualOnes = [at(["Bombsite B", "Jungle"], {}, 2), at(["Bombsite B", "Jungle"], {}, 3), at(["Bombsite B", "Jungle"], {}, 4), at(["Bombsite B", "Bombsite A"], {}, 5)];
+  check("map view: the typical round has everybody at his usual spot, alive", usualRound("de_mirage", [usualOnes[3], usualOnes[0]], usualOnes) === usualOnes[0] && usualRound("de_mirage", [at(["Bombsite B", "Jungle"], { positions: usualOnes[0].positions.map((p) => ({ ...p, dead: true })) }), usualOnes[1]], usualOnes) === usualOnes[1] && usualRound("de_mirage", [], usualOnes) === null);
+  const planted = items(report([at(["Bombsite B"], { plantS: 40, plantSite: "B" }, 2), at(["Bombsite B"], { plantS: 40, plantSite: "B" }, 3), at(["Bombsite B"], {}, 4)]), { view: "setups" }).data.groups[0].items[0];
+  check("map view: a setup says where the bomb goes down against it", planted.sub === "plant B 2");
+  const noFull = items(report([at(["Bombsite B"], { theirBuy: "eco" }, 2), at(["Bombsite B"], { theirBuy: "eco" }, 3)]), { view: "setups" }).data.groups[0].items[0];
+  check("map view: a setup never seen against a full buy says so", noFull.sub === "bez rund vs full");
+  const gap = (nr: number, hitS: number | null, s: number) => ({ r: round("a", nr, "T", { hitS }), g: { type: "SMOKE", place: "Shop", s, by: "1", from: null } });
+  const time = timeToHit([gap(13, 40, 30), gap(14, 40, 20), gap(15, 40, 28), gap(16, 40, 45), gap(17, null, 10)]);
+  check("map view: the time after a grenade is the median of three entries, one after them does not count", time.s === 12 && time.late === null && timeToHit([gap(13, 40, 30), gap(14, 40, 20)]).s === null);
+  const lateTime = timeToHit([gap(13, 40, 41), gap(14, 40, 45), gap(15, 40, 50), gap(16, 40, 10)]);
+  check("map view: a grenade that lands when they are in already says so", lateTime.s === null && lateTime.late?.n === 3 && lateTime.late.of === 4);
+  const wall = report([13, 14].map((n) => round("a", n, "T", { thrown: [smoke("1", "Side Alley", 0), smoke("2", "Side Alley", 0, 2000), smoke("3", "Side Alley", 0, 4000)].slice(0, n === 13 ? 3 : 2) })));
+  const [wallItem] = items(wall, { view: "utility" }).data.groups[0].items;
+  check("map view: landings of one grenade have letters, the same ones in a round", wallItem.typical?.marks.g?.map((g) => g.key).join() === "a,b" && wallItem.moments[0].marks.g?.map((g) => g.key ?? "-").join() === "a,b,-");
+  const same = report([13, 14].map((n) => round("a", n, "T", { thrown: [{ ...smoke("1", "Shop", 0) }] })));
+  check("map view: a grenade thrown from where it lands does not say from where", items(same, { view: "utility" }).data.groups[0].items[0].sub === "p1");
+  // Seven grenades more often than the smokes, a flash and a smoke with the same count.
+  const top = report([13, 14, 15, 16, 17, 18, 19].map((n) => round("a", n, "T", { thrown: [nade("HE", "Middle", 0, 5), ...(n < 19 ? [nade("SMOKE", "Shop", 3000, 5), nade("FLASH", "Shop", 6000, 5), nade("MOLOTOV", "Shop", 9000, 5)] : [])] })));
+  check("map view: the most thrown grenade is always on top, then what closes a view", items(top, { view: "utility" }).data.lead?.map((f) => `${f.text} ${f.value}`).join() === "HE Mid 7/7,Smoke Market 6/7,Molotov Market 6/7");
+  check("map view: what announces a site has its own group", set.data.groups[0].title === "Zapowiadają stronę" && set.data.groups[0].items.length === 2);
+  const once = items(report([splitA(13, ["Palace", "Connector"]), { ...splitA(14, ["Palace", "Connector"]), site: null, hitS: null, aim: "A" }]), { view: "plays" }).data.groups[0].items[0];
+  check("map view: one entry in two rounds shows its time and that it was one", once.cells[1] === "1:25" && once.notes?.[1] === "1/2");
+  const names = report([...[2, 3].map((n) => round("a", n, "CT", { thrown: [nade("MOLOTOV", "Shop", 0, 10)] })), ...[4, 5, 6].map((n) => round("a", n, "CT", { positions: SPOTS.map(([, x, y], i) => ({ steamId: ids[i], place: "Bombsite A", x, y })), thrown: [nade("MOLOTOV", "Middle", 40, 10)] }))]);
+  const setupNades = items(names, { view: "setups" }).data;
+  check("map view: a grenade has one name on every view, also in a setup where most of its throws had another", items(names, { view: "utility", side: "CT" }).data.groups[0].items[0].title === "Molotov Mid" && setupNades.groups[0].items.every((i) => i.typical?.marks.g?.every((g) => setupNades.places[g.place] === "Mid")));
+  const lostOnes = items(ends, { view: "rounds" }).lost;
+  check("map view: with nothing filtered there is a playlist of the lost rounds", lostOnes?.n === 2 && lostOnes.playlist.includes("round=1"));
+  const box = { w: 40, h: 14, r: 8 };
+  const right = leaderOf({ at: [0, 0], dx: 48, dy: 0 }, box);
+  check("play map: a name away from its dot gets a line back, one right at it does not", right?.from[0] === 8 && right.length === 20 && right.angle === 0 && leaderOf({ at: [0, 0], dx: 32, dy: 0 }, box) === null);
+  // Two dots side by side, the left one's name asked first: to the right its line would run over the other dot.
+  const [left] = layoutLabels([{ at: [500, 500], far: true, ...box }, { at: [518, 500], far: true, ...box }], { x: 0, y: 0, w: 1024, h: 1024 }, 1024);
+  check("play map: the line to a name does not cross somebody else's dot", !!left && !(left.dx > 0 && left.dy === 0));
   check("map view: an empty report has empty views", ["setups", "plays", "utility", "duels", "rounds"].every((view) => items(report([]), { view }).data.groups.length === 0));
 
   const known = [{ name: "Wilki", steamIds: ["7", "8", "9"] }, { name: "Kruki", steamIds: ["1", "2"] }];

@@ -14,6 +14,7 @@ import type { EventLine, ItemTone, Marks, Moment, NadeMark, ViewData, ViewGroup,
 import { focusCrop, mapCrop, onLowerFloor, radarPoint, type XY } from "@/lib/team/play-map";
 import { NADE_VAR, PlayMap, type PlayMapCallout } from "../play-map";
 import { Lead } from "./lead";
+import { unbroken } from "./unbroken";
 import { MapPick } from "./map-overlay";
 import { drawMarks, nadeBadge } from "./marks";
 import { ScrollStrip } from "./scroll-strip";
@@ -23,7 +24,7 @@ import { ToBoard } from "./to-board";
 const MAP_FIT = "relative mx-auto lg:max-w-[max(24rem,var(--fit))]";
 const mapFit = (map: string) => {
   const { w, h } = focusCrop(map, []);
-  return { "--fit": `calc((100dvh - 27rem) * ${(w / h).toFixed(3)})` } as React.CSSProperties;
+  return { "--fit": `calc((100dvh - 27.5rem) * ${(w / h).toFixed(3)})` } as React.CSSProperties;
 };
 
 interface ExplorerProps {
@@ -108,7 +109,7 @@ export function Explorer({ view, map, mapName, data, title, info, empty, callout
     if (box && (box.top < -40 || box.top > window.innerHeight * 0.6)) mapBox.current?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
 
-  const facts = lead ?? (data.lead && <Lead facts={data.lead} color={SIDE_VAR[data.groups[0]?.items[0]?.side ?? "CT"]} onPick={pickItem} />);
+  const facts = lead ?? (data.lead && <Lead facts={data.lead} color={items.every((i) => i.side === items[0].side) ? SIDE_VAR[items[0]?.side ?? "CT"] : "var(--text-primary)"} onPick={pickItem} />);
   const wideOnly = "hidden @[60rem]/studio:block";
   const listId = `teammap.${view}`;
   const list = (
@@ -301,10 +302,9 @@ function Row({ item, active, onPick }: { item: ViewItem; active: boolean; onPick
               </span>
             )}
             {item.why && item.sub && " · "}
-            {item.sub}
+            {item.sub && unbroken(item.sub)}
           </span>
         )}
-        {item.worth && <span className="block text-xs leading-4 text-[var(--text-secondary)]">{item.worth}</span>}
         {item.bar != null && !item.round && (
           <span aria-hidden className="relative mt-1 block h-1 rounded-full bg-[var(--surface-3)]">
             <span className="block h-full rounded-full" style={{ width: `${Math.round(item.bar * 100)}%`, background: (item.tone && TONE_COLOR[item.tone]) ?? SIDE_VAR[item.side] }} />
@@ -315,6 +315,7 @@ function Row({ item, active, onPick }: { item: ViewItem; active: boolean; onPick
       {item.cells.map((c, i) => (
         <span key={i} className={cn("shrink-0 text-right font-mono text-sm tabular-nums", item.round ? "text-[var(--text-secondary)]" : "w-12 sm:w-14", i === 0 && !item.round ? "font-semibold text-[var(--text-primary)]" : "text-[var(--text-secondary)]")}>
           {c}
+          {item.notes?.[i] && <span className="block text-xs font-normal leading-4 text-[var(--text-secondary)]">{item.notes[i]}</span>}
         </span>
       ))}
     </button>
@@ -361,10 +362,10 @@ function Preview({ mapRef, view, map, mapName, data, items, visible, item, index
   const lowest = view === "rounds" || !item.typical ? 0 : -1;
   const step = (by: -1 | 1) => (view === "rounds" ? onItem(items[at + by].id) : onMoment(at + by));
 
-  const drawn = drawMarks(data, item, marks);
+  const drawn = drawMarks(map, data, item, marks);
   // The open one and the most usual others: every grenade at once is a map of dots.
   const others = view === "utility" ? visible.filter((i) => i !== item).slice(0, OTHERS_DRAWN).flatMap((i) => (i.typical?.marks.g ?? []).map((g) => ({ i, g }))) : [];
-  const nades = [...others.map(({ i, g }) => ({ type: g.type, x: g.at[0], y: g.at[1], dim: true, badge: String(i.nr) })), ...(drawn.nades ?? [])];
+  const nades = [...others.map(({ i, g }) => ({ type: g.type, x: g.at[0], y: g.at[1], dim: true, badge: `${i.nr}${g.key ?? ""}` })), ...(drawn.nades ?? [])];
   // Where they stood in the other rounds (setups), or before they went (plays).
   const cloud = index < 0 && (view === "setups" || view === "plays") ? item.moments.flatMap((m) => m.start ?? m.marks.p ?? []).map((p): XY => [p[0], p[1]]) : [];
   const spots =
@@ -380,9 +381,7 @@ function Preview({ mapRef, view, map, mapName, data, items, visible, item, index
   const crop = mapCrop(map, [...drawnPoints, ...pixels(picks.map((p) => p.at)).filter((p) => drawnPoints.some((q) => below(q) === below(p)))]);
   // A pill named "A" already says where A is.
   const named = callouts.filter((c) => !spots.some((s) => s.text.startsWith(`${c.text} `)));
-  // The typical picture is drawn from one round (`moments[0]`); its grenades are counted over all of them.
-  const source = index < 0 && (view === "setups" || view === "plays") ? t(marks.p ? "teamMap.standLegend" : "teamMap.routeLegend") : "";
-
+  const watchAll = !shared && item.playlist && watch ? { href: item.playlist, text: watch } : undefined;
   const cols = data.groups.find((g) => g.items.includes(item))?.cols ?? [];
   // The line under it already has the usual time.
   const time = moment || !item.cells.includes(clock) ? clock : "";
@@ -411,11 +410,18 @@ function Preview({ mapRef, view, map, mapName, data, items, visible, item, index
               <Step label={t("teamMap.next")} disabled={at >= last} onClick={() => step(1)} Icon={ChevronRight} />
             </div>
             {time && <span className="font-mono text-sm tabular-nums text-[var(--text-secondary)] max-sm:hidden">{clock}</span>}
-            {!shared && <ReplayLink target={target} className="ml-auto max-sm:hidden" />}
+            {!shared && (
+              <div className="ml-auto flex items-center gap-2 max-sm:ml-1">
+                {teamId && view !== "duels" && (marks.p || marks.w || marks.g) && (
+                  <ToBoard teamId={teamId} map={map} side={item.side} name={item.title} marks={marks} players={marks.p ?? moment?.start ?? item.typical?.start ?? []} names={data.names} />
+                )}
+                <ReplayLink target={target} className="max-sm:hidden" />
+              </div>
+            )}
           </>
         }
       >
-        <div ref={mapRef} className="flex scroll-mt-14 flex-wrap items-baseline gap-x-4 gap-y-0.5 border-b border-[var(--border)] px-3 py-1.5 text-xs text-[var(--text-secondary)] sm:px-5">
+        <div ref={mapRef} className="flex scroll-mt-14 flex-wrap items-baseline @[60rem]/studio:min-h-11 @[60rem]/studio:items-center gap-x-4 gap-y-0.5 border-b border-[var(--border)] px-3 py-1.5 text-xs text-[var(--text-secondary)] sm:px-5">
           <p className="min-w-0 max-w-full max-sm:basis-full sm:flex-1">
             {item.round && (
               <span className="mr-1.5 font-mono" style={{ color: SIDE_VAR[item.side] }}>
@@ -423,20 +429,24 @@ function Preview({ mapRef, view, map, mapName, data, items, visible, item, index
               </span>
             )}
             <span className="text-[15px] font-semibold leading-5 text-[var(--text-primary)]">{item.title}</span>
-            {/* Side by side the list next to it says the rest. */}
-            {view !== "rounds" && [item.aside, item.sub, item.worth].map((x) => x && <span key={x} className="block leading-4 @[60rem]/studio:hidden">{x}</span>)}
+            {/* The list says the rest; stacked it is far below, so the numbers are here too. */}
+            {item.aside && <span className="block leading-4 @[60rem]/studio:hidden">{item.aside}</span>}
             {view === "rounds" && [item.why, ...item.cells].map((x) => x && ` · ${x}`)}
           </p>
-          <dl className="flex gap-x-3">
+          <dl className={cn("flex gap-x-3", watchAll && "@[60rem]/studio:hidden")}>
             {cols.map((c, i) => (
               <div key={c} className="flex items-baseline gap-1">
                 <dt>{c}</dt>
-                <dd className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">{item.cells[i]}</dd>
+                <dd className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">
+                  {item.cells[i]}
+                  {item.notes?.[i] && <span className="ml-1 font-normal text-[var(--text-secondary)]">{item.notes[i]}</span>}
+                </dd>
               </div>
             ))}
           </dl>
           {view === "rounds" && data.matches.length > 1 && <span className="ml-auto max-sm:hidden">{data.matches[match].label}</span>}
-          {source && cloud.length > 0 && <span>{source}</span>}
+          {/* Up here on a wide screen, away from the lime of the rounds won. */}
+          {watchAll && <WatchAll {...watchAll} className="ml-auto hidden @[60rem]/studio:inline-flex" />}
           {moment && clock && <span className="ml-auto font-mono tabular-nums sm:hidden">{clock}</span>}
         </div>
         <div className="bg-[var(--canvas)]">
@@ -461,19 +471,7 @@ function Preview({ mapRef, view, map, mapName, data, items, visible, item, index
         <div className={cn("flex flex-wrap items-end gap-x-4 gap-y-3 px-3 py-2.5 sm:flex-nowrap sm:px-5", view === "rounds" && (shared ? "hidden" : "sm:hidden"))}>
           {!shared && <ReplayLink target={target} size="block" className="sm:hidden" />}
           {view !== "rounds" && <Chips data={data} item={item} index={index} typicalName={item.typical && typicalName} onMoment={onMoment} />}
-          {!shared && (item.playlist || (teamId && view !== "duels")) && (
-            <div className="flex shrink-0 items-center gap-2 sm:ml-auto">
-              {item.playlist && watch && (
-                <Link href={item.playlist} className={cn(buttonVariants({ variant: "cta", size: "sm" }), "pointer-coarse:h-11")}>
-                  <ListVideo aria-hidden className="h-4 w-4" />
-                  {watch}
-                </Link>
-              )}
-              {teamId && view !== "duels" && (marks.p || marks.w || marks.g) && (
-                <ToBoard teamId={teamId} map={map} side={item.side} name={[item.title, view === "plays" && item.sub].filter(Boolean).join(" · ")} marks={marks} players={marks.p ?? moment?.start ?? item.typical?.start ?? []} names={data.names} />
-              )}
-            </div>
-          )}
+          {watchAll && <WatchAll {...watchAll} className="max-sm:w-full sm:ml-auto @[60rem]/studio:hidden" />}
         </div>
         {/* Last, so the buttons above stay where they are from round to round. */}
         {moment?.note && <p className="whitespace-pre-line px-3 pb-3 text-sm text-[var(--text-secondary)] sm:px-5">{moment.note}</p>}
@@ -504,7 +502,16 @@ function Preview({ mapRef, view, map, mapName, data, items, visible, item, index
   );
 }
 
-/** What the crosses and the numbers are, in one line. */
+function WatchAll({ href, text, className }: { href: string; text: string; className?: string }) {
+  return (
+    <Link href={href} className={cn(buttonVariants({ variant: "cta", size: "sm" }), "shrink-0 pointer-coarse:h-11", className)}>
+      <ListVideo aria-hidden className="h-4 w-4" />
+      {text}
+    </Link>
+  );
+}
+
+/** Whose death a cross is. */
 function DuelLegend({ side, own }: { side: "CT" | "T"; own?: boolean }) {
   const t = useT();
   const item = (color: string, mark: string, text: string) => (
@@ -519,7 +526,6 @@ function DuelLegend({ side, own }: { side: "CT" | "T"; own?: boolean }) {
     <p className="flex flex-wrap gap-x-4 gap-y-0.5 border-t border-[var(--border)] px-3 py-1.5 text-xs text-[var(--text-secondary)] sm:px-5">
       {item(SIDE_VAR[side], "×", t(own ? "teamMap.legendOwn" : "teamMap.legendUs"))}
       {item(SIDE_VAR[side === "CT" ? "T" : "CT"], "×", t("teamMap.legendThem"))}
-      {item("var(--text-primary)", "9:4", t("teamMap.legendSpot"))}
     </p>
   );
 }
@@ -583,7 +589,8 @@ function Chips({ data, item, index, typicalName, onMoment }: { data: ViewData; i
                     className={cn(
                       chip,
                       tag && "flex items-center gap-1.5 whitespace-nowrap",
-                      won ? "bg-[var(--accent-2)] font-semibold text-[var(--on-accent)]" : "bg-[var(--surface-3)] text-[var(--text-secondary)] ring-1 ring-inset ring-[var(--border-hover)]",
+                      "bg-[var(--surface-3)]",
+                      won ? "font-semibold text-[var(--accent-2)] shadow-[inset_0_-3px_0_var(--accent-2)]" : "text-[var(--text-secondary)] ring-1 ring-inset ring-[var(--border-hover)]",
                       i === index && current
                     )}
                   >
@@ -640,7 +647,7 @@ function Nades({ data, item, nades }: { data: ViewData; item: ViewItem; nades: N
               {t(nadeKey(g.type))} {data.places[g.place]}
             </span>
             <span className="block text-xs text-[var(--text-secondary)]">
-              {g.origins.length > 0 && `${t("teamMap.from", { place: listed(g.origins, data.places, g.share) })} · `}
+              {g.origins.length > 0 && g.origins[0][0] !== g.place && `${t("teamMap.from", { place: listed(g.origins, data.places, g.share) })} · `}
               {listed(g.by, data.names, g.share)}
             </span>
           </span>

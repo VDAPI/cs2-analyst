@@ -134,6 +134,8 @@ export interface LabelAsk {
   on?: boolean;
   /** Right next to its mark or not at all: for a mark that means nothing without knowing which label is its. */
   near?: boolean;
+  /** One of several marks shoulder to shoulder: further out, so the line back to its mark (`leaderOf`) can be seen. */
+  far?: boolean;
   /** Other marks it may belong to instead: a route's count can sit anywhere along it. */
   or?: XY[];
 }
@@ -153,8 +155,17 @@ const overlap = (a: Rect, b: Rect) => Math.max(0, Math.min(a[2], b[2]) - Math.ma
 const AROUND: XY[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 /** Pixels between a mark and its label: next to it, then further out. */
 const GAPS = [4, 14];
+const FAR_GAPS = [10, 20, 32];
 /** Share of a label another mark may cover before the label is better left out. */
 const MAX_COVERED = 0.45;
+/** A line to a label passes other dots at least this far (screen pixels) from their middle. */
+const DOT_CLEAR = 9;
+/** How far a point is from the line between two others. */
+function nearLine([x, y]: XY, [x1, y1]: XY, [x2, y2]: XY): number {
+  const len2 = (x2 - x1) ** 2 + (y2 - y1) ** 2 || 1;
+  const k = Math.min(1, Math.max(0, ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / len2));
+  return Math.hypot(x - x1 - k * (x2 - x1), y - y1 - k * (y2 - y1));
+}
 /** Clear pixels between two labels in one line. */
 const LABEL_GAP = 5;
 
@@ -185,7 +196,7 @@ export function layoutLabels(asks: LabelAsk[], crop: RadarCrop, width: number, t
       // Off the picture (the other floor): its label would hang on the edge, next to nothing.
       if (x < 0 || y < 0 || x > width || y > height) return;
       const centres: XY[] = a.on ? [[0, 0]] : [];
-      for (const gap of a.near ? GAPS.slice(0, 1) : GAPS) for (const [sx, sy] of AROUND) centres.push([sx * (a.w / 2 + a.r * (sx && sy ? 0.6 : 1) + gap), sy * (a.h / 2 + a.r * (sx && sy ? 0.6 : 1) + gap)]);
+      for (const gap of a.near ? GAPS.slice(0, 1) : a.far ? FAR_GAPS : GAPS) for (const [sx, sy] of AROUND) centres.push([sx * (a.w / 2 + a.r * (sx && sy ? 0.6 : 1) + gap), sy * (a.h / 2 + a.r * (sx && sy ? 0.6 : 1) + gap)]);
       centres.forEach(([ox, oy], j) => {
         // Slid back inside the picture: near an edge a label hangs a little off its mark's middle.
         const cx = Math.min(Math.max(x + ox, a.w / 2 + 2), width - a.w / 2 - 2);
@@ -198,7 +209,9 @@ export function layoutLabels(asks: LabelAsk[], crop: RadarCrop, width: number, t
         // A name closer to somebody else's dot than to its own is read as his.
         const mine = away(box, [x, y]);
         const stolen = !a.on && dots.some((d) => d !== at && away(box, px(d)) < mine) ? 0.2 : 0;
-        const cost = covered + stolen + j * 0.004 + nth * 0.05;
+        // Its line must not run over somebody else's dot on the way.
+        const crossed = a.far && dots.some((d) => d !== at && nearLine(px(d), [x, y], [cx, cy]) < DOT_CLEAR) ? 0.6 : 0;
+        const cost = covered + stolen + crossed + j * 0.004 + nth * 0.05;
         if (covered <= MAX_COVERED && (!best || cost < best.cost)) best = { spot: { at, dx: Math.round(cx - x), dy: Math.round(cy - y) }, box, cost };
       });
     });
@@ -206,6 +219,24 @@ export function layoutLabels(asks: LabelAsk[], crop: RadarCrop, width: number, t
     if (found) placed.push(found.box);
     return found?.spot ?? null;
   });
+}
+
+/** A line shorter than this says nothing the label's place does not. */
+const LEADER_FROM = 5;
+
+/**
+ * The line from a mark to its label, from the mark's edge to the box's, in
+ * screen pixels from the mark; null when the label sits right at it.
+ */
+export function leaderOf(spot: LabelSpot, box: { w: number; h: number; r: number }): { from: XY; length: number; angle: number } | null {
+  // The box's point closest to the mark.
+  const edge = (d: number, half: number) => Math.min(Math.max(0, d - half), d + half);
+  const end: XY = [edge(spot.dx, box.w / 2), edge(spot.dy, box.h / 2)];
+  const reach = Math.hypot(end[0], end[1]);
+  const length = reach - box.r;
+  if (length < LEADER_FROM) return null;
+  const k = box.r / reach;
+  return { from: [end[0] * k, end[1] * k], length: Math.round(length), angle: Math.round((Math.atan2(end[1], end[0]) * 180) / Math.PI) };
 }
 
 /** The point this far along a line, 0–1. */

@@ -1,15 +1,28 @@
 import type { PeopleTable as Table } from "@/lib/team/map-view";
 import { ScrollStrip } from "./scroll-strip";
 
+/** Characters that fit on a phone's line of places, a place's number and padding counted as four. */
+const LINE_CHARS = 42;
+
+/** A player's two or three main places by name, everything else as one number: a name is never cut. */
+function mainSpots(table: Table, counts: number[], other: string): Array<{ spot: string; n: number; rest?: boolean }> {
+  const named = counts.flatMap((n, j) => (n > 0 && j !== table.rest ? [{ n, spot: table.cols[j] }] : [])).sort((a, b) => b.n - a.n);
+  const all = counts.reduce((a, b) => a + b, 0);
+  let room = LINE_CHARS - other.length - 4;
+  const main = named.slice(0, 3).filter((x, i) => (room -= x.spot.length + 4) >= 0 || i === 0);
+  const left = all - main.reduce((sum, x) => sum + x.n, 0);
+  return left > 0 ? [...main, { spot: other, n: left, rest: true }] : main;
+}
+
 /** Rounds of each player at each position; the stronger the colour, the bigger the share of their rounds. */
-export function PeopleTable({ table, side, playerLabel }: { table: Table; side: "CT" | "T"; playerLabel: string }) {
+export function PeopleTable({ table, side, playerLabel, other }: { table: Table; side: "CT" | "T"; playerLabel: string; /** "inne": places too rare for a name of their own. */ other: string }) {
   const color = side === "CT" ? "var(--ct-blue)" : "var(--t-gold)";
   return (
     <>
     {/* A phone has no room for seven columns: every player's own places instead, most used first. */}
     <dl className="flex flex-col gap-2.5 px-3 py-3 sm:hidden">
       {table.rows.map((row, i) => {
-        const spots = row.counts.map((n, j) => ({ n, spot: table.cols[j], rest: j === table.rest })).filter((x) => x.n > 0).sort((a, b) => Number(a.rest) - Number(b.rest) || b.n - a.n);
+        const spots = mainSpots(table, row.counts, other);
         return (
           <div key={i}>
             <dt className="text-sm font-semibold text-[var(--text-primary)]">
@@ -18,9 +31,10 @@ export function PeopleTable({ table, side, playerLabel }: { table: Table; side: 
             </dt>
             <dd className="mt-1 flex gap-0.5">
               {spots.map(({ n, spot, rest }) => (
-                <span key={spot} style={{ flexGrow: n, background: `color-mix(in srgb, ${rest ? "var(--text-tertiary)" : color} ${Math.round(10 + (n / row.of) * 40)}%, var(--surface-1))` }} className="flex h-7 min-w-6 basis-0 items-center gap-1 overflow-hidden rounded-sm px-1.5 text-xs text-[var(--text-primary)]">
+                <span key={spot} style={{ flexGrow: n * 24, background: `color-mix(in srgb, ${rest ? "var(--text-tertiary)" : color} ${Math.round(10 + (n / row.of) * 40)}%, var(--surface-1))` }} className="flex h-7 shrink-0 basis-auto items-center gap-1 whitespace-nowrap rounded-sm px-1.5 text-xs text-[var(--text-primary)]">
+                  {rest && spot}
                   <b className="font-mono tabular-nums">{n}</b>
-                  {n * 5 >= row.of && <span className="truncate">{spot}</span>}
+                  {!rest && spot}
                 </span>
               ))}
             </dd>

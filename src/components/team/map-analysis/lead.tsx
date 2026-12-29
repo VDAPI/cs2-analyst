@@ -1,6 +1,7 @@
 "use client";
 
 import type { LeadFact } from "@/lib/team/map-view";
+import { unbroken } from "./unbroken";
 import { cn } from "@/lib/utils/cn";
 
 /** What the view says before anyone reads the list: at most three numbers; one that comes from an entry opens it. */
@@ -26,7 +27,7 @@ export function Lead({ facts, color, onPick, className }: { facts: LeadFact[]; c
               {f.value}
             </b>
             <span className="block break-words text-[13px] leading-4 text-[var(--text-primary)]">{f.text}</span>
-            {f.sub && <span className="block break-words text-xs leading-4 text-[var(--text-secondary)]">{f.sub}</span>}
+            {f.sub && <span className="block break-words text-xs leading-4 text-[var(--text-secondary)]">{unbroken(f.sub)}</span>}
           </>
         );
         return (

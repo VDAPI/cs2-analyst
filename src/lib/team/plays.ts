@@ -396,22 +396,31 @@ export function nadePlace(map: string, side: RoundBreakdown["side"], g: Pick<Thr
 }
 
 /**
+ * The name of every throw. One landing spot on the edge of two callouts is one
+ * grenade: it goes by the name most of its throws have. Over a few rounds that
+ * can be another name than over all of them, so a screen that counts parts of a
+ * side's rounds takes the names from the whole side and hands them to `nadeUse`.
+ */
+export function nadeNames(map: string, rounds: RoundBreakdown[], keep: (g: Thrown, r: RoundBreakdown) => boolean = () => true): Map<Thrown, string> {
+  const names = new Map<Thrown, string>();
+  for (const spot of nadeSpots(map, rounds, keep)) {
+    const top = topOf(spot.hits.flatMap(({ r, g }) => nadePlace(map, r.side, g) ?? []));
+    if (top) for (const { g } of spot.hits) names.set(g, top.key);
+  }
+  return names;
+}
+
+/**
  * The grenades of `rounds` by type and place, in most rounds first. This is
  * the only count screens may show: "Smoke CT 7/7" is the same everywhere for
  * the same rounds. `keep` leaves throws out (a type, one player), it is not
- * for a window around the hit.
+ * for a window around the hit. `names` = `nadeNames` of more rounds than these.
  */
-export function nadeUse(map: string, rounds: RoundBreakdown[], keep: (g: Thrown, r: RoundBreakdown) => boolean = () => true): NadeUse[] {
+export function nadeUse(map: string, rounds: RoundBreakdown[], keep: (g: Thrown, r: RoundBreakdown) => boolean = () => true, names: ReadonlyMap<Thrown, string> = nadeNames(map, rounds, keep)): NadeUse[] {
   const groups = new Map<string, { type: string; place: string; hits: Array<{ r: RoundBreakdown; g: Thrown }> }>();
-  // One landing spot on the edge of two callouts is one grenade: it goes by the name most of its throws have.
-  const usual = new Map<Thrown, string>();
-  for (const spot of nadeSpots(map, rounds, keep)) {
-    const top = topOf(spot.hits.flatMap(({ r, g }) => nadePlace(map, r.side, g) ?? []));
-    if (top) for (const { g } of spot.hits) usual.set(g, top.key);
-  }
   for (const r of rounds)
     for (const g of r.thrown) {
-      const place = g.type === "DECOY" || !keep(g, r) ? null : (usual.get(g) ?? nadePlace(map, r.side, g));
+      const place = g.type === "DECOY" || !keep(g, r) ? null : (names.get(g) ?? nadePlace(map, r.side, g));
       if (!place) continue;
       const key = `${g.type}|${place}`;
       const group = groups.get(key) ?? { type: g.type, place, hits: [] };
