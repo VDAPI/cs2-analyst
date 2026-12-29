@@ -175,6 +175,8 @@ export function layoutLabels(asks: LabelAsk[], crop: RadarCrop, width: number, t
   const own = asks.map((a) => square(a.at, a.on ? 0 : a.r));
   const others = taken.map((m) => square(m.at, m.r));
   const placed: Rect[] = [];
+  const dots = asks.filter((a) => !a.on).map((a) => a.at);
+  const away = (b: Rect, [x, y]: XY) => Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - y, 0, y - b[3]));
   return asks.map((a) => {
     const area = a.w * a.h;
     let best: { spot: LabelSpot; box: Rect; cost: number } | null = null;
@@ -193,7 +195,10 @@ export function layoutLabels(asks: LabelAsk[], crop: RadarCrop, width: number, t
         // Two numbers side by side read as one ("2" and "4" as 24).
         if (placed.some((p) => overlap([box[0] - LABEL_GAP, box[1], box[2] + LABEL_GAP, box[3]], p) > 1)) return;
         const covered = [...own, ...others].reduce((sum, m) => sum + overlap(box, m), 0) / area;
-        const cost = covered + j * 0.004 + nth * 0.05;
+        // A name closer to somebody else's dot than to its own is read as his.
+        const mine = away(box, [x, y]);
+        const stolen = !a.on && dots.some((d) => d !== at && away(box, px(d)) < mine) ? 0.2 : 0;
+        const cost = covered + stolen + j * 0.004 + nth * 0.05;
         if (covered <= MAX_COVERED && (!best || cost < best.cost)) best = { spot: { at, dx: Math.round(cx - x), dy: Math.round(cy - y) }, box, cost };
       });
     });
