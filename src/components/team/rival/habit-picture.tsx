@@ -16,7 +16,7 @@ export function HabitPicture({ ctx, habit: h, label, className }: { ctx: SheetCo
   if (map)
     return (
       <>
-        <PlayMap map={ctx.map!} label={label} focus="marks" aspect={1.35} callouts={ctx.callouts} {...map} className={cn(className, "max-[40rem]:hidden")} />
+        <PlayMap map={ctx.map!} label={label} focus="marks" aspect={1.35} callouts={ctx.callouts} {...map} className={cn(className, "hidden @[40rem]/studio:block")} />
         {/* On a phone the same thing low and wide: the next statement stays in sight. */}
         <PlayMap map={ctx.map!} label={label} focus="marks" aspect={PHONE_ASPECT} callouts={ctx.callouts} {...map} className="@[40rem]/studio:hidden" />
       </>

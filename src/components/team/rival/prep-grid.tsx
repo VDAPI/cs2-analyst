@@ -34,8 +34,9 @@ export interface SheetContext {
 const NADE_DOT: Record<string, string> = { SMOKE: "bg-[var(--smoke)]", MOLOTOV: "bg-[var(--molotov)]", FLASH: "bg-[var(--flash)]", HE: "bg-[var(--he)]" };
 
 /**
- * `pistol`: words beside the map, one under the other; `full`: words over a
- * large map, attack next to defence; `rare`: words, the map on request.
+ * `pistol`: one under the other, words over a low map, beside it once the
+ * sheet is wide; `full`: words over a large map, attack next to defence;
+ * `rare`: words, the map on request.
  */
 export type CellLook = "pistol" | "full" | "rare";
 
@@ -122,21 +123,19 @@ function Cell({ ctx, cell, look, start }: { ctx: SheetContext; cell: PrepCell; l
 
   return (
     <Fold start={start}>
-      <section aria-label={name} className={cn("flex min-w-0 flex-col bg-[var(--surface-1)]", beside && "@[40rem]/studio:grid @[40rem]/studio:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]")}>
-        <div className={cn("relative flex min-w-0 flex-col px-3 py-2.5 sm:px-5", beside && "@[40rem]/studio:pr-3")}>
+      <section aria-label={name} className={cn("flex min-w-0 flex-col bg-[var(--surface-1)]", beside && "grow @[84rem]/studio:grid @[84rem]/studio:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]")}>
+        <div className={cn("relative flex min-w-0 flex-col px-3 py-2.5 sm:px-5", beside && "@[84rem]/studio:pr-3")}>
           <header className="flex min-w-0 items-center gap-2 @[40rem]/studio:min-h-8">
             <h3 className="min-w-0 text-sm font-medium text-[var(--text-secondary)]">
               {view.moment} <span style={{ color }}>{view.side}</span>
             </h3>
-            {!beside && (
-              <span className="ml-auto hidden shrink-0 items-center gap-2 @[40rem]/studio:flex">
-                {board}
-                {drawn && look === "rare" && <MapToggle title={name} />}
-                {replay}
-              </span>
-            )}
+            <span className={cn("ml-auto hidden shrink-0 items-center gap-2 @[40rem]/studio:flex", beside && "@[84rem]/studio:hidden")}>
+              {board}
+              {drawn && look === "rare" && <MapToggle title={name} />}
+              {replay}
+            </span>
           </header>
-          <div className={cn("mt-1 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-x-5", !beside && "@[52rem]/studio:grid-cols-[minmax(0,1fr)_17.5rem]")}>
+          <div className={cn("mt-1 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-x-5", "@[52rem]/studio:grid-cols-[minmax(0,1fr)_19rem]", beside && "@[84rem]/studio:grid-cols-[minmax(0,1fr)]")}>
             <p className={cn("col-span-full pr-5 font-display text-[19px] font-semibold leading-tight @[40rem]/studio:pr-0", look === "full" && "@[40rem]/studio:text-[22px]")}>{view.title}</p>
             {view.figures.length > 0 && (
               <p className="col-span-full mt-1.5 flex flex-wrap items-baseline gap-x-4 text-sm text-[var(--text-secondary)]">
@@ -160,7 +159,7 @@ function Cell({ ctx, cell, look, start }: { ctx: SheetContext; cell: PrepCell; l
             <Nades view={view} />
           </div>
           {beside && (
-            <div className="mt-auto hidden items-center gap-2 pt-2.5 @[40rem]/studio:flex">
+            <div className="mt-auto hidden items-center gap-2 pt-2.5 @[84rem]/studio:flex">
               {replay}
               {board}
             </div>
@@ -177,9 +176,9 @@ function Cell({ ctx, cell, look, start }: { ctx: SheetContext; cell: PrepCell; l
         )}
         {/* At the bottom of the row: the two maps of a pair end, and so start, level. */}
         {drawn && (
-          <FoldBody wide={look !== "rare"} className={cn(beside ? "min-w-0 bg-[var(--canvas)] @[40rem]/studio:grid @[40rem]/studio:content-center" : "mt-auto")}>
-            <CellMap ctx={ctx} cell={cell} view={view} aspect={beside ? 0.95 : 1.35} className="max-[40rem]:hidden" />
-            <CellMap ctx={ctx} cell={cell} view={view} aspect={look === "full" ? 1.5 : PHONE_ASPECT} className="@[40rem]/studio:hidden" />
+          <FoldBody wide={look !== "rare"} className={cn("mt-auto", beside && "min-w-0 bg-[var(--canvas)] @[84rem]/studio:mt-0 @[84rem]/studio:grid @[84rem]/studio:content-center")}>
+            <CellMap ctx={ctx} cell={cell} view={view} aspect={beside ? 0.95 : 1.35} className={beside ? "hidden @[84rem]/studio:block" : "hidden @[40rem]/studio:block"} />
+            <CellMap ctx={ctx} cell={cell} view={view} aspect={look === "full" ? 1.5 : PHONE_ASPECT} className={beside ? "@[84rem]/studio:hidden" : "@[40rem]/studio:hidden"} />
           </FoldBody>
         )}
       </section>
