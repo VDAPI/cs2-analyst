@@ -121,6 +121,9 @@ const ROUTE_BADGE = 22;
 /** Where along a route its "×3" may sit: past the stretch every lane shares and before the crowd at the site. */
 const BADGE_AT = [0.62, 0.5, 0.74, 0.38, 0.86, 0.25];
 
+/** Points of a route a label would rather not cover. */
+const ROUTE_STEPS = Array.from({ length: 15 }, (_, i) => i / 14);
+
 /**
  * A still picture of a play: routes with how many went, grenades from where
  * to where and in how many rounds, a CT setup, duels, the plant. Same look as
@@ -155,7 +158,7 @@ export function PlayMap({ map, label, players = [], routes = [], nades = [], lin
     for (const s of [...spots].sort((a, b) => Number(!!b.active) - Number(!!a.active))) {
       texts.push({
         at: at(s.x, s.y),
-        on: true,
+        near: true,
         w: s.text.length * CHAR + 12,
         h: 20,
         r: 4,
@@ -207,7 +210,7 @@ export function PlayMap({ map, label, players = [], routes = [], nades = [], lin
       if (x < crop.x || y < crop.y || x > crop.x + crop.w || y > crop.y + crop.h) continue;
       texts.push({ at: [x, y], on: true, r: 0, ...textBox(c.text, true), node: <span className="text-xs font-medium uppercase leading-none tracking-[0.04em] text-[var(--text-primary)] opacity-80 [text-shadow:0_0_4px_var(--canvas)]">{c.text}</span> });
     }
-    const taken = [...dots.filter((d) => !d.name).map((d) => ({ at: d.at, r: 8 })), ...(plant ? [{ at: plant, r: 12 }] : [])];
+    const taken = [...dots.filter((d) => !d.name).map((d) => ({ at: d.at, r: 8 })), ...(plant ? [{ at: plant, r: 12 }] : []), ...ways.filter((w) => !w.faint).flatMap((w) => w.parts.flatMap((p) => ROUTE_STEPS.map((x) => ({ at: alongRoute(p, x), r: 3 }))))];
     return layoutLabels(texts, crop, width, taken).flatMap((spot, i) => (spot ? [{ ...spot, node: texts[i].node }] : []));
   };
 

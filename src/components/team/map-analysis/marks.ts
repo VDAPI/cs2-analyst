@@ -3,9 +3,9 @@ import type { PlayMapProps } from "../play-map";
 
 type Drawn = Pick<PlayMapProps, "players" | "routes" | "nades" | "lines" | "bomb">;
 
-/** Number on a grenade's mark, the same in the list under the map: the entry's own ("2", "2b") or the order in the picture. */
+/** Number on a grenade's mark, the same in the list under the map: the entry's own ("2", in one round "2a", "2b") or the order in the picture. */
 export const nadeBadge = (item: ViewItem, nades: NadeMark[], i: number) =>
-  item.nr == null ? String(i + 1) : nades.length > 1 ? `${item.nr}${String.fromCharCode(97 + (i % 26))}` : String(item.nr);
+  item.nr == null ? String(i + 1) : nades.length > 1 && !nades[i].share ? `${item.nr}${String.fromCharCode(97 + (i % 26))}` : String(item.nr);
 
 /** One entry's marks as `PlayMap` draws them. */
 export function drawMarks(data: ViewData, item: ViewItem, marks: Marks): Drawn {
