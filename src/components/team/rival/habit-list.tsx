@@ -10,24 +10,28 @@ import { habitColor, habitView } from "./habit-view";
 import { AddToPlan } from "./plan";
 import type { SheetContext } from "./prep-grid";
 
+/** From this many on the rows share the height of the pistols next to them; fewer would be stretched into empty boxes. */
+const FILL_FROM = 4;
+
 /** What the captain says out loud before the match: the number, the fact, our answer. Strongest first. */
 export function HabitList({ ctx, habits }: { ctx: SheetContext; habits: Habit[] }) {
+  const fill = habits.length >= FILL_FROM;
   return (
-    <ol className="flex min-w-0 grow flex-col divide-y divide-[var(--border)]">
+    <ol className={cn("flex min-w-0 grow flex-col divide-y divide-[var(--border)]", !fill && "[&>li:last-child]:border-b")}>
       {habits.map((h, i) => (
-        <HabitRow key={h.kind} ctx={ctx} habit={h} first={i === 0} />
+        <HabitRow key={h.kind} ctx={ctx} habit={h} first={i === 0} fill={fill} />
       ))}
     </ol>
   );
 }
 
-function HabitRow({ ctx, habit: h, first }: { ctx: SheetContext; habit: Habit; first: boolean }) {
+function HabitRow({ ctx, habit: h, first, fill }: { ctx: SheetContext; habit: Habit; first: boolean; fill: boolean }) {
   const view = habitView(ctx.t, ctx.names, h, ctx.maps);
   const picture = hasPicture(ctx, h);
   const r = h.rounds[0];
   return (
     <Fold start={first}>
-      <li className={cn("grid min-w-0 grow grid-cols-[minmax(0,1fr)]", picture && "@[40rem]/studio:grid-cols-[minmax(0,1fr)_168px]")}>
+      <li className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)]", fill && "grow", picture && "@[40rem]/studio:grid-cols-[minmax(0,1fr)_168px]")}>
         <div className="flex min-w-0 flex-col justify-center gap-1.5 px-3 py-2.5 sm:px-5 @[40rem]/studio:pr-3">
           <div className="relative -mx-3 -my-2.5 grid min-w-0 grid-cols-[80px_minmax(0,1fr)] gap-x-3 px-3 py-2.5 @[40rem]/studio:m-0 @[40rem]/studio:p-0">
             <div>
