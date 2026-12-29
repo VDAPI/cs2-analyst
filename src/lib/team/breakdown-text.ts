@@ -9,7 +9,7 @@ import type { MessageKey, TFunction } from "@/lib/i18n/translate";
 import type { AntiStratReport, BuyKind, RoundBreakdown } from "./antistrat";
 import { DEFAULT_PROBE_S } from "./antistrat";
 import { mapLanes, shortPlace } from "./map-lanes";
-import { commonPlay, ctSpotAt, playKey, playLanes, playName, playOf, type Play } from "./plays";
+import { ctSpotAt, groupName, playGroups, playName, playOf } from "./plays";
 
 /** Competitive round time (1:55) and bomb timer (0:40), seconds. */
 export const ROUND_TIME_S = 115;
@@ -96,7 +96,7 @@ function tPlay(t: TFunction, map: string, r: RoundBreakdown, nameOf: NameOf): TP
 }
 
 export interface RepeatedPlay {
-  /** "Split A · Con + Rampa" (the lanes, alphabetical). */
+  /** "A przez Con + Rampa" (the lanes, alphabetical). */
   label: string;
   rounds: number;
   wins: number;
@@ -107,28 +107,20 @@ export interface RepeatedPlay {
 
 /**
  * The team's plays that came back: T rounds at the same site through the same
- * ways in ("Split A · Con + Rampa"), at least twice, with the grenades they
+ * ways in ("A przez Con + Rampa"), at least twice, with the grenades they
  * usually go with. Over every demo of the report.
  */
 export function repeatedPlays(t: TFunction, report: AntiStratReport): RepeatedPlay[] {
   const map = reportLanes(report);
-  const groups = new Map<string, Array<{ r: RoundBreakdown; play: Play }>>();
-  for (const r of report.rounds) {
-    if (r.side !== "T") continue;
-    const play = playOf(map, r);
-    groups.set(playKey(play), [...(groups.get(playKey(play)) ?? []), { r, play }]);
-  }
-  return [...groups.values()]
-    .filter((g) => g.length >= 2)
-    .sort((a, b) => b.length - a.length)
+  return playGroups(map, report.rounds)
+    .filter((g) => g.rounds.length >= 2)
     .map((g) => {
-      const rounds = g.map((x) => x.r);
-      const play = commonPlay(g.map((x) => x.play));
+      const { rounds } = g;
       const util = new Map<string, number>();
       for (const r of rounds)
         for (const k of new Set(r.thrown.map((g) => `${utilName(t, g.type)} ${shortPlace(map, g.place)}`))) util.set(k, (util.get(k) ?? 0) + 1);
       return {
-        label: [playName(t, play), playLanes(play)].filter(Boolean).join(" · "),
+        label: groupName(t, g),
         rounds: rounds.length,
         wins: rounds.filter((r) => r.won).length,
         utility: [...util.entries()]

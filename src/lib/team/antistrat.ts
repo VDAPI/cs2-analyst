@@ -33,7 +33,7 @@ import { flatPoint } from "./play-map";
 import type { FinalSide } from "./roster";
 
 /** Bump when the analysis or its output shape changes: cached reports are rebuilt. */
-export const ANTISTRAT_VERSION = 15;
+export const ANTISTRAT_VERSION = 16;
 
 /** Routes of a T round with a hit are followed this long after it. */
 export const PATH_AFTER_HIT_S = 8;
@@ -49,6 +49,8 @@ export const SETUP_PROBE_S = ANCHOR_DELAY_S;
 export const SITE_RADIUS = 450;
 /** Setup zone (who defends A / mid / B) on maps without named CT positions. */
 export const SETUP_RADIUS = 800;
+/** 1:15 on the clock: a CT setup has settled by then and most attacks have not started. */
+export const SITE_PROBE_S = 40;
 export { TRADE_S };
 /** Route points are kept when the player moved this far since the last one. */
 export const ROUTE_STEP = 200;
@@ -325,6 +327,8 @@ export interface RoundBreakdown {
   round: number;
   side: Side;
   buy: BuyKind;
+  /** The other team's buy, by the same rules; null when their money isn't stored. */
+  theirBuy: BuyKind | null;
   won: boolean;
   /** Tick to open the 2D replay at (the hit on T, the setup probe on CT). */
   tick: number;
@@ -366,10 +370,12 @@ export interface RoundBreakdown {
   aliveAtPlant: { ours: number; theirs: number } | null;
   playersOnSite: number;
   lurkers: string[];
+  /** T: opponents alive on each bombsite and right around it at SITE_PROBE_S; null when the round was over or the bomb down by then. */
+  theirsOnSite: { A: number; B: number } | null;
   /** Seconds from freeze end to the round's end, and how it ended (Round.winReason). */
   endS: number;
   endReason: string;
-  /** Every kill of the round in order. */
+  /** Every kill of the round in order, none from after its end. */
   duels: RoundDuel[];
   /** Score after the round, the analysed team first. */
   score: [number, number];
@@ -485,6 +491,9 @@ export function buyKind(roundNumber: number, avgEquip: number, wonPistol = false
   if (avgEquip < FULL_BUY_EQUIP) return "force";
   return "full";
 }
+
+/** They had bought in full: the rounds a win or a loss says something about the play. */
+export const versusFull = (r: Pick<RoundBreakdown, "theirBuy">): boolean => r.theirBuy === "full";
 
 export function paceOf(hitS: number): Pace {
   return hitS < FAST_HIT_S ? "fast" : hitS > LATE_HIT_S ? "late" : "default";
@@ -706,6 +715,7 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
     // The five who played, stand-ins included: a round is the whole team's.
     // Player lines and roles stay with the known roster.
     const inRival = new Set(m.players.filter((p) => p.team === m.rivalSide).map((p) => p.steamId));
+    const against = new Set(m.players.filter((p) => p.team !== m.rivalSide).map((p) => p.steamId));
     for (const p of m.players) names[p.steamId] ??= p.name;
     const bump = (s: RivalPlayer | undefined) => {
       if (s) s.awpKills++;
@@ -740,9 +750,9 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
         tick,
       });
 
-      const kills = m.kills
-        .filter((k) => k.roundNumber === round.number)
-        .sort((a, b) => a.tick - b.tick);
+      // Frags in the seconds after the result decide nothing any more.
+      const allKills = m.kills.filter((k) => k.roundNumber === round.number).sort((a, b) => a.tick - b.tick);
+      const kills = allKills.filter((k) => k.tick <= round.endTick);
       const awpKills = kills
         .filter((k) => inRival.has(k.attackerSteamId) && /awp/i.test(k.weapon ?? ""))
         .map((k) => ({
@@ -758,15 +768,14 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
         m.bombs
           .filter((b) => b.roundNumber === round.number && b.type === "PLANTED")
           .sort((a, b) => a.tick - b.tick)[0] ?? null;
-      const econ = m.economy.filter(
-        (e) => e.roundNumber === round.number && inRival.has(e.steamId),
-      );
-      const avgEquip = econ.length
-        ? econ.reduce((s, e) => s + e.equipValue, 0) / econ.length
-        : FULL_BUY_EQUIP;
-      const buy = buyKind(round.number, avgEquip, prevWon.get(round.number - 1) === true);
+      const money = m.economy.filter((e) => e.roundNumber === round.number);
+      const econ = money.filter((e) => inRival.has(e.steamId));
+      const theirEcon = money.filter((e) => against.has(e.steamId));
+      const equip = (es: TacticsEcon[]) => es.reduce((s, e) => s + e.equipValue, 0) / es.length;
+      const buy = buyKind(round.number, econ.length ? equip(econ) : FULL_BUY_EQUIP, prevWon.get(round.number - 1) === true);
+      const theirBuy = theirEcon.length ? buyKind(round.number, equip(theirEcon), prevWon.get(round.number - 1) === false) : null;
       const grenades = m.grenades.filter(
-        (g) => g.roundNumber === round.number && inRival.has(g.throwerSteamId),
+        (g) => g.roundNumber === round.number && g.tick <= round.endTick && inRival.has(g.throwerSteamId),
       );
       const thrown = [...grenades]
         .sort((a, b) => a.tick - b.tick)
@@ -791,7 +800,7 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
         const enemy = !!k.attackerSteamId && k.attackerSteamId !== k.victimSteamId && inRival.has(k.attackerSteamId) !== ours;
         const kp = { x: k.attackerPosX, y: k.attackerPosY, z: k.attackerPosZ };
         const vp = { x: k.victimPosX, y: k.victimPosY, z: k.victimPosZ };
-        const revenge = enemy ? deathTick.get(k.attackerSteamId) : undefined;
+        const revenge = enemy ? allKills.find((x) => x.victimSteamId === k.attackerSteamId)?.tick : undefined;
         return {
           s: r1(Math.max(0, sec(k.tick))),
           killer: enemy ? k.attackerSteamId : null,
@@ -810,12 +819,12 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
           ? plant.site
           : nearSite({ x: plant.posX, y: plant.posY, z: plant.posZ }, ctx, Infinity)
         : null;
-      const enemies = m.players.filter((p) => p.team !== m.rivalSide);
       const standing = (ids: Iterable<string>, tick: number) => Math.min(5, [...ids].filter((id) => (deathTick.get(id) ?? Infinity) > tick).length);
       const common = {
+        theirBuy,
         awpKills,
         awp: awpOf(m, round.number, inRival, awpKills, econ),
-        aliveAtPlant: plant ? { ours: standing(inRival, plant.tick), theirs: standing(enemies.map((p) => p.steamId), plant.tick) } : null,
+        aliveAtPlant: plant ? { ours: standing(inRival, plant.tick), theirs: standing(against, plant.tick) } : null,
         plantS: plant ? r1(Math.max(0, sec(plant.tick))) : null,
         plantAt: plant ? flat(plant.posX, plant.posY, plant.posZ) : null,
         plantSite,
@@ -890,6 +899,20 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
           if (out.size >= inRival.size) break;
         }
         return out;
+      };
+
+      /** Opponents alive on or right around each bombsite. */
+      const onSites = (s: number, until: number): RoundBreakdown["theirsOnSite"] => {
+        const tick = freezeEnd + s * m.tickRate;
+        const f = tick < until ? frameAt(round.frames, tick) : null;
+        if (!f) return null;
+        const on = { A: 0, B: 0 };
+        for (const q of f.players) {
+          if (!against.has(q.steamId) || !q.isAlive) continue;
+          const site = siteAt(q, ctx) ?? nearSite(q, ctx, SETUP_RADIUS);
+          if (site) on[site]++;
+        }
+        return on;
       };
 
       if (side === "T") {
@@ -1011,6 +1034,7 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
           planted: !!plant,
           playersOnSite,
           lurkers,
+          theirsOnSite: onSites(SITE_PROBE_S, plant?.tick ?? round.endTick),
         });
         acc.t.push({
           ex: ex(hitTick ?? probe),
@@ -1177,7 +1201,7 @@ function emptyBreakdown(
   positions: Map<string, Spot>,
   utility: Set<string>,
   thrown: RoundBreakdown["thrown"],
-  common: Pick<RoundBreakdown, "awp" | "awpKills" | "aliveAtPlant" | "plantS" | "plantAt" | "plantSite" | "endS" | "endReason" | "duels" | "score">,
+  common: Pick<RoundBreakdown, "theirBuy" | "awp" | "awpKills" | "aliveAtPlant" | "plantS" | "plantAt" | "plantSite" | "endS" | "endReason" | "duels" | "score">,
 ): RoundBreakdown {
   return {
     matchId: ex.matchId,
@@ -1201,6 +1225,7 @@ function emptyBreakdown(
     planted: false,
     playersOnSite: 0,
     lurkers: [],
+    theirsOnSite: null,
     setup: null,
     aggression: [],
     retake: null,

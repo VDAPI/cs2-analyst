@@ -1375,6 +1375,8 @@ export const en: Messages = {
     tacticHit: "Hit {site}",
     tacticLate: "Default → {name}",
     tacticNoHit: "Default, no hit",
+    groupVia: "{site} through {lanes}",
+    pace: { early: "no default", late: "after a default", none: "never got in" },
     tacticCt: "Defense",
     group: "{n} {lane} ({names})",
     groupRest: "{place}: {names}",

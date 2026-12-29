@@ -588,11 +588,11 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
   check("play map: two floors on one picture = zoomed to the marks in the same shape, one floor = the whole map", mapCrop("de_mirage", [[300, 400]]).w === full.w && upper.w < 500 && Math.abs(upper.w / upper.h - focusCrop("de_nuke", []).w / focusCrop("de_nuke", []).h) < 0.01);
   const way = (steamId: string, onSite: boolean, n: number) => ({ steamId, onSite, path: [], points: Array.from({ length: n }, (_, i) => [i * 200, 0, i] as [number, number, number]) });
   const lanes = laneRoutes(
-    { kind: "split", late: false, site: "A", lanes: [{ lane: "Con", ids: ["a", "b"] }, { lane: "Rampa", ids: ["c"] }], rest: [{ place: "Mid", ids: ["d", "e"], lurk: false }] },
+    { kind: "split", late: false, site: "A", lanes: [{ lane: "Con", ids: ["a", "b"] }, { lane: "Rampa", ids: ["c"] }], rest: [{ place: "Mid", ids: ["d", "e"], lurk: false }], fake: null },
     { paths: [way("a", false, 9), way("b", true, 5), way("c", true, 4), way("d", false, 3), way("e", false, 1)] }
   );
   check("play map: one arrow per lane, the rest faint, no route from one point", lanes.map((l) => l.badge ?? "-").join() === "-,×2,×1" && lanes[1].points.length === 5 && lanes[0].faint === true);
-  const late = laneRoutes({ kind: "hit", late: true, site: "A", lanes: [{ lane: "Con", ids: ["a"] }], rest: [] }, { hitS: 90, paths: [way("a", true, 95)] });
+  const late = laneRoutes({ kind: "hit", late: true, site: "A", lanes: [{ lane: "Con", ids: ["a"] }], rest: [], fake: null }, { hitS: 90, paths: [way("a", true, 95)] });
   check("play map: a late hit draws the way in, not the minute of waiting", late[0].points[0][2] === 65 && late[0].points.at(-1)![2] === 94);
 }
 
