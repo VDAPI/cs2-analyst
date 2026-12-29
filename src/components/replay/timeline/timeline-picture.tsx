@@ -2,7 +2,7 @@
 
 import { memo } from "react";
 import { Bomb, ShieldCheck, Skull, Timer } from "lucide-react";
-import { severityFill } from "@/app/(dashboard)/replay/[matchId]/styles";
+import { severityFill, sideFill } from "@/app/(dashboard)/replay/[matchId]/styles";
 import { useT } from "@/lib/i18n/client";
 import type { EndReason, Moment, RoundState } from "@/lib/replay/round-state";
 import type { Side } from "@/lib/replay/types";
@@ -39,7 +39,7 @@ export const Lines = memo(function Lines({ state, scale, hot, selected }: { stat
   );
 });
 
-/** From the killer's line to the victim's marker. */
+/** From the killer's line to the victim's marker, in the killer's color: white is the playhead. */
 export function KillLink({ state, scale, groups, hot }: { state: RoundState; scale: TimeScale; groups: DeathGroup[]; hot: DeathMark }) {
   const side = hot.kill.attackerSide;
   const lines = side ? state.lines[side] : [];
@@ -52,10 +52,10 @@ export function KillLink({ state, scale, groups, hot }: { state: RoundState; sca
   return (
     <>
       <div
-        className="absolute w-0.5 -translate-x-1/2 bg-[var(--text-primary)]"
+        className={cn("absolute w-0.5 -translate-x-1/2 shadow-[0_0_0_1px_var(--surface-1)]", sideFill[side])}
         style={{ left: x, top: Math.min(from, group.y), height: Math.abs(from - group.y) }}
       />
-      <div className="absolute size-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--text-primary)]" style={{ left: x, top: from }} />
+      <div className={cn("absolute size-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full shadow-[0_0_0_1px_var(--surface-1)]", sideFill[side])} style={{ left: x, top: from }} />
     </>
   );
 }

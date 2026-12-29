@@ -10,7 +10,7 @@ import { drawNoteShapes, shapeCovers } from "./draw-shapes";
 import { focusNow, useNotesApi } from "./notes-store";
 
 /** Drawings step back behind the one whose sentence is shown, or behind a sketch. */
-const OTHERS_ALPHA = 0.3;
+const OTHERS_ALPHA = 0.2;
 
 /** A clip carries only its author's drawings, so while one is cut the map shows just those. */
 const inFilm = (author: string, viewer: string) => useClipStore.getState().range === null || author === viewer;

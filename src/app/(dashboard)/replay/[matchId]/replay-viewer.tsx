@@ -101,7 +101,7 @@ function Screen() {
         "grid-cols-[minmax(0,1fr)] grid-rows-[auto_var(--replay-map)_minmax(0,1fr)_auto] [grid-template-areas:'top'_'map'_'side'_'bottom']",
         !lists && "max-lg:grid-rows-[auto_minmax(0,1fr)_auto_auto]",
         // Phone on its side: the bar and the lists stand next to the map, which gets the whole height.
-        "max-lg:[@media(min-width:560px)_and_(max-height:520px)]:grid-cols-[minmax(0,1fr)_368px] max-lg:[@media(min-width:560px)_and_(max-height:520px)]:grid-rows-[auto_minmax(0,1fr)_auto] max-lg:[@media(min-width:560px)_and_(max-height:520px)]:[grid-template-areas:'map_top'_'map_side'_'bottom_bottom']",
+        "max-lg:[@media(min-width:560px)_and_(max-height:520px)]:grid-cols-[minmax(0,1fr)_clamp(368px,100vw-320px,460px)] max-lg:[@media(min-width:560px)_and_(max-height:520px)]:grid-rows-[auto_minmax(0,1fr)_auto] max-lg:[@media(min-width:560px)_and_(max-height:520px)]:[grid-template-areas:'map_top'_'map_side'_'bottom_bottom']",
         "lg:grid-cols-[var(--replay-columns)] lg:grid-rows-[auto_minmax(0,1fr)_auto] lg:[grid-template-areas:'top_top_top'_'left_map_side'_'bottom_bottom_bottom']"
       )}
       style={{ ["--replay-columns" as string]: columns, ["--replay-map" as string]: mapHeight }}

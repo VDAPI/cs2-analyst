@@ -151,12 +151,7 @@ export function NoteRow({ note, current }: { note: ReplayNote; current: boolean 
       current={current}
       onOpen={() => store.getState().open(note)}
       side={
-        current && note.canDelete ? (
-          <>
-            {mine && canWrite && <EditButton note={note} />}
-            <RemoveButton onRemove={() => void run(store.getState().remove(note.id))} />
-          </>
-        ) : watched ? (
+        !current && watched ? (
           <span role="img" aria-label={watched} title={watched} className="mr-3 mt-3 shrink-0 text-[var(--good)]">
             <Check className="h-4 w-4" aria-hidden />
           </span>
@@ -164,9 +159,17 @@ export function NoteRow({ note, current }: { note: ReplayNote; current: boolean 
       }
       below={
         current ? (
-          // Under the buttons, so it has the whole width.
+          // The buttons stand with the author, so the sentence has the whole width.
           <>
-            <div className="-mt-2 pb-2.5 pl-16 pr-3 leading-5">{meta}</div>
+            <div className="-mt-2 flex min-h-8 items-center pb-1 pl-16 leading-5">
+              <div className="min-w-0 flex-1 pr-2">{meta}</div>
+              {note.canDelete && (
+                <>
+                  {mine && canWrite && <EditButton note={note} />}
+                  <RemoveButton onRemove={() => void run(store.getState().remove(note.id))} />
+                </>
+              )}
+            </div>
             {inTeam && !note.shared && (
               <button
                 type="button"

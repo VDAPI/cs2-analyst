@@ -58,7 +58,7 @@ function tone(won: boolean | null, on: boolean) {
     : won ? "font-bold text-[var(--text-primary)]"
     : on ? "text-[var(--text-secondary)]"
     : "text-[var(--text-tertiary)]";
-  if (on) return cn(text, "bg-[var(--surface-4)] shadow-[inset_0_0_0_2px_var(--text-primary)]");
+  if (on) return cn(text, "bg-[var(--surface-4)] shadow-[inset_0_0_0_2px_var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--text-primary),0_0_0_3px_var(--accent-glow)]");
   return cn(text, won === null ? "bg-[var(--surface-2)]" : won ? "bg-[var(--surface-3)]" : "bg-[var(--surface-1)]");
 }
 
@@ -161,7 +161,7 @@ export function RoundGrid({ onPick }: { onPick: () => void }) {
           );
         })}
       </div>
-      <p className="mt-3 flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs text-[var(--text-secondary)]">
+      <p className="mt-3 flex flex-wrap justify-between gap-x-3 gap-y-1 sm:justify-start sm:gap-x-4 text-xs text-[var(--text-secondary)]">
         {Object.values(REASONS).map(({ Icon, label: l }) => (
           <span key={l} className="flex items-center gap-1">
             <Icon className="h-3.5 w-3.5 text-[var(--text-tertiary)]" aria-hidden />
@@ -169,7 +169,7 @@ export function RoundGrid({ onPick }: { onPick: () => void }) {
           </span>
         ))}
         {marks.mistakes.size + marks.notes.size > 0 && (
-          <span className="flex w-full gap-x-4">
+          <span className="flex w-full gap-x-4 sm:w-auto">
             {marks.mistakes.size > 0 && <DotKey color="bg-[var(--mistake)]" label={t("replay2d.player.roundMistake")} />}
             {marks.notes.size > 0 && <DotKey color="bg-[var(--accent-2)]" label={t("replay2d.player.roundNote")} />}
           </span>

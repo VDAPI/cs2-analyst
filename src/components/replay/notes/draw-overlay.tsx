@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
+import { ChevronDown } from "lucide-react";
 import { useReplayScreen } from "@/app/(dashboard)/replay/[matchId]/replay-context";
 import { usePanel, usePhoneLists, useWide } from "@/app/(dashboard)/replay/[matchId]/use-panels";
 import type { Circle } from "@/lib/canvas/spread";
@@ -52,35 +53,18 @@ function Caption() {
   return wide || cutting ? <CaptionOnMap key={note.id} note={note} /> : <CaptionUnderMap key={note.id} note={note} />;
 }
 
-/** Lines of the phone's sentence that fit in the height of the tab row. */
-const TAB_LINES = 2;
-const LINE_PX = 18;
-
 /**
  * Phone: the sentence lies over the tab row, right under the map (on its side:
- * next to it), so it hides no player and nothing moves. A long one takes the
- * first row of the list too, whole. A tap opens it on the list, and brings the
- * tabs back.
+ * next to it), so it hides no player and nothing moves. The arrow says there is
+ * more: a tap opens it on the list, whole, and brings the tabs back.
  */
 function CaptionUnderMap({ note }: { note: ReplayNote }) {
   const { setPhoneTab } = useReplayScreen();
   const { open, toggle } = usePhoneLists();
   const [lists, setLists] = useState<Element | null>(null);
-  const text = useRef<HTMLSpanElement>(null);
-  const [long, setLong] = useState(false);
 
   // The column of the lists: wherever the layout puts it, the sentence is there.
   useEffect(() => setLists(document.querySelector("[role=tablist]")?.parentElement?.closest("[data-orientation]")?.parentElement ?? null), []);
-
-  useLayoutEffect(() => {
-    const el = text.current;
-    if (!el) return;
-    const measure = () => setLong(el.offsetHeight > TAB_LINES * LINE_PX);
-    const watch = new ResizeObserver(measure);
-    watch.observe(el);
-    measure();
-    return () => watch.disconnect();
-  }, [lists]);
 
   if (!lists) return null;
   return createPortal(
@@ -92,15 +76,15 @@ function CaptionUnderMap({ note }: { note: ReplayNote }) {
           if (!open) toggle?.();
         }}
         className={cn(
-          "absolute inset-x-0 flex min-h-11 items-center border-l-[3px] border-[var(--accent-2)] bg-[var(--surface-2)] py-1 pl-[13px] pr-3 text-left text-[13px] leading-[18px] text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none",
+          "absolute inset-x-0 flex min-h-11 items-center gap-2 border-l-[3px] border-[var(--accent-2)] bg-[var(--surface-2)] py-1 pl-[13px] pr-3 text-left text-[13px] leading-[18px] text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none",
           // Folded lists leave only their tabs under the map: a long one goes up.
-          open ? "top-0" : "-bottom-11",
-          open && long && "min-h-[88px]"
+          open ? "top-0" : "-bottom-11"
         )}
       >
-        <span ref={text} className="line-clamp-4 animate-fade-in [overflow-wrap:anywhere]">
-          {note.text}
+        <span className="min-w-0 flex-1 animate-fade-in">
+          <span className="line-clamp-2 [overflow-wrap:anywhere]">{note.text}</span>
         </span>
+        <ChevronDown className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" aria-hidden />
       </button>
     </div>,
     lists
