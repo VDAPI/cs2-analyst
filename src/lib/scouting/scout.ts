@@ -14,13 +14,11 @@ import {
 } from "@/lib/faceit/api";
 import type { FaceitRoomRosterPlayer } from "@/lib/faceit/types";
 import { listUserTeams } from "@/lib/team/load";
+import { findSameRival } from "@/lib/team/rival-demos";
 import { canManageRivals } from "@/lib/team/roster";
 import { loadDemoScouts } from "./demos";
 import { cached, CACHE_TTL } from "./cache";
-import { buildTeam, factionOf, roomMaps, summarizePlayer, type ScoutReport } from "./analysis";
-
-/** Room states in which the map is still open. */
-const VETO_STATUSES = new Set(["VOTING", "CONFIGURING"]);
+import { buildTeam, factionOf, mapIsOpen, roomMaps, summarizePlayer, type DemoScout, type ScoutReport } from "./analysis";
 
 /** Players fetched at once, 3 Data API calls each: 10 players finish in 3 rounds. */
 const PLAYERS_AT_ONCE = 4;
@@ -48,17 +46,31 @@ async function orNull<T>(p: Promise<T>): Promise<T | null> {
   }
 }
 
+/** The room is asked again every 20 s during the veto, and the demos of its players don't change meanwhile. */
+const DEMOS_TTL_MS = 3 * 60_000;
+const recentDemos = new Map<string, { at: number; demos: DemoScout[] }>();
+
+async function demosOf(key: string, veto: boolean, load: () => Promise<DemoScout[]>): Promise<DemoScout[]> {
+  const now = Date.now();
+  for (const [k, v] of recentDemos) if (now - v.at > DEMOS_TTL_MS) recentDemos.delete(k);
+  const kept = veto ? recentDemos.get(key) : undefined;
+  if (kept) return kept.demos;
+  const demos = await load();
+  if (veto) recentDemos.set(key, { at: now, demos });
+  return demos;
+}
+
 export class RoomNotFoundError extends Error {}
 
 export async function scoutRoom(
   prisma: PrismaClient,
   matchId: string,
-  viewer: { userId: string; faceitId: string | null }
+  viewer: { userId: string; faceitId: string | null; steamId: string | null }
 ): Promise<ScoutReport> {
   const room = await cached(
     prisma,
     `room:${matchId}`,
-    (r) => (r && VETO_STATUSES.has(r.status) ? CACHE_TTL.roomInVeto : CACHE_TTL.room),
+    (r) => (r && mapIsOpen(r) ? CACHE_TTL.roomInVeto : CACHE_TTL.room),
     () => orNull(getMatchRoom(matchId))
   );
   if (!room || !room.teams?.faction1 || !room.teams.faction2) throw new RoomNotFoundError(matchId);
@@ -93,16 +105,26 @@ export async function scoutRoom(
   if (summaries.length > 0 && summaries.every((p) => p.failed)) throw lastError;
   const [first, second] = [summaries.slice(0, rosters[0].length), summaries.slice(rosters[0].length)];
 
-  const [demos, teams] = await Promise.all([
-    loadDemoScouts(prisma, viewer.userId, summaries.map((p) => p.steamId).filter((s): s is string => s !== null)),
+  const [demos, teams, rivals] = await Promise.all([
+    demosOf(`${viewer.userId}:${matchId}`, mapIsOpen(room), () =>
+      loadDemoScouts(prisma, viewer.userId, summaries.map((p) => p.steamId).filter((s): s is string => s !== null), picked)
+    ),
     listUserTeams(prisma, viewer.userId),
+    prisma.teamRival.findMany({
+      where: { team: { members: { some: { userId: viewer.userId } } } },
+      select: { id: true, teamId: true, steamIds: true },
+    }),
   ]);
+  const savedRivals = ([["faction1", first], ["faction2", second]] as const).flatMap(([faction, players]) => {
+    const ids = players.map((p) => p.steamId).filter((s): s is string => s !== null);
+    const saved = ids.length > 0 ? findSameRival(ids, rivals) : null;
+    return saved ? [{ faction, teamId: saved.teamId, id: saved.id }] : [];
+  });
 
   const teamName = (f: "faction1" | "faction2", fallback: string) => room.teams?.[f]?.name || fallback;
   return {
     matchId: room.match_id ?? matchId,
     status: room.status,
-    competition: room.competition_name ?? null,
     faceitUrl: room.faceit_url?.replace("{lang}", "pl") ?? null,
     mapPool,
     pickedMap: picked,
@@ -110,9 +132,10 @@ export async function scoutRoom(
       buildTeam("faction1", teamName("faction1", "Team 1"), room.teams.faction1.avatar || null, first, mapPool),
       buildTeam("faction2", teamName("faction2", "Team 2"), room.teams.faction2.avatar || null, second, mapPool),
     ],
-    myFaction: factionOf(room, viewer.faceitId),
+    myFaction: factionOf(room, viewer),
     fetchedAt: new Date().toISOString(),
     demos,
     rivalTeams: teams.filter((m) => canManageRivals(m.role)).map((m) => ({ id: m.team.id, name: m.team.name })),
+    savedRivals,
   };
 }

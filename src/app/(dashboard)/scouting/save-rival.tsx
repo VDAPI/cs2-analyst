@@ -7,17 +7,17 @@ import { Button, buttonVariants, useToast } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import type { ScoutTeam } from "@/lib/scouting/analysis";
 
-/** Saves the opponents as a rival of the viewer's team (owner or coach only; hidden for others). */
-export function SaveRival({ them, teams }: { them: ScoutTeam; teams: { id: string; name: string }[] }) {
+/** Opens the rival's sheet when the team already has these opponents, else saves them as one (owner or coach only). */
+export function SaveRival({ them, teams, saved }: { them: ScoutTeam; teams: { id: string; name: string }[]; saved: { teamId: string; id: string } | null }) {
   const t = useT();
   const toast = useToast();
   const [teamId, setTeamId] = useState(teams[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
-  const [href, setHref] = useState<string | null>(null);
+  const [href, setHref] = useState<string | null>(saved && `/team/${saved.teamId}/rivals/${saved.id}`);
   /** The free team whose rival limit is full. */
   const [fullTeam, setFullTeam] = useState<string | null>(null);
   const steamIds = them.players.map((p) => p.steamId).filter((s): s is string => s !== null);
-  if (teams.length === 0 || steamIds.length === 0) return null;
+  if (!href && (teams.length === 0 || steamIds.length === 0)) return null;
 
   async function save() {
     setBusy(true);
@@ -41,7 +41,7 @@ export function SaveRival({ them, teams }: { them: ScoutTeam; teams: { id: strin
   if (href) {
     return (
       <Link href={href} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-        {t("scouting.saved")}
+        {t("scouting.openRival")}
       </Link>
     );
   }

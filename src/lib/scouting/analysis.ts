@@ -20,14 +20,29 @@ export type Faction = "faction1" | "faction2";
  */
 export const DEFAULT_MAP_POOL = ACTIVE_DUTY_MAPS;
 
-/** How many results the "forma" strip shows. */
-export const FORM_LENGTH = 10;
+
+/** Tries and how many of them were won. */
+export interface Tally {
+  n: number;
+  won: number;
+}
+
+/** How someone plays, from FACEIT's extended statistics (counted since 2025, so fewer matches than the rest). */
+export interface PlayStyle {
+  /** First duels of a round the player was in. */
+  entry: Tally | null;
+  /** Share of rounds the player opens, 0–1. */
+  entryRate: number | null;
+  /** Share of kills with a sniper rifle, 0–1. */
+  sniper: number | null;
+}
 
 export interface PlayerMapStat {
   map: string;
   matches: number;
   wins: number;
   kd: number | null;
+  style: PlayStyle;
 }
 
 export interface ScoutPlayer {
@@ -43,16 +58,14 @@ export interface ScoutPlayer {
   failed: boolean;
   /** False when FACEIT returned no CS2 stats (new or private player). */
   hasStats: boolean;
-  lifetime: { matches: number; winRate: number | null; kd: number | null; hs: number | null };
-  /** Share of kills with a sniper rifle (0–1), null when FACEIT doesn't send it. */
-  sniperRate: number | null;
+  lifetime: { matches: number; winRate: number | null; kd: number | null };
+  /** On every map together. */
+  style: PlayStyle;
   /** Last matches, newest first. */
   recent: {
     matches: number;
     wins: number;
     kd: number | null;
-    adr: number | null;
-    results: ("W" | "L")[];
     maps: Record<string, { matches: number; wins: number }>;
     /** "<match id>:<W|L>": two players with the same entry were in one team. */
     games: string[];
@@ -69,7 +82,6 @@ export interface TeamMapStat {
   winRate: number | null;
   /** Matches on the map among the roster's recent games. */
   recentMatches: number;
-  recentWins: number;
   /** Average K/D on the map over players who played it. */
   kd: number | null;
 }
@@ -81,7 +93,6 @@ export interface ScoutTeam {
   players: ScoutPlayer[];
   maps: TeamMapStat[];
   avgElo: number | null;
-  avgLevel: number | null;
 }
 
 /** What the viewer's own demos say about a player on one map. */
@@ -91,14 +102,21 @@ export interface DemoScout {
   matches: number;
   /** The newest of those matches. */
   matchId: string;
-  /** Most common CT setup spot, when it repeats. */
-  ctSpot: { place: string; rounds: number; of: number } | null;
+  /** A CT round there, in that spot when they have one. */
+  round: number;
+  /** Most common CT setup spot, when it repeats; `at` is its middle in game units. */
+  ctSpot: { place: string; rounds: number; of: number; at: [number, number, number] | null } | null;
 }
+
+/** Room states after which the map is settled; every other one, also a name we don't know, is before that. */
+const SETTLED = new Set(["READY", "ONGOING", "FINISHED", "CANCELLED", "ABORTED"]);
+
+/** The map may still be picked. */
+export const mapIsOpen = (room: { status: string }) => !SETTLED.has(room.status);
 
 export interface ScoutReport {
   matchId: string;
   status: string;
-  competition: string | null;
   faceitUrl: string | null;
   mapPool: string[];
   pickedMap: string | null;
@@ -109,6 +127,8 @@ export interface ScoutReport {
   demos: DemoScout[];
   /** Teams in which the viewer may save a rival (owner or coach). */
   rivalTeams: { id: string; name: string }[];
+  /** Saved rivals of the viewer's teams that are one of the two lineups. */
+  savedRivals: { faction: Faction; teamId: string; id: string }[];
 }
 
 // ─── Input parsing ─────────────────────────────────────────
@@ -179,6 +199,18 @@ function share(bag: FaceitStatBag | undefined, key: string): number | null {
   return n === null ? null : n > 1 ? n / 100 : n;
 }
 
+function tally(bag: FaceitStatBag | undefined, count: string, wins: string): Tally | null {
+  const n = stat(bag, count);
+  const won = stat(bag, wins);
+  return n !== null && won !== null && n > 0 ? { n, won: Math.min(won, n) } : null;
+}
+
+const playStyle = (bag: FaceitStatBag | undefined): PlayStyle => ({
+  entry: tally(bag, "Total Entry Count", "Total Entry Wins"),
+  entryRate: share(bag, "Entry Rate"),
+  sniper: share(bag, "Sniper Kill Rate"),
+});
+
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
 export function summarizePlayer(
@@ -205,7 +237,7 @@ export function summarizePlayer(
       existing.matches += matches;
       existing.wins += wins;
     } else {
-      maps.push({ map, matches, wins, kd: stat(seg.stats, "Average K/D Ratio", "K/D Ratio") });
+      maps.push({ map, matches, wins, kd: stat(seg.stats, "Average K/D Ratio", "K/D Ratio"), style: playStyle(seg.stats) });
     }
   }
   maps.sort((a, b) => b.matches - a.matches);
@@ -213,10 +245,11 @@ export function summarizePlayer(
   const items = games?.items ?? [];
   const results: ("W" | "L")[] = [];
   const kds: number[] = [];
-  const adrs: number[] = [];
   const gameIds: string[] = [];
   const recentMaps: Record<string, { matches: number; wins: number }> = {};
   for (const { stats: g } of items) {
+    // Wingman says nothing about a 5v5 lobby.
+    if (typeof g["Game Mode"] === "string" && !g["Game Mode"].startsWith("5v5")) continue;
     const result = stat(g, "Result");
     if (result === null) continue;
     const won = result === 1;
@@ -224,8 +257,6 @@ export function summarizePlayer(
     if (typeof g["Match Id"] === "string") gameIds.push(`${g["Match Id"]}:${won ? "W" : "L"}`);
     const kd = stat(g, "K/D Ratio");
     if (kd !== null) kds.push(kd);
-    const adr = stat(g, "ADR");
-    if (adr !== null) adrs.push(adr);
     const map = normalizeMapName(typeof g.Map === "string" ? g.Map : null);
     if (map) {
       const r = (recentMaps[map] ??= { matches: 0, wins: 0 });
@@ -249,15 +280,12 @@ export function summarizePlayer(
       matches: lifetimeMatches,
       winRate: stat(life, "Win Rate %"),
       kd: stat(life, "Average K/D Ratio", "K/D Ratio"),
-      hs: stat(life, "Average Headshots %"),
     },
-    sniperRate: share(life, "Sniper Kill Rate"),
+    style: playStyle(life),
     recent: {
       matches: results.length,
       wins: results.filter((r) => r === "W").length,
       kd: avg(kds),
-      adr: avg(adrs),
-      results: results.slice(0, FORM_LENGTH),
       maps: recentMaps,
       games: gameIds,
     },
@@ -272,7 +300,6 @@ export function teamMapStats(players: ScoutPlayer[], pool: string[]): TeamMapSta
     let matches = 0;
     let wins = 0;
     let recentMatches = 0;
-    let recentWins = 0;
     const kds: number[] = [];
     for (const p of players) {
       const life = p.maps.find((m) => m.map === map);
@@ -284,7 +311,6 @@ export function teamMapStats(players: ScoutPlayer[], pool: string[]): TeamMapSta
       const recent = p.recent.maps[map];
       if (recent) {
         recentMatches += recent.matches;
-        recentWins += recent.wins;
       }
     }
     return {
@@ -293,7 +319,6 @@ export function teamMapStats(players: ScoutPlayer[], pool: string[]): TeamMapSta
       wins,
       winRate: matches > 0 ? wins / matches : null,
       recentMatches,
-      recentWins,
       kd: avg(kds),
     };
   });
@@ -307,7 +332,6 @@ export function buildTeam(
   pool: string[]
 ): ScoutTeam {
   const elos = players.map((p) => p.elo).filter((e): e is number => e !== null);
-  const levels = players.map((p) => p.level).filter((l): l is number => l !== null);
   return {
     faction,
     name,
@@ -315,15 +339,13 @@ export function buildTeam(
     players,
     maps: teamMapStats(players, pool),
     avgElo: elos.length ? Math.round(avg(elos)!) : null,
-    avgLevel: levels.length ? Math.round(avg(levels)! * 10) / 10 : null,
   };
 }
 
-/** The faction whose roster contains `faceitId`. */
-export function factionOf(room: FaceitMatchRoom, faceitId: string | null | undefined): Faction | null {
-  if (!faceitId) return null;
+/** The faction whose roster has the viewer, by their FACEIT account or their Steam one. */
+export function factionOf(room: FaceitMatchRoom, viewer: { faceitId: string | null; steamId: string | null }): Faction | null {
   for (const f of ["faction1", "faction2"] as const) {
-    if (room.teams?.[f]?.roster?.some((p) => p.player_id === faceitId)) return f;
+    if (room.teams?.[f]?.roster?.some((p) => (viewer.faceitId && p.player_id === viewer.faceitId) || (viewer.steamId && p.game_player_id === viewer.steamId))) return f;
   }
   return null;
 }
