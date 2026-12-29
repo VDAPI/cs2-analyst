@@ -21,7 +21,7 @@ const TAG_VARIANT: Record<PlayerTag, BadgeProps["variant"]> = {
 };
 
 /** A team's players on the map, most dangerous first, and who of them queues together. */
-export function Roster({ players, parties, own }: { players: PlayerOnMap[]; parties: Party[]; own?: boolean }) {
+export function Roster({ players, parties, own, kdShown }: { players: PlayerOnMap[]; parties: Party[]; own?: boolean; /** The K/D on this map stands in the panel next to this one. */ kdShown: boolean }) {
   const t = useT();
   const locale = useLocale();
   return (
@@ -38,7 +38,7 @@ export function Roster({ players, parties, own }: { players: PlayerOnMap[]; part
         <thead>
           <tr className="text-xs text-[var(--text-tertiary)]">
             <th className="py-2 text-left font-medium">{t("scouting.colPlayer")}</th>
-            <th className="w-[5.25rem] py-2 text-right font-medium sm:w-28">{t("scouting.colMap")}</th>
+            <th className="w-[5.25rem] py-2 text-right font-medium sm:w-28">{t(kdShown ? "scouting.colHere" : "scouting.colMap")}</th>
             <th className="w-24 py-2 text-right font-medium sm:w-32">{t("scouting.colRecent")}</th>
           </tr>
         </thead>
@@ -82,11 +82,17 @@ export function Roster({ players, parties, own }: { players: PlayerOnMap[]; part
                   </div>
                 </td>
                 <td className="py-2.5 text-right font-mono text-[var(--text-primary)]">
-                  {/* From a few matches it would contradict the plan, which then goes by all maps. */}
-                  {matches && matches >= NEW_TO_MAP ? fixed(kd) : "–"}
-                  <span className="block font-sans text-xs tabular-nums text-[var(--text-tertiary)]">
-                    {matches ? t(`scouting.matchesShort.${pluralForm(locale, matches)}`, { n: matches }) : matches === 0 && t("scouting.never")}
-                  </span>
+                  {kdShown ? (
+                    (matches ?? "–")
+                  ) : (
+                    <>
+                      {/* From a few matches it would contradict the plan, which then goes by all maps. */}
+                      {matches && matches >= NEW_TO_MAP ? fixed(kd) : "–"}
+                      <span className="block font-sans text-xs tabular-nums text-[var(--text-tertiary)]">
+                        {matches ? t(`scouting.matchesShort.${pluralForm(locale, matches)}`, { n: matches }) : matches === 0 && t("scouting.never")}
+                      </span>
+                    </>
+                  )}
                 </td>
                 <td className="py-2.5 text-right font-mono text-[var(--text-primary)]">
                   <span className="inline-flex items-center gap-0.5">

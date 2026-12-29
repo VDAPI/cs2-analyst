@@ -22,9 +22,11 @@ const SHOWN_MIN_MATCHES = 50;
 const KD_PRIOR_MATCHES = 20;
 /** What 100 ELO above the lobby adds to a player's threat, in K/D. */
 const ELO_WEIGHT = 0.03;
+/** How far one match's K/D falls from the player's usual one: a K/D from n matches is unsure by this over √n. */
+const KD_MATCH_SD = 0.5;
 /** Distance from the team's middle player that makes someone the one to watch or pick on. */
 const THREAT_GAP = 0.1;
-/** A best or worst K/D closer than this to the next one is nothing to say. */
+/** A worst K/D closer than this to the next one is nothing to say. */
 const FACT_GAP = 0.05;
 /** The K/D quoted next to the advice has to back it up. */
 const DANGER_KD = 1.1;
@@ -36,6 +38,10 @@ const FORM_FULL_MATCHES = 20;
 const FORM_MIN_MATCHES = 10;
 /** Share of sniper kills that makes an AWPer. */
 const AWP_SHARE = 0.2;
+/** …and the share under which nobody of the team carries one. */
+const NO_AWP_SHARE = 0.08;
+/** ELO above the lobby's average that makes someone stand out: FACEIT expects them to win about 3 of 4 matches one against one. */
+const ELO_GAP = 200;
 /** Fewer matches on the map than this = barely plays it. */
 export const NEW_TO_MAP = 10;
 /** Common matches (out of the last 20) that make a party. */
@@ -130,6 +136,13 @@ const steadyKd = (kd: number | null, matches: number, overall: number) => {
   return ((kd ?? 0) * n + overall * KD_PRIOR_MATCHES) / (n + KD_PRIOR_MATCHES);
 };
 
+/** How far K/D on the map can be off by chance (one standard error). */
+const mapNoise = (matches: number) => (KD_MATCH_SD * Math.sqrt(matches)) / (matches + KD_PRIOR_MATCHES);
+
+/** The same for `threat`, which is half the map and half the last matches. */
+const threatNoise = ({ matches, player: { recent } }: PlayerOnMap) =>
+  Math.hypot(mapNoise(matches ?? 0), recent.kd !== null && recent.matches >= FORM_MIN_MATCHES ? KD_MATCH_SD / Math.sqrt(recent.matches) : 0) / 2;
+
 function threatOf(p: ScoutPlayer, map: string, lobbyElo: number | null): number | null {
   const overall = p.lifetime.kd ?? p.recent.kd;
   if (!p.hasStats || overall === null) return null;
@@ -176,12 +189,15 @@ export function playersOnMap(team: ScoutTeam, map: string, lobbyElo: number | nu
   // Without lifetime statistics the last 20 matches alone don't rank anyone.
   const known = out.filter((p) => p.threat !== null && p.matches !== null);
   if (known.length >= 3) {
-    const middle = known[Math.floor(known.length / 2)].threat!;
-    if (known[0].threat! - middle >= THREAT_GAP && quotedKd(known[0]).kd >= DANGER_KD) known[0].tags.unshift("danger");
+    const middle = known[Math.floor(known.length / 2)];
+    // Two standard errors: 1.40 from 11 matches names nobody.
+    const stands = (above: PlayerOnMap, below: PlayerOnMap) =>
+      above.threat! - below.threat! >= Math.max(THREAT_GAP, 2 * Math.hypot(threatNoise(above), threatNoise(below)));
+    if (stands(known[0], middle) && quotedKd(known[0]).kd >= DANGER_KD) known[0].tags.unshift("danger");
     // ELO alone doesn't make anyone the weakest: their own K/D has to be the lowest too.
     const last = known.at(-1)!;
     const others = Math.min(...known.slice(0, -1).map((p) => quotedKd(p).kd));
-    if (middle - last.threat! >= THREAT_GAP && quotedKd(last).kd < WEAK_KD && others - quotedKd(last).kd >= FACT_GAP) last.tags.unshift("weak");
+    if (stands(middle, last) && quotedKd(last).kd < WEAK_KD && others - quotedKd(last).kd >= FACT_GAP) last.tags.unshift("weak");
   }
   return out;
 }
@@ -311,24 +327,32 @@ export type PlanItem =
   /** `spot`: where they stand on CT; `sure` when it is a habit worth a flash. */
   | { kind: "awp"; name: string; share: number; overall: boolean; spot: (Habit & { sure: boolean }) | null }
   /** `matches` on this map, from FACEIT; `spot` when the demos know where they stand. */
-  | { kind: "weak"; name: string; elo: number | null; kd: number; matches: number; overall: boolean; spot: Habit | null }
-  /** For an even lobby: our clearly best player here, then facts about them. */
+  | { kind: "weak"; name: string; kd: number; matches: number; overall: boolean; spot: Habit | null }
+  /** For an even lobby: our clearly best player here, or the one of us in form… */
   | { kind: "ours"; name: string; kd: number; matches: number; overall: boolean }
-  | { kind: "best"; name: string; kd: number; matches: number; overall: boolean }
-  | { kind: "rare"; name: string; matches: number }
+  | { kind: "form"; name: string; kd: number; usual: number }
+  /** …the one of us who barely knows the map, `matches` against the team's `others`… */
+  | { kind: "newcomer"; name: string; matches: number; others: number }
+  /** …and who of them to go for: new to the map, or playing below their level. */
+  | { kind: "rare"; name: string; matches: number; others: number }
+  | { kind: "cold"; name: string; kd: number; usual: number }
+  /** Nobody of them snipes; `share` = the biggest one. */
+  | { kind: "noAwp"; share: number }
   | { kind: "party"; names: string[]; matches: number; of: number }
   | { kind: "open"; name: string; won: number; n: number; overall: boolean; insteadOf: { name: string; won: number; n: number } | null }
   /** Opponents not to meet alone: the one who opens and wins, the best one, one in form. */
   | { kind: "pairs"; players: Strong[] };
 
 export type Strong =
-  | { why: "opener"; name: string; rate: number; won: number; overall: boolean }
+  | { why: "opener"; name: string; won: number; overall: boolean }
   | { why: "danger"; name: string; kd: number; overall: boolean }
-  | { why: "hot"; name: string; kd: number; usual: number };
+  | { why: "hot"; name: string; kd: number; usual: number }
+  /** `above`: over the average of the lobby. */
+  | { why: "elo"; name: string; elo: number; above: number };
 
 const PLAN_LENGTH = 5;
-/** Fewer lines than this are filled up with facts. */
-const PLAN_MIN = 3;
+/** Fewer lines than this are filled up with advice from smaller differences. */
+const PLAN_MIN = 4;
 const SITES: readonly Region[] = ["A", "B", "mid"];
 
 /** On T the part of the map to go for, on CT the one that needs help: only what stands out from our own average. */
@@ -347,23 +371,61 @@ function strongTag(p: PlayerOnMap): "danger" | "awp" | "hot" | null {
   return p.tags.includes("hot") && p.player.recent.kd! >= DANGER_KD && !p.tags.includes("weak") ? "hot" : null;
 }
 
-/** For an even lobby: who they are here, as facts with a number and no order. */
-function facts(us: PlayerOnMap[], them: PlayerOnMap[], plan: readonly PlanItem[]): PlanItem[] {
+/** The best K/D here, when the lead over the next one is bigger than chance. Ranked by the K/D that few matches can't inflate; the quoted one is what the player sees. */
+function ahead(list: PlayerOnMap[]): { name: string; kd: number; matches: number; overall: boolean } | null {
+  const rank = (p: PlayerOnMap) => steadyKd(p.kd, p.matches ?? 0, p.player.lifetime.kd ?? quotedKd(p).kd);
+  const [a, b] = list
+    .filter((p) => p.matches !== null)
+    .map((p) => ({ p, rank: rank(p) }))
+    .sort((x, y) => y.rank - x.rank);
+  if (!a || !b) return null;
+  const chance = 2 * Math.hypot(mapNoise(a.p.matches!), mapNoise(b.p.matches!));
+  return a.rank - b.rank >= Math.max(THREAT_GAP, chance) ? { name: a.p.player.nickname, matches: a.p.matches!, ...quotedKd(a.p) } : null;
+}
+
+/** The one player who barely knows the map while the rest of the team does, and how many matches the next one has. */
+function newest(list: PlayerOnMap[]): { name: string; matches: number; others: number } | null {
+  const [a, b] = list.filter((p) => p.matches !== null).sort((x, y) => x.matches! - y.matches!);
+  return a && b && a.matches! < NEW_TO_MAP && b.matches! >= SHOWN_MIN_MATCHES ? { name: a.player.nickname, matches: a.matches!, others: b.matches! } : null;
+}
+
+/** Their best player when nobody is a clear danger: by ELO, else by K/D on the map. */
+function standsOut(us: PlayerOnMap[], them: PlayerOnMap[]): Strong | null {
+  const elos = (list: PlayerOnMap[]) => list.flatMap((p) => p.player.elo ?? []);
+  const all = [...elos(us), ...elos(them)];
+  const top = them.filter((p) => p.player.elo !== null).sort((a, b) => b.player.elo! - a.player.elo!)[0];
+  const above = top && all.length === us.length + them.length ? top.player.elo! - mean(all) : 0;
+  if (above >= ELO_GAP) return { why: "elo", name: top.player.nickname, elo: top.player.elo!, above: Math.round(above) };
+  const best = ahead(them);
+  return best && best.kd >= DANGER_KD ? { why: "danger", name: best.name, kd: best.kd, overall: best.overall } : null;
+}
+
+/** What else to do when little stands out: smaller differences, but each still backed by its number. */
+function more(us: PlayerOnMap[], them: PlayerOnMap[], plan: readonly PlanItem[]): PlanItem[] {
   const said = new Set(plan.flatMap((p) => ("players" in p ? p.players.map((x) => x.name) : "name" in p ? [p.name] : [])));
-  const known = them.filter((p) => p.matches !== null && !said.has(p.player.nickname));
   const out: PlanItem[] = [];
-  const ahead = (kind: "ours" | "best", list: PlayerOnMap[], by: number) => {
-    // Ranked by the K/D that few matches can't inflate; the quoted one is what the player sees.
-    const rank = (p: PlayerOnMap) => steadyKd(p.kd, p.matches ?? 0, p.player.lifetime.kd ?? quotedKd(p).kd);
-    const [a, b] = list.map((p) => ({ p, rank: rank(p), ...quotedKd(p) })).sort((x, y) => y.rank - x.rank);
-    if (a && b && a.rank - b.rank >= by) out.push({ kind, name: a.p.player.nickname, kd: a.kd, matches: a.p.matches!, overall: a.overall });
-  };
-  ahead("ours", us.filter((p) => p.matches !== null), THREAT_GAP);
-  ahead("best", known, FACT_GAP);
+  const form = (p: PlayerOnMap) => ({ name: p.player.nickname, kd: p.player.recent.kd!, usual: p.player.lifetime.kd! });
+  const ours = ahead(us);
+  const inForm = us.find((p) => p.tags.includes("hot"));
+  if (ours) out.push({ kind: "ours", ...ours });
+  else if (inForm) out.push({ kind: "form", ...form(inForm) });
+
+  const free = them.filter((p) => !said.has(p.player.nickname) && strongTag(p) === null);
+  const rare = newest(them);
+  // Nobody is sent at someone who is good anyway: 1.28 is form for a 1.50 player, not a weakness.
+  const cold = free.find((p) => p.tags.includes("cold") && p.player.recent.kd! < WEAK_KD);
+  const kds = them.filter((p) => p.matches !== null).map((p) => quotedKd(p).kd).sort((a, b) => a - b);
+  const beatable = (p: PlayerOnMap) => quotedKd(p).kd <= kds[Math.floor(kds.length / 2)];
+  if (rare && free.some((p) => p.player.nickname === rare.name && beatable(p))) out.push({ kind: "rare", ...rare });
+  // One player to look for is enough.
+  else if (cold && !plan.some((p) => p.kind === "weak" || p.kind === "target")) out.push({ kind: "cold", ...form(cold) });
+
   const [party] = findParties({ players: them.map((p) => p.player) });
   if (party) out.push({ kind: "party", names: party.players, matches: party.matches, of: party.of });
-  const [rare, next] = [...known].sort((a, b) => a.matches! - b.matches!);
-  if (rare && next && rare.matches! < next.matches! / 2) out.push({ kind: "rare", name: rare.player.nickname, matches: rare.matches! });
+  const fresh = newest(us);
+  if (fresh && !said.has(fresh.name)) out.push({ kind: "newcomer", ...fresh });
+  const shares = them.map((p) => p.player.style.sniper);
+  if (shares.length > 0 && shares.every((x) => x !== null && x < NO_AWP_SHARE)) out.push({ kind: "noAwp", share: Math.max(...shares.map((x) => x!)) });
   return out;
 }
 
@@ -437,7 +499,6 @@ export function matchPlan(us: PlayerOnMap[], them: PlayerOnMap[], own: OwnDuels 
         kind: "weak",
         name: weakest.player.nickname,
         matches: weakest.matches!,
-        elo: weakest.player.elo,
         ...quotedKd(weakest),
         spot: at ? { place: at.place, rounds: at.rounds, of: at.of } : null,
       };
@@ -448,13 +509,15 @@ export function matchPlan(us: PlayerOnMap[], them: PlayerOnMap[], own: OwnDuels 
   // One line for everyone not to meet alone, each player once.
   const strong: Strong[] = [];
   if (threat && wilsonLow(threat.won, threat.n) > 0.5)
-    strong.push({ why: "opener", name: threat.p.player.nickname, rate: openRate(threat)!, won: threat.won / threat.n, overall: threat.overall });
+    strong.push({ why: "opener", name: threat.p.player.nickname, won: threat.won / threat.n, overall: threat.overall });
   const danger = tagged("danger");
   if (danger) strong.push({ why: "danger", name: danger.player.nickname, ...quotedKd(danger) });
   for (const p of them.filter((p) => strongTag(p) && p.tags.includes("hot")).sort((a, b) => b.player.recent.kd! - a.player.recent.kd!))
     strong.push({ why: "hot", name: p.player.nickname, kd: p.player.recent.kd!, usual: p.player.lifetime.kd! });
   const said = plan[0]?.kind === "site" && by?.length !== 1 ? plan[0].strong : undefined;
   const once = strong.filter((s, i) => s.name !== said && strong.findIndex((o) => o.name === s.name) === i).slice(0, 2);
+  const next = strong.length === 0 ? standsOut(us, them) : null;
+  if (next && next.name !== weakest?.player.nickname && next.name !== awp?.p.player.nickname) once.push(next);
   if (once.length > 0) plan.push({ kind: "pairs", players: once });
 
   // Who of ours should take the first duel, when it isn't who usually does.
@@ -481,7 +544,7 @@ export function matchPlan(us: PlayerOnMap[], them: PlayerOnMap[], own: OwnDuels 
   // Anyone else worth a grenade, as long as the plan is short.
   const [guard] = standing.filter((s) => sure(s) && !has(s, "weak") && s.p !== awp?.p && !(plan[0]?.kind === "site" && plan[0].holder?.name === s.p.player.nickname)).sort((a, b) => b.rounds / b.of - a.rounds / a.of);
   if (guard) plan.push(spotLine(guard, "spot"));
-  if (plan.length < PLAN_MIN) plan.push(...facts(us, them, plan).slice(0, PLAN_MIN - plan.length));
+  if (plan.length < PLAN_MIN) plan.push(...more(us, them, plan).slice(0, PLAN_MIN - plan.length));
   return plan.slice(0, PLAN_LENGTH);
 }
 

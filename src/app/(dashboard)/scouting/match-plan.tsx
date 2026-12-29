@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, Crosshair, DoorOpen, Map as MapIcon, MapPin, Shield, Star, Swords, Target, TrendingUp, Users, UserX, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Crosshair, DoorOpen, Map as MapIcon, MapPin, Shield, Star, Swords, Target, TrendingDown, TrendingUp, Users, UserX, type LucideIcon } from "lucide-react";
 import { pluralForm } from "@/lib/i18n/format";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
@@ -14,7 +14,10 @@ const PLAN_ICON: Record<PlanItem["kind"], { icon: LucideIcon; color: string }> =
   spot: { icon: MapPin, color: "text-[var(--ct-blue)]" },
   awp: { icon: Crosshair, color: "text-[var(--warning)]" },
   ours: { icon: Star, color: "text-[var(--good)]" },
-  best: { icon: TrendingUp, color: "text-[var(--warning)]" },
+  form: { icon: TrendingUp, color: "text-[var(--good)]" },
+  newcomer: { icon: Shield, color: "text-[var(--accent)]" },
+  cold: { icon: TrendingDown, color: "text-[var(--good)]" },
+  noAwp: { icon: Crosshair, color: "text-[var(--good)]" },
   rare: { icon: UserX, color: "text-[var(--good)]" },
   party: { icon: Users, color: "text-[var(--accent)]" },
   weak: { icon: Target, color: "text-[var(--good)]" },
@@ -48,11 +51,12 @@ export function MatchPlan({ plan, known, onShow }: { plan: PlanItem[]; known: bo
   const locale = useLocale();
   const here = (n: number) => (n > 0 ? t(`scouting.here.${pluralForm(locale, n)}`, { n }) : t("scouting.never"));
   const holder = (h: { name: string; tag?: PlayerTag; place: string; rounds: number; of: number }) =>
-    `${h.name}${h.tag ? ` (${t(`scouting.tag.${h.tag}`)})` : ""}: ${t("scouting.fact.holds", { place: h.place, rounds: h.rounds, of: h.of })}`;
-  const names = (list: string[]) => list.join(` ${t("scouting.and")} `);
+    `${h.name}: ${t("scouting.fact.holds", { place: h.place, rounds: h.rounds, of: h.of })}`;
+  const names = (list: string[]) => [list.slice(0, -1).join(", "), ...list.slice(-1)].filter(Boolean).join(` ${t("scouting.and")} `);
   const why = (p: Strong): string => {
+    if (p.why === "elo") return t("scouting.fact.elo", { elo: p.elo, above: p.above });
     if (p.why === "hot") return t("scouting.fact.hot", { kd: fixed(p.kd), usual: fixed(p.usual) });
-    const fact = p.why === "opener" ? t("scouting.fact.opener", { rate: pct(p.rate), won: pct(p.won) }) : `K/D ${fixed(p.kd)}`;
+    const fact = p.why === "opener" ? t("scouting.fact.opener", { won: pct(p.won) }) : `K/D ${fixed(p.kd)}`;
     return p.overall ? `${fact} (${t("scouting.allMaps")})` : fact;
   };
   const title = (item: PlanItem): string => {
@@ -72,7 +76,11 @@ export function MatchPlan({ plan, known, onShow }: { plan: PlanItem[]; known: bo
       case "pairs":
         return t("scouting.do.pairs", { names: names(item.players.map((p) => p.name)) });
       case "party":
-        return t("scouting.party", { names: item.names.join(", ") });
+        return t("scouting.do.party", { names: names(item.names) });
+      case "noAwp":
+        return t("scouting.do.noAwp");
+      case "weak":
+        return t(item.spot ? "scouting.do.weakSpot" : "scouting.do.weak", { name: item.name });
       default:
         return t(`scouting.do.${item.kind}`, { name: item.name });
     }
@@ -90,11 +98,16 @@ export function MatchPlan({ plan, known, onShow }: { plan: PlanItem[]; known: bo
       case "party":
         return t("scouting.fact.party", { n: item.matches, of: item.of });
       case "rare":
-        return here(item.matches);
+      case "newcomer":
+        return t("scouting.fact.fewer", { here: here(item.matches), others: item.others });
+      case "form":
+      case "cold":
+        return t("scouting.fact.form", { kd: fixed(item.kd), usual: fixed(item.usual) });
+      case "noAwp":
+        return t("scouting.fact.noAwp", { share: pct(item.share) });
       case "ours":
-      case "best":
       case "weak":
-        return `${"elo" in item && item.elo ? `${item.elo} ELO · ` : ""}K/D ${fixed(item.kd)}${item.overall ? ` (${t("scouting.allMaps")})` : ""} · ${here(item.matches)}${"spot" in item && item.spot ? ` · ${t("scouting.fact.stands", { ...item.spot })}` : ""}`;
+        return `K/D ${fixed(item.kd)}${item.overall ? ` (${t("scouting.allMaps")})` : ""} · ${"spot" in item && item.spot ? t("scouting.fact.stands", { ...item.spot }) : here(item.matches)}`;
       case "open":
         return item.insteadOf
           ? t("scouting.fact.openSwap", { name: item.name, won: pct(item.won), other: item.insteadOf.name, otherWon: pct(item.insteadOf.won), n: item.n, otherN: item.insteadOf.n })
@@ -121,7 +134,7 @@ export function MatchPlan({ plan, known, onShow }: { plan: PlanItem[]; known: bo
               <span className="block break-words text-[15px] font-semibold leading-snug text-[var(--text-primary)]">{title(item)}</span>
               <span className="mt-0.5 block break-words text-[13px] text-[var(--text-secondary)]">
                 {fact(item)}
-                {"overall" in item && item.overall && item.kind !== "weak" && item.kind !== "best" && item.kind !== "ours" && ` · ${t("scouting.allMaps")}`}
+                {"overall" in item && item.overall && item.kind !== "weak" && item.kind !== "ours" && ` · ${t("scouting.allMaps")}`}
               </span>
             </span>
           </>

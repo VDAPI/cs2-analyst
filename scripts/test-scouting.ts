@@ -71,7 +71,7 @@ check("viewer not in room", factionOf(room, { faceitId: "zz", steamId: null }) =
 // ─── 3. Player summary ───────────────────────────────────
 const stats: FaceitPlayerStats = {
   player_id: "a1",
-  lifetime: { Matches: "200", "Win Rate %": "50", "Average K/D Ratio": "1.10", "Average Headshots %": "48", "Sniper Kill Rate": "0.31", "Entry Rate": "0.22", "Total Entry Count": "400", "Total Entry Wins": "210" },
+  lifetime: { Matches: "200", "Win Rate %": "50", "Average K/D Ratio": "1.10", "Average Headshots %": "48", "Total Sniper Kills": "620", "Total Kills with extended stats": "2000", "Total Rounds with extended stats": "1600", "Sniper Kill Rate": "31", "Total Entry Count": "400", "Total Entry Wins": "210" },
   segments: [
     { label: "de_mirage", type: "Map", mode: "5v5", stats: { Matches: "80", Wins: "52", "Average K/D Ratio": "1.3", "Total 1v1 Count": "20", "Total 1v1 Wins": "12" } },
     { label: "Nuke", type: "Map", mode: "5v5", stats: { Matches: "20", "Win Rate %": "40" } },
@@ -93,11 +93,14 @@ check("lifetime stats", a1.lifetime.matches === 200 && a1.lifetime.winRate === 5
 check("recent K/D averaged", a1.recent.kd === 1);
 check("recent per-map counts", a1.recent.maps.de_mirage?.matches === 2 && a1.recent.maps.de_mirage.wins === 2);
 check("match ids carry the result", a1.recent.games.join() === "m1:W" && a1.style.sniper === 0.31 && a1.steamId === null);
-check("first duels", a1.style.entry?.n === 400 && a1.style.entry.won === 210 && a1.style.entryRate === 0.22);
+check("first duels", a1.style.entry?.n === 400 && a1.style.entry.won === 210 && a1.style.entryRate === 0.25);
 check("a statistic FACEIT didn't send is missing, not zero", a1.maps[1].style.entry === null);
 check("level falls back to room roster", a1.level === 8 && a1.elo === null && a1.hasStats);
 const ghost = summarizePlayer({ player_id: "g", nickname: "ghost" }, null, null, null);
 check("player without stats is marked", !ghost.hasStats);
+
+const fewKills = summarizePlayer({ player_id: "a1", nickname: "A", avatar: "" }, null, { ...stats, lifetime: { ...stats.lifetime, "Total Sniper Kills": "5", "Total Kills with extended stats": "20" } }, null);
+check("5 of 20 kills with a sniper make nobody an AWPer", fewKills.style.sniper === null && a1.style.sniper === 0.31);
 
 // ─── 4. Maps ─────────────────────────────────────────────
 const pool = ["de_ancient", "de_mirage", "de_nuke"];
@@ -200,6 +203,16 @@ check("a player missing: no ban, no 'they don't play it'", chooseMaps(us, gap).b
 const strong = playersOnMap(lobby({ 5: { lifetime: { ...base.lifetime, kd: 1.15 }, recent: { ...base.recent, kd: 1.15 } } }, { 1: [160, 90, 1.5], 2: [160, 90, 1.5], 3: [160, 90, 1.5], 4: [160, 90, 1.5], 5: [80, 40, 1.15] }), "de_mirage", elo);
 check("K/D 1.15 is nobody to pick on", strong.every((p) => !p.tags.includes("weak")));
 
+const same = { lifetime: { ...base.lifetime, kd: 1.05 }, recent: { ...base.recent, kd: 1.05 } };
+const mostly = (kd: number, recent: number, matches: number, five: number) =>
+  playersOnMap(
+    lobby({ 1: same, 2: same, 3: same, 4: same, 5: { ...same, recent: { ...base.recent, kd: recent } } }, { 1: [300, 150, 1.05], 2: [300, 150, 1.05], 3: [300, 150, 1.05], 4: [300, 150, 1.05], 5: [matches, five, kd] }),
+    "de_mirage",
+    2000
+  ).flatMap((p) => p.tags.filter((tag) => tag === "weak" || tag === "danger"));
+check("0.70 from 12 matches makes nobody the weakest", mostly(0.7, 0.95, 12, 5).length === 0 && mostly(0.7, 0.8, 300, 120).join() === "weak");
+check("1.40 from 11 matches makes nobody the most dangerous", mostly(1.4, 1.15, 11, 7).length === 0 && mostly(1.4, 1.3, 300, 170).join() === "danger");
+
 const parties = findParties(enemy);
 check("party: same matches with the same result", parties.length === 1 && parties[0].players.join() === "p2,p3" && parties[0].matches === 5 && parties[0].of === 5);
 const chain = lobby({
@@ -277,7 +290,7 @@ check("plan: not on a habit under half of the rounds", against([spotOf(5, "Palac
 check("plan: not away from our own best site", against([spotOf(5, "Market")], own).length === 0 && against([spotOf(5, "Palace")], own).length === 0);
 const joined = matchPlan(flat, playersOnMap(weakTeam, "de_mirage", elo, [spotOf(5, "Palace")]), own)[0];
 check("plan: our best site and their weakest player there are one line", joined.kind === "site" && joined.weak === "p5" && joined.holder?.rounds === 8);
-const even = playersOnMap(lobby({ 2: { recent: { ...base.recent, games: party } }, 3: { recent: { ...base.recent, games: party } } }, { 1: [80, 40, 1.08], 4: [20, 10, 1] }), "de_mirage", elo);
+const even = playersOnMap(lobby({ 2: { recent: { ...base.recent, games: party } }, 3: { recent: { ...base.recent, games: party } } }, { 1: [80, 40, 1.08], 4: [6, 3, 1] }), "de_mirage", elo);
 const comeback = lobby({ 5: { lifetime: { ...base.lifetime, kd: 0.65 }, recent: { ...base.recent, kd: 0.9 } } }, { 5: [80, 30, 0.65] });
 const back = matchPlan(flat, playersOnMap(comeback, "de_mirage", elo));
 check("plan: better than usual but still weak is nobody to fear", back.some((p) => p.kind === "weak" && p.name === "p5") && !back.some((p) => p.kind === "pairs"));
@@ -286,7 +299,28 @@ check("a low ELO with the same K/D as the others isn't the weakest", lowElo.ever
 check("plan: an even lobby plays around our best player", matchPlan(playersOnMap(lobby({}, { 1: [160, 90, 1.2] }), "de_mirage", elo), even).some((p) => p.kind === "ours" && p.name === "p1"));
 const lucky = playersOnMap(lobby({}, { 1: [700, 380, 1.36], 2: [11, 8, 1.6] }), "de_mirage", elo);
 check("plan: 1.60 from 11 matches isn't our best player", matchPlan(lucky, even).some((p) => p.kind === "ours" && p.name === "p1"));
-check("plan: an even lobby still gets facts", matchPlan(flat, even).map((p) => p.kind).join() === "best,party,rare");
+const calm = matchPlan(flat, even);
+check("plan: an even lobby still gets something to do", calm.map((p) => p.kind).join() === "rare,party");
+check("plan: 1.08 against 1.00 may be chance", !calm.some((p) => p.kind === "pairs"));
+const evenPlan = (over: Parameters<typeof lobby>[0], maps?: Parameters<typeof lobby>[1], ourOver: Parameters<typeof lobby>[0] = {}, ourMaps?: Parameters<typeof lobby>[1]) =>
+  matchPlan(playersOnMap(lobby(ourOver, ourMaps), "de_mirage", 2000), playersOnMap(lobby(over, maps), "de_mirage", 2000));
+const kinds = (plan: ReturnType<typeof matchPlan>) => plan.map((p) => p.kind).join();
+const high = evenPlan({ 3: { elo: 2400 } })[0];
+check("plan: 360 ELO above the lobby is nobody to meet alone", high.kind === "pairs" && high.players[0].why === "elo" && high.players[0].name === "p3" && high.players[0].above === 360);
+check("plan: 90 ELO above the lobby is nothing", evenPlan({ 3: { elo: 2100 } }).length === 0);
+const rare = evenPlan({}, { 5: [6, 3, 1] })[0];
+check("plan: go for the one who barely knows the map", rare.kind === "rare" && rare.name === "p5" && rare.matches === 6 && rare.others === 80);
+check("plan: 45 matches is no newcomer", evenPlan({}, { 5: [45, 22, 1] }).length === 0);
+const good = (kd: number, recent = kd) => ({ lifetime: { ...base.lifetime, kd }, recent: { ...base.recent, kd: recent } });
+check("plan: nobody is sent at a good player new to the map", !evenPlan({ 5: good(1.4) }, { 5: [6, 3, 1] }).some((p) => p.kind === "rare"));
+check("plan: nobody is sent at a 1.50 player who had 1.25 lately", !evenPlan({ 1: good(1.6), 2: good(1.5, 1.25) }, { 1: [400, 200, 1.6], 2: [400, 200, 1.5] }).some((p) => p.kind === "cold"));
+const best = evenPlan({ 1: good(1.14) }, { 1: [600, 300, 1.14], 2: [600, 300, 1], 3: [600, 300, 1] })[0];
+check("plan: their best K/D when the lead is no chance", best?.kind === "pairs" && best.players[0].name === "p1");
+check("plan: our own newcomer plays in a pair", kinds(evenPlan({}, {}, {}, { 5: [6, 3, 1] })) === "newcomer");
+check("plan: go for the one below their level", kinds(evenPlan({ 4: { recent: { ...base.recent, kd: 0.75 } } })) === "cold");
+check("plan: play around ours in form", kinds(evenPlan({}, {}, { 2: { recent: { ...base.recent, kd: 1.3 } } })) === "form");
+const snipers = (share: number | null) => evenPlan({ 1: { style: style({ sniper: share }) }, 2: { style: style({ sniper: 0.02 }) }, 3: { style: style({ sniper: 0.02 }) }, 4: { style: style({ sniper: 0.02 }) }, 5: { style: style({ sniper: 0.02 }) } });
+check("plan: long angles only when nobody of them AWPs", kinds(snipers(0.05)) === "noAwp" && snipers(0.12).length === 0 && snipers(null).length === 0);
 const three = matchPlan(flat, playersOnMap(weakTeam, "de_mirage", elo, [spotOf(5, "Palace", 12), spotOf(4, "Ramp", 11), spotOf(2, "Ramp", 8)]), own)[0];
 check("plan: the AWP is named even as the third one there", three.kind === "site" && three.strong === "p2" && three.holder?.name === "p2");
 check("plan: 14 duels don't pick a site", standout({ mean: 0.5, regions: [reg("mid", 12, 2, "good")] }, "T") === null);

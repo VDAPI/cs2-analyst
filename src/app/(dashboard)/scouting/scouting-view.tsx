@@ -364,7 +364,7 @@ function SideReport({ report, mine }: { report: ScoutReport; mine: Faction }) {
         </>
       }
     >
-      {roster === "them" ? <Roster players={theirs} parties={plan.some((p) => p.kind === "party") ? [] : parties.theirs} /> : <Roster players={ours} parties={parties.ours} own />}
+      {roster === "them" ? <Roster kdShown={!layout.beside} players={theirs} parties={plan.some((p) => p.kind === "party") ? [] : parties.theirs} /> : <Roster kdShown={!layout.beside} players={ours} parties={parties.ours} own />}
     </Panel>
   );
   if (ground === undefined) return <Counting>{maps}</Counting>;
@@ -378,7 +378,7 @@ function SideReport({ report, mine }: { report: ScoutReport; mine: Faction }) {
         content: (
           <>
             {maps}
-            <Panel id="scouting.plan" title={t("scouting.plan", { map: name })} summary={plan[0] && ("site" in plan[0] ? `${plan[0].kind === "site" ? "T" : "CT"}: ${plan[0].site}` : "name" in plan[0] ? plan[0].name : "players" in plan[0] ? plan[0].players[0].name : plan[0].names[0])} className="grow-0" actions={<InfoPopover label={t("scouting.how")}>{t("scouting.howPlan")}{ground && ` ${t("scouting.howPlanOwn", { names: ground.players.join(", "), n: ground.matches })}`}</InfoPopover>}>
+            <Panel id="scouting.plan" title={t("scouting.plan", { map: name })} summary={plan[0] && ("site" in plan[0] ? `${plan[0].kind === "site" ? "T" : "CT"}: ${plan[0].site}` : "name" in plan[0] ? plan[0].name : "players" in plan[0] ? plan[0].players[0].name : "names" in plan[0] ? plan[0].names[0] : t("scouting.do.noAwp"))} className="grow-0" actions={<InfoPopover label={t("scouting.how")}>{t("scouting.howPlan")}{ground && ` ${t("scouting.howPlanOwn", { names: ground.players.join(", "), n: ground.matches })}`}</InfoPopover>}>
               <MatchPlan onShow={hasMap ? show : null} plan={plan} known={theirs.filter((p) => p.matches !== null && p.threat !== null).length >= 3} />
               {tooFew(map) && (
                 <Link href="/upload" className="flex min-h-11 items-center gap-2 border-t border-[var(--divider)] px-3 py-2 text-[13px] text-[var(--accent-hover)] hover:underline sm:px-5">

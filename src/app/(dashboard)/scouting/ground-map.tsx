@@ -12,7 +12,6 @@ import { makeWorldToCanvas } from "@/lib/canvas/radar";
 import { useT } from "@/lib/i18n/client";
 import type { Ground } from "@/lib/scouting/ground";
 import { standout, type PlayerOnMap } from "@/lib/scouting/insights";
-import { radarCrop } from "@/lib/studio/radar-crop";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { radarConfigFor } from "@/lib/utils/maps";
 import type { MapView as View } from "./match-plan";
@@ -59,7 +58,6 @@ export function GroundPanel({ map, ground, them, picked, onPick }: { map: string
           <p className="border-b border-[var(--border)] px-3 py-3 text-sm font-semibold text-[var(--text-primary)] sm:px-5">{t("scouting.spotsTitle")}</p>
           <MomentMap
             radarImage={radarConfigFor(map)!.radarImage}
-            crop={radarCrop(map)}
             players={standing}
             label={them.flatMap((p) => (p.demo?.ctSpot ? [`${p.player.nickname}: ${p.demo.ctSpot.place}`] : [])).join(", ")}
             className="[--chrome:272px] lg:[--chrome:272px]"
