@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
 import { ClipboardCheck } from "lucide-react";
 import Link from "next/link";
 import { EmptyState, LinkTabs, buttonVariants } from "@/components/ui";
@@ -62,56 +62,60 @@ export function ReportBody({
 
   return (
     <div className="min-w-0 space-y-3">
-      <ReportHeader
-        match={match}
-        player={player}
-        counts={counts}
-        account={viewer?.steamId ?? null}
-        hrefOf={pickable ? (steamId) => href(steamId, open) : null}
-        own={own}
-        tour={hasData && tour ? { ...tour, autoStart: tour.autoStart && open === "fix" && !situation } : null}
-        as={as}
-        t={t}
-        decimals={(n, digits) =>
-          n.toLocaleString(locale === "en" ? "en-US" : "pl-PL", { minimumFractionDigits: digits, maximumFractionDigits: digits })
-        }
-      />
-      {!hasData ? (
-        <EmptyState
-          icon={ClipboardCheck}
-          title={t("raport.gora.noData.title")}
-          description={own ? t("raport.gora.noData.body") : undefined}
-          action={
-            own ? (
-              <Link href="/upload" className={buttonVariants({ variant: "cta" })}>
-                {t("raport.gora.noData.upload")}
-              </Link>
-            ) : undefined
+      {/* The key keeps this fragment: a late chunk of the page then suspends it and not the div,
+          which React in Next 15 would hydrate twice from the wrong node (error #418). */}
+      <Fragment key="report">
+        <ReportHeader
+          match={match}
+          player={player}
+          counts={counts}
+          account={viewer?.steamId ?? null}
+          hrefOf={pickable ? (steamId) => href(steamId, open) : null}
+          own={own}
+          tour={hasData && tour ? { ...tour, autoStart: tour.autoStart && open === "fix" && !situation } : null}
+          as={as}
+          t={t}
+          decimals={(n, digits) =>
+            n.toLocaleString(locale === "en" ? "en-US" : "pl-PL", { minimumFractionDigits: digits, maximumFractionDigits: digits })
           }
         />
-      ) : (
-        <>
-          <ReportTabStrip open={open}>
-            <LinkTabs
-              label={t("raport.gora.tabs.label")}
-              items={tabs.map((x) => ({
-                href: href(player.steamId, x),
-                label: t(`raport.gora.tabs.${x}`),
-                active: x === open,
-                count: x === "all" ? report.report.totals.findings : undefined,
-              }))}
-            />
-          </ReportTabStrip>
-          <Suspense key={`${player.steamId}:${open}`} fallback={<div className="h-64 animate-pulse rounded-xl bg-[var(--surface-1)]" />}>
-            {open === "fix" && <FixTab {...props} situation={situation} userId={viewer?.userId ?? null} />}
-            {open === "role" && <RoleTab {...props} own={own} />}
-            {open === "coach" && viewer && <CoachTab {...props} userId={viewer.userId} />}
-            {open === "pro" && <ProTab {...props} own={own} />}
-            {open === "good" && <GoodTab {...props} />}
-            {open === "all" && <AllTab {...props} />}
-          </Suspense>
-        </>
-      )}
+        {!hasData ? (
+          <EmptyState
+            icon={ClipboardCheck}
+            title={t("raport.gora.noData.title")}
+            description={own ? t("raport.gora.noData.body") : undefined}
+            action={
+              own ? (
+                <Link href="/upload" className={buttonVariants({ variant: "cta" })}>
+                  {t("raport.gora.noData.upload")}
+                </Link>
+              ) : undefined
+            }
+          />
+        ) : (
+          <>
+            <ReportTabStrip open={open}>
+              <LinkTabs
+                label={t("raport.gora.tabs.label")}
+                items={tabs.map((x) => ({
+                  href: href(player.steamId, x),
+                  label: t(`raport.gora.tabs.${x}`),
+                  active: x === open,
+                  count: x === "all" ? report.report.totals.findings : undefined,
+                }))}
+              />
+            </ReportTabStrip>
+            <Suspense key={`${player.steamId}:${open}`} fallback={<div className="h-64 animate-pulse rounded-xl bg-[var(--surface-1)]" />}>
+              {open === "fix" && <FixTab {...props} situation={situation} userId={viewer?.userId ?? null} />}
+              {open === "role" && <RoleTab {...props} own={own} />}
+              {open === "coach" && viewer && <CoachTab {...props} userId={viewer.userId} />}
+              {open === "pro" && <ProTab {...props} own={own} />}
+              {open === "good" && <GoodTab {...props} />}
+              {open === "all" && <AllTab {...props} />}
+            </Suspense>
+          </>
+        )}
+      </Fragment>
     </div>
   );
 }
