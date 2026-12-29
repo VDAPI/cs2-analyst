@@ -1,13 +1,14 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ListVideo, Pencil } from "lucide-react";
 import { Button } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
+import type { ReplayNote } from "@/lib/replay/notes";
 import { useCurrentNote } from "./notes-provider";
-import { sketchEmpty, useNotes, useNotesApi } from "./notes-store";
+import { sketchEmpty, useNotes, useNotesApi, type Sketch } from "./notes-store";
 import { NoteRow, SketchRow } from "./note-row";
-import { nextStep } from "./order";
+import { nextStep, withSketches } from "./order";
 
 /** The "Notatki" tab: every moment of the match, one per row. */
 export function NotesList() {
@@ -16,7 +17,10 @@ export function NotesList() {
   const notes = useNotes((s) => s.notes);
   const status = useNotes((s) => s.status);
   const canWrite = useNotes((s) => s.canWrite);
-  const sketch = useNotes((s) => s.sketch);
+  const drafts = useNotes((s) => s.drafts);
+  const drawing = useNotes((s) => s.drawing);
+  const sketch = useNotes((s) => (s.sketch && !sketchEmpty(s.sketch) && !(s.sketch.noteId && s.drawing) ? s.sketch : null));
+  const editing = useNotes((s) => (s.drawing ? s.sketch?.noteId : null));
   const current = useCurrentNote();
   const list = useRef<HTMLOListElement>(null);
 
@@ -25,15 +29,18 @@ export function NotesList() {
     return () => store.getState().setListOpen(false);
   }, [store]);
 
-  const draft = sketch && !sketchEmpty(sketch) ? sketch : null;
-  const draftAt = draft ? notes.findIndex((n) => n.roundNumber > draft.round || (n.roundNumber === draft.round && n.tick > draft.tick)) : -1;
+  const rows = useMemo(() => {
+    const waiting = sketch ? [...drafts, sketch] : drafts;
+    // A changed note not saved yet stands in for the saved one.
+    return withSketches<ReplayNote, Sketch>(notes.filter((n) => !waiting.some((s) => s.noteId === n.id)), waiting);
+  }, [notes, drafts, sketch]);
 
-  // The open moment (or the sketch) stays in view while stepping, playing or drawing.
-  const currentId = current?.id;
-  const inView = draft ? "sketch" : currentId;
+  // The open moment (or the sketch, which grows with its words) stays in view while stepping, playing or drawing.
+  const currentId = drawing ? (editing ?? sketch?.id) : current?.id;
+  const words = drawing ? sketch?.text : undefined;
   useEffect(() => {
-    if (inView) list.current?.querySelector(`[data-note="${inView}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [inView]);
+    if (currentId) list.current?.querySelector(`[data-note="${currentId}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [currentId, words]);
 
   if (status === "error") {
     return (
@@ -48,7 +55,7 @@ export function NotesList() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {notes.length === 0 && !draft ? (
+      {rows.length === 0 ? (
         status === "ready" && (
           <p className="flex items-start gap-2 px-3 py-2 text-sm text-[var(--text-tertiary)]">
             {canWrite && <Pencil className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />}
@@ -57,13 +64,9 @@ export function NotesList() {
         )
       ) : (
         <ol ref={list} className="min-h-0 flex-1 overflow-y-auto [&>li:first-child]:border-t-0">
-          {notes.map((n, i) => (
-            <Fragment key={n.id}>
-              {draft && draftAt === i && <SketchRow sketch={draft} />}
-              <NoteRow note={n} current={!draft && n.id === currentId} />
-            </Fragment>
-          ))}
-          {draft && draftAt < 0 && <SketchRow sketch={draft} />}
+          {rows.map(({ note, sketch: s }) =>
+            note ? <NoteRow key={note.id} note={note} current={note.id === currentId} /> : <SketchRow key={s.id} sketch={s} current={s.id === currentId} />
+          )}
         </ol>
       )}
 

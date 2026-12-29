@@ -119,10 +119,10 @@ export function ClipPanel({
             disabled={linking || recording}
             aria-label={t("replay2d.moments.linkLabel")}
             title={t("replay2d.moments.linkLabel")}
-            className={cn(TOOL, OUTLINE, "h-11 w-11 shrink-0 lg:h-10 @min-[300px]:lg:w-auto @min-[300px]:lg:px-3")}
+            className={cn(TOOL, OUTLINE, "h-11 w-11 shrink-0 @min-[280px]:w-auto @min-[280px]:px-3 lg:h-10")}
           >
             <LinkIcon className={cn("h-5 w-5 lg:h-[18px] lg:w-[18px]", linking && "animate-spin")} aria-hidden />
-            <span className="hidden @min-[300px]:lg:inline">{t("replay2d.moments.link")}</span>
+            <span className="hidden @min-[280px]:inline">{t("replay2d.moments.link")}</span>
           </button>
         )}
       </div>

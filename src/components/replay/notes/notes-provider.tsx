@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { NOTE_WINDOW_S, type NoteShape, type ReplayNote } from "@/lib/replay/notes";
-import { TICK_RATE, type ReplayViewer } from "@/lib/replay/types";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import type { ReplayNote } from "@/lib/replay/notes";
+import type { ReplayViewer } from "@/lib/replay/types";
 import { useReplayPlayer } from "@/stores/replay-player";
-import { createNotesStore, NotesContext, sketchEmpty, useNotes, useNotesApi } from "./notes-store";
+import { useClipStore } from "../clip/clip-store";
+import { createNotesStore, focusNow, NotesContext, unsaved, useNotes, useNotesApi } from "./notes-store";
+import { readUnsaved, storeUnsaved } from "./unsaved";
 
 export interface NotesProviderProps {
   matchId: string;
@@ -12,12 +14,10 @@ export interface NotesProviderProps {
   children: ReactNode;
 }
 
-/** On the map this long = watched. */
+/** On the screen this long = watched. */
 const SEEN_AFTER_MS = 1000;
 /** Coming back to the tab reads what teammates did, at most this often. */
 const REFRESH_MS = 20_000;
-const WINDOW = NOTE_WINDOW_S * TICK_RATE;
-const NONE: NoteShape[] = [];
 
 /** Loads the match's notes and holds the sketch being drawn. Wraps the whole player, inside the stage context. */
 export function NotesProvider({ matchId, viewer, children }: NotesProviderProps) {
@@ -39,6 +39,17 @@ export function NotesProvider({ matchId, viewer, children }: NotesProviderProps)
     };
   }, [store]);
 
+  // Not saved yet: waits in this browser too.
+  const { userId } = viewer;
+  useEffect(() => {
+    if (!store.getState().canWrite) return;
+    const left = readUnsaved(matchId, userId);
+    if (left.length > 0) store.setState((s) => ({ drafts: [...left, ...s.drafts] }));
+    return store.subscribe((s, was) => {
+      if (s.sketch !== was.sketch || s.drafts !== was.drafts) storeUnsaved(matchId, userId, unsaved(s));
+    });
+  }, [store, matchId, userId]);
+
   return (
     <NotesContext.Provider value={store}>
       <SeenTracker />
@@ -47,57 +58,58 @@ export function NotesProvider({ matchId, viewer, children }: NotesProviderProps)
   );
 }
 
-const near = (n: { tick: number }, tick: number) => Math.abs(n.tick - tick) < WINDOW;
-
+/** Watched = the note stood out on the screen for a moment: its sentence, or its drawing when it has none. */
 function SeenTracker() {
-  const notes = useNotes((s) => s.notes);
   const api = useNotesApi();
-  const unseen = useMemo(() => notes.filter((n) => !n.seen), [notes]);
-  // A string, so the ten updates a second change nothing here.
-  const showing = useReplayPlayer((s) =>
-    unseen.length === 0 || s.status !== "ready"
-      ? ""
-      : unseen
-          .filter((n) => n.roundNumber === s.round?.number && near(n, s.tick))
-          .map((n) => n.id)
-          .join(",")
-  );
+  const note = useCurrentNote();
+  const unseen = note && !note.seen ? note.id : null;
   useEffect(() => {
-    if (!showing) return;
-    const timer = setTimeout(() => api.getState().markSeen(showing.split(",")), SEEN_AFTER_MS);
-    return () => clearTimeout(timer);
-  }, [showing, api]);
+    if (!unseen) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const start = () => {
+      clearTimeout(timer);
+      if (!document.hidden) timer = setTimeout(() => api.getState().markSeen([unseen]), SEEN_AFTER_MS);
+    };
+    start();
+    document.addEventListener("visibilitychange", start);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", start);
+    };
+  }, [unseen, api]);
   return null;
 }
 
-/** The note on the map right now: the one opened last, else the closest. */
+/** The note that stands out right now: the leader's while watching along, else the one opened last, else the closest. */
 export function useCurrentNote(): ReplayNote | null {
-  const notes = useNotes((s) => s.notes);
-  const activeId = useNotes((s) => s.activeId);
-  const id = useReplayPlayer((s) => {
-    if (!s.round || s.status !== "ready") return null;
-    let best: ReplayNote | null = null;
-    for (const n of notes) {
-      if (n.roundNumber !== s.round.number || !near(n, s.tick)) continue;
-      if (n.id === activeId) return n.id;
-      if (!best || Math.abs(n.tick - s.tick) < Math.abs(best.tick - s.tick)) best = n;
-    }
-    return best?.id ?? null;
-  });
-  return notes.find((n) => n.id === id) ?? null;
+  const api = useNotesApi();
+  const subscribe = useCallback(
+    (cb: () => void) => {
+      const stops = [api.subscribe(cb), useReplayPlayer.subscribe(cb), useClipStore.subscribe(cb)];
+      return () => stops.forEach((stop) => stop());
+    },
+    [api]
+  );
+  const id = useSyncExternalStore(
+    subscribe,
+    () => focusNow(api.getState()).noteId,
+    () => null
+  );
+  return useNotes((s) => s.notes.find((n) => n.id === id) ?? null);
 }
 
-/** Number shown on the "Notatki" tab; unseen team moments when there are any. */
-export function useNotesCount(): { total: number; unseen: number } {
+/** Number shown on the "Notatki" tab; unseen team moments and what waits to be saved, when there are any. */
+export function useNotesCount(): { total: number; unseen: number; waiting: number } {
   const total = useNotes((s) => s.notes.length);
   const unseen = useNotes((s) => s.notes.reduce((n, x) => n + (x.seen ? 0 : 1), 0));
-  return { total, unseen };
+  const waiting = useNotes((s) => (s.drawing ? 0 : unsaved(s).length));
+  return { total, unseen, waiting };
 }
 
 export interface NoteMark {
   id: string;
   tick: number;
-  /** The unsaved sketch. */
+  /** Not saved yet: being drawn now, or waiting. */
   draft: boolean;
 }
 
@@ -105,28 +117,14 @@ export interface NoteMark {
 export function useNoteMarks(): NoteMark[] {
   const notes = useNotes((s) => s.notes);
   const sketch = useNotes((s) => s.sketch);
+  const drafts = useNotes((s) => s.drafts);
   const round = useReplayPlayer((s) => s.roundNumber);
-  return useMemo(
-    () => [
-      ...notes.filter((n) => n.roundNumber === round).map((n) => ({ id: n.id, tick: n.tick, draft: false })),
-      ...(sketch && sketch.round === round && !sketchEmpty(sketch) ? [{ id: "sketch", tick: sketch.tick, draft: true }] : []),
-    ],
-    [notes, sketch, round]
-  );
-}
-
-/**
- * For the live session: what the leader is drawing right now, the line under the
- * finger included (empty once the tools are put away), and the list. `revision` changes when this viewer
- * saved, shared or deleted a note, so others should reload theirs.
- */
-export function useSketch() {
-  const done = useNotes((s) => (s.drawing && s.sketch ? s.sketch.shapes : NONE));
-  const stroke = useNotes((s) => (s.drawing ? s.stroke : null));
-  const shapes = useMemo(() => (stroke ? [...done, stroke] : done), [done, stroke]);
-  const drawing = useNotes((s) => s.drawing);
-  const revision = useNotes((s) => s.revision);
-  const replaceNotes = useNotes((s) => s.replaceNotes);
-  const reloadNotes = useNotes((s) => s.reloadNotes);
-  return { shapes, drawing, revision, replaceNotes, reloadNotes };
+  return useMemo(() => {
+    const waiting = unsaved({ sketch, drafts, notes });
+    return [
+      // A changed note's outline stands in for its saved mark.
+      ...notes.filter((n) => n.roundNumber === round && !waiting.some((w) => w.noteId === n.id)).map((n) => ({ id: n.id, tick: n.tick, draft: false })),
+      ...waiting.filter((w) => w.round === round).map((w) => ({ id: w.id, tick: w.tick, draft: true })),
+    ];
+  }, [notes, sketch, drafts, round]);
 }

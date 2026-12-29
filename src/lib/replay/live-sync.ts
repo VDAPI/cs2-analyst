@@ -53,6 +53,12 @@ export function leaderTick(
   return Math.min(round.endTick, Math.max(round.startTick, tick));
 }
 
+/** Seconds on the leader's game clock, without their round at hand. Null before they say it. */
+export function leaderClock(state: Pick<LiveState, "clock" | "playing" | "speed" | "loading">, at: number, serverNow: number): number | null {
+  if (state.clock == null || state.loading) return null;
+  return Math.max(0, state.clock - (state.playing ? (Math.max(0, serverNow - at) / 1000) * state.speed : 0));
+}
+
 /** A gap under this (seconds of watching) is closed by playing a little faster or slower. */
 export const SOFT_LIMIT_S = 0.5;
 /** Nobody notices up to this much. */

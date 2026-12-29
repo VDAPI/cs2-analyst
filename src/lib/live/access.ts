@@ -20,20 +20,24 @@ export async function getLiveAccess(prisma: PrismaClient, userId: string, matchI
   return { userId, name: await displayName(prisma, matchId, user.name, viewer.steamId), team: viewer.team };
 }
 
+/** What the map and the notes call them; somebody who didn't play goes by the account's name. */
 async function displayName(prisma: PrismaClient, matchId: string, name: string | null, steamId: string | null) {
-  if (name || !steamId) return name ?? "?";
-  const row = await prisma.matchPlayer.findFirst({ where: { matchId, steamId }, select: { name: true } });
-  return row?.name ?? "?";
+  const row = steamId ? await prisma.matchPlayer.findFirst({ where: { matchId, steamId }, select: { name: true } }) : null;
+  return row?.name ?? name ?? "?";
 }
 
 /** Accounts in the team, to show who is missing from the session. */
-export async function teamAccounts(prisma: PrismaClient, teamId: string): Promise<{ userId: string; name: string }[]> {
-  const rows = await prisma.teamMember.findMany({
-    where: { teamId },
-    orderBy: { joinedAt: "asc" },
-    select: { userId: true, user: { select: { name: true } } },
-  });
-  return rows.map((r) => ({ userId: r.userId, name: r.user.name ?? "?" }));
+export async function teamAccounts(prisma: PrismaClient, teamId: string, matchId: string): Promise<{ userId: string; name: string }[]> {
+  const [rows, players] = await Promise.all([
+    prisma.teamMember.findMany({
+      where: { teamId },
+      orderBy: { joinedAt: "asc" },
+      select: { userId: true, steamId: true, user: { select: { name: true, steamId: true } } },
+    }),
+    prisma.matchPlayer.findMany({ where: { matchId }, select: { steamId: true, name: true } }),
+  ]);
+  const nick = new Map(players.map((p) => [p.steamId, p.name]));
+  return rows.map((r) => ({ userId: r.userId, name: nick.get(r.steamId ?? "") ?? nick.get(r.user.steamId ?? "") ?? r.user.name ?? "?" }));
 }
 
 const ACCESS_TTL_MS = 10_000;

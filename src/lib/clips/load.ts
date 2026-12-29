@@ -5,8 +5,10 @@
  * never from the rest of a teammate's library. Reads stored rounds, kills
  * and bomb events only.
  */
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import { ownScore } from "@/lib/match-score";
+import { clockAt } from "@/lib/replay/clock";
+import { freezeEndsOf } from "@/lib/replay/notes-load";
 import { resolvePlayer } from "@/lib/progress/identity";
 import { getReplayViewer } from "@/lib/replay/viewer-context";
 import { findTeamMatches, getTeamContext, listUserTeams } from "@/lib/team/load";
@@ -24,6 +26,8 @@ export type ClipScope = (typeof CLIP_SCOPES)[number];
 export interface ClipHighlight extends Highlight {
   /** Names of `players`. */
   names: string[];
+  /** Game clock at its first kill (or where a quiet clutch starts): tells two 2Ks of a player apart. */
+  clock: string;
 }
 
 export interface ClipMatch {
@@ -41,6 +45,8 @@ export interface ClipsData {
   scope: ClipScope;
   /** Scopes that have matches at all. */
   scopes: ClipScope[];
+  /** There are more matches than CLIPS_MATCHES: the older ones aren't here. */
+  more: boolean;
   matches: ClipMatch[];
 }
 
@@ -132,62 +138,99 @@ async function loadHead(prisma: PrismaClient, userId: string, matchId: string): 
   };
 }
 
-async function loadMatches(prisma: PrismaClient, heads: Head[], scope: ClipScope, me: string[]): Promise<ClipMatch[]> {
-  const rows = await prisma.match.findMany({
-    where: { id: { in: heads.map((h) => h.id) } },
+/** `Round.liveTick` is the sample after the last one everybody stood on, the clock's zero: `freezeEndTick`. */
+const LIVE_TICK_LAG = 8;
+
+const MATCH_SELECT = {
+  id: true,
+  map: true,
+  date: true,
+  scoreCT: true,
+  scoreT: true,
+  tickRate: true,
+  players: { select: { steamId: true, name: true, team: true } },
+  rounds: {
+    orderBy: { number: "asc" },
     select: {
       id: true,
-      map: true,
-      date: true,
-      scoreCT: true,
-      scoreT: true,
-      tickRate: true,
-      players: { select: { steamId: true, name: true, team: true } },
-      rounds: {
-        orderBy: { number: "asc" },
-        select: {
-          number: true,
-          startTick: true,
-          endTick: true,
-          winner: true,
-          ctScore: true,
-          tScore: true,
-          kills: { select: { tick: true, attackerSteamId: true, victimSteamId: true, weapon: true, headshot: true } },
-          bombs: { orderBy: { tick: "asc" }, select: { tick: true, type: true, playerSteamId: true } },
-        },
-      },
+      number: true,
+      startTick: true,
+      endTick: true,
+      liveTick: true,
+      winner: true,
+      ctScore: true,
+      tScore: true,
+      kills: { select: { tick: true, attackerSteamId: true, victimSteamId: true, weapon: true, headshot: true } },
+      bombs: { orderBy: { tick: "asc" }, select: { tick: true, type: true, playerSteamId: true } },
+      ticks: { select: { id: true } },
     },
+  },
+} satisfies Prisma.MatchSelect;
+
+/** A match with everything worth a clip in it, whoever did it. */
+interface Played {
+  match: Prisma.MatchGetPayload<{ select: typeof MATCH_SELECT }>;
+  finalTeamBySteamId: Map<string, Side>;
+  all: Highlight[];
+}
+
+/** Reads each match once, however many scopes are tried. */
+function matchReader(prisma: PrismaClient) {
+  const known = new Map<string, Played>();
+  return async (ids: string[]): Promise<Map<string, Played>> => {
+    const missing = ids.filter((id) => !known.has(id));
+    const rows = missing.length ? await prisma.match.findMany({ where: { id: { in: missing } }, select: MATCH_SELECT }) : [];
+    for (const m of rows) {
+      const finalTeamBySteamId = new Map<string, Side>(m.players.map((p) => [p.steamId, p.team === "T" ? "T" : "CT"]));
+      // A round without stored positions has no film to show.
+      const in2D = new Set(m.rounds.flatMap((r) => (r.ticks ? [r.number] : [])));
+      const all = detectHighlights({
+        rounds: m.rounds.map((r) => ({ ...r, winner: r.winner === "T" ? "T" : "CT" })),
+        finalTeamBySteamId,
+        sideAt: createSideResolver(m.rounds),
+        tickRate: m.tickRate || 64,
+      }).filter((h) => in2D.has(h.round));
+      known.set(m.id, { match: m, finalTeamBySteamId, all });
+    }
+    return known;
+  };
+}
+
+async function loadMatches(
+  prisma: PrismaClient,
+  read: ReturnType<typeof matchReader>,
+  heads: Head[],
+  scope: ClipScope,
+  me: string[]
+): Promise<ClipMatch[]> {
+  const played = await read(heads.map((h) => h.id));
+  const shown = heads.flatMap((head) => {
+    const p = played.get(head.id);
+    if (!p) return [];
+    const mine = (h: Highlight) =>
+      scope === "all" || (scope === "me" ? h.players.some((id) => me.includes(id)) : p.finalTeamBySteamId.get(h.steamId) === head.teamSide);
+    const roundOf = new Map(p.match.rounds.map((r) => [r.number, r]));
+    return [{ head, match: p.match, plays: pickHighlights(p.all.filter(mine)).map((h) => ({ h, round: roundOf.get(h.round)! })) }];
   });
-  const byId = new Map(rows.map((r) => [r.id, r]));
-  return heads.flatMap((head) => {
-    const m = byId.get(head.id);
-    if (!m) return [];
-    const finalTeamBySteamId = new Map<string, Side>(m.players.map((p) => [p.steamId, p.team === "T" ? "T" : "CT"]));
+  // Rounds whose start isn't stored are read from their frames, once per process.
+  const unknown = new Map(shown.flatMap((m) => m.plays.flatMap(({ round: r }) => (r.liveTick == null ? [[r.id, r] as const] : []))));
+  const ends = await freezeEndsOf(prisma, [...unknown.values()]);
+
+  return shown.map(({ head, match: m, plays }) => {
     const nameOf = new Map(m.players.map((p) => [p.steamId, p.name]));
-    const all = detectHighlights({
-      rounds: m.rounds.map((r) => ({ ...r, winner: r.winner === "T" ? "T" : "CT" })),
-      finalTeamBySteamId,
-      sideAt: createSideResolver(m.rounds),
-      tickRate: m.tickRate || 64,
-    });
-    const shown = pickHighlights(
-      scope === "all"
-        ? all
-        : all.filter((h) =>
-            scope === "me" ? h.players.some((id) => me.includes(id)) : finalTeamBySteamId.get(h.steamId) === head.teamSide
-          )
-    );
     const side = (scope === "me" ? head.mySide : head.teamSide ?? head.mySide) ?? "CT";
-    return [
-      {
-        id: m.id,
-        map: m.map,
-        date: m.date.toISOString(),
-        uploaded: head.uploaded,
-        score: ownScore(side, m.scoreCT, m.scoreT),
-        highlights: shown.map((h) => ({ ...h, names: h.players.map((id) => nameOf.get(id) || id) })),
-      },
-    ];
+    return {
+      id: m.id,
+      map: m.map,
+      date: m.date.toISOString(),
+      uploaded: head.uploaded,
+      score: ownScore(side, m.scoreCT, m.scoreT),
+      highlights: plays.map(({ h, round: r }) => {
+        const bombEvents = r.bombs.filter((b) => b.type === "PLANTED").map((b) => ({ tick: b.tick, type: "PLANTED" as const, x: 0, y: 0, z: 0, site: null }));
+        const freezeEnd = r.liveTick != null ? r.liveTick - LIVE_TICK_LAG : ends.get(r.id) ?? r.startTick;
+        return { ...h, names: h.players.map((id) => nameOf.get(id) || id), clock: clockAt({ bombEvents, freezeEnd }, h.marks[0] ?? h.focus) };
+      }),
+    };
   });
 }
 
@@ -216,10 +259,12 @@ export async function loadClips(
     scope === "all" ? heads : heads.filter((h) => (scope === "team" ? h.teamSide : h.mySide) != null);
   const scopes = CLIP_SCOPES.filter((s) => headsOf(s).length > 0);
   const tries = opts.scope && scopes.includes(opts.scope) ? [opts.scope] : scopes;
+  const read = matchReader(prisma);
   let data: ClipsData | null = null;
   for (const scope of tries) {
-    const matches = await loadMatches(prisma, headsOf(scope).slice(0, CLIPS_MATCHES), scope, me);
-    const next = { scope, scopes, matches };
+    const all = headsOf(scope);
+    const matches = await loadMatches(prisma, read, all.slice(0, CLIPS_MATCHES), scope, me);
+    const next = { scope, scopes, more: all.length > CLIPS_MATCHES, matches };
     if (matches.some((m) => m.highlights.length > 0)) return next;
     data ??= next;
   }

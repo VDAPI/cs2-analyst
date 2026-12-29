@@ -57,9 +57,10 @@ export function Menu({
       {open && (
         <div
           role="group"
+          data-menu-open
           aria-label={label}
           className={cn(
-            "absolute right-0 z-40 min-w-44 rounded-xl border border-[var(--border-hover)] bg-[var(--surface-2)] p-1.5 shadow-[var(--shadow-lg)]",
+            "absolute right-0 z-40 max-h-[calc(100dvh-64px)] min-w-44 overflow-y-auto rounded-xl border border-[var(--border-hover)] bg-[var(--surface-2)] p-1.5 shadow-[var(--shadow-lg)]",
             up ? "bottom-full mb-2" : "top-full mt-1"
           )}
         >
@@ -85,9 +86,9 @@ export function MenuItem({ icon, hint, disabled, onClick, children }: { icon: Re
   );
 }
 
-export function MenuCheck({ checked, onChange, children }: { checked: boolean; onChange: (on: boolean) => void; children: ReactNode }) {
+export function MenuCheck({ checked, disabled, onChange, children }: { checked: boolean; disabled?: boolean; onChange: (on: boolean) => void; children: ReactNode }) {
   return (
-    <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className={cn(item, !checked && "text-[var(--text-tertiary)]")}>
+    <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)} className={cn(item, !checked && "text-[var(--text-tertiary)]")}>
       <span
         className={cn(
           "flex h-5 w-5 items-center justify-center rounded-md border-[1.5px]",

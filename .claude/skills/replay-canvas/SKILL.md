@@ -60,10 +60,18 @@ useStageLayer("my-tool", layer); // state changed outside React: useStage().inva
 - Who is "us": `getReplayViewer()` (`src/lib/replay/viewer-context.ts`) → `useReplayScreen()`. Sides are per round; the match score is never colored CT/T.
 
 ### Screen rules
-- Keys (`use-replay-keys.ts`): Space, ←/→ 5 s, Shift+←/→ round, F full screen, Esc. They are ignored in form fields.
+- Keys (`use-replay-keys.ts`): Space, ←/→ 5 s, Shift+←/→ round, ↑/↓ previous / next event, F full screen, D pencil, Esc. They are ignored in form fields.
 - Deep link: `?round=&tick=&player=&finding=` starts 2 s before the tick (`LEAD_S`); `pl` / `pi` = round playlist; `view` is ignored.
 - Side panels and phone lists fold; the state is in localStorage `cs2a:replay-folded` (`use-panels.ts`). Below 1024 px: map, tabs, and the bottom bar that is always visible.
 - The bottom bar sets `--toast-bottom` and `--bottom-nav-height`, so toasts stand above the controls.
+- A phone on its side (`useSideways`, `use-panels.ts`) has the lists, the draw tools and the clip panel in the column next to the map.
+- Every player has one number: roster, map, timeline and kill list show the same one.
+
+### Notes and sketches (`src/components/replay/notes/`)
+- `focus.ts` (`notesFocus`) is the only place that decides which note stands out (map, sentence, list, live session).
+- Nothing unsaved gets lost: `unsaved()` in `notes-store.ts` = new sketches and changed notes; they wait on the list, outlined on the timeline, and in localStorage (`unsaved.ts`). The map and the clip draw `newSketches()` only, a changed note stays as saved.
+- New words are at most `MAX_NEW_TEXT` letters. Changing a note's content clears who has seen it; saving without a change sends nothing.
+- A layer's `covers()` returns the spots that labels keep off (drawings, the sentence, the kill feed).
 - Copy lives in `src/lib/i18n/messages/replay/*.{pl,en}.ts` (`replay2d.<area>.…`).
 
 ## Coordinate transform

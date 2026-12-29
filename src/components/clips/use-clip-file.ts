@@ -94,6 +94,7 @@ export function useClipFile(c: PlayableClip, makeRender: (() => RenderClip) | nu
     const file = ready ?? (await record("mp4"));
     if (!file) return;
     if (!navigator.canShare?.({ files: [file] })) return save(file);
+    if (!ready && file.name.endsWith(".webm")) toast({ title: t("replay2d.moments.webm"), variant: "info" });
     try {
       await navigator.share({ files: [file] });
       setReady(null);
@@ -102,7 +103,7 @@ export function useClipFile(c: PlayableClip, makeRender: (() => RenderClip) | nu
       if (!isAbort(err) && ready) await save(file);
       else setReady(file);
     }
-  }, [ready, record, save]);
+  }, [ready, record, save, toast, t]);
 
   const cancel = useCallback(() => abort.current?.abort(), []);
   return { progress, done, ready: ready != null, download, send, cancel };

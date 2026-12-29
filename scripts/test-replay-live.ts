@@ -8,6 +8,7 @@ import {
   clockSample,
   correction,
   isNewer,
+  leaderClock,
   leaderTick,
   nextSeq,
   SOFT_LIMIT_S,
@@ -19,6 +20,7 @@ import {
   SESSION_MAX_MS,
   STREAM_TICK_MS,
   canLead,
+  liveTrouble,
   liveKeys,
   mergeMembers,
   sessionTtl,
@@ -26,7 +28,9 @@ import {
 } from "../src/lib/live/rules";
 import { LEADER_BEAT_MS, type LiveState } from "../src/lib/replay/live";
 import { livePresencePostSchema, liveStatePostSchema } from "../src/lib/replay/live-schema";
+import { CURSOR_FADE_MS, CURSOR_NAME_MS, CURSOR_REST_MS, CursorTrail } from "../src/lib/replay/live-cursor";
 import { TICK_RATE } from "../src/lib/replay/types";
+import { quietSpot } from "../src/components/replay/notes/quiet-side";
 import { RATE_RULES } from "../src/lib/security/rate-limit";
 
 const checks: [string, boolean][] = [];
@@ -59,6 +63,59 @@ check("numbers grow across a reload of the leader", nextSeq(0, 1_798_000_000_123
   check("playing 4×", leaderTick({ tick: 2_000, playing: true, speed: 4 }, at, at + 1_500, round) === 2_384);
   check("never past the end of the round", leaderTick({ tick: 8_990, playing: true, speed: 4 }, at, at + 60_000, round) === 9_000);
   check("a state from the future doesn't go back", leaderTick({ tick: 2_000, playing: true, speed: 1 }, at, at - 300, round) === 2_000);
+}
+
+// ─── Where the team is, for somebody in another round ────
+{
+  const s = { clock: 75, playing: true, speed: 2, loading: undefined };
+  check("the leader's clock runs with the speed and stops at 0", leaderClock(s, 0, 5_000) === 65 && leaderClock(s, 0, 90_000) === 0);
+  check("paused it stands; loading or unknown has none", leaderClock({ ...s, playing: false }, 0, 5_000) === 75 && leaderClock({ ...s, loading: true }, 0, 0) === null && leaderClock({ ...s, clock: undefined }, 0, 0) === null);
+}
+
+// ─── The leader's pointer ────────────────────────────────
+{
+  const trail = new CursorTrail();
+  check("nothing before the first point", trail.at(0) === null);
+  trail.push({ x: 0, y: 0 }, 1_000);
+  check("appears at once where it points", trail.at(1_000)?.x === 0 && trail.at(1_000)?.alpha === 1);
+  for (let i = 1; i <= 5; i++) trail.push({ x: i * 100, y: 0 }, 1_000 + i * 100);
+  let last = -1;
+  let biggest = 0;
+  for (let t = 1_500; t <= 1_600; t += 10) {
+    const { x } = trail.at(t)!;
+    if (last >= 0) biggest = Math.max(biggest, x - last);
+    if (x < last) biggest = Infinity;
+    last = x;
+  }
+  check("ten points a second are one even way", near(last, 500) && biggest <= 10.001);
+  const rest = 1_500 + CURSOR_REST_MS;
+  check("the name goes 2 s after the pointer appeared, also while it moves; the dot stays", trail.at(1_700)?.name === 1 && trail.at(1_700)?.still === 1_000 + CURSOR_NAME_MS - 1_700 && trail.at(3_100)?.name === 0.5 && trail.at(3_100)?.still === 0 && trail.at(3_200)?.name === 0 && trail.at(3_200)?.alpha === 1);
+  check("stands still, asks for no frames until the fade", trail.at(3_300)?.still === rest - 3_300 && trail.at(rest)?.alpha === 1);
+  check("fades and is gone after a rest", (trail.at(rest + CURSOR_FADE_MS / 2)?.alpha ?? 0) === 0.5 && trail.at(rest + CURSOR_FADE_MS) === null);
+  trail.push({ x: 5, y: 5 }, 8_000);
+  for (let t = 9_000; t <= 20_000; t += 1_000) trail.push({ x: 5, y: 5 }, t);
+  check("somewhere anew, it says whose it is again", trail.at(8_500)?.name === 1 && trail.at(12_000)?.name === 0);
+  check("a held finger that repeats its place stays", trail.at(20_900)?.alpha === 1);
+  trail.push({ x: 5, y: 5, off: true }, 21_000);
+  check("off the map it goes at once", trail.at(21_000 + CURSOR_FADE_MS / 2)?.alpha === 0.5 && trail.at(21_000 + CURSOR_FADE_MS) === null);
+  trail.push({ x: 5, y: 5, off: true }, 30_000);
+  check("gone twice is still gone", trail.at(30_000) === null);
+  trail.push({ x: 0, y: 0, z: 1 }, 40_000);
+  trail.push({ x: 900, y: 0, z: -1 }, 40_100);
+  check("onto the other floor it jumps, never slides across the picture", trail.at(40_100)?.x === 900);
+}
+
+// ─── The note's sentence over the map ────────────────────
+{
+  const map = { w: 800, h: 600 };
+  const long = { w: 560, h: 50 };
+  const block = { w: 360, h: 90 };
+  const spot = (players: { x: number; y: number }[], boxes = [long, block]) => quietSpot(players, map, boxes, () => []);
+  const at = (...xs: number[]) => xs.map((x) => ({ x, y: 580 }));
+  check("the long sentence stays while it hides nobody", spot([]).box === 0 && spot(at(650)).box === 0 && spot(at(650)).side === "left");
+  const freed = spot(at(300));
+  check("where the long one always hides somebody, the small block goes to a free corner", spot(at(300), [long]).side === "center" && freed.box === 1 && freed.side === "right");
+  check("no better as a block: the long one in the middle", spot(at(100, 400, 700)).box === 0 && spot(at(100, 400, 700)).side === "center");
 }
 
 /** Plays `seconds` at 60 fps against a leader who started `gapS` ahead. */
@@ -94,6 +151,12 @@ check("a few milliseconds are left alone", correction(0.3, 1, 1 / 60).type === "
 check("the limit is in seconds of watching, not ticks", correction(SOFT_LIMIT_S * TICK_RATE * 4 - 1, 4, 1 / 60).type === "nudge");
 
 // ─── Who, how long ───────────────────────────────────────
+{
+  const v = { link: "open", down: false, leading: false, leaderOnline: true };
+  check("nothing wrong, connecting included", liveTrouble(v) === null && liveTrouble({ ...v, link: "connecting" }) === null);
+  check("the leader vanished: said to everybody but the leader", liveTrouble({ ...v, leaderOnline: false }) === "away" && liveTrouble({ ...v, leaderOnline: false, leading: true }) === null);
+  check("our own broken link comes before the leader's", liveTrouble({ ...v, link: "lost", down: true, leaderOnline: false }) === "reconnecting" && liveTrouble({ ...v, down: true, leaderOnline: false }) === "down");
+}
 check("owner and coach lead, a player doesn't", canLead("OWNER") && canLead("COACH") && !canLead("PLAYER") && !canLead(undefined));
 {
   const t0 = 1_798_000_000_000;
@@ -127,6 +190,13 @@ check("owner and coach lead, a player doesn't", canLead("OWNER") && canLead("COA
   check("a state without a drawing is fine", post(state));
   check("round 0, infinite tick, 100× are refused", !post({ ...state, round: 0 }) && !post({ ...state, tick: Infinity }) && !post({ ...state, speed: 100 }));
   check("41 shapes are refused", !post({ ...state, shapes: Array.from({ length: 41 }, () => ({ type: "pin", color: "lime", at: [0, 0] })) }));
+  check("the leader's open note goes along; without it, as from an older page, the state is still fine", post({ ...state, note: "cmy0", drawing: true }) && post({ ...state, note: null }) && !post({ ...state, note: "x".repeat(41) }));
+  const key = "0123456789";
+  const cursor = { x: -1200, y: 340.5, z: -500 };
+  const parsed = liveStatePostSchema.safeParse({ key, cursor });
+  check("the pointer goes by itself or with a state", parsed.success && !("state" in parsed.data) && liveStatePostSchema.safeParse({ key, at: 1, seq: 1, state, cursor }).success);
+  check("a broken state is not taken for a pointer", !liveStatePostSchema.safeParse({ key, at: 1, seq: 1, state: { ...state, round: 0 }, cursor }).success);
+  check("a pointer off the world is refused", !liveStatePostSchema.safeParse({ key, cursor: { x: 1e9, y: 0 } }).success && !liveStatePostSchema.safeParse({ key, cursor: { x: NaN, y: 0 } }).success);
   check("clock check needs nothing else", livePresencePostSchema.safeParse({}).success && !livePresencePostSchema.safeParse({ mode: "kick" }).success);
   const perMinute = (60_000 / 1_000) * 10 + 60_000 / LEADER_BEAT_MS;
   check("the rate limit fits ten states a second", RATE_RULES.replayLive.max * (60_000 / RATE_RULES.replayLive.windowMs) > perMinute * 1.2);

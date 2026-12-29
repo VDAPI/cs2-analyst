@@ -5,7 +5,9 @@ import { authOptions } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { radarConfigFor } from "@/lib/utils/maps";
+import { WEAPON_PRICE } from "@/lib/match/economy";
 import { ReplayViewer } from "./replay-viewer";
+import { roundBuys } from "./round-economy";
 import { getReplayViewer } from "@/lib/replay/viewer-context";
 import type { Side } from "@/lib/replay/types";
 import { decodePlaylist, playlistHref } from "@/lib/replay/playlist";
@@ -31,33 +33,46 @@ export default async function ReplayPage({ params, searchParams }: Props) {
   const where = await ownMatchWhere(matchId, { allowTeam: true });
   if (!where) notFound();
 
-  const match = await prisma.match.findFirst({
-    where,
-    include: {
-      rounds: {
-        orderBy: { number: "asc" },
-        select: {
-          number: true,
-          winner: true,
-          winReason: true,
-          ctScore: true,
-          tScore: true,
+  const [match, viewer, shots] = await Promise.all([
+    prisma.match.findFirst({
+      where,
+      include: {
+        rounds: {
+          orderBy: { number: "asc" },
+          select: {
+            id: true,
+            number: true,
+            winner: true,
+            winReason: true,
+            ctScore: true,
+            tScore: true,
+            ctEquipVal: true,
+            tEquipVal: true,
+            ctMoney: true,
+            tMoney: true,
+            buyType_CT: true,
+            players: { select: { steamId: true, equipValue: true, money: true } },
+            kills: { select: { tick: true }, orderBy: { tick: "asc" }, take: 1 },
+          },
+        },
+        players: {
+          select: {
+            steamId: true,
+            name: true,
+            team: true,
+          },
         },
       },
-      players: {
-        select: {
-          steamId: true,
-          name: true,
-          team: true,
-        },
-      },
-    },
-  });
-
-  if (!match) notFound();
-
-  const viewer = await getReplayViewer(prisma, userId, matchId);
-  if (!viewer) notFound();
+    }),
+    getReplayViewer(prisma, userId, matchId),
+    // Only to leave out amounts read before the buying ended (older analyses).
+    prisma.shotEvent.groupBy({
+      by: ["roundId", "steamId", "weapon"],
+      where: { round: { matchId }, weapon: { in: Object.keys(WEAPON_PRICE) } },
+      _min: { tick: true },
+    }),
+  ]);
+  if (!match || !viewer) notFound();
 
   // Open with the linked player selected; a team's member starts with the whole
   // team, a lone player with themselves.
@@ -76,7 +91,12 @@ export default async function ReplayPage({ params, searchParams }: Props) {
         matchId,
         mapName: mapDisplayName(match.map),
         mapConfig: radarConfigFor(match.map),
-        rounds: match.rounds.map((r) => ({ ...r, winner: r.winner as Side })),
+        rounds: match.rounds.map(({ number, winner, winReason, ctScore, tScore }) => ({ number, winner: winner as Side, winReason, ctScore, tScore })),
+        buys: roundBuys(
+          match.rounds,
+          match.players,
+          shots.map((s) => ({ ...s, tick: s._min.tick ?? 0 }))
+        ),
         players: match.players.map((p) => ({ ...p, team: p.team as Side })),
         scoreCT: match.scoreCT,
         scoreT: match.scoreT,

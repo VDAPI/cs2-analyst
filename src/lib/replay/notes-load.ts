@@ -3,10 +3,11 @@ import type { MapNote, Prisma, PrismaClient } from "@prisma/client";
 import { clockSeconds, freezeEndTick } from "./clock";
 import { canDeleteNote, notesAudience, seesUnseenBy, type NotesAudience } from "./note-access";
 import { parseDrawing } from "./note-schema";
-import type { ReplayNote } from "./notes";
+import { noteShapes, type ReplayNote } from "./notes";
 import { decodeRoundTicks, subsampleFrames } from "./round-ticks";
 import { getReplayViewer } from "./viewer-context";
 import type { ReplayBombEvent } from "./types";
+import { momentRange } from "@/lib/sharing/share";
 
 /** Per match and team (or author). */
 export const MAX_NOTES_PER_MATCH = 200;
@@ -27,6 +28,28 @@ export function visibleNotesWhere(a: Exclude<NotesAudience, { kind: "none" }>): 
 /** End of freeze time per round: found by decoding its frames, so it is kept (a round never changes). */
 const freezeEnds = new Map<string, number>();
 const FREEZE_CACHE = 2000;
+/** Rounds decoded in one go; other requests get their turn in between. */
+const DECODE_BATCH = 10;
+
+/** End of freeze time of each round, by its id. */
+export async function freezeEndsOf(prisma: PrismaClient, rounds: Array<{ id: string; startTick: number }>): Promise<Map<string, number>> {
+  const missing = rounds.filter((r) => !freezeEnds.has(r.id));
+  const out = new Map(rounds.flatMap((r) => (freezeEnds.has(r.id) ? [[r.id, freezeEnds.get(r.id)!] as const] : [])));
+  for (let n = 0; n < missing.length; n += DECODE_BATCH) {
+    const batch = missing.slice(n, n + DECODE_BATCH);
+    const blobs = await prisma.roundTicks.findMany({ where: { roundId: { in: batch.map((r) => r.id) } } });
+    const byRound = new Map(blobs.map((b) => [b.roundId, b]));
+    for (const r of batch) {
+      const blob = byRound.get(r.id);
+      const frames = blob ? subsampleFrames(decodeRoundTicks(blob), Math.max(1, Math.round(PLAYER_INTERVAL / blob.interval))) : [];
+      const end = freezeEndTick(frames, r.startTick);
+      out.set(r.id, end);
+      if (freezeEnds.size >= FREEZE_CACHE) freezeEnds.delete(freezeEnds.keys().next().value as string);
+      freezeEnds.set(r.id, end);
+    }
+  }
+  return out;
+}
 
 export async function clockByNote(
   prisma: PrismaClient,
@@ -44,22 +67,11 @@ export async function clockByNote(
       bombs: { where: { type: "PLANTED" }, orderBy: { tick: "asc" }, take: 1, select: { tick: true, posX: true, posY: true, posZ: true } },
     },
   });
-  const missing = rounds.filter((r) => !freezeEnds.has(r.id)).map((r) => r.id);
-  if (missing.length) {
-    const blobs = await prisma.roundTicks.findMany({ where: { roundId: { in: missing } } });
-    const byRound = new Map(blobs.map((b) => [b.roundId, b]));
-    for (const r of rounds) {
-      if (freezeEnds.has(r.id)) continue;
-      const blob = byRound.get(r.id);
-      const frames = blob ? subsampleFrames(decodeRoundTicks(blob), Math.max(1, Math.round(PLAYER_INTERVAL / blob.interval))) : [];
-      if (freezeEnds.size >= FREEZE_CACHE) freezeEnds.delete(freezeEnds.keys().next().value as string);
-      freezeEnds.set(r.id, freezeEndTick(frames, r.startTick));
-    }
-  }
+  const ends = await freezeEndsOf(prisma, rounds);
   const byNumber = new Map(
     rounds.map((r) => {
       const bombEvents: ReplayBombEvent[] = r.bombs.map((b) => ({ tick: b.tick, type: "PLANTED", x: b.posX, y: b.posY, z: b.posZ, site: null }));
-      return [r.number, { bombEvents, freezeEnd: freezeEnds.get(r.id) ?? r.startTick }] as const;
+      return [r.number, { bombEvents, freezeEnd: ends.get(r.id) ?? r.startTick }] as const;
     })
   );
   return new Map(
@@ -137,23 +149,38 @@ export async function loadNotes(
   });
 }
 
-/** Notes a moment or clip link shows: the uploader's own, of its round, without who wrote what in the team. */
-export async function loadPublicNotes(prisma: PrismaClient, matchId: string, authorId: string, round: number): Promise<ReplayNote[]> {
-  const rows = await prisma.mapNote.findMany({ where: { matchId, userId: authorId, roundNumber: round }, orderBy: ORDER });
+/** One line of a moment link's list, and its pin on the map when something was drawn: nothing the page doesn't show. */
+export interface PublicNote {
+  id: string;
+  tick: number;
+  clock: number;
+  text: string;
+  pin: { x: number; y: number } | null;
+}
+
+/**
+ * Notes a moment link shows: its author's own, inside the seconds the link
+ * plays, so a note made elsewhere in the round never gets out with it.
+ * A drawing without a sentence has nothing to say there.
+ */
+export async function loadPublicNotes(prisma: PrismaClient, matchId: string, authorId: string, at: { round: number; tick: number }): Promise<PublicNote[]> {
+  const { from, to } = momentRange(at.tick);
+  const rows = await prisma.mapNote.findMany({
+    where: {
+      matchId,
+      userId: authorId,
+      roundNumber: at.round,
+      text: { not: "" },
+      tick: { gte: from, lte: to },
+    },
+    orderBy: ORDER,
+  });
   const clocks = await clockByNote(prisma, matchId, rows);
   return rows.map((n) => ({
     id: n.id,
-    roundNumber: n.roundNumber,
     tick: n.tick,
-    x: n.x,
-    y: n.y,
-    text: n.text,
-    drawing: parseDrawing(n.drawing),
     clock: clocks.get(n.id) ?? 0,
-    shared: false,
-    author: { id: "", name: "" },
-    createdAt: n.createdAt.toISOString(),
-    canDelete: false,
-    seen: true,
+    text: n.text,
+    pin: noteShapes({ x: n.x, y: n.y, drawing: parseDrawing(n.drawing) }).length ? { x: n.x, y: n.y } : null,
   }));
 }

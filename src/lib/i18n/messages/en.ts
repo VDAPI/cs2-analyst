@@ -544,7 +544,7 @@ export const en: Messages = {
     moment: "Share moment",
     momentPrivate: "Copy link to this moment (for you)",
     momentPublic: "Public link to this moment",
-    momentHint: "The public link shows 10 seconds of 2D around this moment and your notes for the round, no sign-in needed.",
+    momentHint: "The public link shows 10 seconds of 2D around this moment and your notes from those seconds, no sign-in needed.",
     shareSheetTitle: "CS2 Analyst report",
   },
   shared: {
@@ -553,9 +553,7 @@ export const en: Messages = {
     momentTitle: "{map}, round {round}",
     sharedBy: "Shared by {name}",
     sharedByAnon: "Shared from CS2 Analyst",
-    player: "Player: {name}",
-    notes: "Round notes",
-    noNotes: "No notes in this round.",
+    notes: "Notes",
     ctaTitle: "Check your own demos",
     ctaBody: "Upload a FACEIT or Premier demo and see what is costing you rounds.",
     ctaButton: "Create an account",
@@ -1762,7 +1760,6 @@ export const en: Messages = {
     shareClip: "Share clip",
     shareHint: "Anyone with the link can watch and download this clip without signing in. Turn the link off in Settings.",
     sharedEyebrow: "Shared clip",
-    sharedHint: "A 2D clip from a demo. The download arrow saves it as an MP4 or GIF.",
     kind: {
       clutch: "Clutch 1v{n}",
       ace: "Ace",
