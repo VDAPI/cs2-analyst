@@ -29,7 +29,7 @@ test("scouting rywala z meczu drużyny", async ({ page, seed }) => {
   // The seeded free team already has its one rival: no way to add another, the list opens the one it has.
   await page.goto(`/team/${seed.teamId}/rivals`);
   await expect(page.getByRole("link", { name: /Rywale E2E/ }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Bez pliku" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Z meczu albo po SteamID" })).toBeHidden();
   const refused = await page.request.post(`/api/teams/${seed.teamId}/rivals`, {
     data: { name: "Drugi rywal", steamIds: ["76561198000000099"] },
   });
@@ -42,7 +42,7 @@ test("scouting rywala z meczu drużyny", async ({ page, seed }) => {
   const { id } = (await created.json()) as { id: string };
   expect((await page.request.patch(`/api/teams/${id}`, { data: { extraSteamIds: seed.rosterSteamIds } })).ok()).toBe(true);
   await page.goto(`/team/${id}/rivals`);
-  await page.getByRole("button", { name: "Bez pliku" }).click();
+  await page.getByRole("button", { name: "Z meczu albo po SteamID" }).click();
   await page.getByRole("button", { name: "Scoutuj tę drużynę" }).first().click();
   await page.waitForURL(/\/rivals\/[\w-]+$/);
   await expectScreen(page);
