@@ -46,8 +46,10 @@ const LISTS_BELOW = 0.55;
 const SHEET_PX = 172;
 /** The field says how many characters are left from here on. */
 const LAST_CHARS = 20;
-/** A sentence cut to this length goes back into the row of the tools. */
-const SHORT = 30;
+/** So many characters have to go before a long sentence returns to the row of the tools: at the very edge it would jump to and fro. */
+const BACK = 5;
+/** On a map narrower than this the tools and a usable field don't fit in one row. */
+const NARROW_PX = 760;
 /** Top of the bottom bar, from the bottom of the window (the bar itself says how tall it is). */
 const BAR = "var(--bottom-nav-height, 0px)";
 
@@ -74,6 +76,7 @@ function useDock(frame: RefObject<HTMLDivElement | null>, dock: RefObject<HTMLDi
   const stage = useStage();
   const sideways = useSideways();
   const [at, setAt] = useState<Dock | null>(null);
+  const [narrow, setNarrow] = useState(false);
 
   useLayoutEffect(() => {
     const el = dock.current;
@@ -91,9 +94,11 @@ function useDock(frame: RefObject<HTMLDivElement | null>, dock: RefObject<HTMLDi
     const place = () => {
       if (wide.matches) {
         setAt(null);
+        setNarrow(map.clientWidth < NARROW_PX);
         stage.reserveBottom(oneLine() + 16);
         return;
       }
+      setNarrow(false);
       const area = map.getBoundingClientRect();
       if (sideways) {
         const next: Dock = { top: 0, under: 0, left: Math.round(area.right), sheet: true };
@@ -135,7 +140,7 @@ function useDock(frame: RefObject<HTMLDivElement | null>, dock: RefObject<HTMLDi
     };
   }, [stage, frame, dock, field, sideways]);
 
-  return at;
+  return { at, narrow };
 }
 
 export function DrawTools({ frame }: { frame: RefObject<HTMLDivElement | null> }) {
@@ -155,28 +160,29 @@ export function DrawTools({ frame }: { frame: RefObject<HTMLDivElement | null> }
   const dock = useRef<HTMLDivElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  const at = useDock(frame, dock, field);
+  const { at, narrow } = useDock(frame, dock, field);
   const docked = at != null;
   /** On a phone the field gets the whole row while the keyboard is up. */
   const onlyField = docked && typing;
   const sheet = docked && at.sheet && !typing;
-  /** Wide: a sentence longer than the field gets a row of its own above the tools. */
-  const [long, setLong] = useState(false);
-  const row = long && !docked;
+  /** Wide: length at which the sentence outgrew the field. It gets a row of its own above the tools; a narrow map has it there from the start. */
+  const [longAt, setLongAt] = useState<number | null>(null);
+  const long = longAt !== null && !docked;
+  const row = long || narrow;
   const left = maxText - text.length;
   const { setTool, setColor, setText, undo, clear } = store.getState();
   useDrawLayer();
 
-  // One line that grows with the sentence, up to three (four when there is room), then it scrolls by whole lines.
+  // One line that grows with the sentence, up to four, then it scrolls by whole lines.
   useLayoutEffect(() => {
     const el = field.current;
     if (!el) return;
     el.style.height = "";
     const more = el.scrollHeight - el.clientHeight;
-    if (docked ? long : long && text.length < SHORT) return setLong(false);
-    if (more > 0 && !docked && !long) return setLong(true);
+    if (longAt !== null && (docked || text.length < longAt - BACK)) return setLongAt(null);
+    if (more > 0 && !docked && longAt === null) return setLongAt(text.length);
     if (more > 0) el.style.height = `${el.offsetHeight + more}px`;
-  }, [text, onlyField, docked, sheet, long]);
+  }, [text, onlyField, docked, sheet, narrow, longAt]);
 
   /** Says who will read it. */
   const noteFor = t(forTeam ? "replay2d.draw.noteForTeam" : "replay2d.draw.noteForYou");
@@ -287,10 +293,9 @@ export function DrawTools({ frame }: { frame: RefObject<HTMLDivElement | null> }
               autoComplete="off"
               className={cn(
                 // Whole lines only: the frame around it has the padding.
-                "block h-6 max-h-[72px] w-full resize-none overflow-y-auto bg-transparent text-base leading-6 text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus-visible:shadow-none lg:h-5 lg:max-h-20 lg:text-sm lg:leading-5",
-                sheet && "max-h-24",
+                "block h-6 max-h-24 w-full resize-none overflow-y-auto bg-transparent text-base leading-6 text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus-visible:shadow-none lg:h-5 lg:max-h-20 lg:text-sm lg:leading-5",
                 // Two lines at once, so the map gives up the space only once.
-                row && "lg:h-10"
+                long && "lg:h-10"
               )}
             />
             {left <= LAST_CHARS && (
