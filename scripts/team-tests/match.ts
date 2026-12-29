@@ -4,7 +4,7 @@ import { createT } from "../../src/lib/i18n/translate";
 import { teamMatchEn } from "../../src/lib/i18n/messages/team/match.en";
 import { teamMatchPl } from "../../src/lib/i18n/messages/team/match.pl";
 import { bestLead, keyMoment, lossReason, untradedOpening } from "../../src/lib/team/loss-reason";
-import { lineOf, matchLine } from "../../src/lib/team/match-list";
+import { lineOf, listTotals, matchLine } from "../../src/lib/team/match-list";
 import { REPLAY_LEAD_S, matchNades, matchView, openingsOf, playRows, provenAdvice, roundView, sharedFacts, successRate, tickAt, usualSpot, whyGroups, whyInsights } from "../../src/lib/team/match-view";
 import { peopleTable } from "../../src/lib/team/map-view";
 
@@ -187,12 +187,15 @@ export function run(check: (label: string, ok: boolean) => void): void {
 
   // ── The match list.
   const line = matchLine(t, lost, { u2: "bob" }, TICK);
-  check("list: every round won or lost, the reason that cost most of them", line.rounds.length === 10 && line.lost === 9 && line.why?.reason === "pistol" && line.why.rounds === 3);
+  check("list: every round won or lost, the reason that cost most of them", line.rounds.length === 10 && line.lost === 9 && line.why?.reason === "pistol" && line.why.rounds.length === 3);
+  check("list: a moment to open for every round, the reason's own among them", line.at.map((x) => x.round).join() === line.rounds.map((r) => r.nr).join() && line.why!.rounds.every((x) => line.at.includes(x)) && line.at.every((x) => x.tick >= 0));
+  const totals = listTotals([line, line], [[4, 13], [13, 4]]);
+  check("list: a page's reason has every match's rounds, newest first", totals.why?.reason === "pistol" && totals.why.rounds.length === 6 && totals.why.lost === 18 && totals.record.won === 1);
   check("list: one round is no pattern", matchLine(t, [round(1, { duels: [duel(5, true)] }), round(2, { won: true })], {}, TICK).why === null);
   const full = stored();
   const light = lineOf(t, { ...full, rounds: full.rounds.map((r) => ({ ...r, frames: [] })) });
   const same = matchLine(t, analyzeRival({ rival: US, matches: [stored()], maps: {} }).rounds, { u2: "u2" }, TICK);
-  check("list: without replay data the reasons are those of the match screen", light.why?.reason === same.why?.reason && light.why?.rounds === same.why?.rounds && light.lost === 2);
+  check("list: without replay data the reasons are those of the match screen", light.why?.reason === same.why?.reason && light.why?.rounds.length === same.why?.rounds.length && light.lost === 2);
 
   // ── The screen.
   const view = matchView(t, report(lost), { tickRate: TICK, whose: "ours" });

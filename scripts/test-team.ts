@@ -21,7 +21,7 @@ import { run as runMatch } from "./team-tests/match";
 import { run as runMap } from "./team-tests/map";
 import { run as runOverview } from "./team-tests/overview";
 import { run as runSquad } from "./team-tests/squad";
-import { run as runTactics } from "./team-tests/tactics";
+import { run as runTactics, runSaver } from "./team-tests/tactics";
 import { run as runSilnik } from "./team-tests/silnik";
 import { MIN_FOCUS, flatPoint, focusCrop, laneRoutes, layoutLabels, mapCrop, radarPoint, alongRoute, cleanRoute, splitByFloor } from "../src/lib/team/play-map";
 import { readFileSync } from "node:fs";
@@ -605,10 +605,13 @@ const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: numbe
 // ─── 6. One file per screen ──────────────────────────────
 for (const run of [runRival, runRivals, runMatch, runMap, runOverview, runSquad, runTactics, runSilnik]) run(check);
 
-let failed = 0;
-for (const [label, ok] of checks) {
-  if (!ok) failed++;
-  console.log(`${ok ? "✓" : "✗"} ${label}`);
-}
-console.log(`\n${checks.length - failed}/${checks.length} checks passed`);
-if (failed) process.exit(1);
+/** The board's autosave answers later, so its checks do too. */
+void runSaver(check).then(() => {
+  let failed = 0;
+  for (const [label, ok] of checks) {
+    if (!ok) failed++;
+    console.log(`${ok ? "✓" : "✗"} ${label}`);
+  }
+  console.log(`\n${checks.length - failed}/${checks.length} checks passed`);
+  if (failed) process.exit(1);
+});

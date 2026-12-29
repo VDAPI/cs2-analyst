@@ -7,14 +7,10 @@ import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import { rateLimit } from "@/lib/security/rate-limit-http";
 import { getTeamContext, withTeamLock } from "@/lib/team/load";
-import { getMatchTeamReport, getRivalMapReport } from "@/lib/team/map-report";
+import { getRivalMapReport } from "@/lib/team/map-report";
 import { BOARD_NAME_MAX, boardFromTokens, emptyBoard, parseBoardData, type BoardData, type BoardSide } from "@/lib/team/board";
-import { boardFromPlay } from "@/lib/team/board-play";
-import { findBoardMatch, findRivalMatch, lineupNames } from "@/lib/team/board-sources";
-import { loadPlayedRound } from "@/lib/team/board-tracks";
-import { namesFromReport, reportLanes } from "@/lib/team/breakdown-text";
-import { roundName } from "@/lib/team/match-view";
-import { playName, playOf } from "@/lib/team/plays";
+import { roundBoard } from "@/lib/team/board-round";
+import { lineupNames } from "@/lib/team/board-sources";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { getMapConfig } from "@/lib/utils/maps";
 
@@ -95,30 +91,10 @@ export async function POST(req: Request, { params }: Props) {
     draft.side = fromRival.side === "CT" ? "T" : "CT";
     draft.name = `${mapDisplayName(map)} ${draft.side}`;
   } else if (fromRound) {
-    // Theirs: the five of the rival; ours: the team's own match.
-    const theirs = fromRound.rivalId && rival ? await findRivalMatch(prisma, ctx, rival, fromRound.matchId) : null;
-    const own = fromRound.rivalId ? null : await findBoardMatch(prisma, ctx, fromRound.matchId);
-    const match = theirs ?? own;
-    const finished = theirs?.rivalSide ?? own?.teamSide;
-    if (!match || !finished) return fail("Not found", 404);
-    const report = await getMatchTeamReport(prisma, match.id, finished, teamId);
-    const played = report?.rounds.find((r) => r.round === fromRound.round);
-    if (!report || !played) return fail("No positions", 422);
-    const five = match.players.filter((p) => p.team === finished).map((p) => p.steamId);
-    const detail = await loadPlayedRound(prisma, match.id, match.map, played.round, five);
-    const data = boardFromPlay(getMapConfig(match.map) ?? null, played, detail, namesFromReport(report), {
-      start: t("teamTactics.stepStart"),
-      setup: t("teamTactics.stepSetup"),
-      default: t("teamTactics.stepDefault"),
-      hit: t("teamTactics.stepHit"),
-      site: t("teamTactics.stepSite"),
-      plant: t("teamTactics.stepPlant"),
-    });
-    if (!data) return fail("No positions", 422);
-    // The steps say what came before the hit; whose round it was, and which, is written next to the name.
-    const lanes = reportLanes(report);
-    const name = (played.side === "T" && played.site ? playName(t, { ...playOf(lanes, played), late: false }) : roundName(t, lanes, played)) || mapDisplayName(match.map);
-    Object.assign(draft, { data: { ...data, theirs: !!theirs }, map: match.map, side: played.side, rivalId: rival?.id ?? own?.rival?.id ?? null, name: name.slice(0, BOARD_NAME_MAX) });
+    const made = await roundBoard(prisma, t, ctx, { matchId: fromRound.matchId, round: fromRound.round, rival: fromRound.rivalId ? rival : null });
+    if (made === "missing") return fail("Not found", 404);
+    if (made === "empty") return fail("No positions", 422);
+    Object.assign(draft, made);
   } else {
     draft.data = emptyBoard("", { map, side, names: side ? await lineupNames(prisma, ctx) : [] });
   }

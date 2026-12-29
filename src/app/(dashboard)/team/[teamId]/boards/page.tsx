@@ -7,12 +7,11 @@ import { loadTeamAccess } from "@/lib/billing/team-access";
 import { prisma } from "@/lib/db/prisma";
 import { getT } from "@/lib/i18n/server";
 import type { TFunction } from "@/lib/i18n/translate";
-import { getMapPlaces } from "@/lib/analysis/persist-utility";
 import { clockText, parseBoardData, stepName, tellingStep, type BoardSide, type BoardStep } from "@/lib/team/board";
 import { boardTitle, isTheirs } from "@/lib/team/board-cast";
 import { rivalNicks } from "@/lib/team/board-cast-load";
 import { throwsOf } from "@/lib/team/board-time";
-import { radarPoint, siteCallouts } from "@/lib/team/play-map";
+import { loadPlayRecords, siteLetters, type PlayRecord } from "@/lib/team/board-round";
 import { findTeamMatches, getTeamContext } from "@/lib/team/load";
 import { boardMaps } from "@/lib/team/maps";
 import { canEditItem } from "@/lib/team/roster";
@@ -109,14 +108,14 @@ export default async function TacticsPage({ params, searchParams }: Props) {
     return `/team/${teamId}/boards${query.size ? `?${query}` : ""}`;
   };
   const shownMaps = maps.filter((m) => count(shown, m) > 0);
-  const sites = new Map(
-    await Promise.all(
-      shownMaps.map(async (m) => {
-        const px = radarPoint(m);
-        return [m, siteCallouts(m, (await getMapPlaces(prisma, m)).sites).map(({ text, x, y }) => ({ text, at: px(x, y) }))] as const;
-      })
-    )
-  );
+  const [sites, records] = await Promise.all([
+    Promise.all(shownMaps.map(async (m) => [m, await siteLetters(prisma, m)] as const)).then((all) => new Map(all)),
+    loadPlayRecords(prisma, t, ctx, boards.flatMap((b) => {
+      const source = b.data?.source;
+      const theirs = all.find((c) => c.id === b.id)?.theirs;
+      return source ? [{ id: b.id, matchId: source.matchId, round: source.round, rival: theirs ? b.rival : null }] : [];
+    })),
+  ]);
   // Few things to choose from need no filter: they are all on the screen.
   const byMap = maps.length >= 4 || !!map;
   const byPlan = plans.length >= 2 || !!plan;
@@ -157,15 +156,17 @@ export default async function TacticsPage({ params, searchParams }: Props) {
           const cards = shown.filter((b) => b.map === m);
           return (
             <Panel key={m} id={panelId(m)} title={mapDisplayName(m)} summary={cards.length}>
+              {/* Both sides of a map next to each other: that is how it is prepared. */}
+              <div className={cn(cards.some((b) => b.side === "T") && cards.some((b) => b.side === "CT") && "lg:grid lg:grid-cols-2 [&>section]:lg:border-b-0 [&>section+section]:lg:border-l")}>
               {(["T", "CT", null] as const).map((side) => {
                 const own = cards.filter((b) => b.side === side);
                 if (own.length === 0) return null;
                 return (
-                  <section key={side ?? "both"} aria-label={`${mapDisplayName(m)} ${side ?? t("teamTactics.bothSides")}`} className="border-b border-[var(--border)] px-3 pb-4 pt-3 last:border-b-0 sm:grid sm:grid-cols-[52px_minmax(0,1fr)] sm:px-5">
+                  <section key={side ?? "both"} aria-label={`${mapDisplayName(m)} ${side ?? t("teamTactics.bothSides")}`} className="border-[var(--border)] px-3 pb-4 pt-3 [&:not(:last-child)]:border-b sm:grid sm:grid-cols-[36px_minmax(0,1fr)] sm:px-5">
                     <h3 className="font-mono text-base font-bold max-sm:mb-2" style={side ? { color: SIDE_VAR[side] } : { color: "var(--text-secondary)" }}>
                       {side ?? t("teamTactics.bothSides")}
                     </h3>
-                    <ul className="grid grid-cols-2 gap-x-3 gap-y-4 sm:gap-x-4 sm:grid-cols-[repeat(auto-fill,minmax(260px,1fr))]">
+                    <ul className="grid grid-cols-2 gap-x-3 gap-y-4 sm:gap-x-4 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
                       {own.map((b) => (
                         <li key={b.id} className="group/card relative min-w-0">
                           <div className="relative overflow-hidden rounded-md border border-[var(--border)] transition-colors group-hover/card:border-[var(--accent)]">
@@ -193,13 +194,14 @@ export default async function TacticsPage({ params, searchParams }: Props) {
                               <TacticMenu teamId={teamId} board={{ id: b.id, name: b.name }} canEdit={b.canEdit} canCopy={!full} />
                             </span>
                           </div>
-                          <Facts board={b} t={t} />
+                          <Facts board={b} record={records.get(b.id)} t={t} />
                         </li>
                       ))}
                     </ul>
                   </section>
                 );
               })}
+              </div>
             </Panel>
           );
         })}
@@ -214,11 +216,13 @@ const planKey = (b: Pick<Card, "theirs"> & { rival: { id: string } | null }) => 
 const whose = (t: TFunction, b: Pick<Card, "rival" | "theirs">) => b.rival && t(b.theirs ? "teamTactics.theyPlay" : "teamTactics.weOn", { name: b.rival.name });
 
 /** What the tactic is: its grenades and when it goes, then who plays it and how the round it comes from ended. */
-function Facts({ board: b, t }: { board: Card; t: TFunction }) {
+function Facts({ board: b, record, t }: { board: Card; /** How often this play won in the match it comes from. */ record?: PlayRecord; t: TFunction }) {
   const nades = b.steps.flatMap((_, i) => throwsOf(b.steps, i));
   const main = b.steps[tellingStep(b.steps, b.side)];
   const when = [main.clock != null && clockText(main.clock), b.steps.length > 1 && stepName(main).toLowerCase()].filter(Boolean).join(" ");
   const who = whose(t, b);
+  // A renamed tactic is not that play any more.
+  const played = record?.name === b.title ? record : null;
   return (
     <div className="grid gap-0.5 text-[13px] leading-5 text-[var(--text-secondary)] max-sm:mt-0.5">
       {(nades.length > 0 || when) && (
@@ -233,6 +237,11 @@ function Facts({ board: b, t }: { board: Card; t: TFunction }) {
           <span className="whitespace-nowrap">
             <span className="font-mono tabular-nums">R{b.round.n}</span>
             {b.round.won != null && <span className={cn("ml-1.5", b.round.won && "text-[var(--accent-2)]")}>{t(b.round.won ? "teamTactics.won" : "teamTactics.lost")}</span>}
+          </span>
+        )}
+        {played && (
+          <span className="whitespace-nowrap" title={t("teamTactics.recordTitle", { won: played.won, n: played.n })}>
+            <span className="font-mono tabular-nums text-[var(--text-primary)]">{played.won}/{played.n}</span> {t("teamTactics.record")}
           </span>
         )}
         {/* The date is the first to go when there is no room. */}

@@ -6,12 +6,22 @@
  *
  * Pure module, covered by scripts/team-tests/overview.ts.
  */
+import { canTrain, type Lineup } from "@/lib/analysis/lineups";
 import type { AntiStratReport, RoundBreakdown, RoundDuel } from "./antistrat";
 import { reportLanes } from "./breakdown-text";
 import { keyMoment, lossReason, untradedOpening, type LossReason } from "./loss-reason";
 import { shortPlace } from "./map-lanes";
 import { REPLAY_LEAD_S, tickAt } from "./match-view";
 import type { Moment, SideLeak } from "./overview";
+
+/** The lineup for "smoke him first": lands on the shooter, thrown by the attack from one spot, the most used one. `base` as the lineups screen lists it, `flat` = the land on the report's flat map. */
+export function answerLineup<T extends Pick<Lineup, "type" | "side" | "technique" | "speed" | "land">>(base: T[], shooter: { x: number; y: number }, flat: (x: number, y: number, z: number) => readonly [number, number]): T | null {
+  const near = base.flatMap((l) => {
+    const off = l.type === "SMOKE" && l.side !== "CT" && canTrain(l) ? far(flat(l.land.x, l.land.y, l.land.z), [shooter.x, shooter.y]) : Infinity;
+    return off <= SMOKED_U ? [l] : [];
+  });
+  return near[0] ?? null;
+}
 
 /** Reasons that are about how a team plays, not about its money. */
 const PLAYED: ReadonlySet<LossReason> = new Set(["opening", "advantage", "time", "postPlant", "retake"]);

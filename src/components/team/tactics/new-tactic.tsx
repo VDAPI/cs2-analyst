@@ -1,20 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronDown, Loader2, Plus } from "lucide-react";
+import dynamic from "next/dynamic";
+import { Loader2, Plus } from "lucide-react";
 import { Button, Input } from "@/components/ui";
 import { SIDE_VAR } from "@/components/studio/tones";
 import { BOARD_NAME_MAX, type BoardSide } from "@/lib/team/board";
-import type { BoardSources, PlayGroup, SourceMatch } from "@/lib/team/board-sources";
-import type { BuyType } from "@/lib/studio/rounds";
+import type { BoardSources, SourceMatch } from "@/lib/team/board-sources";
 import { ACTIVE_DUTY_MAPS, mapThumbUrl } from "@/lib/utils/maps";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import { formatShortDate } from "@/lib/utils/formatters";
 import { useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils/cn";
 import { Dialog } from "./dialog";
 import { useCreateBoard } from "./use-create-board";
+
+const RoundList = dynamic(() => import("./round-list").then((m) => m.RoundList), { ssr: false });
 
 type Start = "empty" | "rival" | "round";
 const STARTS: Array<[Start, MessageKey]> = [
@@ -146,23 +147,13 @@ function NewTacticDialog({ teamId, maps, played, onClose }: { teamId: string; ma
                 {matches === "failed" ? t("common.error") : <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> {t("teamTactics.loading")}</>}
               </p>
             ) : matches.length > 0 ? (
-              <ul className="divide-y divide-[var(--border)]">
-                {matches.map((m) => (
-                  <RoundPicker key={m.id} match={m} first={m === matches[0]} plays={`/api/teams/${teamId}/boards/sources?${new URLSearchParams({ match: m.id, ...(whose ? { rival: whose } : {}) })}`} onPick={(round) => make({ fromRound: { matchId: m.id, round, ...(whose ? { rivalId: whose } : {}) } })} />
-                ))}
-                <li className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-3 text-xs text-[var(--text-secondary)]">
-                  <span className="flex items-center gap-1.5">
-                    <i aria-hidden className="h-2.5 w-2.5 rounded-sm bg-[var(--accent-2)]" />
-                    {t("studio.won")}
-                  </span>
-                  {(["P", "E", "S"] as const).map((buy) => (
-                    <span key={buy}>
-                      <b className="mr-1 font-mono font-semibold text-[var(--text-primary)]">{buy}</b>
-                      {t(BUY_NAME[buy])}
-                    </span>
-                  ))}
-                </li>
-              </ul>
+              <RoundList
+                key={whose ?? "own"}
+                url={`/api/teams/${teamId}/boards/sources`}
+                rival={whose}
+                matches={matches}
+                onPick={(matchId, round) => make({ fromRound: { matchId, round, ...(whose ? { rivalId: whose } : {}) } })}
+              />
             ) : (
               <p className="py-8 text-center text-sm text-[var(--text-secondary)]">{t("teamTactics.noMatches")}</p>
             )}
@@ -172,89 +163,6 @@ function NewTacticDialog({ teamId, maps, played, onClose }: { teamId: string; ma
     </Dialog>
   );
 }
-
-/** A match and, once opened, its rounds by what was played: lime when won, the buy under it. The click makes the tactic. */
-function RoundPicker({ match: m, first, plays: url, onPick }: { match: SourceMatch; /** Opens by itself. */ first: boolean; plays: string; onPick: (round: number) => void }) {
-  const t = useT();
-  const [open, setOpen] = useState(first);
-  const [plays, setPlays] = useState<PlayGroup[] | "failed" | null>(null);
-  const waiting = open && !Array.isArray(plays);
-  useEffect(() => {
-    if (!waiting) return;
-    const stop = new AbortController();
-    fetch(url, { signal: stop.signal })
-      .then((r) => (r.ok ? (r.json() as Promise<{ plays: PlayGroup[] }>) : Promise.reject(new Error(String(r.status)))))
-      .then((r) => setPlays(r.plays))
-      .catch(() => !stop.signal.aborted && setPlays("failed"));
-    return () => stop.abort();
-  }, [url, waiting]);
-
-  return (
-    <li>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-12 w-full min-w-0 items-center gap-2 rounded text-left text-sm focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none">
-        <ChevronDown className={cn("h-4 w-4 shrink-0 text-[var(--text-tertiary)] transition-transform", !open && "-rotate-90")} aria-hidden />
-        <b className="font-semibold">{mapDisplayName(m.map)}</b>
-        <span className={cn("font-mono tabular-nums", m.score[0] > m.score[1] && "text-[var(--accent-2)]")}>{m.score.join(":")}</span>
-        {m.rival && <span className="truncate text-[var(--text-secondary)]">{t("teamTactics.vs", { name: m.rival })}</span>}
-        <span className="ml-auto shrink-0 text-[13px] text-[var(--text-tertiary)]">{formatShortDate(m.date)}</span>
-      </button>
-      {open &&
-        (Array.isArray(plays) ? (
-          <div className="grid gap-4 pb-4">
-            {SIDES.map((side) => {
-              const own = plays.filter((g) => g.side === side);
-              if (own.length === 0) return null;
-              return (
-                <section key={side} aria-label={side} className="grid grid-cols-[28px_minmax(0,1fr)] sm:grid-cols-[36px_minmax(0,1fr)]">
-                  <b className="pt-2 font-mono text-base leading-6" style={{ color: SIDE_VAR[side] }}>
-                    {side}
-                  </b>
-                  <ul className="min-w-0 divide-y divide-[var(--border)]">
-                    {own.map((g) => (
-                      <li key={g.key} className="grid min-w-0 items-center gap-x-3 gap-y-1.5 py-2 sm:grid-cols-[minmax(0,210px)_minmax(0,1fr)]">
-                        <p className="flex min-w-0 items-baseline gap-2 text-sm leading-5">
-                          <span className="min-w-0 text-[var(--text-primary)]">{g.name}</span>
-                          {g.rounds.length > 1 && (
-                            <span className="shrink-0 font-mono text-[13px] tabular-nums text-[var(--text-secondary)]" title={t("studio.won")}>
-                              {g.rounds.filter((r) => r.won).length}/{g.rounds.length}
-                            </span>
-                          )}
-                        </p>
-                        <div className="flex flex-wrap gap-1">
-                          {g.rounds.map((r) => (
-                            <button
-                              key={r.n}
-                              type="button"
-                              onClick={() => onPick(r.n)}
-                              aria-label={[t("teamTactics.roundLabel", { n: r.n, side, result: t(r.won ? "teamTactics.won" : "teamTactics.lost") }), t(BUY_NAME[r.buy])].join(", ")}
-                              className={cn(
-                                "h-10 w-10 rounded-md font-mono text-sm font-semibold leading-[18px] tabular-nums focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11 pointer-coarse:w-11",
-                                r.won ? "bg-[var(--accent-2)] text-[var(--on-accent)] hover:bg-[var(--accent-2-hover)]" : "bg-[var(--surface-3)] text-[var(--text-secondary)] ring-1 ring-inset ring-[var(--border-hover)] hover:bg-[var(--surface-4)] hover:text-[var(--text-primary)]"
-                              )}
-                            >
-                              {r.n}
-                              {/* A full buy is the rule; what is not is worth a letter. */}
-                              {r.buy !== "F" && <span className="block text-xs font-medium leading-[14px]">{r.buy}</span>}
-                            </button>
-                          ))}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              );
-            })}
-          </div>
-        ) : (
-          <p className="flex min-h-16 items-center justify-center gap-2 pb-3 text-sm text-[var(--text-secondary)]">
-            {plays === "failed" ? t("common.error") : <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> {t("teamTactics.loading")}</>}
-          </p>
-        ))}
-    </li>
-  );
-}
-
-const BUY_NAME: Record<BuyType, MessageKey> = { P: "studio.buyPistol", E: "studio.buyEco", S: "studio.buyForce", F: "studio.buyFull" };
 
 const chip = "h-9 rounded-md border px-3 text-sm font-medium transition-colors focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11";
 const chipOn = "border-[var(--accent)] bg-[var(--accent-muted)] text-[var(--text-primary)]";

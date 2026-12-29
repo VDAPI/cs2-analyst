@@ -88,6 +88,8 @@ export interface Squad {
   players: SquadPlayer[];
   /** The team matches behind the numbers, oldest first. */
   matches: SquadMatch[];
+  /** What a job nobody has costs, by side. */
+  gaps: JobGaps;
   /** Often on our side, not on the list. */
   peers: Suggestion[];
   /** Who the viewer may be in demos. */
@@ -127,12 +129,12 @@ export function squadGroups(players: SquadPlayer[]): SquadGroups {
 export type Job = "A" | "B" | "mid" | "rotator" | "entry" | "lurk" | "awp" | "support";
 const JOBS: Record<FinalSide, Job[]> = { CT: ["A", "B", "mid", "rotator", "awp", "support"], T: ["entry", "lurk", "awp", "support"] };
 /** Somebody has to do these; nobody doing one is the thing to talk about. */
-const NEEDED: Record<FinalSide, Job[]> = { CT: ["awp", "A", "B"], T: ["awp", "entry"] };
+const NEEDED: Record<FinalSide, NeededJob[]> = { CT: ["awp", "A", "B"], T: ["awp", "entry"] };
 
 export interface SideJobs {
   side: FinalSide;
   have: Array<{ job: Job; n: number }>;
-  missing: Job[];
+  missing: NeededJob[];
 }
 
 /**
@@ -152,6 +154,37 @@ export function lineupJobs(lineup: Array<Pick<SquadPlayer, "roles">>): SideJobs[
     });
     return [{ side, have, missing: NEEDED[side].filter((job) => !jobs.includes(job) && !(loose && (job === "A" || job === "B"))) }];
   });
+}
+
+/** What nobody doing a job looks like in the rounds: how it went, and the rounds it went wrong in. */
+export interface JobGap {
+  /** Of the tries; for the AWP our frags with it, of both teams'. */
+  won: number;
+  of: number;
+  /** Newest match first. */
+  moments: PlaylistEntry[];
+}
+export type JobGaps = Record<FinalSide, Partial<Record<NeededJob, JobGap>>>;
+export type NeededJob = Extract<Job, "A" | "B" | "entry" | "awp">;
+
+/** One moment a job is judged by; `won` = it went our way. */
+export interface JobTry {
+  side: FinalSide;
+  job: NeededJob;
+  won: boolean;
+  at: PlaylistEntry;
+}
+
+/** `tries` newest match first; a round is played once. */
+export function jobGaps(tries: JobTry[], maxMoments: number): JobGaps {
+  const out: JobGaps = { CT: {}, T: {} };
+  for (const { side, job, won, at } of tries) {
+    const gap = (out[side][job] ??= { won: 0, of: 0, moments: [] });
+    gap.of++;
+    if (won) gap.won++;
+    else if (gap.moments.length < maxMoments && !gap.moments.some((m) => m.matchId === at.matchId && m.round === at.round)) gap.moments.push(at);
+  }
+  return out;
 }
 
 export type FactKey = "trade" | "openT" | "openCT";

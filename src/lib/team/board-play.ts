@@ -1,7 +1,7 @@
 /**
  * A played round as a tactic that moves: the ways the five really took and the
  * grenades with who threw them, from where and when. Steps are phases of the
- * round: running out, the default, the execute with all its utility, the
+ * round: running out, the default, a fake, the execute with all its utility, the
  * plant; on CT the run to the setup and the seconds after it.
  *
  * Pure module, covered by `npm run test:team`; board-tracks.ts reads the round.
@@ -34,6 +34,10 @@ const EXEC_MIN_S = 10;
 const LEAST_PHASE_S = 8;
 /** A plant this long after the hit is not part of the execute any more. */
 const LATE_PLANT_S = 20;
+/** Grenades landing further than this from the plant are not for this site, world units: another bombsite or its side of mid. */
+const ELSEWHERE_U = 1900;
+/** Less than two of them is a stray grenade, not a fake. */
+const FAKE_NADES = 2;
 /** How long the last step goes on. */
 const AFTER_S = 12;
 
@@ -70,8 +74,25 @@ export function cleanRun(run: Point[]): Point[] {
   return out;
 }
 
-/** When the phases of a round start, seconds after freeze end. */
-export function phases(r: Pick<Breakdown, "side" | "hitS" | "plantS">, throws: number[]): Array<{ s: number; name: "start" | "setup" | "default" | "hit" | "site" | "plant" }> {
+/**
+ * An execute that opens with grenades for the other half of the map: when that
+ * is over and the grenades for the site begin; null when it goes straight there.
+ */
+export function fakeEnd(r: Pick<Breakdown, "plantAt" | "plantS">, throws: PlayedRound["throws"], from: number): number | null {
+  const { plantAt, plantS } = r;
+  if (!plantAt || plantS == null) return null;
+  const own = throws.filter((g) => g.s >= from && g.s < plantS).sort((a, b) => a.s - b.s);
+  const away = own.map((g) => Math.hypot(g.x - plantAt[0], g.y - plantAt[1]) > ELSEWHERE_U);
+  const first = away.indexOf(false);
+  if (first < FAKE_NADES || away.slice(first).includes(true)) return null;
+  const end = Math.ceil(Math.min(own[first - 1].s + 1, own[first].s));
+  return end - from >= LEAST_PHASE_S && plantS - end >= LEAST_PHASE_S ? end : null;
+}
+
+type PhaseName = "start" | "setup" | "default" | "fake" | "hit" | "site" | "plant";
+
+/** When the phases of a round start, seconds after freeze end. `played` finds a fake before the hit. */
+export function phases(r: Pick<Breakdown, "side" | "hitS" | "plantS"> & Partial<Pick<Breakdown, "plantAt">>, throws: number[], played: PlayedRound["throws"] = []): Array<{ s: number; name: PhaseName }> {
   if (r.side === "CT") return [{ s: 0, name: "start" }, { s: CT_SETUP_S, name: "setup" }];
   const hit = r.hitS;
   if (hit == null) return [{ s: 0, name: "start" }, { s: T_DEFAULT_S, name: "default" }];
@@ -82,7 +103,10 @@ export function phases(r: Pick<Breakdown, "side" | "hitS" | "plantS">, throws: n
     out.push({ s: 0, name: "start" });
     if (exec >= T_DEFAULT_S + LEAST_PHASE_S) out.push({ s: T_DEFAULT_S, name: "default" });
   }
-  out.push({ s: out.length ? exec : 0, name: "hit" });
+  const from = out.length ? exec : 0;
+  const fake = fakeEnd({ plantAt: r.plantAt ?? null, plantS: r.plantS }, played, from);
+  if (fake != null) out.push({ s: from, name: "fake" });
+  out.push({ s: fake ?? from, name: "hit" });
   const plant = r.plantS == null ? null : Math.ceil(r.plantS);
   if (plant != null && plant > hit + LATE_PLANT_S) out.push({ s: Math.ceil(hit) + LEAST_PHASE_S, name: "site" });
   if (plant != null && plant >= hit + 2) out.push({ s: plant, name: "plant" });
@@ -107,7 +131,7 @@ export function boardFromPlay(
   r: Breakdown,
   detail: PlayedRound | null,
   nameOf: (steamId: string) => string,
-  stepNames: Record<ReturnType<typeof phases>[number]["name"], string>
+  stepNames: Record<PhaseName, string>
 ): BoardData | null {
   const { tracks, throws } = detail && detail.tracks.size > 0 ? detail : fromBreakdown(r);
   const at = (x: number, y: number): XY => {
@@ -119,7 +143,7 @@ export function boardFromPlay(
   const tokenId = new Map([...runs.keys()].map((id, i) => [id, `p${i + 1}`]));
   const diedAt = new Map(r.duels.filter((d) => d.ours).map((d) => [d.victim, d.s]));
 
-  const cuts = phases(r, throws.map((g) => g.s));
+  const cuts = phases(r, throws.map((g) => g.s), throws);
   const steps = cuts.map(({ s, name }, i): BoardStep => {
     const until = cuts[i + 1]?.s ?? Math.max(s, name === "hit" ? (r.hitS ?? s) : s) + AFTER_S;
     const items: BoardItem[] = [];

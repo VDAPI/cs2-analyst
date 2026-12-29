@@ -132,10 +132,10 @@ const nadeRadius = (type: BoardNade["type"], ui: number, unitPx: number) => Math
 export interface BoardLabels {
   /** Where a player's name goes: its middle, in pixels from the token; no entry = no room for it. */
   names: Map<string, XY>;
-  /** Grenades whose callout has room. */
-  callouts: Set<string>;
+  /** Where a grenade's callout goes: its middle, in pixels from the grenade; no entry = no room for it. */
+  callouts: Map<string, XY>;
   /** Grenades on top of each other share one mark ("F+HE") at this point; the others of the pile have an empty one. */
-  marks: Map<string, { text: string; at: XY }>;
+  marks: Map<string, { text: string; at: XY; /** Set when the pile is all of one kind. */ type?: BoardNade["type"] }>;
   /** The bomb's mark, moved off the players standing on it: from its spot, in pixels. */
   bomb: Map<string, XY>;
 }
@@ -146,6 +146,8 @@ const BOMB = { w: 24, h: 16 };
 
 /** Below this width of the visible map (in marker sizes) a name without room is left out: the number is on the token, the name in the list. */
 const CROWDED_W = 560;
+/** A grenade landing this close to where somebody's way ends (share of the radar) is one for the hit. */
+const NEAR_HIT = 0.09;
 /** Letters of grenades closer than this can't be told apart. */
 const PILE_PX = 20;
 /** Room one token takes, edge included. */
@@ -251,7 +253,7 @@ export function planLabels(items: BoardItem[], texts: Map<string, string>, o: { 
   for (const pile of piles) {
     if (pile.length < 2) continue;
     const mean = (k: 0 | 1) => pile.reduce((sum, n) => sum + of(n)[k], 0) / pile.length;
-    pile.forEach((n, i) => marks.set(n.id, { text: i === 0 ? pileText(pile.map((m) => m.type)) : "", at: [mean(0), mean(1)] }));
+    pile.forEach((n, i) => marks.set(n.id, { text: i === 0 ? pileText(pile.map((m) => m.type)) : "", at: [mean(0), mean(1)], ...(pile.every((m) => m.type === n.type) ? { type: n.type } : {}) }));
   }
 
   // Everything a label should not cover: arrows by their length, thrown arcs hardly.
@@ -292,25 +294,31 @@ export function planLabels(items: BoardItem[], texts: Map<string, string>, o: { 
     taken.set(i.id, { x: of(i)[0] - w / 2, y: of(i)[1] - 9 * ui, w, h: 18 * ui });
   }
   // A callout never lies on a grenade, a token or an arrow, or a second time next to itself: three smokes on Stairs say it once.
-  const callouts = new Set<string>();
+  // This step's own come first, the ones for where everybody is going before the rest, and what stays on the map before a flash.
+  const ends = items.flatMap((i): XY[] => ("points" in i && i.kind === "arrow" ? [px(i.points[i.points.length - 1])] : []));
+  const toEnd = (n: BoardNade) => Math.min(...ends.map(([x, y]) => Math.hypot(of(n)[0] - x, of(n)[1] - y)), size);
+  const rank = (n: BoardNade) => (old(n) ? 4 : 0) + (toEnd(n) < size * NEAR_HIT ? 0 : 2) + (NADE_LIFE_S[n.type] ? 0 : 1);
+  const callouts: BoardLabels["callouts"] = new Map();
   const said: Array<{ text: string; at: XY }> = [];
-  for (const n of nades) {
+  for (const n of [...nades].sort((a, b) => rank(a) - rank(b))) {
     const [x, y] = of(n);
     const text = texts.get(n.id);
     if (!text) continue;
     if (said.some((s) => s.text === text && Math.hypot(s.at[0] - x, s.at[1] - y) < 90 * ui)) continue;
-    const w = textWidth(text, 12 * ui);
-    const box = { x: x - w / 2, y: y + nadeRadius(n.type, ui, unitPx) + 2 * ui, w, h: 13 * ui };
-    const free =
-      overlapOf(box, visible) >= w * box.h - 1 &&
-      [...taken.values()].every((t) => overlapOf(box, t) === 0) &&
-      !onDiscs(box) &&
-      letters.every((l) => l.id === n.id || boxDist(box, l.at) >= 9 * ui) &&
-      lines.every((l) => l.weight < 9 * ui || lengthIn(box, l.a, l.b) < 6 * ui);
-    if (!free) continue;
-    callouts.add(n.id);
+    const [w, h] = [textWidth(text, 12 * ui), 13 * ui];
+    const over = nadeRadius(n.type, ui, unitPx) + 2 * ui + h / 2;
+    const side = nadeRadius(n.type, ui, unitPx) + 4 * ui + w / 2;
+    const around: XY[] = [[0, over], [0, -over], [side, 0], [-side, 0], [w * 0.4, over], [-w * 0.4, over], [w * 0.4, -over], [-w * 0.4, -over]];
+    const spots = around
+      .map(([dx, dy]) => ({ at: [dx, dy] as XY, box: { x: x + dx - w / 2, y: y + dy - h / 2, w, h } }))
+      .filter(({ box }) => overlapOf(box, visible) >= w * h - 1 && [...taken.values()].every((t) => overlapOf(box, t) === 0) && !onDiscs(box) && letters.every((l) => l.id === n.id || boxDist(box, l.at) >= 9 * ui))
+      .map((s) => ({ ...s, crossed: lines.reduce((sum, l) => sum + (l.weight < 9 * ui ? 0 : lengthIn(s.box, l.a, l.b)), 0) }));
+    // A smoke or fire of this step has to say where it goes: the corner of its name may touch an arrow.
+    const spot = spots.find((s) => s.crossed < 6 * ui) ?? (NADE_LIFE_S[n.type] && !old(n) ? spots.filter((s) => s.crossed < 22 * ui).sort((a, b) => a.crossed - b.crossed)[0] : undefined);
+    if (!spot) continue;
+    callouts.set(n.id, spot.at);
     said.push({ text, at: [x, y] });
-    taken.set(n.id, box);
+    taken.set(n.id, spot.box);
   }
   const crowded = visible.w < CROWDED_W * ui;
   const seen = o.names === false ? [] : players.filter((p) => p.label.length > 2 && boxDist(visible, of(p)) === 0);
@@ -646,13 +654,15 @@ function nadeMark(ctx: CanvasRenderingContext2D, item: BoardNade, items: BoardIt
   const mark = o.frame ? undefined : o.labels?.marks.get(item.id);
   ctx.globalAlpha *= ageAlpha(item, o);
   if (!mark) outlinedText(ctx, nadeLetter(item.type), item.x * o.size, item.y * o.size, grenadeStyle(item.type).line, 12 * o.ui);
-  else if (mark.text) outlinedText(ctx, mark.text, ...mark.at, CANVAS_COLORS.textPrimary, 12 * o.ui);
+  else if (mark.text) outlinedText(ctx, mark.text, ...mark.at, mark.type ? grenadeStyle(mark.type).line : CANVAS_COLORS.textPrimary, 12 * o.ui);
 }
 
 function nadeCallout(ctx: CanvasRenderingContext2D, item: BoardNade, o: BoardDrawOpts) {
   const text = o.callouts?.get(item.id);
-  if (!text || (o.frame && o.frame.nades.get(item.id)?.phase !== "live") || (o.labels && !o.labels.callouts.has(item.id))) return;
-  outlinedText(ctx, text, item.x * o.size, item.y * o.size + nadeRadius(item.type, o.ui, o.unitPx) + 9 * o.ui, CANVAS_COLORS.textSecondary, 12 * o.ui);
+  if (!text || (o.frame && o.frame.nades.get(item.id)?.phase !== "live")) return;
+  const at = o.labels ? o.labels.callouts.get(item.id) : ([0, nadeRadius(item.type, o.ui, o.unitPx) + 9 * o.ui] satisfies XY);
+  if (!at) return;
+  outlinedText(ctx, text, item.x * o.size + at[0], item.y * o.size + at[1], CANVAS_COLORS.textSecondary, 12 * o.ui);
 }
 
 function drawPlayer(ctx: CanvasRenderingContext2D, item: BoardPlayer, number: string, o: BoardDrawOpts, selected: boolean) {

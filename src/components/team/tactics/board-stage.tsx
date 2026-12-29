@@ -67,8 +67,10 @@ interface BoardStageProps {
   focus?: string | null;
   /** False when a list next to the map has the nicks. */
   names?: boolean;
-  /** Bigger marks for a room looking at one screen, with the step's clock, name and note on the map. */
+  /** Bigger marks for a room looking at one screen, with the step's clock, name and note in a bar above the map. */
   big?: boolean;
+  /** At the end of that bar. */
+  bar?: React.ReactNode;
   title?: string;
   /** Under the title: what tactic this is. */
   sub?: string;
@@ -188,7 +190,7 @@ function radarAt(radar: HTMLImageElement, px: number): CanvasImageSource {
  * the floor to move it, and the playback between steps. Editing comes in
  * through `input`; without it the stage only shows.
  */
-export function BoardStage({ config, mapName, steps, step, ours, places, label, selectedId, draft, run, onStep, onEnd, onFrame, input, onPlayer, focus, names, big, title, sub, note, precise, overlay, children, className }: BoardStageProps) {
+export function BoardStage({ config, mapName, steps, step, ours, places, label, selectedId, draft, run, onStep, onEnd, onFrame, input, onPlayer, focus, names, big, bar, title, sub, note, precise, overlay, children, className }: BoardStageProps) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -430,8 +432,25 @@ export function BoardStage({ config, mapName, steps, step, ours, places, label, 
 
   const stage: StageView = { toPx: ([x, y]) => ({ x: x * size + ox, y: y * size + oy }), width: rect.w, height: rect.h };
 
+  // Room for a note on every step once one has it: the map must not change its size between them.
+  const noted = big && steps.some((s) => s.note);
+  // Two elements: the running one belongs to the playback, not to React.
+  const running = <span key="run" ref={clockLabel} className={cn("block font-mono font-semibold tabular-nums", big ? "text-4xl leading-none sm:text-6xl" : "text-3xl")} />;
+
   return (
-    <div ref={box} className={cn("relative min-h-0 min-w-0 overflow-hidden bg-[var(--canvas)]", className)}>
+    <div className={cn("flex min-h-0 min-w-0 flex-col", className)}>
+      {big && (
+        <div className={cn("grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 border-b border-[var(--border)] bg-[var(--surface-1)] pl-3 sm:flex sm:h-[88px] sm:gap-x-5 sm:pl-5 sm:pr-3", noted ? "h-[112px] grid-rows-[60px_44px]" : "h-[60px]")}>
+          {(busy || steps[step].clock != null) && <span className="min-w-[4ch] shrink-0 font-mono text-4xl sm:text-6xl">{busy ? running : <span key="still" className="block font-semibold leading-none tabular-nums">{clockText(steps[step].clock!)}</span>}</span>}
+          <span className="col-start-2 grid min-w-0 sm:shrink-0">
+            {title && <span className="truncate font-display text-lg font-semibold leading-6 sm:text-3xl sm:leading-9">{title}</span>}
+            {sub && <span className="truncate text-[13px] leading-5 text-[var(--text-secondary)] sm:text-base sm:leading-6">{sub}</span>}
+          </span>
+          <span className="col-start-3 flex shrink-0 sm:order-last sm:ml-auto">{bar}</span>
+          {note && <span tabIndex={0} className="col-span-full row-start-2 h-full overflow-y-auto whitespace-pre-wrap pr-3 text-sm leading-[21px] text-[var(--text-secondary)] sm:h-auto sm:max-h-[84px] sm:min-w-0 sm:flex-1 sm:border-l sm:border-[var(--border)] sm:pl-5 sm:text-lg sm:leading-7">{note}</span>}
+        </div>
+      )}
+      <div ref={box} className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-[var(--canvas)]">
       <canvas
         ref={canvas}
         role="img"
@@ -444,17 +463,7 @@ export function BoardStage({ config, mapName, steps, step, ours, places, label, 
         onPointerCancel={onPointerUp}
         onContextMenu={(e) => e.preventDefault()}
       />
-      <div className={cn("pointer-events-none absolute left-3 top-2 text-[var(--text-primary)] [text-shadow:0_0_6px_var(--canvas)]", big && "sm:left-5 sm:top-4")}>
-        {/* Two elements: the running one belongs to the playback, not to React. */}
-        {busy ? (
-          <span key="run" ref={clockLabel} className={cn("block font-mono font-semibold tabular-nums", big ? "text-4xl sm:text-6xl" : "text-3xl")} />
-        ) : (
-          big && steps[step].clock != null && <span key="still" className="block font-mono text-4xl font-semibold tabular-nums sm:text-6xl">{clockText(steps[step].clock)}</span>
-        )}
-        {title && <span className="block font-display text-lg font-semibold sm:text-3xl">{title}</span>}
-        {sub && <span className="block max-w-[60%] truncate text-sm text-[var(--text-secondary)] sm:text-base">{sub}</span>}
-        {note && <span className="block max-w-[60%] whitespace-pre-wrap text-sm leading-snug text-[var(--text-secondary)] sm:max-w-md sm:text-lg">{note}</span>}
-      </div>
+      {busy && !big && <div className="pointer-events-none absolute left-3 top-2 text-[var(--text-primary)] [text-shadow:0_0_6px_var(--canvas)]">{running}</div>}
       {rect.w > 0 && !busy && overlay?.(stage)}
       {children}
       {(zoomed || own.zoom > 1) && (
@@ -470,6 +479,7 @@ export function BoardStage({ config, mapName, steps, step, ours, places, label, 
           {t(zoomed ? "teamTactics.wholeMap" : "teamTactics.closeUp")}
         </button>
       )}
+      </div>
     </div>
   );
 }

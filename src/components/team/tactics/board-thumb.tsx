@@ -16,15 +16,15 @@ const COLOR_VAR: Record<BoardColor, string> = {
 };
 const ASPECT = 16 / 10;
 
-/** A tactic as a small map, zoomed to where it happens. Plain SVG from the server. */
+/** A tactic as a small map, zoomed to where it happens. Plain SVG, drawn on the server for the list. */
 export function BoardThumb({ map, steps, side, sites }: { map: string; steps: BoardStep[]; side: BoardSide | null; /** "A" and "B" in radar pixels. */ sites: Array<{ text: string; at: XY }> }) {
   const at = tellingStep(steps, side);
   const step = steps[at];
   const px = ([x, y]: XY): XY => [Math.round(x * 1024), Math.round(y * 1024)];
   const own = step.items.flatMap((i): XY[] => (i.kind === "player" && (!side || i.side === side) ? [[i.x, i.y]] : []));
   const acts = step.items.some((i) => i.kind !== "player");
-  // A CT setup is where all five stand; five tokens alone say nothing close up.
-  const crop = focusCrop(map, (acts ? [...actionPoints(steps, at), ...(side === "CT" ? own : [])] : []).map(px), ASPECT);
+  // Everybody of ours is in the picture; five tokens alone say nothing close up.
+  const crop = focusCrop(map, (acts ? [...actionPoints(steps, at), ...own] : []).map(px), ASPECT);
   const config = getMapConfig(map);
   // Marks keep their size on the card whatever the zoom.
   const u = crop.w / 260;
@@ -32,7 +32,7 @@ export function BoardThumb({ map, steps, side, sites }: { map: string; steps: Bo
   const line = { fill: "none", strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
 
   return (
-    <svg viewBox={`${crop.x} ${crop.y} ${crop.w} ${crop.h}`} preserveAspectRatio="xMidYMid slice" className="block w-full bg-[var(--canvas)]" style={{ aspectRatio: ASPECT }} aria-hidden>
+    <svg viewBox={`${crop.x} ${crop.y} ${crop.w} ${crop.h}`} preserveAspectRatio="xMidYMid meet" className="block w-full bg-[var(--canvas)]" style={{ aspectRatio: ASPECT }} aria-hidden>
       {config && <image href={config.radarImage} width={1024} height={1024} />}
       {sites.map(({ text, at: [x, y] }) => (
         <text key={text} x={x} y={y} textAnchor="middle" dominantBaseline="central" fontSize={26 * u} className="fill-[var(--text-primary)] font-display font-bold" opacity={0.4}>

@@ -7,7 +7,6 @@ import type { RadarConfig } from "@/lib/canvas/radar";
 import { stepName, type BoardSide, type BoardStep } from "@/lib/team/board";
 import type { BoardPlace } from "@/lib/team/board-place-name";
 import { useT } from "@/lib/i18n/client";
-import { cn } from "@/lib/utils/cn";
 import { BoardStage, type StageRun } from "./board-stage";
 import { StepAxis } from "./step-axis";
 import { StepTasks, TaskStrip } from "./step-tasks";
@@ -96,6 +95,22 @@ export function Present({
     setFocus((had) => (had === who ? null : who));
   };
 
+  const stepButtons = (
+    <>
+      <button type="button" onClick={back} disabled={step === 0 && !run} aria-label={t("teamTactics.prevStep")} className={button}>
+        <ChevronLeft className="h-6 w-6" aria-hidden />
+      </button>
+      <button type="button" onClick={next} disabled={step >= steps.length - 1} aria-label={t("teamTactics.nextStep")} className={button}>
+        <ChevronRight className="h-6 w-6" aria-hidden />
+      </button>
+    </>
+  );
+  const closeButton = (
+    <button type="button" onClick={close} aria-label={t("teamTactics.close")} className={button}>
+      <X className="h-5 w-5" aria-hidden />
+    </button>
+  );
+
   return (
     <Dialog.Root open onOpenChange={(open) => !open && close()}>
       <Dialog.Portal>
@@ -114,7 +129,7 @@ export function Present({
         >
           <Dialog.Title className="sr-only">{name}</Dialog.Title>
           <div className="flex min-h-0 flex-1">
-            <BoardStage {...stage} step={step} label={name} run={run} focus={focus} names={!wide} onPlayer={setFocus} onStep={setStep} onEnd={() => setRun(null)} onFrame={onFrame} title={stepName(s) || t("teamTactics.stepN", { n: step + 1 })} sub={sub} note={s.note} big className="flex-1" />
+            <BoardStage {...stage} step={step} label={name} run={run} focus={focus} onPlayer={setFocus} onStep={setStep} onEnd={() => setRun(null)} onFrame={onFrame} title={stepName(s) || t("teamTactics.stepN", { n: step + 1 })} sub={sub} note={s.note} big bar={!wide && <>{stepButtons}{closeButton}</>} className="flex-1" />
             {wide && (
               <aside className="w-[340px] shrink-0 overflow-y-auto border-l border-[var(--border)] bg-[var(--surface-1)]">
                 <StepTasks steps={steps} step={step} ours={ours} places={places} focus={focus} flying={flying} onSelect={pick} big />
@@ -123,9 +138,7 @@ export function Present({
           </div>
           {!wide && <TaskStrip steps={steps} step={step} ours={ours} places={places} focus={focus} onFocus={setFocus} />}
           <footer className="flex min-w-0 items-center border-t border-[var(--border)] bg-[var(--surface-1)] pb-[env(safe-area-inset-bottom)] sm:px-2">
-            <button type="button" onClick={back} disabled={step === 0 && !run} aria-label={t("teamTactics.prevStep")} className={cn(button, "max-sm:hidden")}>
-              <ChevronLeft className="h-6 w-6" aria-hidden />
-            </button>
+            {wide && stepButtons}
             <StepAxis
               steps={steps}
               step={step}
@@ -139,17 +152,12 @@ export function Present({
               onAdd={null}
               className="h-[72px] flex-1"
             />
-            <button type="button" onClick={next} disabled={step >= steps.length - 1} aria-label={t("teamTactics.nextStep")} className={cn(button, "max-sm:hidden")}>
-              <ChevronRight className="h-6 w-6" aria-hidden />
-            </button>
-            {!full && (
-              <button type="button" onClick={enter} aria-label={t("teamTactics.fullScreen")} title={t("teamTactics.fullScreen")} className={cn(button, "max-sm:hidden")}>
+            {wide && !full && (
+              <button type="button" onClick={enter} aria-label={t("teamTactics.fullScreen")} title={t("teamTactics.fullScreen")} className={button}>
                 <Maximize className="h-5 w-5" aria-hidden />
               </button>
             )}
-            <button type="button" onClick={close} aria-label={t("teamTactics.close")} className={button}>
-              <X className="h-5 w-5" aria-hidden />
-            </button>
+            {wide && closeButton}
           </footer>
         </Dialog.Content>
       </Dialog.Portal>

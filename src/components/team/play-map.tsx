@@ -108,13 +108,16 @@ const SMALL_NADE = new Set(["FLASH", "HE"]);
  * container's own width picks one. Static class names for Tailwind.
  */
 const WIDTHS = [
-  { width: 240, className: "@[300px]/map:hidden" },
+  { width: 200, className: "@[240px]/map:hidden" },
+  { width: 240, className: "hidden @[240px]/map:block @[300px]/map:hidden" },
   { width: 300, className: "hidden @[300px]/map:block @[390px]/map:hidden" },
   { width: 390, className: "hidden @[390px]/map:block @[520px]/map:hidden" },
   { width: 520, className: "hidden @[520px]/map:block" },
 ];
 /** Geist Mono at 12 px, plus the shadow around it. */
 const CHAR = 7.3;
+/** Geist capitals at 12 px with their tracking. */
+const CAPS = 9;
 const textBox = (text: string, on = false) => ({ w: text.length * CHAR + (on ? 0 : 2), h: 13 });
 
 const SHADOW = "[text-shadow:0_0_3px_var(--canvas),0_0_3px_var(--canvas),0_0_6px_var(--canvas)]";
@@ -212,9 +215,9 @@ export function PlayMap({ map, label, players = [], routes = [], nades = [], lin
     for (const c of callouts) {
       const [x, y] = at(c.x, c.y);
       if (x < crop.x || y < crop.y || x > crop.x + crop.w || y > crop.y + crop.h) continue;
-      texts.push({ at: [x, y], on: true, r: 0, ...textBox(c.text, true), node: <span className="text-xs font-medium uppercase leading-none tracking-[0.04em] text-[var(--text-primary)] opacity-80 [text-shadow:0_0_4px_var(--canvas)]">{c.text}</span> });
+      texts.push({ at: [x, y], on: true, r: 0, w: c.text.length * CAPS, h: 13, node: <span className="text-xs font-medium uppercase leading-none tracking-[0.04em] text-[var(--text-primary)] opacity-80 [text-shadow:0_0_4px_var(--canvas)]">{c.text}</span> });
     }
-    const taken = [...dots.filter((d) => !d.name).map((d) => ({ at: d.at, r: 8 })), ...(plant ? [{ at: plant, r: 12 }] : []), ...ways.filter((w) => !w.faint).flatMap((w) => w.parts.flatMap((p) => ROUTE_STEPS.map((x) => ({ at: alongRoute(p, x), r: 3 }))))];
+    const taken = [...dots.filter((d) => !d.name).map((d) => ({ at: d.at, r: 8 })), ...(plant ? [{ at: plant, r: 12 }] : []), ...duels.flatMap((d) => [...(d.cross ? [{ at: d.to, r: 7 }] : []), { at: d.from, r: 3 }]), ...ways.filter((w) => !w.faint).flatMap((w) => w.parts.flatMap((p) => ROUTE_STEPS.map((x) => ({ at: alongRoute(p, x), r: 3 }))))];
     return layoutLabels(texts, crop, width, taken).flatMap((spot, i) => (spot ? [{ ...spot, node: texts[i].node, leader: texts[i].far != null ? leaderOf(spot, texts[i]) : null }] : []));
   };
 

@@ -1,6 +1,7 @@
 /** Tactics: board edits across steps, playback, label room, autosave without races; run by `npm run test:team`. */
 import { BoardSaver, type SaveState, type SendResult } from "../../src/components/team/tactics/board-saver";
 import { WHOLE, between, closeUp, fitSize, placeMap } from "../../src/components/team/tactics/board-camera";
+import { axisDots } from "../../src/components/team/tactics/axis-dots";
 import { planLabels, playFrame, spreadTokens, throwSpot, tokenGap, tokenNumbers } from "../../src/lib/canvas/board-draw";
 import {
   MAX_BOARD_BYTES, MAX_ITEMS, MAX_POINTS, MAX_STEPS,
@@ -37,6 +38,7 @@ export function run(check: Check) {
   played(check);
   ways(check);
   labels(check);
+  axis(check);
   camera(check);
   size(check);
   saver(check);
@@ -169,7 +171,7 @@ function playback(check: Check) {
   check("tactics: a crowd on a phone drops names without room, a large map keeps them", plan(340) < 5 && plan(340) > 0 && plan(900) === 5);
   const stairs: BoardItem[] = [["s1", 0.5, 0.5], ["s2", 0.53, 0.5], ["s3", 0.8, 0.8]].map(([id, x, y]) => ({ id: String(id), kind: "util", type: "SMOKE", x: Number(x), y: Number(y) }));
   const said = (items: BoardItem[]) => planLabels(items, new Map(stairs.map((s) => [s.id, "Stairs"])), { size: 360, ui: 1, unitPx: 0.07, visible: { x: 0, y: 0, w: 360, h: 360 } }).callouts;
-  check("tactics: smokes next to each other say their place once, one under a player says nothing", said(stairs).size === 2 && said(stairs).has("s3") && !said([...stairs, player("a", 0.8, 0.86)]).has("s3"));
+  check("tactics: smokes next to each other say their place once, one with a player under it says it above", said(stairs).size === 2 && said(stairs).get("s3")![1] > 0 && said([...stairs, player("a", 0.8, 0.86)]).get("s3")![1] < 0);
   const edge = planLabels([player("a", 0.99, 0.5, "Zoob1119"), player("b", 0.9, 0.5, "daMAGE")], new Map(), { size: 340, ui: 1, unitPx: 0.07, visible: { x: 0, y: 0, w: 340, h: 340 } }).names.get("a");
   check("tactics: a name at the edge moves back onto the screen", !edge || edge[0] < 0);
 }
@@ -186,7 +188,7 @@ function played(check: Check) {
       { type: "INCENDIARY", place: "Default", s: 43, by: "9", from: null, x: -600, y: -2100 },
     ],
   };
-  const names = { start: "Start", setup: "Ustawienie", default: "Default", hit: "Wejście", site: "Na bombsicie", plant: "Plant" };
+  const names = { start: "Start", setup: "Ustawienie", default: "Default", fake: "Fake", hit: "Wejście", site: "Na bombsicie", plant: "Plant" };
   const detail: PlayedRound = {
     tracks: new Map([["1", Array.from({ length: 121 }, (_, i): [number, number, number] => [1200 - i * 14, -500 - i * 12, i / 2])]]),
     throws: [{ type: "SMOKE", by: "1", s: 28.3, air: 3.4, x: -1500, y: -2000, from: [200, -1600] }, { type: "INCENDIARY", by: "9", s: 41, x: -600, y: -2100 }],
@@ -200,6 +202,11 @@ function played(check: Check) {
     check(`tactics: a round ${what}: the smoke still stands in the next step without its thrower`, board.steps[3].items.some((i) => i.kind === "util" && i.type === "SMOKE" && !i.by && !i.from && i.clock == null) === (nadeLeft(board.steps, 3, nades[0]) !== 0));
     check(`tactics: a round ${what}: ways start at the player and have a clock per point`, board.steps.some((s) => wayOf(s, "p1")) && board.steps.every((s) => { const w = wayOf(s, "p1"), p = playerIn(s, "p1"); return !w || (p != null && w.points[0].join() === [p.x, p.y].join() && w.clocks?.length === w.points.length && w.clocks.every((c, i) => i === 0 || c <= w.clocks![i - 1])); }));
   }
+  const away = (s: number, x: number) => ({ type: "SMOKE", by: "1", s, x, y: 0 });
+  const long = { side: "T" as const, hitS: 73, plantS: 90, plantAt: [0, 0] as [number, number] };
+  const named = (throws: PlayedRound["throws"]) => phases(long, throws.map((g) => g.s), throws).map((p) => `${p.name} ${p.s}`).join();
+  check("tactics: grenades for the other half of the map before the hit are a fake of their own", named([away(58, 2100), away(62, 2300), away(70, 2900), away(78, 500), away(86, 300)]) === "start 0,default 15,fake 58,hit 71,plant 90");
+  check("tactics: one stray grenade or a mix of both is not", named([away(58, 2100), away(78, 500), away(86, 300)]) === "start 0,default 15,hit 58,plant 90" && named([away(58, 2100), away(62, 2300), away(70, 500), away(78, 2500)]) === "start 0,default 15,hit 58,plant 90");
   check("tactics: a quick hit has no default, a late plant gets the fight for the site", phases({ side: "T", hitS: 12, plantS: 20 }, [3]).map((p) => p.name).join() === "hit,plant" && phases({ side: "T", hitS: 50, plantS: 90 }, []).map((p) => p.name).join() === "start,default,hit,site,plant" && phases({ side: "CT", hitS: 50, plantS: null }, []).map((p) => p.name).join() === "start,setup");
   const peek: Array<[number, number, number]> = [[0.1, 0.1, 0], [0.2, 0.1, 1], [0.24, 0.1, 2], [0.2, 0.1, 3], [0.23, 0.1, 4], [0.2, 0.1, 5], [0.2, 0.3, 7]];
   const run = cleanRun(peek);
@@ -239,7 +246,9 @@ function labels(check: Check) {
   check("tactics: a name stays off the whole arrow, not only its tip", Math.abs(between[1]) > 15);
   const smoke = (id: string, x: number, y: number): BoardItem => ({ id, kind: "util", type: "SMOKE", x, y });
   const crossed = planLabels([smoke("s", 0.5, 0.5), way("w", "a", [0.2, 0.56], [0.8, 0.56])], new Map([["s", "Con"]]), o).callouts;
-  check("tactics: no callout under the middle of an arrow", !crossed.has("s") && planLabels([smoke("s", 0.5, 0.5)], new Map([["s", "Con"]]), o).callouts.has("s"));
+  check("tactics: no callout on an arrow, it goes to the other side of the smoke", crossed.get("s")![1] < 0 && planLabels([smoke("s", 0.5, 0.5)], new Map([["s", "Con"]]), o).callouts.has("s"));
+  const walled = planLabels([smoke("site", 0.5, 0.5), way("w", "a", [0.2, 0.56], [0.8, 0.56]), way("v", "b", [0.2, 0.44], [0.8, 0.44])], new Map([["site", "0:38 CT"]]), o).callouts.get("site")!;
+  check("tactics: between two ways it stands next to the smoke", Math.abs(walled[0]) > 20 && walled[1] === 0);
   const listed = planLabels([player("a", 0.5, 0.5, "longnick10"), smoke("s", 0.5, 0.58)], new Map([["s", "Window"]]), { ...o, names: false });
   check("tactics: with a list next to the map only places are written on it", listed.names.size === 0 && listed.callouts.has("s"));
   const pile: BoardItem[] = [{ id: "f", kind: "util", type: "FLASH", x: 0.5, y: 0.5 }, { id: "h", kind: "util", type: "HE", x: 0.52, y: 0.5 }, smoke("s1", 0.2, 0.2), smoke("s2", 0.2, 0.21), smoke("s3", 0.8, 0.8)];
@@ -258,6 +267,14 @@ function labels(check: Check) {
   const spots = apart.flatMap((i): XY[] => (i.kind === "player" ? [[i.x, i.y]] : []));
   check("tactics: tokens on one spot stand next to each other, their arrow starts at them", spots.every((a, i) => spots.every((b, k) => k <= i || Math.hypot(a[0] - b[0], a[1] - b[1]) > gap * 0.9)) && wayOf({ name: "", items: apart }, "p0")!.points[0].join() === spots[0].join() && spots.slice(0, 5).every(([x, y]) => Math.hypot(x - 0.5, y - 0.5) < 2 * gap));
   check("tactics: tokens with room are not moved", spots[5].join() === "0.9,0.9" && spreadTokens([crowd[0], crowd[6]], gap).every((i, n) => i === [crowd[0], crowd[6]][n]));
+}
+
+function axis(check: Check) {
+  const dots = axisDots([{ x: 60, type: "FLASH" }, { x: 20, type: "SMOKE" }, { x: 23, type: "SMOKE" }, { x: 26, type: "FLASH" }], { from: 0, to: 100 });
+  check("axis: grenades that would touch are one mark with a number, of no kind when mixed", dots.map((d) => `${d.n}${d.type}`).join() === "3null,1FLASH");
+  check("axis: two of one kind keep it", axisDots([{ x: 20, type: "SMOKE" }, { x: 22, type: "SMOKE" }], { from: 0, to: 100 })[0].type === "SMOKE");
+  const edge = axisDots([{ x: -5, type: "HE" }, { x: 99, type: "HE" }], { from: 6, to: 90 });
+  check("axis: a grenade never lies on a step's own dot", edge[0].x === 10 && edge[1].x === 86);
 }
 
 function camera(check: Check) {

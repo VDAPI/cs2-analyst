@@ -30,11 +30,12 @@ interface Props extends Copy {
 /** What costs us rounds: one certain thing in large with its rounds to watch, the next ones smaller, then every number next to our opponents'. */
 export function Cost({ t, locale, leak, train, rest, why }: Props) {
   const rows = leak ? train : train.slice(1);
-  // Where we and our opponents differ for sure; what is alike or too rare to tell is one click away.
-  const told = rest.filter((x) => verdict(x) !== 0);
+  // Under "what costs us" only what surely does; what goes well, is alike or too rare to tell is one click away.
+  const told = rest.filter((x) => verdict(x) === -1);
+  const well = rest.filter((x) => verdict(x) === 1);
   const even = rest.filter((x) => testable(x) && verdict(x) === 0);
   const few = rest.filter((x) => !testable(x));
-  const folded = [...even, ...few];
+  const folded = [...well, ...even, ...few];
   return (
     <>
       {leak ? (
@@ -58,7 +59,7 @@ export function Cost({ t, locale, leak, train, rest, why }: Props) {
         </>
       )}
       {folded.length > 0 && (
-        <details className="group/rest border-t border-[var(--border)] first:border-t-0">
+        <details className={cn("group/rest border-[var(--border)]", told.length > 0 && "border-t")}>
           <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-4 px-3 py-2 text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none sm:px-5 [&::-webkit-details-marker]:hidden">
             <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--accent-hover)]">
               <ChevronDown aria-hidden className="h-3.5 w-3.5 -rotate-90 transition-transform group-open/rest:rotate-0" />
@@ -72,7 +73,7 @@ export function Cost({ t, locale, leak, train, rest, why }: Props) {
           </summary>
           <div className="border-t border-[var(--border)]">
             {told.length === 0 && <NumbersHead t={t} />}
-            <Numbers t={t} topics={even} />
+            <Numbers t={t} topics={[...well, ...even]} />
             {few.length > 0 && <h3 className="border-y border-[var(--border)] bg-[var(--surface-2)] px-3 py-1 text-xs text-[var(--text-secondary)] sm:px-5">{t("teamOverview.small")}</h3>}
             <Numbers t={t} topics={few} dim />
           </div>

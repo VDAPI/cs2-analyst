@@ -249,7 +249,10 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
         className={className}
       />
     );
-  const stage = useMemo(() => ({ config, mapName, steps, ours: doc.side as BoardSide | null, places }), [config, doc.side, mapName, places, steps]);
+  // A phone has room for the ways or for the grenades: whoever is picked gets his own.
+  const bare = casting && !wide;
+  const shown = useMemo(() => (bare ? steps.map((s) => ({ ...s, items: s.items.filter((i) => i.kind !== "util" || (swapping != null && i.by === swapping)) })) : steps), [bare, steps, swapping]);
+  const stage = useMemo(() => ({ config, mapName, steps: shown, ours: doc.side as BoardSide | null, places }), [config, doc.side, mapName, places, shown]);
 
   return (
     <Studio className="md:-mb-6">
@@ -265,7 +268,7 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
             <ChevronLeft className="h-5 w-5" aria-hidden />
           </Link>
           <div className="flex min-w-0 max-sm:flex-col sm:items-baseline sm:gap-3">
-            <h1 className="min-w-0 truncate font-display text-lg font-bold leading-tight tracking-[0.02em] sm:text-2xl">{title}</h1>
+            <h1 title={title} className="min-w-0 truncate font-display text-lg font-bold leading-tight tracking-[0.02em] sm:text-2xl">{title}</h1>
             <span className="flex min-w-0 shrink-0 items-baseline gap-1.5 whitespace-nowrap text-sm text-[var(--text-secondary)] max-sm:text-[13px] max-sm:leading-4">
               {doc.side && (
                 <b className="font-mono" style={{ color: SIDE_VAR[doc.side] }}>
@@ -291,6 +294,8 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
               <button
                 type="button"
                 aria-pressed={casting}
+                aria-label={uncasted ? t("teamTactics.castUs") : undefined}
+                title={uncasted ? t("teamTactics.castUs") : undefined}
                 onClick={() => openCast(!casting)}
                 className={cn(
                   "flex h-9 shrink-0 items-center gap-2 rounded-md border px-2.5 text-sm font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11 max-lg:hidden",
@@ -298,7 +303,7 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
                 )}
               >
                 <Users className="h-[18px] w-[18px]" aria-hidden />
-                {t(uncasted ? "teamTactics.castUs" : "teamTactics.cast")}
+                {t(uncasted ? "teamTactics.castShort" : "teamTactics.cast")}
               </button>
             )}
             {replayAt && <ReplayLink target={replayAt} time={clock != null ? clockText(clock) : undefined} className="max-sm:hidden" />}
@@ -437,10 +442,11 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
               <button
                 type="button"
                 onClick={() => openCast(true)}
-                className="absolute bottom-2 left-1/2 flex h-11 -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-md border border-[var(--accent)] bg-[var(--surface-2)] px-4 text-sm font-semibold text-[var(--text-primary)] shadow-[var(--shadow-md)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none lg:hidden"
+                aria-label={t("teamTactics.castUs")}
+                className="absolute bottom-2 right-2 flex h-11 items-center gap-2 whitespace-nowrap rounded-md border border-[var(--accent)] bg-[var(--surface-2)] px-4 text-sm font-semibold text-[var(--text-primary)] shadow-[var(--shadow-md)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none lg:hidden"
               >
                 <Users className="h-[18px] w-[18px]" aria-hidden />
-                {t("teamTactics.castUs")}
+                {t("teamTactics.castShort")}
               </button>
             )}
           </BoardStage>
@@ -487,6 +493,7 @@ export function BoardEditor({ teamId, boardId, initial, updatedAt, author, canEd
       {open === "present" && (
         <Present
           {...stage}
+          steps={steps}
           name={title}
           sub={[title, theirs && rival?.name].filter(Boolean).join(" · ")}
           start={step}

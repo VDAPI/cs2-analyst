@@ -2,14 +2,14 @@
 
 import { ChevronRight, Users } from "lucide-react";
 import { SIDE_VAR } from "@/components/studio/tones";
-import { NADE_VAR } from "@/components/team/play-map";
 import { tokenNumbers } from "@/lib/canvas/board-draw";
 import { clockText, endOf, playerIn, wayOf, type BoardNade, type BoardPlayer, type BoardSide, type BoardStep } from "@/lib/team/board";
 import { placeAt, type BoardPlace } from "@/lib/team/board-place-name";
 import { throwsOf } from "@/lib/team/board-time";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
-import { NADE_KEY, NADE_LABEL } from "./nades";
+import { NadeMark } from "./nade-counts";
+import { NADE_LABEL } from "./nades";
 
 interface StepTasksProps {
   steps: BoardStep[];
@@ -29,22 +29,16 @@ interface StepTasksProps {
 
 const focusRing = "focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none";
 
-export function PlayerDot({ number, side, small, open }: { number: string; side: BoardSide; small?: boolean; open?: boolean }) {
+export function PlayerDot({ number, side, small, open, away }: { number: string; side: BoardSide; small?: boolean; open?: boolean; /** Not in this step: an empty grey ring. */ away?: boolean }) {
   return (
     <span
-      className={cn("grid shrink-0 place-items-center rounded-full border-2 font-mono text-xs font-bold", small ? "h-[22px] w-[22px]" : "h-6 w-6", !open && "text-[var(--on-accent)]")}
-      style={open ? { borderColor: SIDE_VAR[side], color: SIDE_VAR[side] } : { background: SIDE_VAR[side], borderColor: SIDE_VAR[side] }}
+      className={cn("grid shrink-0 place-items-center rounded-full border-2 font-mono text-xs font-bold", small ? "h-[22px] w-[22px]" : "h-6 w-6", away ? "border-dashed border-[var(--border-hover)] text-[var(--text-tertiary)]" : !open && "text-[var(--on-accent)]")}
+      style={away ? undefined : open ? { borderColor: SIDE_VAR[side], color: SIDE_VAR[side] } : { background: SIDE_VAR[side], borderColor: SIDE_VAR[side] }}
     >
       {number}
     </span>
   );
 }
-
-const NadeLetter = ({ type }: { type: BoardNade["type"] }) => (
-  <b aria-hidden className="font-mono" style={{ color: NADE_VAR[type] }}>
-    {NADE_KEY[type]}
-  </b>
-);
 
 /** Our players in this step; without a side both teams stand there, and only who does something is worth a line. */
 export function stepPlayers(steps: BoardStep[], step: number, ours: BoardSide | null): BoardPlayer[] {
@@ -52,12 +46,19 @@ export function stepPlayers(steps: BoardStep[], step: number, ours: BoardSide | 
   return steps[step].items.filter((i): i is BoardPlayer => i.kind === "player" && (ours ? i.side === ours : !!wayOf(steps[step], i.id) || nades.some((n) => n.by === i.id)));
 }
 
+/** Everybody of ours in the tactic, by number, whatever step they are in. */
+const everyOurs = (steps: BoardStep[], ours: BoardSide | null): BoardPlayer[] => [
+  ...new Map(steps.flatMap((s) => s.items.flatMap((i) => (i.kind === "player" && (!ours || i.side === ours) ? [[i.id, i] as const] : [])))).values(),
+];
+
 /** The open step in two lists: every grenade by the clock with who throws it, and where everybody goes. */
 export function StepTasks({ steps, step, ours, places, focus, selectedId, flying = [], onSelect, big }: StepTasksProps) {
   const t = useT();
   const numbers = tokenNumbers(steps);
   const nades = throwsOf(steps, step);
   const players = stepPlayers(steps, step, ours);
+  // Who is not in this step stays in the list, greyed: a missing number reads as a mistake.
+  const gone = ours ? everyOurs(steps, ours).filter((p) => !players.some((q) => q.id === p.id)).slice(0, 5) : [];
   const timed = nades.some((n) => n.clock != null);
   const here = focus != null && !!playerIn(steps[step], focus);
   const back = (mine: boolean) => here && !mine && "opacity-35";
@@ -85,7 +86,7 @@ export function StepTasks({ steps, step, ours, places, focus, selectedId, flying
                   )}
                 >
                   {timed && <span className={cn("shrink-0 font-mono font-semibold tabular-nums", big ? "w-14" : "w-10")}>{n.clock != null ? clockText(n.clock) : ""}</span>}
-                  <NadeLetter type={n.type} />
+                  <NadeMark type={n.type} className="w-5 shrink-0" />
                   <span className="min-w-0 flex-1 truncate text-[var(--text-primary)]">{place ?? NADE_LABEL[n.type]}</span>
                   {by ? <PlayerDot number={numbers.get(by.id) ?? ""} side={by.side} small /> : <span className="text-[13px] text-[var(--warning)]">{t("teamTactics.thrower")}</span>}
                 </button>
@@ -94,7 +95,7 @@ export function StepTasks({ steps, step, ours, places, focus, selectedId, flying
           })}
         </ol>
       )}
-      {players.length > 0 && (
+      {players.length + gone.length > 0 && (
         <ul aria-label={t("teamTactics.who")} className="divide-y divide-[var(--border)]">
           {players.map((p) => {
             const to = wayOf(steps[step], p.id) && (placeAt(places, endOf(steps[step], p.id)!) ?? t("teamTactics.moves"));
@@ -114,7 +115,7 @@ export function StepTasks({ steps, step, ours, places, focus, selectedId, flying
                   {mine.length > 0 && (
                     <span className="flex shrink-0 gap-0.5 text-xs">
                       {mine.map((n) => (
-                        <NadeLetter key={n.id} type={n.type} />
+                        <NadeMark key={n.id} type={n.type} />
                       ))}
                     </span>
                   )}
@@ -126,6 +127,15 @@ export function StepTasks({ steps, step, ours, places, focus, selectedId, flying
               </li>
             );
           })}
+          {gone.map((p) => (
+            <li key={p.id} className={cn("flex min-w-0 items-center gap-2.5 px-3 text-[var(--text-tertiary)] sm:px-5 pointer-coarse:h-11", big ? "h-12 text-lg" : "h-10 text-sm")}>
+              <PlayerDot number={numbers.get(p.id) ?? ""} side={p.side} away />
+              <span className="min-w-0 truncate">
+                {p.label.length > 2 && `${p.label} · `}
+                {t("teamTactics.away")}
+              </span>
+            </li>
+          ))}
         </ul>
       )}
     </>
@@ -137,7 +147,7 @@ export function TaskStrip({ steps, step, ours, places, focus, onFocus, onCast, c
   const t = useT();
   const numbers = tokenNumbers(steps);
   // Everybody of the tactic, not only who is left in this step: the buttons must not move while it plays.
-  const all = [...new Map(steps.flatMap((s) => s.items.flatMap((i) => (i.kind === "player" && (!ours || i.side === ours) ? [[i.id, i] as const] : [])))).values()].slice(0, 7);
+  const all = everyOurs(steps, ours).slice(0, 7);
   const who = all.find((p) => p.id === focus);
   const now = who && playerIn(steps[step], who.id);
   const way = who && wayOf(steps[step], who.id);
@@ -165,7 +175,7 @@ export function TaskStrip({ steps, step, ours, places, focus, onFocus, onCast, c
           {jobs.map(({ id, type, clocks, place }) => (
             <span key={id} className="flex items-center gap-1.5 whitespace-nowrap">
               {clocks.length > 0 && <span className="font-mono font-semibold tabular-nums">{clocks.join(" ")}</span>}
-              <NadeLetter type={type} />
+              <NadeMark type={type} />
               {place ?? NADE_LABEL[type]}
             </span>
           ))}
@@ -179,8 +189,8 @@ export function TaskStrip({ steps, step, ours, places, focus, onFocus, onCast, c
       )}
       <div role="group" aria-label={t("teamTactics.who")} className="flex h-11 items-center justify-between gap-1 px-1">
         {all.map((p) => (
-          <button key={p.id} type="button" aria-pressed={p.id === focus} aria-label={p.label.length > 2 ? p.label : t("teamTactics.playerN", { n: numbers.get(p.id) ?? "" })} onClick={() => onFocus(p.id === focus ? null : p.id)} className={cn("grid h-11 min-w-11 flex-1 place-items-center rounded-md", focusRing, focus && p.id !== focus && "opacity-60")}>
-            <PlayerDot number={numbers.get(p.id) ?? ""} side={p.side} open={!!focus && p.id !== focus} />
+          <button key={p.id} type="button" aria-pressed={p.id === focus} aria-label={p.label.length > 2 ? p.label : t("teamTactics.playerN", { n: numbers.get(p.id) ?? "" })} onClick={() => onFocus(p.id === focus ? null : p.id)} className={cn("grid h-11 min-w-11 flex-1 place-items-center rounded-md", focusRing, focus && p.id !== focus && "opacity-60", p.id === focus && "bg-[var(--accent-muted)]")}>
+            <PlayerDot number={numbers.get(p.id) ?? ""} side={p.side} open={!!focus && p.id !== focus} away={!playerIn(steps[step], p.id)} />
           </button>
         ))}
         {onCast && (
