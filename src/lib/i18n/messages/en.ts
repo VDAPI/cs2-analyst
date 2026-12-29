@@ -865,7 +865,6 @@ export const en: Messages = {
       howTarget: "Target: by Sunday, the average and most matches.",
       howBars: "Bars: latest matches, higher = better, dashed line = target.",
       proFrom: "Pro: median, samples: {n}.",
-      proGuess: "Pro: an estimate, too few pro demos.",
       reportOf: "Match report: {map}",
       hidden: "Hidden until Sunday",
       undo: "Undo",
@@ -973,7 +972,6 @@ export const en: Messages = {
     reportTitle: "You vs pros and your rank",
     reportHint: "Every match metric next to the pro median and players of your rank. Counts (runs, jumps, reloads, forces) are compared per 24 rounds.",
     reportFootMeasured: "\"Pro\" values are medians measured on pro demos; per map when there is enough data, otherwise all maps.",
-    reportFootReference: "\"Pro\" values marked ≈ are approximate, from public sources, until enough pro demos are in.",
     rankFaceit: "FACEIT level {value}",
     rankPremier: "Premier {from}–{to}",
     rankPremierTop: "Premier {from}+",
@@ -1455,7 +1453,6 @@ export const en: Messages = {
     verdictBetter: "better",
     verdictWithin: "on par",
     verdictWorse: "worse",
-    approx: "≈ estimate",
     findingRole: "Judged for the {role} role",
     positions: {
       title: "Positions by round",

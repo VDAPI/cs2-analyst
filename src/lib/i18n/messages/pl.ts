@@ -870,7 +870,6 @@ export const pl = {
       howTarget: "Cel: do niedzieli, średnia i większość meczów.",
       howBars: "Słupki: ostatnie mecze, wyżej = lepiej, kreska = cel.",
       proFrom: "Pro: mediana, próbek: {n}.",
-      proGuess: "Pro: szacunek, za mało dem pro.",
       reportOf: "Raport meczu: {map}",
       hidden: "Ukryta do niedzieli",
       undo: "Cofnij",
@@ -978,7 +977,6 @@ export const pl = {
     reportTitle: "Ty vs pro i twoja ranga",
     reportHint: "Każda metryka meczu obok mediany pro i graczy z twoją rangą. Liczniki (biegi, skoki, przeładowania, force'y) porównujemy w przeliczeniu na 24 rundy.",
     reportFootMeasured: "Wartości „pro” to mediany zmierzone na demach profesjonalistów; mapa, gdy jest jej dość, inaczej wszystkie mapy.",
-    reportFootReference: "Wartości „pro” oznaczone ≈ są orientacyjne, z publicznych źródeł, do czasu zebrania dem pro.",
     rankFaceit: "Poziom FACEIT {value}",
     rankPremier: "Premier {from}–{to}",
     rankPremierTop: "Premier {from}+",
@@ -1460,7 +1458,6 @@ export const pl = {
     verdictBetter: "lepiej",
     verdictWithin: "w normie",
     verdictWorse: "gorzej",
-    approx: "≈ orientacyjnie",
     findingRole: "Oceniono dla roli {role}",
     positions: {
       title: "Pozycje w rundach",

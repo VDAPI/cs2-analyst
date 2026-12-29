@@ -531,10 +531,9 @@ check("every finding type says why in at most 15 words, PL and EN", badWhy.lengt
   const bar = (value: number | null, met: boolean | null) => ({ value, met });
   check("chart: none when neither the average nor a match can be judged", worthBars([bar(9, null), bar(null, null)], false).length === 0 && worthBars([bar(null, null)], true).length === 0);
   check("chart: shown once something is judged", worthBars([bar(9, null)], true).length === 1 && worthBars([bar(9, true), bar(null, null)], false).length === 2);
-  const pro = (p50: number, o: object = {}) => usefulPro({ ...pct, target: 20, ...o }, { p50, n: 30, source: "pro" });
+  const pro = (p50: number, o: object = {}) => usefulPro({ ...pct, target: 20, ...o }, { p50, n: 30 });
   check("pro: shown when better than the week's target", pro(38)?.value === 38 && pro(38)?.n === 30 && pro(7, { direction: "lower" })?.value === 7);
   check("pro: hidden when worse than the target or counted per 24 rounds", pro(0) === null && pro(69, { direction: "lower" }) === null && pro(38, { unit: "" }) === null);
-  check("pro: an estimate has no samples", usefulPro({ ...pct, target: 20 }, { p50: 38, n: 9, source: "reference" })?.n === 0);
   check("long-term goal: only a stricter one", furtherGoal("higher", 38, 20) === 38 && furtherGoal("higher", 15, 20) === null && furtherGoal("lower", 8, 8) === null && furtherGoal("lower", 7, 12) === 7);
   const down = barScale("lower", [100, 54, 20]);
   const up = barScale("higher", [0, 38, 21]);

@@ -297,7 +297,7 @@ export function RoleMetricTable({ rows, proLabel, t }: { rows: RoleMetricCompari
               <td className="min-w-[120px] max-w-[150px] whitespace-normal sm:max-w-[260px]">{metricLabel(t, r.metric, r.situation)}</td>
               <td className="text-right font-mono text-[var(--text-primary)]">{formatNormValue(r.value, r.unit)}</td>
               <td className="whitespace-nowrap text-right font-mono text-[var(--accent-2)]">
-                {r.norm ? `${r.norm.source === "reference" ? "≈" : ""}${formatNormValue(r.norm.p50, r.unit)}` : "–"}
+                {r.norm ? formatNormValue(r.norm.p50, r.unit) : "–"}
               </td>
               <td className={cn("text-right text-xs font-semibold", r.verdict ? VERDICT_TONE[r.verdict] : "text-[var(--text-tertiary)]")}>
                 {r.verdict === "better"

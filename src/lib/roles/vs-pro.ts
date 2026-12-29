@@ -3,8 +3,7 @@
  * the numbers behind the bars and the positions map. Pure, covered by
  * `npm run test:roles`.
  *
- * Every comparison needs a measured norm. The reference estimates
- * (norms/reference.ts) are never used here: without pro demos the screen
+ * Every comparison needs a measured norm: without pro demos the screen
  * compares with the player's rank, or says there is no data.
  */
 import {

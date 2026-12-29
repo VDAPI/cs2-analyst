@@ -271,7 +271,7 @@ const cmps = compareRoleMetrics("entry", { "opening@all": [40, 20], "traded_deat
 const opening = cmps.find((c) => c.metric === "opening")!;
 check("comparison uses the role norm and its verdict", opening.roleSpecific && opening.verdict === "worse" && opening.value === 40);
 const traded = cmps.find((c) => c.metric === "traded_deaths")!;
-check("falls back to every pro (reference) without role samples", !traded.roleSpecific && traded.norm?.source === "reference");
+check("no role samples and no pro samples → no norm, no verdict", !traded.roleSpecific && traded.norm === null && traded.verdict === null);
 check("advice lists the worse metrics, role order kept", roleAdvice(cmps).map((c) => c.metric)[0] === "opening");
 const median = compareRoleMetrics("entry", { "opening@all": { value: 70 } }, table, { map: "de_mirage" }).find((c) => c.metric === "opening")!;
 check("medians compare too", median.value === 70 && median.verdict === "better");

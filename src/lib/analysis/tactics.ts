@@ -49,7 +49,7 @@ import { NavGrid } from "./nav";
 import { distToSite, mergeSites, siteCentresFromPlants, siteOfPlace, zoneOf, type SiteCentres } from "./sites";
 
 /** Bump when detection or summary numbers change; stored rows are recomputed. */
-export const TACTICS_VERSION = 10;
+export const TACTICS_VERSION = 11;
 
 /** A kill of the killer within this many seconds trades the death. */
 export const TRADE_WINDOW_S = 3;
@@ -92,6 +92,11 @@ export const WENT_MOVED = 300;
 export const WENT_CLOSER = 150;
 /** With this many players more the team only loses by dying one at a time. */
 export const CLEAR_ADVANTAGE = 2;
+/** With this many players more in a round the team won, one death cost nothing but the gear. */
+export const SAFE_LEAD = 3;
+/** A teammate who fell this shortly before, this close: the player had not left his team, it had just fallen apart. */
+export const FELL_WITH_S = 15;
+export const FELL_WITH_RANGE = 1200;
 /** A teammate dead this recently: the fight is on and going in is joining it. */
 export const FIGHT_ON_S = 10;
 /** A kill this shortly before the death: at worst an even exchange. */
@@ -676,14 +681,14 @@ export function analyzeTactics(input: TacticsInput, opts: TacticsOptions = {}): 
   };
 
   /** Someone of the player's side fell next to him just before he did. */
-  const foughtTogether = (c: RoundCtx, id: string, side: Side, tick: number, pos: Vec) =>
+  const foughtTogether = (c: RoundCtx, id: string, side: Side, tick: number, pos: Vec, sec = FOUGHT_TOGETHER_S, range = FOUGHT_TOGETHER_RANGE) =>
     c.kills.some(
       (q) =>
         q.victimSteamId !== id &&
         c.sideOf.get(q.victimSteamId) === side &&
         q.tick <= tick &&
-        q.tick >= tick - FOUGHT_TOGETHER_S * tickRate &&
-        dist({ x: q.victimPosX, y: q.victimPosY, z: q.victimPosZ }, pos) <= FOUGHT_TOGETHER_RANGE
+        q.tick >= tick - sec * tickRate &&
+        dist({ x: q.victimPosX, y: q.victimPosY, z: q.victimPosZ }, pos) <= range
     );
   /** A CT who died before the plant about where he set up, on a bombsite: he was holding it, which is his job. */
   const heldSite = (c: RoundCtx, id: string, tick: number, pos: Vec): boolean => {
@@ -907,7 +912,7 @@ export function analyzeTactics(input: TacticsInput, opts: TacticsOptions = {}): 
         roundNumber: round.number,
         tick: k.tick,
         roundTime: roundTime(round, k.tick),
-        costly: true,
+        costly: lostBy(side) || aliveOn(c, side, k.tick - 1).length - aliveOn(c, other(side), k.tick - 1).length < SAFE_LEAD,
         lost: lostBy(side),
         enemy: killer,
       };
@@ -1004,11 +1009,14 @@ export function analyzeTactics(input: TacticsInput, opts: TacticsOptions = {}): 
         }
       }
       const why = nearest && !tradedBy(c, killer, side, k.tick, LATE_TRADE_S) ? wentAlone(c, victim, side, k, victimPos, mates) : null;
-      if (nearest && why && !(side === "CT" && heldSite(c, victim, k.tick, victimPos))) {
+      const together = foughtTogether(c, victim, side, k.tick, victimPos, FELL_WITH_S, FELL_WITH_RANGE);
+      if (nearest && why && !together && !(side === "CT" && heldSite(c, victim, k.tick, victimPos))) {
         const walk = Math.round(
           Math.min(...mates.map((id) => nav.route(posAt(c, id, k.tick) ?? victimPos, victimPos, 6000) ?? Infinity))
         );
         const away = Number.isFinite(walk) ? Math.max(walk, Math.round(nearest.d)) : Math.round(nearest.d);
+        // No known way and a straight line he runs inside the window: nobody can say he was too far.
+        if (away <= TRADE_RUN) continue;
         push(victim, {
           ...base,
           type: "untraded_death",

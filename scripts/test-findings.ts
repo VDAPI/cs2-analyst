@@ -279,7 +279,7 @@ check("every cause has a name and advice of at most 10 words, PL and EN", (["pl"
 
 // ─── 8. Mechanics screen ─────────────────────────────────
 
-const pro = (p25: number, p50: number, p75: number, source: "pro" | "reference" = "reference") => ({ p25, p50, p75, p10: null, p90: null, n: 0, source, metric: "", map: "all" });
+const pro = (p25: number, p50: number, p75: number) => ({ p25, p50, p75, p10: null, p90: null, n: 80, source: "pro" as const, metric: "", map: "all" });
 const mechOf = (over: Partial<MechanicsSummary>): MechanicsSummary => ({ firstShots: 40, firstShotsMoving: 12, firstShotHits: 16, hits: 60, headHits: 12, counterStrafes: 20, counterStrafeAvgMs: 60, ...over });
 /** The player against nine ordinary ones; the first four are teammates. */
 const mechView = (mine: Partial<MechanicsSummary>, normOf: (k: string) => ReturnType<typeof pro> | null = () => null, judged = true, peers = 9) =>
@@ -303,9 +303,9 @@ check("mechanics: numbers everyone shares and too few tries go to one line at th
 check("mechanics: tries behind each rate; a handful has no place", (({ me, standing, axis }) => me.part === 4 && me.samples === 5 && me.small && standing === null && axis?.me === null && axis.others.length === 9)(rowOf(mechView({ firstShots: 5, firstShotsMoving: 4 }), "moving_first")));
 check("mechanics: a tiny sample is never singled out", (() => { const v = mechView({ firstShots: 4, firstShotsMoving: 4, firstShotHits: 0, hits: 3, headHits: 0, counterStrafes: 1 }); return v.spotlight === null && v.main.length === 0 && v.bare.length > 0 && v.bare.every((r) => r.me.small && r.out === null); })());
 check("mechanics: teammates only beside the player, the best of the team marked", (({ me, mates }) => mates.length === 4 && mates.map((c) => c.best).join() === "true,false,false,false" && !me.best)(rowOf(runs, "strafe")));
-check("mechanics: estimated norms are never shown", (() => { const r = rowOf(mechView({ firstShotsMoving: 32 }, () => pro(8, 12, 17)), "moving_first"); return r.axis?.pro === null && r.verdict === null; })());
+check("mechanics: no pro mark and no verdict without a norm", (() => { const r = rowOf(mechView({ firstShotsMoving: 32 }, () => null), "moving_first"); return !r.axis?.pro && r.verdict === null; })());
 check("mechanics: measured norms give a mark and, once the pools are big enough, a verdict", (() => {
-  const norm = () => pro(8, 12, 17, "pro");
+  const norm = () => pro(8, 12, 17);
   const [judgedRow, early] = [true, false].map((j) => rowOf(mechView({ firstShotsMoving: 32 }, norm, j), "moving_first"));
   return judgedRow.axis?.pro?.value === 12 && judgedRow.verdict === "worse" && early.axis?.pro?.value === 12 && early.verdict === null;
 })());
@@ -593,8 +593,7 @@ check("the match a number went worst in, and the screen that lists it", (() => {
 })());
 const rateList = rateRows(rateInput, (k) => proNorm(null, k));
 check("too few attempts are not compared", !rateList.some((r) => r.key === "opening" || r.of < MIN_RATE_SAMPLES));
-check("score: below 0 on the worse side of the pro median", ["moving_first", "traded_deaths"].every((k) => rateList.find((r) => r.key === k)!.score < 0) && rateList.find((r) => r.key === "trades")!.score > 0);
-check("estimates are marked", rateList.every((r) => !r.measured));
+check("a rate shows without a pro norm, and with its median once there is one", rateList.length > 0 && rateList.every((r) => r.pro === null) && rateRows(rateInput, () => pro(8, 12, 17)).every((r) => r.pro === 12));
 check("form: last three against the ones before", form([1, 1, 1, 1.3, 1.3, 1.3])!.toFixed(2) === "0.30" && form([1, 1, 1, 1.5, 1.5]) === null);
 // ─── 11. Cards and clip window of the report ──────────────
 
@@ -838,9 +837,9 @@ check("axis: equal dots take turns, none sits on a big marker, two markers side 
   const lanes = (positions: number[], markers: number[]) => axisLanes(positions, markers, { gap: 4, clear: 7 }).map((l) => l.lane);
   return new Set(lanes([50, 50, 50], [])).size === 3 && lanes([48, 50, 90], [50]).join() === "-1,1,0" && lanes([20, 80], [20, 80]).join() === "-1,-1" && lanes([48, 53], [49, 51]).join() === "-1,-1";
 })());
-check("numbers: only norms measured on pros reach the axis", (() => {
-  const at = (source: "pro" | "reference") => numberRow(metricOf("moving_first", 30, 40), crew("moving_first", usual), { proOf: () => pro(5, 10, 15, source) })?.axis.pro?.value ?? null;
-  return at("pro") === 10 && at("reference") === null && measuredNorm(null) === null;
+check("numbers: a pro norm reaches the axis only when there is one", (() => {
+  const at = (norm: ReturnType<typeof pro> | null) => numberRow(metricOf("moving_first", 30, 40), crew("moving_first", usual), { proOf: () => norm })?.axis.pro?.value ?? null;
+  return at(pro(5, 10, 15)) === 10 && at(null) === null && measuredNorm(null) === null;
 })());
 const panel = numbersInMatch(
   [metricOf("moving_first", 65, 40), metricOf("dry_peek", 30, 40), metricOf("first_bullet", 65, 40), metricOf("hs", 38, 40), metricOf("reload", 3, 40, ""), metricOf("flash_follow", 90, 40)],

@@ -237,7 +237,7 @@ export async function Overview({
                 c.situations.map((i) => history.situations[i]),
                 recent.map((e, i) => (history.costly[i] == null ? null : e.map))
               ).map((s) => ({ map: s.map, perMatch: num(s.perMatch, 1) })),
-              rate: rate ? { label: rateLabel(t, rate), pct: `${num(rate.pct)}%`, sample: `${rate.hits}/${rate.of}`, pro: rate.measured ? `pro ${num(rate.pro)}%` : null } : null,
+              rate: rate ? { label: rateLabel(t, rate), pct: `${num(rate.pct)}%`, sample: `${rate.hits}/${rate.of}`, pro: rate.pro != null ? `pro ${num(rate.pro)}%` : null } : null,
             };
           })}
           maps={Object.fromEntries(maps.map((m) => [m, radarConfigFor(m)]))}
