@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { Fragment, createContext, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
@@ -63,7 +63,8 @@ export function LeadRow({ metric, className, children }: { metric: string; class
       onClick={(e: MouseEvent) => !(e.target as Element).closest("a, button, [popover]") && pick(metric)}
       className={cn("group/row cursor-pointer", on ? "bg-[var(--accent-muted)]" : "hover:bg-[var(--surface-2)]", className)}
     >
-      {children}
+      {/* The key keeps this fragment, so late cells suspend it and not the row (React #418, see report-body.tsx). */}
+      <Fragment key="cells">{children}</Fragment>
     </tr>
   );
 }
