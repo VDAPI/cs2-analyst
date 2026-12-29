@@ -54,6 +54,7 @@ export const teamRivalsPl = {
   noPlayers: "brak graczy",
   busy: "w analizie: {n}",
   prepare: "Do przygotowania",
+  prepareNewest: "Najnowsze dema (przypnij rywala, żeby był tu na stałe)",
   addDemos: "Dodaj dema",
   pin: "Przygotujcie się na: {name}",
   unpin: "{name}: już nie do przygotowania",

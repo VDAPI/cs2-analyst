@@ -27,7 +27,7 @@ const UNIT: Record<Habit["kind"], MessageKey> = {
   opening: "teamRival.unit.duels",
   thin: "teamRival.unit.fullCt",
   fake: "teamRival.unit.times",
-  pick: "teamRival.unit.roundsCt",
+  pick: "teamRival.unit.duels",
   push: "teamRival.unit.roundsCt",
   buy: "teamRival.unit.times",
   pistols: "teamRival.unit.pistols",
@@ -118,7 +118,7 @@ function words(t: TFunction, names: Record<string, string>, h: Habit): { title: 
     case "pick":
       return {
         title: t("teamRival.habit.pick", { place: h.place, clock: roundClock(h.beforeS) }),
-        facts: [t("teamRival.duels", { ...h.duels }), ...(h.from ? [t("teamRival.shotFrom", { name: "", place: h.from.place, n: h.from.n }).trim()] : [])],
+        facts: [t("teamRival.inRounds", { n: h.n, of: h.of }), ...(h.from ? [t("teamRival.shotFrom", { name: "", place: h.from.place, n: h.from.n }).trim()] : [])],
         answer: h.answer && t("teamRival.answer.smokeFirst", { place: h.place }),
       };
     case "push":
@@ -136,7 +136,8 @@ export const habitColor = (h: Habit): string => (h.kind === "buy" && h.both) || 
 export function habitView(t: TFunction, names: Record<string, string>, h: Habit, maps: number): HabitView {
   const { title, facts, answer } = words(t, names, h);
   return {
-    value: `${h.n}/${h.of}`,
+    // A pick is worth the duels it wins; how often they try it is said next to it.
+    value: h.kind === "pick" ? `${h.duels.n}/${h.duels.of}` : `${h.n}/${h.of}`,
     unit: t(h.kind === "awp" ? AWP_UNIT[h.mode] : UNIT[h.kind]),
     title,
     facts,

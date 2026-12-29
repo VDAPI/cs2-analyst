@@ -53,6 +53,7 @@ export const teamRivalsEn: Messages["teamRivals"] = {
   noPlayers: "no players",
   busy: "analysing: {n}",
   prepare: "To prepare",
+  prepareNewest: "Newest demos (pin a rival to keep them here)",
   addDemos: "Add demos",
   pin: "Prepare for {name}",
   unpin: "{name}: no longer to prepare",

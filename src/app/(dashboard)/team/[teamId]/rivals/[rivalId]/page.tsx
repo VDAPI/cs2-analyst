@@ -202,7 +202,7 @@ export default async function RivalPage({ params, searchParams }: Props) {
       actions={<span className="ml-auto truncate font-mono text-[13px] tabular-nums text-[var(--text-secondary)]">{sample}</span>}
       summary={top.map((h) => (
         <span key={h.kind} style={{ color: habitColor(h) }}>
-          {h.n}/{h.of}
+          {habitView(t, sheet.names, h, sheet.maps).value}
         </span>
       ))}
     >
@@ -231,7 +231,7 @@ export default async function RivalPage({ params, searchParams }: Props) {
               label={t("teamRival.maps")}
               items={[
                 ...maps.map((m) => ({ ...m, href: `${base}?map=${m.map}`, active: m.map === map })),
-                { map: t("teamRival.otherMap"), matches: maps.reduce((n, m) => n + m.matches, 0), href: `${base}?map=${PLAN_ANY}`, active: map === null },
+                { map: t("teamRival.otherMap"), matches: null, href: `${base}?map=${PLAN_ANY}`, active: map === null },
               ]}
             />
             <PlanJump map={planMap} />

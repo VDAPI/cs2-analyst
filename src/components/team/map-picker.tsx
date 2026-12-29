@@ -11,7 +11,7 @@ export async function MapPicker({
   unit = "demos",
   className,
 }: {
-  items: Array<{ map: string; matches: number; href: string; active: boolean }>;
+  items: Array<{ map: string; matches: number | null; href: string; active: boolean }>;
   /** Name of the group for screen readers. */
   label: string;
   /** What `matches` counts. */
@@ -35,7 +35,7 @@ export async function MapPicker({
           )}
         >
           {mapDisplayName(m.map)}
-          <span className="font-normal max-sm:text-xs tabular-nums text-[var(--text-secondary)]">{t(`teamOverview.count.${unit}.${pluralForm(locale, m.matches)}`, { n: m.matches })}</span>
+          {m.matches != null && <span className="font-normal max-sm:text-xs tabular-nums text-[var(--text-secondary)]">{t(`teamOverview.count.${unit}.${pluralForm(locale, m.matches)}`, { n: m.matches })}</span>}
         </Link>
       ))}
     </nav>

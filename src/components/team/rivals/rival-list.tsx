@@ -126,7 +126,7 @@ export function RivalList({ teamId, rows, groups, canManage, prepare, insights }
       {q !== "" && shown.length === 0 && <p className="px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{t("teamRivals.notFound")}</p>}
       {first && (
         <section aria-label={t("teamRivals.prepare")} className="border-b border-[var(--border)] shadow-[inset_2px_0_0_var(--accent)]">
-          <h3 className="bg-[var(--accent-muted)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-hover)] sm:px-5">{t("teamRivals.prepare")}</h3>
+          <h3 className="bg-[var(--accent-muted)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-hover)] sm:px-5">{t(first.pinned ? "teamRivals.prepare" : "teamRivals.prepareNewest")}</h3>
           {list([first])}
         </section>
       )}

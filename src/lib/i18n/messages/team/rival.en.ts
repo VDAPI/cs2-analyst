@@ -105,6 +105,7 @@ export const teamRivalEn: Messages["teamRival"] = {
   alone: "{spot}: 1 player {n}/{of}",
   without: "without it {n}/{of}",
   duels: "duels won {n}/{of}",
+  inRounds: "in {n} of {of} CT rounds",
   by: "by {clock}",
   overMaps: "over {n} maps",
   answer: {

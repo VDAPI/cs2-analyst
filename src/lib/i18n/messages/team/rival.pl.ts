@@ -103,6 +103,7 @@ export const teamRivalPl = {
   alone: "{spot}: 1 gracz {n}/{of}",
   without: "bez tego {n}/{of}",
   duels: "wygrane pojedynki {n}/{of}",
+  inRounds: "w {n} z {of} rund CT",
   by: "do {clock}",
   overMaps: "z {n} map",
   answer: {
