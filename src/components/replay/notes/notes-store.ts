@@ -34,8 +34,11 @@ export interface Sketch {
 
 const hasText = (s: Sketch): boolean => s.text.trim() !== "";
 export const sketchEmpty = (s: Sketch | null): boolean => !s || (s.shapes.length === 0 && !hasText(s));
-/** Worth a place on the list: new words nobody saved yet. */
-const keeps = (s: Sketch): boolean => s.noteId === null && hasText(s);
+/** Worth a place on the list: new words, or a saved note changed, that nobody saved yet. */
+const keeps = (s: Sketch, notes: ReplayNote[]): boolean => {
+  if (s.noteId === null) return hasText(s);
+  return !sketchEmpty(s) && (s.past.length > 0 || s.text !== notes.find((n) => n.id === s.noteId)?.text);
+};
 
 export interface NotesState {
   viewerId: string;
@@ -73,7 +76,7 @@ export interface NotesState {
   openDraft: (id: string) => void;
   /** Changes the words and the drawing of the viewer's own saved note. */
   editNote: (note: ReplayNote) => void;
-  /** Leaves the tools. The sketch stays at its moment until the next one, on the list only with words. */
+  /** Leaves the tools. The sketch stays at its moment until the next one, on the list only with words; a changed note stays there changed until it is saved or dropped. */
   stopDrawing: () => void;
   setTool: (tool: DrawTool) => void;
   setColor: (color: NoteColor) => void;
@@ -117,7 +120,8 @@ export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreAp
   return createStore<NotesState>((set, get) => {
     const editSketch = (change: (s: Sketch) => Partial<Sketch>) => {
       const { sketch } = get();
-      if (sketch) set({ sketch: { ...sketch, ...change(sketch) } });
+      // What comes after "save" would be lost with the answer.
+      if (sketch && !get().saving) set({ sketch: { ...sketch, ...change(sketch) } });
     };
     const written = (notes: ReplayNote[]) => {
       request++;
@@ -125,8 +129,8 @@ export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreAp
     };
     /** Drafts with the last sketch among them when it is worth keeping. */
     const putAside = (): Sketch[] => {
-      const { sketch, drafts } = get();
-      return sketch && keeps(sketch) ? [...drafts, sketch] : drafts;
+      const { sketch, drafts, notes } = get();
+      return sketch && keeps(sketch, notes) ? [...drafts, sketch] : drafts;
     };
     /** Takes the pencil to the sketch's own moment. */
     const drawAt = (sketch: Sketch, drafts: Sketch[]) => {
@@ -188,12 +192,14 @@ export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreAp
       },
       editNote: (note) => {
         const { id, roundNumber: round, tick, text } = note;
+        const { sketch, drafts, openDraft } = get();
+        if (sketch?.id === id || drafts.some((d) => d.id === id)) return openDraft(id);
         drawAt({ id, noteId: id, round, tick, clock: fmtClock(note.clock), shapes: noteShapes(note), text, maxText: textLimit(text), past: [] }, putAside());
       },
       stopDrawing: () => {
         set({ drawing: false, stroke: null });
-        const { sketch } = get();
-        if (sketch?.noteId || sketchEmpty(sketch)) set({ sketch: null });
+        const { sketch, notes } = get();
+        if (sketchEmpty(sketch) || (sketch?.noteId && !keeps(sketch, notes))) set({ sketch: null });
       },
       setTool: (tool) => set({ tool }),
       setColor: (color) => set({ color }),
@@ -221,7 +227,8 @@ export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreAp
         if (!sketch || sketchEmpty(sketch) || saving) return false;
         set({ saving: true });
         const body: NewNote = { round: sketch.round, tick: sketch.tick, text: sketch.text, drawing: { v: 1, shapes: sketch.shapes } };
-        const { noteId } = sketch;
+        // Deleted meanwhile (the coach may): it becomes a new one.
+        const noteId = get().notes.some((n) => n.id === sketch.noteId) ? sketch.noteId : null;
         const data = await send<{ note: ReplayNote }>(noteId ? `/${noteId}` : "", noteId ? "PATCH" : "POST", body);
         set({ saving: false });
         if (!data) return false;
@@ -234,7 +241,9 @@ export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreAp
       remove: async (id) => {
         if (!(await send(`/${id}`, "DELETE"))) return false;
         written(get().notes.filter((n) => n.id !== id));
-        if (get().activeId === id) set({ activeId: null });
+        const { activeId, sketch, dropSketch } = get();
+        if (activeId === id) set({ activeId: null });
+        dropSketch(sketch?.noteId === id ? sketch.id : id);
         return true;
       },
       share: async (id) => {

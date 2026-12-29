@@ -18,7 +18,8 @@ import { useClipStore } from "./clip-store";
 function useDrawings(round: number, range: ClipRange): ClipDrawing[] {
   const viewerId = useNotes((s) => s.viewerId);
   const notes = useNotes((s) => s.notes);
-  const sketch = useNotes((s) => s.sketch);
+  // A changed note not saved yet: the film has the saved one, like the map.
+  const sketch = useNotes((s) => (s.sketch?.noteId ? null : s.sketch));
   const last = useRef<ClipDrawing[]>([]);
   return useMemo(() => {
     const next = ownClipDrawings(round, range, { viewerId, sketch, notes });

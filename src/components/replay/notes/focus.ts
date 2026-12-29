@@ -59,6 +59,7 @@ export function notesFocus({ notes, activeId, sketch, drawing, leader }: FocusIn
     if (n.id === activeId) return { ...NOTHING, noteId: n.id };
     if (!best || Math.abs(n.tick - tick) < Math.abs(best.tick - tick)) best = n;
   }
-  if (!playing && sketch && sketch.shapes.length > 0 && sketch.round === round && near(sketch.tick)) return { ...NOTHING, sketching: true };
+  // A corrected note waits on the list: the map has its saved version.
+  if (!playing && sketch && !sketch.noteId && sketch.shapes.length > 0 && sketch.round === round && near(sketch.tick)) return { ...NOTHING, sketching: true };
   return best ? { ...NOTHING, noteId: best.id } : NOTHING;
 }

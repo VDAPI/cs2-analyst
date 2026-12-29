@@ -21,6 +21,7 @@ export const replayDrawEn = {
   saveFailed: "Not saved, try again",
   full: "The drawing is full",
   sketch: "Sketch",
+  unsaved: "Change not saved",
   drawing: "Drawing",
   isNew: "New",
   seen: "Watched",

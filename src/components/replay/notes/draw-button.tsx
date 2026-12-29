@@ -27,6 +27,8 @@ export function DrawButton() {
     if (!canWrite) return;
     const onKey = (e: KeyboardEvent) => {
       const s = store.getState();
+      // An open menu closes first.
+      if (e.key === "Escape" && document.querySelector("[data-menu-open]")) return;
       const typing = e.target instanceof HTMLElement && e.target.closest(TYPING) !== null;
       if (e.key === "Escape" && s.drawing) {
         // First out of the text field, then out of drawing.

@@ -22,6 +22,7 @@ import {
   noteShapes,
   textLimit,
   type NoteShape,
+  type ReplayNote,
 } from "@/lib/replay/notes";
 import { newNoteSchema, noteSchema, parseDrawing } from "@/lib/replay/note-schema";
 import { curveThrough, noteAlpha, type Pt } from "@/lib/replay/sketch";
@@ -30,7 +31,9 @@ import { bodyLimitFor } from "@/lib/security/body-limit";
 import { shapeCovers } from "@/components/replay/notes/draw-shapes";
 import { notesFocus, type FocusInput } from "@/components/replay/notes/focus";
 import { boxCovers, calmCorner, quietSide, quietSpot } from "@/components/replay/notes/quiet-side";
+import { createNotesStore } from "@/components/replay/notes/notes-store";
 import { nextStep, orderNotes, withSketches } from "@/components/replay/notes/order";
+import type { ReplayViewer } from "@/lib/replay/types";
 
 const checks: [string, boolean][] = [];
 const check = (label: string, ok: boolean) => checks.push([label, ok]);
@@ -187,12 +190,46 @@ check("fades at the ends", noteAlpha(1000, 1000 + 185) > 0 && noteAlpha(1000, 10
   const sketch = { noteId: null, round: 3, tick: 1010, shapes: [pin] };
   const waits = notesFocus({ ...own, sketch }, now);
   check("a drawing put away has the map while paused, not while playing or behind an opened note", waits.sketching && waits.noteId === null && id({ sketch }, { playing: true }) === "a" && id({ sketch, activeId: "b" }) === "b");
+  const fix = notesFocus({ ...own, sketch: { ...sketch, noteId: "a" } }, now);
+  check("a changed note put away leaves its saved version on the map", fix.noteId === "a" && !fix.sketching);
   const leader = { round: 3, note: "b" as string | null | undefined, drawing: false, shapes: [] };
   check("a viewer sees the leader's sentence, not their own nor the closest", id({ leader, activeId: "a" }) === "b");
   check("a note only the leader has, or none: no other sentence in its place", id({ leader: { ...leader, note: "x" } }) === null && id({ leader: { ...leader, note: null } }) === null);
   check("an older page of the leader says nothing: the closest one", id({ leader: { ...leader, note: undefined } }) === "a");
   const fixing = notesFocus({ ...own, leader: { ...leader, drawing: true } }, now);
   check("while the leader corrects a note its saved version is off the map", fixing.sketching && fixing.hidden === "b" && fixing.noteId === null);
+}
+
+// ─── Changing a saved note: nothing is lost on the way ─────
+{
+  const player = { userId: "kuba", isUploader: true, team: null } as unknown as ReplayViewer;
+  const note = { id: "n1", roundNumber: 3, tick: 1000, clock: 75, text: "Idź schodami", drawing: { v: 1, shapes: [pin] }, shared: false, seen: true, createdAt: "1", author: { id: "kuba", name: "kuba" }, canDelete: true } as unknown as ReplayNote;
+  const start = () => {
+    const store = createNotesStore("m", player);
+    store.setState({ notes: [note] });
+    // The sketch only: this test has no playback.
+    store.setState({ drawing: true, sketch: { id: "n1", noteId: "n1", round: 3, tick: 1000, clock: "1:15", shapes: [pin], text: note.text, maxText: 140, past: [] } });
+    return store;
+  };
+  const same = start();
+  same.getState().stopDrawing();
+  check("a note opened and not changed leaves nothing behind", same.getState().sketch === null);
+  const words = start();
+  words.getState().setText("Idź schodami, nie sam");
+  words.getState().stopDrawing();
+  check("changed words survive leaving the tools (play, a jump, another round)", words.getState().sketch?.text === "Idź schodami, nie sam" && !words.getState().drawing);
+  const shape = start();
+  shape.getState().addShape(pin);
+  shape.getState().stopDrawing();
+  check("so does a changed drawing", shape.getState().sketch?.shapes.length === 2);
+  shape.getState().undo();
+  shape.getState().stopDrawing();
+  check("taken back it is no change", shape.getState().sketch === null);
+  const busy = start();
+  busy.setState({ saving: true });
+  busy.getState().setText("za późno");
+  busy.getState().addShape(pin);
+  check("nothing is added while it is being saved", busy.getState().sketch?.text === note.text && busy.getState().sketch?.shapes.length === 1);
 }
 
 // ─── Order: one after another ──────────────────────────────

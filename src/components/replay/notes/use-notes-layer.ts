@@ -38,8 +38,8 @@ export function useNotesLayer() {
         // The leader's sketch is on the map of a viewer, not the viewer's own.
         if (drawing || playing || leader) return;
         const waiting = noteId ? others : 1;
-        for (const s of drafts) if (s.round === round?.number) drawNoteShapes(ctx, s.shapes, project, ui, noteAlpha(s.tick, tick) * waiting);
-        if (sketch?.round === round?.number && sketch) drawNoteShapes(ctx, sketch.shapes, project, ui, noteAlpha(sketch.tick, tick) * waiting);
+        for (const s of drafts) if (!s.noteId && s.round === round?.number) drawNoteShapes(ctx, s.shapes, project, ui, noteAlpha(s.tick, tick) * waiting);
+        if (sketch && !sketch.noteId && sketch.round === round?.number) drawNoteShapes(ctx, sketch.shapes, project, ui, noteAlpha(sketch.tick, tick) * waiting);
       },
       covers: (project, ui) => {
         const { round } = useReplayPlayer.getState();

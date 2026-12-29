@@ -57,6 +57,7 @@ export function Menu({
       {open && (
         <div
           role="group"
+          data-menu-open
           aria-label={label}
           className={cn(
             "absolute right-0 z-40 max-h-[calc(100dvh-64px)] min-w-44 overflow-y-auto rounded-xl border border-[var(--border-hover)] bg-[var(--surface-2)] p-1.5 shadow-[var(--shadow-lg)]",

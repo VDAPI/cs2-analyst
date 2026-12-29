@@ -214,7 +214,7 @@ export function SketchRow({ sketch, current }: { sketch: Sketch; current: boolea
       side={<RemoveButton onRemove={() => store.getState().dropSketch(sketch.id)} />}
     >
       {sketch.text && <span className="block break-words text-[var(--text-primary)]">{sketch.text}</span>}
-      <span className="text-[13px] text-[var(--accent-2)]">{t("replay2d.draw.sketch")}</span>
+      <span className="text-[13px] text-[var(--accent-2)]">{t(sketch.noteId ? "replay2d.draw.unsaved" : "replay2d.draw.sketch")}</span>
     </Row>
   );
 }

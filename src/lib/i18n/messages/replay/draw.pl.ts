@@ -21,6 +21,7 @@ export const replayDrawPl = {
   saveFailed: "Nie zapisano, spróbuj ponownie",
   full: "Rysunek jest pełny",
   sketch: "Szkic",
+  unsaved: "Zmiana niezapisana",
   drawing: "Rysunek",
   isNew: "Nowe",
   seen: "Obejrzane",

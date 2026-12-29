@@ -19,7 +19,7 @@ export function NotesList() {
   const canWrite = useNotes((s) => s.canWrite);
   const drafts = useNotes((s) => s.drafts);
   const drawing = useNotes((s) => s.drawing);
-  const sketch = useNotes((s) => (s.sketch && !s.sketch.noteId && !sketchEmpty(s.sketch) && (s.drawing || s.sketch.text.trim()) ? s.sketch : null));
+  const sketch = useNotes((s) => (s.sketch && !sketchEmpty(s.sketch) && (s.sketch.noteId ? !s.drawing : s.drawing || s.sketch.text.trim()) ? s.sketch : null));
   const editing = useNotes((s) => (s.drawing ? s.sketch?.noteId : null));
   const current = useCurrentNote();
   const list = useRef<HTMLOListElement>(null);
@@ -29,7 +29,11 @@ export function NotesList() {
     return () => store.getState().setListOpen(false);
   }, [store]);
 
-  const rows = useMemo(() => withSketches<ReplayNote, Sketch>(notes, sketch ? [...drafts, sketch] : drafts), [notes, drafts, sketch]);
+  const rows = useMemo(() => {
+    const waiting = sketch ? [...drafts, sketch] : drafts;
+    // A changed note not saved yet stands in for the saved one.
+    return withSketches<ReplayNote, Sketch>(notes.filter((n) => !waiting.some((s) => s.noteId === n.id)), waiting);
+  }, [notes, drafts, sketch]);
 
   // The open moment (or the sketch, which grows with its words) stays in view while stepping, playing or drawing.
   const currentId = drawing ? (editing ?? sketch?.id) : current?.id;

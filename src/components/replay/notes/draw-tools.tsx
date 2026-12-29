@@ -46,6 +46,8 @@ const LISTS_BELOW = 0.55;
 const SHEET_PX = 172;
 /** The field says how many characters are left from here on. */
 const LAST_CHARS = 20;
+/** About three lines of the phone's field with the button beside it. */
+const WIDE_FROM = 60;
 /** So many characters have to go before a long sentence returns to the row of the tools: at the very edge it would jump to and fro. */
 const BACK = 5;
 /** On a map narrower than this the tools and a usable field don't fit in one row. */
@@ -76,7 +78,8 @@ function useDock(frame: RefObject<HTMLDivElement | null>, dock: RefObject<HTMLDi
   const stage = useStage();
   const sideways = useSideways();
   const [at, setAt] = useState<Dock | null>(null);
-  const [narrow, setNarrow] = useState(false);
+  /** Width of the map: the sentence wraps with it. */
+  const [width, setWidth] = useState(0);
 
   useLayoutEffect(() => {
     const el = dock.current;
@@ -92,13 +95,12 @@ function useDock(frame: RefObject<HTMLDivElement | null>, dock: RefObject<HTMLDi
       return kept.px;
     };
     const place = () => {
+      setWidth(map.clientWidth);
       if (wide.matches) {
         setAt(null);
-        setNarrow(map.clientWidth < NARROW_PX);
         stage.reserveBottom(oneLine() + 16);
         return;
       }
-      setNarrow(false);
       const area = map.getBoundingClientRect();
       if (sideways) {
         const next: Dock = { top: 0, under: 0, left: Math.round(area.right), sheet: true };
@@ -140,7 +142,7 @@ function useDock(frame: RefObject<HTMLDivElement | null>, dock: RefObject<HTMLDi
     };
   }, [stage, frame, dock, field, sideways]);
 
-  return { at, narrow };
+  return { at, width };
 }
 
 export function DrawTools({ frame }: { frame: RefObject<HTMLDivElement | null> }) {
@@ -160,11 +162,14 @@ export function DrawTools({ frame }: { frame: RefObject<HTMLDivElement | null> }
   const dock = useRef<HTMLDivElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  const { at, narrow } = useDock(frame, dock, field);
+  const { at, width } = useDock(frame, dock, field);
   const docked = at != null;
+  const narrow = !docked && width < NARROW_PX;
   /** On a phone the field gets the whole row while the keyboard is up. */
   const onlyField = docked && typing;
   const sheet = docked && at.sheet && !typing;
+  /** Under the map a long sentence takes the whole width, the button goes below it. */
+  const below = onlyField && at.under != null && at.left === 0 && text.length > WIDE_FROM;
   /** Wide: length at which the sentence outgrew the field. It gets a row of its own above the tools; a narrow map has it there from the start. */
   const [longAt, setLongAt] = useState<number | null>(null);
   const long = longAt !== null && !docked;
@@ -173,7 +178,7 @@ export function DrawTools({ frame }: { frame: RefObject<HTMLDivElement | null> }
   const { setTool, setColor, setText, undo, clear } = store.getState();
   useDrawLayer();
 
-  // One line that grows with the sentence, up to four, then it scrolls by whole lines.
+  // One line that grows with the sentence, up to five, then it scrolls by whole lines.
   useLayoutEffect(() => {
     const el = field.current;
     if (!el) return;
@@ -182,7 +187,7 @@ export function DrawTools({ frame }: { frame: RefObject<HTMLDivElement | null> }
     if (longAt !== null && (docked || text.length < longAt - BACK)) return setLongAt(null);
     if (more > 0 && !docked && longAt === null) return setLongAt(text.length);
     if (more > 0) el.style.height = `${el.offsetHeight + more}px`;
-  }, [text, onlyField, docked, sheet, narrow, longAt]);
+  }, [text, onlyField, docked, sheet, below, width, longAt]);
 
   /** Says who will read it. */
   const noteFor = t(forTeam ? "replay2d.draw.noteForTeam" : "replay2d.draw.noteForYou");
@@ -251,7 +256,7 @@ export function DrawTools({ frame }: { frame: RefObject<HTMLDivElement | null> }
 
         <form
           ref={form}
-          className={cn(row ? "contents" : "flex min-w-0 flex-[1_1_320px] items-end gap-1", sheet && "flex-wrap gap-y-2")}
+          className={cn(row ? "contents" : "flex min-w-0 flex-[1_1_320px] items-end gap-1", (sheet || below) && "flex-wrap gap-y-2")}
           onSubmit={(e) => {
             e.preventDefault();
             if (!empty && !saving) void save();
@@ -268,7 +273,7 @@ export function DrawTools({ frame }: { frame: RefObject<HTMLDivElement | null> }
           <label
             className={cn(
               "flex min-w-0 flex-1 cursor-text rounded-lg border border-[var(--border-hover)] bg-[var(--surface-3)] px-3 py-[7px] focus-within:border-[var(--accent)] pointer-coarse:py-[9px] lg:py-[9px] lg:pointer-coarse:py-[11px]",
-              sheet && "basis-full",
+              (sheet || below) && "basis-full",
               row && "-order-1 basis-full"
             )}
           >
@@ -287,13 +292,14 @@ export function DrawTools({ frame }: { frame: RefObject<HTMLDivElement | null> }
               onFocus={() => setTyping(true)}
               onBlur={() => setTyping(false)}
               maxLength={maxText}
+              readOnly={saving}
               placeholder={docked && !typing && !sheet ? t("replay2d.draw.note") : noteFor}
               aria-label={noteFor}
               enterKeyHint="done"
               autoComplete="off"
               className={cn(
                 // Whole lines only: the frame around it has the padding.
-                "block h-6 max-h-24 w-full resize-none overflow-y-auto bg-transparent text-base leading-6 text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus-visible:shadow-none lg:h-5 lg:max-h-20 lg:text-sm lg:leading-5",
+                "block h-6 max-h-[120px] w-full resize-none overflow-y-auto bg-transparent text-base leading-6 text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus-visible:shadow-none lg:h-5 lg:max-h-20 lg:text-sm lg:leading-5",
                 // Two lines at once, so the map gives up the space only once.
                 long && "lg:h-10"
               )}
@@ -304,7 +310,7 @@ export function DrawTools({ frame }: { frame: RefObject<HTMLDivElement | null> }
               </span>
             )}
           </label>
-          <Button type="submit" variant="cta" className={cn("ml-1 h-10 shrink-0 pointer-coarse:h-11", sheet && "order-2 ml-auto px-8", row && "ml-auto")} disabled={empty || saving} onPointerDown={(e) => e.preventDefault()}>
+          <Button type="submit" variant="cta" className={cn("ml-1 h-10 shrink-0 pointer-coarse:h-11", sheet && "order-2 ml-auto px-8", (row || below) && "ml-auto", below && "px-8")} disabled={empty || saving} onPointerDown={(e) => e.preventDefault()}>
             {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
             {t("replay2d.draw.save")}
           </Button>
