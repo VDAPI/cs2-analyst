@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { Fragment, useMemo } from "react";
 import { cn } from "@/lib/utils/cn";
 import { ColumnsContext, usePanelState } from "./panel-state";
 
@@ -20,7 +20,8 @@ export function Studio({ children, inset, className }: { children: React.ReactNo
         className
       )}
     >
-      {children}
+      {/* Keyed for the same reason as the body of `Panel`. */}
+      <Fragment key="body">{children}</Fragment>
     </div>
   );
 }
@@ -111,10 +112,10 @@ export function StudioColumns({ left, right, className }: { left: Column; right:
           data-strip={leftShut && !rightShut}
           className="group/col flex min-w-0 flex-col border-b border-[var(--border)] @[60rem]/studio:border-b-0 @[60rem]/studio:border-r"
         >
-          {left.content}
+          <Fragment key="content">{left.content}</Fragment>
         </div>
         <div data-strip={rightShut && !leftShut} data-end="true" className="group/col flex min-w-0 flex-col">
-          {right.content}
+          <Fragment key="content">{right.content}</Fragment>
         </div>
       </div>
     </ColumnsContext.Provider>

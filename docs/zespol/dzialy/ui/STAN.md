@@ -22,6 +22,8 @@ Pliki: `src/components/ui/`, `src/components/layout/`, `src/components/landing/`
 1. Listy narzędzi czytają do 1000 meczów z graczami, żeby pokazać 15 (`allHeatMatches`): przy dużych bibliotekach czytać najpierw same nagłówki.
 2. Wspólny `Select`, pasek statystyk dzielony liniami zamiast ramek (`StatCard`), nagłówki stron publicznych (cennik, regulamin).
 3. Gdy własna kopia dema nie ma replayu, a kopia kolegi ma, Replay pokazuje „Brak replayu”.
+4. `MomentMap` na Nuke i Vertigo bez podpisu „▼ Dół” (zgłosiły Mapy, PR 104): miejsce daje `floorLabelAt` z `src/lib/canvas/radar.ts`,
+   tekst `calloutMap.lower`. W aplikacji mapę tę pokazują Porady (`training/advice-board.tsx`, zbliżenie), więc podpis tylko, gdy mieści się w kadrze.
 
 ## Wzorce zrzutów
 `--update-snapshots` pomija różnice poniżej 2%, więc po zmianie menu trzeba `--update-snapshots=all`. Bez `--no-deps`,
@@ -33,9 +35,17 @@ Lokalny Postgres 16 i Redis, `.env` z `NEXTAUTH_URL=http://localhost:3000`, `npm
 
 ## Rzadki błąd hydratacji (React #418) i inne id z `useId`
 
-Zgłosiły Raport i Drużyna: 2 na ok. 2550 wejść, zapala E2E. Najpewniej to błędy Reacta wbudowanego w Next 15.5.31 (19.2.0-canary-0bdb9206), nie nasz kod. Gdy plik JS dochodzi w trakcie hydratacji, React powtarza element i:
+Przyczyna (znalazł dział Raport, potwierdzone zapisem z Reacta): `replayBeginWork` w Reakcie z Next 15.5.31. Next dzieli dane strony
+na kawałki; gdy JS jest już w pamięci przeglądarki, hydratacja wyprzedza dane. Zwykły element (div, tr), którego **bezpośrednie dziecko**
+z serwera jeszcze nie doszło, jest liczony drugi raz od złego miejsca. Skutek dla gracza: strona rysuje się od nowa, zwykle niezauważalnie.
 
-- `resetWorkInProgress` gubi flagę Forked, więc `useId` daje inne id niż serwer (powtórzone: 8 z 840 wejść przy losowo opóźnianych plikach JS, 0 z 84 bez opóźnień). Skutek: tylko ostrzeżenie w dev, przycisk i dymek trzymają to samo id z serwera.
-- `replayBeginWork` nie cofa wskaźnika hydratacji dla elementu HTML, co pasuje do #418 (tego błędu nie udało się wywołać: 0 z 840). Skutek dla gracza: strona rysuje się od nowa w przeglądarce.
+- **Obejście:** we wspólnym komponencie klienckim dzieci z serwera wchodzą do elementu przez `<Fragment key="…">{children}</Fragment>`.
+  Klucz jest konieczny. Zrobione w `Panel`, `Studio`, `StudioColumns`; w `LeadRow` (mechanika) dział Raport, PR 117.
+- **Pomiar na mechanice** (powtórne wejścia, build produkcyjny): 5-11 błędów na 1000 bez poprawek, 5-7 z samym `Panel`, 0 na 1000 z `Panel` i `LeadRow`.
+- Drużyna, mecz drużyny, mapa drużyny, trening, Ty vs pro, granaty, heatmapy: 0 na 220 wejść każdy. Ekran rywala: 0 błędów, ale
+  raz policzony drugi raz nagłówek (`div.ml-auto`), więc może tam kiedyś wystąpić.
+- Skrypt: `/mnt/project-files/raport/react418/powtorz.js`. Miejsce pokazuje dopisek w `replaySuspendedUnitOfWork` (case 5) w
+  `next/dist/compiled/react-dom/cjs/react-dom-client.production.js`; po zmianie w `node_modules` trzeba usunąć `.next`, inaczej build jej nie widzi.
+- `resetWorkInProgress` gubi też flagę Forked, więc `useId` czasem daje inne id niż serwer: tylko ostrzeżenie w dev.
 
-React w Next 16.5.3 ma obie poprawki (porównanie kodu, nie sprawdzone uruchomieniem). 15.5.31 to ostatnie 15.x, więc naprawa = przejście na Next 16: osobna praca agenta technicznego. Do tego czasu nie szukać przyczyny w ekranach.
+Pełna naprawa to Next 16 (ma obie poprawki, sprawdzone tylko w kodzie): osobna praca agenta technicznego.
