@@ -102,7 +102,7 @@ export function run(check: (label: string, ok: boolean) => void) {
   ];
   const setups = items(report(ct), { view: "setups" });
   const [[main], [stack], [push]] = setups.data.groups.map((g) => g.items);
-  check("map view: setups say where the players are, one-offs folded into one line", main.title === "1 A · 2 Mid · 2 B" && main.cells.join() === "11/12,5/11" && main.aside === "1 Window · 1 Con" && main.worth === "full" && setups.data.groups[1].title === "Zagrane raz" && setups.data.groups[1].fold === 0 && stack.title === "5 A" && stack.cells.join() === "1/12,1/1");
+  check("map view: setups say where the players are, one-offs folded into one line", main.title === "1 A · 2 Mid · 2 B" && main.cells.join() === "11/12,5/11" && main.aside === "1 Window · 1 Con" && main.worth === "vs full 5/9 · pistolet 0/2" && setups.data.groups[1].title === "Zagrane raz" && setups.data.groups[1].fold === 0 && stack.title === "5 A" && stack.cells.join() === "1/12,1/1");
   check("map view: the lead opens the main setup and names who never moves", setups.data.lead?.map((f) => `${f.value} ${f.text}`).join("|") === "11/12 1 A · 2 Mid · 2 B|11/12 B: 2 graczy|12/12 p5 stoi A" && setups.data.lead[0].item === main.id);
   check("map view: a setup seen once has no typical picture, only its round", !stack.typical && stack.moments.length === 1 && !!main.typical);
   check("map view: early pushes apart, with who fought", push.title === "Top Mid" && push.cells.join() === "1/12,1:0" && push.sub === "p1 1");
@@ -125,7 +125,7 @@ export function run(check: (label: string, ok: boolean) => void) {
 
   const tr = report([rushB("a", 13), rushB("a", 14), rushB("b", 13), round("a", 15, "T"), round("b", 16, "T", { site: "A", hitS: 40, paths: [{ steamId: "1", onSite: true, path: ["Palace", "Bombsite A"], points: [[0, 0, 0], [900, 0, 9]] }] })]);
   const plays = items(tr, { view: "plays" }).data.groups;
-  check("map view: plays that came back, defaults without a hit and one-offs apart", plays.length === 3 && plays[0].items[0].title === "Rush B" && plays[0].items[0].cells.join() === "3/5,1:37,1/3" && plays[1].items[0].id === "none" && plays[2].items.length === 1);
+  check("map view: plays that came back, defaults without a hit and one-offs apart", plays.length === 3 && plays[0].items[0].title === "Rush B przez B Apps" && plays[0].items[0].cells.join() === "3/5,1:37,1/3" && plays[1].items[0].id === "none" && plays[2].items.length === 1);
   const rush = plays[0].items[0];
   check("map view: a play shows its lane once and its grenades of the whole round with a share", rush.typical?.marks.w?.length === 1 && rush.typical.marks.w[0].n === 5 && rush.typical.marks.g?.map((g) => g.share).join() === "3/3,3/3");
 
@@ -228,7 +228,7 @@ export function run(check: (label: string, ok: boolean) => void) {
   check("map view: every player's most usual spot has a column", roamed.rows.find((x) => x.name === "p5")!.counts[roamed.cols.indexOf("Jungle")] === 2 && roamed.rows.every((x) => x.counts.reduce((a, b) => a + b, 0) === 4));
   const splitA = (nr: number, lanes: string[]) => round("a", nr, "T", { site: "A", hitS: 30, paths: ids.map((steamId, i) => ({ steamId, onSite: true, path: [lanes[i % 2], "Bombsite A"], points: [[0, 0, 0], [900, 0, 9]] })) });
   const twins = items(report([splitA(13, ["Palace", "Connector"]), splitA(14, ["Palace", "Connector"]), splitA(15, ["Palace", "Ramp"]), splitA(16, ["Palace", "Ramp"])]), { view: "plays" }).data.groups[0].items;
-  check("map view: plays of one name carry their lanes in it", twins.length === 2 && twins.every((i) => /^Split A · .+ \+ .+/.test(i.title) && !i.sub));
+  check("map view: plays to one site are told apart by their ways in", twins.map((i) => i.title).join() === "A przez Con + Palace,A przez A + Palace");
   // T round: player 2 dies in the first seconds, before the picture at 1:40.
   const TICK = 64;
   const all = [...ids, "e1", "e2", "e3", "e4", "e5"];

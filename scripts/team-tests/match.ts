@@ -4,7 +4,7 @@ import { createT } from "../../src/lib/i18n/translate";
 import { teamMatchEn } from "../../src/lib/i18n/messages/team/match.en";
 import { teamMatchPl } from "../../src/lib/i18n/messages/team/match.pl";
 import { bestLead, keyMoment, lossReason, untradedOpening } from "../../src/lib/team/loss-reason";
-import { lineOf, listTotals, matchLine } from "../../src/lib/team/match-list";
+import { lineOf, matchLine } from "../../src/lib/team/match-list";
 import { REPLAY_LEAD_S, matchNades, matchView, openingsOf, playRows, provenAdvice, roundView, sharedFacts, successRate, tickAt, usualSpot, whyGroups, whyInsights } from "../../src/lib/team/match-view";
 import { peopleTable } from "../../src/lib/team/map-view";
 

@@ -18,7 +18,7 @@ const ROLE: Record<TeamRoleName, MessageKey> = { OWNER: "teamSquad.owner", COACH
 
 /** One table on a wide screen; below that a row is the nick, the rating and what the player does. */
 export const SQUAD_COLUMNS =
-  "@[56rem]/studio:grid @[56rem]/studio:grid-cols-[minmax(0,1fr)_124px_48px_60px_48px_56px_116px_56px_68px_100px_20px] @[56rem]/studio:gap-x-3";
+  "@[56rem]/studio:grid @[56rem]/studio:grid-cols-[minmax(0,1fr)_142px_48px_60px_48px_56px_116px_56px_68px_100px_20px] @[56rem]/studio:gap-x-3";
 
 type StatKey = "rating" | "adr" | "kd" | "openings" | "clutches" | "trades";
 interface Stat {

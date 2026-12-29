@@ -146,7 +146,7 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
     // On a phone the picture of the round comes first: it is what the reasons above open.
     <Panel id={PLAYERS} title={t("teamMatch.players")} className="@max-[60rem]/studio:order-1 @max-[60rem]/studio:border-b">
       <div className="overflow-x-auto">
-        <table className="data-table [&_:is(td,th)]:!px-2.5 sm:[&_:is(td,th):first-child]:!pl-5 max-sm:[&_:is(td,th):first-child]:!pl-3">
+        <table className="data-table [&_:is(td,th)]:!px-2.5 sm:[&_:is(td,th):first-child]:!pl-5 max-sm:[&_:is(td,th):first-child]:!pl-3 max-sm:[&_:is(td,th)]:!px-2">
           <thead>
             <tr>
               <th>{t("team.colPlayer")}</th>
@@ -411,7 +411,7 @@ function Spot({ role, spot }: SideSpot) {
   return (
     <span className="flex min-w-0 items-baseline gap-x-2 sm:flex-col sm:items-start">
       {role && (
-        <span className={cn("whitespace-nowrap font-sans text-sm", role.role === "support" ? "text-[var(--text-tertiary)]" : "text-[var(--text-primary)]")}>
+        <span className={cn("whitespace-nowrap font-sans text-sm", role.role === "support" ? cn("text-[var(--text-tertiary)]", spot && "max-sm:hidden") : "text-[var(--text-primary)]")}>
           {/* "Anchor · B 12/12": the spot already names the site. */}
           {roleName(role.site === spot?.place ? { ...role, site: null } : role)}
         </span>

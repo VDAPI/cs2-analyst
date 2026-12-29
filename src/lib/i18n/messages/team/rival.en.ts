@@ -74,7 +74,7 @@ export const teamRivalEn: Messages["teamRival"] = {
     windowHeld: "They wait behind the {place} smoke",
     opening: "No first frag, no round",
     fake: "Grenades on {place}, but they go {site}",
-    pick: "Frags on {place} by {clock}",
+    pick: "Frags by {clock}: {place}",
     signNukeSecret: "{n} Outside smokes → Secret",
     signInfernoB: "CT smoke → B",
     push: "Defending, they push {place}",

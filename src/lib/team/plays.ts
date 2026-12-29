@@ -403,9 +403,15 @@ export function nadePlace(map: string, side: RoundBreakdown["side"], g: Pick<Thr
  */
 export function nadeUse(map: string, rounds: RoundBreakdown[], keep: (g: Thrown, r: RoundBreakdown) => boolean = () => true): NadeUse[] {
   const groups = new Map<string, { type: string; place: string; hits: Array<{ r: RoundBreakdown; g: Thrown }> }>();
+  // One landing spot on the edge of two callouts is one grenade: it goes by the name most of its throws have.
+  const usual = new Map<Thrown, string>();
+  for (const spot of nadeSpots(map, rounds, keep)) {
+    const top = topOf(spot.hits.flatMap(({ r, g }) => nadePlace(map, r.side, g) ?? []));
+    if (top) for (const { g } of spot.hits) usual.set(g, top.key);
+  }
   for (const r of rounds)
     for (const g of r.thrown) {
-      const place = g.type === "DECOY" || !keep(g, r) ? null : nadePlace(map, r.side, g);
+      const place = g.type === "DECOY" || !keep(g, r) ? null : (usual.get(g) ?? nadePlace(map, r.side, g));
       if (!place) continue;
       const key = `${g.type}|${place}`;
       const group = groups.get(key) ?? { type: g.type, place, hits: [] };

@@ -72,7 +72,7 @@ export const teamRivalPl = {
     windowHeld: "Po smoku {place} czekają",
     opening: "Bez pierwszego fraga nie wygrywają",
     fake: "Granaty na {place}, a idą na {site}",
-    pick: "Fragi na {place} do {clock}",
+    pick: "Fragi do {clock}: {place}",
     signNukeSecret: "{n} smoki Outside → Secret",
     signInfernoB: "Smoke CT → B",
     push: "W obronie wychodzą na {place}",
