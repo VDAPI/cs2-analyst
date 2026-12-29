@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, Crosshair, DoorOpen, Map as MapIcon, MapPin, Shield, Star, Swords, Target, TrendingDown, TrendingUp, Users, UserX, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Crosshair, DoorOpen, Map as MapIcon, MapPin, Shield, Star, Swords, Target, TrendingDown, TrendingUp, UserX, type LucideIcon } from "lucide-react";
 import { pluralForm } from "@/lib/i18n/format";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
@@ -19,7 +19,6 @@ const PLAN_ICON: Record<PlanItem["kind"], { icon: LucideIcon; color: string }> =
   cold: { icon: TrendingDown, color: "text-[var(--good)]" },
   noAwp: { icon: Crosshair, color: "text-[var(--good)]" },
   rare: { icon: UserX, color: "text-[var(--good)]" },
-  party: { icon: Users, color: "text-[var(--accent)]" },
   weak: { icon: Target, color: "text-[var(--good)]" },
   open: { icon: DoorOpen, color: "text-[var(--good)]" },
   pairs: { icon: Swords, color: "text-[var(--warning)]" },
@@ -46,12 +45,12 @@ function viewOf(item: PlanItem): MapView | null {
 }
 
 /** What to do in this lobby, each line with the number it comes from. */
-export function MatchPlan({ plan, known, onShow }: { plan: PlanItem[]; known: boolean; onShow: ((view: MapView) => void) | null }) {
+export function MatchPlan({ plan, known, onShow }: { plan: PlanItem[]; known: boolean; onShow: ((view: MapView, name: string | null) => void) | null }) {
   const t = useT();
   const locale = useLocale();
   const here = (n: number) => (n > 0 ? t(`scouting.here.${pluralForm(locale, n)}`, { n }) : t("scouting.never"));
   const holder = (h: { name: string; tag?: PlayerTag; place: string; rounds: number; of: number }) =>
-    `${h.name}: ${t("scouting.fact.holds", { place: h.place, rounds: h.rounds, of: h.of })}`;
+    `${h.name}${h.tag === "weak" ? ` (${t("scouting.tag.weak")})` : ""}: ${t("scouting.fact.holds", { place: h.place, rounds: h.rounds, of: h.of })}`;
   const names = (list: string[]) => [list.slice(0, -1).join(", "), ...list.slice(-1)].filter(Boolean).join(` ${t("scouting.and")} `);
   const why = (p: Strong): string => {
     if (p.why === "elo") return t("scouting.fact.elo", { elo: p.elo, above: p.above });
@@ -75,12 +74,8 @@ export function MatchPlan({ plan, known, onShow }: { plan: PlanItem[]; known: bo
         return siteTitle(t, item);
       case "pairs":
         return t("scouting.do.pairs", { names: names(item.players.map((p) => p.name)) });
-      case "party":
-        return t("scouting.do.party", { names: names(item.names) });
       case "noAwp":
         return t("scouting.do.noAwp");
-      case "weak":
-        return t(item.spot ? "scouting.do.weakSpot" : "scouting.do.weak", { name: item.name });
       default:
         return t(`scouting.do.${item.kind}`, { name: item.name });
     }
@@ -89,14 +84,12 @@ export function MatchPlan({ plan, known, onShow }: { plan: PlanItem[]; known: bo
     switch (item.kind) {
       case "target":
       case "spot":
-        return t("scouting.fact.spot", { rounds: item.rounds, of: item.of, kd: fixed(item.kd) });
+        return `${item.kind === "target" ? `${t("scouting.tag.weak")} · ` : ""}${t("scouting.fact.spot", { rounds: item.rounds, of: item.of, kd: fixed(item.kd) })}`;
       case "awp":
         return (
           t("scouting.fact.awp", { share: pct(item.share) }) +
           (item.spot ? ` · ${t("scouting.fact.stands", { place: item.spot.place, rounds: item.spot.rounds, of: item.spot.of })}` : "")
         );
-      case "party":
-        return t("scouting.fact.party", { n: item.matches, of: item.of });
       case "rare":
       case "newcomer":
         return t("scouting.fact.fewer", { here: here(item.matches), others: item.others });
@@ -143,7 +136,7 @@ export function MatchPlan({ plan, known, onShow }: { plan: PlanItem[]; known: bo
         return (
           <li key={item.kind}>
             {view ? (
-              <button type="button" onClick={() => onShow(view)} className={cn(row, "transition-colors hover:bg-[var(--surface-2)]")}>
+              <button type="button" onClick={() => onShow(view, "name" in item ? item.name : null)} className={cn(row, "transition-colors hover:bg-[var(--surface-2)]")}>
                 {body}
                 <MapIcon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-hover)]" role="img" aria-label={t("scouting.showOnMap")} />
               </button>

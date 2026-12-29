@@ -12,7 +12,7 @@ import type { DemoScout, PlayStyle, ScoutPlayer, ScoutTeam, Tally } from "./anal
 
 /** A ban needs this gap in winrate… */
 export const BAN_GAP = 0.05;
-/** …and this many matches of each team on the map, where 5 pp is about two standard errors. */
+/** …and this many matches of each team on the map. */
 export const BAN_MIN_MATCHES = 800;
 /** …played by this many of its players: one veteran's winrate says nothing about the other four. */
 const BAN_MIN_PLAYERS = 3;
@@ -63,6 +63,8 @@ export interface MapRow {
   theirs: number | null;
   /** ours − theirs, null without enough matches on both sides. */
   gap: number | null;
+  /** The gap that chance alone rarely gives, with the worst of seven maps picked. */
+  chance: number;
 }
 
 export interface MapChoice {
@@ -94,6 +96,7 @@ export function chooseMaps(us: ScoutTeam, them: ScoutTeam): MapChoice {
         ours: o && o.matches >= SHOWN_MIN_MATCHES ? o.winRate : null,
         theirs: t.matches >= SHOWN_MIN_MATCHES ? t.winRate : null,
         gap: enough ? o!.winRate! - t.winRate! : null,
+        chance: enough ? 2.5 * Math.hypot(0.5 / Math.sqrt(o!.matches), 0.5 / Math.sqrt(t.matches)) : 0,
       };
     })
     .sort((a, b) => b.played - a.played || a.map.localeCompare(b.map));
@@ -102,7 +105,7 @@ export function chooseMaps(us: ScoutTeam, them: ScoutTeam): MapChoice {
   return {
     rows,
     total: them.players.reduce((n, p) => n + p.recent.matches, 0),
-    ban: worst && worst.gap! <= -BAN_GAP ? worst.map : null,
+    ban: worst && -worst.gap! >= Math.max(BAN_GAP, worst.chance) ? worst.map : null,
     known: complete(us) && complete(them),
     compared: worst !== undefined,
     complete: complete(them) && them.players.every((p) => p.recent.matches > 0),
@@ -338,7 +341,6 @@ export type PlanItem =
   | { kind: "cold"; name: string; kd: number; usual: number }
   /** Nobody of them snipes; `share` = the biggest one. */
   | { kind: "noAwp"; share: number }
-  | { kind: "party"; names: string[]; matches: number; of: number }
   | { kind: "open"; name: string; won: number; n: number; overall: boolean; insteadOf: { name: string; won: number; n: number } | null }
   /** Opponents not to meet alone: the one who opens and wins, the best one, one in form. */
   | { kind: "pairs"; players: Strong[] };
@@ -420,8 +422,6 @@ function more(us: PlayerOnMap[], them: PlayerOnMap[], plan: readonly PlanItem[])
   // One player to look for is enough.
   else if (cold && !plan.some((p) => p.kind === "weak" || p.kind === "target")) out.push({ kind: "cold", ...form(cold) });
 
-  const [party] = findParties({ players: them.map((p) => p.player) });
-  if (party) out.push({ kind: "party", names: party.players, matches: party.matches, of: party.of });
   const fresh = newest(us);
   if (fresh && !said.has(fresh.name)) out.push({ kind: "newcomer", ...fresh });
   const shares = them.map((p) => p.player.style.sniper);

@@ -147,6 +147,8 @@ check("one ban, the worst gap", choice.ban === "de_nuke");
 check("a player without data is said, not 'too few matches'", choice.known);
 check("a small gap bans nothing", chooseMaps(us, us).ban === null);
 const oneVeteran = buildTeam("faction1", "v", null, [980, 5, 5, 5, 5].map((n, i) => player(`v${i + 1}`, { de_nuke: [n, Math.round(n * 0.4), 1] })), pool);
+const near = (wins: number) => squad("n", { de_nuke: [160, wins, 1] }, {});
+check("the worst of seven maps has to clear chance", chooseMaps(near(76), near(84)).ban === null && chooseMaps(near(72), near(84)).ban === "de_nuke");
 check("one veteran's winrate bans nothing for the other four", chooseMaps(oneVeteran, them).ban === null);
 const rookies = squad("r", { de_nuke: [5, 5, 1] }, {});
 check("few matches ban nothing and say so", chooseMaps(us, rookies).ban === null && !chooseMaps(us, rookies).compared && choice.compared);
@@ -300,7 +302,7 @@ check("plan: an even lobby plays around our best player", matchPlan(playersOnMap
 const lucky = playersOnMap(lobby({}, { 1: [700, 380, 1.36], 2: [11, 8, 1.6] }), "de_mirage", elo);
 check("plan: 1.60 from 11 matches isn't our best player", matchPlan(lucky, even).some((p) => p.kind === "ours" && p.name === "p1"));
 const calm = matchPlan(flat, even);
-check("plan: an even lobby still gets something to do", calm.map((p) => p.kind).join() === "rare,party");
+check("plan: an even lobby still gets something to do", calm.map((p) => p.kind).join() === "rare");
 check("plan: 1.08 against 1.00 may be chance", !calm.some((p) => p.kind === "pairs"));
 const evenPlan = (over: Parameters<typeof lobby>[0], maps?: Parameters<typeof lobby>[1], ourOver: Parameters<typeof lobby>[0] = {}, ourMaps?: Parameters<typeof lobby>[1]) =>
   matchPlan(playersOnMap(lobby(ourOver, ourMaps), "de_mirage", 2000), playersOnMap(lobby(over, maps), "de_mirage", 2000));
