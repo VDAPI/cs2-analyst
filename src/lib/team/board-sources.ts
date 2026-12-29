@@ -4,9 +4,15 @@
  * built on the server when it is created.
  */
 import type { PrismaClient } from "@prisma/client";
-import { createSideResolver } from "@/lib/utils/sideSplit";
+import type { TFunction } from "@/lib/i18n/translate";
+import type { BuyType } from "@/lib/studio/rounds";
+import type { RoundBreakdown } from "./antistrat";
 import type { BoardSide } from "./board";
+import { reportLanes } from "./breakdown-text";
 import { findRivalMatches, findTeamMatches, type MatchHead, type TeamContext } from "./load";
+import { getMatchTeamReport } from "./map-report";
+import { BUY_LETTER, roundName } from "./match-view";
+import { playKey, playOf } from "./plays";
 import { loadRivalList } from "./rival-list";
 import { rivalSideInMatch } from "./roster";
 
@@ -17,7 +23,14 @@ export interface SourceMatch {
   /** Who they played, when we know them. */
   rival: string | null;
   score: [number, number];
-  rounds: Array<{ n: number; side: BoardSide; won: boolean; /** Where the bomb went down. */ site: string | null }>;
+}
+
+/** Rounds of one match that were the same play, or the same setup on CT. */
+export interface PlayGroup {
+  key: string;
+  side: BoardSide;
+  name: string;
+  rounds: Array<{ n: number; won: boolean; buy: BuyType }>;
 }
 
 export interface BoardSources {
@@ -34,29 +47,14 @@ const opponent = (m: Pick<MatchHead, "players">, rivals: Array<{ id: string; nam
     return side != null && side !== ours;
   }) ?? null;
 
-/** Matches to pick a round from; `side` = where the five whose rounds these are finished. */
-async function withRounds(prisma: PrismaClient, heads: Array<{ head: MatchHead; side: BoardSide; rival: string | null }>): Promise<SourceMatch[]> {
-  const rounds = await prisma.round.findMany({
-    where: { matchId: { in: heads.map((m) => m.head.id) } },
-    orderBy: { number: "asc" },
-    select: { matchId: true, number: true, winner: true, ctScore: true, tScore: true, bombs: { where: { type: "PLANTED" }, select: { site: true }, take: 1 } },
-  });
-  return heads.map(({ head: m, side: finished, rival }) => {
-    const own = rounds.filter((r) => r.matchId === m.id);
-    const sideIn = createSideResolver(own);
-    return {
-      id: m.id,
-      map: m.map,
-      date: m.date.toISOString(),
-      rival,
-      score: finished === "CT" ? [m.scoreCT, m.scoreT] : [m.scoreT, m.scoreCT],
-      rounds: own.map((r) => {
-        const side = sideIn(finished, r.number);
-        return { n: r.number, side, won: r.winner === side, site: r.bombs[0]?.site ?? null };
-      }),
-    };
-  });
-}
+/** `side` = where the five whose rounds these are finished. */
+const sourceMatch = (m: MatchHead, side: BoardSide, rival: string | null): SourceMatch => ({
+  id: m.id,
+  map: m.map,
+  date: m.date.toISOString(),
+  rival,
+  score: side === "CT" ? [m.scoreCT, m.scoreT] : [m.scoreT, m.scoreCT],
+});
 
 export async function loadBoardSources(prisma: PrismaClient, ctx: TeamContext): Promise<BoardSources> {
   const [list, heads, rivals] = await Promise.all([
@@ -66,7 +64,7 @@ export async function loadBoardSources(prisma: PrismaClient, ctx: TeamContext): 
   ]);
   return {
     rivals: list.rows.filter((r) => r.maps.length > 0).map(({ id, name, maps }) => ({ id, name, maps })),
-    matches: await withRounds(prisma, heads.map((m) => ({ head: m, side: m.teamSide, rival: opponent(m, rivals, m.teamSide)?.name ?? null }))),
+    matches: heads.map((m) => sourceMatch(m, m.teamSide, opponent(m, rivals, m.teamSide)?.name ?? null)),
   };
 }
 
@@ -75,7 +73,28 @@ export async function loadRivalSources(prisma: PrismaClient, ctx: TeamContext, r
   const rival = await prisma.teamRival.findFirst({ where: { id: rivalId, teamId: ctx.team.id }, select: { steamIds: true } });
   if (!rival) return null;
   const heads = await findRivalMatches(prisma, ctx.memberUserIds, rival.steamIds, MATCHES);
-  return withRounds(prisma, heads.map((m) => ({ head: m, side: m.rivalSide, rival: null })));
+  return heads.map((m) => sourceMatch(m, m.rivalSide, null));
+}
+
+/** The rounds of one of those matches by what was played, most played first; null when the match is not theirs. */
+export async function loadRoundPlays(prisma: PrismaClient, t: TFunction, ctx: TeamContext, matchId: string, rivalId: string | null): Promise<PlayGroup[] | null> {
+  const rival = rivalId ? await prisma.teamRival.findFirst({ where: { id: rivalId, teamId: ctx.team.id }, select: { steamIds: true } }) : null;
+  if (rivalId && !rival) return null;
+  const finished = rival ? (await findRivalMatch(prisma, ctx, rival, matchId))?.rivalSide : (await findTeamMatches(prisma, ctx)).find((m) => m.id === matchId)?.teamSide;
+  if (!finished) return null;
+  const report = await getMatchTeamReport(prisma, matchId, finished, ctx.team.id);
+  return report ? playGroups(t, reportLanes(report), report.rounds) : [];
+}
+
+export function playGroups(t: TFunction, map: string, rounds: RoundBreakdown[]): PlayGroup[] {
+  const groups = new Map<string, { side: BoardSide; name: string; rounds: RoundBreakdown[] }>();
+  for (const r of rounds) {
+    const key = `${r.side}|${r.side === "T" ? playKey(playOf(map, r)) : roundName(t, map, r)}`;
+    const group = groups.get(key) ?? { side: r.side, name: roundName(t, map, r), rounds: [] };
+    group.rounds.push(r);
+    groups.set(key, group);
+  }
+  return [...groups].map(([key, g]) => ({ key, side: g.side, name: g.name, rounds: g.rounds.map((r) => ({ n: r.round, won: r.won, buy: BUY_LETTER[r.buy] })) })).sort((a, b) => b.rounds.length - a.rounds.length || a.rounds[0].n - b.rounds[0].n);
 }
 
 /** A match of a rival's five, from any member's library; null when they did not play in it. */
@@ -91,12 +110,12 @@ export async function findBoardMatch(prisma: PrismaClient, ctx: TeamContext, mat
   return { ...match, rival: opponent(match, rivals, match.teamSide) };
 }
 
-/** The five who played the team's newest match, by nick. */
-export async function lineup(prisma: PrismaClient, ctx: TeamContext): Promise<Array<{ steamId: string; name: string }>> {
-  const [last] = await findTeamMatches(prisma, ctx, 1);
-  if (!last) return [];
-  return prisma.matchPlayer.findMany({ where: { matchId: last.id, team: last.teamSide }, select: { steamId: true, name: true }, orderBy: { name: "asc" }, take: 5 });
-}
+/** The five of ours in a match, by nick. */
+export const fiveOf = (prisma: PrismaClient, match: Pick<MatchHead, "id"> & { teamSide: BoardSide }): Promise<Array<{ steamId: string; name: string }>> =>
+  prisma.matchPlayer.findMany({ where: { matchId: match.id, team: match.teamSide }, select: { steamId: true, name: true }, orderBy: { name: "asc" }, take: 5 });
 
-/** Their nicks, for the tokens of a new board. */
-export const lineupNames = async (prisma: PrismaClient, ctx: TeamContext): Promise<string[]> => (await lineup(prisma, ctx)).map((p) => p.name);
+/** Nicks of the five who played the team's newest match, for the tokens of a new board. */
+export async function lineupNames(prisma: PrismaClient, ctx: TeamContext): Promise<string[]> {
+  const [last] = await findTeamMatches(prisma, ctx, 1);
+  return last ? (await fiveOf(prisma, last)).map((p) => p.name) : [];
+}

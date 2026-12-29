@@ -14,6 +14,7 @@ import { findBoardMatch, findRivalMatch, lineupNames } from "@/lib/team/board-so
 import { loadPlayedRound } from "@/lib/team/board-tracks";
 import { namesFromReport, reportLanes } from "@/lib/team/breakdown-text";
 import { roundName } from "@/lib/team/match-view";
+import { playName, playOf } from "@/lib/team/plays";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { getMapConfig } from "@/lib/utils/maps";
 
@@ -92,7 +93,7 @@ export async function POST(req: Request, { params }: Props) {
     draft.data = boardFromTokens(getMapConfig(map) ?? null, fromRival.side, tokens, await lineupNames(prisma, ctx));
     // The board is our plan against them: we play the other side.
     draft.side = fromRival.side === "CT" ? "T" : "CT";
-    draft.name = t("teamTactics.vs", { name: rival.name }).slice(0, BOARD_NAME_MAX);
+    draft.name = `${mapDisplayName(map)} ${draft.side}`;
   } else if (fromRound) {
     // Theirs: the five of the rival; ours: the team's own match.
     const theirs = fromRound.rivalId && rival ? await findRivalMatch(prisma, ctx, rival, fromRound.matchId) : null;
@@ -114,10 +115,10 @@ export async function POST(req: Request, { params }: Props) {
       plant: t("teamTactics.stepPlant"),
     });
     if (!data) return fail("No positions", 422);
-    const name = roundName(t, reportLanes(report), played) || mapDisplayName(match.map);
-    // Their round is a tactic for us to copy or to stop: the name says whose it is.
-    const title = [name, theirs && rival?.name, `R${played.round}`].filter(Boolean).join(" · ");
-    Object.assign(draft, { data, map: match.map, side: played.side, rivalId: rival?.id ?? own?.rival?.id ?? null, name: title.slice(0, BOARD_NAME_MAX) });
+    // The steps say what came before the hit; whose round it was, and which, is written next to the name.
+    const lanes = reportLanes(report);
+    const name = (played.side === "T" && played.site ? playName(t, { ...playOf(lanes, played), late: false }) : roundName(t, lanes, played)) || mapDisplayName(match.map);
+    Object.assign(draft, { data: { ...data, theirs: !!theirs }, map: match.map, side: played.side, rivalId: rival?.id ?? own?.rival?.id ?? null, name: name.slice(0, BOARD_NAME_MAX) });
   } else {
     draft.data = emptyBoard("", { map, side, names: side ? await lineupNames(prisma, ctx) : [] });
   }

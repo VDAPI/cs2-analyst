@@ -217,3 +217,19 @@ export function shareAt(arrow: BoardArrow, way: Pick<LaidWay, "shares">, clock: 
   const k = (clocks[i] - clock) / (clocks[i] - clocks[i + 1]);
   return way.shares[i] + (way.shares[i + 1] - way.shares[i]) * k;
 }
+
+/** The last part of a step this long is what it leads to. */
+const RECENT_S = 20;
+/** Shares of the ways of a step (from `from` to `to` on the clock) that were already behind the players in its last `RECENT_S`; nothing for a short step. */
+export function earlyShares(items: BoardItem[], ways: Map<string, LaidWay>, window: { from: number; to: number } | null): Map<string, number> {
+  if (!window || window.from - window.to < RECENT_S * 1.5) return new Map();
+  return new Map(
+    items.flatMap((i): Array<[string, number]> => {
+      if (i.kind !== "arrow" || !i.by) return [];
+      const way = ways.get(i.by);
+      const share = way && shareAt(i, way, window.to + RECENT_S);
+      // Somebody who got there early still has a way to be seen.
+      return share && share < 0.97 ? [[i.by, share]] : [];
+    })
+  );
+}

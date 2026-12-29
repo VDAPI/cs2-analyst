@@ -1,7 +1,7 @@
 "use client";
 
 import { Bomb, CornerUpRight, MousePointer2, Pencil, Type, UserPlus } from "lucide-react";
-import { BOARD_COLORS, UTILITY_TYPES, type BoardColor, type BoardUtility } from "@/lib/team/board";
+import { BOARD_COLORS, UTILITY_TYPES, type BoardColor } from "@/lib/team/board";
 import { boardColor } from "@/lib/canvas/board-draw";
 import { InfoPopover } from "@/components/ui";
 import { NADE_VAR } from "@/components/team/play-map";
@@ -9,6 +9,7 @@ import { SIDE_VAR } from "@/components/studio/tones";
 import { useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils/cn";
+import { NADE_KEY, NADE_LABEL } from "./nades";
 import type { Tool, Tools } from "./use-tools";
 
 export const TOOLS: Array<{ tool: Tool; icon: React.ComponentType<{ className?: string }>; label: MessageKey; key: string }> = [
@@ -19,9 +20,6 @@ export const TOOLS: Array<{ tool: Tool; icon: React.ComponentType<{ className?: 
   { tool: "draw", icon: Pencil, label: "teamTactics.toolDraw", key: "D" },
   { tool: "text", icon: Type, label: "teamTactics.toolText", key: "T" },
 ];
-
-export const NADE_LABEL: Record<BoardUtility, string> = { SMOKE: "Smoke", FLASH: "Flash", MOLOTOV: "Molotov", HE: "HE" };
-export const NADE_KEY: Record<BoardUtility, string> = { SMOKE: "S", FLASH: "F", MOLOTOV: "M", HE: "H" };
 
 const COLOR_LABEL: Record<BoardColor, MessageKey> = {
   ct: "teamBoard.colorCt",

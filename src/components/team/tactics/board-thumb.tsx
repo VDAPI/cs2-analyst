@@ -18,10 +18,13 @@ const ASPECT = 16 / 10;
 
 /** A tactic as a small map, zoomed to where it happens. Plain SVG from the server. */
 export function BoardThumb({ map, steps, side, sites }: { map: string; steps: BoardStep[]; side: BoardSide | null; /** "A" and "B" in radar pixels. */ sites: Array<{ text: string; at: XY }> }) {
-  const at = tellingStep(steps);
+  const at = tellingStep(steps, side);
   const step = steps[at];
   const px = ([x, y]: XY): XY => [Math.round(x * 1024), Math.round(y * 1024)];
-  const crop = focusCrop(map, actionPoints(steps, at).map(px), ASPECT);
+  const own = step.items.flatMap((i): XY[] => (i.kind === "player" && (!side || i.side === side) ? [[i.x, i.y]] : []));
+  const acts = step.items.some((i) => i.kind !== "player");
+  // A CT setup is where all five stand; five tokens alone say nothing close up.
+  const crop = focusCrop(map, (acts ? [...actionPoints(steps, at), ...(side === "CT" ? own : [])] : []).map(px), ASPECT);
   const config = getMapConfig(map);
   // Marks keep their size on the card whatever the zoom.
   const u = crop.w / 260;

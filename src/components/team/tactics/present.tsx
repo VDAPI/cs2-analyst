@@ -19,12 +19,15 @@ const button =
 /** "Pokaż": the tactic for the whole room. → plays the way to the next step, ← goes back, space plays it all, 1–5 shows one player's job. */
 export function Present({
   name,
+  sub,
   start,
   me,
   onClose,
   ...stage
 }: {
   name: string;
+  /** Small under the step: the tactic, and whose it is when it is not ours. */
+  sub: string;
   start: number;
   /** The viewer's own token, picked from the start. */
   me: string | null;
@@ -111,7 +114,7 @@ export function Present({
         >
           <Dialog.Title className="sr-only">{name}</Dialog.Title>
           <div className="flex min-h-0 flex-1">
-            <BoardStage {...stage} step={step} label={name} run={run} focus={focus} names={!wide} onPlayer={setFocus} onStep={setStep} onEnd={() => setRun(null)} onFrame={onFrame} title={stepName(s) || t("teamTactics.stepN", { n: step + 1 })} note={s.note} big className="flex-1" />
+            <BoardStage {...stage} step={step} label={name} run={run} focus={focus} names={!wide} onPlayer={setFocus} onStep={setStep} onEnd={() => setRun(null)} onFrame={onFrame} title={stepName(s) || t("teamTactics.stepN", { n: step + 1 })} sub={sub} note={s.note} big className="flex-1" />
             {wide && (
               <aside className="w-[340px] shrink-0 overflow-y-auto border-l border-[var(--border)] bg-[var(--surface-1)]">
                 <StepTasks steps={steps} step={step} ours={ours} places={places} focus={focus} flying={flying} onSelect={pick} big />
