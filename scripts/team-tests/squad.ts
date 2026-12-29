@@ -1,9 +1,11 @@
 /** Roster screen: lineup and bench, who plays with us, "who is this in demos", roles, small samples, SteamID input. */
 import {
+  anchorOf,
   countRoles,
   identityChoices,
   lineupJobs,
   shareText,
+  squadFact,
   squadGroups,
   squadPeers,
   steamIdFrom,
@@ -37,6 +39,7 @@ const player = (key: string, over: Partial<SquadPlayer> = {}, role?: "OWNER" | "
   stats: null,
   form: [],
   roles: { CT: [], T: [] },
+  missed: { trade: [], openT: [], openCT: [] },
   ...over,
 });
 const keys = (players: Array<{ key: string }>) => players.map((p) => p.key).join(",");
@@ -123,12 +126,25 @@ export function run(check: (label: string, ok: boolean) => void) {
   const wolves = lineupJobs(five([["anchor", "A"], ["anchor", "A"], ["rotator", null], ["rotator", null], ["mid", null]], ["entry", "support", "support", "support", "support"]));
   check(
     "roles: counted per side, with what nobody does",
-    wolves.map((s) => `${s.side} ${s.have.map((h) => h.n + h.job).join("+")} -${s.missing.join()}`).join(" | ") === "T 1entry+4support -awp | CT 2A+1mid+2rotator -B",
+    wolves.map((s) => `${s.side} ${s.have.map((h) => h.n + h.job).join("+")} -${s.missing.join()}`).join(" | ") === "T 1entry+4support -awp | CT 2A+1mid+2rotator -awp,B",
   );
   check(
     "roles: an anchor of both sites is no hole, an unknown role says nothing about the side",
-    lineupJobs(five([["anchor", "A"], ["anchor", null], ["rotator", null], ["rotator", null], ["mid", null]], ["entry"])).map((s) => `${s.side}${s.missing.length}`).join() === "CT0",
+    lineupJobs(five([["anchor", "A"], ["anchor", null], ["rotator", null], ["rotator", null], ["mid", null]], ["entry"])).map((s) => `${s.side}${s.missing.length}`).join() === "CT1",
   );
+
+  // ─── An anchor stands where a team says he does ───
+  const stood = (a: number, out: number, ramp: number) => [...Array(a).fill("Bombsite A"), ...Array(out).fill("Outside"), ...Array(ramp).fill("Ramp")] as string[];
+  check("anchor: at least half of the rounds in one part of the map", anchorOf("de_nuke", stood(10, 2, 0), "B").site === "A" && anchorOf("de_nuke", stood(0, 3, 9), "A").role === "anchor" && anchorOf("de_nuke", stood(0, 3, 9), "A").site === null);
+  check("anchor: all over the map is no fixed role", anchorOf("de_nuke", stood(4, 5, 3), "A").role === "support");
+  check("anchor: without names the detector's site stays", anchorOf("de_nuke", [], "B").site === "B");
+
+  // ─── The one number that costs the lineup most ───
+  const traded = (won: number, of: number) => ({ stats: { ...stats(3), tradedDeaths: won, tradeDeaths: of } });
+  const fact = squadFact([player("a", traded(0, 54)), ...["b", "c", "d", "e"].map((k) => player(k, traded(12, 60)))]);
+  check("fact: the player surely below the other four", fact?.player === "a" && fact.key === "trade" && fact.us.of === 54 && fact.rest.won === 48 && fact.rest.of === 240);
+  check("fact: nobody stands out in one match", squadFact([player("a", traded(0, 18)), ...["b", "c", "d", "e"].map((k) => player(k, traded(3, 18)))]) === null);
+  check("fact: no stats, no fact", squadFact([player("a"), player("b")]) === null);
 
   // ─── Small samples, SteamID input ───
   check("a percentage only from 8 tries", shareText(2, 5) === "2/5" && shareText(4, 8) === "50%" && shareText(0, 0) === null);

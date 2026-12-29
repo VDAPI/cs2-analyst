@@ -10,22 +10,34 @@ import type { PrismaClient } from "@prisma/client";
 import type { TFunction } from "@/lib/i18n/translate";
 import type { AxisRound } from "@/lib/studio/rounds";
 import { analyzeRival, type AntiStratMatch, type RoundBreakdown } from "./antistrat";
-import type { LossReason } from "./loss-reason";
-import { BUY_LETTER, sharedFacts, whyGroups } from "./match-view";
+import { keyMoment, lossReason, type LossReason } from "./loss-reason";
+import { BUY_LETTER, PLAYED, REPLAY_LEAD_S, sharedFacts, tickAt, whyGroups } from "./match-view";
 import type { FinalSide } from "./roster";
 
 export interface MatchLine {
   rounds: AxisRound[];
   lost: number;
+  /** Lost rounds in order, each at the moment it slipped, for the replay's playlist. */
+  lostAt: Array<{ round: number; tick: number }>;
+  /** Lost rounds by reason, money and one-offs too: what a page of matches adds up. */
+  reasons: Partial<Record<LossReason, number>>;
   /** Most frequent reason of the lost rounds, from two of them up: one round is no pattern. */
   why: { reason: LossReason; rounds: number; /** What those rounds share: "apEX ginie ×3". */ fact: string } | null;
 }
 
-export function matchLine(t: TFunction, rounds: RoundBreakdown[], names: Record<string, string>): MatchLine {
-  const [top] = whyGroups(rounds).top;
+export function matchLine(t: TFunction, rounds: RoundBreakdown[], names: Record<string, string>, tickRate: number): MatchLine {
+  const { top: played, rest } = whyGroups(rounds);
+  const [top] = played;
+  const byRound = new Map(rounds.map((r) => [r.round, r]));
   return {
     rounds: rounds.map((r) => ({ nr: r.round, side: r.side, won: r.won, buy: BUY_LETTER[r.buy] })),
     lost: rounds.filter((r) => !r.won).length,
+    lostAt: rounds.flatMap((r) => {
+      if (r.won) return [];
+      const { s } = keyMoment(r, lossReason(r, (n) => byRound.get(n)));
+      return [{ round: r.round, tick: tickAt(r, Math.max(0, s - REPLAY_LEAD_S), tickRate) }];
+    }),
+    reasons: Object.fromEntries([...played, ...rest].map((g) => [g.reason, g.rounds.length])),
     why: top && top.rounds.length > 1 ? { reason: top.reason, rounds: top.rounds.length, fact: sharedFacts(t, top, (id) => names[id] ?? id, () => "")[0] ?? "" } : null,
   };
 }
@@ -37,7 +49,41 @@ export function lineOf(t: TFunction, m: LightMatch): MatchLine {
   const five = m.players.filter((p) => p.team === m.rivalSide).map((p) => p.steamId);
   const players = m.players.map((p) => ({ ...p, kills: 0, deaths: 0, adr: 0, hltvRating: 0, firstKills: 0, firstDeaths: 0 }));
   const { rounds, names } = analyzeRival({ rival: five, matches: [{ ...m, players, grenades: [] }], maps: {} });
-  return matchLine(t, rounds, names);
+  return matchLine(t, rounds, names, m.tickRate);
+}
+
+export interface ListTotals {
+  record: { won: number; lost: number; drawn: number };
+  /** Rounds won of played. */
+  CT: Tally;
+  T: Tally;
+  pistols: Tally;
+  /** The reason behind most of the lost rounds, over every match listed; null under three of them. */
+  why: { reason: LossReason; rounds: number; lost: number } | null;
+}
+export interface Tally {
+  won: number;
+  of: number;
+}
+
+/** Everything the listed matches add up to; `scores`: the team's first. */
+export function listTotals(lines: MatchLine[], scores: Array<[number, number]>): ListTotals {
+  const rounds = lines.map((l) => l.rounds);
+  const tally = (pick: (r: AxisRound) => boolean): Tally => {
+    const picked = rounds.flat().filter(pick);
+    return { won: picked.filter((r) => r.won).length, of: picked.length };
+  };
+  const sums = new Map<LossReason, number>();
+  for (const l of lines) for (const [reason, n] of Object.entries(l.reasons) as Array<[LossReason, number]>) sums.set(reason, (sums.get(reason) ?? 0) + n);
+  // "Lost duels" and money rounds are what is left over, nothing to work on.
+  const [top] = [...sums].filter(([reason]) => PLAYED.includes(reason)).sort((a, b) => b[1] - a[1]);
+  return {
+    record: { won: scores.filter(([us, them]) => us > them).length, lost: scores.filter(([us, them]) => us < them).length, drawn: scores.filter(([us, them]) => us === them).length },
+    CT: tally((r) => r.side === "CT"),
+    T: tally((r) => r.side === "T"),
+    pistols: tally((r) => r.buy === "P"),
+    why: top && top[1] >= 3 ? { reason: top[0], rounds: top[1], lost: lines.reduce((n, l) => n + l.lost, 0) } : null,
+  };
 }
 
 export async function loadMatchLines(prisma: PrismaClient, t: TFunction, heads: Array<{ id: string; teamSide: FinalSide }>): Promise<Map<string, MatchLine>> {
