@@ -38,6 +38,7 @@ export function run(check: Check) {
   played(check);
   ways(check);
   labels(check);
+  axis(check);
   camera(check);
   size(check);
   saver(check);
@@ -268,6 +269,14 @@ function labels(check: Check) {
   check("tactics: tokens with room are not moved", spots[5].join() === "0.9,0.9" && spreadTokens([crowd[0], crowd[6]], gap).every((i, n) => i === [crowd[0], crowd[6]][n]));
 }
 
+function axis(check: Check) {
+  const dots = axisDots([{ x: 60, type: "FLASH" }, { x: 20, type: "SMOKE" }, { x: 23, type: "SMOKE" }, { x: 26, type: "FLASH" }], { from: 0, to: 100 });
+  check("axis: grenades that would touch are one mark with a number, of no kind when mixed", dots.map((d) => `${d.n}${d.type}`).join() === "3null,1FLASH");
+  check("axis: two of one kind keep it", axisDots([{ x: 20, type: "SMOKE" }, { x: 22, type: "SMOKE" }], { from: 0, to: 100 })[0].type === "SMOKE");
+  const edge = axisDots([{ x: -5, type: "HE" }, { x: 99, type: "HE" }], { from: 6, to: 90 });
+  check("axis: a grenade never lies on a step's own dot", edge[0].x === 10 && edge[1].x === 86);
+}
+
 function camera(check: Check) {
   const config = getMapConfig("de_mirage")!;
   const box = { w: 360, h: 436 };
@@ -356,10 +365,4 @@ export async function runSaver(check: Check) {
   await a.sent[4].answer({ kind: "gone" });
   a.saver.change("7");
   check("tactics: a removed board stops saving", a.saver.state === "gone" && a.sent.length === 5);
-
-  const dots = axisDots([{ x: 60, type: "FLASH" }, { x: 20, type: "SMOKE" }, { x: 23, type: "SMOKE" }, { x: 26, type: "FLASH" }], { from: 0, to: 100 });
-  check("axis: grenades that would touch are one mark with a number, of no kind when mixed", dots.map((d) => `${d.n}${d.type}`).join() === "3null,1FLASH");
-  check("axis: two of one kind keep it", axisDots([{ x: 20, type: "SMOKE" }, { x: 22, type: "SMOKE" }], { from: 0, to: 100 })[0].type === "SMOKE");
-  const edge = axisDots([{ x: -5, type: "HE" }, { x: 99, type: "HE" }], { from: 6, to: 90 });
-  check("axis: a grenade never lies on a step's own dot", edge[0].x === 10 && edge[1].x === 86);
 }
