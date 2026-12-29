@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getMatchAccess, roundAllowed } from "@/lib/sharing/access";
 import { prisma } from "@/lib/db/prisma";
 import { parseRoundParam } from "@/lib/sharing/share";
+import { killsInWindows } from "@/lib/sharing/window";
 
 interface Props {
   params: Promise<{ matchId: string }>;
@@ -10,7 +11,8 @@ interface Props {
 /**
  * GET /api/matches/[matchId]/kills?round=1
  *
- * Returns kill events for a round (used by replay viewer for kill markers).
+ * Returns kill events for a round (used by replay viewer for kill markers),
+ * for a clip or moment link only those its film shows (`killsInWindows`).
  */
 export async function GET(req: Request, { params }: Props) {
   const { matchId } = await params;
@@ -70,5 +72,5 @@ export async function GET(req: Request, { params }: Props) {
     headshot: k.headshot,
   }));
 
-  return NextResponse.json({ kills });
+  return NextResponse.json({ kills: access.windows ? killsInWindows(kills, access.windows) : kills });
 }

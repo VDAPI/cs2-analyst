@@ -11,6 +11,10 @@
  *    made before segments), finding/highlight share forms, export frame plan
  *    (fps, cuts, hold), file names, titles; the replay's "Klip": last 10 s,
  *    handles, kills and top fragger, drawings on the film, GIF steps,
+ *    a teammate's note never on a clip (browser and server), the team play's
+ *    camera, the picture of a link, an encoder that breaks halfway; what a
+ *    clip or moment link may read of its round, the camera of a mistake,
+ *    pins side by side, matches folded on "Akcje",
  * 3. friends ranking: direction, ties, too few matches, window,
  * 4. weekly challenges: deterministic, three groups, same week = same set,
  *    progress counts only this week's matches, by direction,
@@ -22,7 +26,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { detectClutchesBySide } from "@/lib/utils/clutches";
 import { createSideResolver, type Side } from "@/lib/utils/sideSplit";
-import { cutSegments, detectHighlights, highlightScore, multiKind, pickHighlights, type HighlightRound } from "@/lib/clips/highlights";
+import { DOUBLE_KILL_S, cutSegments, detectHighlights, highlightScore, multiKind, pickHighlights, type HighlightRound } from "@/lib/clips/highlights";
 import {
   EXPORT_HOLD_S,
   EXPORT_SETTINGS,
@@ -47,8 +51,15 @@ import {
 import { MIN_RANKING_MATCHES, RANKING_METRICS, RANKING_WINDOW, MIN_RANKING_TRIES, axisPositions, axisSpan, buildBoard, isRankingMetric, myPlace, rankPlayers, rankingTries } from "@/lib/friends/ranking";
 import { CHALLENGE_POOL, CHALLENGES_PER_WEEK, challengeDaysLeft, challengeWeek, challengesForWeek, evaluateChallenge, weekReadFrom } from "@/lib/friends/challenges";
 import { clipShareSchema, parseClipShare } from "@/lib/clips/clip-schema";
-import { CLIP_SECONDS, drawingsIn, edgeLimits, killsIn, lastSeconds, moveEdge, replayClipShare, topFragger } from "@/lib/clips/range";
-import { NOTE_WINDOW_S } from "@/lib/replay/notes";
+import { CLIP_SECONDS, drawingsIn, edgeLimits, filmMarks, killsIn, lastSeconds, moveEdge, ownClipDrawings, replayClipShare, topFragger } from "@/lib/clips/range";
+import { ownDrawings, type StoredNote } from "@/lib/clips/own-drawings";
+import { drawnNick, drawnText, fitNick, nickWidth } from "@/app/s/[token]/og-nick";
+import { posterDrawing, posterOf } from "@/lib/clips/poster";
+import { firstWorking, type ExportJob, type ExportResult } from "@/lib/clips/export";
+import { EXPORT_INSET, feedCovers, FOLLOW_ZOOM, GROUP_ZOOM_MIN, groupCamera, mistakeCamera, placePins, shareWidth } from "@/lib/canvas/clip-render";
+import { MAX_FOLDS, parseFolds, withFold } from "@/lib/clips/folds";
+import { flightInWindows, framesInWindows, grenadesInWindows, killsInWindows, shareWindows } from "@/lib/sharing/window";
+import { NOTE_WINDOW_S, type NoteShape, type ReplayNote } from "@/lib/replay/notes";
 import type { RoundData } from "@/lib/replay/types";
 import { progressMetric, type MatchInput } from "@/lib/progress/metrics";
 import { isFriendCode, newFriendCode, friendPath } from "@/lib/friends/load";
@@ -378,6 +389,81 @@ for (const seconds of [1, 10, 15, 16, 30]) {
 }
 check("a short GIF starts at full quality", gifSettings(10)[0].size === EXPORT_SETTINGS.gif.size && gifSettings(30)[0].size < EXPORT_SETTINGS.gif.size);
 
+// Whose drawings leave the team.
+const arrow: NoteShape = { type: "arrow", color: "lime", points: [[0, 0], [100, 100]] };
+const pin: NoteShape = { type: "pin", color: "red", at: [5, 5] };
+const noteOf = (id: string, tick: number, text: string, shape: NoteShape): ReplayNote => ({
+  id: `${id}-${tick}`, roundNumber: 3, tick, x: 0, y: 0, text, drawing: { v: 1, shapes: [shape] }, clock: 0, shared: true,
+  author: { id, name: id }, createdAt: "", canDelete: false, seen: true,
+});
+const film = ownClipDrawings(3, { from: 1000, to: 1640 }, {
+  viewerId: "me",
+  sketches: [{ round: 3, tick: 1200, shapes: [pin] }],
+  notes: [noteOf("coach", 1100, "coach's words", arrow), noteOf("me", 1300, "mine", arrow), { ...noteOf("me", 1300, "round 4", arrow), roundNumber: 4 }],
+});
+check("clip: my sketch and my notes, never a teammate's", film.length === 2 && film[0].shapes[0].type === "pin" && film[1].text === "mine");
+const storedNote = (userId: string, tick: number, text: string, shape: NoteShape): StoredNote => ({ userId, tick, x: 0, y: 0, text, drawing: { v: 1, shapes: [shape] } });
+const stored = [storedNote("coach", 1100, "coach's words", arrow), storedNote("me", 1300, "mine", arrow), storedNote("coach", 1300, "same drawing", arrow)];
+check("link: a teammate's note is dropped, with and without its words", ownDrawings([{ tick: 1100, shapes: [arrow], text: "coach's words" }, { tick: 1100, shapes: [arrow] }], stored, "me").length === 0);
+check("link: words that are nobody's note of mine are dropped (a deleted note, made-up text)", ownDrawings([{ tick: 1200, shapes: [pin], text: "coach's words" }], stored, "me").length === 0);
+const mineAndSketch: ClipDrawing[] = [{ tick: 1300, shapes: [arrow], text: "mine" }, { tick: 1200, shapes: [pin] }];
+check("link: my note with its words and my sketch stay", isDeepStrictEqual(ownDrawings(mineAndSketch, stored, "me"), mineAndSketch));
+check(
+  "link: a sentence changed since the link was made isn't shown, neither the old nor the new one",
+  isDeepStrictEqual(ownDrawings([mineAndSketch[0]], [storedNote("me", 1300, "changed later", arrow)], "me"), [{ tick: 1300, shapes: [arrow] }]) &&
+    isDeepStrictEqual(ownDrawings([{ tick: 1300, shapes: [arrow] }], stored, "me"), [{ tick: 1300, shapes: [arrow] }])
+);
+check("old link: only drawings that are surely the author's note", isDeepStrictEqual(ownDrawings([...mineAndSketch, { tick: 1100, shapes: [arrow] }], stored.slice(1), "me", { sketches: false }), [mineAndSketch[0]]));
+
+// The kills on a film's timeline.
+const wide = { segments: [{ from: 4400, to: 5000 }, { from: 8900, to: 9100 }], marks: [] };
+check("timeline of the whole map: everybody's kills in the killer's colour, no suicides or team kills, also on old links", isDeepStrictEqual(
+  filmMarks(played, wide, null).sort((a, b) => a.tick - b.tick),
+  [{ tick: 4500, side: "CT" }, { tick: 4800, side: "CT" }, { tick: 9000, side: "T" }]
+));
+check("timeline of a player: the stored marks, the defuse apart", isDeepStrictEqual(filmMarks(played, { ...wide, marks: [4500, 4900], defuse: 4900 }, "b2"), [{ tick: 4500, side: "T" }]));
+
+// Nicks on pictures and films.
+check("picture: a nick is whole or not there", drawnNick("-Ex\u2126tiC-") === "-Ex\u03a9tiC-" && drawnNick("Подсосник blick'a") === "Подсосник blick'a" && drawnNick("Dog ★") === "Dog" && drawnNick("ナイト") === null && drawnNick("D✪g") === null && drawnNick("★") === null);
+check("picture: a note keeps what can be drawn", drawnText("-ExΩtiC- cofnij się 🔥 teraz") === "-ExΩtiC- cofnij się teraz");
+check("picture: a long nick is cut to its room", fitNick("Dog", 21, 230) === "Dog" && nickWidth(fitNick("W".repeat(40), 21, 230), 21) <= 230);
+check("kill feed: nicks are cut only when the row is full, the longer one first", isDeepStrictEqual([shareWidth(200, 60, 300), shareWidth(400, 60, 300), shareWidth(60, 400, 300), shareWidth(400, 400, 300)], [[200, 60], [240, 60], [60, 240], [150, 150]]));
+
+// The camera of a team play.
+const stageAt = (x: number, y: number) => ({ x, y });
+const mateAt = (steamId: string, x: number, isAlive: boolean) => ({ steamId, name: steamId, team: "CT" as const, x, y: 500, z: 0, yaw: 0, health: 100, isAlive, weapon: "" });
+const teamFrames = Array.from({ length: 200 }, (_, i) => ({ tick: i * 4, players: [mateAt("a", 250, true), mateAt("b", 750, i < 100)] }));
+const groupAt = groupCamera({ data: { frames: teamFrames, kills: [], grenadeEvents: [], bombEvents: [], startTick: 0, endTick: 800 }, worldToCanvas: stageAt }, ["a", "b"]);
+const inFrame = (c: { cx: number; zoom: number }, x: number) => Math.abs(x - c.cx) < 512 / c.zoom;
+check("team camera: two far apart are both on the picture", inFrame(groupAt(100), 250) && inFrame(groupAt(100), 750) && groupAt(100).zoom >= GROUP_ZOOM_MIN && groupAt(100).zoom < FOLLOW_ZOOM);
+check("team camera: closes in on the one left alive", Math.abs(groupAt(790).cx - 250) < 1 && groupAt(790).zoom === FOLLOW_ZOOM);
+const steps = Array.from({ length: 796 }, (_, i) => Math.hypot(groupAt(i + 1).cx - groupAt(i).cx, (groupAt(i + 1).zoom - groupAt(i).zoom) * 100));
+check("team camera: a death moves it smoothly", Math.max(...steps) < 5);
+check("team camera: nobody known gives the whole map", groupCamera({ data: { frames: [], kills: [], grenadeEvents: [], bombEvents: [], startTick: 0, endTick: 0 }, worldToCanvas: stageAt }, ["a"])(0).zoom === 1);
+
+// The frame that stands for a clip under a link.
+const cutClip = { from: 1000, to: 3000, segments: [{ from: 1000, to: 1400 }, { from: 2600, to: 3000 }], focus: 1000, kind: "replay" as const };
+const posterKills = [900, 1100, 1200, 2000, 2700].map((tick) => ({ tick, attackerSteamId: "a" }));
+check("picture: the moment with the most kills, only from what plays", isDeepStrictEqual(posterOf(cutClip, posterKills, null), { tick: 1200, kills: [1100, 1200] }));
+check("picture: only the clip's players count", posterOf(cutClip, [...posterKills, { tick: 2800, attackerSteamId: "z" }], ["z"]).tick === 2800);
+check("picture: a drawing comes first, inside the clip", posterOf({ ...cutClip, drawings: [{ tick: 950, shapes: [pin] }] }, posterKills, null).tick === 1000);
+check("picture: a drawing from a part cut out stays out of it", posterOf({ ...cutClip, drawings: [{ tick: 2000, shapes: [pin] }] }, posterKills, null).tick === 1200 && posterDrawing({ ...cutClip, drawings: [{ tick: 2000, shapes: [pin] }, { tick: 1100, shapes: [pin] }] })?.tick === 1100);
+check("picture: a mistake is its own moment; without anything, the middle", posterOf({ ...cutClip, focus: 1300, kind: "finding" }, posterKills, null).tick === 1300 && posterOf(cutClip, [], null).tick === 2600);
+
+// Recording.
+const job = (signal?: AbortSignal): ExportJob => ({ format: "mp4", segments: [{ from: 0, to: 64 }], render: () => undefined, signal });
+const file: ExportResult = { blob: new Blob(["x"]), ext: "webm" };
+const broken = async () => { throw new Error("encoder"); };
+async function recording() {
+  check("recording: a broken or missing encoder hands over to the next", (await firstWorking(job(), [broken, async () => file])) === file && (await firstWorking(job(), [async () => null, async () => file])) === file);
+  const failed = await firstWorking(job(), [async () => null, broken]).catch((e: Error) => e.message);
+  check("recording: when none works, the reason comes out", failed === "encoder");
+  const ctrl = new AbortController();
+  let tried = 0;
+  const stopped = await firstWorking(job(ctrl.signal), [async () => { ctrl.abort(); throw new Error("closed"); }, async () => { tried++; return file; }]).catch((e: Error) => e.name);
+  check("recording: a cancel ends it, nothing else is tried", stopped === "AbortError" && tried === 0);
+}
+
 // ─── 3. Ranking ────────────────────────────────────────────
 
 let seq = 0;
@@ -581,6 +667,115 @@ check(
     challengeDaysLeft(new Date("2026-10-18T21:30:00Z")) === 1
 );
 
+// ─── 4b. What a public link may read ───────────────────────
+
+{
+  const clip = { from: 1000, to: 1640, focus: 1300, kind: "replay" as const };
+  const w = shareWindows({ kind: "clip", tick: 1300, clip })!;
+  check("clip link: only its seconds and a sample on each side", w.length === 1 && w[0].from <= 1000 - 4 && w[0].from >= 1000 - T && w[0].to >= 1640 + 4 && w[0].to <= 1640 + T);
+  const [m] = shareWindows({ kind: "moment", tick: 5000, clip: null })!;
+  check("moment link: ten seconds around it", m.from <= 5000 - 5 * T - 4 && m.from > 5000 - 6 * T && m.to >= 5000 + 5 * T + 4 && m.to < 5000 + 6 * T);
+  check("a link that can't be read opens nothing", shareWindows({ kind: "clip", tick: 1, clip: null }) === null && shareWindows({ kind: "moment", tick: null, clip: null }) === null && shareWindows({ kind: "odd", tick: 1, clip }) === null);
+  const all = Array.from({ length: 1000 }, (_, i) => ({ tick: i * 4 }));
+  const got = (asked: { from: number; to: number }, of = w) => framesInWindows(all, asked, of).map((f) => f.tick);
+  const whole = got({ from: NaN, to: NaN });
+  check("asking for the whole round gives the film", whole[0] === 992 && whole.at(-1) === 1648 && isDeepStrictEqual(got({ from: 0, to: 1e9 }), whole));
+  check("asking for less gives less", (({ 0: a, length }) => a === 1100 && length === 26)(got({ from: 1100, to: 1200 })));
+  check("asking past the film gives nothing", got({ from: 3000, to: 3999 }).length === 0);
+
+  // Two parts with six seconds cut out between them.
+  const segments = [{ from: 1000, to: 1320 }, { from: 1704, to: 2000 }];
+  const two = shareWindows({ kind: "clip", tick: null, clip: { from: 1000, to: 2000, focus: 1300, kind: "3k", segments } })!;
+  const parts = got({ from: NaN, to: NaN }, two);
+  const cutOut = parts.filter((t) => t > 1320 && t < 1704);
+  check("a cut stays cut: no positions from its middle", two.length === 2 && parts[0] === 992 && parts.at(-1) === 2008 && !cutOut.some((t) => t > 1320 + 1.5 * T && t < 1704 - 1.5 * T));
+  // A film that has the whole round and one that has the link's part of it look the same.
+  const run = { worldToCanvas: (x: number, y: number) => ({ x, y }) };
+  const walk = (ticks: number[]) => ({ ...run, data: { kills: [], frames: ticks.map((tick) => ({ tick, players: [{ steamId: "me", isAlive: true, x: 300 + tick / 8, y: 500 + 90 * Math.sin(tick / 90), z: 0 }] })) } as unknown as RoundData });
+  const [mine, theirs] = [all.map((f) => f.tick).filter((t) => t >= 992 && t <= 2008), parts].map((ticks) => groupCamera(walk(ticks), ["me"]));
+  check("the camera doesn't jerk at a cut", segments.flatMap((s) => [s.from, s.from + 10, s.to - 10, s.to]).every((t) => Math.hypot(mine(t).cx - theirs(t).cx, mine(t).cy - theirs(t).cy) < 1e-6));
+
+  const k = (tick: number) => ({ tick, attackerSteamId: "a", attackerName: "A", attackerX: 1, attackerY: 2, attackerZ: 3, victimSteamId: `v${tick}`, victimName: "V", victimX: 4, victimY: 5, victimZ: 6, weapon: "ak47", headshot: true });
+  const kills = killsInWindows([k(300), k(900), k(1500), k(2000)], w);
+  check("kills after the window stay out", kills.map((x) => x.tick).join() === "300,900,1500");
+  check("a kill long before it is only a body", kills[0].victimX === 4 && kills[0].victimSteamId === "v300" && !kills[0].attackerSteamId && !kills[0].weapon && !kills[0].victimName && kills[0].attackerX === 0);
+  check("a kill still in the film's corner keeps its killer", kills[1].attackerSteamId === "a" && kills[2].weapon === "ak47");
+  const cutKills = killsInWindows([k(1200), k(1500), k(1690), k(1800), k(2100)], two);
+  check("a kill that was cut out is only a body", cutKills.map((x) => (x.attackerSteamId ? x.tick : -x.tick)).join() === "1200,-1500,-1690,1800");
+
+  const g = (type: string, throwTick: number | null, tick: number, duration: number | null = null) => ({ type, throwTick, tick, duration });
+  const thrown = [
+    g("SMOKE", 0, 1), // still up: 18 s
+    g("SMOKE", 0, 1, 5000), // gone
+    g("FLASH", 100, 200), // went off long ago
+    g("HE", 1600, 1700), // in the air as the film ends
+    g("HE", 1700, 1800), // thrown later
+    g("MOLOTOV", null, 1660), // no throw known, lands later
+  ];
+  check("grenades: what the film shows, nothing thrown later", isDeepStrictEqual(grenadesInWindows(thrown, w), [thrown[0], thrown[3]]));
+  const inCut = [g("FLASH", 1400, 1500), g("SMOKE", 1400, 1500), g("HE", 1690, 1750)];
+  const left = grenadesInWindows(inCut, two);
+  check("grenades of a cut: only what still stands after it, not where it was thrown from", isDeepStrictEqual(left, inCut.slice(1)) && !flightInWindows(inCut[1], two) && flightInWindows(inCut[2], two));
+}
+
+// ─── 4c. The picture ───────────────────────────────────────
+
+{
+  const p = (steamId: string, x: number, y: number, isAlive = true) => ({ steamId, name: steamId, team: "CT" as Side, x, y, z: 0, yaw: 0, health: 100, isAlive, weapon: "" });
+  const data = (foe: [number, number]) =>
+    ({ frames: [{ tick: 0, players: [p("me", 500, 500), p("foe", ...foe)] }, { tick: 64, players: [p("me", 520, 500), p("foe", ...foe)] }], kills: [] }) as unknown as RoundData;
+  const see = (foe: [number, number], steamId = "me") => mistakeCamera({ data: data(foe), worldToCanvas: (x, y) => ({ x, y }), steamId, targetSteamId: "foe", focus: 64 });
+  /** Is the point between the title and the bottom line, with room for a nick? */
+  const inside = (c: NonNullable<ReturnType<typeof see>>, x: number, y: number) => {
+    const u = (1024 / c.zoom) / 360;
+    const px = (x - c.cx) / u + 180;
+    const py = (y - c.cy) / u + 180;
+    return px > 40 && px < 320 && py > EXPORT_INSET.top + 40 && py < 360 - EXPORT_INSET.bottom - 40;
+  };
+  const near = see([600, 560])!;
+  const below = see([540, 900])!;
+  check("a mistake's film shows the player and the enemy", inside(near, 520, 500) && inside(near, 600, 560) && inside(below, 500, 500) && inside(below, 540, 900));
+  check("it looks closer when they are close", near.zoom > below.zoom && below.zoom >= 1);
+  check("without the player there is nothing to hold on", see([1, 1], "nobody") === null);
+
+  const at = (points: Array<[number, number]>, traffic: Parameters<typeof placePins>[1] = [], fits?: Parameters<typeof placePins>[2]) => {
+    const spots = points.map(([x, y]) => ({ x, y }));
+    return placePins(spots, traffic, fits).map((d, i) => ({ ...d, x: spots[i].x + d.dx, y: spots[i].y + d.dy }));
+  };
+  const pins = at([[50, 50], [50, 50], [52, 51], [200, 50]]);
+  check("notes about one spot stand side by side", pins.every((a, i) => pins.every((b, j) => i === j || Math.hypot(a.x - b.x, a.y - b.y) >= 22)) && pins[0].x === 50 && pins[3].x === 200);
+  // Head 21 px over the tip: a player who stands there, and one who only runs by.
+  const stands = { x: 50, y: 30, r: 9, weight: 1 };
+  const [aside] = at([[50, 50]], [stands, stands]);
+  check("a pin keeps off a player", Math.hypot(aside.x - 50, aside.y - 21 - 30) >= 20 && Math.hypot(aside.dx, aside.dy) <= 64);
+  const runsBy = [stands, ...Array.from({ length: 199 }, () => ({ x: 500, y: 500, r: 9, weight: 1 }))];
+  check("it stays on its spot when somebody only runs by", at([[50, 50]], runsBy)[0].dx === 0);
+  check("a pin stays on the picture", (([p]) => p.x >= 58)(at([[50, 50]], [], (x) => x >= 45)));
+  // The kill feed's rows, for the nicks to keep off.
+  const pen = { font: "", measureText(this: { font: string }, s: string) { return { width: s.length * 0.6 * Number(/([\d.]+)px/.exec(this.font)?.[1]) }; }, save() {}, restore() {} } as unknown as CanvasRenderingContext2D;
+  const shot = (tick: number, killer = "NIGHTSOUL") => ({ tick, attackerSteamId: "me", attackerName: killer, victimSteamId: "foe", victimName: "Dog", weapon: "ak47", headshot: true });
+  const round = { ...data([600, 560]), kills: [shot(1000), shot(1100)] } as unknown as RoundData;
+  const kit = { displayFont: "d", monoFont: "m", weapon: () => "AK-47" };
+  const room = (tick: number, size = 360) => feedCovers(pen, size, kit, round, tick);
+  const under = (cs: ReturnType<typeof room>, x: number, y: number) => cs.some((c) => Math.abs(c.x - x) <= c.r && Math.abs(c.y - y) <= c.r);
+  check("nicks keep off a kill's row, to its last pixel", under(room(1010), 349, 59) && under(room(1010), 230, 52) && !under(room(1010), 349, 80) && under(room(1110), 349, 80));
+  check("a row's place is kept free a moment before it shows, and after four seconds it is free again", room(980).length === 0 && room(990).length > 0 && room(1000 + 4 * T + 200).length === 0);
+  check("the same place in a file twice as big", JSON.stringify(room(1010, 720).map((c) => Math.round(c.x))) === JSON.stringify(room(1010).map((c) => Math.round(c.x))));
+}
+
+// ─── 4d. Matches folded on "Akcje" ─────────────────────────
+
+{
+  let raw: string | null = null;
+  raw = withFold(parseFolds(raw), "m1", false);
+  raw = withFold(parseFolds(raw), "m2", true);
+  raw = withFold(parseFolds(raw), "m1", true);
+  check("a fold is remembered, the last choice wins", parseFolds(raw).get("m1") === true && parseFolds(raw).get("m2") === true && parseFolds(raw).size === 2);
+  for (let i = 0; i < 200; i++) raw = withFold(parseFolds(raw), `x${i}`, false);
+  check("only the newest folds are kept", parseFolds(raw).size === MAX_FOLDS && parseFolds(raw).has("x199") && !parseFolds(raw).has("m1"));
+  check("junk in the storage reads as nothing", parseFolds("{").size === 0 && parseFolds("{}").size === 0 && parseFolds('[1,["a"],["b",3]]').size === 0);
+}
+
 // ─── 5. Codes, copy, notifications ────────────────────────
 
 const code = newFriendCode();
@@ -595,6 +790,7 @@ for (const ns of ["clips", "friends"] as const) {
   check(`PL/EN ${ns}: same keys`, JSON.stringify(a) === JSON.stringify(b) && a.length > 15);
 }
 check("invite: a link that no longer works has copy, PL and EN", !!pl.friends.inviteGone && !!en.friends.inviteGone);
+check("empty Akcje names the same rule for 2Ks", pl.replay2d.moments.noneBody.includes(`${DOUBLE_KILL_S} s`) && en.replay2d.moments.noneBody.includes(`${DOUBLE_KILL_S} s`));
 check("nav labels", !!pl.nav.clips && !!en.nav.clips && !!pl.nav.friends && !!en.nav.friends);
 check("shares label for clips", pl.shares.clip.includes("{round}") && en.shares.clip.includes("{round}"));
 
@@ -609,10 +805,12 @@ check("replay clip title: kills say more than a clock", replayClipText(tpl, { ..
 check("replay clip keys PL/EN", isDeepStrictEqual(keys(pl.replay2d.clips).sort(), keys(en.replay2d.clips).sort()));
 
 // ─── Report ────────────────────────────────────────────────
-let failed = 0;
-for (const [label, ok] of checks) {
-  if (!ok) failed++;
-  console.log(`${ok ? "✓" : "✗"} ${label}`);
-}
-console.log(`\n${checks.length - failed}/${checks.length} checks passed`);
-if (failed) process.exit(1);
+void recording().then(() => {
+  let failed = 0;
+  for (const [label, ok] of checks) {
+    if (!ok) failed++;
+    console.log(`${ok ? "✓" : "✗"} ${label}`);
+  }
+  console.log(`\n${checks.length - failed}/${checks.length} checks passed`);
+  if (failed) process.exit(1);
+});

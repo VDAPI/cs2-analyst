@@ -43,14 +43,33 @@ export function usePanel(id: PanelId): [open: boolean, toggle: () => void] {
   return [!folded.has(id), toggle];
 }
 
-const WIDE = "(min-width: 1024px)";
-const subscribeWide = (cb: () => void) => {
-  const mq = window.matchMedia(WIDE);
-  mq.addEventListener("change", cb);
-  return () => mq.removeEventListener("change", cb);
-};
+const media = (query: string) => ({
+  subscribe: (cb: () => void) => {
+    const mq = window.matchMedia(query);
+    mq.addEventListener("change", cb);
+    return () => mq.removeEventListener("change", cb);
+  },
+  matches: () => window.matchMedia(query).matches,
+});
+const wide = media("(min-width: 1024px)");
+/** The same condition as the grid in replay-viewer.tsx. */
+const sideways = media("(min-width: 560px) and (max-width: 1023px) and (max-height: 520px)");
 
 /** Side panels fit; below that the lists are tabs under the map. Null before the first paint in the browser. */
 export function useWide(): boolean | null {
-  return useSyncExternalStore<boolean | null>(subscribeWide, () => window.matchMedia(WIDE).matches, () => null);
+  return useSyncExternalStore<boolean | null>(wide.subscribe, wide.matches, () => null);
+}
+
+/** Phone on its side: the bar and the lists stand in a column next to the map. */
+export function useSideways(): boolean {
+  return useSyncExternalStore(sideways.subscribe, sideways.matches, () => false);
+}
+
+/**
+ * The phone's lists. `toggle` is null on a phone on its side: they stand next
+ * to the map there, whose size is up to the height, so folding would give it nothing.
+ */
+export function usePhoneLists(): { open: boolean; toggle: (() => void) | null } {
+  const [open, toggle] = usePanel("lists");
+  return useSideways() ? { open: true, toggle: null } : { open, toggle };
 }

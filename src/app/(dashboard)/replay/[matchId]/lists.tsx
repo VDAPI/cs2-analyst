@@ -1,18 +1,20 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { ChevronDown } from "lucide-react";
+import type { ReactNode } from "react";
+import { ChevronDown, Pencil } from "lucide-react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
-import { NotesList, useNotesCount } from "@/components/replay/notes/notes";
+import { useNotesCount } from "@/components/replay/notes/notes-provider";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 import { KillList, useVisibleKills } from "./kill-list";
 import { MistakeList, ReportLink, useMistakeRows } from "./mistake-list";
+import { NotesList } from "./on-demand";
+import { useReplayScreen } from "./replay-context";
 import { RosterPair } from "./roster";
 import { focusRing, iconButton } from "./styles";
-import { usePanel } from "./use-panels";
+import { usePhoneLists } from "./use-panels";
 
-function Tab({ value, count, dot, children }: { value: string; count?: number; dot?: boolean; children: ReactNode }) {
+function Tab({ value, count, dot, waits, children }: { value: string; count?: number; dot?: boolean; /** Something there isn't saved yet. */ waits?: string; children: ReactNode }) {
   return (
     <TabsPrimitive.Trigger
       value={value}
@@ -24,15 +26,16 @@ function Tab({ value, count, dot, children }: { value: string; count?: number; d
       {children}
       {!!count && <span className="font-mono text-xs text-[var(--text-tertiary)]">{count}</span>}
       {dot && <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[var(--accent-2)]" />}
+      {waits && <Pencil role="img" aria-label={waits} className="h-3 w-3 text-[var(--accent-2)]" />}
     </TabsPrimitive.Trigger>
   );
 }
 
 function NotesTab() {
   const t = useT();
-  const { total, unseen } = useNotesCount();
+  const { total, unseen, waiting } = useNotesCount();
   return (
-    <Tab value="notes" count={total} dot={unseen > 0}>
+    <Tab value="notes" count={total} dot={unseen > 0} waits={waiting > 0 ? t("replay2d.draw.sketch") : undefined}>
       {t("replay2d.player.notes")}
     </Tab>
   );
@@ -40,7 +43,7 @@ function NotesTab() {
 
 function MistakesTab() {
   const t = useT();
-  const { rows } = useMistakeRows(true);
+  const rows = useMistakeRows(true);
   return (
     <Tab value="mistakes" count={rows.length}>
       {t("replay2d.player.mistakes")}
@@ -75,15 +78,15 @@ export function SideLists() {
 /** Phone: everything in tabs under the map; folds to the tab row for a bigger map. */
 export function PhoneLists() {
   const t = useT();
-  const [open, toggle] = usePanel("lists");
-  const [tab, setTab] = useState("players");
+  const { open, toggle } = usePhoneLists();
+  const { phoneTab: tab, setPhoneTab: setTab } = useReplayScreen();
   const kills = useVisibleKills();
   return (
     <TabsPrimitive.Root
       value={open ? tab : ""}
       onValueChange={(v) => {
         setTab(v);
-        if (!open) toggle();
+        if (!open) toggle?.();
       }}
       className={cn("flex min-h-0 flex-col px-2", open && "flex-1")}
     >
@@ -96,11 +99,13 @@ export function PhoneLists() {
             {t("replay2d.player.kills")}
           </Tab>
         </TabsPrimitive.List>
-        <button type="button" onClick={toggle} aria-expanded={open} aria-label={t(open ? "replay2d.player.fold" : "replay2d.player.unfold")} className={iconButton}>
-          <ChevronDown className={cn("h-5 w-5 transition-transform", !open && "rotate-180")} aria-hidden />
-        </button>
+        {toggle && (
+          <button type="button" onClick={toggle} aria-expanded={open} aria-label={t(open ? "replay2d.player.fold" : "replay2d.player.unfold")} className={iconButton}>
+            <ChevronDown className={cn("h-5 w-5 transition-transform", !open && "rotate-180")} aria-hidden />
+          </button>
+        )}
       </div>
-      <TabsPrimitive.Content value="players" className={cn(content, "overflow-y-auto")}>
+      <TabsPrimitive.Content value="players" className={content}>
         <RosterPair />
       </TabsPrimitive.Content>
       <TabsPrimitive.Content value="mistakes" className={content}>

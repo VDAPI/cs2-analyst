@@ -4,6 +4,7 @@ import { GrenadeType } from "@prisma/client";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
+import { flightInWindows, grenadesInWindows } from "@/lib/sharing/window";
 import { loadUtilityTargets } from "./targets";
 
 interface Props {
@@ -14,6 +15,9 @@ interface Props {
  * GET /api/matches/[matchId]/grenades?round=N&type=SMOKE&player=steamId
  * GET /api/matches/[matchId]/grenades?view=targets: every grenade with its
  * verdict, callouts and price (`loadUtilityTargets`), for /grenades.
+ *
+ * A clip or moment link gets only the grenades of its film, without verdicts,
+ * damage and the players' totals.
  */
 export async function GET(req: Request, { params }: Props) {
   const { matchId } = await params;
@@ -33,11 +37,12 @@ export async function GET(req: Request, { params }: Props) {
   if (roundFilter != null && roundNum == null) {
     return NextResponse.json({ error: "Invalid round" }, { status: 400 });
   }
-  // A moment link reads only its own round.
+  // A moment or clip link reads only its own round.
   if (access.round != null && (roundNum == null || !roundAllowed(access, roundNum))) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
   if (url.searchParams.get("view") === "targets") {
+    if (access.windows) return NextResponse.json({ error: "Not found" }, { status: 404 });
     const session = await getServerSession(authOptions);
     const data = await loadUtilityTargets(prisma, matchId, { viewerId: session?.user?.id, round: roundNum });
     return data ? NextResponse.json(data) : NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -85,6 +90,27 @@ export async function GET(req: Request, { params }: Props) {
     orderBy: { tick: "asc" },
   });
 
+  const { windows } = access;
+  if (windows) {
+    const shown = grenadesInWindows(grenades.map((g) => ({ ...g, type: g.grenadeType })), windows);
+    return NextResponse.json({
+      grenades: shown.map((g) => {
+        const landPos = { x: g.landPosX, y: g.landPosY, z: g.landPosZ };
+        const flight = flightInWindows(g, windows);
+        return {
+          id: g.id,
+          tick: g.tick,
+          throwerSteamId: g.throwerSteamId,
+          type: g.type,
+          throwTick: flight ? g.throwTick : null,
+          throwPos: flight ? { x: g.throwPosX, y: g.throwPosY, z: g.throwPosZ } : landPos,
+          landPos,
+          duration: g.duration,
+        };
+      }),
+    });
+  }
+
   const players = await prisma.matchPlayer.findMany({
     where: { matchId },
     select: { steamId: true, name: true, team: true },
@@ -117,10 +143,9 @@ export async function GET(req: Request, { params }: Props) {
     };
   }
 
-  // Stats over every grenade of the match (not filtered), except for a
-  // moment link, which only sees its own round.
+  // Stats over every grenade of the match (not filtered).
   const allGrenades = await prisma.grenadeEvent.findMany({
-    where: { round: access.round != null ? { matchId, number: access.round } : { matchId } },
+    where: { round: { matchId } },
     select: {
       throwerSteamId: true,
       grenadeType: true,

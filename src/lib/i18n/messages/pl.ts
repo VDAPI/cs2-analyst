@@ -548,7 +548,7 @@ export const pl = {
     moment: "Udostępnij moment",
     momentPrivate: "Kopiuj link do momentu (dla ciebie)",
     momentPublic: "Publiczny link do momentu",
-    momentHint: "Publiczny link pokazuje 10 sekund 2D wokół tej chwili i twoje notatki z rundy, bez logowania.",
+    momentHint: "Publiczny link pokazuje 10 sekund 2D wokół tej chwili i twoje notatki z tych sekund, bez logowania.",
     shareSheetTitle: "Raport CS2 Analyst",
   },
   shared: {
@@ -557,9 +557,7 @@ export const pl = {
     momentTitle: "{map}, runda {round}",
     sharedBy: "Udostępnił {name}",
     sharedByAnon: "Udostępniony z CS2 Analyst",
-    player: "Gracz: {name}",
-    notes: "Notatki z rundy",
-    noNotes: "Brak notatek w tej rundzie.",
+    notes: "Notatki",
     ctaTitle: "Sprawdź swoje dema",
     ctaBody: "Wgraj demo z FACEIT albo Premier i zobacz, co kosztuje cię rundy.",
     ctaButton: "Załóż konto",
@@ -1769,7 +1767,6 @@ export const pl = {
     shareClip: "Udostępnij klip",
     shareHint: "Każdy z linkiem obejrzy i pobierze ten klip bez logowania. Link wyłączysz w Ustawieniach.",
     sharedEyebrow: "Udostępniony klip",
-    sharedHint: "Klip 2D z dema. Strzałka pobierania zapisze go jako MP4 albo GIF.",
     kind: {
       clutch: "Clutch 1v{n}",
       ace: "Ace",

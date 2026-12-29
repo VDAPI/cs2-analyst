@@ -21,6 +21,8 @@ export type { ClipShare };
 /** Longest clip, seconds of film (export and shared links). */
 export const MAX_CLIP_SECONDS = 30;
 export const CLIP_TICK_RATE = 64;
+/** Seconds of movement the camera averages on each side, so it glides instead of shaking. */
+export const CAMERA_SMOOTH_S = 1.2;
 
 /** One uncut stretch of the round, ticks, `to` included. */
 export interface ClipSegment {

@@ -6,6 +6,7 @@
  * and the animation loop; a tool registers a `StageLayer` and never touches
  * the canvas itself.
  */
+import type { Circle } from "@/lib/canvas/spread";
 import { createContext, useContext, useEffect } from "react";
 
 /** World → stage units (1024 across the radar image). `z` picks the level on two-level maps. */
@@ -45,6 +46,8 @@ export interface StageLayer {
   draw?: (frame: LayerFrame) => void;
   /** Under the players and their labels, over the floor and the smokes. */
   under?: boolean;
+  /** Spots of the drawing, in stage units, that the players' labels keep off. */
+  covers?: (project: Project, ui: number) => Circle[];
   /**
    * While set, one-finger / left-button drags go to the tool instead of
    * panning (two fingers still pan and zoom). `null` from `down` lets the
