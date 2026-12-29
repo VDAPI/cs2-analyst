@@ -216,7 +216,7 @@ export function rowPlaces(mistakes: readonly number[], notes: readonly NoteSpot[
 // ─── Behind the round's end ──────────────────────────────
 
 /** Room the survivors' numbers take on the right of the timeline, px; whoever shows them keeps it free. */
-export const SURVIVORS_WIDTH = 50;
+export const SURVIVORS_WIDTH = 62;
 /** Clear of a death in the last second and of the clip's handle. */
 export const SURVIVORS_LEFT = 13;
 
@@ -236,7 +236,7 @@ export function survivorGroups(state: RoundState): SurvivorGroup[] {
   return (["CT", "T"] as const).flatMap((side) => {
     const slots = state.lines[side].filter((l) => !l.kill && l.until === state.end).map((l) => l.slot).sort((a, b) => a - b);
     if (slots.length === 0) return [];
-    const cols = slots.length === 4 ? 2 : 3;
+    const cols = slots.length === 4 ? 4 : 3;
     const height = Math.ceil(slots.length / cols) * SURVIVOR_ROW;
     return [{ side, slots, cols, top: side === "CT" ? TOP + BUNDLE - height : TOP + BUNDLE + GAP }];
   });

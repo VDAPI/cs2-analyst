@@ -121,6 +121,8 @@ export function LivePeople({ leads, offline, chip }: { leads?: ReactNode; offlin
   async function copy() {
     const url = `${window.location.origin}/replay/${matchId}?live=1`;
     const ok = await shareOrCopy(url, t("replay2d.live.title"));
+    // Done with the list: on a phone it lies over the map.
+    if (ok) setOpen(false);
     if (ok === "sheet") return;
     toast(ok ? { title: t("replay2d.live.copied"), variant: "success" } : { title: t("replay2d.live.copyFailed", { url }), variant: "info", duration: 15000 });
   }

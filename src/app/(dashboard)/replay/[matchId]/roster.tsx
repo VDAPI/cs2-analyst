@@ -12,7 +12,7 @@ import { useReplayPlayer } from "@/stores/replay-player";
 import { PlayerToken } from "./player-token";
 import { useReplayScreen } from "./replay-context";
 import { focusRing, sideFill, sideText } from "./styles";
-import { usePanel } from "./use-panels";
+import { usePanel, useSideways } from "./use-panels";
 import { weaponName } from "./weapon-name";
 
 /** One side's players at the playhead, in the order they're numbered on the map. */
@@ -84,27 +84,30 @@ export function BuyLabel({ side, amount, className }: { side: Side; amount?: boo
 }
 
 /**
- * Phone: both sides next to each other. The list ends on a whole row and stops
- * on one, however little room there is (without `round()` in CSS: only the latter).
+ * Phone: both sides next to each other, all ten in sight. Where there is little
+ * room (a phone on its side) the rows get lower rather than leave somebody out;
+ * a player can be picked on the map as well.
  */
 export function RosterPair() {
   const ct = useSideRows("CT");
   const t = useSideRows("T");
+  /** Low rows have no room for a second line. */
+  const stacked = !useSideways();
   return (
-    <div className="grid max-h-[round(down,100%,2.75rem)] min-h-0 snap-y snap-mandatory grid-cols-2 gap-2 overflow-y-auto">
-      <Rows rows={ct} stacked />
-      <Rows rows={t} stacked />
+    <div className="grid min-h-0 max-h-[13.75rem] flex-1 grid-cols-2 gap-2 overflow-y-auto">
+      <Rows rows={ct} phone stacked={stacked} />
+      <Rows rows={t} phone stacked={stacked} />
     </div>
   );
 }
 
-function Rows({ rows, stacked }: { rows: ReturnType<typeof useSideRows>; stacked?: boolean }) {
+function Rows({ rows, phone, stacked }: { rows: ReturnType<typeof useSideRows>; phone?: boolean; stacked?: boolean }) {
   const selected = useReplayPlayer((s) => s.selected);
   return (
-    <ul className="min-w-0">
+    <ul className={cn("min-w-0", phone && "flex min-h-0 flex-col")}>
       {rows.map((p) => (
-        <li key={p.steamId} className="snap-start">
-          <PlayerRow {...p} selected={p.steamId === selected} stacked={stacked} />
+        <li key={p.steamId} className={cn(phone && "max-h-11 min-h-[30px] flex-1")}>
+          <PlayerRow {...p} selected={p.steamId === selected} phone={phone} stacked={stacked} />
         </li>
       ))}
     </ul>
@@ -121,6 +124,7 @@ const PlayerRow = memo(function PlayerRow({
   weapon,
   out,
   selected,
+  phone,
   stacked,
 }: {
   steamId: string;
@@ -133,7 +137,9 @@ const PlayerRow = memo(function PlayerRow({
   /** In hand now; the gun steps back while they hold a knife, a grenade or the bomb. */
   out: boolean;
   selected: boolean;
-  /** Weapon under the nick (phone). */
+  /** As high as the list lets it be. */
+  phone?: boolean;
+  /** Weapon under the nick. */
   stacked?: boolean;
 }) {
   const t = useT();
@@ -147,15 +153,15 @@ const PlayerRow = memo(function PlayerRow({
       title={name}
       className={cn(
         "relative flex w-full items-center gap-1.5 rounded-lg px-1.5 text-left transition-colors",
-        stacked ? "h-11" : "h-10 [@media(min-height:960px)]:h-12",
+        phone ? "h-full" : "h-10 [@media(min-height:960px)]:h-12",
         focusRing,
         selected ? "bg-[var(--accent-muted)] shadow-[inset_0_0_0_1px_var(--border-active)]" : "hover:bg-[var(--surface-2)]"
       )}
     >
       <PlayerToken slot={slot} side={side} dead={dead} />
       <span className={cn("min-w-0 flex-1", dead && "opacity-45")}>
-        <span className="block truncate text-sm leading-5">{name}</span>
-        {stacked && gun && <span className={cn("block truncate leading-4", gunText)}>{gun}</span>}
+        <span className={cn("block truncate text-sm", stacked ? "leading-[17px]" : "leading-5")}>{name}</span>
+        {stacked && gun && <span className={cn("block truncate leading-[13px]", gunText)}>{gun}</span>}
       </span>
       {dead && <span className="sr-only">{t("replay2d.player.dead")}</span>}
       {!stacked && gun && <span className={cn("shrink-0", gunText)}>{gun}</span>}

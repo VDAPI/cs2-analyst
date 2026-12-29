@@ -30,7 +30,7 @@ export const Lines = memo(function Lines({ state, scale, hot, selected }: { stat
             height,
             width: scale.tickToX(l.until),
             background: sideVar(side),
-            opacity: killer || picked ? 1 : hot ? 0.55 : 0.9,
+            opacity: killer || picked ? 1 : 0.9,
             boxShadow: picked ? "0 0 0 1.5px var(--accent)" : killer ? "0 0 0 1.5px var(--text-primary)" : undefined,
           }}
         />

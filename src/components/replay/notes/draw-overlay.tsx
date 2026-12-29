@@ -110,8 +110,12 @@ function CaptionUnderMap({ note }: { note: ReplayNote }) {
 /** Room for the zoom buttons in the map's top right corner. */
 const BUTTONS = 56;
 
-/** The sentence's widths: long lines, or a smaller block (maybe with fewer words) where those would hide a player. Two lines at most, the list has the rest. */
-const SHAPES = ["max-w-[min(98%,560px)]", "max-w-[min(98%,440px)]", "max-w-[min(98%,320px)]"] as const;
+/** The sentence's widths: long lines, or a smaller block where those would hide a player. Each holds a whole new note (MAX_NEW_TEXT). */
+const SHAPES = [
+  { box: "max-w-[min(98%,560px)]", lines: "line-clamp-3" },
+  { box: "max-w-[min(98%,440px)]", lines: "line-clamp-4" },
+  { box: "max-w-[min(98%,320px)]", lines: "line-clamp-5" },
+] as const;
 /** The frame has the padding: a clamped line would show in it. */
 const captionBox =
   "rounded-r-md border-l-[3px] border-[var(--accent-2)] bg-[var(--surface-1)]/95 px-2 py-0.5 text-left text-[13px] leading-5 text-[var(--text-primary)] [overflow-wrap:anywhere] lg:px-3 lg:py-1 lg:text-[15px]";
@@ -201,17 +205,17 @@ function CaptionOnMap({ note }: { note: ReplayNote }) {
         PLACE[spot?.side ?? "center"]
       )}
     >
-      {SHAPES.map((shape, i) => {
+      {SHAPES.map(({ box, lines }, i) => {
         const shown = spot?.box === i;
         // All are laid out, to know their size; one shows.
-        const props = { ref: (el: HTMLElement | null) => void (boxes.current[i] = el), className: cn(captionBox, shape, shown ? "animate-fade-in" : "invisible absolute") };
-        const text = <span className="line-clamp-2">{note.text}</span>;
+        const props = { ref: (el: HTMLElement | null) => void (boxes.current[i] = el), className: cn(captionBox, box, shown ? "animate-fade-in" : "invisible absolute") };
+        const text = <span className={lines}>{note.text}</span>;
         return shown && !cutting ? (
-          <button key={shape} type="button" onClick={openList} {...props} className={cn(props.className, "pointer-events-auto transition-colors hover:bg-[var(--surface-3)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none")}>
+          <button key={box} type="button" onClick={openList} {...props} className={cn(props.className, "pointer-events-auto transition-colors hover:bg-[var(--surface-3)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none")}>
             {text}
           </button>
         ) : (
-          <div key={shape} aria-hidden={!shown || undefined} {...props}>
+          <div key={box} aria-hidden={!shown || undefined} {...props}>
             {text}
           </div>
         );

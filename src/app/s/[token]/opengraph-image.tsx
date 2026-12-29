@@ -74,7 +74,7 @@ export default async function OpengraphImage({ params }: { params: Promise<{ tok
   const key = JSON.stringify(["share", card, moment]);
   let png = cachedImage(key);
   if (!png) {
-    png = await (await draw(card, moment)).arrayBuffer();
+    png = await (await draw(card, moment, (tick) => shareClock(share, tick))).arrayBuffer();
     keepImage(key, png);
   }
   return new Response(png, { headers: { "content-type": contentType, "cache-control": "public, max-age=0, must-revalidate" } });
@@ -83,13 +83,14 @@ export default async function OpengraphImage({ params }: { params: Promise<{ tok
 const titleSize = (s: string) => (s.length <= 9 ? 104 : s.length <= 14 ? 74 : s.length <= 24 ? 58 : 48);
 const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 
-async function draw(card: Card, moment: OgMoment | { map: string }): Promise<ImageResponse> {
+async function draw(card: Card, moment: OgMoment | { map: string }, clockAt: (tick: number) => Promise<string>): Promise<ImageResponse> {
   const [regular, bold, mono, scene] = await Promise.all([
     geistFont("geist-sans/Geist-Regular.ttf"),
     geistFont("geist-sans/Geist-Bold.ttf"),
     geistFont("geist-mono/GeistMono-Bold.ttf"),
     ogScene(moment),
   ]);
+  const killedAt = scene?.kill ? await clockAt(scene.kill.tick) : null;
   const title = cut(drawnText(card.title), 44) || card.map;
   const names = cut(card.names, 40);
   const note = card.note && cut(drawnText(card.note), 90);
@@ -114,9 +115,9 @@ async function draw(card: Card, moment: OgMoment | { map: string }): Promise<Ima
               alignItems: "center",
               justifyContent: "center",
               borderRadius: 7,
-              borderBottom: `4px solid ${l.color}`,
+              borderBottom: `4px solid ${l.dead && !l.hero ? "transparent" : l.color}`,
               background: l.hero ? C.accent : "rgba(8,7,13,0.85)",
-              color: l.hero ? C.canvas : C.textPrimary,
+              color: l.hero ? C.canvas : l.dead ? C.textSecondary : C.textPrimary,
               fontSize: LABEL.size,
               fontWeight: 700,
               whiteSpace: "nowrap",
@@ -146,7 +147,8 @@ async function draw(card: Card, moment: OgMoment | { map: string }): Promise<Ima
             {names && <div style={{ display: "flex", fontSize: 34, lineHeight: 1.15, color: C.textSecondary, wordBreak: "break-word" }}>{names}</div>}
             {scene?.kill && (
               <div style={{ display: "flex", flexWrap: "wrap", columnGap: 12, fontSize: 34, fontWeight: 700, lineHeight: 1.2 }}>
-                {scene.kill.map((p, i) => (
+                <span style={{ fontFamily: "Geist Mono", color: C.textSecondary }}>{killedAt}</span>
+                {scene.kill.people.map((p, i) => (
                   <div key={i} style={{ display: "flex", gap: 12 }}>
                     {i > 0 && <span style={{ color: C.textSecondary }}>›</span>}
                     <span style={{ color: p.color }}>{cut(p.name, 24)}</span>

@@ -11,15 +11,16 @@ import { useReplayScreen } from "./replay-context";
 import { REASONS, reasonOf } from "./round-reason";
 import { focusRing, sideFill, sideText } from "./styles";
 
-/** Rounds with something for us to see: a teammate's note not watched yet, a serious mistake of our players. */
+/** Rounds with something for us to see: a teammate's note not watched yet, a serious mistake of our players (of the selected one, like the list and the timeline). */
 function useMarks(): { notes: Set<number>; mistakes: Set<number> } {
   const { viewer } = useReplayScreen();
   const all = useNotes((s) => s.notes);
   const findings = useReplayPlayer((s) => s.findings);
+  const selected = useReplayPlayer((s) => s.selected);
   const notes = useMemo(() => new Set(all.filter((n) => !n.seen).map((n) => n.roundNumber)), [all]);
   const mistakes = useMemo(
-    () => new Set(findings.filter((f) => f.severity === "high" && viewer.ownSteamIds.includes(f.steamId)).map((f) => f.roundNumber)),
-    [findings, viewer.ownSteamIds]
+    () => new Set(findings.filter((f) => f.severity === "high" && viewer.ownSteamIds.includes(f.steamId) && (!selected || f.steamId === selected)).map((f) => f.roundNumber)),
+    [findings, viewer.ownSteamIds, selected]
   );
   return { notes, mistakes };
 }

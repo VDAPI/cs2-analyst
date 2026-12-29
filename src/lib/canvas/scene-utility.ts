@@ -75,6 +75,8 @@ export function drawClouds(p: Paint, clouds: Cloud[], facts: RoundFacts) {
 export function drawTimers(p: Paint, clouds: Cloud[], taken: Circle[], layout: TimerLayout, dt: number, view: Rect) {
   const size = p.small ? 10.5 : 12;
   for (const c of clouds) {
+    // A cloud almost gone: the seconds would hang over nothing.
+    if (c.strength < 0.4) continue;
     // With the unit: a bare number would read as a player's.
     const label = `${c.seconds}s`;
     const w = size * 0.62 * label.length + 6;

@@ -147,7 +147,7 @@ export function ClipList({
                           {/* A phone has no room for the weapon beside the nick. */}
                           <span className="min-w-0 flex-1 @[26rem]:flex @[26rem]:items-center @[26rem]:gap-2.5">
                             <span className="block truncate text-sm text-[var(--text-primary)] @[26rem]:flex-1">{h.names.join(", ")}</span>
-                            <span className="block truncate text-xs text-[var(--text-tertiary)] first-letter:uppercase @[26rem]:max-w-32">{weapons(h, t)}</span>
+                            <span className="block truncate text-xs text-[var(--text-secondary)] first-letter:uppercase @[26rem]:max-w-32">{weapons(h, t)}</span>
                           </span>
                         </span>
                         <span className="whitespace-nowrap font-mono text-[13px] tabular-nums text-[var(--text-secondary)]">

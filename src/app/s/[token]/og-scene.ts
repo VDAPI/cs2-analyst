@@ -49,6 +49,8 @@ export interface OgLabel {
   color: string;
   /** Whom the clip is about. */
   hero: boolean;
+  /** Killed in this picture: grey, as in the film. */
+  dead: boolean;
 }
 
 /** A player's number, the same as in the film; centred on (x, y). */
@@ -69,7 +71,10 @@ export interface OgMoment {
 }
 
 /** The kill in the picture, in one line: whose shot, whose death. */
-export type OgKill = Array<{ name: string; color: string }>;
+export interface OgKill {
+  tick: number;
+  people: Array<{ name: string; color: string }>;
+}
 
 interface Drawn {
   /** Null when nobody dies in it, a nick can't be written, or the clip is about somebody (the words name them already). */
@@ -122,6 +127,7 @@ interface Named extends LabelItem {
   name: string;
   side: Side;
   hero: boolean;
+  dead: boolean;
 }
 
 /** Nicks where the film would put them, with the lines to players they had to move away from. Without a free spot the number has to do. */
@@ -143,7 +149,7 @@ function placeLabels(named: Named[], blocks: Circle[], soft: Circle[], shots: Li
     const box = spots.get(i.id);
     if (!box) continue;
     const color = sideColor(i.side);
-    labels.push({ x: Math.round(box.x * UNIT), y: Math.round(box.y * UNIT), w: Math.round(box.w * UNIT), name: i.name, color, hero: i.hero });
+    labels.push({ x: Math.round(box.x * UNIT), y: Math.round(box.y * UNIT), w: Math.round(box.w * UNIT), name: i.name, color, hero: i.hero, dead: i.dead });
     const l = leaderOf(i, box, close.has(i.id));
     if (l) lines += `<path d="M${n(l.x1 * UNIT)} ${n(l.y1 * UNIT)}L${n(l.x2 * UNIT)} ${n(l.y2 * UNIT)}" stroke="${color}" stroke-width="3"/>`;
   }
@@ -226,20 +232,20 @@ async function draw(m: OgMoment, config: RadarConfig): Promise<Drawn | null> {
 
   const named: Named[] = [];
   const blocks: Circle[] = bomb ? [bomb] : [];
-  const name = (p: PlayerSnapshot, c: Circle, more?: Pick<LabelItem, "look">) => {
+  const name = (p: PlayerSnapshot, c: Circle, more?: Pick<LabelItem, "look"> & { dead?: boolean }) => {
     const hero = isHero(p.steamId);
     const room = { x: c.x, y: c.y, r: c.r + (hero ? 9 : 0) };
     const nick = drawnNick(p.name);
     if (!nick) return void blocks.push(room);
     const text = fitNick(nick, LABEL.size, LABEL_MAX_W);
-    named.push({ id: p.steamId, ...room, w: Math.round(nickWidth(text, LABEL.size) + 20), h: LABEL.height, name: text, side: p.team, hero, ...more });
+    named.push({ id: p.steamId, ...room, w: Math.round(nickWidth(text, LABEL.size) + 20), h: LABEL.height, name: text, side: p.team, hero, dead: false, ...more });
   };
   const shots: Line[] = [];
   for (const { kill: e, ...c } of fallen) {
     const p = players.find((q) => q.steamId === e.victimSteamId);
     const [x1, y1] = at(e.attackerPosX, e.attackerPosY, e.attackerPosZ);
     shots.push({ x1, y1, x2: c.x, y2: c.y });
-    if (p && onMap(c)) name(p, c);
+    if (p && onMap(c)) name(p, c, { dead: true });
   }
   for (const { p, ...c } of tokens) name(p, c, isHero(p.steamId) ? { look: (-p.yaw * Math.PI) / 180 } : undefined);
   for (const d of drawings) {
@@ -276,7 +282,7 @@ async function draw(m: OgMoment, config: RadarConfig): Promise<Drawn | null> {
     return nick ? [{ name: nick, color: sideColor(p.team) }] : [];
   });
   return {
-    kill: line.length === 2 ? line : null,
+    kill: last && line.length === 2 ? { tick: last.tick, people: line } : null,
     view,
     marks,
     labels,

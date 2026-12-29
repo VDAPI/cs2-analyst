@@ -58,9 +58,11 @@ function WideBar() {
 /** On its side the phone has the room for whole 44 px. */
 const phoneButton = cn(iconButton, "[@media(min-width:560px)_and_(max-height:520px)]:w-11");
 
+const ours = "underline decoration-2 underline-offset-4";
+
 function PhoneBar() {
   const t = useT();
-  const { mapName, score, roundScore, rounds, stepRound, buys } = useReplayScreen();
+  const { mapName, score, roundScore, ownSide, rounds, stepRound, buys } = useReplayScreen();
   const round = useReplayPlayer((s) => s.roundNumber);
   const bought = buys[round];
   const fullscreen = useFullscreen();
@@ -91,6 +93,13 @@ function PhoneBar() {
             <Dialog.Overlay className="fixed inset-0 z-[60] bg-[var(--overlay)] animate-fade-in" />
             <Dialog.Content
               aria-describedby={undefined}
+              onOpenAutoFocus={(e) => {
+                // On the round being watched, not on the first one.
+                const on = (e.currentTarget as HTMLElement).querySelector<HTMLElement>("[aria-current]");
+                if (!on) return;
+                e.preventDefault();
+                on.focus();
+              }}
               className="fixed inset-x-0 bottom-0 z-[61] rounded-t-2xl border-t border-[var(--border-hover)] bg-[var(--surface-2)] px-3 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3.5 focus:outline-none"
             >
               <Dialog.Title className="sr-only">{t("replay2d.player.rounds")}</Dialog.Title>
@@ -106,9 +115,10 @@ function PhoneBar() {
         {/* One width whatever they bought: the arrows stay put from round to round. */}
         <div className={cn("flex flex-col items-center", Object.keys(buys).length > 0 && "w-[68px]")}>
           <span className="font-mono text-lg font-bold leading-5" title={t("replay2d.player.scoreBefore")}>
-            <span className={sideText.CT}>{roundScore.CT}</span>
+            {/* Ours is underlined: the sides swap, the colours alone don't tell. */}
+            <span className={cn(sideText.CT, ownSide === "CT" && ours)}>{roundScore.CT}</span>
             <span className="font-normal text-[var(--text-tertiary)]">:</span>
-            <span className={sideText.T}>{roundScore.T}</span>
+            <span className={cn(sideText.T, ownSide === "T" && ours)}>{roundScore.T}</span>
           </span>
           {bought && (
             <span className="flex gap-1.5 leading-4">
