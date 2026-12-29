@@ -108,8 +108,8 @@ export function compareMetric(
   };
 }
 
-/** "pro: 7%" or "pro: ≈7%" for reference values. */
+/** "pro: 7%", or null until the metric has a measured norm. */
 export function proText(pro: ProNorm | null, unit: string): string | null {
   if (!pro) return null;
-  return `pro: ${pro.source === "reference" ? "≈" : ""}${formatNormValue(pro.p50, unit)}`;
+  return `pro: ${formatNormValue(pro.p50, unit)}`;
 }

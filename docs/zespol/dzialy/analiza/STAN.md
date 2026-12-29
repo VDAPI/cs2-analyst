@@ -29,11 +29,14 @@ Ok. 2 zgłoszenia na gracza na mecz (24 rundy) zamiast ok. 90. Pokazujemy błąd
    Zwycięstwo nie zeruje premii, tylko obniża następną o jeden stopień względem ostatniej (96 ze 100 wypłat w 6 demach, zerowanie 86).
    Do zrobienia u innych: `FULL_BUY_EQUIP` 4000 $ zostało tylko dla
    `src/lib/team/antistrat.ts` (Drużyna), ekran ekonomii ma 3750 $ CT i 3550 $ T.
-6. Szacunki pro (`src/lib/norms/reference.ts`) są błędne: pomiar w `R02/normy.txt` (`narzedzia/normy.ts`). Czas do obrażeń 203 ms zamiast 550,
-   pre-aim 77% zamiast 42, obrażenia molotova 1 HP zamiast 7. Plik znika, gdy Raport przestanie na nim opierać „Liczby” i mechanikę
-   (inaczej panele byłyby puste). Gotowa zmiana: `/mnt/project-files/analiza/bez-szacunkow-pro.patch`.
+6. Szacunki pro usunięte z całej strony: liczba „pro” jest tylko z pomiaru, bez dem pro nie ma jej wcale. Dlaczego: `R02/normy.txt`
+   (czas do obrażeń 203 ms zamiast 550, pre-aim 77% zamiast 42, molotov 1 HP zamiast 7).
 7. „Strzały w ruchu” były zawyżone dwa razy (pro 40%, teraz 20%): prędkość przy strzale to ruch z ostatniego ticku, więc zaraz po
    zatrzymaniu jest jeszcze 70–110 u/s, a gra daje już pełną celność. Teraz rozstrzyga celność z dema (`firedMoving`).
+8. Uwagi Raportu (R02): „giniesz sam” odpada, gdy kolega padł obok do 15 s wcześniej albo gdy najbliższy mógł dobiec w 3 s; śmierć przy
+   przewadze 3+ w wygranej rundzie nie jest kosztowna; „bez widoczności wroga” liczy tylko pojedynki zaczęte przez wroga.
+   Sprawdzone i odrzucone: „wygrywasz stojąc / w ruchu” (karabiny, 6 dem: 67% i 61%). Gracz ma ok. 3 walki w ruchu na mecz, więc
+   to nie jest liczba na jeden mecz.
 
 ## Jak mierzyć
 `narzedzia/README.md`: `ocena.ts` (trafność i liczba zgłoszeń), `moment.ts` (moment na mapie), `werdykty.json` (944 oceny; `slepa-R03` = najświeższe).

@@ -256,11 +256,8 @@ export interface RateRow {
   hits: number;
   of: number;
   pct: number;
-  /** The pro median, same unit (percent). */
-  pro: number;
-  measured: boolean;
-  /** Distance from the pro median in pro spreads; above 0 = the better side of it. */
-  score: number;
+  /** The measured pro median, same unit (percent); null until there are enough pro demos. */
+  pro: number | null;
 }
 
 /** Fewer attempts than this and a percentage is luck. */
@@ -271,12 +268,9 @@ export function rateRows(input: RateInput, normOf: (key: RateKey) => ProNorm | n
     // Unreliable measurements, and facts that are neither good nor bad, are not compared.
     if (isHiddenMetric(key) || UNJUDGED_METRICS.has(key)) return [];
     const parts = RATE_PARTS[key](input);
-    const norm = normOf(key);
-    if (!parts || !norm || parts[1] < MIN_RATE_SAMPLES) return [];
+    if (!parts || parts[1] < MIN_RATE_SAMPLES) return [];
     const [hits, of] = parts;
-    const pct = (hits / of) * 100;
-    const better = (pct - norm.p50) * (METRIC_DIRECTION[key] === "lower" ? -1 : 1);
-    return [{ key, hits, of, pct, pro: norm.p50, measured: norm.source === "pro", score: better / Math.max(1, norm.p75 - norm.p25) }];
+    return [{ key, hits, of, pct: (hits / of) * 100, pro: normOf(key)?.p50 ?? null }];
   });
 }
 

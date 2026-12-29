@@ -40,7 +40,7 @@ const PRECISION: Record<string, number> = { "ms": 20, "°": 0.5, "s": 0.2, "HP":
 const AXIS_PAD = 4;
 
 
-/** Pro norm measured on pro demos; estimates from public sources are never shown next to a player. */
+/** Pro norm measured on pro demos, the only kind there is. */
 export const measuredNorm = (norm: ProNorm | null | undefined): ProNorm | null => (norm?.source === "pro" ? norm : null);
 
 /** Metrics that lead to their mistake's moments, so one mistake isn't linked from three numbers. */

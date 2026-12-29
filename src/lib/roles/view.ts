@@ -66,7 +66,7 @@ export interface RoleMetricComparison extends RoleMetric {
   unit: string;
   value: number | null;
   norm: ProNorm | null;
-  /** The norm is measured on pros of this role (false: every pro, or the reference values). */
+  /** The norm is measured on pros of this role (false: every pro). */
   roleSpecific: boolean;
   verdict: "better" | "within" | "worse" | null;
 }
