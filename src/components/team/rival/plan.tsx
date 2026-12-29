@@ -1,12 +1,14 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
-import { Check, Plus, X } from "lucide-react";
+import { Check, ClipboardList, Copy, Plus, X } from "lucide-react";
 import { useToast } from "@/components/ui";
+import { usePanel } from "@/components/studio/panel-state";
 import { SIDE_VAR } from "@/components/studio/tones";
-import { useT } from "@/lib/i18n/client";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { pluralForm } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils/cn";
-import { PLAN_LINES_MAX, PLAN_TEXT_MAX, planHas, planLines, planOf, type PlanLine, type PlanOp } from "@/lib/team/plan";
+import { PLAN_LINES_MAX, PLAN_TEXT_MAX, planHas, planLines, planOf, planText, type PlanLine, type PlanOp } from "@/lib/team/plan";
 
 interface PlanState {
   lines: PlanLine[];
@@ -91,6 +93,74 @@ export function AddToPlan({ map, side, text }: Omit<PlanLine, "id">) {
   );
 }
 
+const button =
+  "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--border)] px-2.5 text-[13px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-hover)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none disabled:opacity-50 pointer-coarse:h-11";
+
+/** "Plan 3" next to the screen's button: how much is written, and the way down to it. */
+export function PlanJump({ map }: { map: string }) {
+  const t = useT();
+  const { show } = usePanel("rival.plan");
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        show();
+        document.getElementById("rival-plan")?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+      }}
+      className={cn(button, "h-9 border-[var(--border-hover)] text-sm")}
+    >
+      <ClipboardList className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden />
+      {t("teamRival.plan")}
+      <b className="font-mono font-semibold tabular-nums">
+        <PlanCount map={map} />
+      </b>
+    </button>
+  );
+}
+
+/** Head of the plan: every answer of the sheet in one go, and the plan as a message for the team's chat. */
+export function PlanTools({ map, title, answers }: { map: string; title: string; answers: Array<Omit<PlanLine, "id">> }) {
+  const t = useT();
+  const locale = useLocale();
+  const toast = useToast();
+  const { lines, run } = usePlan();
+  const [busy, setBusy] = useState(false);
+  const missing = answers.filter((a) => !planHas(lines, a));
+  const empty = planOf(lines, map, "CT").length + planOf(lines, map, "T").length === 0;
+
+  async function copy() {
+    const text = planText({ title, map, lines, sides: { CT: t("teamRival.weDefend"), T: t("teamRival.weAttack") }, url: window.location.href.split("#")[0] });
+    const ok = await navigator.clipboard.writeText(text).then(() => true, () => false);
+    toast(ok ? { title: t("teamRival.planCopied"), variant: "success" } : { title: t("common.error"), variant: "error" });
+  }
+
+  return (
+    <div className="ml-auto flex items-center gap-2">
+      {missing.length > 0 && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            for (const a of missing) if (!(await run({ op: "add", ...a }))) break;
+            setBusy(false);
+          }}
+          className={button}
+        >
+          <Plus className="h-3.5 w-3.5" aria-hidden />
+          {t(`teamRival.addAnswers.${pluralForm(locale, missing.length)}`, { n: missing.length })}
+        </button>
+      )}
+      {!empty && (
+        <button type="button" onClick={() => void copy()} className={button}>
+          <Copy className="h-3.5 w-3.5" aria-hidden />
+          {t("teamRival.planCopy")}
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** How many lines the plan has on this map, for the shut panel. */
 export function PlanCount({ map }: { map: string }) {
   const { lines } = usePlan();
@@ -98,9 +168,9 @@ export function PlanCount({ map }: { map: string }) {
 }
 
 /** Both halves of the plan, under the rival's half they answer: they attack → we defend. */
-export function PlanBoard({ map, stacked = false }: { map: string; /** In a narrow column: one under the other. */ stacked?: boolean }) {
+export function PlanBoard({ map }: { map: string }) {
   return (
-    <div className={cn("grid divide-[var(--border)]", stacked ? "divide-y" : "max-[59.99rem]:divide-y @[60rem]/studio:grid-cols-2 @[60rem]/studio:divide-x")}>
+    <div className="grid divide-[var(--border)] max-[59.99rem]:divide-y @[60rem]/studio:grid-cols-2 @[60rem]/studio:divide-x">
       <PlanSide map={map} side="CT" />
       <PlanSide map={map} side="T" />
     </div>

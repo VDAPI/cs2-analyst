@@ -11,22 +11,23 @@
  *
  * Pure module, covered by `npm run test:team`.
  */
-import type { AntiStratReport, BuyKind, RoundBreakdown } from "./antistrat";
-import { EXECUTE_UTILITY_S, SETUP_PROBE_S } from "./antistrat";
-import { shortPlace, sideOfPlace } from "./map-lanes";
-import { ctSpotAt, nadeSpots, playOf, setupZones, type NadeSpot } from "./plays";
+import { versusFull, type AntiStratReport, type BuyKind, type RoundBreakdown } from "./antistrat";
+import { shortPlace } from "./map-lanes";
+import { ctSpotAt, nadeSpots, nadeUse, playOf, setupZones, type NadeSpot } from "./plays";
 
 export type PrepMoment = "pistol" | "afterLoss" | "afterWin" | "full";
 export const PREP_MOMENTS: PrepMoment[] = ["pistol", "afterLoss", "afterWin", "full"];
 
 /** Rounds of a moment needed before it says anything. */
 export const MIN_PREP_ROUNDS = 2;
+/** "Usually" is said from this many rounds. */
+export const USUAL_FROM = 3;
 /** Rounds from which a share reads as a percentage; below it, "2 of 3". */
 export const PERCENT_FROM = 8;
 
-/** One thing they do in a moment: `n` rounds, `won` of them. */
-export type PrepLine = { n: number; won: number } & (
-  | { kind: "site"; site: "A" | "B"; /** Ways in used in most of the rounds, busiest first. */ lanes: string[]; /** Median seconds of the entry. */ hitS: number | null }
+/** One thing they do in a moment: `n` rounds, `won` of them; `vsFull` = the same against full buys, when that is another number. */
+export type PrepLine = { n: number; won: number; vsFull: { n: number; of: number } | null } & (
+  | { kind: "site"; site: "A" | "B"; /** Ways in used in most of the rounds, busiest first. */ lanes: string[]; /** Entries onto that site, earliest first. */ hits: Array<{ round: number; s: number }>; /** Rounds with a fake on the other site (`Play.fake`). */ faked: number }
   | { kind: "setup"; spots: Array<{ spot: string; n: number }> }
 );
 
@@ -40,7 +41,8 @@ export interface PrepNade {
   times: number;
   /** Median seconds of the first one. */
   s: number;
-  by: string;
+  /** Who throws the first one; two when neither does it most of the time. */
+  by: string[];
   /** The exact spots that came back, for the map and the tactic board. */
   marks: NadeSpot[];
 }
@@ -50,8 +52,9 @@ export interface PrepCell {
   side: "T" | "CT";
   /** Rounds of this moment and side. */
   of: number;
-  /** Rounds won of `of`. */
+  /** Rounds won of `of`, and of those against full buys when that is another number. */
   wins: number;
+  vsFull: { n: number; of: number } | null;
   /** What they do most and the next thing, both seen at least twice (or the only round there is). */
   lines: PrepLine[];
   /** CT: a spot held by the same number in nearly every round, whatever the rest does. */
@@ -79,6 +82,12 @@ export function moments(rounds: RoundBreakdown[]): Map<RoundBreakdown, PrepMomen
 }
 
 const wonOf = (rounds: RoundBreakdown[]) => rounds.filter((r) => r.won).length;
+
+/** Wins against full buys; null when every round was one, or none. */
+function againstFull(rounds: RoundBreakdown[]): { n: number; of: number } | null {
+  const full = rounds.filter(versusFull);
+  return full.length > 0 && full.length < rounds.length ? { n: wonOf(full), of: full.length } : null;
+}
 
 export function biggest<K, V>(m: Map<K, V[]>): [K, V[]] | null {
   let best: [K, V[]] | null = null;
@@ -169,18 +178,16 @@ type Statement = Pick<PrepCell, "lines" | "steady" | "sample" | "nades" | "round
 function tCell(map: string, rounds: RoundBreakdown[]): Statement {
   const groups = linesOf(groupBy(rounds, (r) => r.aim), rounds.length);
   const shown = groups[0]?.[1] ?? rounds;
-  const site = groups[0]?.[0] ?? null;
   const sample = [...shown].sort((a, b) => Number(b.site != null && b.site === b.aim) - Number(a.site != null && a.site === a.aim) || b.playersOnSite - a.playersOnSite)[0] ?? null;
-  // Only what goes with the hit: a smoke on the other site is a fake or a default.
-  const nades = nadeSpots(map, shown, (g, r) => (r.hitS == null || (g.s >= r.hitS - EXECUTE_UTILITY_S && g.s <= r.hitS + 3)) && (shown.length === 1 || !site || (sideOfPlace(map, g.place) ?? site) === site));
   return {
     lines: groups.map(([to, rs]) => {
-      const hits = rs.flatMap((r) => (r.site === to && r.hitS != null ? [r.hitS] : []));
-      return { kind: "site", site: to, lanes: laneNames(map, rs), n: rs.length, won: wonOf(rs), hitS: hits.length > 0 ? median(hits) : null };
+      const hits = rs.flatMap((r) => (r.site === to && r.hitS != null ? [{ round: r.round, s: r.hitS }] : [])).sort((a, b) => a.s - b.s);
+      const faked = rs.filter((r) => playOf(map, r).fake).length;
+      return { kind: "site", site: to, lanes: laneNames(map, rs), n: rs.length, won: wonOf(rs), vsFull: againstFull(rs), hits, faked };
     }),
     steady: null,
     sample,
-    nades: repeated(nades, shown.length),
+    nades: repeated(map, shown),
     rounds: first(sample, shown),
   };
 }
@@ -199,13 +206,12 @@ function ctCell(map: string, rounds: RoundBreakdown[]): Statement {
   const held = [...groupBy([...spots.values()].flat(), (s) => `${s.n}|${s.spot}`).values()]
     .filter((same) => seen.length >= STEADY_OF && same.length >= seen.length * STEADY_SHARE && same.length > shown.length && !/^[AB]$/.test(same[0].spot))
     .sort((a, b) => b.length - a.length)[0];
-  // What they throw at the start doesn't depend on who stands where: every round counts.
-  const nades = nadeSpots(map, seen, (g) => g.s <= SETUP_PROBE_S + 5);
   return {
-    lines: groups.map(([, rs]) => ({ kind: "setup", spots: spots.get(rs[0])!, n: rs.length, won: wonOf(rs) })),
+    lines: groups.map(([, rs]) => ({ kind: "setup", spots: spots.get(rs[0])!, n: rs.length, won: wonOf(rs), vsFull: againstFull(rs) })),
     steady: held ? { spot: held[0].spot, players: held[0].n, n: held.length, of: seen.length } : null,
     sample,
-    nades: repeated(nades, seen.length),
+    // What they throw doesn't depend on who stands where: every round counts.
+    nades: repeated(map, seen),
     rounds: first(sample, shown),
   };
 }
@@ -215,24 +221,26 @@ const NADE_ORDER = ["SMOKE", "MOLOTOV", "HE", "FLASH"];
 const NADES_SHOWN = 4;
 
 /** Grenades that come back; a single round shows its own. A smoke is never the one left out. */
-function repeated(spots: NadeSpot[], of: number): PrepNade[] {
+function repeated(map: string, rounds: RoundBreakdown[]): PrepNade[] {
+  const of = rounds.length;
   const rank = (n: PrepNade) => NADE_ORDER.indexOf(n.type);
-  return [...groupBy(spots, (n) => `${n.type}|${n.place}`).values()]
-    .map((same): PrepNade => {
-      const hits = same.flatMap((n) => n.hits);
-      const byRound = [...groupBy(hits, (h) => h.r).values()];
+  return nadeUse(map, rounds)
+    .filter((n) => of === 1 || (n.n >= 2 && n.n * 2 >= of))
+    .map((n): PrepNade => {
+      const [one, two] = n.throwers;
+      const hits = new Set(n.hits.map((h) => h.g));
       return {
-        type: same[0].type,
-        place: same[0].place,
-        n: byRound.length,
+        type: n.type,
+        place: n.place,
+        n: n.n,
         of,
-        times: Math.max(1, median(byRound.map((h) => h.length))),
-        s: median(byRound.map((h) => Math.min(...h.map((x) => x.g.s)))),
-        by: biggest(groupBy(hits, (h) => h.g.by))![0],
-        marks: same.filter((n) => of === 1 || n.n >= 2),
+        times: n.perRound,
+        s: n.s,
+        by: [one, ...(two && one.n * 2 <= n.n ? [two] : [])].map((x) => x.steamId),
+        // As many circles on the map as the text says.
+        marks: nadeSpots(map, n.rounds, (g) => hits.has(g)).slice(0, n.perRound),
       };
     })
-    .filter((n) => of === 1 || (n.n >= 2 && n.n * 2 >= of))
     .sort((a, b) => rank(a) - rank(b) || b.n - a.n || a.s - b.s)
     .filter((n, i) => i < NADES_SHOWN || n.type === "SMOKE")
     .slice(0, NADES_SHOWN + 1);
@@ -249,7 +257,7 @@ export function buildPrep(report: AntiStratReport, map: string): PrepCell[] {
       const mine = rounds.filter((r) => r.side === side && moment.get(r) === m);
       const buys = [...groupBy(mine, (r) => r.buy)].map(([buy, rs]) => ({ buy, n: rs.length })).sort((a, b) => b.n - a.n);
       const seen: Statement = mine.length === 0 ? { lines: [], steady: null, sample: null, nades: [], rounds: [] } : side === "T" ? tCell(map, mine) : ctCell(map, mine);
-      cells.push({ moment: m, side, of: mine.length, wins: wonOf(mine), buys: m === "afterLoss" || m === "afterWin" ? buys : [], ...seen });
+      cells.push({ moment: m, side, of: mine.length, wins: wonOf(mine), vsFull: againstFull(mine), buys: m === "afterLoss" || m === "afterWin" ? buys : [], ...seen });
     }
   }
   return cells;

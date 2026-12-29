@@ -1,12 +1,12 @@
 import { ArrowRight } from "lucide-react";
 import { ReplayLink } from "@/components/studio";
-import { SIDE_VAR } from "@/components/studio/tones";
 import type { Habit } from "@/lib/team/habits";
 import { PLAN_ANY } from "@/lib/team/plan";
 import { cn } from "@/lib/utils/cn";
+import { mapDisplayName } from "@/lib/utils/mapNames";
 import { Fold, FoldBody, FoldCover } from "./fold";
 import { HabitPicture, hasPicture } from "./habit-picture";
-import { habitView } from "./habit-view";
+import { habitColor, habitView } from "./habit-view";
 import { AddToPlan } from "./plan";
 import type { SheetContext } from "./prep-grid";
 
@@ -14,24 +14,24 @@ import type { SheetContext } from "./prep-grid";
 export function HabitList({ ctx, habits }: { ctx: SheetContext; habits: Habit[] }) {
   return (
     <ol className="flex min-w-0 grow flex-col divide-y divide-[var(--border)]">
-      {habits.map((h) => (
-        <HabitRow key={h.kind} ctx={ctx} habit={h} />
+      {habits.map((h, i) => (
+        <HabitRow key={h.kind} ctx={ctx} habit={h} first={i === 0} />
       ))}
     </ol>
   );
 }
 
-function HabitRow({ ctx, habit: h }: { ctx: SheetContext; habit: Habit }) {
+function HabitRow({ ctx, habit: h, first }: { ctx: SheetContext; habit: Habit; first: boolean }) {
   const view = habitView(ctx.t, ctx.names, h, ctx.maps);
   const picture = hasPicture(ctx, h);
   const r = h.rounds[0];
   return (
-    <Fold>
+    <Fold start={first}>
       <li className={cn("grid min-w-0 grow grid-cols-[minmax(0,1fr)]", picture && "@[40rem]/studio:grid-cols-[minmax(0,1fr)_168px]")}>
         <div className="flex min-w-0 flex-col justify-center gap-1.5 px-3 py-2.5 sm:px-5 @[40rem]/studio:pr-3">
           <div className="relative -mx-3 -my-2.5 grid min-w-0 grid-cols-[80px_minmax(0,1fr)] gap-x-3 px-3 py-2.5 @[40rem]/studio:m-0 @[40rem]/studio:p-0">
             <div>
-              <b className="block font-mono text-[28px] font-semibold leading-none tracking-[-0.05em] tabular-nums" style={{ color: SIDE_VAR[h.side] }}>
+              <b className="block font-mono text-[28px] font-semibold leading-none tracking-[-0.05em] tabular-nums" style={{ color: habitColor(h) }}>
                 {view.value}
               </b>
               <span className="mt-1 block whitespace-nowrap font-mono text-xs leading-none text-[var(--text-secondary)]">{view.unit}</span>
@@ -72,5 +72,60 @@ function HabitRow({ ctx, habit: h }: { ctx: SheetContext; habit: Habit }) {
         )}
       </li>
     </Fold>
+  );
+}
+
+/** A map without a demo: what they do on every map, side by side, each map's own count under it. */
+export function HabitCards({ ctx, habits }: { ctx: SheetContext; habits: Habit[] }) {
+  return (
+    <ol className="grid grid-cols-[minmax(0,1fr)] gap-px bg-[var(--border)] @[60rem]/studio:auto-cols-fr @[60rem]/studio:grid-flow-col @[60rem]/studio:grid-cols-none">
+      {habits.map((h) => {
+        const view = habitView(ctx.t, ctx.names, h, ctx.maps);
+        const r = h.rounds[0];
+        return (
+          <li key={h.kind} className="flex min-w-0 flex-col bg-[var(--surface-1)]">
+            <div className="flex grow flex-col gap-2 px-3 py-4 sm:px-5">
+              <div className="flex items-baseline gap-2">
+                <b className="font-mono text-[34px] font-semibold leading-none tracking-[-0.05em] tabular-nums" style={{ color: habitColor(h) }}>
+                  {view.value}
+                </b>
+                <span className="font-mono text-xs text-[var(--text-secondary)]">{view.unit}</span>
+              </div>
+              <h3 className="font-display text-[19px] font-semibold leading-tight">{view.title}</h3>
+              <p className="flex flex-wrap gap-x-3 text-sm leading-snug text-[var(--text-secondary)]">
+                {view.facts.map((f) => (
+                  <span key={f}>{f}</span>
+                ))}
+              </p>
+              {view.answer && (
+                <b className="flex items-start gap-1.5 text-[15px] font-semibold leading-tight">
+                  <ArrowRight aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
+                  {view.answer}
+                </b>
+              )}
+              <div className="mt-auto flex items-center gap-2 pt-2">
+                {r && <ReplayLink size="icon" target={{ matchId: r.matchId, round: r.round, tick: r.tick }} />}
+                <AddToPlan map={PLAN_ANY} side={view.ours} text={view.answer ?? view.title} />
+              </div>
+            </div>
+            {(h.perMap?.length ?? 0) > 1 && (
+              <dl className="grid border-t border-[var(--border)] text-sm">
+                {h.perMap!.map((m) => (
+                  <div key={m.map} className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 sm:px-5">
+                    <dt className="truncate">{mapDisplayName(m.map)}</dt>
+                    <dd aria-hidden className="h-2 rounded-full bg-[var(--surface-3)]">
+                      <span className="block h-full rounded-full" style={{ width: `${(m.n / m.of) * 100}%`, background: habitColor(h) }} />
+                    </dd>
+                    <dd className="font-mono tabular-nums">
+                      {m.n}/{m.of}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </li>
+        );
+      })}
+    </ol>
   );
 }

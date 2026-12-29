@@ -74,3 +74,13 @@ export function applyPlanOp(lines: PlanLine[], op: PlanOp, newId: string): PlanR
   if (!lines.some((l) => l.id === op.id)) return { ok: false, error: "gone" };
   return { ok: true, lines: lines.map((l) => (l.id === op.id ? { ...l, text: op.text } : l)) };
 }
+
+/** The plan as a message for the team's chat; a half without lines is left out. */
+export function planText({ title, sides, lines, map, url }: { title: string; sides: Record<PlanLine["side"], string>; lines: PlanLine[]; map: string; url: string }): string {
+  const halves = (["CT", "T"] as const).flatMap((side) => {
+    const own = planOf(lines, map, side);
+    return own.length > 0 ? [`**${sides[side]}**`, ...own.map((l) => `- ${l.text}`)] : [];
+  });
+  // <…> keeps Discord from adding a preview of a page only the team can open.
+  return [`**${title}**`, ...halves, `<${url}>`].join("\n");
+}

@@ -8,7 +8,7 @@ import type { AntiStratReport, RoundBreakdown } from "@/lib/team/antistrat";
 import { cellView } from "@/components/team/rival/cell-view";
 import { habitView } from "@/components/team/rival/habit-view";
 import { buildHabits, type Habit } from "@/lib/team/habits";
-import { PLAN_ANY, PLAN_LINES_MAX, PLAN_TEXT_MAX, applyPlanOp, parsePlan, planHas, planOf, planOpSchema, type PlanLine, type PlanOp } from "@/lib/team/plan";
+import { PLAN_ANY, PLAN_LINES_MAX, PLAN_TEXT_MAX, applyPlanOp, parsePlan, planHas, planOf, planOpSchema, planText, type PlanLine, type PlanOp } from "@/lib/team/plan";
 import { approach, buildPrep, typicalRounds, type PrepCell } from "@/lib/team/prep";
 
 const MAP = "de_mirage";
@@ -55,6 +55,9 @@ const range = (from: number, n: number) => Array.from({ length: n }, (_, i) => f
 type Thrown = RoundBreakdown["thrown"][number];
 const nade = (type: string, place: string, s: number, over: Partial<Thrown> = {}): Thrown => ({ type, place, s, by: "p1", from: null, x: 0, y: 0, fx: 100, fy: 0, ...over });
 const stand = (places: string[]): RoundBreakdown["positions"] => places.map((place, i) => ({ steamId: P[i], place, x: i * 500, y: 0 }));
+type Duel = RoundBreakdown["duels"][number];
+/** A frag at `s`: `ours` = one of theirs fell. */
+const duel = (s: number, ours: boolean, kPlace: string, vPlace: string): Duel => ({ s, ours, killer: ours ? "e1" : "p1", victim: ours ? "p2" : "e1", k: [0, 0, 0], v: [100, 0, 0], kPlace, vPlace }) as unknown as Duel;
 const via = (path: string[], ids = P): RoundBreakdown["paths"] => ids.map((steamId) => ({ steamId, path, onSite: true, points: [[0, 0, 0]] }));
 
 export function run(check: (label: string, ok: boolean) => void): void {
@@ -112,11 +115,19 @@ export function run(check: (label: string, ok: boolean) => void): void {
     // Rounds 3+: a pistol one round before would make the first another moment.
     const mix = (b: number, bWon: number, a: number, aWon: number) => [...range(3, b).map((nr, i) => goes(nr, "B", i < bWon)), ...range(3 + b, a).map((nr, i) => goes(nr, "A", i < aWon))];
     const good = pick(on(mix(7, 6, 2, 0)).top, "aim")!;
-    check("aim: they win there, three on that site", good.n === 7 && good.of === 9 && good.won === 6 && good.answer?.site === "B" && say(good).answer === "Trzech na B" && say(good).facts.join(" | ") === "wygrane 6/7 | na A 2/9, wygrane 0/2" && say(good).ours === "CT");
+    check("aim: they win there, three on that site", good.n === 7 && good.of === 9 && good.won.n === 6 && good.answer?.site === "B" && say(good).answer === "Trzech na B" && say(good).facts.join(" | ") === "wygrane 6/7 | na A 2/9, wygrane 0/2" && say(good).ours === "CT");
     const bad = pick(on([...mix(4, 0, 3, 3), goes(20, "B", false), goes(21, "B", false)]).top, "aim")!;
-    check("aim: they die there and win on the other, three on the other", bad.site === "B" && bad.answer?.site === "A" && say(bad).title === "Full na B, a wygrywają na A" && bad.rounds.every((r) => r.aim === "A"));
-    check("aim: half won proves nothing", pick(on(mix(6, 3, 2, 1)).top, "aim")!.answer === null);
+    check("aim: they die there: said, never an answer", bad.site === "B" && bad.answer === null && say(bad).title === "Full na B, a wygrywają na A");
+    const against = (theirBuy: "full" | "eco", won: boolean, nr: number) => ({ ...goes(nr, "B", won), theirBuy });
+    const easy = pick(on([...range(3, 4).map((nr) => against("eco", true, nr)), ...range(7, 4).map((nr) => against("full", nr === 7, nr))]).top, "aim")!;
+    check("aim: wins over ecos are not wins against a full", easy.wonFull && easy.won.n === 1 && easy.won.of === 4 && easy.answer === null && say(easy).facts[0] === "wygrane vs full 1/4");
+    const men = (nr: number, b: number, won: boolean) => ({ ...goes(nr, "B", won), theirsOnSite: { A: 5 - b, B: b } });
+    const held = pick(on([men(3, 3, false), men(4, 3, false), ...range(5, 5).map((nr) => men(nr, 2, true))]).top, "aim")!;
+    check("aim: three on the site stopped them, two did not", held.answer?.site === "B" && say(held).facts[1] === "trzech na B broni 2/2, mniej 0/5");
+    const worse = pick(on([men(3, 3, true), men(4, 3, true), ...range(5, 3).map((nr) => men(nr, 2, true)), men(8, 2, false), men(9, 2, false)]).top, "aim")!;
+    check("aim: three did no better, so nobody is told to stack", worse.answer === null && worse.held === null);
     check("aim: under six fulls a fraction without an answer", ((h) => h.answer === null && !h.solid && say(h).value === "3/3")(pick(on(mix(3, 3, 0, 0)).top, "aim")!));
+    check("aim: half won proves nothing", pick(on(mix(6, 3, 2, 1)).top, "aim")!.answer === null);
     check("aim: as often A as B is no favourite", pick(on(mix(4, 4, 4, 0)).top, "aim") === undefined);
   }
   {
@@ -125,9 +136,13 @@ export function run(check: (label: string, ok: boolean) => void): void {
     const open = pick(on(smokes(8, 0)).top, "window")!;
     check("window: gone 18 s after it lands, go then", open.n === 8 && open.clearS === 29 && say(open).title === "Smoke Con znika o 1:26" && say(open).answer === "Wchodźcie na Con po 1:26" && say(open).ours === "T");
     check("window: one man behind it", open.alone?.n === 8 && say(open).facts.includes("Con: 1 gracz 8/8"));
-    const again = pick(on(smokes(8, 2)).top, "window")!;
-    check("window: a second smoke closes it, no answer", again.again === 2 && again.answer === null && say(again).facts[0] === "zaraz drugi 2/8");
-    check("window: few rounds, no answer", pick(on(smokes(4, 0)).top, "window")?.answer === null);
+    // Whoever goes in at once dies; once a fire has held them, the defenders fall later.
+    const trap = (fire: number) => smokes(8, 0).map((r, i) => (i < 3 ? { ...r, thrown: [...r.thrown, ...(i < fire ? [nade("MOLOTOV", "Connector", r.thrown[0].s + 20)] : [])], duels: [duel(r.thrown[0].s + 19, false, "Connector", "Connector"), duel(r.thrown[0].s + 40, true, "Connector", "Connector")] } : r));
+    const shut = pick(on(trap(3)).top, "window")!;
+    check("window: they wait behind it, never told to go in at once", shut.mode === "held" && say(shut).title === "Po smoku Con czekają" && say(shut).facts.join(" | ") === "schodzi o 1:26 | wchodzący od razu giną 3:0 | molotov 3/8 | pęka ok. 1:04" && say(shut).answer === "Na Con dopiero po molotowie");
+    check("window: no fire each time, no answer", pick(on(trap(2)).top, "window")!.answer === null);
+    check("window: closed again and nobody died there says nothing", pick(on(smokes(8, 4)).top, "window") === undefined);
+    check("window: few rounds, no answer", pick(on(smokes(4, 0)).top, "window") === undefined);
   }
   {
     // Signs are looked for by hand, one map each.
@@ -135,10 +150,38 @@ export function run(check: (label: string, ok: boolean) => void): void {
     const b = (nr: number, aim: "A" | "B", thrown: Thrown[]) => ({ ...round(nr, "T"), aim, thrown, paths: via(["Banana", "BombsiteB"]) });
     const shown = [...range(3, 6).map((nr) => b(nr, "B", [banana])), ...range(9, 4).map((nr) => b(nr, "A", []))];
     const sign = pick(on(shown, "de_inferno").top, "sign")!;
-    check("sign: the CT smoke from Banana means B", sign.n === 6 && sign.of === 6 && sign.without.n === 0 && say(sign).answer === "A rotuje od razu");
+    check("sign: the CT smoke from Banana means B", sign.n === 6 && sign.of === 6 && sign.without.n === 0 && say(sign).answer === "A rotuje, jeden zostaje na Arch");
     check("sign: thrown from the site it guards a plant", pick(on(shown.map((r) => ({ ...r, thrown: r.thrown.map((g) => ({ ...g, from: "Bombsite B" })) })), "de_inferno").top, "sign") === undefined);
     check("sign: they go there anyway, so it says nothing", pick(on(shown.map((r) => ({ ...r, aim: "B" as const })), "de_inferno").top, "sign") === undefined);
+    const out = (nr: number, n: number, aim: "A" | "B" | null) => ({ ...round(nr, "T"), aim, thrown: range(0, n).map((i) => nade("SMOKE", "Outside", 5 + i)), paths: via(n >= 2 ? ["Outside", "Secret"] : ["Lobby"]) });
+    const secret = pick(on([out(3, 2, "B"), out(4, 3, "A"), out(5, 2, "B"), out(6, 2, "A"), out(7, 1, null), out(8, 1, "A"), out(9, 0, "B")], "de_nuke").top, "sign")!;
+    check("sign: two smokes Outside, as many on the picture, both sites after it", say(secret).title === "2 smoki Outside → Secret" && secret.points.length === 2 && say(secret).facts.join(" | ") === "do 1:40 | bez tego 0/3 | dalej B 2 · A 2");
     check("sign: never on a map without one", pick(on(shown).top, "sign") === undefined);
+  }
+
+  {
+    // First frag Outside or nothing.
+    const open = (nr: number, got: boolean, won: boolean, s = 20) => ({ ...round(nr, "T"), won, duels: [duel(s, !got, "Silo", "Outside")] });
+    const h = pick(on([open(3, true, true, 13), open(4, true, true), open(5, true, true), open(6, true, false), ...range(7, 6).map((nr) => open(nr, false, false))], "de_nuke").top, "opening")!;
+    check("opening: nothing without the first frag, and where they look for it", h.n === 0 && h.of === 6 && h.with.n === 3 && h.with.of === 4 && h.place === "Outside" && h.first.n === 4 && say(h).title === "Bez pierwszego fraga nie wygrywają");
+    check("opening: their peek does not win its duels, no answer", h.answer === null);
+    const sure = pick(on([...range(3, 4).map((nr) => open(nr, true, true)), ...range(7, 6).map((nr) => ({ ...round(nr, "T"), duels: [duel(50, true, "Ramp", "Ramp")] }))], "de_nuke").top, "opening")!;
+    check("opening: hold still there until it is over", say(sure).answer === "Outside: bez wychylania do 1:35, uwaga na Silo" && say(sure).ours === "CT");
+    check("opening: they win without it as well", pick(on([...range(3, 4).map((nr) => open(nr, true, true)), ...range(7, 6).map((nr) => open(nr, false, nr < 10))], "de_nuke").top, "opening") === undefined);
+  }
+  {
+    // Smokes on the A half, five men on B.
+    const loud = (nr: number, aim: "A" | "B", ids = 1) => ({ ...round(nr, "T"), aim, site: aim, hitS: 70, thrown: [nade("SMOKE", "TopofMid", 30), nade("MOLOTOV", "TopofMid", 40)], paths: [...via(["TopofMid", "Arch", "CTSpawn", "BombsiteB"], P.slice(0, ids)), ...via(["Banana", "BombsiteB"], P.slice(ids))] });
+    const f = pick(on([...range(3, 4).map((nr) => loud(nr, "B")), ...range(7, 2).map((nr) => loud(nr, "A"))], "de_inferno").top, "fake")!;
+    check("fake: grenades mid, all the same B", f.site === "B" && f.n === 4 && f.of === 6 && say(f).answer === "B nie rotuje po samych granatach");
+    check("fake: two of them coming that way is a split", pick(on([...range(3, 4).map((nr) => loud(nr, "B", 2)), ...range(7, 2).map((nr) => loud(nr, "A"))], "de_inferno").top, "fake") === undefined);
+  }
+  {
+    const early = (nr: number, got: boolean) => ({ ...round(nr, "CT"), duels: [duel(12, !got, "BombsiteA", "TopofMid")] });
+    const quiet = (nr: number) => round(nr, "CT");
+    const h = pick(on([...range(3, 6).map((nr) => early(nr, true)), ...range(9, 6).map(quiet)]).top, "pick")!;
+    check("pick: frags at one place at the start", h.n === 6 && h.of === 12 && h.duels.of === 6 && h.answer?.key === "smokeFirst");
+    check("pick: even fights are no pick", pick(on([...range(3, 6).map((nr) => early(nr, nr % 2 === 0)), ...range(9, 6).map(quiet)]).top, "pick") === undefined);
   }
 
   // ── Habits: every map.
@@ -147,18 +190,21 @@ export function run(check: (label: string, ok: boolean) => void): void {
     const all = [...range(3, early).map((nr) => entry("m1", nr, 25)), ...range(3 + early, late).map((nr, i) => entry(i % demos ? "m2" : "m1", nr, 70))];
     return pick(buildHabits({ all: [reportOf(all)], open: null }).top, "tempo")!;
   };
-  check("tempo: never before 1:15, no early rotation", tempo(0, 12).pace === "slow" && say(tempo(0, 12), 2).answer === "Bez rotacji przed 1:15" && say(tempo(0, 12), 2).scope === "z 2 map" && say(tempo(0, 12), 1).scope === null);
+  const slow = tempo(0, 12);
+  check("tempo: never before 1:15, rotate only on three", slow.pace === "slow" && slow.n === 12 && say(slow, 2).title === "Wchodzą późno: zwykle 0:45" && say(slow, 2).facts[0] === "przed 1:15 ani razu" && say(slow, 2).answer === "Przed 1:15 rotujcie tylko, gdy widać trzech" && say(slow, 2).scope === "z 2 map" && say(slow, 1).scope === null);
+  check("tempo: one early entry is said", ((h) => h.n === 19 && say(h).facts[0] === "po 1:15 19/20")(tempo(1, 19)));
   check("tempo: one demo or few entries is only a fraction", tempo(0, 12, 1).pace === null && tempo(0, 8).answer === null && say(tempo(0, 8)).title === "Wejścia przed 1:15");
   check("tempo: rushing in half of them", tempo(6, 6).pace === "fast" && tempo(6, 6).answer === null);
   {
     const fulls = (side: "T" | "CT", n: number, awp: number, from = 3) => range(from, n).map((nr, i) => ({ ...round(nr, side), awp: i < awp ? "p1" : null }));
     const awp = (rounds: RoundBreakdown[]) => pick(buildHabits({ all: [reportOf(rounds)], open: null }).top, "awp")!;
     const def = awp([...fulls("CT", 12, 9), ...fulls("T", 12, 1, 30)]);
-    check("awp: defence only, so long angles are ours", def.steamId === "p1" && def.n === 9 && def.of === 12 && say(def).title === "AWP w obronie: zed" && say(def).facts[0] === "w ataku 1/12" && say(def).ours === "CT" && def.answer != null);
-    check("awp: on both sides there is no answer", awp([...fulls("CT", 12, 9), ...fulls("T", 12, 6, 30)]).answer === null);
+    check("awp: none when they attack, so our defence holds long", def.mode === "attack" && def.n === 11 && def.of === 12 && say(def).title === "Gdy atakują, prawie bez AWP" && say(def).facts[0] === "w obronie zed 9/12" && say(def).ours === "CT" && def.answer != null);
+    const both = awp([...fulls("CT", 12, 9), ...fulls("T", 12, 6, 30)]);
+    check("awp: on both sides only who has it", both.mode === "who" && both.answer === null && say(both).title === "Ich AWP w obronie: zed" && say(both).facts[0] === "w ataku 6/12");
     check("awp: too few attacks seen, no answer", awp([...fulls("CT", 12, 9), ...fulls("T", 5, 0, 30)]).answer === null);
     const none = awp([...fulls("CT", 12, 1), ...fulls("T", 12, 0, 30)]);
-    check("awp: hardly ever one", none.steamId === null && say(none).title === "Prawie nie grają AWP" && say(none).value === "1/24");
+    check("awp: hardly ever one", none.mode === "none" && say(none).title === "Prawie nie grają AWP" && say(none).value === "23/24");
   }
   {
     const lost = (matchId: string): RoundBreakdown[] => [{ ...round(1, "T"), matchId, buy: "pistol" }, { ...round(2, "T"), matchId, buy: "force", won: matchId === "m1" }];
@@ -171,7 +217,7 @@ export function run(check: (label: string, ok: boolean) => void): void {
     const many = [...range(3, 9).map((nr) => ({ ...goes(nr, "B", true), site: "B" as const, hitS: 70 })), ...range(15, 9).map((nr) => ({ ...round(nr, "CT"), awp: "p1", thrown: [nade("SMOKE", "Connector", 10)] }))];
     const top = on(many).top;
     check("top: at most five, one of a kind, an answer goes before a bare fact", top.length <= 5 && new Set(top.map((h) => h.kind)).size === top.length && top[0].kind === "aim" && top.findIndex((h) => !h.answer) >= top.filter((h) => h.answer).length);
-    check("top: an answer only with six tries and more than half", top.every((h) => !h.answer || (h.of >= 6 && (h.kind === "tempo" ? h.n * 2 < h.of : h.n * 2 > h.of))));
+    check("top: an answer only with six tries and more than half", top.every((h) => !h.answer || (h.of >= 6 && (h.kind === "opening" || h.kind === "pick" || h.kind === "push" || h.n * 2 > h.of))));
   }
 
   // ── The plan: one change at a time.
@@ -194,6 +240,7 @@ export function run(check: (label: string, ok: boolean) => void): void {
   for (let i = 0; i < PLAN_LINES_MAX; i++) full = apply(full, add(`l${i}`), `f${i}`);
   const over = applyPlanOp(full, add("one more"), "z");
   check("plan: a side is capped, the other is not", full.length === PLAN_LINES_MAX && !over.ok && over.error === "limit" && applyPlanOp(full, add("ok", "T"), "z").ok);
+  check("plan: as a message, a half without lines left out", planText({ title: "Orka", sides: { CT: "Bronimy", T: "Atakujemy" }, lines: [plan[0]], map: MAP, url: "https://x/y" }) === "**Orka**\n**Bronimy**\n- Czterech na B\n<https://x/y>");
   check("plan: bad changes refused", !op({ op: "add", map: MAP, side: "CT", text: "  " }) && !op({ op: "add", map: MAP, side: "CT", text: "x".repeat(PLAN_TEXT_MAX + 1) }) && !op({ op: "add", map: "../x", side: "CT", text: "x" }) && !op({ op: "set", lines: [] }));
   const wide = [{ id: "a", map: PLAN_ANY, side: "CT" as const, text: "Bez rotacji" }, { id: "b", map: MAP, side: "CT" as const, text: "Trzech na B" }];
   check("plan: a line for every map stands in the plan of each", planOf(wide, MAP, "CT").length === 2 && planOf(wide, "de_nuke", "CT").map((l) => l.id).join() === "a" && planOf(wide, PLAN_ANY, "CT").length === 1 && planOf(wide, MAP, "T").length === 0);
