@@ -36,7 +36,7 @@ export const teamMatchPl = {
   hit: "Wejście {site}",
   plant: "Plant {site}",
   retakeOf: "retake {n}",
-  endWiped: "Rywale wybici",
+  endWiped: "Przeciwnicy wybici",
   endWipedUs: "Drużyna wybita",
   endDefused: "Bomba rozbrojona",
   endExploded: "Bomba wybuchła",

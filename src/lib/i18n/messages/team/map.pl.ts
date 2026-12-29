@@ -35,7 +35,7 @@ export const teamMapPl = {
   detailsRounds: "Przebieg",
   once: "Zagrane raz",
   from: "z {place}",
-  factAgainst: "Gdzie stał rywal",
+  factAgainst: "Gdzie stał przeciwnik",
   factDeaths: "Śmierci: {n}",
   factFirst: "pierwsza w rundzie",
   factAwp: "od AWP",

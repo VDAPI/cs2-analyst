@@ -423,7 +423,8 @@ export function whyInsights(t: TFunction, report: AntiStratReport, whose: "ours"
     const rate = successRate(report.rounds, g.reason);
     // Word joiners: a nickname like "oh-_-" must not break in the middle.
     const facts = sharedFacts(t, g, (id) => nameOf(id).replaceAll("-", "\u2060-\u2060"), (p) => shortPlace(map, p));
-    return [...(rate && rate.of > g.rounds.length ? [t(`teamMatch.rate.${g.reason as "advantage" | "postPlant" | "retake"}`, { n: `${rate.won}/${rate.of}` })] : []), ...facts].slice(0, MAX_FACTS + 1).join(" · ");
+    return [// Said only when every lost one of them is in this group: "10 of 15" next to four rounds would not add up.
+      ...(rate && rate.of > g.rounds.length && rate.of - rate.won === g.rounds.length ? [t(`teamMatch.rate.${g.reason as "advantage" | "postPlant" | "retake"}`, { n: `${rate.won}/${rate.of}` })] : []), ...facts].slice(0, MAX_FACTS + 1).join(" · ");
   };
   return {
     rows: top.map((g, i): Insight => {

@@ -55,10 +55,6 @@ function mapMarks(ctx: SheetContext, h: Habit): Marks | null {
     case "window": {
       const from = h.rounds.flatMap((r) => r.thrown).find((g) => g.type === "SMOKE" && g.x != null && g.fx != null && Math.hypot(g.x - h.x, g.y! - h.y) < 200);
       const smoke = { type: "SMOKE", x: h.x, y: h.y, from: from ? { x: from.fx!, y: from.fy! } : null };
-      if (h.mode === "held") {
-        const fell = h.rounds.flatMap((r) => r.duels.filter((d) => !d.ours && d.killer && d.s >= h.clearS - 4 && d.s <= h.clearS + 16 && Math.hypot(d.v[0] - h.x, d.v[1] - h.y) < 900));
-        return { nades: [smoke], ...shots(fell, "CT") };
-      }
       return {
         nades: [smoke],
         players: h.alone ? h.rounds.slice(0, 1).flatMap((r) => standing(r, (p) => spotName(ctx.lanes, p) === h.alone!.spot)) : [],

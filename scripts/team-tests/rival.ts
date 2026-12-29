@@ -115,16 +115,18 @@ export function run(check: (label: string, ok: boolean) => void): void {
     // Rounds 3+: a pistol one round before would make the first another moment.
     const mix = (b: number, bWon: number, a: number, aWon: number) => [...range(3, b).map((nr, i) => goes(nr, "B", i < bWon)), ...range(3 + b, a).map((nr, i) => goes(nr, "A", i < aWon))];
     const good = pick(on(mix(7, 6, 2, 0)).top, "aim")!;
-    check("aim: they win there, three on that site", good.n === 7 && good.of === 9 && good.won.n === 6 && good.answer?.site === "B" && say(good).answer === "Trzech na B" && say(good).facts.join(" | ") === "wygrane 6/7 | na A 2/9, wygrane 0/2" && say(good).ours === "CT");
+    check("aim: they win there, three on that site", good.n === 7 && good.of === 9 && good.won.n === 6 && good.answer?.key === "stack" && good.answer.site === "B" && say(good).answer === "Trzech na B" && say(good).facts.join(" | ") === "wygrane 6/7 | na A 2/9, wygrane 0/2" && say(good).ours === "CT");
     const bad = pick(on([...mix(4, 0, 3, 3), goes(20, "B", false), goes(21, "B", false)]).top, "aim")!;
-    check("aim: they die there and win on the other site: nobody leaves it", bad.site === "B" && bad.answer?.key === "stayPut" && say(bad).title === "Full na B, a wygrywają na A" && say(bad).facts.join() === "bez pistoletów wygrane: na B 0/6, na A 3/3" && say(bad).answer === "Nie ściągajcie ludzi z A na B");
+    check("aim: they lose there and win on the other site; no place they die at, no advice", bad.site === "B" && bad.answer === null && say(bad).title === "Fulle na B, a wygrywają na A" && say(bad).facts.join() === "bez pistoletów wygrane: na B 0/6, na A 3/3");
+    const falls = (at: number) => pick(on([...range(3, 6).map((nr, i) => ({ ...goes(nr, "B", false), duels: i < at ? [duel(40, true, "Market", "Market")] : [] })), ...range(9, 3).map((nr) => goes(nr, "A", true))]).top, "aim")!;
+    check("aim: the place they fall at in half of those rounds is the one to hold", say(falls(3)).answer?.startsWith("Trzymajcie ") === true && say(falls(3)).facts[1]?.endsWith("×3 w 3 rundach") && falls(2).answer === null);
     check("aim: a few losses there prove nothing", pick(on(mix(4, 0, 3, 3)).top, "aim")!.answer === null);
     const against = (theirBuy: "full" | "eco", won: boolean, nr: number) => ({ ...goes(nr, "B", won), theirBuy });
     const easy = pick(on([...range(3, 4).map((nr) => against("eco", true, nr)), ...range(7, 4).map((nr) => against("full", nr === 7, nr))]).top, "aim")!;
     check("aim: wins over ecos are not wins against a full", easy.wonFull && easy.won.n === 1 && easy.won.of === 4 && easy.answer === null && say(easy).facts[0] === "wygrane vs full 1/4");
     const men = (nr: number, b: number, won: boolean) => ({ ...goes(nr, "B", won), theirsOnSite: { A: 5 - b, B: b } });
     const held = pick(on([men(3, 3, false), men(4, 3, false), ...range(5, 5).map((nr) => men(nr, 2, true))]).top, "aim")!;
-    check("aim: three on the site stopped them, two did not", held.answer?.site === "B" && say(held).facts[1] === "o 1:15 trzech na B broni 2/2, mniej 0/5");
+    check("aim: three on the site stopped them, two did not", held.answer?.key === "stack" && say(held).facts[1] === "o 1:15 trzech na B broni 2/2, mniej 0/5");
     const worse = pick(on([men(3, 3, true), men(4, 3, true), ...range(5, 3).map((nr) => men(nr, 2, true)), men(8, 2, false), men(9, 2, false)]).top, "aim")!;
     check("aim: three did no better, so nobody is told to stack", worse.answer === null && worse.held === null);
     check("aim: under six fulls a fraction without an answer", ((h) => h.answer === null && !h.solid && say(h).value === "3/3")(pick(on(mix(3, 3, 0, 0)).top, "aim")!));
@@ -137,12 +139,9 @@ export function run(check: (label: string, ok: boolean) => void): void {
     const open = pick(on(smokes(8, 0)).top, "window")!;
     check("window: gone 18 s after it lands, go then", open.n === 8 && open.clearS === 29 && say(open).title === "Smoke Con znika o 1:26" && say(open).answer === "Wchodźcie na Con po 1:26" && say(open).ours === "T");
     check("window: one man behind it", open.alone?.n === 8 && say(open).facts.includes("Con: 1 gracz 8/8"));
-    // Whoever goes in at once is shot by the one man behind it.
-    const trap = (men: number) => smokes(8, 4).map((r, i) => (i < men ? { ...r, duels: [duel(r.thrown[0].s + 19, false, "Connector", "Connector")] } : r));
-    const shut = pick(on(trap(3)).top, "window")!;
-    check("window: one man shoots whoever comes first, so go in together", shut.mode === "held" && shut.n === 8 && shut.rounds.length === 3 && say(shut).title === "Con pilnuje jeden, za smokiem" && say(shut).facts.join(" | ") === "schodzi o 1:26 | wchodzący od razu giną 3:0" && say(shut).answer === "Con: wchodźcie we dwóch naraz, nie po jednym");
-    check("window: once is no trap", pick(on(trap(1)).top, "window") === undefined);
-    check("window: two men there are not one", pick(on(trap(3).map((r) => ({ ...r, positions: stand(["Bombsite A", "Bombsite A", "Connector", "Connector", "Bombsite B"]) }))).top, "window") === undefined);
+    // One man behind it who shoots whoever comes in: the rounds never showed that two at once beat him.
+    const trap = smokes(8, 4).map((r, i) => (i < 3 ? { ...r, duels: [duel(r.thrown[0].s + 19, false, "Connector", "Connector")] } : r));
+    check("window: a gap where people die is no advice", pick(on(trap).top, "window") === undefined);
     check("window: closed again and nobody died there says nothing", pick(on(smokes(8, 4)).top, "window") === undefined);
     check("window: few rounds, no answer", pick(on(smokes(4, 0)).top, "window") === undefined);
   }
@@ -168,14 +167,16 @@ export function run(check: (label: string, ok: boolean) => void): void {
     const fight = (nr: number, s: number, got: boolean) => ({ ...round(nr, "T"), duels: [got ? duel(s, false, "Silo", "Outside") : duel(s, true, "Outside", "Outside")] });
     const mix = (got: number, lost: number, laterLost: number, laterGot = 0) => on([...range(3, got).map((nr) => fight(nr, 20, true)), ...range(3 + got, lost).map((nr) => fight(nr, 15, false)), ...range(3 + got + lost, laterLost).map((nr) => fight(nr, 70, false)), ...range(3 + got + lost + laterLost, laterGot).map((nr) => fight(nr, 70, true))], "de_nuke");
     const h = pick(mix(4, 2, 4).top, "opening")!;
-    check("opening: where they win the first duels and lose the later ones", h.n === 4 && h.of === 6 && h.place === "Outside" && h.later.n === 0 && h.later.of === 4 && say(h).title === "Do 1:35 szukają fraga: Outside" && say(h).answer === "Outside: bez wychylania do 1:35, uwaga na Silo" && say(h).ours === "CT");
+    check("opening: where they win the first duels and lose the later ones", h.n === 4 && h.of === 6 && h.place === "Outside" && h.later.n === 0 && h.later.of === 4 && say(h).title === "Do 1:35 wygrywają pojedynki: Outside" && say(h).answer === "Outside: bez wychylania do 1:35, uwaga na Silo" && say(h).ours === "CT");
     check("opening: even at the start is no reason to hide", pick(mix(3, 3, 4).top, "opening") === undefined);
     check("opening: they win there all round long, waiting changes nothing", pick(mix(4, 2, 2, 3).top, "opening") === undefined);
     // Two on B and the AWP on the other side.
     const ct = (nr: number, b: number, won: boolean, awpAt = 0) => ({ ...round(nr, "CT"), won, awp: P[awpAt], plantSite: "B" as const, positions: stand(["Bombsite A", "Bombsite A", ...(b === 3 ? ["Bombsite B"] : ["Bombsite A"]), "Bombsite B", "Bombsite B"]) });
     const thin = (bWon: number, awpAt = 0) => pick(on([...range(3, 5).map((nr, i) => ct(nr, 2, i < bWon, awpAt)), ...range(8, 3).map((nr) => ct(nr, 3, true, awpAt))]).top, "thin");
     const two = thin(2)!;
-    check("thin: two on B, the AWP on A, and it does not hold", two.site === "B" && two.n === 5 && two.of === 8 && say(two).facts.join(" | ") === "z dwoma wygrane 2/5, z trzema 3/3 | zed z AWP poza B 8/8" && say(two).answer === "Full na B, zanim ktoś dołoży" && say(two).ours === "T" && !two.rounds[0].won);
+    check("thin: two on B, the AWP on A, and it does not hold", two.site === "B" && two.n === 5 && two.of === 8 && say(two).facts.join(" | ") === "z dwoma wygrane 2/5, z trzema 3/3 | zed z AWP poza B 8/8" && two.answer === null && say(two).ours === "T" && !two.rounds[0].won);
+    const helped = pick(on([...range(3, 5).map((nr, i) => ({ ...ct(nr, 2, i < 2), shifted: i < 3 ? [{ steamId: P[2], place: "CTSpawn" }] : [] })), ...range(8, 3).map((nr) => ct(nr, 3, true))], "de_inferno").top, "thin");
+    check("thin: the third man comes through CT, so that is where the smoke goes", helped?.helper?.n === 3 && say(helped).answer === "Full na B ze smokiem na CT");
     check("thin: two are enough for them", thin(4) === undefined);
     check("thin: the AWP stands there", thin(2, 4) === undefined);
   }

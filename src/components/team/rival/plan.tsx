@@ -214,7 +214,7 @@ function PlanSide({ map, side }: { map: string; side: PlanLine["side"] }) {
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             maxLength={PLAN_TEXT_MAX}
-            placeholder={shown.length === 0 && side === "CT" ? t("teamRival.planPlaceholder") : t("teamRival.planAdd")}
+            placeholder={t("teamRival.planAdd")}
             aria-label={`${label}: ${t("teamRival.planAdd")}`}
             className="h-11 min-w-0 flex-1 bg-transparent text-base text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none sm:text-[15px]"
           />

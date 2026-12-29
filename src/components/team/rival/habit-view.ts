@@ -44,7 +44,7 @@ function words(t: TFunction, names: Record<string, string>, h: Habit): { title: 
       const { flop } = h;
       return {
         title: wrong ? t("teamRival.habit.aimWrong", { site: h.site, other }) : h.lanes.length > 0 ? t("teamRival.habit.aimVia", { site: h.site, lanes: h.lanes.join(" + ") }) : t("teamRival.habit.aim", { site: h.site }),
-        facts: flop ? [t("teamRival.flop", { site: h.site, other, ...flop.here, m: flop.there.n, ofM: flop.there.of })] : [
+        facts: flop ? [t("teamRival.flop", { site: h.site, other, ...flop.here, m: flop.there.n, ofM: flop.there.of }), ...(flop.dieAt ? [t("teamRival.dieAt", { ...flop.dieAt })] : [])] : [
           t(h.wonFull ? "teamRival.wonFull" : "teamRival.won", { ...h.won }),
           // Why three: said instead of the other site, which has its own line in the full-buy cell.
           ...(h.held
@@ -53,7 +53,7 @@ function words(t: TFunction, names: Record<string, string>, h: Habit): { title: 
               ? [t("teamRival.second", { name: t("teamRival.siteOther", { site: other }), ...h.other })]
               : []),
         ],
-        answer: h.answer && t(`teamRival.answer.${h.answer.key}`, { site: h.answer.site, other: h.site }),
+        answer: h.answer && (h.answer.key === "stack" ? t("teamRival.answer.stack", { site: h.answer.site }) : t("teamRival.answer.holdAt", { place: h.answer.place })),
       };
     }
     case "tempo": {
@@ -78,12 +78,9 @@ function words(t: TFunction, names: Record<string, string>, h: Habit): { title: 
     case "window": {
       const gone = roundClock(h.clearS);
       return {
-        title: h.mode === "open" ? t("teamRival.habit.window", { place: h.place, clock: gone }) : t("teamRival.habit.windowHeld", { place: h.alone?.spot ?? h.place }),
-        facts:
-          h.mode === "open"
-            ? [t("teamRival.clearAfter", { n: h.fire.of - h.fire.n, of: h.fire.of }), ...(h.alone ? [t("teamRival.alone", { ...h.alone })] : [])]
-            : [t("teamRival.goneAt", { clock: gone }), t("teamRival.rushIn", { n: h.fell.in, m: h.fell.out })],
-        answer: h.answer && (h.answer.key === "goAfter" ? t("teamRival.answer.goAfter", { place: h.answer.place, clock: roundClock(h.answer.s) }) : t("teamRival.answer.together", { place: h.answer.place })),
+        title: t("teamRival.habit.window", { place: h.place, clock: gone }),
+        facts: [t("teamRival.clearAfter", { n: h.fire.of - h.fire.n, of: h.fire.of }), ...(h.alone ? [t("teamRival.alone", { ...h.alone })] : [])],
+        answer: t("teamRival.answer.goAfter", { place: h.answer.place, clock: roundClock(h.answer.s) }),
       };
     }
     case "sign":
@@ -110,8 +107,8 @@ function words(t: TFunction, names: Record<string, string>, h: Habit): { title: 
     case "thin":
       return {
         title: t("teamRival.habit.thin", { site: h.site }),
-        facts: [t("teamRival.thinWon", { ...h.won, m: h.more.n, ofM: h.more.of }), t("teamRival.awpAway", { name: names[h.awpAway.steamId] ?? "", site: h.site, n: h.awpAway.n, of: h.awpAway.of })],
-        answer: t("teamRival.answer.goThere", { site: h.site }),
+        facts: [t("teamRival.thinWon", { ...h.won, m: h.more.n, ofM: h.more.of }), t("teamRival.awpAway", { name: names[h.awpAway.steamId] ?? "", site: h.site, n: h.awpAway.n, of: h.awpAway.of }), ...(h.helper ? [t("teamRival.helper", { name: names[h.helper.steamId] ?? "", place: h.helper.place, n: h.helper.n, of: h.helper.of })] : [])],
+        answer: h.answer && t("teamRival.answer.cutOff", { ...h.answer }),
       };
     case "fake":
       return { title: t("teamRival.habit.fake", { place: h.place, site: h.site }), facts: [], answer: h.answer && t("teamRival.answer.stayOn", { site: h.site }) };

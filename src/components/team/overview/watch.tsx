@@ -6,7 +6,7 @@ import { playlistHref } from "@/lib/replay/playlist";
 import type { Moment } from "@/lib/team/overview";
 
 /** Rounds one button plays. */
-const MAX = 8;
+const MAX = 15;
 
 /** The rounds themselves, one after another in the 2D replay; `moments` newest first. */
 export function Watch({ t, locale, title, moments }: { t: TFunction; locale: Locale; title: string; moments: Moment[] }) {

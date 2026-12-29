@@ -740,7 +740,10 @@ function playsView(ctx: ViewContext, pool: RoundBreakdown[], site: MapQuery["bom
     const rs = g.rounds;
     // The round where most of them got in shows the whole play; of equals, one that worked.
     const inside = (r: RoundBreakdown) => plays.get(r)!.lanes.reduce((n, l) => n + l.ids.length, 0);
-    const sample = [...rs].sort((x, y) => inside(y) - inside(x) || Number(y.won) - Number(x.won))[0];
+    // When most of them died on the way, an arrow onto the site would say the opposite.
+    const got = rs.filter((r) => r.hitS != null);
+    const usual = got.length * 2 >= rs.length ? got : rs.filter((r) => r.hitS == null);
+    const sample = [...usual].sort((x, y) => inside(y) - inside(x) || Number(y.won) - Number(x.won))[0];
     const again = rs.length > 1;
     const times = rs.flatMap((r) => r.hitS ?? []).sort((x, y) => x - y);
     const hit = times.length > 0 ? roundClock(median(times)) : "–";
@@ -863,6 +866,12 @@ export function timeToHit(first: NadeUse["first"]): { s: number | null; late: { 
 /** Landing "a", "b", "c" of one entry. */
 const letter = (k: number) => String.fromCharCode(97 + (k % 26));
 
+/** Thrown when they are already on the site in half of the rounds: it warns nobody. */
+const comesLate = (n: NadeUse): boolean => {
+  const { late } = timeToHit(n.first);
+  return late != null && late.n * 2 >= late.of;
+};
+
 function utilityView(ctx: ViewContext, rounds: RoundBreakdown[], side: Side, type: NadeFilter | null): ViewData {
   const b = new Builder(ctx);
   const { t, map } = b;
@@ -870,7 +879,7 @@ function utilityView(ctx: ViewContext, rounds: RoundBreakdown[], side: Side, typ
   const signed = nadeUse(map, rounds, keep, rounds.length > 0 ? b.nadeNames(side) : undefined)
     .filter((n) => n.n > 1)
     .slice(0, MAX_ITEMS)
-    .map((n) => ({ n, sign: side === "T" ? signOf(n, rounds) : null }))
+    .map((n) => ({ n, sign: side === "T" && !comesLate(n) ? signOf(n, rounds) : null }))
     // What gives them away comes first; of equals the earlier one, a warning is worth more the sooner it comes.
     .sort((x, y) => (y.sign?.n ?? 0) - (x.sign?.n ?? 0) || (x.sign ? x.n.s - y.n.s : 0));
   const uses = signed.map((x) => x.n);
@@ -1061,7 +1070,9 @@ function duelsView(ctx: ViewContext, rounds: RoundBreakdown[], side: Side, q: Pi
         rows: [...(opened > 0 ? [[t("teamMap.factFirst"), part(opened)] as [string, string]] : []), ...(awp > 0 ? [[t("teamMap.factAwp"), part(awp)] as [string, string]] : [])],
       });
     }
-    const people = groupBy(xs, (x) => x.who);
+    // Whose balance here is furthest from even: that is who to go for, or to avoid.
+    const lead = (ys: OwnDuel[]) => Math.abs(ys.filter((y) => !y.d.ours).length * 2 - ys.length);
+    const people = groupBy(xs, (x) => x.who).sort((p, q) => lead(q[1]) - lead(p[1]) || q[1].length - p[1].length);
     const named = people.length > MAX_NAMED + 1 ? people.slice(0, MAX_NAMED) : people;
     const crowd = people.slice(named.length).flatMap(([, ys]) => ys);
     return {

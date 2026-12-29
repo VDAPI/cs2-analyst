@@ -33,7 +33,7 @@ import { flatPoint } from "./play-map";
 import type { FinalSide } from "./roster";
 
 /** Bump when the analysis or its output shape changes: cached reports are rebuilt. */
-export const ANTISTRAT_VERSION = 17;
+export const ANTISTRAT_VERSION = 18;
 
 /** Routes of a T round with a hit are followed this long after it. */
 export const PATH_AFTER_HIT_S = 8;
@@ -41,6 +41,8 @@ export const PATH_AFTER_HIT_S = 8;
 export const DEFAULT_PROBE_S = 15;
 /** CT setup = positions this long after freeze end (same as the S12 anchor). */
 export const SETUP_PROBE_S = ANCHOR_DELAY_S;
+/** Where the CTs are ten seconds later: who comes to help is on the way by then. */
+export const SHIFT_PROBE_S = SETUP_PROBE_S + 10;
 /**
  * On the site without callouts for the spot: this close to its plant spot.
  * Tight on purpose: Mirage's ramp exit is ~850 u from the A plant and jungle
@@ -336,6 +338,8 @@ export interface RoundBreakdown {
   tick: number;
   /** Rival players and their callout at the probe (T default / CT setup). */
   positions: Array<{ steamId: string; place: string; x?: number; y?: number; /** CT: died before the probe, this is where they last stood. */ dead?: boolean }>;
+  /** CT: where those still alive are at SHIFT_PROBE_S. */
+  shifted?: Array<{ steamId: string; place: string }>;
   /** Utility thrown for the hit (T) or early in the round (CT). */
   utility: Array<{ type: string; place: string }>;
   /** Every rival grenade of the round: type, landing callout, seconds after freeze end. */
@@ -1103,7 +1107,7 @@ export function analyzeRival(input: AntiStratInput): AntiStratReport {
           const fought = kills.some((k) => k.tick > plant.tick && inRival.has(k.attackerSteamId) !== inRival.has(k.victimSteamId));
           if (alive > 0) retake = { alive, result: won ? "won" : survivors > 0 && !fought ? "saved" : "lost" };
         }
-        const fact = { ...emptyBreakdown(ex(probe), side, buy, won, positions, utility, thrown, common), setup, aggression, retake };
+        const fact = { ...emptyBreakdown(ex(probe), side, buy, won, positions, utility, thrown, common), setup, aggression, retake, shifted: [...positionsAt(freezeEnd + SHIFT_PROBE_S * m.tickRate)].map(([steamId, v]) => ({ steamId, place: v.place })) };
         roundLog.push(fact);
         acc.ct.push({
           ex: ex(probe),

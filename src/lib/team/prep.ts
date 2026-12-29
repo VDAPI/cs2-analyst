@@ -225,6 +225,8 @@ function ctCell(map: string, rounds: RoundBreakdown[], whole: RoundBreakdown[]):
 /** What closes or clears a position says more about a round than a flash. */
 const NADE_ORDER = ["SMOKE", "MOLOTOV", "HE", "FLASH"];
 const NADES_SHOWN = 4;
+/** Twice in four rounds is two different grenades as often as a habit. */
+const MIN_NADE_N = 3;
 
 /**
  * Grenades that come back; a single round shows its own. A smoke is never the
@@ -236,7 +238,7 @@ function repeated(map: string, rounds: RoundBreakdown[], whole: RoundBreakdown[]
   const rank = (n: PrepNade) => NADE_ORDER.indexOf(n.type);
   const onWay = (n: PrepNade) => Number(site != null && sideOfPlace(map, n.place) === site);
   return nadeUse(map, rounds, undefined, nadeNames(map, whole))
-    .filter((n) => of === 1 || (n.n >= 2 && n.n * 2 >= of))
+    .filter((n) => of === 1 || (n.n >= Math.min(MIN_NADE_N, of) && n.n * 2 >= of))
     .map((n): PrepNade => {
       const [one, two] = n.throwers;
       const hits = new Set(n.hits.map((h) => h.g));

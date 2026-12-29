@@ -12,9 +12,10 @@ export async function RivalLine({ t, found }: { t: TFunction; found: Promise<Riv
   const { habit, map, sheets } = head;
   const v = habitView(t, head.names, habit, sheets);
   return (
-    <p className="grid grid-cols-[3.25rem_minmax(0,1fr)] items-baseline gap-x-2.5 text-[13px] leading-snug">
-      <b className="font-mono text-lg font-semibold leading-none tracking-[-0.04em] tabular-nums" style={{ color: SIDE_VAR[habit.side] }}>
+    <p className="grid grid-cols-[4rem_minmax(0,1fr)] items-baseline gap-x-2.5 text-[13px] leading-snug">
+      <b className="row-span-2 font-mono text-lg font-semibold leading-none tracking-[-0.04em] tabular-nums" style={{ color: SIDE_VAR[habit.side] }}>
         {v.value}
+        <span className="mt-1 block font-sans text-xs font-normal leading-none tracking-normal text-[var(--text-tertiary)]">{v.unit}</span>
       </b>
       <span className="font-semibold">
         {sheets > 1 && !habit.everywhere && <span className="font-normal text-[var(--text-secondary)]">{mapDisplayName(map)}: </span>}

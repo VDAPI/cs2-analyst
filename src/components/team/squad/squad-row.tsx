@@ -156,7 +156,7 @@ export function SquadRow({ player: p, matches, mistakes, best, open, onToggle, c
               {p.member?.isMe && <span className="shrink-0 text-xs text-[var(--accent-hover)]">{t("teamSquad.you")}</span>}
               {p.member && p.member.role !== "PLAYER" && <span className="shrink-0 text-xs text-[var(--text-secondary)] @[56rem]/studio:hidden">{teamRole}</span>}
             </p>
-            {inDemos && <p className={cn("truncate text-[13px]", unknown ? "text-[var(--warning)]" : "text-[var(--text-secondary)]", !unknown && p.inGameName && "@max-[56rem]/studio:hidden")}>{inDemos}</p>}
+            {inDemos && <p className={cn("truncate text-[13px]", unknown ? "text-[var(--warning)]" : "text-[var(--text-secondary)]")}>{inDemos}</p>}
             <InGameRoles roles={p.roles} known className="mt-0.5 flex gap-3 @[56rem]/studio:hidden" />
           </div>
         </div>

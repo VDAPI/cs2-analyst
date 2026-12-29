@@ -31,6 +31,8 @@ const wonIn = (t: TFunction, l: Pick<PrepLine, "n" | "won" | "vsFull">) => ({ la
 function hitText(t: TFunction, l: Extract<PrepLine, { kind: "site" }>, of: number): string[] {
   if (l.hits.length === 0) return [];
   if (of === 1) return [t("teamRival.hitAt", { clock: roundClock(l.hits[0].s) })];
+  // Few of these attacks got in: the clock alone would read as "they come then".
+  if (l.hits.length * 2 < l.n) return [t("teamRival.hitFew", { n: l.hits.length, of: l.n, clock: l.hits.map((h) => roundClock(h.s)).join(" · ") })];
   if (l.hits.length >= USUAL_FROM) return [t("teamRival.hitUsual", { clock: roundClock(median(l.hits.map((h) => h.s))) })];
   return [t("teamRival.hitAt", { clock: l.hits.map((h) => roundClock(h.s)).join(" · ") })];
 }
