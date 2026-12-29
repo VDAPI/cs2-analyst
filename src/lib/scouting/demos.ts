@@ -7,7 +7,7 @@ import type { PrismaClient } from "@prisma/client";
 import type { SideProfile } from "@/lib/roles/roles";
 import { ctSpotOf, lanesKey, shortPlace } from "@/lib/team/map-lanes";
 import { loadMapLanes, positionsTeamId } from "@/lib/team/map-lanes-load";
-import { teamCanSeeMatch } from "@/lib/team/load";
+import { teamVisibleMatches } from "@/lib/team/load";
 import type { DemoScout } from "./analysis";
 
 /** A CT spot is a habit from this many rounds and this share of them. */
@@ -15,8 +15,10 @@ const HABIT_ROUNDS = 4;
 const HABIT_SHARE = 0.4;
 /** A habit older than this may be long gone. */
 const MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000;
-/** Newest samples read per player: an own teammate is in every demo and must not push the others out. */
+/** Newest samples used per player: an own teammate is in every demo and must not push the others out. */
 const MATCHES_PER_PLAYER = 30;
+/** …and read: some are matches of teammates that the viewer may not open. */
+const READ_PER_PLAYER = 90;
 
 export interface DemoSample {
   steamId: string;
@@ -72,12 +74,12 @@ export async function loadDemoScouts(prisma: PrismaClient, userId: string, steam
       prisma.normSample.findMany({
         where: { steamId, side: "CT", ...(map && { map }), match: { upload: { userId: { in: libraries }, deletedAt: null, pro: false }, date: { gte: new Date(Date.now() - MAX_AGE_MS) } } },
         orderBy: { match: { date: "desc" } },
-        take: MATCHES_PER_PLAYER,
+        take: READ_PER_PLAYER,
         select: {
           steamId: true,
           map: true,
+          id: true,
           matchId: true,
-          profile: true,
           match: { select: { totalTicks: true, scoreCT: true, scoreT: true, upload: { select: { userId: true } } } },
         },
       })
@@ -85,8 +87,10 @@ export async function loadDemoScouts(prisma: PrismaClient, userId: string, steam
   );
   const found = perPlayer.flat();
   const foreign = [...new Set(found.filter((r) => r.match.upload?.userId !== userId).map((r) => r.matchId))];
-  const allowed = new Set((await Promise.all(foreign.map(async (id) => ((await teamCanSeeMatch(prisma, userId, id)) ? id : null)))).filter((id) => id !== null));
-  const rows = found.filter((r) => r.match.upload?.userId === userId || allowed.has(r.matchId));
+  const allowed = await teamVisibleMatches(prisma, userId, foreign);
+  const rows = perPlayer.flatMap((list) => list.filter((r) => r.match.upload?.userId === userId || allowed.has(r.matchId)).slice(0, MATCHES_PER_PLAYER));
+  // The positions are the heavy part: only of the samples that count.
+  const profiles = new Map((await prisma.normSample.findMany({ where: { id: { in: rows.map((r) => r.id) } }, select: { id: true, profile: true } })).map((p) => [p.id, p.profile]));
   // Players' names for the spots, with the admin's and the team's corrections.
   const teamId = await positionsTeamId(prisma, userId);
   const maps = [...new Set(rows.map((r) => r.map))];
@@ -103,7 +107,7 @@ export async function loadDemoScouts(prisma: PrismaClient, userId: string, steam
     const key = [r.steamId, r.map, r.match.totalTicks, r.match.scoreCT, r.match.scoreT].join(":");
     if (seen.has(key)) continue;
     seen.add(key);
-    const profile = r.profile as SideProfile | null;
+    const profile = (profiles.get(r.id) ?? null) as SideProfile | null;
     const spots = profile?.roundSpots ?? [];
     // `spots` and `roundSpots` list the same rounds in the same order.
     const at = profile?.spots.length === spots.length ? profile.spots : [];
