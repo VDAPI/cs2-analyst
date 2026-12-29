@@ -5,7 +5,7 @@ import { Button } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import type { SaveState } from "./board-saver";
 
-/** "Zapisano" / "Zapisuję…" / a failed save that can be tried again. Icon only on phones. */
+/** "Zapisano" / "Zapisuję…" / a failed save that can be tried again. "Zapisano" is only an icon below a wide desktop: the title needs the room. */
 export function SaveStatus({ state, onRetry }: { state: SaveState; onRetry: () => void }) {
   const t = useT();
   if (state === "conflict" || state === "gone") return <span className="px-1 text-sm text-[var(--warning)]">{t("teamTactics.notSaved")}</span>;
@@ -17,9 +17,9 @@ export function SaveStatus({ state, onRetry }: { state: SaveState; onRetry: () =
       </button>
     );
   return (
-    <span role="status" className="flex min-w-6 items-center gap-1.5 px-1 text-sm text-[var(--text-tertiary)]">
+    <span role="status" title={t(state === "saved" ? "teamTactics.saved" : "teamTactics.saving")} className="flex min-w-6 items-center gap-1.5 px-1 text-sm text-[var(--text-tertiary)]">
       {state === "saved" ? <Check className="h-4 w-4" aria-hidden /> : <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-      <span className="max-md:sr-only">{t(state === "saved" ? "teamTactics.saved" : "teamTactics.saving")}</span>
+      <span className="max-2xl:sr-only">{t(state === "saved" ? "teamTactics.saved" : "teamTactics.saving")}</span>
     </span>
   );
 }

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Play } from "lucide-react";
+import { ArrowRight, Play } from "lucide-react";
 import { LazyDetails } from "@/components/ui";
 import { findingCopy } from "@/lib/coach/copy";
 import { prisma } from "@/lib/db/prisma";
@@ -48,9 +48,9 @@ export async function Mistakes({ t, locale, mistakes, of }: { t: TFunction; loca
   const nameOf = new Map(d.players.map((p) => [p.steamId, p.name]));
   if (d.findings.length === 0) return <p className="px-3 py-4 text-sm text-[var(--text-secondary)] sm:px-5">{t("teamOverview.noMistakes")}</p>;
   const per10 = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const list = (rows: TeamDashboard["findings"]) => (
+  const list = (rows: TeamDashboard["findings"], first = false) => (
     <ul className="divide-y divide-[var(--border)]">
-      {rows.map((f) => (
+      {rows.map((f, i) => (
         <li key={f.type}>
           <Link
             href={playlistHref((d.moments.get(f.type) ?? []).slice(0, MAX_MOMENTS), 0, true)}
@@ -66,6 +66,13 @@ export async function Mistakes({ t, locale, mistakes, of }: { t: TFunction; loca
                   </span>
                 ))}
               </span>
+              {/* What to do about it, only for the one that costs most. */}
+              {first && i === 0 && (
+                <span className="mt-1 flex items-start gap-1.5 text-sm leading-snug">
+                  <ArrowRight aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
+                  {findingCopy(f.type, locale).advice}
+                </span>
+              )}
             </span>
             <span className="text-right">
               <span className="block font-mono text-base font-semibold leading-5 tabular-nums">{f.count}</span>
@@ -85,7 +92,7 @@ export async function Mistakes({ t, locale, mistakes, of }: { t: TFunction; loca
       {d.matches < of && (
         <p className="border-b border-[var(--border)] px-3 py-2 font-mono text-xs text-[var(--text-secondary)] sm:px-5">{t("teamOverview.mistakesOf", { n: d.matches, of })}</p>
       )}
-      {list(d.findings.slice(0, OPEN))}
+      {list(d.findings.slice(0, OPEN), true)}
       {more.length > 0 && (
         <LazyDetails
           className="group/more border-t border-[var(--border)]"

@@ -68,7 +68,7 @@ export default async function TeamMatchesPage({ params, searchParams }: Props) {
           {heads.length > 0 && (
             <Link href={`/team/${teamId}/map${map ? `?map=${map}` : ""}`} aria-label={analysed && t("teamMatch.ourGame", { map: mapDisplayName(analysed) })} className={cn(buttonVariants({ variant: "secondary" }), "h-9 px-3 pointer-coarse:h-11")}>
               {/* On a phone short enough to stay on the title's line. */}
-              <span className="sm:hidden">{analysed ? mapDisplayName(analysed) : t("teamMatch.ourGameShort")}</span>
+              <span className="sm:hidden">{t("teamMatch.ourGameShort")}</span>
               <span className="max-sm:hidden">{analysed ? t("teamMatch.ourGame", { map: mapDisplayName(analysed) }) : t("teamOverview.mapAnalysis")}</span>
             </Link>
           )}
@@ -105,7 +105,7 @@ export default async function TeamMatchesPage({ params, searchParams }: Props) {
               />
             </div>
           )}
-          {listed.length > 1 && <MatchTotals t={t} totals={listTotals([...lines.values()], listed.map(scoreOf))} />}
+          {listed.length > 1 && <MatchTotals t={t} totals={listTotals(listed.flatMap((h) => lines.get(h.id) ?? []), listed.map(scoreOf))} />}
           <MatchRows
             t={t}
             matches={items.map((h) => {

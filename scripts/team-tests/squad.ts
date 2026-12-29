@@ -3,6 +3,7 @@ import {
   anchorOf,
   countRoles,
   identityChoices,
+  jobGaps,
   lineupJobs,
   shareText,
   squadFact,
@@ -132,6 +133,20 @@ export function run(check: (label: string, ok: boolean) => void) {
     "roles: an anchor of both sites is no hole, an unknown role says nothing about the side",
     lineupJobs(five([["anchor", "A"], ["anchor", null], ["rotator", null], ["rotator", null], ["mid", null]], ["entry"])).map((s) => `${s.side}${s.missing.length}`).join() === "CT1",
   );
+
+  const at = (round: number) => ({ matchId: "m", round, tick: round });
+  const gaps = jobGaps(
+    [
+      { side: "CT", job: "B", won: false, at: at(1) },
+      { side: "CT", job: "B", won: true, at: at(2) },
+      { side: "CT", job: "awp", won: false, at: at(3) },
+      { side: "CT", job: "awp", won: false, at: { ...at(3), tick: 9 } },
+      { side: "CT", job: "awp", won: false, at: at(4) },
+    ],
+    1,
+  );
+  check("gaps: tries counted per side and job, the lost ones to watch", gaps.CT.B?.won === 1 && gaps.CT.B.of === 2 && gaps.CT.B.moments.length === 1 && gaps.CT.B.moments[0].round === 1 && gaps.T.B === undefined);
+  check("gaps: a round is played once and the list has an end", gaps.CT.awp?.of === 3 && gaps.CT.awp.moments.map((m) => m.tick).join() === "3");
 
   // ─── An anchor stands where a team says he does ───
   const stood = (a: number, out: number, ramp: number) => [...Array(a).fill("Bombsite A"), ...Array(out).fill("Outside"), ...Array(ramp).fill("Ramp")] as string[];

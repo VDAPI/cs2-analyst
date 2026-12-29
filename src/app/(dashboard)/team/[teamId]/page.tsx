@@ -174,7 +174,7 @@ export default async function TeamOverviewPage({ params }: Props) {
         why={
           leak && (
             <Suspense fallback={<div aria-hidden className="mt-4 h-[177px] border-t border-[var(--border)] pt-4"><div className="h-full rounded-md bg-[var(--surface-2)]" /></div>}>
-              <LeakReason t={t} locale={locale} ctx={ctx} leak={leak} matches={played} limit={access.paid ? undefined : access.limits.matches} />
+              <LeakReason t={t} locale={locale} ctx={ctx} viewerId={session.user.id} leak={leak} matches={played} limit={access.paid ? undefined : access.limits.matches} />
             </Suspense>
           )
         }

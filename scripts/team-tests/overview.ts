@@ -28,7 +28,7 @@ import type { RivalRow } from "@/lib/team/rival-list";
 import { bestLead } from "@/lib/team/loss-reason";
 import type { AntiStratReport, RoundBreakdown } from "@/lib/team/antistrat";
 import { rivalHeadline } from "@/lib/team/overview-rival";
-import { leakStage, leakWhy } from "@/lib/team/overview-why";
+import { answerLineup, leakStage, leakWhy } from "@/lib/team/overview-why";
 import { buildTeamDashboard, type TeamMatchInput } from "@/lib/team/stats";
 
 const US = ["u1", "u2", "u3", "u4", "u5"];
@@ -281,6 +281,10 @@ export function run(check: (label: string, ok: boolean) => void) {
   const mistakes = buildTeamDashboard([input], US).findings;
   const force = mistakes.find((f) => f.type === "bad_force")!;
   check("one bad force of the team is one mistake, not five", force.count === 1 && force.high === 1 && force.players.length === 5);
+  const smoke = (key: string, x: number, over: object = {}) => ({ key, type: "SMOKE" as const, side: "T" as const, technique: "stand" as const, speed: 0, land: { x, y: 0, z: 0 }, ...over });
+  const lineupAt = (...base: ReturnType<typeof smoke>[]) => answerLineup(base, { x: 1000, y: 0 }, (x, y) => [x, y])?.key ?? null;
+  check("the advice's lineup lands on the shooter, the most thrown one first", lineupAt(smoke("far", 100), smoke("a", 1200), smoke("b", 1000)) === "a" && lineupAt(smoke("far", 100)) === null);
+  check("the advice's lineup is the attack's smoke that can be trained", lineupAt(smoke("ct", 1000, { side: "CT" }), smoke("fl", 1000, { type: "FLASH" }), smoke("run", 1000, { technique: "run", speed: 240 })) === null);
   const watch = mistakeMoments(
     [{ matchId: "m", map: "de_mirage", rounds: [round({ matchId: "m" })] }],
     new Map([["m", [...input.findings, { steamId: "stranger", type: "noise", category: "sound", severity: "low", roundNumber: 9 }].map((f, i) => ({ ...f, roundNumber: f.roundNumber!, tick: 9000 - i }))]]),

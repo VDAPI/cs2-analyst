@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ListVideo, Play } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
-import { useT } from "@/lib/i18n/client";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { pluralForm } from "@/lib/i18n/translate";
 import { playlistHref } from "@/lib/replay/playlist";
 import type { MatchViewData, SideNades, UsualSpot } from "@/lib/team/match-view";
 import type { RoleCount } from "@/lib/team/squad";
@@ -81,6 +82,7 @@ const PHONE_NADES = 3;
 /** One match of a team: why rounds were lost, what was played, and the selected round on the map. */
 export function MatchScreen({ matchId, map, date, teams, side, score, view, players, nades, round: asked, callouts, boardTeams, filing }: MatchScreenProps) {
   const t = useT();
+  const locale = useLocale();
   const [tab, setTab] = useState<"why" | "plays">(view.why.length ? "why" : "plays");
   const insights = tab === "why" ? view.why : NONE;
   const numbers = useMemo(() => view.rounds.map((r) => r.round), [view.rounds]);
@@ -146,7 +148,7 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
     // On a phone the picture of the round comes first: it is what the reasons above open.
     <Panel id={PLAYERS} title={t("teamMatch.players")} className="@max-[60rem]/studio:order-1 @max-[60rem]/studio:border-b">
       <div className="overflow-x-auto">
-        <table className="data-table [&_:is(td,th)]:!px-2.5 sm:[&_:is(td,th):first-child]:!pl-5 max-sm:[&_:is(td,th):first-child]:!pl-3 max-sm:[&_:is(td,th)]:!px-2">
+        <table className="data-table [&_:is(td,th)]:!px-2 [&_th]:!tracking-normal sm:[&_:is(td,th)]:!px-1.5 sm:[&_:is(td,th):first-child]:!pl-5 max-sm:[&_:is(td,th):first-child]:!pl-3">
           <thead>
             <tr>
               <th>{t("team.colPlayer")}</th>
@@ -338,7 +340,7 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
               >
                 {tab === "why" && insights.length > 0 && (
                   // Two facts take two lines next to a long row of rounds.
-                  <div className="sm:[&_li>p>span]:line-clamp-2">
+                  <div className="sm:[&_li>p>span]:line-clamp-none">
                     <InsightList insights={insights} rounds={view.axis} openNr={openNr} currentRound={all ? 0 : round} onInsight={pickInsight} onRound={pickRound} />
                   </div>
                 )}
@@ -372,8 +374,7 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
                       className={cn(buttonVariants({ variant: "primary" }), "h-8 max-sm:ml-auto pointer-coarse:h-11")}
                     >
                       <ListVideo className="h-4 w-4" aria-hidden />
-                      {t("teamMatch.playThese")}
-                      <span className="font-mono tabular-nums">{badge.rounds.length}</span>
+                      {t(`teamMatch.playThese.${pluralForm(locale, badge.rounds.length)}`, { n: badge.rounds.length })}
                     </Link>
                   </>
                 }
@@ -405,13 +406,15 @@ export function MatchScreen({ matchId, map, date, teams, side, score, view, play
 }
 
 /** What a player does on a side: the role as on the roster, and the most frequent spot, a rare one too. */
-function Spot({ role, spot }: SideSpot) {
+function Spot({ role: found, spot }: SideSpot) {
   const roleName = useRoleName();
+  // "Support" is what is left when no job fits: the spot says more on its own.
+  const role = found?.role === "support" && spot ? null : found;
   if (!role && !spot) return <span className="text-[var(--text-tertiary)]">–</span>;
   return (
     <span className="flex min-w-0 items-baseline gap-x-2 sm:flex-col sm:items-start">
       {role && (
-        <span className={cn("whitespace-nowrap font-sans text-sm", role.role === "support" ? cn("text-[var(--text-tertiary)]", spot && "max-sm:hidden") : "text-[var(--text-primary)]")}>
+        <span className={cn("whitespace-nowrap font-sans text-sm", role.role === "support" ? "text-[var(--text-tertiary)]" : "text-[var(--text-primary)]")}>
           {/* "Anchor · B 12/12": the spot already names the site. */}
           {roleName(role.site === spot?.place ? { ...role, site: null } : role)}
         </span>

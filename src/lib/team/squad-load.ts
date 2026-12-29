@@ -6,9 +6,9 @@ import type { Locale } from "@/lib/i18n/config";
 import { anchorSite, isRole, type SideProfile } from "@/lib/roles/roles";
 import { guessMemberSteamId, memberCandidates, uniqueDemos, type TeamContext } from "./load";
 import { loadMapLanes } from "./map-lanes-load";
-import { deathsOf, loadCurrentFindings, loadOverviewMatches, openingKill, openingsBySide } from "./overview";
+import { deathsOf, loadCurrentFindings, loadOverviewMatches, openingKill, openingsBySide, triesOf, type PlayedRound } from "./overview";
 import { minTogether, teamSideInMatch, type FinalSide } from "./roster";
-import { anchorOf, countRoles, identityChoices, squadPeers, type PlayerMistake, type RoleCount, type Squad, type SquadPlayer, type Suggestion } from "./squad";
+import { anchorOf, countRoles, identityChoices, jobGaps, squadPeers, type JobTry, type PlayerMistake, type RoleCount, type Squad, type SquadPlayer, type Suggestion } from "./squad";
 import { buildTeamDashboard } from "./stats";
 
 const SCAN_LIMIT = 200;
@@ -73,6 +73,36 @@ export async function loadSideRoles(prisma: PrismaClient, matchIds: string[], st
   return (steamId) => ({ CT: rolesOn(steamId, "CT"), T: rolesOn(steamId, "T") });
 }
 
+/** The rounds that show whether somebody does a job: first duels on T, the retakes of each site, frags with the AWP of both teams. */
+async function loadJobTries(prisma: PrismaClient, matchIds: string[], rounds: PlayedRound[]): Promise<JobTry[]> {
+  const [plants, awps] = await Promise.all([
+    prisma.bombEvent.findMany({ where: { type: "PLANTED", round: { matchId: { in: matchIds } } }, select: { site: true, round: { select: { matchId: true, number: true } } } }),
+    prisma.kill.findMany({
+      where: { weapon: { contains: "awp", mode: "insensitive" }, round: { matchId: { in: matchIds } } },
+      orderBy: { tick: "asc" },
+      select: { tick: true, attackerSteamId: true, victimSteamId: true, round: { select: { matchId: true, number: true } } },
+    }),
+  ]);
+  const key = (r: { matchId: string; number: number }) => `${r.matchId}|${r.number}`;
+  const siteOf = new Map(plants.map((p) => [key(p.round), p.site]));
+  const awpOf = new Map<string, typeof awps>();
+  for (const k of awps) awpOf.set(key(k.round), [...(awpOf.get(key(k.round)) ?? []), k]);
+  return rounds.flatMap((r): JobTry[] => {
+    const at = (tick: number) => ({ matchId: r.matchId, round: r.number, tick: Math.max(r.startTick, tick - DEATH_LEAD_S * r.tickRate) });
+    const site = siteOf.get(key(r));
+    return [
+      ...triesOf(r).flatMap((x): JobTry[] => {
+        if (x.key === "firstKill") return [{ side: r.side, job: "entry", won: x.won, at: at(x.tick) }];
+        return x.key === "retake" && (site === "A" || site === "B") ? [{ side: r.side, job: site, won: x.won, at: at(x.tick) }] : [];
+      }),
+      ...(awpOf.get(key(r)) ?? []).flatMap((k): JobTry[] => {
+        const ours = r.us.has(k.attackerSteamId) && r.them.has(k.victimSteamId);
+        return ours || (r.them.has(k.attackerSteamId) && r.us.has(k.victimSteamId)) ? [{ side: r.side, job: "awp", won: ours, at: at(k.tick) }] : [];
+      }),
+    ];
+  });
+}
+
 /** `limit`: newest team matches the numbers come from. */
 export async function loadSquad(prisma: PrismaClient, ctx: TeamContext, viewerId: string, limit: number): Promise<Squad> {
   const { roster } = ctx;
@@ -117,6 +147,7 @@ export async function loadSquad(prisma: PrismaClient, ctx: TeamContext, viewerId
   ]);
   const inputs = matches.map((m) => m.input);
   const rounds = matches.flatMap((m) => m.played.rounds);
+  const tries = await loadJobTries(prisma, heads.map((m) => m.id), rounds);
   // Newest match first, by the overview's five seconds: both screens call the same death traded.
   const deaths = rounds.flatMap((r) => {
     const first = openingKill(r);
@@ -192,6 +223,7 @@ export async function loadSquad(prisma: PrismaClient, ctx: TeamContext, viewerId
       us: m.teamSide === "CT" ? m.scoreCT : m.scoreT,
       them: m.teamSide === "CT" ? m.scoreT : m.scoreCT,
     })),
+    gaps: jobGaps(tries, MAX_MOMENTS),
     peers: peers.slice(0, MAX_PEERS),
     me: identityChoices([listed, mine, peers], taken),
     others: identityChoices([listed, peers], taken),

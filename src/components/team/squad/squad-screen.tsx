@@ -127,8 +127,8 @@ export function SquadScreen({
               </Link>
             </p>
           )}
-          {jobs.length > 0 && <SideJobsLine jobs={jobs} />}
-          {fact && about && <FactLine fact={fact} name={about.inGameName ?? nameOf(about)} moments={about.missed[fact.key]} />}
+          {jobs.length > 0 && <SideJobsLine jobs={jobs} gaps={squad.gaps} />}
+          {fact && about && <FactLine fact={fact} name={nameOf(about)} moments={about.missed[fact.key]} />}
           {unknown.length > 0 && rows(unknown)}
           {n > 0 && (
             <div

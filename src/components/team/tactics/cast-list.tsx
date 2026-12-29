@@ -80,6 +80,8 @@ export function CastList({ steps, side, places, cast, was, picked, onPick, onSwa
           const role = roleName(t, roles.get(p.label));
           const from = was[p.id] ?? null;
           const fromRole = from ? roleName(t, cast.slots[from]) : null;
+          /** Our entry plays their entry's job. */
+          const fits = role != null && role === fromRole;
           const on = picked === p.id;
           const moving = drag?.id === p.id;
           const target = drag ? drag.over === p.id : picked != null && !on;
@@ -123,12 +125,18 @@ export function CastList({ steps, side, places, cast, was, picked, onPick, onSwa
                     style={moving ? { transform: `translateY(${drag.dy}px)` } : undefined}
                   >
                     <b className="truncate font-semibold">{p.label}</b>
-                    {role && <span className="shrink-0 text-xs text-[var(--text-secondary)]">{role}</span>}
+                    {role && !fits && <span className="shrink-0 text-xs text-[var(--text-secondary)]">{role}</span>}
                   </span>
                   {from && (
-                    <span className="block truncate text-xs leading-4 text-[var(--text-tertiary)]">
-                      {t("teamTactics.castFor", { name: from })}
-                      {fromRole && ` · ${fromRole}`}
+                    <span className="flex min-w-0 text-xs leading-4 text-[var(--text-tertiary)]">
+                      {/* "luchov entry = entry" says who already, and has to fit next to the grenades. */}
+                      <span className="truncate">{fits ? from : t("teamTactics.castFor", { name: from })}</span>
+                      {fromRole && (
+                        <span className="shrink-0 whitespace-pre">
+                          {fits ? " " : " · "}
+                          {fits ? <span className="font-medium text-[var(--good)]">{`${role} = ${fromRole}`}</span> : fromRole}
+                        </span>
+                      )}
                     </span>
                   )}
                 </span>
@@ -139,9 +147,9 @@ export function CastList({ steps, side, places, cast, was, picked, onPick, onSwa
                       <span className="truncate">{to}</span>
                     </span>
                   )}
-                  <NadeCounts nades={own} className="gap-1.5 text-xs leading-4" />
+                  <NadeCounts nades={own} className="gap-1 text-xs leading-4" />
                 </span>
-                <span data-grip className="grid h-full w-8 shrink-0 cursor-grab touch-none place-items-center text-[var(--text-tertiary)]">
+                <span data-grip className="grid h-full w-8 pointer-fine:w-6 shrink-0 cursor-grab touch-none place-items-center text-[var(--text-tertiary)]">
                   <GripVertical className="h-4 w-4" aria-hidden />
                 </span>
               </button>

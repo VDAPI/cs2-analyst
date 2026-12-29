@@ -7,7 +7,7 @@ import type { PrismaClient } from "@prisma/client";
 import type { TFunction } from "@/lib/i18n/translate";
 import type { BuyType } from "@/lib/studio/rounds";
 import type { RoundBreakdown } from "./antistrat";
-import type { BoardSide } from "./board";
+import type { BoardSide, BoardStep, XY } from "./board";
 import { reportLanes } from "./breakdown-text";
 import { findRivalMatches, findTeamMatches, type MatchHead, type TeamContext } from "./load";
 import { getMatchTeamReport } from "./map-report";
@@ -30,6 +30,16 @@ export interface PlayGroup {
   side: BoardSide;
   name: string;
   rounds: Array<{ n: number; won: boolean; buy: BuyType }>;
+}
+
+/** A round as the tactic it would make, for the small map next to the list. */
+export interface RoundLook {
+  name: string;
+  map: string;
+  side: BoardSide;
+  steps: BoardStep[];
+  /** "A" and "B" in radar pixels. */
+  sites: Array<{ text: string; at: XY }>;
 }
 
 export interface BoardSources {
@@ -95,7 +105,11 @@ export function playGroups(t: TFunction, map: string, rounds: RoundBreakdown[]):
     group.rounds.push(r);
     groups.set(key, group);
   }
-  return [...groups].map(([key, g]) => ({ key, side: g.side, name: g.name, rounds: g.rounds.map((r) => ({ n: r.round, won: r.won, buy: BUY_LETTER[r.buy] })) })).sort((a, b) => b.rounds.length - a.rounds.length || a.rounds[0].n - b.rounds[0].n);
+  // Rounds that never got to a bombsite are the last thing to make a tactic of; what won comes before what did not.
+  const rank = (g: { side: BoardSide; rounds: RoundBreakdown[] }) => (g.side === "T" && g.rounds.every((r) => !r.site) ? 2 : 0) + (g.rounds.some((r) => r.won) ? 0 : 1);
+  return [...groups]
+    .sort(([, a], [, b]) => rank(a) - rank(b) || b.rounds.length - a.rounds.length || a.rounds[0].round - b.rounds[0].round)
+    .map(([key, g]) => ({ key, side: g.side, name: g.name, rounds: g.rounds.map((r) => ({ n: r.round, won: r.won, buy: BUY_LETTER[r.buy] })) }));
 }
 
 /** A match of a rival's five, from any member's library; null when they did not play in it. */

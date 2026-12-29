@@ -1,12 +1,15 @@
-import { ArrowRight } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, ChevronRight } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import type { Locale } from "@/lib/i18n/config";
 import type { TFunction } from "@/lib/i18n/translate";
+import { loadLineupBase } from "@/lib/lineups/base";
+import { lineupPlaces } from "@/lib/lineups/names";
 import type { TeamContext } from "@/lib/team/load";
 import { getOwnMapReport } from "@/lib/team/map-report";
 import type { PlayedMatch, SideLeak } from "@/lib/team/overview";
-import { leakStage, leakWhy, type LeakWhy } from "@/lib/team/overview-why";
-import { focusCrop, radarPoint } from "@/lib/team/play-map";
+import { answerLineup, leakStage, leakWhy, type LeakWhy } from "@/lib/team/overview-why";
+import { flatPoint, focusCrop, radarPoint } from "@/lib/team/play-map";
 import { cn } from "@/lib/utils/cn";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { PlayMap } from "@/components/team/play-map";
@@ -19,6 +22,18 @@ const MAX_MAPS = 3;
 interface XY {
   x: number;
   y: number;
+}
+
+/** The smoke the advice asks for, opened in the lineups; without one there, the map's list. */
+async function lineupLink(t: TFunction, ctx: TeamContext, viewerId: string, why: LeakWhy) {
+  if (!why.answer || !why.at || !why.from) return null;
+  const { map } = why.at;
+  const base = await loadLineupBase(prisma, map, await lineupPlaces(prisma, viewerId, map, ctx.team.id), viewerId);
+  const found = answerLineup(base, why.from, flatPoint(map));
+  return {
+    href: `/lineups?${new URLSearchParams({ map, tab: "base", ...(found && { lineup: found.key }) })}`,
+    text: found ? t("teamOverview.lineupOn", { place: why.from.place }) : t("teamOverview.lineupsOn", { map: mapDisplayName(map) }),
+  };
 }
 
 /** A name goes past the end of the shots, not on top of the crosses. */
@@ -43,13 +58,14 @@ interface Props {
   locale: Locale;
   ctx: TeamContext;
   leak: SideLeak;
+  viewerId: string;
   matches: PlayedMatch[];
   /** Matches the team's plan shows. */
   limit?: number;
 }
 
 /** Why the weak side loses: the shared reason, where, from where, and the rounds to watch. Without one, only the rounds. */
-export async function LeakReason({ t, locale, ctx, leak, matches, limit }: Props) {
+export async function LeakReason({ t, locale, ctx, viewerId, leak, matches, limit }: Props) {
   const lostOn = new Map<string, number>();
   for (const m of matches) lostOn.set(m.map, (lostOn.get(m.map) ?? 0) + m.rounds.filter((r) => r.side === leak.side && !r.won).length);
   const maps = leak.map ? [leak.map] : [...lostOn].sort((a, b) => b[1] - a[1]).slice(0, MAX_MAPS).map(([map]) => map);
@@ -73,6 +89,11 @@ export async function LeakReason({ t, locale, ctx, leak, matches, limit }: Props
     );
   }
   const { at, from, answer, duels } = why;
+  // The advice stands without its link.
+  const lineup = await lineupLink(t, ctx, viewerId, why).catch((err) => {
+    console.error(`[team] lineup for the advice team=${ctx.team.id}`, err);
+    return null;
+  });
   const title = t(`teamMatch.why.${why.reason}`);
   const shared = duels.filter((d) => d.shared);
   const mean = (i: 0 | 1) => shared.reduce((sum, d) => sum + d.to[i], 0) / Math.max(1, shared.length);
@@ -107,8 +128,17 @@ export async function LeakReason({ t, locale, ctx, leak, matches, limit }: Props
             {t("teamOverview.smokeFirst", { at: at.place, from: from.place })}
           </p>
         )}
-        <div className="mt-3">
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
           <Watch t={t} locale={locale} title={title} moments={why.moments} />
+          {lineup && (
+            <Link
+              href={lineup.href}
+              className="inline-flex h-8 items-center gap-1 rounded text-sm font-semibold text-[var(--accent-hover)] hover:underline focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none pointer-coarse:h-11"
+            >
+              {lineup.text}
+              <ChevronRight className="h-4 w-4" aria-hidden />
+            </Link>
+          )}
         </div>
       </div>
       {at && shared.length > 0 && (
@@ -121,7 +151,7 @@ export async function LeakReason({ t, locale, ctx, leak, matches, limit }: Props
             { ...beyond(from, dead), text: at.place },
             ...(from ? [{ ...beyond(dead, from), text: from.place }] : []),
           ]}
-          className="overflow-hidden rounded-md"
+          className="self-start overflow-hidden rounded-md"
         />
       )}
     </div>

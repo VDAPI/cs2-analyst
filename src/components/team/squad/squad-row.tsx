@@ -55,16 +55,18 @@ export const SQUAD_STATS: Stat[] = [
     ...share("openings", "teamSquad.colOpenings", ({ openings: { T, CT } }) => [T.won + CT.won, T.played + CT.played]),
     // Per side, next to the roles: a role belongs to one side, the total to neither.
     sub: ({ openings }) => (
-      <span className="grid whitespace-nowrap @[56rem]/studio:grid-cols-[minmax(0,1fr)_70px]">
+      <span className="grid grid-cols-[18px_36px] justify-center whitespace-nowrap @[56rem]/studio:grid-cols-[11px_36px_26px_36px] @[56rem]/studio:justify-end">
         {(["T", "CT"] as const).map((side) => (
-          <span key={side}>
-            <span className={SIDE_TEXT[side]}>{side}</span> {openings[side].played > 0 ? `${openings[side].won}/${openings[side].played}` : "–"}
-          </span>
+          <Fragment key={side}>
+            <span className={cn("text-left", side === "CT" && "@[56rem]/studio:pl-2", SIDE_TEXT[side])}>{side}</span>
+            <span className="text-right">{openings[side].played > 0 ? `${openings[side].won}/${openings[side].played}` : "–"}</span>
+          </Fragment>
         ))}
       </span>
     ),
   },
-  share("clutches", "teamSquad.colClutches", (s) => [s.clutchWins, s.clutchAttempts]),
+  // A clutch is rare: the fraction says it all, however many there were.
+  { ...share("clutches", "teamSquad.colClutches", (s) => [s.clutchWins, s.clutchAttempts]), text: (s) => (s.clutchAttempts ? `${s.clutchWins}/${s.clutchAttempts}` : "–"), sub: undefined },
   share("trades", "teamSquad.colTrade", (s) => [s.tradedDeaths, s.tradeDeaths]),
 ];
 const NAME: Partial<Record<StatKey, string>> = { rating: "Rating", adr: "ADR", kd: "K/D" };
@@ -154,7 +156,7 @@ export function SquadRow({ player: p, matches, mistakes, best, open, onToggle, c
               {p.member?.isMe && <span className="shrink-0 text-xs text-[var(--accent-hover)]">{t("teamSquad.you")}</span>}
               {p.member && p.member.role !== "PLAYER" && <span className="shrink-0 text-xs text-[var(--text-secondary)] @[56rem]/studio:hidden">{teamRole}</span>}
             </p>
-            {inDemos && <p className={cn("truncate text-[13px]", unknown ? "text-[var(--warning)]" : "text-[var(--text-secondary)]")}>{inDemos}</p>}
+            {inDemos && <p className={cn("truncate text-[13px]", unknown ? "text-[var(--warning)]" : "text-[var(--text-secondary)]", !unknown && p.inGameName && "@max-[56rem]/studio:hidden")}>{inDemos}</p>}
             <InGameRoles roles={p.roles} known className="mt-0.5 flex gap-3 @[56rem]/studio:hidden" />
           </div>
         </div>
@@ -203,6 +205,13 @@ export function SquadRow({ player: p, matches, mistakes, best, open, onToggle, c
           <ChevronDown className={cn("h-4 w-4 transition-transform", open && "rotate-180")} aria-hidden />
         </button>
       </div>
+      {p.stats && !open && (
+        <div className="-mt-2 pl-14 pr-3 @[56rem]/studio:hidden sm:pl-16">
+          <Suspense fallback={<span aria-hidden className="block h-9 pointer-coarse:h-11" />}>
+            <Mistakes all={mistakes} steamId={p.steamId!} first />
+          </Suspense>
+        </div>
+      )}
       {unknown && choices && (
         <div className="px-3 pb-3 sm:px-5 sm:pl-16">
           <IdentityPicker choices={choices} busy={actions.busy} onPick={(id) => actions.setIdentity(p, id)} />
@@ -250,13 +259,13 @@ export function SquadRow({ player: p, matches, mistakes, best, open, onToggle, c
   );
 }
 
-/** One or two things the player pays for most, each with its moments. */
-function Mistakes({ all, steamId }: { all: Promise<Record<string, PlayerMistake[]>>; steamId: string }) {
+/** One or two things the player pays for most, each with its moments; `first`: only the costliest, for the shut row. */
+function Mistakes({ all, steamId, first }: { all: Promise<Record<string, PlayerMistake[]>>; steamId: string; first?: boolean }) {
   const t = useT();
-  const mine = use(all)[steamId] ?? [];
-  if (mine.length === 0) return <p className="mt-2 text-sm text-[var(--text-secondary)]">{t("teamSquad.noMistakes")}</p>;
+  const mine = (use(all)[steamId] ?? []).slice(0, first ? 1 : undefined);
+  if (mine.length === 0) return first ? null : <p className="mt-2 text-sm text-[var(--text-secondary)]">{t("teamSquad.noMistakes")}</p>;
   return (
-    <ul className="mt-1">
+    <ul className={cn(!first && "mt-1")}>
       {mine.map((m) => (
         <li key={m.type}>
           <Link
@@ -264,7 +273,7 @@ function Mistakes({ all, steamId }: { all: Promise<Record<string, PlayerMistake[
             aria-label={t("teamSquad.watchMistake", { name: m.label, n: m.count })}
             className="group/m -mx-2 flex min-h-9 items-center gap-3 rounded px-2 text-sm hover:bg-[var(--surface-3)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none pointer-coarse:min-h-11"
           >
-            <b className="w-6 font-mono font-semibold tabular-nums text-[var(--mistake)]">{m.count}</b>
+            <b className={cn("font-mono font-semibold tabular-nums text-[var(--mistake)]", !first && "w-6")}>{m.count}</b>
             <span className="min-w-0 flex-1 truncate">{m.label}</span>
             <Play aria-hidden className="h-3.5 w-3.5 shrink-0 fill-current text-[var(--accent)] group-hover/m:text-[var(--accent-hover)]" />
           </Link>
