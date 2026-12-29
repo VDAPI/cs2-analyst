@@ -215,6 +215,9 @@ check("fades at the ends", noteAlpha(1000, 1000 + 185) > 0 && noteAlpha(1000, 10
   const same = start();
   same.getState().stopDrawing();
   check("a note opened and not changed leaves nothing behind", same.getState().sketch === null);
+  const asIs = start();
+  void asIs.getState().save();
+  check("saving a note as it was only closes the tools, nothing is sent", !asIs.getState().saving && !asIs.getState().drawing && asIs.getState().sketch === null);
   const words = start();
   words.getState().setText("Idź schodami, nie sam");
   words.getState().stopDrawing();
@@ -235,7 +238,12 @@ check("fades at the ends", noteAlpha(1000, 1000 + 185) > 0 && noteAlpha(1000, 10
   edited.getState().addShape(pin);
   storeUnsaved("m", "kuba", unsaved(edited.getState()));
   const [back] = readUnsaved("m", "kuba");
-  check("what nobody saved comes back after a reload, for this account and match only", back?.noteId === "n1" && back.shapes.length === 2 && back.past.length === 1 && readUnsaved("m", "ann").length === 0 && readUnsaved("x", "kuba").length === 0);
+  check("what nobody saved comes back after a reload, for this account and match only", back?.noteId === "n1" && back.shapes.length === 2 && readUnsaved("m", "ann").length === 0 && readUnsaved("x", "kuba").length === 0);
+  const again = start();
+  again.setState({ sketch: back });
+  again.getState().addShape(pin);
+  again.getState().undo();
+  check("a drawing changed before the reload is still a change after an undo", unsaved(again.getState()).length === 1);
   storeUnsaved("m", "kuba", []);
   check("nothing waits: nothing kept", box.size === 0);
   box.set("cs2a:replay-unsaved:m:kuba", '{"v":1,"sketches":[{"id":1},null]}');

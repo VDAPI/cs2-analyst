@@ -44,6 +44,8 @@ const WIDE = "(min-width: 1024px)";
 const LISTS_BELOW = 0.55;
 /** From this height on the place under the map takes three rows: tools, the sentence, buttons. */
 const SHEET_PX = 172;
+/** A little short of it, the map gives up the rest. */
+const LEND_PX = 32;
 /** The field says how many characters are left from here on. */
 const LAST_CHARS = 20;
 /** About three lines of the phone's field with the button beside it. */
@@ -110,15 +112,18 @@ function useDock(frame: RefObject<HTMLDivElement | null>, dock: RefObject<HTMLDi
       }
       const height = el.offsetHeight;
       const below = window.innerWidth < window.innerHeight && area.height < window.innerHeight * LISTS_BELOW;
-      stage.reserveBottom(below ? 0 : oneLine());
       const vv = window.visualViewport;
       const visibleEnd = vv ? vv.offsetTop + vv.height : window.innerHeight;
       const bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bottom-nav-height")) || 0;
+      const short = SHEET_PX - (window.innerHeight - bar - area.bottom);
+      const lent = below && short > 0 && short <= LEND_PX ? Math.ceil(short) : 0;
+      stage.reserveBottom(below ? lent : oneLine());
+      const end = area.bottom - lent;
       const next: Dock = {
-        top: Math.round(Math.min(below ? area.bottom : area.bottom - height, visibleEnd - height)),
-        under: below ? Math.round(area.bottom) : null,
+        top: Math.round(Math.min(below ? end : area.bottom - height, visibleEnd - height)),
+        under: below ? Math.round(end) : null,
         left: 0,
-        sheet: below && window.innerHeight - bar - area.bottom >= SHEET_PX,
+        sheet: below && short - lent <= 0,
       };
       setAt((was) => (was && was.top === next.top && was.left === next.left && was.under === next.under && was.sheet === next.sheet ? was : next));
     };

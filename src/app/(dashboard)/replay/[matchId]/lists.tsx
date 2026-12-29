@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Pencil } from "lucide-react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 import { useNotesCount } from "@/components/replay/notes/notes-provider";
 import { useT } from "@/lib/i18n/client";
@@ -14,7 +14,7 @@ import { RosterPair } from "./roster";
 import { focusRing, iconButton } from "./styles";
 import { usePhoneLists } from "./use-panels";
 
-function Tab({ value, count, dot, children }: { value: string; count?: number; dot?: boolean; children: ReactNode }) {
+function Tab({ value, count, dot, waits, children }: { value: string; count?: number; dot?: boolean; /** Something there isn't saved yet. */ waits?: string; children: ReactNode }) {
   return (
     <TabsPrimitive.Trigger
       value={value}
@@ -26,15 +26,16 @@ function Tab({ value, count, dot, children }: { value: string; count?: number; d
       {children}
       {!!count && <span className="font-mono text-xs text-[var(--text-tertiary)]">{count}</span>}
       {dot && <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[var(--accent-2)]" />}
+      {waits && <Pencil role="img" aria-label={waits} className="h-3 w-3 text-[var(--accent-2)]" />}
     </TabsPrimitive.Trigger>
   );
 }
 
 function NotesTab() {
   const t = useT();
-  const { total, unseen } = useNotesCount();
+  const { total, unseen, waiting } = useNotesCount();
   return (
-    <Tab value="notes" count={total} dot={unseen > 0}>
+    <Tab value="notes" count={total} dot={unseen > 0} waits={waiting > 0 ? t("replay2d.draw.sketch") : undefined}>
       {t("replay2d.player.notes")}
     </Tab>
   );

@@ -8,6 +8,7 @@ import { MARK_GAP, ROW_Y, thin, type NoteSpot } from "../timeline/layout";
 import { EventRowContext, TimeScaleContext } from "../timeline/scale-context";
 import { useNoteMarks } from "./notes-provider";
 import { useNotes, useNotesApi } from "./notes-store";
+import { usePencil } from "./use-pencil";
 
 /** The number beside a pencil that stands for several notes. */
 const DIGIT_PX = 7.5;
@@ -15,7 +16,7 @@ const NONE: readonly NoteSpot[] = [];
 
 /**
  * Moments of the round as pencils on the timeline's row of mistakes (its
- * `children`); an outlined one is the unsaved sketch. The timeline does the
+ * `children`); an outlined one is not saved yet. The timeline does the
  * clicks and hints; keyboards have the notes list. While a clip is cut only
  * its author's stay, as on the map (use-notes-layer.ts).
  */
@@ -24,6 +25,7 @@ export function NoteMarks() {
   const scale = useContext(TimeScaleContext);
   const row = useContext(EventRowContext);
   const store = useNotesApi();
+  const pencil = usePencil();
   const notes = useNotes((s) => s.notes);
   const viewerId = useNotes((s) => s.viewerId);
   const cutting = useClipOpen();
@@ -57,25 +59,25 @@ export function NoteMarks() {
 
   useLayoutEffect(() => {
     if (!row) return;
-    const text = (id: string) =>
-      id === "sketch" ? t("replay2d.draw.sketch") : notes.find((n) => n.id === id)?.text || t("replay2d.draw.drawing");
+    const text = ({ id, draft }: { id: string; draft: boolean }) =>
+      draft ? t("replay2d.draw.sketch") : notes.find((n) => n.id === id)?.text || t("replay2d.draw.drawing");
     row.extras.current = marks.map(({ x, flip, tail, items }) => ({
       // The middle of pencil and number: between two marks the pointer gets the nearer one.
       x: x + (flip ? -tail : tail) / 2,
-      label: text(items[0].id) + (items.length > 1 ? ` +${items.length - 1}` : ""),
+      label: text(items[0]) + (items.length > 1 ? ` +${items.length - 1}` : ""),
       // Several notes on one mark: every click opens the next one.
       open: () => {
-        const { activeId, open, startDrawing } = store.getState();
+        const { activeId, open, openDraft } = store.getState();
         const next = items[(items.findIndex((m) => m.id === activeId) + 1) % items.length];
         const note = notes.find((n) => n.id === next.id);
-        if (note) open(note);
-        else startDrawing();
+        if (note && !next.draft) open(note);
+        else pencil(() => openDraft(next.id));
       },
     }));
     return () => {
       row.extras.current = [];
     };
-  }, [row, marks, notes, store, t]);
+  }, [row, marks, notes, store, pencil, t]);
 
   return marks.map((m) => (
     <span

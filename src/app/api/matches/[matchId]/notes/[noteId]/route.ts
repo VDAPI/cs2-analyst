@@ -4,7 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { announceNotes } from "@/lib/live/session";
 import { canDeleteNote, canEditNote, canShareNote } from "@/lib/replay/note-access";
-import { noteSchema } from "@/lib/replay/note-schema";
+import { noteSchema, parseDrawing } from "@/lib/replay/note-schema";
 import { drawingAnchor, textLimit } from "@/lib/replay/notes";
 import { loadAudience, loadNotes, MAX_NOTES_PER_MATCH } from "@/lib/replay/notes-load";
 import { rateLimit } from "@/lib/security/rate-limit-http";
@@ -49,7 +49,7 @@ export async function PATCH(req: Request, { params }: Props) {
 
   const { matchId, noteId } = await params;
   const [note, audience, raw] = await Promise.all([
-    prisma.mapNote.findFirst({ where: { id: noteId, matchId }, select: { userId: true, teamId: true, text: true } }),
+    prisma.mapNote.findFirst({ where: { id: noteId, matchId }, select: { userId: true, teamId: true, text: true, drawing: true } }),
     loadAudience(prisma, userId, matchId),
     req.text(),
   ]);
@@ -61,8 +61,9 @@ export async function PATCH(req: Request, { params }: Props) {
     if (!body.success) return NextResponse.json({ error: "Invalid note" }, { status: 400 });
     const { text, drawing } = body.data;
     const at = drawingAnchor(drawing.shapes) ?? { x: 0, y: 0 };
+    const changed = text !== note.text || JSON.stringify(drawing) !== JSON.stringify(parseDrawing(note.drawing));
     // New content is new to the team: who watched the old one hasn't seen this.
-    await prisma.mapNote.update({ where: { id: noteId }, data: { text, drawing, x: at.x, y: at.y, views: { deleteMany: {} } } });
+    await prisma.mapNote.update({ where: { id: noteId }, data: { text, drawing, x: at.x, y: at.y, ...(changed && { views: { deleteMany: {} } }) } });
     if (note.teamId) await announceNotes(matchId, note.teamId);
   } else {
     if (audience.kind !== "team" || !canShareNote(note, audience)) return notFound();

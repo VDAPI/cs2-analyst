@@ -37,7 +37,8 @@ export const sketchEmpty = (s: Sketch | null): boolean => !s || (s.shapes.length
 /** Worth a place on the list: a new sketch, or a saved note changed, that nobody saved yet. */
 const keeps = (s: Sketch, notes: ReplayNote[]): boolean => {
   if (sketchEmpty(s)) return false;
-  return s.noteId === null || (s.past.length > 0 || s.text !== notes.find((n) => n.id === s.noteId)?.text);
+  const saved = notes.find((n) => n.id === s.noteId);
+  return !saved || s.text !== saved.text || JSON.stringify(s.shapes) !== JSON.stringify(noteShapes(saved));
 };
 /** Everything nobody saved yet, the sketch under the pencil too. */
 export const unsaved = ({ sketch, drafts, notes }: Pick<NotesState, "sketch" | "drafts" | "notes">): Sketch[] =>
@@ -169,7 +170,7 @@ export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreAp
 
       startDrawing: () => {
         const player = useReplayPlayer.getState();
-        const { drawing, canWrite, sketch } = get();
+        const { drawing, canWrite, sketch, drafts, openDraft } = get();
         if (drawing || !canWrite || !player.round || player.status !== "ready") return;
         const round = player.round.number;
         const tick = Math.round(playhead());
@@ -179,6 +180,9 @@ export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreAp
           if (Math.abs(sketch.tick - tick) <= 1) return drawAt(sketch, get().drafts);
           if (!hasText(sketch) && noteAlpha(sketch.tick, tick) > 0) return drawAt({ ...sketch, ...now }, get().drafts);
         }
+        // So does one that waits since before a reload.
+        const here = drafts.find((d) => d.noteId === null && d.round === round && Math.abs(d.tick - tick) <= 1);
+        if (here) return openDraft(here.id);
         const fresh: Sketch = { id: `s${Date.now().toString(36)}-${++sketches}`, noteId: null, ...now, shapes: [], text: "", maxText: textLimit(), past: [] };
         drawAt(fresh, putAside());
       },
@@ -224,6 +228,11 @@ export function createNotesStore(matchId: string, viewer: ReplayViewer): StoreAp
       save: async () => {
         const { sketch, saving } = get();
         if (!sketch || sketchEmpty(sketch) || saving) return false;
+        // Nothing changed: the team needn't watch it again.
+        if (!keeps(sketch, get().notes)) {
+          get().stopDrawing();
+          return true;
+        }
         set({ saving: true });
         const body: NewNote = { round: sketch.round, tick: sketch.tick, text: sketch.text, drawing: { v: 1, shapes: sketch.shapes } };
         // Deleted meanwhile (the coach may): it becomes a new one.

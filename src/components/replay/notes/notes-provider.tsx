@@ -5,7 +5,7 @@ import type { ReplayNote } from "@/lib/replay/notes";
 import type { ReplayViewer } from "@/lib/replay/types";
 import { useReplayPlayer } from "@/stores/replay-player";
 import { useClipStore } from "../clip/clip-store";
-import { createNotesStore, focusNow, NotesContext, sketchEmpty, unsaved, useNotes, useNotesApi } from "./notes-store";
+import { createNotesStore, focusNow, NotesContext, unsaved, useNotes, useNotesApi } from "./notes-store";
 import { readUnsaved, storeUnsaved } from "./unsaved";
 
 export interface NotesProviderProps {
@@ -98,30 +98,33 @@ export function useCurrentNote(): ReplayNote | null {
   return useNotes((s) => s.notes.find((n) => n.id === id) ?? null);
 }
 
-/** Number shown on the "Notatki" tab; unseen team moments when there are any. */
-export function useNotesCount(): { total: number; unseen: number } {
+/** Number shown on the "Notatki" tab; unseen team moments and what waits to be saved, when there are any. */
+export function useNotesCount(): { total: number; unseen: number; waiting: number } {
   const total = useNotes((s) => s.notes.length);
   const unseen = useNotes((s) => s.notes.reduce((n, x) => n + (x.seen ? 0 : 1), 0));
-  return { total, unseen };
+  const waiting = useNotes((s) => (s.drawing ? 0 : unsaved(s).length));
+  return { total, unseen, waiting };
 }
 
 export interface NoteMark {
   id: string;
   tick: number;
-  /** The one being drawn now. */
+  /** Not saved yet: being drawn now, or waiting. */
   draft: boolean;
 }
 
 /** This round's moments, for dots on the timeline. */
 export function useNoteMarks(): NoteMark[] {
   const notes = useNotes((s) => s.notes);
-  const sketch = useNotes((s) => (s.drawing && !s.sketch?.noteId ? s.sketch : null));
+  const sketch = useNotes((s) => s.sketch);
+  const drafts = useNotes((s) => s.drafts);
   const round = useReplayPlayer((s) => s.roundNumber);
-  return useMemo(
-    () => [
-      ...notes.filter((n) => n.roundNumber === round).map((n) => ({ id: n.id, tick: n.tick, draft: false })),
-      ...(sketch && sketch.round === round && !sketchEmpty(sketch) ? [{ id: "sketch", tick: sketch.tick, draft: true }] : []),
-    ],
-    [notes, sketch, round]
-  );
+  return useMemo(() => {
+    const waiting = unsaved({ sketch, drafts, notes });
+    return [
+      // A changed note's outline stands in for its saved mark.
+      ...notes.filter((n) => n.roundNumber === round && !waiting.some((w) => w.noteId === n.id)).map((n) => ({ id: n.id, tick: n.tick, draft: false })),
+      ...waiting.filter((w) => w.round === round).map((w) => ({ id: w.id, tick: w.tick, draft: true })),
+    ];
+  }, [notes, sketch, drafts, round]);
 }

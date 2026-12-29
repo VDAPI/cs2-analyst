@@ -11,8 +11,8 @@ const keyOf = (matchId: string, userId: string) => `cs2a:replay-unsaved:${matchI
 export function storeUnsaved(matchId: string, userId: string, sketches: readonly Sketch[]): void {
   try {
     if (sketches.length === 0) return localStorage.removeItem(keyOf(matchId, userId));
-    // One step of undo is enough to tell a changed drawing from an untouched one.
-    const slim = sketches.map((s) => ({ ...s, past: s.past.slice(-1) }));
+    // Undo starts afresh.
+    const slim = sketches.map((s) => ({ ...s, past: [] }));
     localStorage.setItem(keyOf(matchId, userId), JSON.stringify({ v: VERSION, sketches: slim }));
   } catch {
     // Private mode or a full store: it lives as long as the page.
