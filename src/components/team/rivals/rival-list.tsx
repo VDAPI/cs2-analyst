@@ -19,7 +19,7 @@ import { pickDemosFor } from "./rival-uploads";
 /** Below this the whole list fits on one screen. */
 const SEARCH_FROM = 8;
 const NEW_GROUP = "+";
-const COLUMNS = "@[52rem]/studio:grid @[52rem]/studio:grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,1.15fr)_104px_96px] @[52rem]/studio:gap-x-5";
+const COLUMNS = "@[52rem]/studio:grid @[52rem]/studio:grid-cols-[minmax(0,1.1fr)_minmax(0,0.95fr)_minmax(0,1.1fr)_84px_96px] @[52rem]/studio:gap-x-5";
 
 interface Group {
   id: string;
@@ -291,7 +291,7 @@ function Row({
               {r.name}
             </Link>
           </div>
-          <p className="truncate text-[13px] text-[var(--text-secondary)]">{r.players.length > 0 ? r.players.join(", ") : t("teamRivals.noPlayers")}</p>
+          <p className="line-clamp-2 text-xs text-[var(--text-secondary)]">{r.players.length > 0 ? r.players.join(", ") : t("teamRivals.noPlayers")}</p>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {r.maps.map((m) => (

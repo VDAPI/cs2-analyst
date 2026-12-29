@@ -5,7 +5,8 @@ import type { TFunction } from "@/lib/i18n/translate";
 import type { TeamContext } from "@/lib/team/load";
 import { getOwnMapReport } from "@/lib/team/map-report";
 import type { PlayedMatch, SideLeak } from "@/lib/team/overview";
-import { leakStage, leakWhy } from "@/lib/team/overview-why";
+import { leakStage, leakWhy, type LeakWhy } from "@/lib/team/overview-why";
+import { focusCrop, radarPoint } from "@/lib/team/play-map";
 import { cn } from "@/lib/utils/cn";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { PlayMap } from "@/components/team/play-map";
@@ -14,6 +15,28 @@ import { Watch } from "./watch";
 
 /** Maps whose reports are read for one reason. */
 const MAX_MAPS = 3;
+
+interface XY {
+  x: number;
+  y: number;
+}
+
+/** A name goes past the end of the shots, not on top of the crosses. */
+function beyond(from: XY | null, to: XY): XY {
+  if (!from) return { x: to.x, y: to.y + LABEL_U };
+  const k = LABEL_U / Math.max(1, Math.hypot(to.x - from.x, to.y - from.y));
+  return { x: to.x + (to.x - from.x) * k, y: to.y + (to.y - from.y) * k };
+}
+const LABEL_U = 330;
+
+/** The shots with enough of the map around them to see which part it is. */
+function crop(map: string, duels: LeakWhy["duels"]) {
+  const at = radarPoint(map);
+  const points = duels.flatMap((d) => [at(...d.from), at(...d.to)]);
+  return focusCrop(map, points.flatMap(([x, y]) => [[x - AROUND, y - AROUND], [x + AROUND, y + AROUND]] as Array<[number, number]>), 1.25);
+}
+/** Radar pixels. */
+const AROUND = 130;
 
 interface Props {
   t: TFunction;
@@ -53,6 +76,7 @@ export async function LeakReason({ t, locale, ctx, leak, matches, limit }: Props
   const title = t(`teamMatch.why.${why.reason}`);
   const shared = duels.filter((d) => d.shared);
   const mean = (i: 0 | 1) => shared.reduce((sum, d) => sum + d.to[i], 0) / Math.max(1, shared.length);
+  const dead = { x: mean(0), y: mean(1) };
   const fact = (label: string, n: number, of: number) => (
     <span className="whitespace-nowrap">
       {label}{" "}
@@ -91,12 +115,11 @@ export async function LeakReason({ t, locale, ctx, leak, matches, limit }: Props
         <PlayMap
           map={at.map}
           label={t("teamOverview.whyMap", { map: mapDisplayName(at.map) })}
-          focus="marks"
-          aspect={1.25}
-          lines={duels.map((d) => ({ ...d, ...(d.shared ? { tone: "mistake" as const } : {}), cross: leak.side }))}
-          spots={[
-            { x: mean(0), y: mean(1), text: at.place, active: true },
-            ...(from ? [{ x: from.x, y: from.y, text: from.place }] : []),
+          crop={crop(at.map, shared)}
+          lines={shared.map((d) => ({ ...d, tone: "mistake" as const, cross: leak.side }))}
+          callouts={[
+            { ...beyond(from, dead), text: at.place },
+            ...(from ? [{ ...beyond(dead, from), text: from.place }] : []),
           ]}
           className="overflow-hidden rounded-md"
         />

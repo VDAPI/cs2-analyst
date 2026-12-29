@@ -22,6 +22,7 @@ export const teamOverviewEn: Messages["teamOverview"] = {
   versus: "You and your rivals",
   us: "you",
   small: "Small sample",
+  restNumbers: "Other numbers",
   rivals: "rivals",
   recent: "last 5 matches",
   weakest: "worst on",
@@ -42,7 +43,7 @@ export const teamOverviewEn: Messages["teamOverview"] = {
   nothing: "Nothing where you are clearly behind your opponents.",
   tooFew: "Too few rounds to be sure of a topic.",
   howLabel: "How this is counted",
-  how: "You and your opponents in the same matches. The big number needs at least {n} tries and a gap that isn't chance. White tick: rivals.",
+  how: "You and your opponents in the same matches. The big number needs at least {n} tries and a gap that isn't chance.",
   topic: {
     retake: "Retakes",
     lead: "With a lead",

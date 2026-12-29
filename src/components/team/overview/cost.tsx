@@ -1,7 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import type { Locale } from "@/lib/i18n/config";
 import type { TFunction } from "@/lib/i18n/translate";
-import { enoughRounds, isStrength, testable, type SideLeak, type Topic } from "@/lib/team/overview";
+import { enoughRounds, isStrength, testable, verdict, type SideLeak, type Topic } from "@/lib/team/overview";
 import { leakStage } from "@/lib/team/overview-why";
 import { PERCENT_FROM } from "@/lib/team/prep";
 import type { Record2 } from "@/lib/team/stats";
@@ -30,8 +30,11 @@ interface Props extends Copy {
 /** What costs us rounds: one certain thing in large with its rounds to watch, the next ones smaller, then every number next to our opponents'. */
 export function Cost({ t, locale, leak, train, rest, why }: Props) {
   const rows = leak ? train : train.slice(1);
-  const certain = rest.filter(testable);
+  // Where we and our opponents differ for sure; what is alike or too rare to tell is one click away.
+  const told = rest.filter((x) => verdict(x) !== 0);
+  const even = rest.filter((x) => testable(x) && verdict(x) === 0);
   const few = rest.filter((x) => !testable(x));
+  const folded = [...even, ...few];
   return (
     <>
       {leak ? (
@@ -48,42 +51,46 @@ export function Cost({ t, locale, leak, train, rest, why }: Props) {
           ))}
         </ol>
       )}
-      {rest.length > 0 && (
+      {told.length > 0 && (
         <>
-          <div aria-hidden className={cn(COLUMNS, "border-b border-[var(--border)] py-1.5 text-right text-xs text-[var(--text-tertiary)]")}>
-            <span />
-            <span>{t("teamOverview.us")}</span>
-            <span className="col-start-4">{t("teamOverview.rivals")}</span>
-          </div>
-          <Numbers t={t} topics={certain} />
-          {few.length > 0 && (
-            <details className="group/few border-t border-[var(--border)]">
-              <summary className="flex min-h-9 cursor-pointer list-none flex-wrap items-center gap-x-4 px-3 py-1.5 text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none sm:px-5 pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
-                <span className="inline-flex items-center gap-1.5 text-[var(--text-tertiary)]">
-                  <ChevronDown aria-hidden className="h-3.5 w-3.5 -rotate-90 transition-transform group-open/few:rotate-0" />
-                  {t("teamOverview.small")}
-                </span>
-                {few.map((x) => (
-                  <span key={x.key} className="whitespace-nowrap group-open/few:hidden">
-                    {t(`teamOverview.topic.${x.key}`)}{" "}
-                    <span className="font-mono tabular-nums">
-                      {x.us.won}/{x.us.played}
-                    </span>
-                  </span>
-                ))}
-              </summary>
-              <div className="border-t border-[var(--border)]">
-                <Numbers t={t} topics={few} dim />
-              </div>
-            </details>
-          )}
+          <NumbersHead t={t} />
+          <Numbers t={t} topics={told} />
         </>
+      )}
+      {folded.length > 0 && (
+        <details className="group/rest border-t border-[var(--border)] first:border-t-0">
+          <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-4 px-3 py-2 text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none sm:px-5 [&::-webkit-details-marker]:hidden">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--accent-hover)]">
+              <ChevronDown aria-hidden className="h-3.5 w-3.5 -rotate-90 transition-transform group-open/rest:rotate-0" />
+              {t("teamOverview.restNumbers")}
+            </span>
+            {folded.slice(0, 3).map((x) => (
+              <span key={x.key} className="whitespace-nowrap group-open/rest:hidden">
+                {t(`teamOverview.topic.${x.key}`)} <span className="font-mono tabular-nums">{shareText(x.us)}</span>
+              </span>
+            ))}
+          </summary>
+          <div className="border-t border-[var(--border)]">
+            {told.length === 0 && <NumbersHead t={t} />}
+            <Numbers t={t} topics={even} />
+            {few.length > 0 && <h3 className="border-y border-[var(--border)] bg-[var(--surface-2)] px-3 py-1 text-xs text-[var(--text-secondary)] sm:px-5">{t("teamOverview.small")}</h3>}
+            <Numbers t={t} topics={few} dim />
+          </div>
+        </details>
       )}
     </>
   );
 }
 
 const COLUMNS = "grid grid-cols-[minmax(0,1fr)_48px_56px_52px] items-center gap-x-2 px-3 sm:grid-cols-[minmax(0,1fr)_56px_60px_64px] sm:px-5";
+
+const NumbersHead = ({ t }: { t: TFunction }) => (
+  <div aria-hidden className={cn(COLUMNS, "border-b border-[var(--border)] py-1.5 text-right text-xs text-[var(--text-tertiary)]")}>
+    <span />
+    <span>{t("teamOverview.us")}</span>
+    <span className="col-start-4">{t("teamOverview.rivals")}</span>
+  </div>
+);
 
 function Numbers({ t, topics, dim }: { t: TFunction; topics: Topic[]; dim?: boolean }) {
   return (
@@ -117,7 +124,7 @@ function LeakLead({ t, leak, why }: { t: TFunction; leak: SideLeak; why: React.R
   const behind = leak.steps.filter((s) => s.worse);
   const parts = [
     { key: "won", n: leak.us.won, fill: color },
-    ...(["after", "before"] as const).map((key) => ({ key, n: leak.lostAt[key], fill: key === stage ? "var(--text-secondary)" : "var(--surface-3)" })),
+    ...(["after", "before"] as const).map((key) => ({ key, n: leak.lostAt[key], fill: key === stage ? "var(--text-secondary)" : "var(--border-hover)" })),
   ].filter((x) => x.n > 0);
   const label = (key: string) => (key === "won" ? t("teamOverview.stage.won") : t(`teamOverview.stage.${leak.side}.${key as "before" | "after"}`));
   return (

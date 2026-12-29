@@ -23,6 +23,7 @@ export const teamOverviewPl = {
   versus: "Wy i rywale",
   us: "wy",
   small: "Mała próba",
+  restNumbers: "Reszta liczb",
   rivals: "rywale",
   recent: "ostatnie 5 meczów",
   weakest: "najsłabiej",
@@ -44,7 +45,7 @@ export const teamOverviewPl = {
   nothing: "W niczym wyraźnie nie odstajecie od rywali.",
   tooFew: "Za mało rund na pewny temat.",
   howLabel: "Jak to liczymy",
-  how: "Wy i rywale w tych samych meczach. Wielka liczba tylko od {n} prób i gdy to nie przypadek. Biała kreska: rywale.",
+  how: "Wy i rywale w tych samych meczach. Wielka liczba tylko od {n} prób i gdy to nie przypadek.",
   topic: {
     retake: "Retake",
     lead: "Gra z przewagą",
