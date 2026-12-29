@@ -100,6 +100,8 @@ const ghost = summarizePlayer({ player_id: "g", nickname: "ghost" }, null, null,
 check("player without stats is marked", !ghost.hasStats);
 
 const fewKills = summarizePlayer({ player_id: "a1", nickname: "A", avatar: "" }, null, { ...stats, lifetime: { ...stats.lifetime, "Total Sniper Kills": "5", "Total Kills with extended stats": "20" } }, null);
+const thousands = summarizePlayer({ player_id: "a1", nickname: "A", avatar: "" }, null, { ...stats, lifetime: { ...stats.lifetime, Matches: "1,177", "Average K/D Ratio": "1,17" } }, null);
+check("a thousands comma and a decimal comma", thousands.lifetime.matches === 1177 && thousands.lifetime.kd === 1.17);
 check("5 of 20 kills with a sniper make nobody an AWPer", fewKills.style.sniper === null && a1.style.sniper === 0.31);
 
 // ─── 4. Maps ─────────────────────────────────────────────

@@ -114,6 +114,9 @@ const SETTLED = new Set(["READY", "ONGOING", "FINISHED", "CANCELLED", "ABORTED"]
 /** The map may still be picked. */
 export const mapIsOpen = (room: { status: string }) => !SETTLED.has(room.status);
 
+/** Nothing will change in the room any more. */
+export const roomIsOver = (room: { status: string }) => ["FINISHED", "CANCELLED", "ABORTED"].includes(room.status);
+
 export interface ScoutReport {
   matchId: string;
   status: string;
@@ -188,7 +191,8 @@ function stat(bag: FaceitStatBag | undefined, ...keys: string[]): number | null 
   for (const key of keys) {
     const raw = bag[key];
     if (typeof raw !== "string") continue;
-    const n = Number(raw.replace(",", ".").replace("%", ""));
+    // "1,177" is a thousand and more, "1,17" a decimal comma.
+    const n = Number((/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(raw) ? raw.replaceAll(",", "") : raw.replace(",", ".")).replace("%", ""));
     if (Number.isFinite(n)) return n;
   }
   return null;

@@ -12,7 +12,7 @@ import { Segmented } from "@/components/tools/segmented";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils/cn";
 import { mapDisplayName } from "@/lib/utils/mapNames";
-import { mapIsOpen, type Faction, type ScoutReport, type ScoutTeam } from "@/lib/scouting/analysis";
+import { mapIsOpen, roomIsOver, type Faction, type ScoutReport, type ScoutTeam } from "@/lib/scouting/analysis";
 import type { GroundAnswer } from "@/lib/scouting/ground";
 import { chooseMaps, findParties, lobbyElo, matchPlan, playersOnMap, type PlanItem } from "@/lib/scouting/insights";
 import { FaceOff } from "./face-off";
@@ -110,7 +110,7 @@ export function ScoutingView({ initialRoom, initialSide }: { initialRoom: string
   }, [initialRoom, scout]);
 
   // The map is picked while the page is open: ask again until it is known.
-  const waiting = report !== null && !report.pickedMap && mapIsOpen(report);
+  const waiting = report !== null && !report.pickedMap && !roomIsOver(report);
   const waitingFor = waiting ? report.matchId : null;
   useEffect(() => {
     if (!waitingFor) return;
@@ -382,7 +382,7 @@ function SideReport({ report, mine }: { report: ScoutReport; mine: Faction }) {
         content: (
           <>
             {maps}
-            <Panel id="scouting.plan" title={t("scouting.plan", { map: name })} summary={plan[0] && ("site" in plan[0] ? `${plan[0].kind === "site" ? "T" : "CT"}: ${plan[0].site}` : "name" in plan[0] ? plan[0].name : "players" in plan[0] ? plan[0].players[0].name : t("scouting.do.noAwp"))} className="grow-0" actions={<InfoPopover label={t("scouting.how")}>{t("scouting.howPlan")}{ground && ` ${t("scouting.howPlanOwn", { names: ground.players.join(", "), n: ground.matches })}`}</InfoPopover>}>
+            <Panel id="scouting.plan" title={t("scouting.plan", { map: name })} summary={plan[0] && ("site" in plan[0] ? `${plan[0].kind === "site" ? "T" : "CT"}: ${plan[0].site}` : "name" in plan[0] ? plan[0].name : "players" in plan[0] ? plan[0].players[0].name : t("scouting.do.noAwp"))} className={cn("grow-0 transition-opacity", shown !== wanted && "opacity-60")} actions={<InfoPopover label={t("scouting.how")}>{t("scouting.howPlan")}{ground && ` ${t("scouting.howPlanOwn", { names: ground.players.join(", "), n: ground.matches })}`}</InfoPopover>}>
               <MatchPlan opened={opened} onShow={hasMap ? show : null} plan={plan} known={theirs.filter((p) => p.matches !== null && p.threat !== null).length >= 3} />
               {tooFew(map) && (
                 <Link href={unlinked(map) ? "/settings" : "/upload"} className="flex min-h-11 items-center gap-2 border-t border-[var(--divider)] px-3 py-2 text-[13px] text-[var(--accent-hover)] hover:underline sm:px-5">

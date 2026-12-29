@@ -352,7 +352,7 @@ export type PlanItem =
   | { kind: "pairs"; players: Strong[] };
 
 export type Strong =
-  | { why: "opener"; name: string; won: number; overall: boolean }
+  | { why: "opener"; name: string; won: number; n: number; overall: boolean }
   | { why: "danger"; name: string; kd: number; overall: boolean }
   | { why: "hot"; name: string; kd: number; usual: number }
   /** `above`: over the average of the lobby. */
@@ -522,7 +522,7 @@ export function matchPlan(us: PlayerOnMap[], them: PlayerOnMap[], own: OwnDuels 
   // One line for everyone not to meet alone, each player once.
   const strong: Strong[] = [];
   if (threat && winsOpening(threat))
-    strong.push({ why: "opener", name: threat.p.player.nickname, won: threat.won / threat.n, overall: threat.overall });
+    strong.push({ why: "opener", name: threat.p.player.nickname, won: threat.won / threat.n, n: threat.n, overall: threat.overall });
   const danger = tagged("danger");
   if (danger) strong.push({ why: "danger", name: danger.player.nickname, ...quotedKd(danger) });
   for (const p of them.filter((p) => strongTag(p) && p.tags.includes("hot")).sort((a, b) => b.player.recent.kd! - a.player.recent.kd!))

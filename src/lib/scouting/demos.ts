@@ -78,8 +78,8 @@ export async function loadDemoScouts(prisma: PrismaClient, userId: string, steam
         select: {
           steamId: true,
           map: true,
+          id: true,
           matchId: true,
-          profile: true,
           match: { select: { totalTicks: true, scoreCT: true, scoreT: true, upload: { select: { userId: true } } } },
         },
       })
@@ -89,6 +89,8 @@ export async function loadDemoScouts(prisma: PrismaClient, userId: string, steam
   const foreign = [...new Set(found.filter((r) => r.match.upload?.userId !== userId).map((r) => r.matchId))];
   const allowed = await teamVisibleMatches(prisma, userId, foreign);
   const rows = perPlayer.flatMap((list) => list.filter((r) => r.match.upload?.userId === userId || allowed.has(r.matchId)).slice(0, MATCHES_PER_PLAYER));
+  // The positions are the heavy part: only of the samples that count.
+  const profiles = new Map((await prisma.normSample.findMany({ where: { id: { in: rows.map((r) => r.id) } }, select: { id: true, profile: true } })).map((p) => [p.id, p.profile]));
   // Players' names for the spots, with the admin's and the team's corrections.
   const teamId = await positionsTeamId(prisma, userId);
   const maps = [...new Set(rows.map((r) => r.map))];
@@ -105,7 +107,7 @@ export async function loadDemoScouts(prisma: PrismaClient, userId: string, steam
     const key = [r.steamId, r.map, r.match.totalTicks, r.match.scoreCT, r.match.scoreT].join(":");
     if (seen.has(key)) continue;
     seen.add(key);
-    const profile = r.profile as SideProfile | null;
+    const profile = (profiles.get(r.id) ?? null) as SideProfile | null;
     const spots = profile?.roundSpots ?? [];
     // `spots` and `roundSpots` list the same rounds in the same order.
     const at = profile?.spots.length === spots.length ? profile.spots : [];

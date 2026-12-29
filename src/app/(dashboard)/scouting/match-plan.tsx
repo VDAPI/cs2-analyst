@@ -50,12 +50,12 @@ export function MatchPlan({ plan, known, opened, onShow }: { /** The line whose 
   const locale = useLocale();
   const here = (n: number) => (n > 0 ? t(`scouting.here.${pluralForm(locale, n)}`, { n }) : t("scouting.never"));
   const holder = (h: { name: string; tag?: PlayerTag; place: string; rounds: number; of: number }) =>
-    `${h.name}${h.tag === "weak" ? ` (${t("scouting.tag.weak")})` : ""}: ${t("scouting.fact.holds", { place: h.place, rounds: h.rounds, of: h.of })}`;
+    `${h.name}${h.tag ? ` (${t(`scouting.tag.${h.tag}`)})` : ""}: ${t("scouting.fact.holds", { place: h.place, rounds: h.rounds, of: h.of })}`;
   const names = (list: string[]) => [list.slice(0, -1).join(", "), ...list.slice(-1)].filter(Boolean).join(` ${t("scouting.and")} `);
   const why = (p: Strong): string => {
     if (p.why === "elo") return t("scouting.fact.elo", { elo: p.elo, above: p.above });
     if (p.why === "hot") return t("scouting.fact.hot", { kd: fixed(p.kd), usual: fixed(p.usual) });
-    const fact = p.why === "opener" ? t("scouting.fact.opener", { won: pct(p.won) }) : `K/D ${fixed(p.kd)}`;
+    const fact = p.why === "opener" ? t("scouting.fact.opener", { won: pct(p.won), n: p.n }) : `K/D ${fixed(p.kd)}`;
     return p.overall ? `${fact} (${t("scouting.allMaps")})` : fact;
   };
   const title = (item: PlanItem): string => {
@@ -76,6 +76,9 @@ export function MatchPlan({ plan, known, opened, onShow }: { /** The line whose 
         return t("scouting.do.pairs", { names: names(item.players.map((p) => p.name)) });
       case "noAwp":
         return t("scouting.do.noAwp");
+      // Someone strong is or may be next to them.
+      case "weak":
+        return t(item.spot ? "scouting.do.weakSpot" : "scouting.do.weak", { name: item.name });
       default:
         return t(`scouting.do.${item.kind}`, { name: item.name });
     }
@@ -100,7 +103,7 @@ export function MatchPlan({ plan, known, opened, onShow }: { /** The line whose 
         return t("scouting.fact.noAwp", { share: pct(item.share) });
       case "ours":
       case "weak":
-        return `K/D ${fixed(item.kd)}${item.overall ? ` (${t("scouting.allMaps")})` : ""} · ${"spot" in item && item.spot ? t("scouting.fact.stands", { ...item.spot }) : here(item.matches)}`;
+        return `${item.kind === "weak" && item.spot ? `${t("scouting.tag.weak")} · ` : ""}K/D ${fixed(item.kd)}${item.overall ? ` (${t("scouting.allMaps")})` : ""} · ${"spot" in item && item.spot ? t("scouting.fact.stands", { ...item.spot }) : here(item.matches)}`;
       case "open":
         return item.insteadOf
           ? t("scouting.fact.openSwap", { name: item.name, won: pct(item.won), other: item.insteadOf.name, otherWon: pct(item.insteadOf.won), n: item.n, otherN: item.insteadOf.n })
