@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { usePanel } from "./panel-state";
@@ -64,7 +65,7 @@ export function Panel({ id, title, summary, stripSummary, actions, children, cla
           </button>
         </h2>
         {open ? (
-          actions
+          <Fragment key="actions">{actions}</Fragment>
         ) : (
           <>
             {summary && (
@@ -81,7 +82,9 @@ export function Panel({ id, title, summary, stripSummary, actions, children, cla
         )}
       </header>
       <div id={bodyId} hidden={!open} className={cn("min-w-0 grow", open && "flex flex-col", bodyClassName)}>
-        {open ? children : null}
+        {/* The key keeps this fragment: when the content comes in a late chunk of the page, it suspends
+            and not the div, which React in Next 15 would hydrate twice from the wrong node (error #418). */}
+        <Fragment key="body">{open ? children : null}</Fragment>
       </div>
     </section>
   );
