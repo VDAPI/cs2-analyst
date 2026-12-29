@@ -1871,9 +1871,9 @@ export const pl = {
       player: { title: "Wybierz gracza", body: "Każdy z 10 graczy ma swój raport. Liczba przy nicku to jego kosztowne sytuacje." },
       summary: { title: "Podsumowanie meczu", body: "Tyle razy błąd skończył się śmiercią albo trafieniem. Błędy z tych samych kilku sekund to jedna sytuacja." },
       top: { title: "Najpierw trzy rzeczy", body: "Trzy przyczyny, które wracają najczęściej. Zacznij od pierwszej, reszta poczeka." },
-      advice: { title: "Jedna rada", body: "Każda przyczyna ma jedną radę i jedną liczbę z tego meczu." },
-      clip: { title: "Podgląd 2D", body: "Kliknij kadr, żeby obejrzeć sytuację od pierwszego błędu do śmierci. Strzałkami przejdziesz do następnej." },
-      "vs-pro": { title: "Ty vs pro", body: "Obok twojej liczby jest mediana pro. Znak ≈ to szacunek. Cała tabela jest w zakładce Ty vs pro." },
+      advice: { title: "Jedna rada", body: "Każda przyczyna ma jedną radę. Liczba pojawia się, gdy odstajesz od reszty meczu." },
+      clip: { title: "Klip 2D", body: "Gra sam w pętli. Kliknij, żeby otworzyć pełny klip. Strzałkami przejdziesz do następnej sytuacji." },
+      "vs-pro": { title: "Ty i pro", body: "Obok twojej liczby stoi wartość zmierzona na meczach pro." },
       all: { title: "Reszta w zakładkach", body: "Rola, trener AI, porównanie z pro, mocne strony i wszystkie błędy z klipami." },
       actions: { title: "Replay i udostępnianie", body: "Replay pokazuje całą rundę ze znacznikami błędów. Raport udostępnisz linkiem bez logowania." },
       signup: {

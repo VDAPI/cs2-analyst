@@ -431,7 +431,7 @@ const metrics = allPlayerMetrics(null, null, null, { ...me, smokes: 10, smokesVo
 const m = (k: string) => metrics.find((x) => x.key === k);
 check("smoke metric: 50% wasted → bad", m("smoke_wasted")?.value === 50 && m("smoke_wasted")?.status === "bad");
 check("flash blind metric: 0.5 s per flash → bad", m("flash_blind")?.value === 0.5 && m("flash_blind")?.status === "bad");
-check("team flash metric: 1 s per flash → bad", m("team_flash")?.status === "bad");
+check("team flash metric: 1 s per flash is a fact, the verdict belongs to the moments", m("team_flash")?.value === 1 && m("team_flash")?.status === "none");
 check("HE metric with 2 HEs → not judged (too few)", m("he_damage")?.status === "none");
 const report = buildReport(findings, metrics);
 check("report has a utility category with issues", (report.byCategory.find((c) => c.category.key === "utility")?.issues.length ?? 0) > 0);

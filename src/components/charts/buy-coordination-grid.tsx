@@ -17,11 +17,15 @@ const BUY_CLASS: Record<BuyTypeKey, string> = {
   UNKNOWN: "text-[var(--text-tertiary)]",
 };
 
-export function BuyChip({ buy, className }: { buy: BuyTypeKey; className?: string }) {
+/** The letters of the app's round axis, plus H for a half buy. */
+const BUY_LETTER: Record<BuyTypeKey, string> = { PISTOL: "P", ECO: "E", HALF_BUY: "H", FORCE_BUY: "S", FULL_BUY: "F", UNKNOWN: "?" };
+
+export function BuyChip({ buy, short = false, className }: { buy: BuyTypeKey; short?: boolean; className?: string }) {
   const t = useT();
+  const name = t(`raport.ekonomia.buy.${buy}`);
   return (
-    <span className={cn("flex items-center justify-center rounded-md text-xs font-medium", BUY_CLASS[buy], className)}>
-      {t(`raport.ekonomia.buy.${buy}`)}
+    <span title={short ? name : undefined} className={cn("flex items-center justify-center rounded-md text-xs font-medium", BUY_CLASS[buy], className)}>
+      {short ? <><span aria-hidden className="font-mono">{BUY_LETTER[buy]}</span><span className="sr-only">{name}</span></> : name}
     </span>
   );
 }
@@ -42,22 +46,23 @@ export function BuyCoordinationGrid({
   onSelect: (round: number) => void;
 }) {
   const t = useT();
-  // 24 rounds fit the desktop card.
-  const cell = rounds.length > 13 ? "w-12 md:w-[35px] md:text-[11px]" : "w-12";
+  // A long match shows letters, so all 30 rounds fit the desktop screen; a phone scrolls inside the table.
+  const short = rounds.length > 13;
+  const cell = short ? "w-full min-w-6" : "w-12";
   if (!rounds.some((r) => r.us?.players.length)) {
     return <p className="pb-4 text-sm text-[var(--text-tertiary)]">{t("raport.ekonomia.noPlayers")}</p>;
   }
   return (
-    <div className="-mx-4 space-y-4 overflow-x-auto pb-4 pr-4">
+    <div className="relative -mx-3 space-y-4 overflow-x-auto pb-4 pr-3 sm:-mx-5 sm:pr-5">
       {(["us", "them"] as const).map((key, i) => {
         const players = new Map(rounds.flatMap((r) => (r[key]?.players ?? []).map((p) => [p.steamId, p.name] as const)));
         return (
-          <table key={key} className="border-separate border-spacing-x-0.5 border-spacing-y-0.5">
+          <table key={key} className={cn("border-separate border-spacing-x-0.5 border-spacing-y-0.5", short && "w-full table-fixed")} style={short ? { minWidth: 156 + rounds.length * 26 } : undefined}>
             <thead>
               <tr>
-                <th scope="col" className="sticky left-0 z-10 w-[132px] min-w-[132px] bg-[var(--surface-1)] pl-4 text-left text-[13px] font-semibold text-[var(--text-primary)]">
-                  <span className="flex items-center gap-2">
-                    {names[i]} <span className="font-mono tabular-nums">{sync[i]}%</span>
+                <th scope="col" className="sticky left-0 z-10 w-[156px] min-w-[156px] bg-[var(--surface-1)] pl-3 sm:pl-5 text-left text-[13px] font-semibold text-[var(--text-primary)]">
+                  <span className="flex items-center gap-1.5 whitespace-nowrap">
+                    <span className="truncate" title={names[i]}>{names[i]}</span> <span className="font-mono tabular-nums">{sync[i]}%</span>
                     {i === 0 && <InfoPopover label={t("raport.ekonomia.sync")}>{t("raport.ekonomia.syncInfo", { min: BUY_SYNC_DESYNC_THRESHOLD })}</InfoPopover>}
                   </span>
                 </th>
@@ -90,7 +95,7 @@ export function BuyCoordinationGrid({
                     scope="row"
                     title={name}
                     className={cn(
-                      "sticky left-0 z-10 max-w-[132px] truncate bg-[var(--surface-1)] pl-4 pr-2 text-left text-[13px] font-normal",
+                      "sticky left-0 z-10 max-w-[156px] truncate bg-[var(--surface-1)] pl-3 sm:pl-5 pr-2 text-left text-[13px] font-normal",
                       steamId === me ? "font-semibold text-[var(--text-primary)]" : "text-[var(--text-secondary)]"
                     )}
                   >
@@ -98,7 +103,7 @@ export function BuyCoordinationGrid({
                   </th>
                   {rounds.map((r) => {
                     const p = r[key]?.players.find((x) => x.steamId === steamId);
-                    return <td key={r.number} className="p-0">{p && <BuyChip buy={p.buy} className={cn("h-7", cell)} />}</td>;
+                    return <td key={r.number} className="p-0">{p && <BuyChip buy={p.buy} short={short} className={cn("h-7", cell)} />}</td>;
                   })}
                 </tr>
               ))}
@@ -106,6 +111,16 @@ export function BuyCoordinationGrid({
           </table>
         );
       })}
+      {short && (
+        <p className="sticky left-0 flex w-max flex-wrap gap-x-3.5 pl-3 sm:pl-5 text-xs text-[var(--text-secondary)]">
+          {(["PISTOL", "ECO", "HALF_BUY", "FORCE_BUY", "FULL_BUY"] as const).map((buy) => (
+            <span key={buy}>
+              <b className="mr-1 font-mono font-semibold text-[var(--text-primary)]">{BUY_LETTER[buy]}</b>
+              {t(`raport.ekonomia.buy.${buy}`)}
+            </span>
+          ))}
+        </p>
+      )}
     </div>
   );
 }

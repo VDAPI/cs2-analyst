@@ -9,7 +9,7 @@ import { CATEGORIES_EN, FINDING_TYPES_EN, type FindingTypeCopy } from "./catalog
 export function findingCopy(type: string, locale: Locale): FindingTypeCopy {
   if (locale === "en" && isFindingType(type)) return FINDING_TYPES_EN[type];
   const d = findingDef(type);
-  return { label: d.label, title: d.title, why: d.why, advice: d.advice, drill: d.drill, pro: d.pro };
+  return { label: d.label, title: d.title, why: d.why, advice: d.advice, drill: d.drill };
 }
 
 export function categoryLabel(category: string, locale: Locale): string {

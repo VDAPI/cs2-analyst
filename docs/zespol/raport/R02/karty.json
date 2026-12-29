@@ -1,0 +1,229 @@
+{
+ "id": "raport-R02",
+ "tytul": "Raport i ekrany meczu: druga runda szlifu",
+ "obszar": "raport",
+ "data": "2026-12-29",
+ "opis": "Ten sam zestaw sześciu ekranów po czterech ocenach krytyków. Próg 4,5 przeszła strona meczu, pozostałe mają od 4,38 do 4,46. Zrzuty są z prawdziwych meczów, nicki zmienione.",
+ "karty": [
+  {
+   "id": "raport.gora",
+   "dzial": "Raport gracza",
+   "tytul": "Raport meczu",
+   "autor": "raport.gora",
+   "etap": "W aplikacji",
+   "wersja": "v6",
+   "opis": "Cały mecz na jednej linii rund, a pod nią trzy przyczyny i klip, który gra sam. Widać, w której rundzie i dlaczego zginąłeś.",
+   "gdzie": "/report/<mecz>",
+   "obrazy": [
+    "/mnt/project-files/zespol/strona/img/raport-R02/raport_gora_1.jpg",
+    "/mnt/project-files/zespol/strona/img/raport-R02/raport_gora_2.jpg",
+    "/mnt/project-files/zespol/strona/img/raport-R02/raport_gora_3.jpg",
+    "/mnt/project-files/zespol/strona/img/raport-R02/raport_gora_4.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "Kliknięcie rundy albo przyczyny zmienia klip.",
+      "„Giniesz sam” pokazuje najbliższego kolegę i ile sekund biegu dzieliło go od Ciebie.",
+      "Śmierci są ponumerowane na mapie i na liście, z powtarzającymi się wzorcami.",
+      "Twoje liczby stoją obok dziewięciu innych graczy tego meczu, bez szacunków „pro”."
+     ]
+    },
+    {
+     "tytul": "Ocena krytyka",
+     "punkty": [
+      "4,46 na 5, próg 4,5 nieosiągnięty. Poprawki błędów po tej ocenie nie były już oceniane."
+     ]
+    },
+    {
+     "tytul": "Czego brakuje",
+     "punkty": [
+      "Nazwy miejsc na mapie są raz po polsku, raz po angielsku.",
+      "Na telefonie przycisk odtwarzania ma dwa kolory."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "raport.tablica",
+   "dzial": "Raport gracza",
+   "tytul": "Strona meczu",
+   "autor": "raport.tablica",
+   "etap": "W aplikacji",
+   "wersja": "v4",
+   "opis": "Przebieg meczu na osi rund i wybrana runda na mapie, z ponumerowanymi zabójstwami.",
+   "gdzie": "/matches/<mecz>",
+   "obrazy": [
+    "/mnt/project-files/zespol/strona/img/raport-R02/raport_tablica_1.jpg",
+    "/mnt/project-files/zespol/strona/img/raport-R02/raport_tablica_2.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "Numer na mapie i na liście to to samo zabójstwo.",
+      "Nad osią stoi jeden najważniejszy fakt o meczu.",
+      "Kliknięcie gracza otwiera jego raport."
+     ]
+    },
+    {
+     "tytul": "Ocena krytyka",
+     "punkty": [
+      "4,50 na 5, próg osiągnięty."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "raport.mechanika",
+   "dzial": "Raport gracza",
+   "tytul": "Mechanika",
+   "autor": "raport.mechanika",
+   "etap": "W aplikacji",
+   "wersja": "v6",
+   "opis": "Jedna liczba na górze: ta, która najbardziej odstaje od pozostałych graczy meczu. Pod nią klip i bronie.",
+   "gdzie": "/mechanics/<mecz>",
+   "obrazy": [
+    "/mnt/project-files/zespol/strona/img/raport-R02/raport_mechanika_1.jpg",
+    "/mnt/project-files/zespol/strona/img/raport-R02/raport_mechanika_2.jpg",
+    "/mnt/project-files/zespol/strona/img/raport-R02/raport_mechanika_3.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "Kliknięcie wiersza zmienia liczbę i klip na górze.",
+      "Broń jest oceniana dopiero od wystarczającej liczby strzałów.",
+      "Gdy nic nie odstaje, ekran mówi to wprost."
+     ]
+    },
+    {
+     "tytul": "Ocena krytyka",
+     "punkty": [
+      "4,38 na 5, próg 4,5 nieosiągnięty. Poprawki błędów po tej ocenie nie były już oceniane."
+     ]
+    },
+    {
+     "tytul": "Czego brakuje",
+     "punkty": [
+      "Na telefonie wiersze „pokazane wyżej” zajmują za dużo miejsca."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "raport.ekonomia",
+   "dzial": "Raport gracza",
+   "tytul": "Ekonomia meczu",
+   "autor": "raport.ekonomia",
+   "etap": "W aplikacji",
+   "wersja": "v6",
+   "opis": "Jedno zdanie, czy o wyniku zdecydował sprzęt, i do trzech zakupów, które ważyły na meczu.",
+   "gdzie": "/economy/<mecz>",
+   "obrazy": [
+    "/mnt/project-files/zespol/strona/img/raport-R02/raport_ekonomia_1.jpg",
+    "/mnt/project-files/zespol/strona/img/raport-R02/raport_ekonomia_2.jpg",
+    "/mnt/project-files/zespol/strona/img/raport-R02/raport_ekonomia_3.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "„Zdecydował sprzęt” pojawia się tylko, gdy dowodzą tego rundy.",
+      "Znacznik ✓ stoi przy rundach wygranych słabszym zakupem z pełnym.",
+      "Oznaczona jest tylko ta runda, w której zakup ważył, a nie cała seria po niej."
+     ]
+    },
+    {
+     "tytul": "Ocena krytyka",
+     "punkty": [
+      "4,44 na 5, próg 4,5 nieosiągnięty. Poprawki błędów po tej ocenie nie były już oceniane."
+     ]
+    },
+    {
+     "tytul": "Czego brakuje",
+     "punkty": [
+      "Znamy tylko kwoty, a nie to, jaką broń gracz kupił."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "raport.gracz",
+   "dzial": "Raport gracza",
+   "tytul": "Profil gracza",
+   "autor": "raport.gracz",
+   "etap": "W aplikacji",
+   "wersja": "v6",
+   "opis": "Słabsza strona albo najczęstsza przyczyna na górze, a pod nią strony, miejsce w meczu i bilans pojedynków na mapie.",
+   "gdzie": "/players/<gracz>",
+   "obrazy": [
+    "/mnt/project-files/zespol/strona/img/raport-R02/raport_gracz_1.jpg",
+    "/mnt/project-files/zespol/strona/img/raport-R02/raport_gracz_2.jpg",
+    "/mnt/project-files/zespol/strona/img/raport-R02/raport_gracz_3.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "CT i T stoją obok siebie: wygrane, K/D, ADR i kosztowne sytuacje.",
+      "Mapa pokazuje, gdzie gracz jest na plus, a gdzie na minus.",
+      "Na telefonie podpisy na mapie już się nie nakładają."
+     ]
+    },
+    {
+     "tytul": "Ocena krytyka",
+     "punkty": [
+      "4,38 na 5, próg 4,5 nieosiągnięty. Poprawki błędów po tej ocenie nie były już oceniane."
+     ]
+    },
+    {
+     "tytul": "Czego brakuje",
+     "punkty": [
+      "Po jednym meczu ekran jest skromny, bo to za mało na wnioski.",
+      "Na Nuke mapa zajmuje dużo miejsca przez dolny poziom."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "raport.porownanie",
+   "dzial": "Raport gracza",
+   "tytul": "Porównanie graczy",
+   "autor": "raport.porownanie",
+   "etap": "W aplikacji",
+   "wersja": "v6",
+   "opis": "Wspólne mecze dwóch graczy runda po rundzie, z faktami, które można zaznaczyć na osi.",
+   "gdzie": "/compare/<gracz>/vs/<gracz>",
+   "obrazy": [
+    "/mnt/project-files/zespol/strona/img/raport-R02/raport_porownanie_1.jpg",
+    "/mnt/project-files/zespol/strona/img/raport-R02/raport_porownanie_2.jpg",
+    "/mnt/project-files/zespol/strona/img/raport-R02/raport_porownanie_3.jpg",
+    "/mnt/project-files/zespol/strona/img/raport-R02/raport_porownanie_4.jpg"
+   ],
+   "sekcje": [
+    {
+     "tytul": "Co się zmieniło",
+     "punkty": [
+      "Każdy fakt mówi też, ile z tych rund było wygranych.",
+      "Rywale mają listę wzajemnych zabójstw z wejściem w replay.",
+      "Różnica w liczbach jest zaznaczona dopiero, gdy nie jest przypadkiem."
+     ]
+    },
+    {
+     "tytul": "Ocena krytyka",
+     "punkty": [
+      "4,46 na 5, próg 4,5 nieosiągnięty. Poprawki błędów po tej ocenie nie były już oceniane."
+     ]
+    },
+    {
+     "tytul": "Czego brakuje",
+     "punkty": [
+      "Na telefonie ikona raportu nie ma podpisu."
+     ]
+    }
+   ]
+  }
+ ]
+}

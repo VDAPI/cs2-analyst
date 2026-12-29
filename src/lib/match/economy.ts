@@ -1,6 +1,7 @@
 /**
- * The economy screen's numbers (pure): both teams' gear per round, "did we lose
- * on gear?", who stood out from the team and one piece of advice with a number.
+ * The economy screen's numbers (pure): both teams' gear per round, wins by who had
+ * the pricier gear, who stood out from the team and one piece of advice with a
+ * number. What it all means is in `economy-story.ts`.
  *
  * Everything is in dollars of gear as the game reports it
  * (`current_equip_value`): the free starting pistol counts as $200.
@@ -19,7 +20,7 @@ import { createSideResolver, halfIndex, otherSide, type ScoredRound, type Side }
  *   https://www.switchbladegaming.com/cs2/economy-guide/
  * - vest alone $650 (helmet $350): a "M4 + vest" buyer in our real demo went from $200 to $3,750 of gear.
  */
-const STARTING_PISTOL = 200;
+export const STARTING_PISTOL = 200;
 
 /** Cash for a full buy: rifle and vest. The helmet ($350) is extra on both sides. */
 export const FULL_BUY_CASH: Record<Side, number> = {
@@ -35,8 +36,6 @@ const HALF_GEAR = 2500;
 export const SIMILAR_GEAR = 0.1;
 /** A player stands out from this distance to the team's median. */
 export const OUTLIER_GEAR = 1500;
-/** Fewer lost rounds than this say nothing about gear. */
-const MIN_LOSSES = 3;
 
 /** Weapons nobody starts with, for `recordedBeforeBuyEnd`. */
 export const WEAPON_PRICE: Record<string, number> = {
@@ -131,8 +130,6 @@ export interface EconomyRound {
 export interface Economy {
   rounds: EconomyRound[];
   groups: Record<GearGroup, { won: number; total: number }>;
-  /** Did the lost rounds come from cheaper gear? */
-  verdict: "yes" | "partly" | "no" | "unknown";
 }
 
 const median = (values: number[]): number => {
@@ -149,7 +146,7 @@ export function lossBonusAt(rounds: Array<{ number: number; half: number; won: b
 }
 
 /** The other team wins the match with this round, so nobody saves for the next one. */
-function rivalsOnMatchPoint(before: number, n: number): boolean {
+export function rivalsOnMatchPoint(before: number, n: number): boolean {
   return before >= (n <= 24 ? 12 : 12 + 3 * Math.ceil((n - 24) / 6));
 }
 
@@ -201,7 +198,8 @@ function buildAdvice(
 
   // Cheap gear in an early record may only mean "not bought yet": no advice from it.
   if (input.early) return null;
-  const poor = us.players.filter((p) => mid - p.gear >= OUTLIER_GEAR).sort((a, b) => a.left - b.left);
+  // A rifle and a vest are a full buy, also next to a mate's AWP.
+  const poor = us.players.filter((p) => mid - p.gear >= OUTLIER_GEAR && p.buy !== "FULL_BUY").sort((a, b) => a.left - b.left);
   const broke = poor.find((p) => p.left < RIFLE_PRICE[side]);
   const rich = us.players.filter((p) => p.left >= RIFLE_PRICE[side] && !poor.includes(p)).sort((a, b) => b.left - a.left)[0];
   if (broke && rich) return { kind: "drop", steamId: broke.steamId, mate: rich.steamId, amount: rich.left, left: broke.left };
@@ -269,12 +267,7 @@ export function buildEconomy({ rounds: raw, roster, team, early }: EconomyInput)
     return { won: list.filter((r) => r.won).length, total: list.length };
   };
   const groups = { cheaper: count("cheaper"), similar: count("similar"), pricier: count("pricier") };
-  const lost = rounds.filter((r) => r.group && !r.won);
-  const share = lost.length ? (groups.cheaper.total - groups.cheaper.won) / lost.length : 0;
-  const judged = rounds.some((r) => r.group);
-  const verdict =
-    !judged || (lost.length > 0 && lost.length < MIN_LOSSES) ? "unknown" : share >= 0.75 ? "yes" : share > 0.34 ? "partly" : "no";
-  return { rounds, groups, verdict };
+  return { rounds, groups };
 }
 
 /** The old screen's totals, kept under "all numbers": per side, full buys on both sides, weak buys that beat a full buy. */

@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, User } from "lucide-react";
-import { useT } from "@/lib/i18n/client";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { pluralForm } from "@/lib/i18n/format";
 import { cn } from "@/lib/utils/cn";
 
 export interface PickerPlayer {
@@ -26,6 +27,7 @@ export function PlayerPicker({
   base: string;
 }) {
   const t = useT();
+  const costlyText = useCostlyText();
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -56,7 +58,7 @@ export function PlayerPicker({
         ref={button}
         type="button"
         aria-expanded={open}
-        aria-label={t("raport.mechanika.pickPlayer", { name: selected.name })}
+        aria-label={`${t("raport.mechanika.pickPlayer", { name: selected.name })}, ${costlyText(selected.costly)}`}
         onClick={() => setOpen((o) => !o)}
         className="flex h-11 max-w-full items-center gap-2 rounded-lg border border-[var(--border-hover)] bg-[var(--surface-2)] px-3 text-sm font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--border-active)] focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_var(--accent-glow)]"
       >
@@ -94,6 +96,17 @@ export function PlayerPicker({
   );
 }
 
-const Costly = ({ n }: { n: number }) => (
-  <span className={cn("font-mono text-sm", n > 0 ? "text-[var(--mistake)]" : "text-[var(--text-tertiary)]")}>{n}</span>
-);
+function Costly({ n }: { n: number }) {
+  const text = useCostlyText()(n);
+  return (
+    <span role="img" aria-label={text} title={text} className={cn("font-mono text-sm", n > 0 ? "text-[var(--mistake)]" : "text-[var(--text-tertiary)]")}>
+      {n}
+    </span>
+  );
+}
+
+function useCostlyText() {
+  const t = useT();
+  const locale = useLocale();
+  return (n: number) => t(({ one: "raport.mechanika.costlyOne", few: "raport.mechanika.costlyFew", many: "raport.mechanika.costlyMany" } as const)[pluralForm(locale, n)], { n });
+}

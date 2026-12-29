@@ -106,7 +106,7 @@ export function RoleCard({
           <h3 className="font-display text-base font-semibold text-[var(--text-primary)]">
             {t("roles.reportAdviceTitle", { role: roleName })}
           </h3>
-          {data.advice.length === 0 && <p className="text-sm text-[var(--text-secondary)]">{t("roles.reportNoAdvice")}</p>}
+          {data.advice.length === 0 && data.comparisons.some((c) => c.verdict) && <p className="text-sm text-[var(--text-secondary)]">{t("roles.reportNoAdvice")}</p>}
           <ul className="space-y-2">
             {(data.advice.length > 0
               ? data.advice.map((a) => ({ key: a.key, text: t(roleAdviceKey(role, a.metric)) }))

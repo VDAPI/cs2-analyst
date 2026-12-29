@@ -53,7 +53,6 @@ export function matchFacts(input: MatchFactsInput) {
         why_it_costs_rounds: c.why,
         standard_advice: c.advice,
         drill: c.drill,
-        pro_reference: c.pro,
         moments: { total: i.findings.length, serious: i.high, to_improve: i.medium, hints: i.low, lost_the_fight: i.costly },
         match_metric: metricFact(i.metric),
         examples: i.findings.slice(0, EXAMPLES).map((f) => ({
@@ -91,7 +90,6 @@ export function planFacts(plan: TrainingPlanContent, input: { locale: Locale; pl
         why_it_costs_rounds: c.why,
         standard_advice: c.advice,
         short_advice: shortAdvice(f.type, locale),
-        pro_reference: c.pro,
         metric: m
           ? {
               key: m.metric,

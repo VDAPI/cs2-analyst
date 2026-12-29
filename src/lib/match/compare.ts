@@ -7,6 +7,7 @@
  * as real only past a 99% two-sided test. Pure (no DB), covered by
  * `npm run test:findings`.
  */
+import { buildAxis, MIN_PEERS, type Axis } from "@/lib/findings/numbers";
 
 /** One player's match, with the stored analyses; null = not analysed. */
 export interface CompareMatch {
@@ -120,6 +121,8 @@ export interface CompareRow {
   group: StatGroup;
   /** Test statistic, 0 when there are too few tries. */
   z: number;
+  /** Matches with this stat of the player who has fewer of them. */
+  matches: number;
   /** Matches per player after which the difference would be certain if it holds. */
   matchesNeeded: number | null;
 }
@@ -144,7 +147,7 @@ function compareStat(def: StatDef & { key: CompareStatKey }, a: CompareMatch[], 
   const strip = ({ sum, tries, value }: typeof A): StatSide => ({ sum, tries, value });
   const row: CompareRow = {
     key: def.key, unit: def.unit, digits: def.digits, noun: def.noun, kind: def.kind,
-    a: strip(A), b: strip(B), group: "unsure", z: 0, matchesNeeded: null,
+    a: strip(A), b: strip(B), group: "unsure", z: 0, matches: Math.min(A.points.length, B.points.length), matchesNeeded: null,
   };
   if (A.value == null || B.value == null || A.tries < MIN_TRIES || B.tries < MIN_TRIES) return row;
 
@@ -167,11 +170,43 @@ function compareStat(def: StatDef & { key: CompareStatKey }, a: CompareMatch[], 
   if (row.z >= Z_CERTAIN) row.group = A.value > B.value === (def.better === "more") ? "a" : "b";
   else if (close && (def.kind === "mean" || A.sum + B.sum >= MIN_EVENTS)) row.group = "similar";
   else if (diff > 0) {
-    const matches = Math.min(A.points.length, B.points.length);
-    const needed = Math.max(matches + 1, Math.ceil(matches * ((Z_CERTAIN + Z_POWER) / (diff / error)) ** 2));
+    const needed = Math.max(row.matches + 1, Math.ceil(row.matches * ((Z_CERTAIN + Z_POWER) / (diff / error)) ** 2));
     row.matchesNeeded = needed <= MAX_MATCHES_NEEDED ? needed : null;
   }
   return row;
+}
+
+export interface CompareAxis extends Axis {
+  /** The second player; the first one is `me`. */
+  rival: number;
+}
+
+/** What an axis counts in, so its own rounding keeps the decimals the screen shows. */
+const axisScale = (row: Pick<CompareRow, "unit" | "digits">) => (row.unit === "%" ? 100 : 10 ** row.digits);
+/** A value of a `compareAxis` back in the stat's own numbers (shares 0–1). */
+export const fromAxis = (row: Pick<CompareRow, "unit" | "digits">, value: number) => value / axisScale(row);
+
+/**
+ * Both players among everyone else in their matches: a gap means little until
+ * the spread of other players is next to it. Null when there are too few others.
+ */
+export function compareAxis(row: CompareRow, crowd: CompareMatch[][]): CompareAxis | null {
+  const def = COMPARE_STATS.find((d) => d.key === row.key);
+  if (!def || row.a.value == null || row.b.value == null || row.a.tries < MIN_TRIES || row.b.tries < MIN_TRIES) return null;
+  const peer = (value: number, steamId: string) => ({ steamId, name: "", mate: false, value: value * axisScale(row), samples: 0 });
+  const others = crowd.flatMap((matches, i) => {
+    const points = matches.map((m) => def.read(m)).filter((p): p is [number, number] => p != null);
+    const tries = points.reduce((s, p) => s + p[1], 0);
+    return tries < MIN_TRIES ? [] : [peer(points.reduce((s, p) => s + p[0], 0) / tries, String(i))];
+  });
+  if (others.length < MIN_PEERS) return null;
+  const direction = def.better === "less" ? "lower" : "higher";
+  const own = (value: number) => value * axisScale(row);
+  // The middle is of the others alone, so neither player pulls it to himself.
+  const middle = buildAxis(null, others, direction).median.value;
+  const { me, others: dots } = buildAxis(own(row.a.value), [...others, peer(row.b.value, "b"), { ...peer(0, "middle"), value: middle }], direction);
+  const at = (steamId: string) => dots.find((d) => d.steamId === steamId)!.pos;
+  return { me, others: dots.filter((d) => d.steamId !== "b" && d.steamId !== "middle"), median: { value: middle, pos: at("middle") }, pro: null, rival: at("b") };
 }
 
 /** Every stat, the clearest difference first. */

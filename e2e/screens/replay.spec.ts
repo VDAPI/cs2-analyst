@@ -77,5 +77,11 @@ test("ekonomia meczu: runda z wykresu pokazuje zakupy", async ({ page, seed }) =
   await round.click();
   await expect(round).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("heading", { name: "Runda 3" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Replay R3" })).toHaveAttribute("href", /round=3/);
+  await expect(page.getByRole("link", { name: "Otwórz replay 2D: R3" })).toHaveAttribute("href", /round=3/);
+
+  // The other team's tab keeps the round.
+  const tabs = page.getByRole("navigation", { name: "Czyja drużyna" }).getByRole("link");
+  await tabs.nth(1).click();
+  await expect(tabs.nth(1)).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { name: "Runda 3" })).toBeVisible();
 });

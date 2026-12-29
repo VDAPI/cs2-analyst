@@ -350,7 +350,7 @@ export function FindingClip({
             {(marks ?? []).map((m) => (
               <span
                 key={m}
-                className="absolute -top-1 h-3.5 w-1 -translate-x-1/2 rounded-full bg-[var(--accent-2)]"
+                className={cn("absolute -top-1 h-3.5 w-1 -translate-x-1/2 rounded-full", marker ? "bg-[var(--mistake)]" : "bg-[var(--accent-2)]")}
                 style={{ left: `${((m - startTick) / span) * 100}%` }}
               />
             ))}

@@ -1866,9 +1866,9 @@ export const en: Messages = {
       player: { title: "Pick a player", body: "Each of the 10 players has their own report. The number next to the name is their costly situations." },
       summary: { title: "Match summary", body: "How many times a mistake ended in a death or a hit. Mistakes within the same few seconds count as one situation." },
       top: { title: "Three things first", body: "The three causes that keep coming back. Start with the first one, the rest can wait." },
-      advice: { title: "One piece of advice", body: "Every cause has one piece of advice and one number from this match." },
-      clip: { title: "2D preview", body: "Click the frame to watch the situation from the first mistake to the death. Arrow keys take you to the next one." },
-      "vs-pro": { title: "You vs pro", body: "The pro median sits next to your number. ≈ marks an estimate. The full table is in the You vs pro tab." },
+      advice: { title: "One piece of advice", body: "Every cause has one piece of advice. A number shows up when you fall behind the others in the match." },
+      clip: { title: "2D clip", body: "It loops by itself. Click it to open the full clip. The arrows take you to the next situation." },
+      "vs-pro": { title: "You and pros", body: "Next to your number: the value measured on pro matches." },
       all: { title: "The rest is in the tabs", body: "Role, AI coach, comparison with pros, strengths and every mistake with its clip." },
       actions: { title: "Replay and sharing", body: "The replay shows the whole round with mistake markers. A link shares the report, no login needed." },
       signup: {
