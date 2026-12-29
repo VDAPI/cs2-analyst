@@ -12,7 +12,6 @@ import { makeWorldToCanvas } from "@/lib/canvas/radar";
 import { useT } from "@/lib/i18n/client";
 import type { Ground } from "@/lib/scouting/ground";
 import { standout, type PlayerOnMap } from "@/lib/scouting/insights";
-import { radarCrop } from "@/lib/studio/radar-crop";
 import { mapDisplayName } from "@/lib/utils/mapNames";
 import { radarConfigFor } from "@/lib/utils/maps";
 import type { MapView as View } from "./match-plan";
@@ -20,7 +19,7 @@ import type { MapView as View } from "./match-plan";
 export const GROUND_PANEL = "scouting.map";
 
 /** The map: where the opponents stand on CT and where our lineup wins its duels, per side. */
-export function GroundPanel({ map, ground, them, picked, onPick }: { map: string; ground: Ground | null; them: PlayerOnMap[]; picked: View | null; onPick: (view: View) => void }) {
+export function GroundPanel({ map, ground, them, picked, marked, onPick }: { /** The opponent the opened line is about. */ marked: string | null; map: string; ground: Ground | null; them: PlayerOnMap[]; picked: View | null; onPick: (view: View) => void }) {
   const t = useT();
   const standing = useMemo(() => dotsOf(map, them), [map, them]);
   const views: View[] = [...(ground ? (["T", "CT"] as const) : []), ...(standing.length > 0 ? (["them"] as const) : [])];
@@ -59,8 +58,8 @@ export function GroundPanel({ map, ground, them, picked, onPick }: { map: string
           <p className="border-b border-[var(--border)] px-3 py-3 text-sm font-semibold text-[var(--text-primary)] sm:px-5">{t("scouting.spotsTitle")}</p>
           <MomentMap
             radarImage={radarConfigFor(map)!.radarImage}
-            crop={radarCrop(map)}
             players={standing}
+            marks={standing.flatMap((d) => (d.nickname === marked ? [{ kind: "zone" as const, at: [d.x, d.y] as [number, number], radius: 48 }] : []))}
             label={them.flatMap((p) => (p.demo?.ctSpot ? [`${p.player.nickname}: ${p.demo.ctSpot.place}`] : [])).join(", ")}
             className="[--chrome:272px] lg:[--chrome:272px]"
           />
@@ -72,7 +71,7 @@ export function GroundPanel({ map, ground, them, picked, onPick }: { map: string
   );
 }
 
-function dotsOf(map: string, them: PlayerOnMap[]): MomentPlayer[] {
+function dotsOf(map: string, them: PlayerOnMap[]): (MomentPlayer & { nickname: string })[] {
   const config = radarConfigFor(map);
   if (!config) return [];
   const toRadar = makeWorldToCanvas(config, 1024);
@@ -80,7 +79,7 @@ function dotsOf(map: string, them: PlayerOnMap[]): MomentPlayer[] {
     const spot = p.demo?.ctSpot;
     if (!spot?.at) return [];
     const at = toRadar(...spot.at);
-    return [{ name: `${p.player.nickname} ${spot.rounds}/${spot.of}`, x: at.x, y: at.y }];
+    return [{ nickname: p.player.nickname, name: `${p.player.nickname} ${spot.rounds}/${spot.of}`, x: at.x, y: at.y }];
   });
   // Next to each other on one height: the names go outwards, else towards the middle of the map.
   return dots.map((d) => {

@@ -419,27 +419,43 @@ export async function teamMaps(
  * uploader's library.
  */
 export async function teamCanSeeMatch(prisma: PrismaClient, viewerId: string, matchId: string): Promise<boolean> {
-  const upload = await prisma.demoUpload.findFirst({
-    where: { matchId, deletedAt: null, pro: false },
-    select: { userId: true, match: { select: { players: { select: { steamId: true, team: true } } } } },
+  return (await teamVisibleMatches(prisma, viewerId, [matchId])).has(matchId);
+}
+
+/** The same rule for many matches, in two queries. */
+export async function teamVisibleMatches(prisma: PrismaClient, viewerId: string, matchIds: string[]): Promise<Set<string>> {
+  if (matchIds.length === 0) return new Set();
+  const uploads = await prisma.demoUpload.findMany({
+    where: { matchId: { in: matchIds }, userId: { not: viewerId }, deletedAt: null, pro: false },
+    select: { userId: true, matchId: true, match: { select: { players: { select: { steamId: true, team: true } } } } },
   });
-  if (!upload?.match || upload.userId === viewerId) return false;
+  if (uploads.length === 0) return new Set();
   const teams = await prisma.team.findMany({
-    where: { AND: [{ members: { some: { userId: viewerId } } }, { members: { some: { userId: upload.userId } } }] },
+    where: { members: { some: { userId: viewerId } } },
     select: {
       extraSteamIds: true,
-      members: { select: { steamId: true, user: { select: { steamId: true } } } },
+      members: { select: { userId: true, steamId: true, user: { select: { steamId: true } } } },
       rivals: { select: { steamIds: true } },
     },
   });
-  const players = upload.match.players;
-  return teams.some((t) => {
-    const roster = rosterSteamIds(
+  const rosters = teams.map((t) => ({
+    memberIds: new Set(t.members.map((m) => m.userId)),
+    roster: rosterSteamIds(
       t.members.map((m) => ({ steamId: m.steamId, accountSteamId: m.user.steamId })),
       t.extraSteamIds
-    );
-    return teamSideInMatch(players, roster) != null || t.rivals.some((r) => rivalSideInMatch(players, r.steamIds) != null);
-  });
+    ),
+    rivals: t.rivals.map((r) => r.steamIds),
+  }));
+  return new Set(
+    uploads.flatMap(({ userId, matchId, match }) => {
+      const visible =
+        match &&
+        rosters.some(
+          (t) => t.memberIds.has(userId) && (teamSideInMatch(match.players, t.roster) != null || t.rivals.some((ids) => rivalSideInMatch(match.players, ids) != null))
+        );
+      return visible && matchId ? [matchId] : [];
+    })
+  );
 }
 
 /**
