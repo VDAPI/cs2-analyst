@@ -20,6 +20,8 @@ const corner = (side: Side, area: Box, box: Box): Spot => ({
   y: side.startsWith("top") ? 0 : area.h - box.h,
 });
 
+const hides = (at: Spot, box: Box, p: Spot, r: number) => p.x > at.x - r && p.x < at.x + box.w + r && p.y > at.y - r && p.y < at.y + box.h + r;
+
 const PLACES = ["center", "left", "right"] as const;
 
 /**
@@ -27,15 +29,17 @@ const PLACES = ["center", "left", "right"] as const;
  * hides the fewest players: at the bottom in the middle, else in a corner,
  * else at the top, in one of the places free of buttons. `boxes`: its shapes,
  * the best one first; the next one only gets a say when it hides fewer.
+ * `drawing`: the note's shapes as circles; one that would be touched counts as
+ * a hidden player.
  */
-export function quietSpot(players: readonly Spot[], area: Box, boxes: readonly Box[], tops: (box: Box) => readonly Top[]): { side: Side; box: number } {
+export function quietSpot(players: readonly Spot[], area: Box, boxes: readonly Box[], tops: (box: Box) => readonly Top[], drawing: readonly (readonly Circle[])[] = []): { side: Side; box: number } {
   let best: { side: Side; box: number } = { side: "center", box: 0 };
   let least = Infinity;
   boxes.forEach((box, i) => {
     if (least === 0) return;
     for (const side of [...PLACES, ...tops(box)]) {
       const at = corner(side, area, box);
-      const n = players.filter((p) => p.x > at.x - TOKEN && p.x < at.x + box.w + TOKEN && p.y > at.y - TOKEN && p.y < at.y + box.h + TOKEN).length;
+      const n = players.filter((p) => hides(at, box, p, TOKEN)).length + drawing.filter((shape) => shape.some((c) => hides(at, box, c, c.r))).length;
       if (n < least) [best, least] = [{ side, box: i }, n];
     }
   });
@@ -44,6 +48,12 @@ export function quietSpot(players: readonly Spot[], area: Box, boxes: readonly B
 
 /** The same with one shape. */
 export const quietSide = (players: readonly Spot[], area: Box, box: Box, tops: readonly Top[] = ["top"]): Side => quietSpot(players, area, [box], () => tops).side;
+
+/** The corner for a small mark that stays there: over the fewest of `spots`, the first of `corners` when equal. */
+export function calmCorner<S extends Side>(spots: readonly Spot[], area: Box, box: Box, corners: readonly S[]): S {
+  const n = corners.map((side) => spots.filter((p) => hides(corner(side, area, box), box, p, TOKEN)).length);
+  return corners[n.indexOf(Math.min(...n))];
+}
 
 /** The box as a row of circles that the players' labels keep off. */
 export function boxCovers(side: Side, area: Box, box: Box): Circle[] {

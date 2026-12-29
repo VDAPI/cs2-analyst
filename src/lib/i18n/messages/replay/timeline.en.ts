@@ -2,6 +2,7 @@
 export const replayTimelineEn = {
   position: "Position in the round",
   fall: "Fall",
+  survived: "Survived",
   end: {
     elimination: "Elimination",
     defused: "Bomb defused",

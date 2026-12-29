@@ -15,11 +15,11 @@ import { playhead, useReplayPlayer, type LoadedRound } from "@/stores/replay-pla
 import { goBefore, isAhead, LEAD, useAim } from "./aim";
 import { KillSummary, MistakeSummary } from "./kill-text";
 import {
-  deathGroups, deathTargets, hitTarget, LINES_HEIGHT, mistakeMarks, rowTargets, tappedDeath, TIMELINE_HEIGHT, timeScale,
-  type DeathMark, type RowMark, type TimeScale,
+  deathGroups, deathTargets, hitTarget, LINES_HEIGHT, mistakeMarks, rowPlaces, rowTargets, tappedDeath, TIMELINE_HEIGHT, timeScale,
+  type DeathMark, type NoteSpot, type RowMark, type TimeScale,
 } from "./layout";
 import { EventRowContext, TimeScaleContext, type EventRow, type ExtraMark } from "./scale-context";
-import { Deaths, KillLink, Lines, Mistakes, Ruler } from "./timeline-picture";
+import { Deaths, KillLink, Lines, Mistakes, Ruler, Survivors } from "./timeline-picture";
 import { TimelineTip } from "./timeline-tip";
 
 export interface RoundTimelineProps {
@@ -31,6 +31,8 @@ export interface RoundTimelineProps {
   compact?: boolean;
   /** A tapped mistake says for a moment what it was: nothing else on the screen does. */
   explain?: boolean;
+  /** Numbers of those who lived, right of the timeline: the parent keeps SURVIVORS_WIDTH free there. */
+  survivors?: boolean;
   /** Drawn over the lines in the same coordinates, see scale-context.ts. */
   children?: ReactNode;
 }
@@ -44,8 +46,10 @@ const SAID_MS = 3000;
 /** A shorter pointer move is still a click. */
 const DRAG_PX = 5;
 
+const NO_NOTES: readonly NoteSpot[] = [];
+
 /** The round as two bundles of lines, one per living player (os C "Stan 5v5"). Reads the replay-player store. */
-export function RoundTimeline({ ownSteamIds, onFinding, compact = false, explain = false, children }: RoundTimelineProps) {
+export function RoundTimeline({ ownSteamIds, onFinding, compact = false, explain = false, survivors = false, children }: RoundTimelineProps) {
   const round = useReplayPlayer((s) => s.round);
   const loading = useReplayPlayer((s) => s.status === "loading");
   const findings = useReplayPlayer((s) => s.findings);
@@ -57,11 +61,14 @@ export function RoundTimeline({ ownSteamIds, onFinding, compact = false, explain
   const state = useMemo(() => round && buildRoundState(round, inRound, ownSteamIds), [round, inRound, ownSteamIds]);
   const critical = useMemo(() => state && shownCritical(state.critical, selected), [state, selected]);
   const scale = useMemo(() => (state ? timeScale(state.start, state.end, width) : null), [state, width]);
-  const mistakes = useMemo(
+  const [noteSpots, setNotes] = useState<readonly NoteSpot[]>(NO_NOTES);
+  const marks = useMemo(
     () => (state && critical && scale ? mistakeMarks(listedMoments(inRound, state.kills, ownSteamIds, selected), critical, scale) : []),
     [state, critical, scale, inRound, ownSteamIds, selected]
   );
-  const row = useMemo<EventRow>(() => ({ taken: mistakes.map((m) => m.x), extras }), [mistakes]);
+  const places = useMemo(() => rowPlaces(marks.map((m) => m.x), noteSpots, width), [marks, noteSpots, width]);
+  const mistakes = useMemo(() => marks.map((m, i) => ({ ...m, x: places.mistakes[i] })), [marks, places]);
+  const row = useMemo<EventRow>(() => ({ setNotes, notes: places.notes, extras }), [places]);
 
   return (
     <div
@@ -72,6 +79,7 @@ export function RoundTimeline({ ownSteamIds, onFinding, compact = false, explain
       {round && state && critical && scale && width > 0 && (
         <TimeScaleContext.Provider value={scale}>
           <Track {...{ round, state, critical, scale, selected, mistakes, extras, compact, explain, onFinding }} />
+          {survivors && <Survivors state={state} />}
           {children && (
             <EventRowContext.Provider value={row}>
               <div className="pointer-events-none absolute inset-0 z-20">{children}</div>
@@ -258,7 +266,8 @@ function Playhead({ scale, state, hot, selected }: { scale: TimeScale; state: Ro
       </div>
       <div ref={head} className="absolute left-0 top-0 z-[3] will-change-transform" style={{ height: LINES_HEIGHT }}>
         <div className="absolute -left-px h-full w-0.5 bg-[var(--text-primary)]" />
-        <div className="absolute -left-1.5 size-3 rounded-full bg-[var(--text-primary)]" />
+        {/* At the bottom: on top it would lie on the notes and mistakes. */}
+        <div className="absolute -bottom-px -left-[5px] size-2.5 rounded-full bg-[var(--text-primary)]" />
       </div>
     </>
   );

@@ -32,6 +32,8 @@ export interface LabelItem extends Point {
   h: number;
   /** Direction of a drawn view cone (radians, y down): the label rather stays out of it. */
   look?: number;
+  /** Rather no label than one beside somebody in `others`: the nick of a player who just died. */
+  optional?: boolean;
 }
 
 export interface LabelInput {
@@ -40,6 +42,8 @@ export interface LabelInput {
   first?: string | null;
   /** Other things a label must not cover: bodies, the bomb, timers. */
   blocks: Circle[];
+  /** Marks of somebody without a label here (older bodies): a label right beside one would read as theirs. */
+  others?: Circle[];
   /** Things better left uncovered: smokes, fires. */
   soft: Circle[];
   /** Lines that must stay in sight (the shots that killed somebody). */
@@ -96,6 +100,8 @@ const IN_VIEW_CONE = 12;
 const STRAIGHT_BACK = 100;
 /** A label nearer to somebody else reads as theirs. */
 const WRONG_OWNER = 30;
+/** On top of that for an older body. While playing worth one ring further out, not a jump across the map; a new layout has nothing to jump from. */
+const BESIDE_BODY = { fresh: 60, moving: 12 };
 /** A line to a player running through somebody else's label, a token, a body or the bomb, over another line. */
 const LINE_ON_LABEL = 80;
 const LINE_ON_TOKEN = 30;
@@ -181,7 +187,7 @@ export class LabelLayout {
 
   /** `dt`: seconds since the last call, 0 when paused. Labels with no free spot are left out. */
   place(input: LabelInput, dt: number): Map<string, Rect> {
-    const { items, blocks, soft, view, lines: shots = [] } = input;
+    const { items, blocks, soft, view, others = [], lines: shots = [] } = input;
     const tokens = items.map((i) => boxOf(i, i.r + TOKEN_MARGIN));
     const walls = blocks.map((b) => boxOf(b, b.r));
     const fog = soft.map((b) => boxOf(b, b.r));
@@ -241,6 +247,9 @@ export class LabelLayout {
       return cost;
     };
 
+    /** Next to the mark of somebody without a label, and nearer to it than to its own player. */
+    const besideOther = (q: Rect, i: LabelItem) => others.some((o) => distance(o, q) - o.r < distance(i, q) - i.r - 1);
+
     /** Stops counting at `enough`. */
     const costOf = (q: Rect, dir: number, ring: number, i: LabelItem, enough = Infinity): number => {
       let cost = ring * RING_PX + DIR_COST[dir];
@@ -248,6 +257,7 @@ export class LabelLayout {
       if (fog.some((f) => overlaps(q, f))) cost += 10;
       const own = distance(i, q) - i.r;
       if (items.some((o) => o !== i && distance(o, q) - o.r < own - 1)) cost += WRONG_OWNER;
+      if (besideOther(q, i)) cost += fresh ? BESIDE_BODY.fresh : BESIDE_BODY.moving;
       if (cost < enough) cost += lineCost(q, i);
       if (cost >= enough) return cost;
       ahead().forEach((f, n) => {
@@ -283,7 +293,7 @@ export class LabelLayout {
           if (!found || cost < found.cost) found = { ...q, dir, ring, cost };
         }
       }
-      return found;
+      return found && i.optional && besideOther(found, i) ? null : found;
     };
 
     const take = (i: LabelItem, q: Candidate) => {
@@ -382,7 +392,7 @@ export class LabelLayout {
       for (const i of order) {
         const slot = this.slots.get(i.id);
         const now = taken.get(i.id);
-        const cost = slot && now ? costOf(now, slot.dir, slot.ring, i) : 1000;
+        const cost = slot && now ? costOf(now, slot.dir, slot.ring, i) : i.optional ? FAR_COST : 1000;
         // One label far away looks worse than two a little off.
         total += cost + Math.max(0, cost - FAR_COST);
         if (cost > worst.cost) worst = { cost, i };

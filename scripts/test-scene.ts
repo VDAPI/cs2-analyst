@@ -9,6 +9,7 @@ import { Springs, TimerLayout, spreadTokens, type Circle, type Point } from "@/l
 import { buildFloorMask, castCone } from "@/lib/canvas/floor-mask";
 import { BombClock } from "@/lib/canvas/scene-events";
 import type { Paint } from "@/lib/canvas/scene-shapes";
+import { nickLimit } from "@/lib/canvas/scene-players";
 import { drawTimers } from "@/lib/canvas/scene-utility";
 import { blindLeft, bombAt, cloudTicks, roundFacts, shortWeapon } from "@/lib/canvas/scene-round";
 import type { KillEvent, PlayerSnapshot, ReplayGrenadeEvent, RoundData } from "@/lib/replay/types";
@@ -151,6 +152,29 @@ test("standing still: labels don't move at all", () => {
   for (let i = 0; i < 90; i++) assert.deepEqual([...layout.place({ items, blocks: [], soft: [], view: VIEW }, 1 / 60)], [...a]);
 });
 
+test("a label doesn't stand beside somebody else's body when there is room", () => {
+  // Old bodies right beside the spots above and below the player.
+  const items = [{ id: "a", x: 200, y: 200, r: 8, w: 60, h: 20 }];
+  const bodies = [{ x: 161.5, y: 178, r: 6 }, { x: 161.5, y: 222, r: 6 }];
+  const near = (others: Circle[]) => {
+    const spot = new LabelLayout().place({ items, blocks: bodies, others, soft: [], view: { x: 0, y: 0, w: 400, h: 400 } }, 0).get("a");
+    assert.ok(spot);
+    const to = (p: Circle) => Math.hypot(p.x - Math.max(spot.x, Math.min(p.x, spot.x + 60)), p.y - Math.max(spot.y, Math.min(p.y, spot.y + 20))) - p.r;
+    return bodies.some((c) => to(c) < to(items[0]) - 1);
+  };
+  assert.equal(near([]), true, "the case needs a body that gets in the way");
+  assert.equal(near(bodies), false);
+  // Boxed in, with old bodies wherever there is room: a living player keeps the nick, a dead one's is left out.
+  const view = { x: 164, y: 158, w: 72, h: 42 };
+  const boxed = (optional: boolean) =>
+    new LabelLayout().place({ items: [{ ...items[0], w: 40, optional }], blocks: [], others: [{ x: 200, y: 165, r: 6 }], soft: [], view }, 0).size;
+  assert.deepEqual([boxed(false), boxed(true)], [1, 0]);
+});
+
+test("nicks are shorter only on a small map", () => {
+  assert.ok(nickLimit(true, 270) < nickLimit(true, 344) && nickLimit(true, 344) < nickLimit(false, 270));
+});
+
 test("after a jump the layout doesn't depend on what was before", () => {
   const items = Array.from({ length: 6 }, (_, i) => item(i, 300 + i * 25, 300 + (i % 2) * 20));
   const used = new LabelLayout();
@@ -211,7 +235,7 @@ test("a nick pushed onto a line comes back to its player soon after the way is f
   assert.ok(frames > 10 && frames < 75, `back after ${frames / 30} s`);
 });
 
-test("smoke seconds: bare only when the whole text lies on the smoke, none over a player's number", () => {
+test("smoke seconds: always on a plate, none over a player's number", () => {
   let texts = 0;
   let plates = 0;
   const ctx = new Proxy({}, { get: (_, key) => (key === "fillText" ? () => texts++ : key === "roundRect" ? () => plates++ : () => undefined), set: () => true });
@@ -220,7 +244,7 @@ test("smoke seconds: bare only when the whole text lies on the smoke, none over 
   drawTimers(paint, [cloud(12)], [], new TimerLayout(), 0, VIEW);
   assert.deepEqual([texts, plates], [1, 1]);
   drawTimers(paint, [cloud(30)], [], new TimerLayout(), 0, VIEW);
-  assert.deepEqual([texts, plates], [2, 1]);
+  assert.deepEqual([texts, plates], [2, 2]);
   const crowd = Array.from({ length: 49 }, (_, i) => ({ x: 64 + (i % 7) * 12, y: 64 + Math.floor(i / 7) * 12, r: 8 }));
   drawTimers(paint, [cloud(12)], crowd, new TimerLayout(), 0, VIEW);
   assert.equal(texts, 2);

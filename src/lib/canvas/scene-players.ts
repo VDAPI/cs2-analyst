@@ -84,7 +84,13 @@ export interface LabelText {
   h: number;
 }
 
-const MAX_NICK_PX = { small: 94, normal: 128 };
+const MAX_NICK_PX = { tiny: 64, small: 94, normal: 128 };
+/** On a map drawn narrower than this whole nicks would hide the bombsites. */
+const TINY_MAP_PX = 300;
+
+/** Room for a nick on a map drawn `mapPx` wide. */
+export const nickLimit = (small: boolean, mapPx: number): number => (!small ? MAX_NICK_PX.normal : mapPx < TINY_MAP_PX ? MAX_NICK_PX.tiny : MAX_NICK_PX.small);
+
 /** A nick this little over the limit is shown whole: "Tele…" for "Telefon" helps nobody. */
 const NICK_SLACK = 1.15;
 
@@ -116,14 +122,13 @@ export class LabelType {
   hpFont = (size: number) => `700 ${size}px ${this.fonts.mono}`;
   weaponFont = (size: number) => `500 ${size}px ${this.fonts.mono}`;
 
-  layout(ctx: CanvasRenderingContext2D, player: { name: string; health: number; weapon: string }, mode: LabelMode, small: boolean): LabelText {
+  layout(ctx: CanvasRenderingContext2D, player: { name: string; health: number; weapon: string }, mode: LabelMode, max: number): LabelText {
     const { name, health, weapon } = player;
     const size = 12;
     const nick = this.nickFont(size);
-    const key = `${small}|${name}`;
+    const key = `${max}|${name}`;
     let cut = this.names.get(key);
     if (cut === undefined) {
-      const max = small ? MAX_NICK_PX.small : MAX_NICK_PX.normal;
       cut = this.width(ctx, nick, name) <= max * NICK_SLACK ? name : ellipsize(name, max, (s) => this.width(ctx, nick, s));
       this.names.set(key, cut);
     }

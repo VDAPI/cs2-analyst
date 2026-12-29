@@ -3,7 +3,7 @@ import { access as fileAccess } from "fs/promises";
 import { getMatchAccess, roundAllowed } from "@/lib/sharing/access";
 import { prisma } from "@/lib/db/prisma";
 import { parseRoundParam } from "@/lib/sharing/share";
-import { clampToWindow } from "@/lib/sharing/window";
+import { framesInWindows, windowsEnd } from "@/lib/sharing/window";
 import { parseDemoLocation } from "@/lib/storage/demo-store";
 import {
   REPLAY_TICK_PROPS,
@@ -52,7 +52,6 @@ export async function GET(req: Request, { params }: Props) {
   const requested = parseInt(url.searchParams.get("interval") ?? "32", 10);
   const interval = Number.isFinite(requested) && requested >= 1 ? requested : 32;
   const asked = { from: parseInt(url.searchParams.get("from") ?? "", 10), to: parseInt(url.searchParams.get("to") ?? "", 10) };
-  const { from: fromTick, to: toTick } = access.window ? clampToWindow(asked, access.window) : asked;
 
   const match = await prisma.match.findUnique({
     where: { id: matchId },
@@ -118,9 +117,7 @@ export async function GET(req: Request, { params }: Props) {
   const freezeEnd = freezeEndTick(subsampleFrames(frames, Math.max(1, Math.round(CLOCK_INTERVAL / storedInterval))), round.startTick);
 
   const step = Math.max(1, Math.round(interval / storedInterval));
-  const windowed = frames.filter(
-    (f) => (!Number.isFinite(fromTick) || f.tick >= fromTick) && (!Number.isFinite(toTick) || f.tick <= toTick)
-  );
+  const windowed = framesInWindows(frames, asked, access.windows ?? [{ from: -Infinity, to: Infinity }]);
   const ticks = subsampleFrames(windowed, step).map((f) => ({
     tick: f.tick,
     players: f.players.map((p) => ({
@@ -142,7 +139,8 @@ export async function GET(req: Request, { params }: Props) {
     matchId,
     round: roundNum,
     startTick: round.startTick,
-    endTick: round.endTick,
+    // When the round ended is nothing a film shows.
+    endTick: access.windows ? Math.min(round.endTick, windowsEnd(access.windows)) : round.endTick,
     freezeEnd,
     sites: await loadSites(prisma, matchId, match.map),
     interval: step * storedInterval,

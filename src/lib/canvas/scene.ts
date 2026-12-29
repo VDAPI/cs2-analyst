@@ -13,7 +13,7 @@ import { CANVAS_COLORS as C, alpha, sideColor } from "./palette";
 import { LabelLayout, crowded, type LabelItem } from "./labels";
 import { prepareRadar, type PreparedRadar } from "./radar-image";
 import { BombClock, drawBomb, drawDeaths, drawMistakeBadge, drawMistakeLine, drawMistakeRing, drawShotOrigins, killLines, mistakeStrength, type Body } from "./scene-events";
-import { LabelType, drawLabel, drawLeader, drawSlot, drawToken, tokenRadius, type LabelLook, type LabelText, type Token } from "./scene-players";
+import { LabelType, drawLabel, drawLeader, drawSlot, drawToken, nickLimit, tokenRadius, type LabelLook, type LabelText, type Token } from "./scene-players";
 import { blindLeft, bombAt, roundFacts, shortWeapon, type RoundFacts } from "./scene-round";
 import type { Paint } from "./scene-shapes";
 import { cloudsAt, drawBlasts, drawClouds, drawCone, drawFlights, drawTimers } from "./scene-utility";
@@ -78,6 +78,9 @@ export function createScene(options: SceneOptions): Scene {
   const origin = project(0, 0);
   const far = project(1000, 0);
   const stagePerUnit = Math.hypot(far.x - origin.x, far.y - origin.y) / 1000;
+
+  /** The drawn part of the radar, in stage units. */
+  const mapWidth = options.map?.content ? (options.map.content.w / options.map.width) * STAGE_SIZE : STAGE_SIZE;
 
   const labels = new LabelLayout();
   const timers = new TimerLayout();
@@ -237,20 +240,21 @@ export function createScene(options: SceneOptions): Scene {
 
     shown = { tokens, labels: [], ui };
     if (frame.labels !== "off") {
+      const nick = nickLimit(small, mapWidth / ui);
       const texts = new Map<string, LabelText>();
       const items: LabelItem[] = [];
-      const add = (id: string, p: Circle, t: LabelText, more?: Pick<LabelItem, "look">) => {
+      const add = (id: string, p: Circle, t: LabelText, more?: Pick<LabelItem, "look" | "optional">) => {
         texts.set(id, t);
         items.push({ id, x: p.x, y: p.y, r: p.r, w: t.w, h: t.h, ...more });
       };
       const lying = bodies.filter((b) => b.fresh && inView(b));
       for (const b of lying) {
         const name = round.nameOf.get(b.kill.victimSteamId) ?? b.kill.victimName;
-        add(b.kill.victimSteamId, b, kit.text.layout(ctx, { name, health: 0, weapon: "" }, "nick", small));
+        add(b.kill.victimSteamId, b, kit.text.layout(ctx, { name, health: 0, weapon: "" }, "nick", nick), { optional: true });
       }
       for (const t of tokens) {
         const mode = t.p.steamId === selected && (!small || frame.selectedInFull) ? "full" : "small";
-        add(t.p.steamId, { x: t.x, y: t.y, r: r + ringWidth(t.p.steamId) }, kit.text.layout(ctx, { name: t.p.name, health: t.p.health, weapon: shortWeapon(t.p.weapon) }, mode, small), t.p === watched && layers.sight ? { look: (-t.p.yaw * Math.PI) / 180 } : undefined);
+        add(t.p.steamId, { x: t.x, y: t.y, r: r + ringWidth(t.p.steamId) }, kit.text.layout(ctx, { name: t.p.name, health: t.p.health, weapon: shortWeapon(t.p.weapon) }, mode, nick), t.p === watched && layers.sight ? { look: (-t.p.yaw * Math.PI) / 180 } : undefined);
       }
       for (const c of frame.covers ?? []) blocks.push({ x: view.x + c.x, y: view.y + c.y, r: c.r });
       const spots = labels.place(
@@ -258,6 +262,7 @@ export function createScene(options: SceneOptions): Scene {
           items,
           first: selected,
           blocks,
+          others: bodies.filter((b) => !b.fresh),
           soft: layers.grenades ? [...letters, ...clouds] : letters,
           view,
           lines: killLines(paint, round, tick),

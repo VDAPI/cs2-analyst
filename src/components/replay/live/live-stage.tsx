@@ -3,13 +3,15 @@
 import { useMemo } from "react";
 import { Button } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
-import { canLead } from "@/lib/live/rules";
+import { canLead, liveTrouble } from "@/lib/live/rules";
 import type { NoteShape } from "@/lib/replay/notes";
 import { cn } from "@/lib/utils/cn";
+import { useWide } from "@/app/(dashboard)/replay/[matchId]/use-panels";
 import { useReplayPlayer } from "@/stores/replay-player";
 import { drawNoteShapes, shapeCovers } from "../notes/draw-shapes";
 import { useNotes, useNotesApi } from "../notes/notes-store";
 import { useStageLayer, type StageLayer } from "../stage/stage-context";
+import { LeaderChip } from "./live-chip";
 import { LeaderCursor, OwnPointer } from "./live-cursor";
 import { LiveDot } from "./live-dot";
 import { LivePeople } from "./live-people";
@@ -18,12 +20,14 @@ import { useLive } from "./live-provider";
 /** Over the map of a session: who leads and where, their drawing and pointer. */
 export function LiveStage() {
   const live = useLive();
+  const wide = useWide();
   if (!live?.view.session) return null;
   const { controller, view } = live;
   return (
     <>
       <LeaderDrawing />
       {view.role === "leading" ? <OwnPointer controller={controller} /> : <LeaderCursor controller={controller} name={view.session?.leader.name ?? ""} />}
+      {view.role === "leading" && wide === false && <LeaderChip />}
       <Strip />
     </>
   );
@@ -37,30 +41,27 @@ function Strip() {
   const { view, controller, viewer } = live;
   const { role, session } = view;
   const name = session?.leader.name ?? "";
-  const away = role !== "leading" && !view.leaderOnline;
-  const trouble =
-    view.link === "lost" ? t("replay2d.live.reconnecting")
-    : view.down ? t("replay2d.live.down")
-    : away ? t("replay2d.live.leaderAway", { name })
-    : null;
-  // The top bar has the rest.
-  if (role !== "following" && !trouble) return null;
-  const says = trouble ?? t("replay2d.live.leads", { name });
+  const wrong = liveTrouble({ ...view, leading: role === "leading" });
+  const trouble = wrong && t(wrong === "away" ? "replay2d.live.leaderAway" : `replay2d.live.${wrong}`, { name });
   /** The leader vanished: the session waits for them, or another coach goes on with it. */
-  const gone = away && view.link === "open" && !view.down;
+  const gone = wrong === "away";
   const takeOver = gone && canLead(viewer.team?.role);
+  // The top bar (on a phone: the row over the map) has the rest.
+  if (role !== "following" && (!trouble || (gone && !takeOver))) return null;
+  /** On a wide screen the top bar says it. */
+  const barSays = role === "following" && (!trouble || (gone && !takeOver));
+  const says = trouble ?? t("replay2d.live.leads", { name });
 
   return (
     <div
       // Over the map: the note's sentence makes room for it.
-      data-live-strip={!trouble ? undefined : role === "following" ? "wide" : "all"}
+      data-live-strip={!trouble || barSays ? undefined : role === "following" ? "wide" : "all"}
       className={cn(
         "absolute left-1/2 z-10 flex min-h-12 w-max max-w-[calc(100%-16px)] -translate-x-1/2 items-center gap-3 rounded-xl border bg-[var(--surface-2)] p-1 pl-4 text-sm shadow-[var(--shadow-md)]",
         // The drawing tools lie at the bottom.
         drawing ? "top-2" : "bottom-2",
         role === "following" ? "border-[var(--border-active)]" : "border-[var(--border-hover)]",
-        // On a wide screen the top bar says it.
-        role === "following" && !trouble && "lg:hidden",
+        barSays && "lg:hidden",
         // On a phone it takes the place of the controls (they are the leader's
         // now) and leaves the clock and the map alone.
         role === "following" && !drawing &&
@@ -75,13 +76,25 @@ function Strip() {
       {/* A phone has no top bar for it: who watches along is under who leads. */}
       {role === "following" && (
         <div className="flex min-w-0 flex-1 lg:hidden">
-          {/* The name alone: with the word behind it, a long one would cut "offline" off. */}
-          <LivePeople leads={gone ? name : says} offline={gone} />
+          {/* The name alone where the words behind it would be cut off: next to "offline", and on the narrow strip of a phone on its side. */}
+          <LivePeople
+            leads={
+              gone ? (
+                name
+              ) : (
+                <>
+                  <span className="sm:max-lg:hidden">{says}</span>
+                  <span className="hidden sm:max-lg:inline">{trouble ?? name}</span>
+                </>
+              )
+            }
+            offline={gone}
+          />
         </div>
       )}
       {takeOver ? (
         // On a phone in two lines: the name and "offline" fit next to it.
-        <Button variant="cta" className="shrink-0 px-3.5 max-lg:w-min max-lg:whitespace-normal max-lg:py-0 max-lg:text-[13px] max-lg:leading-4" disabled={view.busy} onClick={() => void controller.lead()}>
+        <Button variant="primary" className="shrink-0 px-3.5 max-lg:w-min max-lg:whitespace-normal max-lg:py-0 max-lg:text-[13px] max-lg:leading-4" disabled={view.busy} onClick={() => void controller.lead()}>
           {t(session?.leader.userId === viewer.userId ? "replay2d.live.leadHere" : "replay2d.live.takeOver")}
         </Button>
       ) : (

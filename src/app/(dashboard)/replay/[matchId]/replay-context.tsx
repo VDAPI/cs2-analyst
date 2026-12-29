@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import type { FindingView } from "@/lib/findings/view";
 import type { RadarConfig } from "@/lib/canvas/radar";
-import { buildRoundState, roundPlayers, type RoundPlayer, type RoundState } from "@/lib/replay/round-state";
+import { buildRoundState, roundGuns, roundPlayers, type GunLine, type RoundPlayer, type RoundState } from "@/lib/replay/round-state";
 import { TICK_RATE, type ReplayRoundInfo, type ReplayViewer, type Side } from "@/lib/replay/types";
 import { createSideResolver } from "@/lib/utils/sideSplit";
 import { useReplayPlayer } from "@/stores/replay-player";
@@ -42,6 +42,8 @@ interface ReplayScreen extends ReplayMatch {
   state: RoundState | null;
   /** Everyone in the round, by SteamID, numbered as on the map. */
   roster: Map<string, RoundPlayer>;
+  /** Guns by SteamID, for a player holding something else. */
+  guns: Map<string, GunLine>;
   roundFindings: FindingView[];
   chance: boolean;
   setChance: (on: boolean) => void;
@@ -76,6 +78,7 @@ export function ReplayScreenProvider({ match, children }: { match: ReplayMatch; 
     () => (round ? buildRoundState(round, roundFindings, viewer.ownSteamIds) : null),
     [round, roundFindings, viewer.ownSteamIds]
   );
+  const guns = useMemo(() => (round ? roundGuns(round) : new Map<string, GunLine>()), [round]);
   const sideOf = useMemo(() => createSideResolver(rounds), [rounds]);
 
   const roster = useMemo(() => {
@@ -133,6 +136,7 @@ export function ReplayScreenProvider({ match, children }: { match: ReplayMatch; 
     ownWon: (r) => (ownFinal ? sideOf(ownFinal, r.number) === r.winner : null),
     state,
     roster,
+    guns,
     roundFindings,
     chance,
     setChance,

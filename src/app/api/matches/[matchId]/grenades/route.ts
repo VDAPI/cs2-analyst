@@ -4,7 +4,7 @@ import { GrenadeType } from "@prisma/client";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
-import { grenadesInWindow } from "@/lib/sharing/window";
+import { flightInWindows, grenadesInWindows } from "@/lib/sharing/window";
 import { loadUtilityTargets } from "./targets";
 
 interface Props {
@@ -42,7 +42,7 @@ export async function GET(req: Request, { params }: Props) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
   if (url.searchParams.get("view") === "targets") {
-    if (access.window) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    if (access.windows) return NextResponse.json({ error: "Not found" }, { status: 404 });
     const session = await getServerSession(authOptions);
     const data = await loadUtilityTargets(prisma, matchId, { viewerId: session?.user?.id, round: roundNum });
     return data ? NextResponse.json(data) : NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -90,19 +90,24 @@ export async function GET(req: Request, { params }: Props) {
     orderBy: { tick: "asc" },
   });
 
-  if (access.window) {
-    const shown = grenadesInWindow(grenades.map((g) => ({ ...g, type: g.grenadeType })), access.window);
+  const { windows } = access;
+  if (windows) {
+    const shown = grenadesInWindows(grenades.map((g) => ({ ...g, type: g.grenadeType })), windows);
     return NextResponse.json({
-      grenades: shown.map((g) => ({
-        id: g.id,
-        tick: g.tick,
-        throwerSteamId: g.throwerSteamId,
-        type: g.type,
-        throwTick: g.throwTick,
-        throwPos: { x: g.throwPosX, y: g.throwPosY, z: g.throwPosZ },
-        landPos: { x: g.landPosX, y: g.landPosY, z: g.landPosZ },
-        duration: g.duration,
-      })),
+      grenades: shown.map((g) => {
+        const landPos = { x: g.landPosX, y: g.landPosY, z: g.landPosZ };
+        const flight = flightInWindows(g, windows);
+        return {
+          id: g.id,
+          tick: g.tick,
+          throwerSteamId: g.throwerSteamId,
+          type: g.type,
+          throwTick: flight ? g.throwTick : null,
+          throwPos: flight ? { x: g.throwPosX, y: g.throwPosY, z: g.throwPosZ } : landPos,
+          landPos,
+          duration: g.duration,
+        };
+      }),
     });
   }
 

@@ -40,10 +40,14 @@ function useRoundLabel({ notes, mistakes }: Marks) {
   };
 }
 
-/** One dot at most. A new note goes first: it's gone once watched, the mistake then shows for good. */
-function Dot({ round, marks, className }: { round: number; marks: Marks; className: string }) {
-  const color = marks.notes.has(round) ? "bg-[var(--accent-2)]" : marks.mistakes.has(round) ? "bg-[var(--mistake)]" : null;
-  return color && <span aria-hidden className={cn("absolute rounded-full", color, className)} />;
+/** Side by side in the corner. The mistake's keeps its place when the note is watched and its dot goes. */
+function Dots({ round, marks, className }: { round: number; marks: Marks; className: string }) {
+  return (
+    <span aria-hidden className={cn("absolute flex gap-0.5 *:rounded-full", className)}>
+      {marks.notes.has(round) && <span className="bg-[var(--accent-2)]" />}
+      {marks.mistakes.has(round) && <span className="bg-[var(--mistake)]" />}
+    </span>
+  );
 }
 
 /** A round we lost steps back; every round of a foreign match looks the same. */
@@ -90,7 +94,7 @@ export function RoundStrip() {
               title={label(r)}
               aria-current={on ? "true" : undefined}
               className={cn(
-                "relative flex h-11 min-w-6 w-9 shrink flex-col items-center justify-center gap-[3px] overflow-hidden rounded-md pb-[3px] font-mono text-[13px] leading-none transition-colors",
+                "relative flex h-11 min-w-6 w-9 shrink flex-col items-center justify-center gap-[3px] overflow-hidden rounded-md pb-[3px] pt-1 font-mono text-[13px] leading-none transition-colors",
                 focusRing,
                 tone(ownWon(r), on),
                 !on && "hover:bg-[var(--surface-4)]"
@@ -99,7 +103,7 @@ export function RoundStrip() {
               {r.number}
               <Icon className={cn("h-[13px] w-[13px]", sideText[r.winner])} aria-hidden />
               <span aria-hidden className={cn("absolute inset-x-0 bottom-0 h-[3px]", sideFill[r.winner])} />
-              <Dot round={r.number} marks={marks} className="right-1 top-1 size-[5px]" />
+              <Dots round={r.number} marks={marks} className="right-1 top-1 *:size-[5px]" />
             </button>
           </Fragment>
         );
@@ -150,7 +154,7 @@ export function RoundGrid({ onPick }: { onPick: () => void }) {
                 {r.number}
                 <Icon className={cn("h-3.5 w-3.5", sideText[r.winner])} aria-hidden />
                 <span aria-hidden className={cn("absolute inset-x-0 bottom-0 h-[3px]", sideFill[r.winner])} />
-                <Dot round={r.number} marks={marks} className="right-1.5 top-1.5 size-1.5" />
+                <Dots round={r.number} marks={marks} className="right-1.5 top-1.5 *:size-1.5" />
               </button>
             </Fragment>
           );

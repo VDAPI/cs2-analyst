@@ -2,7 +2,7 @@
  * Who may read a match's replay data (ticks, kills, grenades, bombs, notes):
  * the uploader, or anyone holding a live share link of that match (S16). A
  * moment or a clip link opens only the seconds it plays (`window.ts`), so a
- * route that answers to one has to respect `round` and `window`. Route
+ * route that answers to one has to respect `round` and `windows`. Route
  * handlers take the token from `?share=`; who may open the match anyway
  * isn't limited by it. Pro demos (the pro pool, S13) are readable by every signed-in
  * player: "co zrobiłby pro" shows their rounds as 2D clips (S14). Teammates
@@ -23,15 +23,15 @@ import { isDemoMatch } from "@/lib/demo/demo-match";
 import { teamCanSeeMatch } from "@/lib/team/load";
 import { getReplayViewer } from "@/lib/replay/viewer-context";
 import { isShareToken, type ShareKind, type TickWindow } from "./share";
-import { shareWindow } from "./window";
+import { shareWindows } from "./window";
 
 export interface MatchAccess {
   /** Signed-in uploader; null when reading through a share link. */
   ownerId: string | null;
   /** The only round a moment or clip link may read; null = every round. */
   round: number | null;
-  /** The only ticks of it; nothing = the whole round. */
-  window?: TickWindow | null;
+  /** The only ticks of it, a list because a clip can have cuts; nothing = the whole round. */
+  windows?: TickWindow[] | null;
   /** The share link used, when not the owner. */
   shareId: string | null;
   /** Whose notes this access shows: the uploader's, or the author's of a share link. */
@@ -81,8 +81,8 @@ export async function getMatchAccess(req: Request, matchId: string): Promise<Mat
   if (!(await shareStands(share, upload.userId))) return null;
   const link = { ownerId: null, shareId: share.id, uploaderId: share.userId };
   if (share.kind === "report") return { ...link, round: null };
-  const window = shareWindow(share);
-  return window && share.roundNumber != null ? { ...link, round: share.roundNumber, window } : null;
+  const windows = shareWindows(share);
+  return windows && share.roundNumber != null ? { ...link, round: share.roundNumber, windows } : null;
 }
 
 /**

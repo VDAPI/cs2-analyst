@@ -45,6 +45,8 @@ export interface ClipsData {
   scope: ClipScope;
   /** Scopes that have matches at all. */
   scopes: ClipScope[];
+  /** There are more matches than CLIPS_MATCHES: the older ones aren't here. */
+  more: boolean;
   matches: ClipMatch[];
 }
 
@@ -260,8 +262,9 @@ export async function loadClips(
   const read = matchReader(prisma);
   let data: ClipsData | null = null;
   for (const scope of tries) {
-    const matches = await loadMatches(prisma, read, headsOf(scope).slice(0, CLIPS_MATCHES), scope, me);
-    const next = { scope, scopes, matches };
+    const all = headsOf(scope);
+    const matches = await loadMatches(prisma, read, all.slice(0, CLIPS_MATCHES), scope, me);
+    const next = { scope, scopes, more: all.length > CLIPS_MATCHES, matches };
     if (matches.some((m) => m.highlights.length > 0)) return next;
     data ??= next;
   }

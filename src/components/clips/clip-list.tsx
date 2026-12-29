@@ -15,10 +15,10 @@ import { useFolds } from "./use-folds";
 /** Identifies a highlight across matches. */
 export const clipKey = (m: ClipMatch, h: ClipHighlight) => `${m.id}/${h.key}`;
 
-/** "Retake 2v2", "1v3", "4K": short enough for a phone's row. */
-function rowLabel(h: ClipHighlight): string {
+/** "Retake 2v2", "1v3", "4K": short enough for a phone's row. `kills`: a clutch with a 3K or more says so. */
+function rowLabel(h: ClipHighlight, kills = false): string {
   if (h.kind === "retake" && h.retake) return `Retake ${h.retake.ct}v${h.retake.t}`;
-  if (h.kind === "clutch") return `1v${h.clutch ?? 1}`;
+  if (h.kind === "clutch") return `1v${h.clutch ?? 1}${kills && h.kills >= 3 ? ` · ${h.kills >= 5 ? "Ace" : `${h.kills}K`}` : ""}`;
   return h.kind === "ace" ? "Ace" : h.kind.toUpperCase();
 }
 
@@ -49,7 +49,8 @@ function openAtFirst(matches: ClipMatch[]): Set<string> {
 /**
  * Matches, newest first, each folding out its highlights. `reveal`: the match
  * of the play the address names; it starts unfolded, with that play in sight.
- * `only`: the viewer came for this one match, so it starts unfolded too.
+ * `only`: the viewer came for this one match, which the screen's header names,
+ * so the list is just its plays.
  */
 export function ClipList({
   matches,
@@ -68,7 +69,7 @@ export function ClipList({
   const locale = useLocale();
   const first = useMemo(() => openAtFirst(matches), [matches]);
   const [folds, fold] = useFolds();
-  const [revealed, setRevealed] = useState(reveal ?? (only ? matches[0].id : null));
+  const [revealed, setRevealed] = useState(reveal);
   const isOpenNow = (id: string) => id === revealed || (folds.get(id) ?? first.has(id));
   const toggle = (id: string) => {
     fold(id, !isOpenNow(id));
@@ -90,33 +91,35 @@ export function ClipList({
   return (
     <div className="@container min-w-0">
       {matches.map((m) => {
-        const isOpen = isOpenNow(m.id);
+        const isOpen = only || isOpenNow(m.id);
         const n = m.highlights.length;
         return (
           <section key={m.id} className="border-b border-[var(--border)]">
-            <h2>
-              <button
-                type="button"
-                aria-expanded={isOpen}
-                onClick={() => toggle(m.id)}
-                className="flex h-14 w-full items-center gap-2 px-2.5 text-left outline-none hover:bg-[var(--surface-2)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] md:gap-2.5 md:px-3.5"
-              >
-                <MapThumb map={m.map} size="sm" className="rounded-md" />
-                <span className="truncate font-semibold text-[var(--text-primary)]">{mapDisplayName(m.map)}</span>
-                <span className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">{m.score.join(":")}</span>
-                <span className="whitespace-nowrap text-[13px] text-[var(--text-tertiary)]">{formatShortDate(m.date)}</span>
-                <span className="ml-auto min-w-0 truncate text-[13px] text-[var(--text-secondary)]">
-                  {isOpen ? (
-                    <>
-                      <span className="font-mono">{n}</span> {t(`replay2d.moments.count.${pluralForm(locale, n)}`)}
-                    </>
-                  ) : (
-                    summary(m.highlights)
-                  )}
-                </span>
-                <ChevronDown aria-hidden className={cn("h-4 w-4 shrink-0 text-[var(--text-tertiary)] transition-transform", isOpen && "rotate-180")} />
-              </button>
-            </h2>
+            {!only && (
+              <h2>
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => toggle(m.id)}
+                  className="flex h-14 w-full items-center gap-2 px-2.5 text-left outline-none hover:bg-[var(--surface-2)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] md:gap-2.5 md:px-3.5"
+                >
+                  <MapThumb map={m.map} size="sm" className="rounded-md" />
+                  <span className="truncate font-semibold text-[var(--text-primary)]">{mapDisplayName(m.map)}</span>
+                  <span className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">{m.score.join(":")}</span>
+                  <span className="whitespace-nowrap text-[13px] text-[var(--text-tertiary)]">{formatShortDate(m.date)}</span>
+                  <span className="ml-auto min-w-0 truncate text-[13px] text-[var(--text-secondary)]">
+                    {isOpen ? (
+                      <>
+                        <span className="font-mono">{n}</span> {t(`replay2d.moments.count.${pluralForm(locale, n)}`)}
+                      </>
+                    ) : (
+                      summary(m.highlights)
+                    )}
+                  </span>
+                  <ChevronDown aria-hidden className={cn("h-4 w-4 shrink-0 text-[var(--text-tertiary)] transition-transform", isOpen && "rotate-180")} />
+                </button>
+              </h2>
+            )}
             {isOpen && (
               <ul>
                 {m.highlights.map((h) => {
@@ -134,7 +137,7 @@ export function ClipList({
                           on ? "bg-[var(--accent-muted)] shadow-[inset_3px_0_var(--accent)]" : "hover:bg-[var(--surface-2)]"
                         )}
                       >
-                        <span className="whitespace-nowrap font-display font-bold text-[var(--text-primary)]">{rowLabel(h)}</span>
+                        <span className="whitespace-nowrap font-display font-bold text-[var(--text-primary)]">{rowLabel(h, true)}</span>
                         <span className="flex min-w-0 items-center gap-2">
                           <span
                             role="img"

@@ -20,6 +20,7 @@ import {
   SESSION_MAX_MS,
   STREAM_TICK_MS,
   canLead,
+  liveTrouble,
   liveKeys,
   mergeMembers,
   sessionTtl,
@@ -150,6 +151,12 @@ check("a few milliseconds are left alone", correction(0.3, 1, 1 / 60).type === "
 check("the limit is in seconds of watching, not ticks", correction(SOFT_LIMIT_S * TICK_RATE * 4 - 1, 4, 1 / 60).type === "nudge");
 
 // ─── Who, how long ───────────────────────────────────────
+{
+  const v = { link: "open", down: false, leading: false, leaderOnline: true };
+  check("nothing wrong, connecting included", liveTrouble(v) === null && liveTrouble({ ...v, link: "connecting" }) === null);
+  check("the leader vanished: said to everybody but the leader", liveTrouble({ ...v, leaderOnline: false }) === "away" && liveTrouble({ ...v, leaderOnline: false, leading: true }) === null);
+  check("our own broken link comes before the leader's", liveTrouble({ ...v, link: "lost", down: true, leaderOnline: false }) === "reconnecting" && liveTrouble({ ...v, down: true, leaderOnline: false }) === "down");
+}
 check("owner and coach lead, a player doesn't", canLead("OWNER") && canLead("COACH") && !canLead("PLAYER") && !canLead(undefined));
 {
   const t0 = 1_798_000_000_000;

@@ -16,7 +16,7 @@ export const replayLivePl = {
   copyLink: "Kopiuj link dla drużyny",
   copied: "Link skopiowany",
   copyFailed: "Skopiuj link: {url}",
-  watchAlone: "Oglądam sam",
+  watchAlone: "Oglądaj sam",
   back: "Wróć",
   backTo: "Wróć do prowadzącego",
   leaderAway: "{name} offline",

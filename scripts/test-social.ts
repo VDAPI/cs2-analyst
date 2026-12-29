@@ -54,11 +54,11 @@ import { clipShareSchema, parseClipShare } from "@/lib/clips/clip-schema";
 import { CLIP_SECONDS, drawingsIn, edgeLimits, filmMarks, killsIn, lastSeconds, moveEdge, ownClipDrawings, replayClipShare, topFragger } from "@/lib/clips/range";
 import { ownDrawings, type StoredNote } from "@/lib/clips/own-drawings";
 import { drawnNick, drawnText, fitNick, nickWidth } from "@/app/s/[token]/og-nick";
-import { posterOf } from "@/lib/clips/poster";
+import { posterDrawing, posterOf } from "@/lib/clips/poster";
 import { firstWorking, type ExportJob, type ExportResult } from "@/lib/clips/export";
-import { EXPORT_INSET, FOLLOW_ZOOM, GROUP_ZOOM_MIN, groupCamera, mistakeCamera, pinSpots, shareWidth } from "@/lib/canvas/clip-render";
+import { EXPORT_INSET, feedCovers, FOLLOW_ZOOM, GROUP_ZOOM_MIN, groupCamera, mistakeCamera, placePins, shareWidth } from "@/lib/canvas/clip-render";
 import { MAX_FOLDS, parseFolds, withFold } from "@/lib/clips/folds";
-import { clampToWindow, grenadesInWindow, killsInWindow, shareWindow } from "@/lib/sharing/window";
+import { flightInWindows, framesInWindows, grenadesInWindows, killsInWindows, shareWindows } from "@/lib/sharing/window";
 import { NOTE_WINDOW_S, type NoteShape, type ReplayNote } from "@/lib/replay/notes";
 import type { RoundData } from "@/lib/replay/types";
 import { progressMetric, type MatchInput } from "@/lib/progress/metrics";
@@ -447,6 +447,7 @@ const posterKills = [900, 1100, 1200, 2000, 2700].map((tick) => ({ tick, attacke
 check("picture: the moment with the most kills, only from what plays", isDeepStrictEqual(posterOf(cutClip, posterKills, null), { tick: 1200, kills: [1100, 1200] }));
 check("picture: only the clip's players count", posterOf(cutClip, [...posterKills, { tick: 2800, attackerSteamId: "z" }], ["z"]).tick === 2800);
 check("picture: a drawing comes first, inside the clip", posterOf({ ...cutClip, drawings: [{ tick: 950, shapes: [pin] }] }, posterKills, null).tick === 1000);
+check("picture: a drawing from a part cut out stays out of it", posterOf({ ...cutClip, drawings: [{ tick: 2000, shapes: [pin] }] }, posterKills, null).tick === 1200 && posterDrawing({ ...cutClip, drawings: [{ tick: 2000, shapes: [pin] }, { tick: 1100, shapes: [pin] }] })?.tick === 1100);
 check("picture: a mistake is its own moment; without anything, the middle", posterOf({ ...cutClip, focus: 1300, kind: "finding" }, posterKills, null).tick === 1300 && posterOf(cutClip, [], null).tick === 2600);
 
 // Recording.
@@ -670,20 +671,37 @@ check(
 
 {
   const clip = { from: 1000, to: 1640, focus: 1300, kind: "replay" as const };
-  const w = shareWindow({ kind: "clip", tick: 1300, clip })!;
-  check("clip link: only its seconds and a sample on each side", w.from <= 1000 - 4 && w.from >= 1000 - T && w.to >= 1640 + 4 && w.to <= 1640 + T);
-  const m = shareWindow({ kind: "moment", tick: 5000, clip: null })!;
+  const w = shareWindows({ kind: "clip", tick: 1300, clip })!;
+  check("clip link: only its seconds and a sample on each side", w.length === 1 && w[0].from <= 1000 - 4 && w[0].from >= 1000 - T && w[0].to >= 1640 + 4 && w[0].to <= 1640 + T);
+  const [m] = shareWindows({ kind: "moment", tick: 5000, clip: null })!;
   check("moment link: ten seconds around it", m.from <= 5000 - 5 * T - 4 && m.from > 5000 - 6 * T && m.to >= 5000 + 5 * T + 4 && m.to < 5000 + 6 * T);
-  check("a link that can't be read opens nothing", shareWindow({ kind: "clip", tick: 1, clip: null }) === null && shareWindow({ kind: "moment", tick: null, clip: null }) === null && shareWindow({ kind: "odd", tick: 1, clip }) === null);
-  check("asking for the whole round gives the window", isDeepStrictEqual(clampToWindow({ from: NaN, to: NaN }, w), w) && isDeepStrictEqual(clampToWindow({ from: 0, to: 1e9 }, w), w));
-  check("asking for less gives less", isDeepStrictEqual(clampToWindow({ from: 1100, to: 1200 }, w), { from: 1100, to: 1200 }));
-  check("asking past the window gives nothing", (({ from, to }) => from > to)(clampToWindow({ from: 9000, to: 9999 }, w)));
+  check("a link that can't be read opens nothing", shareWindows({ kind: "clip", tick: 1, clip: null }) === null && shareWindows({ kind: "moment", tick: null, clip: null }) === null && shareWindows({ kind: "odd", tick: 1, clip }) === null);
+  const all = Array.from({ length: 1000 }, (_, i) => ({ tick: i * 4 }));
+  const got = (asked: { from: number; to: number }, of = w) => framesInWindows(all, asked, of).map((f) => f.tick);
+  const whole = got({ from: NaN, to: NaN });
+  check("asking for the whole round gives the film", whole[0] === 992 && whole.at(-1) === 1648 && isDeepStrictEqual(got({ from: 0, to: 1e9 }), whole));
+  check("asking for less gives less", (({ 0: a, length }) => a === 1100 && length === 26)(got({ from: 1100, to: 1200 })));
+  check("asking past the film gives nothing", got({ from: 3000, to: 3999 }).length === 0);
+
+  // Two parts with six seconds cut out between them.
+  const segments = [{ from: 1000, to: 1320 }, { from: 1704, to: 2000 }];
+  const two = shareWindows({ kind: "clip", tick: null, clip: { from: 1000, to: 2000, focus: 1300, kind: "3k", segments } })!;
+  const parts = got({ from: NaN, to: NaN }, two);
+  const cutOut = parts.filter((t) => t > 1320 && t < 1704);
+  check("a cut stays cut: no positions from its middle", two.length === 2 && parts[0] === 992 && parts.at(-1) === 2008 && !cutOut.some((t) => t > 1320 + 1.5 * T && t < 1704 - 1.5 * T));
+  // A film that has the whole round and one that has the link's part of it look the same.
+  const run = { worldToCanvas: (x: number, y: number) => ({ x, y }) };
+  const walk = (ticks: number[]) => ({ ...run, data: { kills: [], frames: ticks.map((tick) => ({ tick, players: [{ steamId: "me", isAlive: true, x: 300 + tick / 8, y: 500 + 90 * Math.sin(tick / 90), z: 0 }] })) } as unknown as RoundData });
+  const [mine, theirs] = [all.map((f) => f.tick).filter((t) => t >= 992 && t <= 2008), parts].map((ticks) => groupCamera(walk(ticks), ["me"]));
+  check("the camera doesn't jerk at a cut", segments.flatMap((s) => [s.from, s.from + 10, s.to - 10, s.to]).every((t) => Math.hypot(mine(t).cx - theirs(t).cx, mine(t).cy - theirs(t).cy) < 1e-6));
 
   const k = (tick: number) => ({ tick, attackerSteamId: "a", attackerName: "A", attackerX: 1, attackerY: 2, attackerZ: 3, victimSteamId: `v${tick}`, victimName: "V", victimX: 4, victimY: 5, victimZ: 6, weapon: "ak47", headshot: true });
-  const kills = killsInWindow([k(300), k(900), k(1500), k(2000)], w);
+  const kills = killsInWindows([k(300), k(900), k(1500), k(2000)], w);
   check("kills after the window stay out", kills.map((x) => x.tick).join() === "300,900,1500");
   check("a kill long before it is only a body", kills[0].victimX === 4 && kills[0].victimSteamId === "v300" && !kills[0].attackerSteamId && !kills[0].weapon && !kills[0].victimName && kills[0].attackerX === 0);
   check("a kill still in the film's corner keeps its killer", kills[1].attackerSteamId === "a" && kills[2].weapon === "ak47");
+  const cutKills = killsInWindows([k(1200), k(1500), k(1690), k(1800), k(2100)], two);
+  check("a kill that was cut out is only a body", cutKills.map((x) => (x.attackerSteamId ? x.tick : -x.tick)).join() === "1200,-1500,-1690,1800");
 
   const g = (type: string, throwTick: number | null, tick: number, duration: number | null = null) => ({ type, throwTick, tick, duration });
   const thrown = [
@@ -694,7 +712,10 @@ check(
     g("HE", 1700, 1800), // thrown later
     g("MOLOTOV", null, 1660), // no throw known, lands later
   ];
-  check("grenades: what the film shows, nothing thrown later", isDeepStrictEqual(grenadesInWindow(thrown, w), [thrown[0], thrown[3]]));
+  check("grenades: what the film shows, nothing thrown later", isDeepStrictEqual(grenadesInWindows(thrown, w), [thrown[0], thrown[3]]));
+  const inCut = [g("FLASH", 1400, 1500), g("SMOKE", 1400, 1500), g("HE", 1690, 1750)];
+  const left = grenadesInWindows(inCut, two);
+  check("grenades of a cut: only what still stands after it, not where it was thrown from", isDeepStrictEqual(left, inCut.slice(1)) && !flightInWindows(inCut[1], two) && flightInWindows(inCut[2], two));
 }
 
 // ─── 4c. The picture ───────────────────────────────────────
@@ -717,8 +738,29 @@ check(
   check("it looks closer when they are close", near.zoom > below.zoom && below.zoom >= 1);
   check("without the player there is nothing to hold on", see([1, 1], "nobody") === null);
 
-  const spots = pinSpots([{ x: 50, y: 50 }, { x: 50, y: 50 }, { x: 52, y: 51 }, { x: 200, y: 50 }]);
-  check("notes about one spot stand side by side", spots.every((a, i) => spots.every((b, j) => i === j || Math.hypot(a.x - b.x, a.y - b.y) >= 22)) && spots[0].x === 50 && spots[3].x === 200);
+  const at = (points: Array<[number, number]>, traffic: Parameters<typeof placePins>[1] = [], fits?: Parameters<typeof placePins>[2]) => {
+    const spots = points.map(([x, y]) => ({ x, y }));
+    return placePins(spots, traffic, fits).map((d, i) => ({ ...d, x: spots[i].x + d.dx, y: spots[i].y + d.dy }));
+  };
+  const pins = at([[50, 50], [50, 50], [52, 51], [200, 50]]);
+  check("notes about one spot stand side by side", pins.every((a, i) => pins.every((b, j) => i === j || Math.hypot(a.x - b.x, a.y - b.y) >= 22)) && pins[0].x === 50 && pins[3].x === 200);
+  // Head 21 px over the tip: a player who stands there, and one who only runs by.
+  const stands = { x: 50, y: 30, r: 9, weight: 1 };
+  const [aside] = at([[50, 50]], [stands, stands]);
+  check("a pin keeps off a player", Math.hypot(aside.x - 50, aside.y - 21 - 30) >= 20 && Math.hypot(aside.dx, aside.dy) <= 64);
+  const runsBy = [stands, ...Array.from({ length: 199 }, () => ({ x: 500, y: 500, r: 9, weight: 1 }))];
+  check("it stays on its spot when somebody only runs by", at([[50, 50]], runsBy)[0].dx === 0);
+  check("a pin stays on the picture", (([p]) => p.x >= 58)(at([[50, 50]], [], (x) => x >= 45)));
+  // The kill feed's rows, for the nicks to keep off.
+  const pen = { font: "", measureText(this: { font: string }, s: string) { return { width: s.length * 0.6 * Number(/([\d.]+)px/.exec(this.font)?.[1]) }; }, save() {}, restore() {} } as unknown as CanvasRenderingContext2D;
+  const shot = (tick: number, killer = "NIGHTSOUL") => ({ tick, attackerSteamId: "me", attackerName: killer, victimSteamId: "foe", victimName: "Dog", weapon: "ak47", headshot: true });
+  const round = { ...data([600, 560]), kills: [shot(1000), shot(1100)] } as unknown as RoundData;
+  const kit = { displayFont: "d", monoFont: "m", weapon: () => "AK-47" };
+  const room = (tick: number, size = 360) => feedCovers(pen, size, kit, round, tick);
+  const under = (cs: ReturnType<typeof room>, x: number, y: number) => cs.some((c) => Math.abs(c.x - x) <= c.r && Math.abs(c.y - y) <= c.r);
+  check("nicks keep off a kill's row, to its last pixel", under(room(1010), 349, 59) && under(room(1010), 230, 52) && !under(room(1010), 349, 80) && under(room(1110), 349, 80));
+  check("a row's place is kept free a moment before it shows, and after four seconds it is free again", room(980).length === 0 && room(990).length > 0 && room(1000 + 4 * T + 200).length === 0);
+  check("the same place in a file twice as big", JSON.stringify(room(1010, 720).map((c) => Math.round(c.x))) === JSON.stringify(room(1010).map((c) => Math.round(c.x))));
 }
 
 // ─── 4d. Matches folded on "Akcje" ─────────────────────────

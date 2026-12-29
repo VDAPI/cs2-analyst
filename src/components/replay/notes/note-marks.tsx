@@ -4,13 +4,14 @@ import { useContext, useLayoutEffect, useMemo } from "react";
 import { Pencil } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
 import { useClipOpen } from "../clip/clip-store";
-import { freeX, MARK_GAP, ROW_Y, thin } from "../timeline/layout";
+import { MARK_GAP, ROW_Y, thin, type NoteSpot } from "../timeline/layout";
 import { EventRowContext, TimeScaleContext } from "../timeline/scale-context";
 import { useNoteMarks } from "./notes-provider";
 import { useNotes, useNotesApi } from "./notes-store";
 
 /** The number beside a pencil that stands for several notes. */
 const DIGIT_PX = 7.5;
+const NONE: readonly NoteSpot[] = [];
 
 /**
  * Moments of the round as pencils on the timeline's row of mistakes (its
@@ -32,23 +33,35 @@ export function NoteMarks() {
     [cutting, everyMark, notes, viewerId]
   );
 
-  const marks = useMemo(() => {
-    if (!scale || !row) return [];
-    const taken = [...row.taken];
-    return thin(all, (m) => scale.tickToX(m.tick), MARK_GAP).map((m) => {
-      const tail = m.items.length > 1 ? String(m.items.length).length * DIGIT_PX + 1 : 0;
-      const x = freeX(m.x, taken, scale.width, tail);
-      taken.push(x, ...(tail ? [x + tail] : []));
-      return { ...m, x };
-    });
-  }, [all, scale, row]);
+  // The timeline places them: a mistake of the same moment moves a little too.
+  const wanted = useMemo(
+    () =>
+      scale
+        ? thin(all, (m) => scale.tickToX(m.tick), MARK_GAP).map((m) => ({
+            ...m,
+            tail: m.items.length > 1 ? String(m.items.length).length * DIGIT_PX + 1 : 0,
+          }))
+        : [],
+    [all, scale]
+  );
+  const setNotes = row?.setNotes;
+  useLayoutEffect(() => {
+    setNotes?.(wanted.length > 0 ? wanted : NONE);
+    return () => setNotes?.(NONE);
+  }, [setNotes, wanted]);
+  const places = row?.notes;
+  const marks = useMemo(
+    () => (places && places.length === wanted.length ? wanted.map((m, i) => ({ ...m, ...places[i] })) : []),
+    [wanted, places]
+  );
 
   useLayoutEffect(() => {
     if (!row) return;
     const text = (id: string) =>
       id === "sketch" ? t("replay2d.draw.sketch") : notes.find((n) => n.id === id)?.text || t("replay2d.draw.drawing");
-    row.extras.current = marks.map(({ x, items }) => ({
-      x,
+    row.extras.current = marks.map(({ x, flip, tail, items }) => ({
+      // The middle of pencil and number: between two marks the pointer gets the nearer one.
+      x: x + (flip ? -tail : tail) / 2,
       label: text(items[0].id) + (items.length > 1 ? ` +${items.length - 1}` : ""),
       // Several notes on one mark: every click opens the next one.
       open: () => {
@@ -69,10 +82,11 @@ export function NoteMarks() {
       key={m.items[0].id}
       aria-hidden
       className="absolute flex h-3.5 -translate-y-1/2 items-center gap-px font-mono text-xs font-bold leading-none text-[var(--accent-2)] [filter:drop-shadow(0_0_1px_var(--surface-1))_drop-shadow(0_0_1px_var(--surface-1))]"
-      style={{ left: m.x - 7, top: ROW_Y }}
+      style={{ left: m.x - 7 - (m.flip ? m.tail : 0), top: ROW_Y }}
     >
+      {m.flip && m.items.length}
       <Pencil size={14} strokeWidth={2.25} className="shrink-0 fill-current data-[draft=true]:fill-none" data-draft={m.items[0].draft} />
-      {m.items.length > 1 && m.items.length}
+      {m.tail > 0 && !m.flip && m.items.length}
     </span>
   ));
 }

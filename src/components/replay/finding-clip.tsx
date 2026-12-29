@@ -13,6 +13,7 @@ import {
   followCamera,
   type ClipCamera,
   type ClipScene,
+  feedCovers,
 } from "@/lib/canvas/clip-render";
 import { CANVAS_COLORS } from "@/lib/canvas/palette";
 import { createScene } from "@/lib/canvas/scene";
@@ -259,7 +260,7 @@ export function FindingClip({
         render: (ctx, size, at) => {
           const camera = cameraAt(at);
           if (!camera) return;
-          drawClipFrame(ctx, size, painter, scene, { at, camera, px: size / EXPORT_CSS_WIDTH, inset: EXPORT_INSET });
+          drawClipFrame(ctx, size, painter, scene, { at, camera, px: size / EXPORT_CSS_WIDTH, inset: EXPORT_INSET, covers: feedCovers(ctx, size, overlay, scene.data, at) });
           drawExportOverlay(ctx, size, { ...overlay, clock: clipClock(scene.data, at, tick) }, scene.data, at);
         },
       });

@@ -12,6 +12,8 @@ export const SESSION_MAX_MS = 6 * 60 * 60_000;
  * or a background tab the browser wakes only once a minute.
  */
 export const LEADER_GONE_MS = 120_000;
+/** Said "offline" only after this: a session that just started, a new leader or a reload is without its leader for a moment. */
+export const LEADER_AWAY_MS = 3_000;
 /** Every open stream checks itself this often: access, the session, presence. */
 export const STREAM_TICK_MS = 10_000;
 /** `: ping` keeps proxies from closing a silent stream. */
@@ -25,6 +27,15 @@ const MAX_LAG_MS = 5_000;
 
 /** The team owner and the coach lead. */
 export const canLead = (role: TeamRoleName | undefined): boolean => role != null && canManageContent(role);
+
+export type LiveTrouble = "reconnecting" | "down" | "away";
+
+/** What is wrong with the session, the nearest cause first: every part of the screen says the same. */
+export function liveTrouble(v: { link: string; down: boolean; leading: boolean; leaderOnline: boolean }): LiveTrouble | null {
+  if (v.link === "lost") return "reconnecting";
+  if (v.down) return "down";
+  return !v.leading && !v.leaderOnline ? "away" : null;
+}
 
 export const liveKeys = (matchId: string, teamId: string) => {
   const base = `live:${matchId}:${teamId}`;

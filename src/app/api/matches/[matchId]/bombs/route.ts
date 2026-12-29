@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getMatchAccess, roundAllowed } from "@/lib/sharing/access";
 import { prisma } from "@/lib/db/prisma";
 import { parseRoundParam } from "@/lib/sharing/share";
+import { windowsEnd } from "@/lib/sharing/window";
 
 interface Props {
   params: Promise<{ matchId: string }>;
@@ -31,7 +32,7 @@ export async function GET(req: Request, { params }: Props) {
     where: { matchId_number: { matchId, number: roundNum } },
     include: {
       bombs: {
-        where: access.window ? { tick: { lte: access.window.to } } : undefined,
+        where: access.windows ? { tick: { lte: windowsEnd(access.windows) } } : undefined,
         orderBy: { tick: "asc" },
         select: {
           tick: true,

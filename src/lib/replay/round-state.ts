@@ -125,6 +125,62 @@ export function isGunKill(weapon: string): boolean {
   return weapon.toLowerCase().replace(/^weapon_|_off$/g, "") in WEAPON_LABEL;
 }
 
+// ─── Guns ────────────────────────────────────────────────
+
+const GUNS = new Set(Object.values(WEAPON_LABEL));
+
+/** The guns one player had in hand. */
+export interface GunLine {
+  /** Every change of gun, oldest first. */
+  drawn: { tick: number; weapon: string }[];
+  /** What to name before the first of them; null when it can't be told. */
+  first: string | null;
+}
+
+/** This close to a body its gun can be picked up, in game units. */
+const PICKUP_U = 200;
+
+/**
+ * The stored frames know only what is in hand, not what is carried. So a gun
+ * counts as carried from the moment it was first out, and before that only the
+ * first gun drawn that wasn't picked up on the way. "Picked up" = somebody who
+ * held the same gun had died before, and the player went past the body between
+ * the death and the draw. A gun handed over by a living teammate, or bought in
+ * the last seconds before it came out, can't be told apart. Once per round.
+ */
+export function roundGuns({ frames, kills }: Pick<RoundData, "frames" | "kills">): Map<string, GunLine> {
+  const lines = new Map<string, GunLine>();
+  for (const f of frames) {
+    for (const p of f.players) {
+      if (!p.isAlive || !GUNS.has(p.weapon)) continue;
+      const line = lines.get(p.steamId) ?? { drawn: [], first: null };
+      if (line.drawn.at(-1)?.weapon !== p.weapon) line.drawn.push({ tick: f.tick, weapon: p.weapon });
+      lines.set(p.steamId, line);
+    }
+  }
+  const pickedUp = (steamId: string, gun: GunLine["drawn"][number]) => {
+    const bodies = kills.filter((k) => k.tick < gun.tick && lines.get(k.victimSteamId)?.drawn.some((d) => d.weapon === gun.weapon));
+    return bodies.some((k) =>
+      frames.some((f) => {
+        if (f.tick < k.tick || f.tick > gun.tick) return false;
+        const p = f.players.find((x) => x.steamId === steamId);
+        return !!p && Math.hypot(p.x - k.victimX, p.y - k.victimY, p.z - k.victimZ) < PICKUP_U;
+      })
+    );
+  };
+  for (const [steamId, line] of lines) line.first = line.drawn.find((g) => !pickedUp(steamId, g))?.weapon ?? null;
+  return lines;
+}
+
+/** The gun a living player plays with at `tick`; what is in hand when that isn't known. `out` = it is in hand now. */
+export function gunAt(line: GunLine | undefined, tick: number, inHand: string): { weapon: string; out: boolean } {
+  if (!line || GUNS.has(inHand)) return { weapon: inHand, out: true };
+  const gun = line.drawn.findLast((d) => d.tick <= tick)?.weapon ?? line.first;
+  return gun ? { weapon: gun, out: false } : { weapon: inHand, out: true };
+}
+
+// ─── What matters on the timeline ────────────────────────
+
 /**
  * The few mistakes worth a "!" on the timeline, by victim (a player dies once
  * a round): the serious mistake one of our players made in the 2 s before an

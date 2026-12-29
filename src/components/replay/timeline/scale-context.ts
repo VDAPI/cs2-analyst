@@ -13,7 +13,7 @@
  *   <div className="pointer-events-auto absolute" style={{ left: tickToX(from) }} />
  */
 import { createContext, useContext, type RefObject } from "react";
-import type { TimeScale } from "./layout";
+import type { NoteSpot, RowPlaces, TimeScale } from "./layout";
 
 export const TimeScaleContext = createContext<TimeScale | null>(null);
 
@@ -32,8 +32,10 @@ export interface ExtraMark {
 }
 
 export interface EventRow {
-  /** Where the mistakes stand, px. */
-  taken: number[];
+  /** A child of <RoundTimeline> says where its notes belong (keep the array while nothing changes)… */
+  setNotes: (notes: readonly NoteSpot[]) => void;
+  /** …and reads where they stand, in the same order. The mistakes make room for them. */
+  notes: RowPlaces["notes"];
   /** Filled by a child of <RoundTimeline>, read when the pointer moves. */
   extras: RefObject<ExtraMark[]>;
 }

@@ -29,7 +29,7 @@ import { finishArrow, finishShape, finishStroke, simplify } from "@/lib/replay/s
 import { bodyLimitFor } from "@/lib/security/body-limit";
 import { shapeCovers } from "@/components/replay/notes/draw-shapes";
 import { notesFocus, type FocusInput } from "@/components/replay/notes/focus";
-import { boxCovers, quietSide } from "@/components/replay/notes/quiet-side";
+import { boxCovers, calmCorner, quietSide, quietSpot } from "@/components/replay/notes/quiet-side";
 import { nextStep, orderNotes, withSketches } from "@/components/replay/notes/order";
 
 const checks: [string, boolean][] = [];
@@ -167,6 +167,11 @@ check("fades at the ends", noteAlpha(1000, 1000 + 185) > 0 && noteAlpha(1000, 10
   check("a corner at the top when its middle is taken", quietSide([...[100, 400, 700].map((x) => ({ x, y: 580 })), { x: 270, y: 10 }], map, box, ["top", "top-right"]) === "top-right");
   const row = boxCovers("left", map, box);
   check("labels keep off the whole sentence", row[0].x - row[0].r === 0 && Math.abs(row[row.length - 1].x + 15 - 300) < 1e-6 && row.every((c, i) => c.y === 585 && (!i || c.x - row[i - 1].x <= 2 * c.r)));
+  const arrow = [{ x: 380, y: 560, r: 7 }, { x: 400, y: 590, r: 7 }];
+  const beside = (...shapes: { x: number; y: number; r: number }[][]) => quietSpot([], map, [box], () => [], shapes).side;
+  check("the sentence keeps off its own drawing too", beside(arrow) === "left" && beside([{ x: 400, y: 400, r: 7 }]) === "center");
+  const corner = (...spots: { x: number; y: number }[]) => calmCorner(spots, map, { w: 80, h: 32 }, ["top-left", "left", "right"]);
+  check("the leader's mark: the first corner nobody walks through, else the calmest", corner() === "top-left" && corner({ x: 40, y: 20 }) === "left" && corner({ x: 40, y: 20 }, { x: 40, y: 20 }, { x: 40, y: 590 }, { x: 40, y: 590 }, { x: 780, y: 590 }) === "right");
   check("players higher up don't count", quietSide([{ x: 400, y: 300 }], map, box) === "center");
 }
 

@@ -11,16 +11,21 @@ import {
   drawBareClock,
   drawClipFrame,
   drawExportOverlay,
+  feedCovers,
   followCamera,
   groupCamera,
   mistakeCamera,
+  placePins,
   type ClipCamera,
-  type ClipPin,
+  type PlacedPin,
   type ClipScene,
+  type PinTraffic,
 } from "@/lib/canvas/clip-render";
+import { cloudTicks } from "@/lib/canvas/scene-round";
 import { STAGE_SIZE, createScene, type Scene } from "@/lib/canvas/scene";
 import { noteAlpha } from "@/lib/replay/sketch";
-import type { RoundData } from "@/lib/replay/types";
+import { playersAt } from "@/lib/replay/frames";
+import { TICK_RATE, type RoundData } from "@/lib/replay/types";
 import { contentBounds, type Box } from "@/components/replay/stage/camera";
 import { drawNoteShapes } from "@/components/replay/notes/draw-shapes";
 import type { PlayableClip } from "./use-clip-scene";
@@ -32,8 +37,8 @@ export interface RenderOptions {
    * the file's, scaled.
    */
   bare?: number;
-  /** Numbered notes; a file goes without them. */
-  pins?: readonly ClipPin[];
+  /** With the clip's numbered notes; a file goes without them. */
+  pins?: boolean;
   /** Off for prefers-reduced-motion. */
   pulse?: boolean;
 }
@@ -99,6 +104,35 @@ function onMap(camera: ClipCamera, radar: HTMLImageElement | null): ClipCamera {
   };
 }
 
+/** Seconds between the moments looked at, and how much more the one the link is about counts. */
+const PIN_LOOK_S = 0.25;
+const PIN_FOCUS = 4;
+/** What a pin keeps off, layout px: a player (with their nose), the seconds on a smoke or a fire. */
+const PIN_OFF = { player: 9, cloud: 12 };
+
+/** The clip's notes on the map, each where the players of this film leave it in sight. `map`: the camera when it never moves. */
+function placeNotes({ pins, clip }: PlayableClip, data: RoundData, worldToCanvas: ClipScene["worldToCanvas"], zoom: number, map: ClipCamera | null): PlacedPin[] {
+  if (!pins?.length) return [];
+  const k = (LAYOUT / STAGE_SIZE) * zoom;
+  const at = (x: number, y: number, z?: number) => {
+    const p = worldToCanvas(x, y, z);
+    return { x: p.x * k, y: p.y * k };
+  };
+  const traffic: PinTraffic[] = [];
+  for (const s of clip.segments) {
+    for (let tick = s.from; tick <= s.to; tick += PIN_LOOK_S * TICK_RATE) {
+      const weight = Math.abs(tick - clip.focus) <= TICK_RATE ? PIN_FOCUS : 1;
+      for (const p of playersAt(data.frames, tick)) if (p.isAlive) traffic.push({ ...at(p.x, p.y, p.z), r: PIN_OFF.player, weight });
+      for (const d of data.kills) if (d.tick <= tick) traffic.push({ ...at(d.victimX, d.victimY, d.victimZ), r: PIN_OFF.player, weight });
+      for (const g of data.grenadeEvents) if (g.tick <= tick && tick < g.tick + cloudTicks(g)) traffic.push({ ...at(g.landX, g.landY, g.landZ), r: PIN_OFF.cloud, weight });
+    }
+  }
+  const [left, top] = map ? [map.cx * k - LAYOUT / 2, map.cy * k - LAYOUT / 2] : [0, 0];
+  const fits = (x: number, y: number) => !map || (x >= left && x <= left + LAYOUT && y >= top + EXPORT_INSET.top && y <= top + LAYOUT - EXPORT_INSET.bottom);
+  const places = placePins(pins.map((p) => at(p.x, p.y)), traffic, fits);
+  return pins.map((p, i) => ({ ...p, ...places[i] }));
+}
+
 export const clipPainter = (c: Pick<PlayableClip, "mapConfig" | "mapName">, radar: HTMLImageElement | null): Scene =>
   createScene({ map: c.mapConfig, radar, mapName: c.mapName });
 
@@ -135,6 +169,7 @@ export function createClipFilm(
   // A team play keeps everyone in it who is alive on the picture.
   const follow = still ? () => still : heroes && (heroes.length > 1 ? groupCamera(scene, heroes) : (tick: number) => followCamera({ ...scene, steamId: heroes[0] }, tick));
   const camera = (tick: number): ClipCamera => map ?? (follow ? onMap(follow(tick), radar) : wholeMapCamera(radar, inset));
+  const placed = placeNotes(c, data, worldToCanvas, camera(clip.focus).zoom, map);
   return {
     camera,
     makeRender: (painter = clipPainter(c, radar)) =>
@@ -146,8 +181,8 @@ export function createClipFilm(
           camera: camera(tick),
           px,
           pulse,
-          pins,
-          covers: bare == null ? undefined : bareClockCovers(size / px),
+          pins: pins ? placed : undefined,
+          covers: bare == null ? feedCovers(ctx, size, overlay, own, tick) : bareClockCovers(size / px),
           inset: bare == null ? inset : undefined,
           under: (on, ui) => {
             for (const d of clip.drawings ?? []) drawNoteShapes(on, d.shapes, worldToCanvas, ui, noteAlpha(d.tick, tick));

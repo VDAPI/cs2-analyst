@@ -15,15 +15,15 @@ interface Props {
  *
  * The round's win probability over time (P(CT) every half second) and its
  * jumps at kills, the plant and the defuse (S14), for the replay strip.
- * `series` is null when the round has no replay data. Not for clip and moment
- * links: their pages don't show it, and it tells how the whole round went.
+ * `series` is null when the round has no replay data. Only for the replay: no
+ * public page (share links, /demo) shows it, so it doesn't answer to them.
  */
 export async function GET(req: Request, { params }: Props) {
   const { matchId } = await params;
   const access = await getMatchAccess(req, matchId);
   if (!access) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const round = parseRoundParam(new URL(req.url).searchParams.get("round"));
-  if (round == null || access.window || !roundAllowed(access, round)) {
+  if (round == null || access.shareId || access.demo || !roundAllowed(access, round)) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 

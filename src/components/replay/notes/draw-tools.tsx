@@ -62,8 +62,10 @@ interface Dock {
  * of the lists (lists folded: the map gives up the strip). Phone on its side: in
  * the column of the lists, next to the map.
  * With the on-screen keyboard up, just above the keyboard.
+ * The strip the map gives up is as high as the tools with one line of text and
+ * stays so: a longer sentence grows over the map, which doesn't move.
  */
-function useDock(frame: RefObject<HTMLDivElement | null>, dock: RefObject<HTMLDivElement | null>) {
+function useDock(frame: RefObject<HTMLDivElement | null>, dock: RefObject<HTMLDivElement | null>, field: RefObject<HTMLTextAreaElement | null>) {
   const stage = useStage();
   const sideways = useSideways();
   const [at, setAt] = useState<Dock | null>(null);
@@ -73,10 +75,18 @@ function useDock(frame: RefObject<HTMLDivElement | null>, dock: RefObject<HTMLDi
     const map = frame.current;
     if (!el || !map) return;
     const wide = window.matchMedia(WIDE);
+    let kept = { width: 0, px: 0 };
+    const oneLine = () => {
+      const text = field.current;
+      const px = el.offsetHeight - (text ? text.offsetHeight - parseFloat(getComputedStyle(text).lineHeight) : 0);
+      // The keyboard hides a row of the tools: the map waits for it.
+      kept = { width: map.clientWidth, px: kept.width === map.clientWidth ? Math.max(kept.px, px) : px };
+      return kept.px;
+    };
     const place = () => {
       if (wide.matches) {
         setAt(null);
-        stage.reserveBottom(el.offsetHeight + 16);
+        stage.reserveBottom(oneLine() + 16);
         return;
       }
       const area = map.getBoundingClientRect();
@@ -88,7 +98,7 @@ function useDock(frame: RefObject<HTMLDivElement | null>, dock: RefObject<HTMLDi
       }
       const height = el.offsetHeight;
       const below = window.innerWidth < window.innerHeight && area.height < window.innerHeight * LISTS_BELOW;
-      stage.reserveBottom(below ? 0 : height);
+      stage.reserveBottom(below ? 0 : oneLine());
       const vv = window.visualViewport;
       const visibleEnd = vv ? vv.offsetTop + vv.height : window.innerHeight;
       const bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bottom-nav-height")) || 0;
@@ -118,7 +128,7 @@ function useDock(frame: RefObject<HTMLDivElement | null>, dock: RefObject<HTMLDi
       window.visualViewport?.removeEventListener("scroll", place);
       stage.reserveBottom(0);
     };
-  }, [stage, frame, dock, sideways]);
+  }, [stage, frame, dock, field, sideways]);
 
   return at;
 }
@@ -140,7 +150,7 @@ export function DrawTools({ frame }: { frame: RefObject<HTMLDivElement | null> }
   const dock = useRef<HTMLDivElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  const at = useDock(frame, dock);
+  const at = useDock(frame, dock, field);
   const docked = at != null;
   /** On a phone the field gets the whole row while the keyboard is up. */
   const onlyField = docked && typing;

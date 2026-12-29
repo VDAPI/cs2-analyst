@@ -11,8 +11,8 @@ import { CANVAS_COLORS as C, sideColor } from "@/lib/canvas/palette";
 import { LabelLayout, crowded, leaderOf, type LabelItem, type Line } from "@/lib/canvas/labels";
 import { spreadTokens, type Circle } from "@/lib/canvas/spread";
 import { TOOL_CANVAS_SIZE, makeWorldToCanvas, type RadarConfig } from "@/lib/canvas/radar";
-import type { ClipDrawing, ClipShare } from "@/lib/clips/clip";
-import { posterOf } from "@/lib/clips/poster";
+import type { ClipShare } from "@/lib/clips/clip";
+import { posterDrawing, posterOf } from "@/lib/clips/poster";
 import { playersAt } from "@/lib/replay/frames";
 import type { NoteColor, NoteShape } from "@/lib/replay/notes";
 import { roundPlayers } from "@/lib/replay/round-state";
@@ -68,7 +68,12 @@ export interface OgMoment {
   clip: ClipShare | null;
 }
 
+/** The kill in the picture, in one line: whose shot, whose death. */
+export type OgKill = Array<{ name: string; color: string }>;
+
 interface Drawn {
+  /** Null when nobody dies in it, a nick can't be written, or the clip is about somebody (the words name them already). */
+  kill: OgKill | null;
   view: { x: number; y: number; side: number };
   marks: string;
   labels: OgLabel[];
@@ -184,7 +189,8 @@ async function draw(m: OgMoment, config: RadarConfig): Promise<Drawn | null> {
   const kills = round.kills.filter((k) => poster.kills.includes(k.tick) && (!heroes || heroes.includes(k.attackerSteamId)));
   const bodies = new Map(kills.map((k) => [k.victimSteamId, k]));
   const alive = players.filter((p) => p.isAlive && !bodies.has(p.steamId));
-  const drawings: ClipDrawing[] = (m.clip?.drawings ?? []).slice(0, 1);
+  const drawn = m.clip && posterDrawing(m.clip);
+  const drawings = drawn ? [drawn] : [];
 
   const stage = makeWorldToCanvas(config);
   const on = (x: number, y: number, z?: number | null): Pt => {
@@ -263,7 +269,14 @@ async function draw(m: OgMoment, config: RadarConfig): Promise<Drawn | null> {
       .map((t) => `<path d="M${n(t.x)} ${n(t.y)}L${n(t.x0)} ${n(t.y0)}" stroke="${sideColor(t.p.team)}" stroke-width="3.5"/><circle cx="${n(t.x0)}" cy="${n(t.y0)}" r="4.5" fill="${sideColor(t.p.team)}"/>`),
     ...tokens.map((t) => tokenSvg(t.p, [t.x, t.y], isHero(t.p.steamId))),
   ].join("");
+  const last = heroes ? undefined : kills[kills.length - 1];
+  const line = (last ? [last.attackerSteamId, last.victimSteamId] : []).flatMap((id) => {
+    const p = players.find((q) => q.steamId === id);
+    const nick = p && drawnNick(p.name);
+    return nick ? [{ name: nick, color: sideColor(p.team) }] : [];
+  });
   return {
+    kill: line.length === 2 ? line : null,
     view,
     marks,
     labels,
@@ -275,7 +288,7 @@ async function draw(m: OgMoment, config: RadarConfig): Promise<Drawn | null> {
 }
 
 /** The whole background with the map on the right, and the nicks and numbers to write over it. Without a picture (no sharp, unknown map) null. */
-export async function ogScene(m: OgMoment | { map: string }): Promise<{ image: string; labels: OgLabel[]; numbers: OgNumber[] } | null> {
+export async function ogScene(m: OgMoment | { map: string }): Promise<{ image: string; labels: OgLabel[]; numbers: OgNumber[]; kill: OgKill | null } | null> {
   const config = radarConfigFor(m.map);
   if (!config?.radarImage) return null;
   const drawn = "matchId" in m ? await draw(m, config) : null;
@@ -304,7 +317,7 @@ export async function ogScene(m: OgMoment | { map: string }): Promise<{ image: s
       ])
       .jpeg({ quality: 92, chromaSubsampling: "4:4:4" })
       .toBuffer();
-    return { image: `data:image/jpeg;base64,${jpeg.toString("base64")}`, labels: drawn?.labels ?? [], numbers: drawn?.numbers ?? [] };
+    return { image: `data:image/jpeg;base64,${jpeg.toString("base64")}`, labels: drawn?.labels ?? [], numbers: drawn?.numbers ?? [], kill: drawn?.kill ?? null };
   } catch (err) {
     console.warn("[share image]", err);
     return null;

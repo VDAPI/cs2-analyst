@@ -158,20 +158,88 @@ export function mistakeMarks(listed: Moment[], critical: Map<string, FindingView
 /** Whole mark inside the timeline. */
 export const rowX = (x: number, width: number): number => Math.max(5, Math.min(width - 5, x));
 
+/** A mistake and a note of one moment stand this close, half of it each way from that moment. */
+const PAIR_GAP = 12;
+/** So a mark is never further than this from its own time. */
+export const MAX_SHIFT = PAIR_GAP / 2;
+
+/** A note on the row; `tail` = what its number takes beside the pencil, px. */
+export interface NoteSpot {
+  x: number;
+  tail: number;
+}
+
+export interface RowPlaces {
+  mistakes: number[];
+  /** `flip`: the number stands on the pencil's left. */
+  notes: { x: number; flip: boolean }[];
+}
+
 /**
- * The free place nearest to `x`, at most a few marks away; `x` itself when there
- * is none. `tail`: what the mark carries on its right (a number), px.
+ * Mistakes and notes on one row: marks too close to tell apart part evenly
+ * around their moments. In a crowd they rather touch than leave their time.
  */
-export function freeX(x: number, taken: number[], width: number, tail = 0): number {
-  const from = rowX(x, width - tail);
-  let best = from;
-  let bestD = Infinity;
-  const free = (c: number) => c >= 5 && c <= width - tail - 5 && taken.every((v) => c - v > MARK_GAP - 0.01 || v - c > MARK_GAP + tail - 0.01);
-  for (const c of [from, ...taken.flatMap((v) => [v + MARK_GAP, v - MARK_GAP - tail])]) {
-    const d = Math.abs(c - from);
-    if (d < bestD && d <= 3 * MARK_GAP && free(c)) [best, bestD] = [c, d];
+export function rowPlaces(mistakes: readonly number[], notes: readonly NoteSpot[], width: number): RowPlaces {
+  const half = PAIR_GAP / 2;
+  const all = [
+    ...mistakes.map((x) => ({ at: x, x, left: half, right: half, tail: 0, flip: false })),
+    ...notes.map((n) => {
+      const x = rowX(n.x, width);
+      return { at: x, x, left: half, right: half, tail: n.tail, flip: false };
+    }),
+  ];
+  // On one spot the note goes second, its number on the free side.
+  const row = [...all].sort((a, b) => a.at - b.at);
+  row.forEach((m, i) => {
+    if (!m.tail) return;
+    const free = (n: number, edge: number) => (row[n] ? Math.abs(row[n].at - m.at) : Math.abs(edge - m.at) + half);
+    m.flip = free(i + 1, width) < PAIR_GAP + m.tail && free(i - 1, 0) > free(i + 1, width);
+    m[m.flip ? "left" : "right"] += m.tail;
+  });
+  for (let n = 0; n < 24; n++) {
+    let moved = false;
+    for (let i = 1; i < row.length; i++) {
+      const [a, b] = [row[i - 1], row[i]];
+      const over = a.x + a.right + b.left - b.x;
+      if (over < 0.05) continue;
+      const [ax, bx] = [a.x, b.x];
+      a.x = Math.max(a.x - over / 2, a.at - MAX_SHIFT, 5);
+      b.x = Math.min(b.x + over / 2, b.at + MAX_SHIFT, width - 5);
+      moved ||= ax !== a.x || bx !== b.x;
+    }
+    if (!moved) break;
   }
-  return best;
+  const x = all.map((m) => m.x);
+  return { mistakes: x.slice(0, mistakes.length), notes: all.slice(mistakes.length).map(({ x, flip }) => ({ x, flip })) };
+}
+
+// ─── Behind the round's end ──────────────────────────────
+
+/** Room the survivors' numbers take on the right of the timeline, px; whoever shows them keeps it free. */
+export const SURVIVORS_WIDTH = 50;
+/** Clear of a death in the last second and of the clip's handle. */
+export const SURVIVORS_LEFT = 13;
+
+export interface SurvivorGroup {
+  side: Side;
+  slots: number[];
+  /** Numbers in one row. */
+  cols: number;
+  /** Where the group's rows start: CT ends and T begins at the middle, where their lines run out. */
+  top: number;
+}
+
+export const SURVIVOR_ROW = 12;
+
+/** Numbers of those alive at the round's end, one group a side. */
+export function survivorGroups(state: RoundState): SurvivorGroup[] {
+  return (["CT", "T"] as const).flatMap((side) => {
+    const slots = state.lines[side].filter((l) => !l.kill && l.until === state.end).map((l) => l.slot).sort((a, b) => a - b);
+    if (slots.length === 0) return [];
+    const cols = slots.length === 4 ? 2 : 3;
+    const height = Math.ceil(slots.length / cols) * SURVIVOR_ROW;
+    return [{ side, slots, cols, top: side === "CT" ? TOP + BUNDLE - height : TOP + BUNDLE + GAP }];
+  });
 }
 
 // ─── Under the pointer ───────────────────────────────────

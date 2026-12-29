@@ -61,7 +61,7 @@ export function LiveStripRows({ teamId, matchId, initial }: { teamId: string; ma
         {t("replay2d.live.leads", { name: s.leader })}
         {!matchId && <span className="text-[var(--text-secondary)]"> · {s.map}</span>}
       </span>
-      <Link href={`/replay/${s.matchId}?live=1`} className={buttonVariants({ variant: "cta" })}>
+      <Link href={`/replay/${s.matchId}?live=1`} className={buttonVariants({ variant: "primary" })}>
         {t("replay2d.live.join")}
       </Link>
     </div>

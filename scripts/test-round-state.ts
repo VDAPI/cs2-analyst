@@ -9,15 +9,16 @@
  * 5. Timeline layout: scale, lanes, shared markers, hit test, ruler.
  * 6. Row of mistakes and notes: nothing twice, never crowded, notes beside mistakes.
  * 7. Stepping through the round's events, always a little before each.
+ * 8. The gun named in the roster while a knife, a grenade or the bomb is in hand.
  */
 import type { FindingView } from "@/lib/findings/view";
 import {
-  aliveAt, buildRoundState, criticalMoments, deathKey, isGunKill, isLiving, lastKillIndex, listedMoments, moments, roundEvents, roundKills,
+  aliveAt, buildRoundState, criticalMoments, deathKey, gunAt, isGunKill, isLiving, lastKillIndex, listedMoments, moments, roundEvents, roundGuns, roundKills,
   roundPlayers, shownCritical, stepEvent,
 } from "@/lib/replay/round-state";
 import {
-  deathGroups, deathTargets, freeX, hitTarget, lane, LINES_HEIGHT, MARK_GAP, MIDDLE, mistakeMarks, ROW_Y, rowTargets, rulerMarks,
-  tappedDeath, thin, timeScale,
+  deathGroups, deathTargets, hitTarget, lane, LINES_HEIGHT, MARK_GAP, MAX_SHIFT, MIDDLE, mistakeMarks, ROW_Y, rowPlaces, rowTargets, rulerMarks,
+  survivorGroups, tappedDeath, thin, timeScale,
 } from "@/components/replay/timeline/layout";
 import type { KillEvent, ReplayBombEvent, RoundData, Side, TickFrame } from "@/lib/replay/types";
 import { killFeed } from "@/app/(dashboard)/replay/[matchId]/kill-feed";
@@ -239,8 +240,20 @@ const vs = (a: { CT: number; T: number }) => `${a.CT}v${a.T}`;
   const pair = mistakeMarks(listedMoments([finding(10, "c3", "low"), finding(10.5, "c2", "high")], [], [], null), new Map(), scale);
   check("a shared mark takes the colour and place of the worst", pair.length === 1 && pair[0].items[0].top.severity === "high" && pair[0].x === 105);
 
-  check("a note moves beside a mistake, not onto it", Math.abs(freeX(100, [100], 600) - 100) === MARK_GAP && freeX(100, [150], 600) === 100);
-  check("also between two and by the edge", Math.abs(freeX(100, [95, 108], 600) - 95) >= MARK_GAP && freeX(0, [5], 600) === 5 + MARK_GAP);
+  const note = (x: number, tail = 0) => ({ x, tail });
+  const same = rowPlaces([100], [note(100)], 600);
+  check("a note and a mistake of one moment stand either side of it", same.mistakes[0] === 94 && same.notes[0].x === 106);
+  const apart = rowPlaces([100], [note(150)], 600);
+  check("with nothing near both stand at their time", apart.mistakes[0] === 100 && apart.notes[0].x === 150);
+  const before = rowPlaces([100], [note(95, 9)], 600);
+  check("a note just before keeps the order, its number on the free side",
+    before.notes[0].flip && before.mistakes[0] - before.notes[0].x > 11.9 && !rowPlaces([100], [note(103, 9)], 600).notes[0].flip);
+  const between = rowPlaces([100, 113], [note(106)], 600);
+  check("between two mistakes there is room for one", between.notes[0].x - between.mistakes[0] > 11.8 && between.mistakes[1] - between.notes[0].x > 11.8);
+  const crowd = [5, 18, 31, 44, 57];
+  const packed = rowPlaces(crowd, crowd.map((x) => note(x, 9)), 60);
+  check("no mark is ever further than 6 px from its time",
+    crowd.every((x, i) => Math.abs(packed.mistakes[i] - x) <= MAX_SHIFT && Math.abs(packed.notes[i].x - Math.min(55, x)) <= MAX_SHIFT));
   check("seven notes of one moment are one mark", thin([1, 1, 1, 1, 1, 1, 1], (x) => x, MARK_GAP).length === 1);
   const row = rowTargets(marks);
   check("a finger above picks the mistake, below the death", hitTarget(row, 110, ROW_Y + 10, true) === marks[0] && hitTarget(row, 100, 40, true) === null);
@@ -286,14 +299,39 @@ const vs = (a: { CT: number; T: number }) => `${a.CT}v${a.T}`;
   const critical = new Map([["c1", finding(5, "c1", "high")], ["c2", finding(9, "c2", "high")]]);
   check('nobody selected: every "!" shows', shownCritical(critical, null).size === 2);
   check('a selected player keeps only their "!"', [...shownCritical(critical, "c2").keys()].join() === "c2" && shownCritical(critical, "t1").size === 0);
+}
 
-  const tail = 9;
-  check("a mark with a number keeps its place when nothing is near", freeX(100, [], 300, tail) === 100);
-  for (const other of [92, 100, 108, 115]) {
-    const x = freeX(100, [other], 300, tail);
-    check(`its number stays off a mark at ${other}`, x - other >= MARK_GAP || other - x >= MARK_GAP + tail);
-  }
-  check("its number stays on the timeline", freeX(300, [], 300, tail) + tail <= 295);
+// ─── guns in the roster ──────────────────────────────────
+{
+  // One frame a second; a letter = what is in hand, 100 units a second along x.
+  const NAMES: Record<string, string> = { k: "knife_t", a: "AK-47", m: "M4A4", u: "USP-S", s: "Smoke Grenade", c: "C4 Explosive" };
+  const play = (hands: Record<string, string>, kills: KillEvent[] = []) => {
+    const frames: TickFrame[] = Array.from({ length: 6 }, (_, i) => ({
+      tick: at(i),
+      players: Object.entries(hands).map(([id, h]) => ({
+        steamId: id, name: id, team: id[0] === "c" ? ("CT" as const) : ("T" as const), x: i * 100, y: 0, z: 0, yaw: 0, health: 100,
+        isAlive: h[i] !== "-", weapon: NAMES[h[i]] ?? "",
+      })),
+    }));
+    const guns = roundGuns({ frames, kills });
+    return (id: string) => frames.map((f) => { const g = gunAt(guns.get(id), f.tick, f.players.find((p) => p.steamId === id)?.weapon ?? ""); return g.weapon + (g.out ? "!" : ""); }).join(" ");
+  };
+  check("knife, grenade, bomb: the last gun held, before it the next one", play({ t1: "kaskcu" })("t1") === "AK-47 AK-47! AK-47 AK-47 AK-47 USP-S!");
+  check("a player who never drew a gun: what is in hand", play({ t1: "kksskk" })("t1").startsWith("knife_t! knife_t! Smoke Grenade!"));
+  const died = { ...kill(2, "c1", "t1"), victimX: 300 };
+  check("a gun taken from a body isn't named before", play({ t1: "aa----", c1: "kkkkak" }, [died])("c1") === "knife_t! knife_t! knife_t! knife_t! AK-47! AK-47");
+  check("then the player's own next gun is", play({ t1: "aa----", c1: "kkkkau" }, [died])("c1").startsWith("USP-S USP-S"));
+  check("far from the body the same gun is their own", play({ t1: "aa----", c1: "kkkkak" }, [{ ...died, victimX: 3000 }])("c1").startsWith("AK-47 AK-47"));
+}
+
+// ─── who survived ────────────────────────────────────────
+{
+  const s = buildRoundState(round({ end: 60, kills: [kill(20, "t1", "c1"), kill(40, "t1", "c3"), kill(50, "c2", "t5")], leaves: { t2: 30 } }), [], []);
+  const groups = survivorGroups(s);
+  check("survivors: neither the dead nor who left", groups.map((g) => `${g.side}${g.slots.join("")}`).join() === "CT245,T134");
+  check("CT's numbers end above the middle, T's start below", groups[0].top + 12 <= MIDDLE && groups[1].top >= MIDDLE);
+  const wiped = buildRoundState(round({ end: 60, ct: 1, kills: [kill(20, "t1", "c1")] }), [], []);
+  check("no group for a side that died out", survivorGroups(wiped).map((g) => g.side).join() === "T");
 }
 
 console.log();

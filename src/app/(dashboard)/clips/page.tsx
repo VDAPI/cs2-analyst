@@ -9,7 +9,7 @@ import { Studio, StudioHeader } from "@/components/studio";
 import { EmptyState, PageHeader, buttonVariants } from "@/components/ui";
 import { HeaderCount } from "@/components/admin/header-count";
 import { ClipsView } from "@/components/clips/clips-view";
-import { CLIP_SCOPES, loadClips, type ClipScope } from "@/lib/clips/load";
+import { CLIPS_MATCHES, CLIP_SCOPES, loadClips, type ClipScope } from "@/lib/clips/load";
 import { pluralForm } from "@/lib/i18n/format";
 import { reportClipContext } from "@/lib/findings/player-report";
 import { mapDisplayName } from "@/lib/utils/mapNames";
@@ -69,6 +69,8 @@ export default async function ClipsPage({ searchParams }: Props) {
   const matches = data.matches.filter((m) => m.highlights.length > 0);
   const count = matches.reduce((n, m) => n + m.highlights.length, 0);
   const maps = Object.fromEntries(matches.map((m) => [m.map, reportClipContext(m.id, m.map).mapConfig]));
+  /** Older matches were left out: the number is not all there is. */
+  const latest = data.more ? t("replay2d.moments.latest", { n: CLIPS_MATCHES }) : undefined;
   const one = inMatch ? data.matches[0] : null;
   const everything = clipsHref(query.scope ? data.scope : null, undefined);
   const oneName = one && (
@@ -109,9 +111,10 @@ export default async function ClipsPage({ searchParams }: Props) {
               {t("replay2d.moments.title")}
               {/* On a phone the number stands by the title: a row of its own would push the clip down. */}
               {count > 0 && <span className="ml-2 font-mono tabular-nums @[45rem]/studio:hidden">{count}</span>}
+              {latest && count > 0 && <span className="block font-sans text-xs font-normal normal-case tracking-normal text-[var(--text-secondary)] @[45rem]/studio:hidden">{latest}</span>}
             </>
           }
-          center={count > 0 && <div className="hidden @[45rem]/studio:block"><HeaderCount n={count} label={t(`replay2d.moments.count.${pluralForm(locale, count)}`)} /></div>}
+          center={count > 0 && <div className="hidden @[45rem]/studio:block"><HeaderCount n={count} label={t(`replay2d.moments.count.${pluralForm(locale, count)}`)} hint={latest} /></div>}
           meta={
             <>
               {filter && <div className="max-sm:hidden">{filter}</div>}
@@ -157,7 +160,7 @@ export default async function ClipsPage({ searchParams }: Props) {
           />
         </div>
       ) : (
-        <ClipsView key={`${data.scope}-${one?.id ?? ""}`} matches={matches} maps={maps} />
+        <ClipsView key={`${data.scope}-${one?.id ?? ""}`} matches={matches} maps={maps} only={one != null} />
       )}
     </Studio>
   );

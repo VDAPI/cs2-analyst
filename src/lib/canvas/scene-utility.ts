@@ -84,10 +84,9 @@ export function drawTimers(p: Paint, clouds: Cloud[], taken: Circle[], layout: T
     if (at.x < view.x + w / 2 || at.x > view.x + view.w - w / 2 || at.y < view.y + h / 2 || at.y > view.y + view.h - h / 2) continue;
     // No room in a crowd: the ring still runs down, a player's number under the plate would be lost.
     if (taken.some((t) => Math.abs(t.x - at.x) < w / 2 + t.r * 0.4 && Math.abs(t.y - at.y) < h / 2 + t.r * 0.4)) continue;
-    // Straight on the cloud where it fits, on a plate where it had to move off somebody.
-    const inside = Math.hypot(Math.abs(at.x - c.x) + w / 2, Math.abs(at.y - c.y) + h / 2) <= c.r;
-    if (!inside) pill(p.ctx, at.x - w / 2, at.y - h / 2, w, h, alpha(C.canvas, 0.86));
-    monoText(p, label, at.x, at.y + 0.5, size, inside && c.strength > 0.6 ? C.canvas : c.type === "SMOKE" ? C.textPrimary : FIRE);
+    // Always on a plate, also on the cloud itself: one look wherever it stands.
+    pill(p.ctx, at.x - w / 2, at.y - h / 2, w, h, alpha(C.canvas, 0.86));
+    monoText(p, label, at.x, at.y + 0.5, size, c.type === "SMOKE" ? C.textPrimary : FIRE);
     taken.push({ ...at, r: w / 2 });
   }
 }

@@ -104,7 +104,7 @@ export function PhoneLists() {
           </button>
         )}
       </div>
-      <TabsPrimitive.Content value="players" className={cn(content, "overflow-y-auto")}>
+      <TabsPrimitive.Content value="players" className={content}>
         <RosterPair />
       </TabsPrimitive.Content>
       <TabsPrimitive.Content value="mistakes" className={content}>

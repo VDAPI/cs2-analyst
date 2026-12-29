@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ImageResponse } from "next/og";
 import { CANVAS_COLORS as C } from "@/lib/canvas/palette";
 import { clipDuration } from "@/lib/clips/clip";
+import { posterDrawing } from "@/lib/clips/poster";
 import { resolveLocale } from "@/lib/i18n/config";
 import { createT } from "@/lib/i18n/translate";
 import { clientIp } from "@/lib/security/rate-limit";
@@ -47,7 +48,7 @@ async function cardOf(share: LoadedShare): Promise<Card> {
       ...base,
       title: text.title,
       names: text.people.map(drawnNick).filter(Boolean).join(", "),
-      note: clip.drawings?.[0]?.text ?? null,
+      note: posterDrawing(clip)?.text ?? null,
       round: text.saysRound ? "" : `R${share.roundNumber ?? 1}`,
       seconds: Math.max(1, Math.round(clipDuration(clip.segments))),
     };
@@ -143,6 +144,16 @@ async function draw(card: Card, moment: OgMoment | { map: string }): Promise<Ima
           <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
             <div style={{ display: "flex", fontSize: titleSize(title), fontWeight: 700, lineHeight: 1.04, letterSpacing: -2, wordBreak: "break-word" }}>{title}</div>
             {names && <div style={{ display: "flex", fontSize: 34, lineHeight: 1.15, color: C.textSecondary, wordBreak: "break-word" }}>{names}</div>}
+            {scene?.kill && (
+              <div style={{ display: "flex", flexWrap: "wrap", columnGap: 12, fontSize: 34, fontWeight: 700, lineHeight: 1.2 }}>
+                {scene.kill.map((p, i) => (
+                  <div key={i} style={{ display: "flex", gap: 12 }}>
+                    {i > 0 && <span style={{ color: C.textSecondary }}>›</span>}
+                    <span style={{ color: p.color }}>{cut(p.name, 24)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
             {note && <div style={{ display: "flex", marginTop: 10, paddingLeft: 18, borderLeft: `5px solid ${C.accent2}`, fontSize: 32, lineHeight: 1.25 }}>{note}</div>}
           </div>
 

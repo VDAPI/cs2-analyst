@@ -4,6 +4,7 @@
  * read `getView()` through `subscribe`.
  */
 import { clockAt, fmtClock } from "@/lib/replay/clock";
+import { LEADER_AWAY_MS } from "@/lib/live/rules";
 import type { LeaderNotes, LiveCursor, LiveEvent, LiveMember, LiveSession, LiveState } from "@/lib/replay/live";
 import type { CursorTrail, CursorView } from "@/lib/replay/live-cursor";
 import { isNewer, leaderClock, leaderTick } from "@/lib/replay/live-sync";
@@ -21,6 +22,7 @@ export interface LiveView {
   session: LiveSession | null;
   role: LiveRole;
   members: LiveMember[];
+  /** Stays true for a moment after they vanished. */
   leaderOnline: boolean;
   team: { userId: string; name: string }[];
   link: LinkStatus;
@@ -88,6 +90,7 @@ export class LiveController {
   private waited = false;
   private notes: OwnNotes = NO_NOTES;
   private held = false;
+  private vanished: ReturnType<typeof setTimeout> | null = null;
   /** We ended it: no need to be told. */
   private ending = false;
   private stops: (() => void)[] = [];
@@ -139,6 +142,7 @@ export class LiveController {
       this.mounted = false;
       this.stops.forEach((f) => f());
       this.stops = [];
+      this.forgetVanished();
       this.leader?.stop();
       this.leader = null;
       this.follower?.stop();
@@ -246,7 +250,7 @@ export class LiveController {
       case "cursor":
         return this.onCursor(event.cursor);
       case "members":
-        return this.set({ members: event.members, leaderOnline: event.leaderOnline });
+        return this.set({ members: event.members, leaderOnline: this.leaderHere(event.leaderOnline) });
       case "notes":
         return this.noteListeners.forEach((cb) => cb());
       case "down":
@@ -270,7 +274,7 @@ export class LiveController {
     void loadTools().catch(() => {});
     const before = this.view.session;
     if (e.session.startedAt !== before?.startedAt) this.seq = 0;
-    this.set({ session: e.session, members: e.members, leaderOnline: e.leaderOnline, team: e.team, down: false });
+    this.set({ session: e.session, members: e.members, leaderOnline: this.leaderHere(e.leaderOnline, before === null), team: e.team, down: false });
     void this.link.measureClock();
     if (e.state && (this.seq === 0 || e.seq >= this.seq)) {
       this.state = e.state;
@@ -291,6 +295,23 @@ export class LiveController {
       void this.announce();
       if (this.state) this.follower?.update(this.state, this.at);
     }
+  }
+
+  /** What to show: gone only when they don't come back at once. `first`: this tab just heard of the session. */
+  private leaderHere(online: boolean, first = false): boolean {
+    if (online) this.forgetVanished();
+    else if (first || this.view.leaderOnline) {
+      this.vanished ??= setTimeout(() => {
+        this.vanished = null;
+        this.set({ leaderOnline: false });
+      }, LEADER_AWAY_MS);
+    }
+    return online || this.vanished !== null;
+  }
+
+  private forgetVanished() {
+    if (this.vanished) clearTimeout(this.vanished);
+    this.vanished = null;
   }
 
   private onCursor(cursor: LiveCursor) {
@@ -356,6 +377,7 @@ export class LiveController {
 
   private over(notice: LiveNotice = "ended") {
     const was = this.view.role;
+    this.forgetVanished();
     this.leader?.stop();
     this.leader = null;
     this.follower?.stop();

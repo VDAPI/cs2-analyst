@@ -49,8 +49,8 @@ function findPlay(matches: ClipMatch[], key: string | null): Picked | null {
   return null;
 }
 
-/** One player and the list of highlights beside it (under it on a phone). `matches` all have highlights. */
-export function ClipsView({ matches, maps }: { matches: ClipMatch[]; maps: Record<string, RadarConfig | null> }) {
+/** One player and the list of highlights beside it (under it on a phone). `matches` all have highlights; `only`: the one the page is narrowed to. */
+export function ClipsView({ matches, maps, only }: { matches: ClipMatch[]; maps: Record<string, RadarConfig | null>; only: boolean }) {
   const t = useT();
   // From the address, not from the page's props: those are as old as the first visit when one comes back.
   const address = useSearchParams();
@@ -106,7 +106,7 @@ export function ClipsView({ matches, maps }: { matches: ClipMatch[]; maps: Recor
         </div>
       </div>
       <div inert={recording} className={cn("min-w-0 transition-opacity", recording && "opacity-40")}>
-        <ClipList matches={matches} selected={clipKey(match, highlight)} reveal={named?.match.id ?? null} only={address.has("match") && matches.length === 1} onSelect={pick} />
+        <ClipList matches={matches} selected={clipKey(match, highlight)} reveal={named?.match.id ?? null} only={only} onSelect={pick} />
       </div>
     </div>
   );

@@ -4,14 +4,15 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 import { useReplayScreen } from "@/app/(dashboard)/replay/[matchId]/replay-context";
-import { usePhoneLists, useWide } from "@/app/(dashboard)/replay/[matchId]/use-panels";
+import { usePanel, usePhoneLists, useWide } from "@/app/(dashboard)/replay/[matchId]/use-panels";
 import type { Circle } from "@/lib/canvas/spread";
 import { cn } from "@/lib/utils/cn";
 import { playersAt } from "@/lib/replay/frames";
-import type { ReplayNote } from "@/lib/replay/notes";
+import { noteShapes, type ReplayNote } from "@/lib/replay/notes";
 import { useReplayPlayer } from "@/stores/replay-player";
 import { useClipOpen } from "../clip/clip-store";
 import { useStage, useStageLayer, type StageLayer } from "../stage/stage-context";
+import { shapeCovers } from "./draw-shapes";
 import { useNotes } from "./notes-store";
 import { useCurrentNote } from "./notes-provider";
 import { boxCovers, quietSpot, type Side, type Top } from "./quiet-side";
@@ -109,20 +110,41 @@ function CaptionUnderMap({ note }: { note: ReplayNote }) {
 /** Room for the zoom buttons in the map's top right corner. */
 const BUTTONS = 56;
 
-/** The sentence's shapes: one or two long lines, or a smaller block where those would hide a player. */
-const SHAPES = ["max-w-[min(98%,560px)] line-clamp-3", "max-w-[min(98%,380px)] line-clamp-4", "max-w-[min(98%,320px)] line-clamp-4"] as const;
-const captionText = "rounded-md bg-[var(--surface-1)]/95 px-2 py-0.5 text-[13px] leading-5 text-[var(--text-primary)] [overflow-wrap:anywhere] lg:px-3 lg:py-1 lg:text-[15px]";
+/** The sentence's widths: long lines, or a smaller block (maybe with fewer words) where those would hide a player. Two lines at most, the list has the rest. */
+const SHAPES = ["max-w-[min(98%,560px)]", "max-w-[min(98%,440px)]", "max-w-[min(98%,320px)]"] as const;
+/** The frame has the padding: a clamped line would show in it. */
+const captionBox =
+  "rounded-r-md border-l-[3px] border-[var(--accent-2)] bg-[var(--surface-1)]/95 px-2 py-0.5 text-left text-[13px] leading-5 text-[var(--text-primary)] [overflow-wrap:anywhere] lg:px-3 lg:py-1 lg:text-[15px]";
+
+/** Brings the "Notatki" tab next to the map to the front, unfolding its panel first. */
+function useOpenList(): () => void {
+  const [open, unfold] = usePanel("right");
+  return () => {
+    if (!open) unfold();
+    let tries = 10;
+    const pick = () => {
+      // The tabs open on focus, and that is where the keyboard goes on from.
+      const tab = document.querySelector<HTMLElement>("[role=tab][id$=-trigger-notes]");
+      if (tab) tab.focus();
+      else if (tries-- > 0) requestAnimationFrame(pick);
+    };
+    pick();
+  };
+}
 
 /**
  * Wide screen: over the map's edge, so the map is as big in a round with notes
  * as in any other. In the middle of the bottom, or where it hides fewer players
- * of the note's moment.
+ * of the note's moment and less of its drawing. A click opens the list.
  */
 function CaptionOnMap({ note }: { note: ReplayNote }) {
   const { playlist } = useReplayScreen();
+  const openList = useOpenList();
+  /** The clip panel lies over the list. */
+  const cutting = useClipOpen();
   const stage = useStage();
   const frame = useRef<HTMLDivElement>(null);
-  const boxes = useRef<(HTMLParagraphElement | null)[]>([]);
+  const boxes = useRef<(HTMLElement | null)[]>([]);
   const [spot, setSpot] = useState<{ side: Side; box: number } | null>(null);
 
   const layer = useMemo<StageLayer>(() => {
@@ -149,16 +171,16 @@ function CaptionOnMap({ note }: { note: ReplayNote }) {
             const at = project(p.x, p.y, p.z);
             return css(at.x, at.y);
           });
+        const drawing = noteShapes(note).map((s) => shapeCovers([s], project, ui).map((c) => ({ ...css(c.x, c.y), r: c.r / ui })));
         const area = { w: map.clientWidth, h: map.clientHeight };
-        // A smaller block only when it holds every word.
-        const sizes = boxes.current.flatMap((el, i) => (el && (i === 0 || el.scrollHeight <= el.clientHeight + 1) ? [{ w: el.offsetWidth, h: el.offsetHeight }] : []));
+        const sizes = boxes.current.flatMap((el) => (el ? [{ w: el.offsetWidth, h: el.offsetHeight }] : []));
         // On touch there is one button, and only once the map is zoomed.
         const clear = stage.getView().zoom <= 1.01 && window.matchMedia("(pointer: coarse)").matches;
         const next = quietSpot(players, area, sizes, (size) => {
           if (playlist) return [];
           const tops = (["top", "top-left"] as Top[]).filter((t) => clear || (area.w - size.w) / (t === "top" ? 2 : 1) > BUTTONS);
           return clear ? [...tops, "top-right"] : tops;
-        });
+        }, drawing);
         covers = boxCovers(next.side, area, sizes[next.box]).map((c) => ({ x: (c.x + map.offsetLeft) * ui - e / a, y: (c.y + map.offsetTop) * ui - f / a, r: c.r * ui }));
         // Never a React update, nor another frame, in the middle of a frame.
         queueMicrotask(() => {
@@ -182,10 +204,16 @@ function CaptionOnMap({ note }: { note: ReplayNote }) {
       {SHAPES.map((shape, i) => {
         const shown = spot?.box === i;
         // All are laid out, to know their size; one shows.
-        return (
-          <p key={shape} ref={(el) => void (boxes.current[i] = el)} aria-hidden={!shown || undefined} className={cn(captionText, shape, shown ? "animate-fade-in" : "invisible absolute")}>
-            {note.text}
-          </p>
+        const props = { ref: (el: HTMLElement | null) => void (boxes.current[i] = el), className: cn(captionBox, shape, shown ? "animate-fade-in" : "invisible absolute") };
+        const text = <span className="line-clamp-2">{note.text}</span>;
+        return shown && !cutting ? (
+          <button key={shape} type="button" onClick={openList} {...props} className={cn(props.className, "pointer-events-auto transition-colors hover:bg-[var(--surface-3)] focus-visible:shadow-[0_0_0_3px_var(--accent-glow)] focus-visible:outline-none")}>
+            {text}
+          </button>
+        ) : (
+          <div key={shape} aria-hidden={!shown || undefined} {...props}>
+            {text}
+          </div>
         );
       })}
     </div>

@@ -35,11 +35,15 @@ const MINI_TOOL = "max-md:border-0 max-md:[&_.label]:sr-only";
 const SHARED_GRID = {
   guest:
     "grid-cols-[minmax(0,1fr)_auto] [grid-template-areas:'scr_scr'_'ctl_ctl'_'snd_dl'] @[600px]:md:[grid-template-areas:'scr_scr'_'ctl_dl']",
+  /** One button and no more than one cut: there is room for both from here. */
+  guestShort:
+    "grid-cols-[minmax(0,1fr)_auto] [grid-template-areas:'scr_scr'_'ctl_ctl'_'snd_dl'] @[400px]:md:[grid-template-areas:'scr_scr'_'ctl_dl']",
   replay:
     "grid-cols-[minmax(0,1fr)_auto_auto] [grid-template-areas:'scr_scr_scr'_'ctl_ctl_ctl'_'snd_rp_dl'] @[600px]:md:[grid-template-areas:'scr_scr_scr'_'ctl_rp_dl']",
 };
 /** A tool standing beside the timeline. */
 const BESIDE = "@[600px]:md:mb-0 @[600px]:md:items-center @[600px]:md:border-t @[600px]:md:border-[var(--border)]";
+const BESIDE_SHORT = "@[400px]:md:mb-0 @[400px]:md:items-center @[400px]:md:border-t @[400px]:md:border-[var(--border)]";
 const OWN_GRID =
   "md:w-auto md:grid-cols-[auto_1fr_auto_auto] md:grid-rows-none md:gap-x-2 md:[grid-template-areas:'scr_scr_scr_scr'_'ctl_ctl_ctl_ctl'_'rp_._dl_ln']";
 
@@ -75,9 +79,9 @@ export function ClipPlayer({
   const render = useMemo(() => makeRender?.() ?? null, [makeRender]);
   const file = useClipFile(c, makeRender);
   const reducedMotion = useReducedMotion();
-  const { pins } = c;
   const { segments } = c.clip;
   const shared = !!c.share;
+  const short = shared && !replayHref && segments.length <= 2;
 
   useEffect(() => {
     const el = canvas.current;
@@ -95,9 +99,9 @@ export function ClipPlayer({
       const ctx = el?.getContext("2d");
       if (!el || !ctx || !render || size === 0) return;
       if (el.width !== size) el.width = el.height = size;
-      render(ctx, size, tickAtTime(segments, seconds), { bare: mini || (flat && width < BARE_PX) ? width : undefined, pulse: !reducedMotion, pins });
+      render(ctx, size, tickAtTime(segments, seconds), { bare: mini || (flat && width < BARE_PX) ? width : undefined, pulse: !reducedMotion, pins: true });
     },
-    [render, segments, size, width, mini, flat, reducedMotion, pins]
+    [render, segments, size, width, mini, flat, reducedMotion]
   );
   const ready = status === "ready";
   const recording = file.progress != null;
@@ -115,7 +119,7 @@ export function ClipPlayer({
         className={cn(
           "grid overflow-hidden border-[var(--border)] bg-[var(--surface-1)]",
           !flat && "md:rounded-xl md:border",
-          shared ? SHARED_GRID[replayHref ? "replay" : "guest"] : OWN_GRID,
+          shared ? SHARED_GRID[replayHref ? "replay" : short ? "guestShort" : "guest"] : OWN_GRID,
           shared
             ? null
             : mini
@@ -168,7 +172,7 @@ export function ClipPlayer({
           >
             {playing ? <Pause className="h-[18px] w-[18px] fill-current" /> : <Play className="ml-0.5 h-[18px] w-[18px] fill-current" />}
           </button>
-          <ClipTrack ref={track} clip={c.clip} marks={marks} moment={!!pins} onSeek={seek} />
+          <ClipTrack ref={track} clip={c.clip} marks={marks} moment={!!c.pins} onSeek={seek} />
           <span className="whitespace-nowrap font-mono text-[13px] tabular-nums text-[var(--text-secondary)]">{clipSeconds(duration, locale)} s</span>
         </div>
 
@@ -192,10 +196,10 @@ export function ClipPlayer({
           ))}
 
         {/* Computer: save the file. */}
-        <DownloadButton file={file} ready={ready} className={cn("[grid-area:dl] max-md:hidden", shared ? cn("mb-2.5 pr-2.5", BESIDE) : "mb-2.5")} />
+        <DownloadButton file={file} ready={ready} beside={short} className={cn("[grid-area:dl] max-md:hidden", shared ? cn("mb-2.5 pr-2.5", short ? BESIDE_SHORT : BESIDE) : "mb-2.5")} />
 
         {/* Phone: send it; saving is the second choice. */}
-        <FormatMenu formats={["mp4", "gif"]} onPick={(f) => void file.download(f)}>
+        <FormatMenu save formats={["mp4", "gif"]} onPick={(f) => void file.download(f)}>
           <button
             type="button"
             disabled={!ready || recording}

@@ -9,7 +9,7 @@ import type { Side } from "@/lib/replay/types";
 import { cn } from "@/lib/utils/cn";
 import { AlertBadge } from "./alert-badge";
 import {
-  DOT_R, LINES_HEIGHT, lane, ROW_Y, rulerMarks, type DeathGroup, type DeathMark, type RowMark, type TimeScale,
+  DOT_R, LINES_HEIGHT, lane, ROW_Y, rulerMarks, SURVIVOR_ROW, survivorGroups, SURVIVORS_LEFT, type DeathGroup, type DeathMark, type RowMark, type TimeScale,
 } from "./layout";
 
 const sideVar = (side: Side) => (side === "CT" ? "var(--ct-blue)" : "var(--t-gold)");
@@ -149,6 +149,35 @@ export const Mistakes = memo(function Mistakes({ marks, activeId }: { marks: Row
         className={cn("absolute size-2 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[2px]", severityFill[m.items[0].top.severity])}
         style={{ left: m.x, top: ROW_Y, boxShadow: `0 0 0 2px var(--surface-1)${on ? ", 0 0 0 3.5px var(--text-primary)" : ""}` }}
       />
+    );
+  });
+});
+
+/** Who lived, where their lines run out: as quiet as what is still ahead, since it tells the end. */
+export const Survivors = memo(function Survivors({ state }: { state: RoundState }) {
+  const t = useT();
+  return survivorGroups(state).map(({ side, slots, cols, top }) => {
+    const label = `${t("replay2d.timeline.survived")} ${side}: ${slots.join(", ")}`;
+    return (
+      <span
+        key={side}
+        role="img"
+        aria-label={label}
+        title={label}
+        className="absolute left-full grid text-center font-mono text-xs font-bold"
+        style={{
+          top,
+          marginLeft: SURVIVORS_LEFT,
+          gridTemplateColumns: `repeat(${cols}, 12px)`,
+          gridAutoRows: SURVIVOR_ROW,
+          lineHeight: `${SURVIVOR_ROW}px`,
+          color: `color-mix(in srgb, ${sideVar(side)} 65%, var(--surface-1))`,
+        }}
+      >
+        {slots.map((n) => (
+          <span key={n}>{n}</span>
+        ))}
+      </span>
     );
   });
 });

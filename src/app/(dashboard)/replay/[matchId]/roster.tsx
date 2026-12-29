@@ -5,7 +5,7 @@ import { ChevronDown } from "lucide-react";
 import { shortMoney } from "@/app/(dashboard)/economy/[matchId]/money";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { frameIndexAt } from "@/lib/replay/frames";
-import { isLiving } from "@/lib/replay/round-state";
+import { gunAt, isLiving } from "@/lib/replay/round-state";
 import type { Side } from "@/lib/replay/types";
 import { cn } from "@/lib/utils/cn";
 import { useReplayPlayer } from "@/stores/replay-player";
@@ -17,7 +17,7 @@ import { weaponName } from "./weapon-name";
 
 /** One side's players at the playhead, in the order they're numbered on the map. */
 function useSideRows(side: Side) {
-  const { roster, state } = useReplayScreen();
+  const { roster, state, guns } = useReplayScreen();
   const frame = useReplayPlayer((s) => (s.round?.frames.length ? s.round.frames[frameIndexAt(s.round.frames, s.tick)] : null));
   // Who lives, as a string: it changes with a death, not with every tick.
   const living = useReplayPlayer((s) => (state ? [...roster.keys()].filter((id) => isLiving(state, id, s.tick)).join() : ""));
@@ -29,9 +29,10 @@ function useSideRows(side: Side) {
       .map((p) => {
         const live = alive.has(p.steamId) ? now.get(p.steamId) : undefined;
         // Not in the frame: left the server. No frames at all: just the names.
-        return { ...p, health: live?.isAlive ? live.health : 0, dead: frame ? !live?.isAlive : false, weapon: live?.isAlive ? live.weapon : "" };
+        const gun = frame && live?.isAlive ? gunAt(guns.get(p.steamId), frame.tick, live.weapon) : { weapon: "", out: false };
+        return { ...p, health: live?.isAlive ? live.health : 0, dead: frame ? !live?.isAlive : false, ...gun };
       });
-  }, [roster, frame, living, side]);
+  }, [roster, guns, frame, living, side]);
 }
 
 /** Side panel: header with the score, folds to a row of numbers. */
@@ -82,12 +83,15 @@ export function BuyLabel({ side, amount, className }: { side: Side; amount?: boo
   );
 }
 
-/** Phone: both sides next to each other. */
+/**
+ * Phone: both sides next to each other. The list ends on a whole row and stops
+ * on one, however little room there is (without `round()` in CSS: only the latter).
+ */
 export function RosterPair() {
   const ct = useSideRows("CT");
   const t = useSideRows("T");
   return (
-    <div className="grid grid-cols-2 gap-2">
+    <div className="grid max-h-[round(down,100%,2.75rem)] min-h-0 snap-y snap-mandatory grid-cols-2 gap-2 overflow-y-auto">
       <Rows rows={ct} stacked />
       <Rows rows={t} stacked />
     </div>
@@ -99,7 +103,7 @@ function Rows({ rows, stacked }: { rows: ReturnType<typeof useSideRows>; stacked
   return (
     <ul className="min-w-0">
       {rows.map((p) => (
-        <li key={p.steamId}>
+        <li key={p.steamId} className="snap-start">
           <PlayerRow {...p} selected={p.steamId === selected} stacked={stacked} />
         </li>
       ))}
@@ -115,6 +119,7 @@ const PlayerRow = memo(function PlayerRow({
   health,
   dead,
   weapon,
+  out,
   selected,
   stacked,
 }: {
@@ -125,12 +130,15 @@ const PlayerRow = memo(function PlayerRow({
   health: number;
   dead: boolean;
   weapon: string;
+  /** In hand now; the gun steps back while they hold a knife, a grenade or the bomb. */
+  out: boolean;
   selected: boolean;
   /** Weapon under the nick (phone). */
   stacked?: boolean;
 }) {
   const t = useT();
   const gun = weapon && weaponName(weapon, t);
+  const gunText = cn("font-mono text-xs transition-colors", out ? "text-[var(--text-secondary)]" : "text-[var(--text-disabled)]");
   return (
     <button
       type="button"
@@ -147,10 +155,10 @@ const PlayerRow = memo(function PlayerRow({
       <PlayerToken slot={slot} side={side} dead={dead} />
       <span className={cn("min-w-0 flex-1", dead && "opacity-45")}>
         <span className="block truncate text-sm leading-5">{name}</span>
-        {stacked && gun && <span className="block truncate font-mono text-xs leading-4 text-[var(--text-tertiary)]">{gun}</span>}
+        {stacked && gun && <span className={cn("block truncate leading-4", gunText)}>{gun}</span>}
       </span>
       {dead && <span className="sr-only">{t("replay2d.player.dead")}</span>}
-      {!stacked && gun && <span className="shrink-0 font-mono text-xs text-[var(--text-tertiary)]">{gun}</span>}
+      {!stacked && gun && <span className={cn("shrink-0", gunText)}>{gun}</span>}
       {health > 0 && (
         <>
           <span className="w-6 shrink-0 text-right font-mono text-[13px] tabular-nums">{health}</span>
