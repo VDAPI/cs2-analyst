@@ -12,7 +12,7 @@
  *
  * No demo file or database required — everything here is pure.
  */
-import { allPlayerMetrics, MIN_METRIC_SAMPLES, type ReportMetric } from "@/lib/findings/report";
+import { allPlayerMetrics, MIN_METRIC_SAMPLES } from "@/lib/findings/report";
 import type { TacticsInput, TacticsKill, TacticsRound } from "@/lib/analysis/tactics";
 import {
   aggregateNorms,
@@ -34,7 +34,6 @@ import {
   weaponClass,
   type NormSampleInput,
 } from "@/lib/norms/norms";
-import { REFERENCE_NORMS } from "@/lib/norms/reference";
 import { isHiddenMetric } from "@/lib/findings/hidden";
 import { METRIC_GROUPS, METRIC_UNIT, compareMetric, formatNormValue } from "@/lib/norms/view";
 import { buildNormSamples, onlyRounds, splitRoundsBySide } from "@/lib/norms/build";
@@ -73,25 +72,12 @@ const keys = full.map((m) => m.key);
 const shown = keys.filter((k) => !isHiddenMetric(k));
 check("26 metrics for a full summary, 19 of them shown", keys.length === 26 && shown.length === 19);
 check("every metric has a direction", keys.every((k) => k in METRIC_DIRECTION));
-check("every metric has a reference pro value", keys.every((k) => REFERENCE_NORMS[k] && REFERENCE_NORMS[k].p25 <= REFERENCE_NORMS[k].p75));
-check("reference medians sit inside their range", keys.every((k) => REFERENCE_NORMS[k].p25 <= REFERENCE_NORMS[k].p50 && REFERENCE_NORMS[k].p50 <= REFERENCE_NORMS[k].p75));
 check("METRIC_UNIT matches each metric's own unit", full.every((m) => METRIC_UNIT[m.key] === m.unit));
 const grouped = METRIC_GROUPS.flatMap((g) => g.metrics);
 check("/pro groups list every shown metric exactly once", grouped.length === shown.length && shown.every((k) => grouped.filter((g) => g === k).length === 1));
 check("no stray directions without a metric", Object.keys(METRIC_DIRECTION).every((k) => keys.includes(k)));
 check("PL and EN have a label per metric", keys.every((k) => k in pl.norms.metric && k in en.norms.metric));
 check("PL and EN have a label per category", METRIC_GROUPS.every((g) => g.category in pl.norms.category && g.category in en.norms.category));
-
-// A pro at the reference median must not land on the report's "bad" side:
-// the bound is read from the threshold text ("…, > 100 ms źle").
-const badSide = (m: ReportMetric, v: number): boolean => {
-  const bad = /([<>])\s*([\d,]+)[^,]*źle/.exec(m.threshold.split(", ").pop() ?? "");
-  if (!bad) return false;
-  const bound = Number(bad[2].replace(",", "."));
-  return bad[1] === ">" ? v > bound : v < bound;
-};
-check("no reference pro median falls on the report's 'bad' side", full.every((m) => !badSide(m, REFERENCE_NORMS[m.key].p50)));
-check("the threshold parser reads decimal bounds", badSide(full.find((m) => m.key === "flash_blind")!, 0.5));
 
 // ─── 2. Percentiles and samples ──────────────────────────
 
@@ -152,9 +138,7 @@ check("falls back to all maps when the map is small", table.get("pro", "hs", { m
 check("null when neither is big enough", table.get("faceit:7", "hs", { map: "de_mirage" }, MIN_NORM_N) === null);
 const measured = proNorm(table, "hs", { map: "de_inferno" });
 check("measured pro norm", measured?.source === "pro" && measured.map === "de_inferno" && measured.n === 10);
-const ref = proNorm(table, "strafe", { map: "de_inferno" });
-check("reference fallback without pro data", ref?.source === "reference" && ref.p50 === REFERENCE_NORMS.strafe.p50 && ref.p10 === null);
-check("no reference per weapon class", proNorm(null, "hs", { situation: "rifle" }) === null);
+check("no measured norm → no pro number, never an estimate", proNorm(table, "strafe", { map: "de_inferno" }) === null && proNorm(null, "hs") === null);
 const norm = { p10: 10, p25: 20, p50: 30, p75: 40, p90: 50 };
 check("betterThan, higher is better", betterThan(30, norm, "higher") === 50 && betterThan(45, norm, "higher") === 83);
 check("betterThan, lower is better", betterThan(20, norm, "lower") === 75 && betterThan(60, norm, "lower") === 5);

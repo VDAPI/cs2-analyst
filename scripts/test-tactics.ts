@@ -737,6 +737,16 @@ const CORRIDORS: Array<[number, number]> = [[0, 0], [1500, 0], [1500, 800], [0, 
   });
   check("untraded: a T with a minute left → finding", has(play(alone(late(FREEZE + sec(50))))(A1), "untraded_death"));
   notUntraded("a T with the clock running out", late(FREEZE + sec(105)));
+  const D4 = "76561190000000004";
+  const fell = (gap: number, x: number): Partial<Scene> => ({
+    tracks: { ...alone().tracks, [D4]: still(x, 0) }, fourth: D4, kills: [[T0 - sec(gap), B1, D4], [T0, B1, A1]],
+  });
+  notUntraded("the teammate he was with fell 12 s before", fell(12, 900));
+  check("untraded: a teammate fell 12 s before, but far from him → finding", has(play(alone(fell(12, -8000)))(A1), "untraded_death"));
+  const ahead = (winner: "CT" | "T") => play(alone({
+    winner, fourth: D4, tracks: { ...apart, [D4]: far }, kills: [[T0 - sec(12), A2, B2], [T0 - sec(11), A2, B3], [T0, B1, A1]],
+  }))(A1).moments.find((m) => m.type === "untraded_death");
+  check("untraded: 4v1 in a won round cost nothing, in a lost one it did", ahead("CT")?.costly === false && ahead("T")?.costly === true);
 
   // Entry: A1 (T) dies first at (1400, 0).
   const entryAt = (a2: Track, a3: Track, tick = T0): Scene => ({

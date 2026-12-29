@@ -39,7 +39,7 @@ import { accurateSpeed, gunFamily, normalizeWeapon, WEAPON_MAX_SPEED } from "./m
 import { freezeEndTick } from "./tactics";
 
 /** Bump when the analysis changes, so stored stats are recomputed. */
-export const AIM_VERSION = 7;
+export const AIM_VERSION = 8;
 
 // ─── Tunables ────────────────────────────────────────────
 
@@ -353,6 +353,7 @@ export interface PlayerAim {
   steamId: string;
   visibility: "spotted" | "fov" | "mixed";
   duels: number;
+  /** Fights an enemy opened while the player had no sight of him. */
   duelsUnseen: number;
   crosshairSamples: number;
   crosshairAvgDeg: number | null;
@@ -886,7 +887,8 @@ export function analyzeAim(input: AimInput): PlayerAim[] {
         }
       }
       if (vis === -1) {
-        p.duelsUnseen++;
+        // He opened the fight himself (a prefire, a shot through a wall): nothing took him by surprise.
+        if (duel.opener !== pId) p.duelsUnseen++;
         continue;
       }
       const lookback = s2t(r.hasSpotting ? SPOT_LOOKBACK_S : FOV_LOOKBACK_S);

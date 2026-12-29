@@ -286,8 +286,7 @@ function AdviceCard({
               </InfoPopover>
               {item.metric.pro && (
                 <span className="ml-auto shrink-0 whitespace-nowrap font-mono">
-                  pro {item.metric.pro.n === 0 && "≈ "}
-                  {formatProgressValue(item.metric, item.metric.pro.value)}
+                  pro {formatProgressValue(item.metric, item.metric.pro.value)}
                 </span>
               )}
             </div>
@@ -512,7 +511,7 @@ function Details({
         {[
           item.total > 0 && t("trening.porady.moments", { total: item.total, matches: item.matches }),
           goal != null && t("trening.porady.longTerm", { value: formatProgressValue(item.metric, goal) }),
-          pro && (pro.n > 0 ? t("trening.porady.proFrom", { n: pro.n }) : t("trening.porady.proGuess")),
+          pro && t("trening.porady.proFrom", { n: pro.n }),
         ]
           .filter(Boolean)
           .join(" ")}

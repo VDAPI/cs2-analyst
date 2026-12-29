@@ -40,9 +40,9 @@ export function worthBars(bars: AdviceBar[], known: boolean): AdviceBar[] {
 }
 
 /** A pro median worse than this week's target, or one counted per 24 rounds, would only confuse. */
-export function usefulPro(m: Scale & { target: number }, pro: { p50: number; n: number; source: string } | null): AdviceMetric["pro"] {
+export function usefulPro(m: Scale & { target: number }, pro: { p50: number; n: number } | null): AdviceMetric["pro"] {
   if (!pro || m.unit === "" || !asGood(m.direction, pro.p50, m.target)) return null;
-  return { value: pro.p50, n: pro.source === "pro" ? pro.n : 0 };
+  return { value: pro.p50, n: pro.n };
 }
 
 /** The long-term goal when it's further than the week's target. */

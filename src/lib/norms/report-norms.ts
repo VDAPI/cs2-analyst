@@ -17,7 +17,6 @@ export interface ReportNorms {
   /** Every metric with a value, for the "you vs pro" table. */
   metrics: ReportMetric[];
   anyMeasured: boolean;
-  anyReference: boolean;
   t: TFunction;
 }
 
@@ -47,7 +46,6 @@ export async function loadReportNorms(
       rankName: rank ? rankLabel(t, rank) : t("norms.rankAll"),
       metrics: metrics.filter((m) => m.value != null),
       anyMeasured: all.some((c) => c.pro?.source === "pro"),
-      anyReference: all.some((c) => c.pro?.source === "reference"),
       t,
     };
   } catch (err) {

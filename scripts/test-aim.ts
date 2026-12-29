@@ -186,6 +186,12 @@ if (a && b && c && d) {
 
   check("D: hit while reloading with 2 bullets left → had to", d.reloads === 1 && d.badReloads === 0);
   check("D: couldn't see A when hit", d.duelsUnseen === 1);
+  // Same round, but D is the one who opens fire at A, still without seeing him.
+  const opened = analyzeAim({
+    tickRate: TICK_RATE, rounds: [{ number: 1, startTick: 0, frames: round1 }], shots: [shot(1, 1649, D)],
+    damages: [dmg(1, 1650, D, A)], kills: [], flashes: [], reloads: [],
+  }).find((r) => r.steamId === D);
+  check("D: opened the fight himself → not surprised by an unseen enemy", opened?.duels === 1 && opened.duelsUnseen === 0);
 
   // ─── Metrics ───
   const metrics = aimMetrics(a);
