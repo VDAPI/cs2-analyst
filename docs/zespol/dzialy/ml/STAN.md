@@ -1,4 +1,4 @@
-# Dział ML: stan (2026-12-24)
+# Dział ML: stan (2026-12-30)
 
 Właściciel 2026-12-23: budować polecane warianty bez czekania na oceny kart. Zbudowane:
 
@@ -30,7 +30,7 @@ Co się zmieniło (tylko dane z CS:GO, nic z dem testowych CS2):
 - Śmierć, po której model daje własnej drużynie większą szansę: 0,6% zabójstw, o ponad 1 pp 0,05%. Taki koszt jest obcinany do 0.
 - **Eco bez istotnej poprawy.** Na 1558 meczach CS:GO model nie faworyzuje tam żadnej strony (+0,1 pp w v1, +0,2 w v2, też osobno dla eco T i eco CT). Nadwyżka T z CS2 (+2,4 pp) wynika więc najpewniej z różnic między grami i bez dem CS2 do nauki nie da się jej uczciwie usunąć.
 - Zostaje odchylenie: 1 na 1 po plancie daje T +2,4 pp za dużo [+1,0; +3,9], a w eco CT zabójstwo nadal jest zawyżone (0,89).
-- Na CS2 wersja 2 **nie była sprawdzana**: dema testowe są skasowane.
+- Na CS2: poprawka zabójstw działa, patrz „Wersja 2 na CS2”.
 
 - 1 na 1 nadal najsłabsze, dlatego ma osobną bramkę.
 - Pierwszy zapis reguły w skrypcie wymagał też niższego ECE ogółem i odrzucił drzewa (1,2 wobec 1,1 pp). Zostawiliśmy regułę z karty: lepszy log loss ogółem i w 1 na 1, nigdzie ECE gorsze o > 1 pp.
@@ -48,9 +48,18 @@ Co się zmieniło (tylko dane z CS:GO, nic z dem testowych CS2):
 | eco | 5,2 pp | 308 | 5 pp | niezdane, daje T za dużo szans (+2,4 pp) |
 
 - Drzewa lepsze od starego wzoru także na CS2: log loss 0,434 wobec 0,442, w 1 na 1 0,607 wobec 0,713.
-- Ta tabela dotyczy wersji 1. Skoki po zabójstwach były za duże: wynik rundy zmienia się o 0,84 tego, co mówi model (90%: 0,82-0,86). W wersji 2 na CS:GO 0,82 → 0,94, na CS2 nieznane.
+- Ta tabela dotyczy wersji 1. Skoki po zabójstwach były za duże: wynik rundy zmienia się o 0,84 tego, co mówi model (90%: 0,82-0,86). W wersji 2: 0,94 na CS:GO, 0,96 na CS2 (inne mecze, niżej).
 - Mapy: Anubis -6,6 pp i Inferno -6,3 pp dla T, Mirage +4,3, Overpass +4,0. Model nie zna mapy; po ok. 170-200 rund na mapę to wskazówka, nie dowód.
 - Mecze graczy (FACEIT, Premier) nadal niezmierzone.
+
+## Wersja 2 na CS2 (2026-12-30, tylko test)
+19 meczów najwyższego poziomu z grudnia 2026, 422 rundy, 2619 zabójstw. Tylko do testów: nie uczyły modelu, dema skasowane, bramka w aplikacji nadal zamknięta. Wynik: `sprawdzian-cs2/wynik-2026-12-30.txt`.
+
+- **Zabójstwo: 0,96 (90%: 0,92-1,00)**, wersja 1 miała 0,84 na innych 60 meczach. Mieści się w progu 15%.
+- Wszystkie rundy: ECE 2,5 pp, bez odjęcia szumu. Próg to 3 pp, ale sprawdzian wymaga 50 meczów, więc to **nie jest zdany sprawdzian**.
+- Eco: T +0,4 pp (-2,6 do +3,0) na 103 rundach, czyli nie widać przewagi z poprzedniego testu, ale próba jest za mała, żeby ją wykluczyć.
+- 1 na 1: 66 rund, za mało na ocenę.
+- Mecze to 8 razy Mirage, brak Inferno i Nuke. Wszystkie z historii jednego gracza, więc składy się powtarzają.
 
 ## Sprawdzian na CS2
 ≥ 50 meczów spoza nauki, ECE ≤ 3 pp; osobno 1v1 / 5v5 / eco / po plancie: ≥ 200 rund i błąd po odjęciu szumu ≤ 5 pp; pro i gracze osobno. Do tego zmiana szansy po zabójstwie (≥ 2000 zabójstw) może się mylić najwyżej o 15% razem z niepewnością (cały przedział 90%), a sytuacja z ≥ 500 zabójstwami musi mieć ≤ 15% także sama (tu bez przedziału). Zdany sprawdzian zamyka się dopiero 30% ponad progiem, żeby liczby nie migały. Koszt braku dropu (`no_drop`) zostaje ukryty, bo wartości karabinu nic nie sprawdza. Liczy się sam po analizach i przy starcie workera. Dodatkowo koszt znika, gdy oba modele różnią się o > 5 pp.

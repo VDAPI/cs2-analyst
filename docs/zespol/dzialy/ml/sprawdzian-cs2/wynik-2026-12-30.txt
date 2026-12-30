@@ -1,0 +1,25 @@
+matches 19 rounds 422
+== trees {"matches":19,"overall":{"rounds":0,"error":null,"verdict":"few"},"slices":{"1v1":{"rounds":0,"error":null,"verdict":"few"},"5v5":{"rounds":0,"error":null,"verdict":"few"},"eco":{"rounds":0,"error":null,"verdict":"few"},"post_plant":{"rounds":0,"error":null,"verdict":"few"}},"kills":{"rounds":0,"error":null,"verdict":"few"}}
+all          rounds 422 ll 0.4200 ece 2.5 T bias -1.2 [-3.8, 1.5]
+1v1          rounds 66 ll 0.5217 ece 12.0 T bias 0.6 [-9.3, 11.1]
+5v5          rounds 402 ll 0.6271 ece 8.4 T bias -3.0 [-7.4, 2.1]
+eco          rounds 103 ll 0.2889 ece 2.7 T bias 0.4 [-2.6, 3.0]
+post_plant   rounds 197 ll 0.2226 ece 2.8 T bias 1.8 [-1.6, 5.6]
+de_cache     rounds 65 ll 0.4657 ece 5.7 T bias -0.4 [-2.7, 3.3]
+de_dust2     rounds 67 ll 0.3862 ece 4.9 T bias -3.0 [-7.2, 2.4]
+de_ancient   rounds 66 ll 0.3949 ece 3.6 T bias -0.3 [-3.2, 3.5]
+de_mirage    rounds 172 ll 0.4241 ece 3.6 T bias 0.7 [-2.7, 4.6]
+de_anubis    rounds 52 ll 0.4246 ece 7.6 T bias -7.6 [-9.2, -4.1]
+kill jump slope 0.96 [0.92, 1.00] kills 2619
+== logistic {"matches":19,"overall":{"rounds":0,"error":null,"verdict":"few"},"slices":{"1v1":{"rounds":0,"error":null,"verdict":"few"},"5v5":{"rounds":0,"error":null,"verdict":"few"},"eco":{"rounds":0,"error":null,"verdict":"few"},"post_plant":{"rounds":0,"error":null,"verdict":"few"}},"kills":{"rounds":0,"error":null,"verdict":"few"}}
+all          rounds 422 ll 0.4289 ece 2.3 T bias -0.9 [-3.0, 1.7]
+1v1          rounds 66 ll 0.5533 ece 11.1 T bias 9.2 [-1.7, 18.9]
+5v5          rounds 402 ll 0.6461 ece 8.6 T bias -1.2 [-6.2, 3.5]
+eco          rounds 103 ll 0.2983 ece 3.2 T bias 0.8 [-1.8, 3.9]
+post_plant   rounds 197 ll 0.2306 ece 2.9 T bias 2.4 [-0.8, 6.6]
+de_cache     rounds 65 ll 0.4737 ece 6.0 T bias -0.5 [-5.6, 3.4]
+de_dust2     rounds 67 ll 0.3941 ece 5.3 T bias -2.6 [-7.4, 0.8]
+de_ancient   rounds 66 ll 0.3824 ece 4.0 T bias -0.2 [-2.3, 7.7]
+de_mirage    rounds 172 ll 0.4422 ece 5.1 T bias 1.2 [-2.0, 5.0]
+de_anubis    rounds 52 ll 0.4330 ece 7.5 T bias -7.1 [-8.8, -3.7]
+kill jump slope 0.95 [0.91, 0.99] kills 2619
