@@ -42,7 +42,7 @@ Used today:
 - Weapons: `active_weapon_name`
 - Economy: `balance`, `current_equip_value`, `cash_spent_this_round`, `total_cash_spent`
 
-Stored for replay since S6 (`REPLAY_TICK_PROPS` in `src/lib/replay/round-ticks.ts`) or useful for S8–S12 (names verified against demoparser2 0.41.3):
+Stored for replay since S6 (`REPLAY_TICK_PROPS` in `src/lib/replay/round-ticks.ts`) or useful for S8–S12 (names verified against demoparser2 0.41.3, same output in 0.42.3):
 - View: `pitch`, `yaw` (degrees; yaw 0 = +X axis, counter-clockwise), `aim_punch_angle`
 - Movement: `velocity_X`, `velocity_Y`, `velocity_Z` → horizontal speed `hypot(velocity_X, velocity_Y)` in units/s; `is_walking`, `is_strafing`, `duck_amount`, `ducking`
 - Shooting: `shots_fired` (bullets in the current burst), `accuracy_penalty`, `is_scoped`, `is_in_reload`, `active_weapon_ammo`

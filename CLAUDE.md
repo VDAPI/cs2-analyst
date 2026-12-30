@@ -158,18 +158,13 @@ docs/                 — SESSIONS.md (roadmap)
 
 ## npm 10 is pinned — do not "upgrade" it
 
-`@laihoe/demoparser2@0.41.3` declares 14 `optionalDependencies` all pinned to `0.41.3`, but four of them do not exist at that version on the registry (`darwin-universal`, `darwin-x64` — which stops at `0.23.0` — `freebsd-x64`, `win32-ia32-msvc`). npm records unresolvable optional deps as `{"optional": true}` placeholder entries in the lockfile.
+The reason was `@laihoe/demoparser2@0.41.3`: four of its `optionalDependencies` did not exist on the registry, and npm 11 wrote a lockfile that its own `npm ci` then refused. Since `0.42.3` every listed platform exists and `npm ci` of npm 10 and 11 accepts the lockfile of either (checked 2026-12-30), so the pin can go, but only as one deliberate change of `engines`, `.npmrc`, CI and the Dockerfile together. Until then:
 
-**npm 11 is self-inconsistent here**: its `npm install` strips those placeholders, and its `npm ci` then refuses the very lockfile it just wrote (`Missing: @laihoe/demoparser2-darwin-x64@ from lock file`). npm 10 also strips them, but its `npm ci` does not require them — so npm 10 is internally consistent and CI stays green regardless of lockfile churn.
-
-Consequences:
-
-- `engines.npm` is `^10` and `.npmrc` sets `engine-strict=true`, so npm 11 hard-fails with `EBADENGINE` instead of silently writing a lockfile that CI cannot install from.
-- CI installs npm 10 explicitly before `npm ci`, because the Node 24 runner ships npm 11.
+- `engines.npm` is `^10` and `.npmrc` sets `engine-strict=true`, so npm 11 fails with `EBADENGINE`.
+- CI installs npm 10 before `npm ci`, because the Node 24 runner ships npm 11.
 - To work on this repo: `npm install -g npm@10`.
-- `packageManager` is **not** a substitute — plain npm ignores the field entirely, and corepack only enforces it after `corepack enable npm`.
 
-Revisit once demoparser2 ships correct `optionalDependencies` (0.41.3 is the latest at the time of writing) or npm 11 fixes the install/ci mismatch.
+**demoparser2 must follow CS2 updates**: demos recorded after a game update can fail with `EntityNotFound` in an older version (the player sees `queue.failure.unread`; the .dem stays, so "retry" works after the update). When that happens, check for a newer release first. Before bumping it, compare every parser call on real demos between the two versions.
 
 ## Key Architectural Decisions
 

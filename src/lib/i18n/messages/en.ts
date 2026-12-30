@@ -346,6 +346,7 @@ export const en: Messages = {
       gone: "This demo is no longer on Valve's servers.",
       notReady: "FACEIT hasn't released this demo yet. Try again later.",
       interrupted: "The analysis was interrupted.",
+      unread: "We can't read this demo. It may be from a newer version of the game.",
       server: "Something failed on our side.",
     },
   },
