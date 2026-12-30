@@ -350,6 +350,7 @@ export const pl = {
       gone: "Tego dema nie ma już na serwerach Valve.",
       notReady: "FACEIT nie udostępnił jeszcze tego dema. Spróbuj później.",
       interrupted: "Analiza została przerwana.",
+      unread: "Nie umiemy odczytać tego dema. Może być z nowszej wersji gry.",
       server: "Błąd po naszej stronie.",
     },
   },

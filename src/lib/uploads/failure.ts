@@ -2,7 +2,7 @@
  * Why an analysis failed, from the error stored on the upload (English, for
  * the server log and the admin panel) to what the player reads and can do.
  */
-const REASONS = ["notDemo", "csgo", "damaged", "tooLarge", "missing", "gone", "notReady", "interrupted", "server"] as const;
+const REASONS = ["notDemo", "csgo", "damaged", "tooLarge", "missing", "gone", "notReady", "interrupted", "unread", "server"] as const;
 export type FailureReason = (typeof REASONS)[number];
 
 export function isFailureReason(value: unknown): value is FailureReason {
@@ -11,13 +11,15 @@ export function isFailureReason(value: unknown): value is FailureReason {
 
 const RULES: Array<[RegExp, FailureReason]> = [
   [/CS:GO demo/i, "csgo"],
-  [/corrupt|damaged|unexpected end|malformed|out of bounds|EntityNotFound|DemoEndsEarly|no rounds|OutOfB(ytes|its)Error|FailedByteRead|DecompressionFailure|OutOfBounds|UnknownDemoCmd|ClassMapperNotFound/i, "damaged"],
+  [/corrupt|damaged|unexpected end|malformed|out of bounds|DemoEndsEarly|no rounds|OutOfB(ytes|its)Error|FailedByteRead|DecompressionFailure|OutOfBounds|UnknownDemoCmd|ClassMapperNotFound/i, "damaged"],
   [/not (a|an) CS2 demo|not a Source ?2|Only \.dem/i, "notDemo"],
   [/larger than|too large/i, "tooLarge"],
   [/no longer available|is gone/i, "gone"],
   [/file is missing|ENOENT|NoSuchKey|R2 GET .* 404/i, "missing"],
   [/not ready|not yet available|not found \(404\)|Empty demo resource|no download_url/i, "notReady"],
   [/stalled|interrupted/i, "interrupted"],
+  // What a demo from after a CS2 update gives with an older demoparser2: the file is fine, updating the parser fixes it.
+  [/EntityNotFound/i, "unread"],
 ];
 
 export function failureReason(error: string | null | undefined): FailureReason {
@@ -26,7 +28,7 @@ export function failureReason(error: string | null | undefined): FailureReason {
 
 /** The same file would fail again: the player needs another one, not a retry. */
 export function needsNewFile(reason: FailureReason): boolean {
-  return !["notReady", "interrupted", "server"].includes(reason);
+  return !["notReady", "interrupted", "unread", "server"].includes(reason);
 }
 
 /** The database, Redis or the network was briefly away: worth running again by itself. */

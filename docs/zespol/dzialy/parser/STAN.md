@@ -28,3 +28,9 @@ Właściciel kazał budować polecane warianty. Wszystkie 7 kart z audytu R01 je
 ## Pamięć (zgłoszenie działu ML, 2026-12-23): zrobione
 - Jeden proces po kilku dużych demach dochodził do 5,4 GB: glibc nie oddaje pamięci zwolnionej przez demoparser2 (żywych danych było kilka MB).
 - Demo liczy osobny proces (`analysis-process.ts`), zastępowany świeżym powyżej 1 GB. Zmierzone: najwyżej 3,0 GB na demo i nie rośnie; 5 dem naraz 53 s (było 51 s).
+
+## Nowe dema (2026-12-30, zgłoszenie działu ML): demoparser2 0.42.3
+- Demo FACEIT z 29.12.2026 nie czytało się w 0.41.3 (`EntityNotFound`), w 0.42.3 czyta się w całości.
+- 5 prawdziwych starszych dem (Valve, FACEIT, ESEA, HLTV ×2): każde wywołanie parsera daje identyczne dane w obu wersjach, więc starych meczów nie trzeba przeliczać.
+- Odczyt zdarzeń: 2,3–3,2 raza szybszy, 3–5 razy mniej pamięci (Nuke 644 MB: 3,3 → 1,1 s, 1,17 GB → 0,22 GB).
+- Demo, którego parser nie zna, nie jest już nazywane uszkodzonym; plik zostaje i można go uruchomić ponownie.
